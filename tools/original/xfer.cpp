@@ -250,6 +250,7 @@ static std::string call( Xfer *&x, std::istringstream &in )
 		return hex( &mask, 16 );
 	}
 	if( op == "xferUser" ) { Memory data = m; data.resize( m.size() + 8 ); x->xferUser( data.data(), (Int)m.size() ); return hex( data.data(), m.size() ); }
+	if( op == "xferUserEnum" ) { KindOfType value; memcpy( &value, m.data(), 4 ); x->xferUser( &value, sizeof( value ) ); return hex( &value, 4 ); }
 	if( op == "xferUserMatrix3D" ) { Matrix3D mtx; memcpy( &mtx, m.data(), 48 ); x->xferUser( &mtx, sizeof( Matrix3D ) ); sameNaN( &mtx[0].X, 48 ); return hex( &mtx, 48 ); }
 	if( op == "xferMarkerLabel" ) { x->xferMarkerLabel( AsciiString( "label" ) ); return ""; }
 	if( op == "xferAsciiString" || op == "xferMapName" )
@@ -265,7 +266,13 @@ static std::string call( Xfer *&x, std::istringstream &in )
 		for( size_t i = 0; i + 1 < m.size(); i += 2 ) s.add( (WideChar)( m[i] | m[i + 1] << 8 ) );
 		x->xferUnicodeString( &s );
 		std::string out;
-		for( Int i = 0; i < s.getLength(); ++i ) { UnsignedShort unit = (UnsignedShort)s.str()[i]; out += hex( &unit, 2 ); }
+		for( Int i = 0; i < s.getLength(); ++i )
+		{
+			// The reference's characters have four bytes, so it makes one of two that belong together.
+			const UnsignedInt c = (UnsignedInt)s.str()[i];
+			const UnsignedShort units[2] = { (UnsignedShort)( 0xd800 + ( ( c - 0x10000 ) >> 10 ) ), (UnsignedShort)( 0xdc00 + ( c & 0x3ff ) ) }, unit = (UnsignedShort)c;
+			out += c > 0xffff ? hex( units, 4 ) : hex( &unit, 2 );
+		}
 		return out;
 	}
 	if( op == "snapshot" )

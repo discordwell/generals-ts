@@ -90,13 +90,14 @@ if (values.fault) {
   }
 }
 
+const ROW = Array.from({ length: 12 }, (_, i) => `Row.${i}`).join(' ')
 /** The fields of a struct in their order: f float, i int, u unsigned. */
 const PLAIN: Record<string, string> = {
   xferByte: 'b', xferUnsignedByte: 'B', xferShort: 's', xferUnsignedShort: 'S', xferInt: 'i', xferUnsignedInt: 'u', xferInt64: 'l', xferReal: 'f', xferColor: 'i', xferObjectID: 'i',
-  xferDrawableID: 'i', xferScienceType: 'i', xferKindOf: 'i', xferCoord3D: 'x y z:f', xferICoord3D: 'x y z:i', xferRegion3D: 'lo.x lo.y lo.z hi.x hi.y hi.z:f',
+  xferDrawableID: 'i', xferScienceType: 'i', xferKindOf: 'i', xferUserEnum: 'i', xferCoord3D: 'x y z:f', xferICoord3D: 'x y z:i', xferRegion3D: 'lo.x lo.y lo.z hi.x hi.y hi.z:f',
   xferIRegion3D: 'lo.x lo.y lo.z hi.x hi.y hi.z:i', xferCoord2D: 'x y:f', xferICoord2D: 'x y:i', xferRegion2D: 'lo.x lo.y hi.x hi.y:f', xferIRegion2D: 'lo.x lo.y hi.x hi.y:i',
   xferRealRange: 'lo hi:f', xferRGBColor: 'red green blue:f', xferRGBAColorReal: 'red green blue alpha:f', xferRGBAColorInt: 'red green blue alpha:u',
-  xferMatrix3D: '0.X 0.Y 0.Z 0.W 1.X 1.Y 1.Z 1.W 2.X 2.Y 2.Z 2.W:f', xferUserMatrix3D: '0.X 0.Y 0.Z 0.W 1.X 1.Y 1.Z 1.W 2.X 2.Y 2.Z 2.W:f',
+  xferMatrix3D: `${ROW}:f`, xferUserMatrix3D: `${ROW}:f`,
 }
 const LISTS = ['xferSTLObjectIDVector', 'xferSTLObjectIDList', 'xferSTLIntList', 'xferScienceVec']
 const SIZE: Record<string, number> = { b: 1, B: 1, s: 2, S: 2, i: 4, u: 4, f: 4, l: 8 }
@@ -128,19 +129,20 @@ function call(line: string): string {
   const layout = PLAIN[op]
   if (layout && !layout.includes(':')) {
     const value = ref(getNumber(view, 0, layout))
-    any[op](value)
+    if (op === 'xferUserEnum') x.xferUser_Ref(value, XferType.Enum)
+    else any[op](value)
     return numberHex(value.value, layout)
   }
   if (layout) {
     const [names, kind] = layout.split(':') as [string, string]
-    const struct: any = { at: (row: number) => struct[row] }
+    const struct: any = { Row: new Float32Array(12) }
     const places = names.split(' ').map((name, i): Ref<number> => {
       const [outer, inner] = name.split('.') as [string, string | undefined]
       const owner = inner ? (struct[outer] ??= {}) : struct
       owner[inner ?? outer] = getNumber(view, 4 * i, kind)
       return refTo(owner, inner ?? outer)
     })
-    if (op === 'xferUserMatrix3D') x.xferUser_Matrix3D(struct)
+    if (op === 'xferUserMatrix3D') x.xferUser(struct.Row, 48)
     else any[op](struct)
     return places.map(p => numberHex(p.value, kind)).join('')
   }
@@ -160,7 +162,6 @@ function call(line: string): string {
       return hex(m.map((_, i) => Number((mask.bits >> BigInt(8 * i)) & 255n)))
     }
     case 'xferUser': x.xferUser(m, m.length); return hex(m)
-    case 'xferUserEnum': { const v = ref(getNumber(view, 0, 'i')); x.xferUser_Ref(v, XferType.Enum); return numberHex(v.value, 'i') }
     case 'xferMarkerLabel': x.xferMarkerLabel('label'); return ''
     case 'xferAsciiString': { const s = ref(text(m)); x.xferAsciiString(s); return textHex(s.value) }
     case 'xferMapName': { const s = ref(text(m)); x.xferMapName(s); return textHex(s.value) }
@@ -210,22 +211,25 @@ function random(n: number): number {
 }
 const pick = <T>(list: readonly T[]): T => list[random(list.length)]!
 const junk = (n: number): string => Array.from({ length: n }, () => random(256).toString(16).padStart(2, '0')).join('')
-const small = (): string => numberHex(random(9) ? random(100) : -1, 'i')
+const small = (known: boolean): string => numberHex(known || random(9) ? random(100) : -1, 'i')
 const real = (): string => (random(4) ? numberHex((random(2 ** 31) - 2 ** 30) / 65536, 'f') : pick(['0000c0ff', '00000080', '00000000', '0000807f', '000080ff', '01000000', '010080bf']))
 function characters(units: number, bytes: 1 | 2): string {
   return Array.from({ length: units }, () => (bytes === 1 ? numberHex(1 + random(255), 'B') : numberHex(1 + random(random(2) ? 255 : 0xd7ff), 'S'))).join('')
 }
-/** One call that hands over data. The reference guesses from what it reads whether a file has its own old format, and guesses wrong after a string of one character. */
+/**
+ * One call that hands over data. The reference guesses from the first Unicode string whether a file has its own old format. A string of one character, or a place in the
+ * file where none begins, misleads it: it gets neither, so no names that are not known and no lists that are not empty.
+ */
 function data(longest: number, unicode: boolean, reference: boolean): string {
   const op = pick([...Object.keys(PLAIN), ...LISTS, 'xferBool', 'xferVersion', 'xferUpgradeMask', 'xferUser', 'xferMarkerLabel', 'xferAsciiString', 'xferMapName', ...(unicode ? ['xferUnicodeString'] : []),
     'snapshot', 'xferSTLIntListNull', 'xferAsciiString'])
   const length = pick([0, 1, 2, 3, 4, random(30), random(longest), 127, 128, 255, 256, longest])
-  if (op === 'xferScienceType' || op === 'xferKindOf') return `${op} ${small()}`
+  if (op === 'xferScienceType' || op === 'xferKindOf') return `${op} ${small(reference)}`
   if (PLAIN[op]) {
     const [names, kind = names] = PLAIN[op].split(':') as [string, string | undefined]
     return `${op} ${Array.from({ length: names.split(' ').length }, () => (kind === 'f' ? real() : junk(SIZE[kind!]!))).join('')}`
   }
-  if (LISTS.includes(op)) return `${op} ${Array.from({ length: random(6) }, op === 'xferScienceVec' ? small : () => junk(4)).join('')}`
+  if (LISTS.includes(op)) return `${op} ${Array.from({ length: random(6) }, op === 'xferScienceVec' ? () => small(reference) : () => junk(4)).join('')}`
   switch (op) {
     case 'xferBool': return `${op} 0${random(2)}`
     case 'xferVersion': return `${op} ${numberHex(random(5), 'B')} ${random(8) ? 4 : 1}`
@@ -267,7 +271,7 @@ function saves(name: string, reference: boolean): { save: string[], load: string
       const [op = '', a = ''] = line.split(' ')
       if (skipped || (/String/.test(op) && a.length > (op === 'xferUnicodeString' ? 1020 : 510))) continue
       // Other values than those that come, to see that all of them are written over. A list has to be empty.
-      if (LISTS.includes(op)) load.push(`${op} ${random(20) ? '' : small()}`)
+      if (LISTS.includes(op)) load.push(`${op} ${reference || random(20) ? '' : small(true)}`)
       else if (/String|MapName/.test(op)) load.push(`${op} 4142`)
       else load.push(op.startsWith('xfer') && op !== 'xferBool' && op !== 'xferVersion' ? `${op} ${junk(a.length / 2)}` : line)
     }

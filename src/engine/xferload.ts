@@ -69,7 +69,7 @@ export class XferLoad extends Xfer {
     snapshot.xfer(this)
 
     // add this snapshot to the game state for later post processing if not restricted
-    if ((this.getOptions() & XferOptions.XO_NO_POST_PROCESSING) === 0) G.TheGameState.addPostProcessSnapshot(snapshot)
+    if ((this.getOptions() & XferOptions.XO_NO_POST_PROCESSING) === 0) G.TheGameState!.addPostProcessSnapshot(snapshot)
   }
 
   /** The string ends at the first zero, as a `char *` does. */

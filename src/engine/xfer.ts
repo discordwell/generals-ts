@@ -21,12 +21,11 @@
 //
 // `xfer->xferInt( &m_count )` is `xfer.xferInt(refTo(this, 'm_count'))`, and a local variable is a `ref` as everywhere.
 //
-// `xferUser( &x, sizeof( x ) )` has three forms:
+// `xferUser( &x, sizeof( x ) )` has two forms:
 // - `xferUser_Ref(refTo(this, 'm_state'), XferType.Enum)`: a single enum, ID or mask
-// - `xferUser_Matrix3D(matrix)`
-// - `xferUser(array, dataSize)`: memory as it lies there. An array of numbers is a typed array, one of Bool a Uint8Array. The owner of any other struct writes it
-//   into one and reads it back when loading. The checksum goes by words of four bytes from the start of each piece, so four Bools in one piece are not four
-//   pieces of one Bool.
+// - `xferUser(array, dataSize)`: memory as it lies there. An array of numbers is a typed array, one of Bool a Uint8Array, a Matrix3D its `Row`. The owner of any
+//   other struct writes it into such an array and reads it back when loading. The checksum goes by words of four bytes from the start of each piece, so four
+//   Bools in one piece are not four pieces of one Bool.
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
@@ -89,28 +88,31 @@ class FieldRef<O extends object, K extends keyof O> implements Ref<O[K]> {
   }
 }
 
-const memory = new DataView(new ArrayBuffer(48))
+const memory = new DataView(new ArrayBuffer(8))
 const bytes = new Uint8Array(memory.buffer)
 
 /** How a type of the C++ lies in memory. */
 export interface XferType<T> {
   readonly size: number
-  write(value: T, at: number): void
-  read(at: number): T
+  write(value: T): void
+  read(): T
 }
+const layout = <T>(size: number, write: (value: T) => void, read: () => T): XferType<T> => ({ size, write, read })
+/** JavaScript does not tell one NaN from another. This is the one that an x86 makes. */
+const NAN_BITS = 0xffc00000
+const Int = layout<number>(4, v => memory.setInt32(0, v, true), () => memory.getInt32(0, true))
 export const XferType = {
-  Bool: { size: 1, write: (v: boolean, at) => memory.setUint8(at, v ? 1 : 0), read: at => memory.getUint8(at) !== 0 } as XferType<boolean>,
-  Byte: { size: 1, write: (v: number, at) => memory.setInt8(at, v), read: at => memory.getInt8(at) } as XferType<number>,
-  UnsignedByte: { size: 1, write: (v: number, at) => memory.setUint8(at, v), read: at => memory.getUint8(at) } as XferType<number>,
-  Short: { size: 2, write: (v: number, at) => memory.setInt16(at, v, true), read: at => memory.getInt16(at, true) } as XferType<number>,
-  UnsignedShort: { size: 2, write: (v: number, at) => memory.setUint16(at, v, true), read: at => memory.getUint16(at, true) } as XferType<number>,
-  Int: { size: 4, write: (v: number, at) => memory.setInt32(at, v, true), read: at => memory.getInt32(at, true) } as XferType<number>,
-  UnsignedInt: { size: 4, write: (v: number, at) => memory.setUint32(at, v, true), read: at => memory.getUint32(at, true) } as XferType<number>,
-  /** Visual C++ makes every enum an int, so a -1 stays a -1. */
-  Enum: { size: 4, write: (v: number, at) => memory.setInt32(at, v, true), read: at => memory.getInt32(at, true) } as XferType<number>,
-  Int64: { size: 8, write: (v: bigint, at) => memory.setBigInt64(at, v, true), read: at => memory.getBigInt64(at, true) } as XferType<bigint>,
-  /** JavaScript does not tell one NaN from another. The one that an x86 makes has the bits 0xFFC00000. */
-  Real: { size: 4, write: (v: number, at) => (v === v ? memory.setFloat32(at, v, true) : memory.setUint32(at, 0xffc00000, true)), read: at => memory.getFloat32(at, true) } as XferType<number>,
+  Bool: layout<boolean>(1, v => memory.setUint8(0, v ? 1 : 0), () => memory.getUint8(0) !== 0),
+  Byte: layout<number>(1, v => memory.setInt8(0, v), () => memory.getInt8(0)),
+  UnsignedByte: layout<number>(1, v => memory.setUint8(0, v), () => memory.getUint8(0)),
+  Short: layout<number>(2, v => memory.setInt16(0, v, true), () => memory.getInt16(0, true)),
+  UnsignedShort: layout<number>(2, v => memory.setUint16(0, v, true), () => memory.getUint16(0, true)),
+  Int,
+  UnsignedInt: layout<number>(4, v => memory.setUint32(0, v, true), () => memory.getUint32(0, true)),
+  Int64: layout<bigint>(8, v => memory.setBigInt64(0, v, true), () => memory.getBigInt64(0, true)),
+  Real: layout<number>(4, v => (v === v ? memory.setFloat32(0, v, true) : memory.setUint32(0, NAN_BITS, true)), () => memory.getFloat32(0, true)),
+  /** Also each kind of ID that is an enum. Visual C++ makes every enum an int. */
+  Enum: Int,
 }
 
 /** The characters of an AsciiString (one byte each) and of a UnicodeString (two, as on Windows) without the zero behind them. */
@@ -133,22 +135,21 @@ type Coord2D = { x: number, y: number }
 type Coord3D = { x: number, y: number, z: number }
 type RGBColor = { red: number, green: number, blue: number }
 type RGBAColor = RGBColor & { alpha: number }
-type Matrix3D = { at(row: number): { X: number, Y: number, Z: number, W: number } }
+type Matrix3D = { Row: Float32Array }
 type UpgradeMaskType = { test(i: number): boolean, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
 type UpgradeTemplate = { friend_getNext(): UpgradeTemplate | null, getUpgradeMask(): UpgradeMaskType, getUpgradeName(): string }
 
-/** What Xfer calls and what is not translated yet. */
-export const G = {} as {
-  TheGameState: {
+/** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
+export const G = {
+  TheGameState: null as {
     realMapPathToPortableMapPath(path: string): string
     portableMapPathToRealMapPath(path: string): string
     addPostProcessSnapshot(snapshot: Snapshot): void
-  }
-  TheScienceStore: { getInternalNameForScience(science: number): string, getScienceFromInternalName(name: string): number }
-  TheUpgradeCenter: { firstUpgradeTemplate(): UpgradeTemplate | null, findUpgrade(name: string): UpgradeTemplate | null }
-  KindOfMaskType: { getNameFromSingleBit(i: number): string | null, getSingleBitFromName(token: string): number }
+  } | null,
+  TheScienceStore: null as { getInternalNameForScience(science: number): string, getScienceFromInternalName(name: string): number } | null,
+  TheUpgradeCenter: null as { firstUpgradeTemplate(): UpgradeTemplate | null, findUpgrade(name: string): UpgradeTemplate | null } | null,
+  KindOfMaskType: null as { getNameFromSingleBit(i: number): string | null, getSingleBitFromName(token: string): number } | null,
 }
-
 const SCIENCE_INVALID = -1
 
 export abstract class Xfer {
@@ -189,9 +190,9 @@ export abstract class Xfer {
 
   /** The value is written back only when loading: a game that is saved or summed must not change by it. */
   private xferValue<T>(data: Ref<T>, type: XferType<T>): void {
-    type.write(data.value, 0)
+    type.write(data.value)
     this.xferImplementation(bytes, type.size)
-    if (this.m_xferMode === XferMode.XFER_LOAD) data.value = type.read(0)
+    if (this.m_xferMode === XferMode.XFER_LOAD) data.value = type.read()
   }
 
   xferByte(byteData: Ref<number>): void {
@@ -231,11 +232,11 @@ export abstract class Xfer {
   /** Does nothing for a checksum, not even to the path. */
   xferMapName(mapNameData: Ref<string>): void {
     if (this.getXferMode() === XferMode.XFER_SAVE) {
-      const tmp = ref(G.TheGameState.realMapPathToPortableMapPath(mapNameData.value))
+      const tmp = ref(G.TheGameState!.realMapPathToPortableMapPath(mapNameData.value))
       this.xferAsciiString(tmp)
     } else if (this.getXferMode() === XferMode.XFER_LOAD) {
       this.xferAsciiString(mapNameData)
-      mapNameData.value = G.TheGameState.portableMapPathToRealMapPath(mapNameData.value)
+      mapNameData.value = G.TheGameState!.portableMapPathToRealMapPath(mapNameData.value)
     }
   }
   /** Characters only. Saving, loading and the deep checksum put the length before them. */
@@ -352,11 +353,11 @@ export abstract class Xfer {
   xferScienceType(science: Ref<number>): void {
     const scienceName = ref('')
     if (this.getXferMode() === XferMode.XFER_SAVE) {
-      scienceName.value = G.TheScienceStore.getInternalNameForScience(science.value)
+      scienceName.value = G.TheScienceStore!.getInternalNameForScience(science.value)
       this.xferAsciiString(scienceName)
     } else if (this.getXferMode() === XferMode.XFER_LOAD) {
       this.xferAsciiString(scienceName)
-      science.value = G.TheScienceStore.getScienceFromInternalName(scienceName.value)
+      science.value = G.TheScienceStore!.getScienceFromInternalName(scienceName.value)
       if (science.value === SCIENCE_INVALID) throw new Error('XFER_UNKNOWN_STRING')
     } else if (this.getXferMode() === XferMode.XFER_CRC) {
       this.xferValue(science, XferType.Enum)
@@ -399,13 +400,13 @@ export abstract class Xfer {
     this.xferVersion(version, currentVersion)
 
     if (this.getXferMode() === XferMode.XFER_SAVE) {
-      const kindOfName = ref(G.KindOfMaskType.getNameFromSingleBit(kindOfData.value) ?? '')
+      const kindOfName = ref(G.KindOfMaskType!.getNameFromSingleBit(kindOfData.value) ?? '')
       this.xferAsciiString(kindOfName)
     } else if (this.getXferMode() === XferMode.XFER_LOAD) {
       const kindOfName = ref('')
       this.xferAsciiString(kindOfName)
 
-      const bit = G.KindOfMaskType.getSingleBitFromName(kindOfName.value)
+      const bit = G.KindOfMaskType!.getSingleBitFromName(kindOfName.value)
       if (bit !== -1) kindOfData.value = bit
     } else if (this.getXferMode() === XferMode.XFER_CRC) {
       this.xferValue(kindOfData, XferType.Enum)
@@ -424,12 +425,12 @@ export abstract class Xfer {
       // count how many bits are set in the mask
       const count = ref(0)
       let upgradeTemplate: UpgradeTemplate | null
-      for (upgradeTemplate = G.TheUpgradeCenter.firstUpgradeTemplate(); upgradeTemplate; upgradeTemplate = upgradeTemplate.friend_getNext()) {
+      for (upgradeTemplate = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgradeTemplate; upgradeTemplate = upgradeTemplate.friend_getNext()) {
         if (upgradeMaskData.testForAll(upgradeTemplate.getUpgradeMask())) count.value++
       }
       this.xferUnsignedShort(count)
 
-      for (upgradeTemplate = G.TheUpgradeCenter.firstUpgradeTemplate(); upgradeTemplate; upgradeTemplate = upgradeTemplate.friend_getNext()) {
+      for (upgradeTemplate = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgradeTemplate; upgradeTemplate = upgradeTemplate.friend_getNext()) {
         if (upgradeMaskData.testForAll(upgradeTemplate.getUpgradeMask())) {
           upgradeName.value = upgradeTemplate.getUpgradeName()
           this.xferAsciiString(upgradeName)
@@ -446,7 +447,7 @@ export abstract class Xfer {
       for (let i = 0; i < count.value; ++i) {
         this.xferAsciiString(upgradeName)
 
-        const upgradeTemplate = G.TheUpgradeCenter.findUpgrade(upgradeName.value)
+        const upgradeTemplate = G.TheUpgradeCenter!.findUpgrade(upgradeName.value)
         if (upgradeTemplate === null) throw new Error('XFER_UNKNOWN_STRING')
 
         upgradeMaskData.set_BitFlags(upgradeTemplate.getUpgradeMask())
@@ -461,17 +462,14 @@ export abstract class Xfer {
 
   /** See the top of this file. */
   xferUser(data: ArrayBufferView, dataSize: number): void {
+    if (data instanceof Float32Array) {
+      const bits = new Uint32Array(data.buffer, data.byteOffset, data.length)
+      for (let i = 0; i < data.length; i++) if (data[i] !== data[i]) bits[i] = NAN_BITS
+    }
     this.xferImplementation(new Uint8Array(data.buffer, data.byteOffset, dataSize), dataSize)
   }
   xferUser_Ref<T>(data: Ref<T>, type: XferType<T>): void {
     this.xferValue(data, type)
-  }
-  xferUser_Matrix3D(mtx: Matrix3D): void {
-    const rows = [mtx.at(0), mtx.at(1), mtx.at(2)]
-    rows.forEach((row, r) => MATRIX_ROW.forEach((name, c) => XferType.Real.write(row[name], 16 * r + 4 * c)))
-    this.xferImplementation(bytes, 48)
-    if (this.m_xferMode !== XferMode.XFER_LOAD) return
-    rows.forEach((row, r) => MATRIX_ROW.forEach((name, c) => (row[name] = XferType.Real.read(16 * r + 4 * c))))
   }
 
   xferMatrix3D(mtx: Matrix3D): void {
@@ -479,13 +477,9 @@ export abstract class Xfer {
     const version = ref<number>(currentVersion)
     this.xferVersion(version, currentVersion)
 
-    for (let r = 0; r < 3; r++) {
-      const tmp = mtx.at(r)
-      for (const name of MATRIX_ROW) this.xferReal(refTo(tmp, name))
-    }
+    for (let i = 0; i < 12; i++) this.xferReal(refTo(mtx.Row, i))
   }
 }
-const MATRIX_ROW = ['X', 'Y', 'Z', 'W'] as const
 
 /** What fopen reaches: files by their names. The page and Node put their own store here; this one forgets. */
 export const XferDisk: { files: { get(name: string): Uint8Array | undefined, set(name: string, content: Uint8Array): unknown } } = {
