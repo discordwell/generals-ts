@@ -136,7 +136,7 @@ type Coord3D = { x: number, y: number, z: number }
 type RGBColor = { red: number, green: number, blue: number }
 type RGBAColor = RGBColor & { alpha: number }
 type Matrix3D = { Row: Float32Array }
-type UpgradeMaskType = { test(i: number): boolean, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
+type UpgradeMaskType = { readonly m_bits: Int32Array, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
 type UpgradeTemplate = { friend_getNext(): UpgradeTemplate | null, getUpgradeMask(): UpgradeMaskType, getUpgradeName(): string }
 
 /** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
@@ -453,10 +453,9 @@ export abstract class Xfer {
         upgradeMaskData.set_BitFlags(upgradeTemplate.getUpgradeMask())
       }
     } else if (this.getXferMode() === XferMode.XFER_CRC) {
-      // The mask has 128 bits. (In Generals without Zero Hour it is an Int64: the first eight bytes.)
-      const mask = new Uint8Array(16)
-      for (let i = 0; i < 128; i++) if (upgradeMaskData.test(i)) mask[i >> 3]! |= 1 << (i & 7)
-      this.xferImplementation(mask, 16)
+      // The mask has 128 bits. (In Generals without Zero Hour it is an Int64, and eight bytes are summed.)
+      const { buffer, byteOffset } = upgradeMaskData.m_bits
+      this.xferImplementation(new Uint8Array(buffer, byteOffset, 16), 16)
     } else throw new Error('XFER_MODE_UNKNOWN')
   }
 

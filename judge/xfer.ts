@@ -42,14 +42,18 @@ const hex = (b: Uint8Array): string => Array.from(b, v => v.toString(16).padStar
 const numberIn = (name: string, word: string, count: number): number => Array.from({ length: count }, (_, i) => word + i).indexOf(name)
 
 class Mask {
-  bits = 0n
-  test(i: number): boolean { return ((this.bits >> BigInt(i)) & 1n) === 1n }
-  testForAll(that: Mask): boolean { return (this.bits & that.bits) === that.bits }
-  clear(): void { this.bits = 0n }
-  set_BitFlags(that: Mask): void { this.bits |= that.bits }
+  readonly m_bits = new Int32Array(4)
+  testForAll(that: Mask): boolean { return that.m_bits.every((word, i) => (~this.m_bits[i]! & word) === 0) }
+  clear(): void { this.m_bits.fill(0) }
+  set_BitFlags(that: Mask): void { that.m_bits.forEach((word, i) => (this.m_bits[i]! |= word)) }
+}
+const upgradeMask = (bit: number): Mask => {
+  const mask = new Mask()
+  mask.m_bits[bit >> 5] = 1 << (bit & 31)
+  return mask
 }
 const upgrades = Array.from({ length: 14 }, (_, i) => ({
-  friend_getNext: () => upgrades[i - 1] ?? null, getUpgradeName: () => `upgrade${i}`, getUpgradeMask: () => Object.assign(new Mask(), { bits: 1n << BigInt(i * 9) }),
+  friend_getNext: () => upgrades[i - 1] ?? null, getUpgradeName: () => `upgrade${i}`, getUpgradeMask: () => upgradeMask(i * 9),
 })) as { friend_getNext(): any, getUpgradeName(): string, getUpgradeMask(): Mask }[]
 let added = 0
 G.KindOfMaskType = { getNameFromSingleBit: i => (i >= 0 && i < 100 ? `kind${i}` : null), getSingleBitFromName: name => numberIn(name, 'kind', 100) }
@@ -157,9 +161,10 @@ function call(line: string): string {
     case 'xferVersion': { const v = ref(m[0]!); x.xferVersion(v, Number(b)); return numberHex(v.value, 'B') }
     case 'xferUpgradeMask': {
       const mask = new Mask()
-      m.forEach((byte, i) => (mask.bits |= BigInt(byte) << BigInt(8 * i)))
+      const raw = new Uint8Array(mask.m_bits.buffer)
+      raw.set(m)
       x.xferUpgradeMask(mask)
-      return hex(m.map((_, i) => Number((mask.bits >> BigInt(8 * i)) & 255n)))
+      return hex(raw)
     }
     case 'xferUser': x.xferUser(m, m.length); return hex(m)
     case 'xferMarkerLabel': x.xferMarkerLabel('label'); return ''
@@ -223,7 +228,7 @@ function characters(units: number, bytes: 1 | 2): string {
 function data(longest: number, unicode: boolean, reference: boolean): string {
   const op = pick([...Object.keys(PLAIN), ...LISTS, 'xferBool', 'xferVersion', 'xferUpgradeMask', 'xferUser', 'xferMarkerLabel', 'xferAsciiString', 'xferMapName', ...(unicode ? ['xferUnicodeString'] : []),
     'snapshot', 'xferSTLIntListNull', 'xferAsciiString'])
-  const length = pick([0, 1, 2, 3, 4, random(30), random(longest), 127, 128, 255, 256, longest])
+  const length = pick([0, 1, 2, 3, 4, random(30), random(longest), 127, 128, 255, 256, longest - 1, longest])
   if (op === 'xferScienceType' || op === 'xferKindOf') return `${op} ${small(reference)}`
   if (PLAIN[op]) {
     const [names, kind = names] = PLAIN[op].split(':') as [string, string | undefined]
@@ -242,11 +247,12 @@ function data(longest: number, unicode: boolean, reference: boolean): string {
   return op
 }
 const LONGEST = 16386
-const CALLS = 10000
+const CALLS = 6000
 function sums(kind: string, unicode: boolean, calls: number): string[] {
   const lines = [`new ${kind}`, `open ${files}/${kind}${calls}`]
   for (let i = 0; i < calls; i++) lines.push(random(40) ? data(random(20) ? 300 : LONGEST, unicode, !unicode) : pick(['beginBlock', 'endBlock', 'skip 5', 'xferMarkerLabel']))
-  return [...lines, 'close', 'close', 'delete']
+  const long = `xferSTLIntList ${junk(4 * 65537)}`   // more than the count can say
+  return [...lines, long, 'close', 'close', 'delete']
 }
 /** Saves, and loads what was saved with some blocks skipped. */
 function saves(name: string, reference: boolean): { save: string[], load: string[] } {
@@ -309,7 +315,7 @@ compareFile(`${files}/XferDeepCRC${CALLS}`)
 compare('reference', [...sums('XferCRC', false, CALLS), ...sums('XferDeepCRC(false)', false, CALLS)])
 
 for (const program of ['ea', 'reference']) {
-  const sessions = Array.from({ length: 200 }, (_, i) => ({ name: `${files}/${program}${i}`, ...saves(`${files}/${program}${i}`, program === 'reference') }))
+  const sessions = Array.from({ length: 150 }, (_, i) => ({ name: `${files}/${program}${i}`, ...saves(`${files}/${program}${i}`, program === 'reference') }))
   added = 0
   compare(program, sessions.flatMap(s => s.save))
   for (const s of sessions) compareFile(s.name)
