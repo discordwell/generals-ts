@@ -86,7 +86,8 @@ function round(x: number, how: 'toFixed' | 'toExponential', digits: number): str
   const longer = x[how](digits + 1)
   const [mantissa, exponent = ''] = longer.split('e') as [string, string?]
   const decimals = digits + 1 - Number(exponent)
-  const between = mantissa.endsWith('5') && Number(longer) === x && (decimals <= 0 || Number.isInteger(x * 2 ** decimals))
+  // Is x just what `longer` says? Then it lies right between.
+  const between = mantissa.endsWith('5') && Number.isInteger(x * 2 ** Math.max(decimals, 0)) && (decimals >= 0 || BigInt(x) % 10n ** BigInt(-decimals) === 0n)
   if (!between || !'02468'.includes(mantissa.replace('.', '').at(-2)!)) return x[how](digits)
   return mantissa.slice(0, digits ? -1 : -2) + (exponent && `e${exponent}`)
 }
@@ -113,6 +114,8 @@ export function format(format: string, ...args: (number | string | boolean | nul
     if (conversion === 's' || conversion === 'S') return pad(String(arg ?? '(null)').slice(0, precision === undefined ? undefined : places))
     const value = 'fg'.includes(conversion) ? Number(arg) : 'di'.includes(conversion) ? Number(arg) | 0 : Number(arg) >>> 0
     const x = Math.abs(value)
+    const sign = value < 0 || Object.is(value, -0) ? '-' : 'uxX'.includes(conversion) ? '' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : ''
+    if (!Number.isFinite(x)) return pad(sign + (x ? 'inf' : 'nan'))
     let digits: string
     if (conversion === 'f') digits = round(x, 'toFixed', places)
     else if (conversion === 'g') digits = shortest(x, places || 1)
@@ -120,7 +123,6 @@ export function format(format: string, ...args: (number | string | boolean | nul
       digits = x.toString('xX'.includes(conversion) ? 16 : 10).padStart(precision === undefined ? 1 : places, '0')
       if (conversion === 'X') digits = digits.toUpperCase()
     }
-    const sign = value < 0 || Object.is(value, -0) ? '-' : 'uxX'.includes(conversion) ? '' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : ''
     if (flags.includes('0') && !flags.includes('-') && (precision === undefined || 'fg'.includes(conversion))) digits = digits.padStart(Number(width) - sign.length, '0')
     return pad(sign + digits)
   }).slice(0, MAX_FORMAT_BUF_LEN - 1)

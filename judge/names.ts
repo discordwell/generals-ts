@@ -66,7 +66,7 @@ function text(alphabet: string, longest: number): string {
 }
 const few = 'aAbB_ z\t.'
 const bytes = Array.from({ length: 255 }, (_, i) => String.fromCharCode(i + 1)).join('')
-const wide = `${few}\u00a0\u00e9\u00c9\u0416\u0436\u3000\u2028\uffe9\uff21\uff41`
+const wide = `${few}\u00a0\u00e9\u00c9\u0416\u0436\u3000\u2028\ufeff\uffe9\uff21\uff41`
 const ascii = (): string => text(pick([few, few, bytes]), 8)
 const unicode = (): string => text(wide, 8)
 
@@ -80,7 +80,7 @@ function real(): number {
   if (kind === 1) return random(200001) - 100000
   if (kind === 2) return (random(20001) - 10000) / 100
   if (kind === 3) return Math.fround((random(1 << 30) - (1 << 29)) * 10 ** (random(60) - 40))
-  if (kind === 4) return pick([0, -0, 0.5, 1.5, 2.5, 1e21, 1e22, 0.0001, 0.00001, 999999.5, 1000005, 1000015, 123456.5])
+  if (kind === 4) return pick([0, -0, 0.5, 1.5, 2.5, 1e21, 1e22, 2.5e22, 2.5e25, 4.5e25, Infinity, -Infinity, 0.0001, 0.00001, 999999.5, 1000005, 1000015, 123456.5])
   return Math.fround(random(1 << 24) / (1 << random(24)))
 }
 
@@ -355,8 +355,17 @@ const types = Object.entries({
         return call(`${kind} infos ${list.length} ${list.map(sets => `${sets.length} ${sets.map(set => set.map(x => x.toString(16)).join('.') || '-').join(' ')}`).join(' ')}`)
       }
       case 14:
-      case 15:
-        return call(`${kind} find ${i}`, finder.findBestInfo(infos, a)?.index ?? -1)
+      case 15: {
+        const find = (): void => call(`${kind} find ${i}`, finder.findBestInfo(infos, a)?.index ?? -1)
+        if (size < 64 || random(2)) return find()
+        // The bits 31 and 63 are worth the same in the finder's sum.
+        for (const [on, off] of [[31, 63], [63, 31]] as const) {
+          change(`set ${i} ${on} 1`, () => a.set(on, 1))
+          change(`set ${i} ${off} 0`, () => a.set(off, 0))
+          find()
+        }
+        return
+      }
       case 16: {
         const x = bit()
         return call(`${kind} nameIfSet ${i} ${x}`, ...attempt(() => [a.getBitNameIfSet(x)]))

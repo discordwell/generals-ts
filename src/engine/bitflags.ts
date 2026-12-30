@@ -361,7 +361,7 @@ export class SpecialPowerMaskType extends BitFlagsOf(67, SpecialPowerMaskType_s_
   declare private readonly tag: 'SpecialPowerMaskType'
 }
 
-/** There are no names for the bits of upgrades. */
+/** There are no names for the bits of upgrades. The reference has room for 512 of them, and Electronic Arts' code for 128, after which it ends in out_of_range. */
 export class UpgradeMaskType extends BitFlagsOf(128) {
   declare private readonly tag: 'UpgradeMaskType'
 }

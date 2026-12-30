@@ -16,6 +16,7 @@
 
 DynamicMemoryAllocator* TheDynamicMemoryAllocator = new DynamicMemoryAllocator;
 void *TheAsciiStringCriticalSection, *TheUnicodeStringCriticalSection;
+// UPGRADE_MAX_COUNT is 512 in the reference and 128 in Electronic Arts' code, which the port follows.
 typedef BitFlags<128, struct UpgradeMaskTypeTag> UpgradeMaskType;
 template <> const char* const UpgradeMaskType::s_bitNameList[] = {nullptr};
 
