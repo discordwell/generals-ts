@@ -1,0 +1,203 @@
+diff --git a/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp b/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
+index 35d1f2ca7..4bfc16421 100644
+--- a/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
++++ b/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
+@@ -3348,7 +3348,9 @@ void ParticleSystemManager::update()
+ 					const Coord3D *pos = p->getPosition();
+ 					Smudge *smudge = set->addSmudgeToSet(p);
+ 					smudge->m_pos.Set(pos->x, pos->y, pos->z);
+-					smudge->m_offset.Set(GameClientRandomValueReal(-0.06f,0.06f), GameClientRandomValueReal(-0.06f,0.06f));
++					const Real offsetY = GameClientRandomValueReal(-0.06f,0.06f); // generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++					const Real offsetX = GameClientRandomValueReal(-0.06f,0.06f);
++					smudge->m_offset.Set(offsetX, offsetY);
+ 					smudge->m_size = p->getSize();
+ 					smudge->m_opacity = p->getAlpha();
+ 					smudge->m_draw = false;
+diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Player.h b/GeneralsMD/Code/GameEngine/Include/Common/Player.h
+index d5412e627..b4ee335e1 100644
+--- a/GeneralsMD/Code/GameEngine/Include/Common/Player.h
++++ b/GeneralsMD/Code/GameEngine/Include/Common/Player.h
+@@ -149,7 +149,7 @@ struct SpecialPowerReadyTimerType
+ 
+ 
+ // ------------------------------------------------------------------------------------------------
+-typedef std::hash_map< PlayerIndex, Relationship, std::hash<PlayerIndex>, std::equal_to<PlayerIndex>/**/> PlayerRelationMapType;
++typedef std::map< PlayerIndex, Relationship > PlayerRelationMapType; // generals-ts: saved in the order of the indices
+ class PlayerRelationMap : public MemoryPoolObject,
+ 													public Snapshot
+ {
+diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Team.h b/GeneralsMD/Code/GameEngine/Include/Common/Team.h
+index 64365defa..8b245eb64 100644
+--- a/GeneralsMD/Code/GameEngine/Include/Common/Team.h
++++ b/GeneralsMD/Code/GameEngine/Include/Common/Team.h
+@@ -42,7 +42,7 @@ typedef UnsignedInt TeamPrototypeID;
+ #define TEAM_PROTOTYPE_ID_INVALID 0
+ 
+ // ------------------------------------------------------------------------------------------------
+-typedef std::hash_map< TeamID, Relationship, std::hash<TeamID>, std::equal_to<TeamID>/**/> TeamRelationMapType;
++typedef std::map< TeamID, Relationship > TeamRelationMapType; // generals-ts: saved in the order of the IDs
+ class TeamRelationMap : public MemoryPoolObject,
+ 												public Snapshot
+ {
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/GameLogic.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/GameLogic.h
+index 1f71a10c0..064ebcd90 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/GameLogic.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/GameLogic.h
+@@ -366,13 +366,13 @@ private:
+ 		overrides to thing template buildable status. doesn't really belong here,
+ 		but has to go somewhere. (srj)
+ 	*/
+-	typedef std::hash_map< AsciiString, BuildableStatus, rts::hash<AsciiString>, rts::equal_to<AsciiString>/**/> BuildableMap;
++	typedef std::map< AsciiString, BuildableStatus > BuildableMap; // generals-ts: saved in the order of the names
+ 	BuildableMap m_thingTemplateBuildableOverrides;
+ 
+ 	/**
+ 		overrides to control bars. doesn't really belong here, but has to go somewhere. (srj)
+ 	*/
+-	typedef std::hash_map< AsciiString, ConstCommandButtonPtr, rts::hash<AsciiString>, rts::equal_to<AsciiString>/**/> ControlBarOverrideMap;
++	typedef std::map< AsciiString, ConstCommandButtonPtr > ControlBarOverrideMap; // generals-ts: saved in the order of the names
+ 	ControlBarOverrideMap m_controlBarOverrides;
+ 
+ 	Real m_width, m_height;																	///< Dimensions of the world
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ScoreKeeper.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ScoreKeeper.cpp
+index 2c373ed17..c1a3ce039 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ScoreKeeper.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ScoreKeeper.cpp
+@@ -430,15 +430,18 @@ void ScoreKeeper::xferObjectCountMap( Xfer *xfer, ObjectCountMap *map )
+ 	AsciiString thingTemplateName;
+ 	if( xfer->getXferMode() == XFER_SAVE )
+ 	{
+-		ObjectCountMapIt it;
++		// generals-ts: in the order of the names. The map itself is in the order of addresses.
++		std::multimap< AsciiString, Int > byName;
++		for( ObjectCountMapIt entry = map->begin(); entry != map->end(); ++entry )
++			byName.insert( std::make_pair( entry->first->getName(), entry->second ) );
++		std::multimap< AsciiString, Int >::iterator it;
+ 
+ 		// save all entries
+-		for( it = map->begin(); it != map->end(); ++it )
++		for( it = byName.begin(); it != byName.end(); ++it )
+ 		{
+ 
+ 			// thing template
+-			thingTemplate = it->first;
+-			thingTemplateName = thingTemplate->getName();
++			thingTemplateName = it->first;
+ 			xfer->xferAsciiString( &thingTemplateName );
+ 
+ 			// the count
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+index 65a42c51e..680af4882 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+@@ -5078,7 +5078,7 @@ Int InGameUI::selectMatchingAcrossRegion( IRegion2D *region )
+ 	const Drawable *draw;
+ 
+ 	//std::set<AsciiString> drawableList;
+-	std::set<const ThingTemplate*> drawableList;
++	std::map<AsciiString, const ThingTemplate*> drawableList; // generals-ts: by name, not by address. It decides the order of the new group.
+ 	Bool carBomb = FALSE;
+ 
+ 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
+@@ -5088,7 +5088,7 @@ Int InGameUI::selectMatchingAcrossRegion( IRegion2D *region )
+ 		if( draw && draw->getObject() && draw->getObject()->isLocallyControlled() )
+ 		{
+ 			// Use the Object's thing template, doing so will prevent weirdness for disguised vehicles.
+-			drawableList.insert( draw->getObject()->getTemplate() );
++			drawableList[ draw->getObject()->getTemplate()->getName() ] = draw->getObject()->getTemplate();
+ 			if( draw->getObject()->testStatus( OBJECT_STATUS_IS_CARBOMB ) )
+ 			{
+ 				carBomb = TRUE;
+@@ -5099,7 +5099,7 @@ Int InGameUI::selectMatchingAcrossRegion( IRegion2D *region )
+ 	if (drawableList.empty())
+ 		return -1; // nothing useful selected to begin with - don't bother iterating
+ 
+-	std::set<const ThingTemplate*>::iterator iter;
++	std::map<AsciiString, const ThingTemplate*>::iterator iter;
+ 	const ThingTemplate *templateName;
+ 
+ 	// now use the list to select across screen
+@@ -5109,7 +5109,7 @@ Int InGameUI::selectMatchingAcrossRegion( IRegion2D *region )
+ 	for( iter = drawableList.begin(); iter != drawableList.end(); ++iter )
+ 	{
+ 		// get this drawable
+-		templateName = *iter;
++		templateName = iter->second;
+ 
+ 		data.templateToSelect = templateName;
+ 		data.isCarBomb        = carBomb;
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
+index 8d2c95556..d74c8711f 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
+@@ -185,7 +185,10 @@ UpdateSleepTime StructureCollapseUpdate::update()
+ 
+ 		const Coord3D *currentPosition = building->getPosition();
+ 		Vector3 shudder;
+-		shudder.Set(GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), 0);
++		// generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++		const Real shudderY = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
++		const Real shudderX = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
++		shudder.Set(shudderX, shudderY, 0);
+ 
+ 		const Matrix3D *instMatrix = building->getDrawable()->getInstanceMatrix();
+ 		Matrix3D newInstMatrix;
+@@ -213,7 +216,10 @@ UpdateSleepTime StructureCollapseUpdate::update()
+ 
+ 		const Coord3D *currentPosition = building->getPosition();
+ 		Vector3 shudder;
+-		shudder.Set(GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), m_currentHeight);
++		// generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++		const Real shudderY = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
++		const Real shudderX = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
++		shudder.Set(shudderX, shudderY, m_currentHeight);
+ 		const Matrix3D *instMatrix = building->getDrawable()->getInstanceMatrix();
+ 		Matrix3D newInstMatrix;
+ 		newInstMatrix = *instMatrix;
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
+index 1f4066689..24c08beef 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
+@@ -282,18 +282,22 @@ void AttackPriorityInfo::xfer( Xfer *xfer )
+ 		if( m_priorityMap )
+ 		{
+ 
++			// generals-ts: in the order of the names. The map itself is in the order of addresses.
++			std::multimap< AsciiString, Int > byName;
++			for( AttackPriorityMap::const_iterator entry = m_priorityMap->begin(); entry != m_priorityMap->end(); ++entry )
++				byName.insert( std::make_pair( entry->first->getName(), entry->second ) );
++
+ 			// iterate all the entries
+-			AttackPriorityMap::const_iterator it;
++			std::multimap< AsciiString, Int >::const_iterator it;
+ 			UnsignedShort count = 0;
+-			for( it = m_priorityMap->begin(); it != m_priorityMap->end(); ++it )
++			for( it = byName.begin(); it != byName.end(); ++it )
+ 			{
+ 
+ 				// keep a count for sanity
+ 				++count;
+ 
+ 				// write thing template name
+-				thingTemplate = (*it).first;
+-				thingTemplateName = thingTemplate->getName();
++				thingTemplateName = (*it).first;
+ 				DEBUG_ASSERTCRASH( thingTemplateName.isEmpty() == FALSE,
+ 													 ("AttackPriorityInfo::xfer - Writing an empty thing template name") );
+ 				xfer->xferAsciiString( &thingTemplateName );
+diff --git a/cmake/compilers.cmake b/cmake/compilers.cmake
+index 125c0eaf2..0bf880f1c 100644
+--- a/cmake/compilers.cmake
++++ b/cmake/compilers.cmake
+@@ -62,6 +62,11 @@ if (NOT IS_VS6_BUILD)
+         # Prevent FMA contraction (a*b+c -> fmadd) which skips intermediate
+         # rounding and breaks cross-platform deterministic math parity with MSVC (/fp:precise).
+         add_compile_options(-ffp-contract=off)
++        # generals-ts: what nobody sets is 0. Locals are filled with 0, and gcc may not delete the zeroing in operator new.
++        add_compile_options(-ftrivial-auto-var-init=zero)
++        if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
++            add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
++        endif()
+         # GeneralsX @performance Mr. Meeseeks 24/12/2026 Upgrade RelWithDebInfo from -O2 to -O3 while keeping -ffp-contract=off determinism.
+         if (NOT EMSCRIPTEN)
+             string(REPLACE "-O2" "-O3" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
