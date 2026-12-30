@@ -2867,6 +2867,9 @@ export const RenderObjClass_DEFAULT_BITS = 1537
 export const DebugType = { WWDEBUG_TYPE_INFORMATION: 0, WWDEBUG_TYPE_WARNING: 1, WWDEBUG_TYPE_ERROR: 2, WWDEBUG_TYPE_USER: 3 } as const
 export type DebugType = (typeof DebugType)[keyof typeof DebugType]
 
+// Libraries/Source/WWVegas/WWLib/mutex.h
+export const MutexClass_WAIT_INFINITE = -1
+
 // Libraries/Source/WWVegas/WWMath/aaplane.h
 export const AAPlaneClass_AxisEnum = { XNORMAL: 0, YNORMAL: 1, ZNORMAL: 2 } as const
 export type AAPlaneClass_AxisEnum = (typeof AAPlaneClass_AxisEnum)[keyof typeof AAPlaneClass_AxisEnum]
