@@ -25,6 +25,8 @@ import { Vector3 } from './vector3.ts'
 import { sum2, sum3, WWMATH_EPSILON, WWMath } from './wwmath.ts'
 
 const fround = Math.fround
+/** For Multiply */
+const tmp = new Float32Array(9)
 
 /** Row `i` of a and column `j` of b, for matrices of `m` and `n` numbers a row. */
 export const ROWCOL = (a: Float32Array, m: number, i: number, b: Float32Array, n: number, j: number): number =>
@@ -257,7 +259,11 @@ export class Matrix3x3 {
 
   /** The result may go into A or, as in the C++, into B. */
   static Multiply(A: Matrix3x3, B: Matrix3x3, set_res: Matrix3x3): void {
-    const a = set_res === A ? A.Row.slice() : A.Row
+    let a = A.Row
+    if (set_res === A) {
+      tmp.set(a)
+      a = tmp
+    }
     const b = B.Row
     const res = set_res.Row
     for (let j = 0; j < 3; j++) {

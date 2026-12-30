@@ -474,8 +474,12 @@ export class Matrix3D {
 
   /** Matrix multiplication without temporaries. The result may go into A or B. */
   static Multiply(A: Matrix3D, B: Matrix3D, set_res: Matrix3D): void {
-    if (set_res === A) set_res.postMul(B)
-    else set_res.mul(A, B)
+    if (set_res === A) {
+      tmp.set(A)
+      set_res.mul(tmp, B)
+    } else {
+      set_res.mul(A, B)
+    }
   }
 
   Transform_Min_Max_AABox(min: Vector3, max: Vector3, set_min: Vector3, set_max: Vector3): void {
@@ -688,6 +692,9 @@ export class Matrix3D {
   static readonly RotateZ180 = Matrix3D.of(-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0)
   static readonly RotateZ270 = Matrix3D.of(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0)
 }
+
+/** For Multiply */
+const tmp = new Matrix3D()
 
 export class DynamicMatrix3D {
   readonly Mat = new Matrix3D()

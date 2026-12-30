@@ -348,6 +348,7 @@ export class WWMath {
 
   /** Rounds, halves to the even number. For float and double, as an Int. */
   static Float_To_Long(f: number): number {
+    if (Math.abs(f) >= 2 ** 63) return 0 // the low half of the smallest 64-bit number
     const below = Math.floor(f)
     const rest = f - below
     return (rest > 0.5 || (rest === 0.5 && below % 2 !== 0) ? below + 1 : below) | 0
