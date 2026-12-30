@@ -43,7 +43,7 @@ const fround = Math.fround
 const ENGINE = [
   'htree', 'pivot', 'hanim', 'hrawanim', 'hcanim', 'hmorphanim', 'motchan', 'hanimmgr', 'htreemgr', 'meshgeometry', 'meshmdl', 'meshmdlio', 'meshmatdesc', 'matinfo',
   'vertmaterial', 'shader', 'w3d_util', 'aabtree', 'hlod', 'hmdldef', 'distlod', 'collect', 'snappts', 'boxrobj', 'nullrobj', 'dazzle', 'ringobj', 'sphereobj',
-  'prim_anim', 'part_ldr', 'agg_def', 'rendobj', 'animobj', 'composite', 'texture', 'chunkio', 'wwstring', 'realcrc', 'mutex', 'refcount', 'vector', 'matrix3d',
+  'prim_anim', 'part_ldr', 'agg_def', 'rendobj', 'animobj', 'composite', 'texture', 'texturefilter', 'chunkio', 'wwstring', 'realcrc', 'mutex', 'refcount', 'vector', 'matrix3d',
   'matrix3', 'matrix4', 'quat', 'wwmath', 'v3_rnd', 'random', 'slnode', 'nstrdup', 'hash',
 ]
 /** Files into which w3d-inside.cpp has to look, and what is changed in a copy of a file so that it tells what it has. */
@@ -246,7 +246,8 @@ function compressed(tree: Tree, Name: string, Flavor: number): void {
         chunk(F.W3D_CHUNK_COMPRESSED_ANIMATION_CHANNEL, join_(make(F.W3dAdaptiveDeltaAnimChannelStruct, { NumFrames, Pivot, VectorLen, Flags, Scale: pick([0.001, 0.01, 1 / 64]), Data: [...new Uint32Array(whole.slice(0, 4).buffer)] }), whole.subarray(4)))
       }
     }, Pivot => {
-      const list = times().map(t => (t | (chance(2) ? 0x80000000 : 0)) >>> 0)
+      const late = below(3)
+      const list = times().map(t => ((t + late) | (chance(2) ? 0x80000000 : 0)) >>> 0)
       chunk(F.W3D_CHUNK_COMPRESSED_BIT_CHANNEL, join_(make(F.W3dTimeCodedBitChannelStruct, { NumTimeCodes: list.length, Pivot, Flags: F.BIT_CHANNEL_VIS, DefaultVal: 1, Data: list.slice(0, 1) }), u32(list.slice(1))))
     })
   })
@@ -258,8 +259,10 @@ function morphing(tree: Tree, Name: string, poses: string[]): void {
     for (const pose of poses) {
       chunk(F.W3D_CHUNK_MORPHANIM_CHANNEL, () => {
         chunk(F.W3D_CHUNK_MORPHANIM_POSENAME, encode(`${tree.Name}.${pose}`))
-        let t = 0
-        chunk(F.W3D_CHUNK_MORPHANIM_KEYDATA, u32(many(1 + below(8), () => [t += 1 + below(6), below(30)]).flat()))
+        // A single key has to lie at 0: before it the C++ would read behind the end of the keys.
+        const n = 1 + below(8)
+        let t = n === 1 ? -1 : below(3) - 1
+        chunk(F.W3D_CHUNK_MORPHANIM_KEYDATA, u32(many(n, () => [t += 1 + (n === 1 ? 0 : below(6)), below(30)]).flat()))
       })
     }
     chunk(F.W3D_CHUNK_MORPHANIM_PIVOTCHANNELDATA, u32(many(tree.Bones, () => below(poses.length))))
@@ -334,7 +337,7 @@ function mesh(tree: Tree): void {
       Version: oldest ? 0x20000 : F.W3D_CURRENT_MESH_VERSION, Attributes, MeshName: 'box', ContainerName: chance(4) ? '' : tree.Name, NumTris: T, NumVertices: V, SortLevel: pick([0, 0, 5]),
       NumMaterials: 0,
     }))
-    if (chance(2)) chunk(F.W3D_CHUNK_MESH_USER_TEXT, encode('a box = of wood\n'))
+    for (let texts = below(3); texts > 0; texts--) chunk(F.W3D_CHUNK_MESH_USER_TEXT, encode(`a box = of wood ${texts}\n`))
     // One in ten lacks its last corner, and the rest of the file is then not read.
     chunk(F.W3D_CHUNK_VERTICES, f32(corners.slice(0, chance(10) ? 7 : 8).flat()))
     chunk(chance(4) ? F.W3D_CHUNK_SURRENDER_NORMALS : F.W3D_CHUNK_VERTEX_NORMALS, f32(many(V * 3, real)))
@@ -763,7 +766,7 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
       float(...m.Row)
       say('Simple_Evaluate_Pivot')
       if (below(4) === 0) {
-        const percentage = below(65) / 64
+        const percentage = fround(below(1001) / 1000)
         t.Blend_Update(root, a, frame, other, fround(frame * 0.5), percentage)
         pose('Blend_Update', t)
         const combo = new HAnimComboClass(2 + below(2))
@@ -808,7 +811,7 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
     say('Get_Bone_Index')
   }
 
-  state = 1
+  state = (Math.imul(bytes.length, 2654435761) | 1) >>> 0 // each file asks for other poses
   float(...filtertable)
   say('filtertable')
   const cload = new ChunkLoadClass(new MemoryFile(bytes))

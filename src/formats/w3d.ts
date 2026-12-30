@@ -784,10 +784,13 @@ export interface W3dAggregate {
   MiscInfo: F.W3dAggregateMiscInfo
 }
 
+/** RenderObjClass::CLASSID_HLOD */
+const CLASSID_HLOD = 25
+
 /** AggregateDefClass::Load_W3D. Textures that it wants replaced are obsolete, and the engine only counts them. */
 export function Load_Aggregate(cload: ChunkLoadClass): W3dAggregate | null {
   const aggregate: W3dAggregate = {
-    kind: 'aggregate', Name: '', Version: 0, Info: { BaseModelName: '', SubobjectCount: 0 }, Subobjects: [], MiscInfo: { OriginalClassID: 0, Flags: 0 },
+    kind: 'aggregate', Name: '', Version: 0, Info: { BaseModelName: '', SubobjectCount: 0 }, Subobjects: [], MiscInfo: { OriginalClassID: CLASSID_HLOD, Flags: 0 },
   }
   while (cload.Open_Chunk()) {
     let ok = true

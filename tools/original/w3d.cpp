@@ -25,6 +25,7 @@
 #include "WW3D2/aabtree.h"
 #include "WW3D2/texture.h"
 #include "WW3D2/w3derr.h"
+#include "WW3D2/ww3d.h"
 #include "WW3D2/dx8renderer.h"
 #include "WWMath/lookuptable.h"
 #include "WWLib/chunkio.h"
@@ -89,6 +90,7 @@ void *createW3DMemPool(const char *, int) { return nullptr; }
 void *allocateFromW3DMemPool(void *, int size) { return calloc(1, size); }
 void freeFromW3DMemPool(void *, void *p) { free(p); }
 void LookupTableMgrClass::Init() {}
+WW3D::PrelitModeEnum WW3D::PrelitMode = WW3D::PRELIT_MODE_LIGHTMAP_MULTI_PASS;
 void DX8MeshRendererClass::Unregister_Mesh_Type(MeshModelClass *) {}
 
 static uint32_t state = 1;
@@ -211,7 +213,7 @@ static void play(HAnimClass *a, HTreeClass *original) {
 		a->Get_Translation(v, bone, frame); floats(&v, 3); a->Get_Orientation(q, bone, frame); floats(&q, 4); a->Get_Transform(m, bone, frame); put(m); put((int)a->Get_Visibility(bone, frame)); say("Get_Transform");
 		put((int)t.Simple_Evaluate_Pivot(a, bone, frame, root, &m)); put(m); put((int)t.Simple_Evaluate_Pivot(bone, root, &m)); put(m); say("Simple_Evaluate_Pivot");
 		if (below(4) == 0) {
-			float percentage = (float)below(65) / 64.0f;
+			float percentage = (float)below(1001) / 1000.0f;
 			t.Blend_Update(root, a, frame, other, frame * 0.5f, percentage); pose("Blend_Update", t);
 			HAnimComboClass combo(2 + below(2));
 			for (int i = 0; i < combo.Get_Num_Anims(); i++) { combo.Set_Motion(i, i & 1 ? other : a); combo.Set_Frame(i, frame * 0.25f * i); combo.Set_Weight(i, (float)below(5) / 4.0f); }
@@ -238,6 +240,7 @@ int main(int argc, char **argv) {
 	WW3DAssetManager::TheInstance = new Manager;
 	{ AdaptiveDeltaMotionChannelClass once; put_filtertable(); say("filtertable"); }
 	FILE *f = fopen(argv[1], "rb"); MemoryFile file; fseek(f, 0, SEEK_END); file.data.resize(ftell(f)); rewind(f); if (fread(file.data.data(), 1, file.data.size(), f) != file.data.size()) return 1;
+	state = (uint32_t)file.data.size() * 2654435761u | 1; /* each file asks for other poses */
 	ChunkLoadClass cload(&file);
 	while (cload.Open_Chunk()) {
 		switch (cload.Cur_Chunk_ID()) {
