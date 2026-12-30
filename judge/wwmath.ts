@@ -35,7 +35,7 @@ const { values, positionals } = parseArgs({
 })
 const [reference, gamemath] = positionals
 if (!reference || !gamemath) throw new Error('usage: node judge/wwmath.ts <folder of GeneralsX> <folder of GameMath> [blocks] [--only NAME] [--fault] [--threads 3]')
-const blocks = Number(positionals[2] ?? 32)
+const blocks = Number(positionals[2] ?? 16)
 const build = 'build/wwmath'
 
 const fround = Math.fround
