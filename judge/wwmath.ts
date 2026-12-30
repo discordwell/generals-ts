@@ -212,6 +212,7 @@ const tests: Record<string, () => void> = {
     on(v, a, (c) => c.plusEquals(b)); on(v, a, (c) => c.minusEquals(b)); on(v, a, (c) => c.timesEquals(k)); on(v, a, (c) => c.dividedByEquals(k))
     v(a.times(k)); v(a.times(k)); v(a.dividedBy(k)); v(a.plus(b)); v(a.minus(b)); put(Vector2.Dot_Product(a, b)); put(Vector2.Dot_Product(a, b)); put(Vector2.Perp_Dot_Product(a, b))
     bool(a.equals(b)); bool(!a.equals(b)); bool(a.equals(a)); bool(vec2.Equal_Within_Epsilon_Vector2(a, b, k)); bool(a.Is_Valid())
+    for (let i = 0; i < 2; i++) { c.set(a); c.setAt(i, b.at(i)); bool(vec2.Equal_Within_Epsilon_Vector2(a, c, Math.abs(fround(a.at(i) - b.at(i))))) }
     on(v, a, (c) => c.Update_Min(b)); on(v, a, (c) => c.Update_Max(b)); on(v, a, (c) => c.Scale(k, s)); on(v, a, (c) => c.Scale_Vector2(b))
     put(Vector2.Distance(a, b)); put(Vector2.Quick_Distance(a, b)); put(vec2.Quick_Distance(k, s, t, a.X)); put(vec2.Distance(k, s, t, a.X))
     Vector2.Lerp(a, b, k, c); v(c); v(vec2.Normalize_Vector2(a)); c.set(a); vec2.Swap_Vector2(c, b); v(c); v(b)
@@ -235,6 +236,7 @@ const tests: Record<string, () => void> = {
     on(v, a, (c) => c.Normalize()); put(a.Length()); put(a.Length2()); put(a.Quick_Length()); on(v, a, (c) => c.Scale(b)); v(a.negated()); v(a.clone())
     on(v, a, (c) => c.plusEquals(b)); on(v, a, (c) => c.minusEquals(b)); on(v, a, (c) => c.timesEquals(k)); on(v, a, (c) => c.dividedByEquals(k))
     v(a.times(k)); v(a.times(k)); v(a.dividedBy(k)); v(a.plus(b)); v(a.minus(b)); put(Vector3.Dot_Product(a, b)); put(Vector3.Dot_Product(a, b)); bool(a.equals(b)); bool(!a.equals(b)); bool(a.equals(a))
+    for (let i = 0; i < 3; i++) { c.set(a); c.setAt(i, b.at(i)); bool(Equal_Within_Epsilon(a, c, Math.abs(fround(a.at(i) - b.at(i))))) }
     bool(Equal_Within_Epsilon(a, b, k)); bool(a.Is_Valid()); put(Vector3.Distance(a, b)); put(Vector3.Quick_Distance(a, b))
     on(v, a, (c) => c.Update_Min(b)); on(v, a, (c) => c.Update_Max(b)); on(v, a, (c) => c.Cap_Absolute_To(b))
     Vector3.Lerp(a, b, k, c); v(c); Vector3.Add(a, b, c); v(c); Vector3.Subtract(a, b, c); v(c); c.set(a); Swap(c, b); v(c); v(b)
@@ -425,6 +427,7 @@ const tests: Record<string, () => void> = {
     v(qt.Inverse(a)); v(qt.Conjugate(a)); v(a.plus(b)); v(a.minus(b)); v(a.times_float(k)); v(a.times_float(k)); v(a.times(b)); v(a.dividedBy(b)); v(qt.Normalize(a)); bool(qt.Equal_Within_Epsilon_Quaternion(a, b, k))
     v(qt.Axis_To_Quat(p, k)); v(qt.Trackball(k, s, t, u, p.X)); v(qt.Trackball(k, s, k, s, p.X))
     a.Rotate_Vector(p, p); v(p)
+    for (let i = 0; i < 4; i++) { c.set(a); c.setAt(i, b.at(i)); bool(qt.Equal_Within_Epsilon_Quaternion(a, c, Math.abs(fround(a.at(i) - b.at(i))))) }
   },
 
   quat_slerps() {

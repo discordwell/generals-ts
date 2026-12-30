@@ -207,6 +207,7 @@ TEST(vector2) {
   c = a; c += b; put(c); c = a; c -= b; put(c); c = a; c *= k; put(c); c = a; c /= k; put(c);
   put(a * k); put(k * a); put(a / k); put(a + b); put(a - b); put(a * b); put(Vector2::Dot_Product(a, b)); put(Vector2::Perp_Dot_Product(a, b));
   put(a == b); put(a != b); put(a == a); put(Equal_Within_Epsilon(a, b, k)); put(a.Is_Valid());
+  for (int i = 0; i < 2; i++) { c = a; c[i] = b[i]; put(Equal_Within_Epsilon(a, c, fabsf(a[i] - b[i]))); }
   c = a; c.Update_Min(b); put(c); c = a; c.Update_Max(b); put(c); c = a; c.Scale(k, s); put(c); c = a; c.Scale(b); put(c);
   put(Vector2::Distance(a, b)); put(Vector2::Quick_Distance(a, b)); put(Quick_Distance(k, s, t, a.X)); put(Distance(k, s, t, a.X));
   Vector2::Lerp(a, b, k, &c); put(c); put(Normalize(a)); c = a; Swap(c, b); put(c); put(b);
@@ -231,6 +232,7 @@ TEST(vector3) {
   c = a; c.Normalize(); put(c); put(a.Length()); put(a.Length2()); put(a.Quick_Length()); c = a; c.Scale(b); put(c); put(-a); put(+a);
   c = a; c += b; put(c); c = a; c -= b; put(c); c = a; c *= k; put(c); c = a; c /= k; put(c);
   put(a * k); put(k * a); put(a / k); put(a + b); put(a - b); put(a * b); put(Vector3::Dot_Product(a, b)); put(a == b); put(a != b); put(a == a);
+  for (int i = 0; i < 3; i++) { c = a; c[i] = b[i]; put(Equal_Within_Epsilon(a, c, fabsf(a[i] - b[i]))); }
   put(Equal_Within_Epsilon(a, b, k)); put(a.Is_Valid()); put(Vector3::Distance(a, b)); put(Vector3::Quick_Distance(a, b));
   c = a; c.Update_Min(b); put(c); c = a; c.Update_Max(b); put(c); c = a; c.Cap_Absolute_To(b); put(c);
   Vector3::Lerp(a, b, k, &c); put(c); Vector3::Add(a, b, &c); put(c); Vector3::Subtract(a, b, &c); put(c); c = a; Swap(c, b); put(c); put(b);
@@ -422,6 +424,7 @@ TEST(quat) {
   put(Inverse(a)); put(Conjugate(a)); put(a + b); put(a - b); put(k * a); put(a * k); put(a * b); put(a / b); put(Normalize(a)); put(Equal_Within_Epsilon(a, b, k));
   put(Axis_To_Quat(v, k)); put(Trackball(k, s, t, u, v.X)); put(Trackball(k, s, k, s, v.X));
   c = a; c.Rotate_Vector(v, &v); put(v);
+  for (int i = 0; i < 4; i++) { c = a; c[i] = b[i]; put(Equal_Within_Epsilon(a, c, fabsf(a[i] - b[i]))); }
 }
 
 TEST(quat_slerps) {
