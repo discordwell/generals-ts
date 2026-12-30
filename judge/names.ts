@@ -15,7 +15,6 @@ import { Dict, Dict_DataType } from '../src/engine/dict.ts'
 import { G, KEYNAME, NAMEKEY, NameKeyGenerator, StaticNameKey } from '../src/engine/namekeygenerator.ts'
 import { ref } from '../src/engine/ref.ts'
 import { SparseMatchFinder } from '../src/engine/sparsematchfinder.ts'
-import { type Xfer, XferMode } from '../src/engine/xfer.ts'
 
 const gx = process.argv[2]
 if (!gx) throw new Error('usage: node judge/names.ts <folder of GeneralsX> [calls]')
@@ -253,7 +252,8 @@ function dict(): void {
   }
 }
 
-/** Writes down what it is given, and gives it back when loading. */
+/** Writes down what it is given, and gives it back when loading, which is mode 2 of Xfer. */
+const LOAD = 2
 class Pieces {
   readonly mode: number
   readonly pieces: string[]
@@ -266,7 +266,7 @@ class Pieces {
     return this.mode
   }
   private piece<T>(v: { value: T }, read: (s: string) => T): void {
-    if (this.mode === XferMode.XFER_LOAD) v.value = read(this.pieces[this.next++] ?? '0')
+    if (this.mode === LOAD) v.value = read(this.pieces[this.next++] ?? '0')
     else this.pieces.push(String(v.value))
   }
   xferVersion(v: { value: number }): void {
@@ -396,11 +396,11 @@ const types = Object.entries({
         return change(line, () => (how === 'parse' ? (a.parse(ini, s), [hex(s.value)]) : F.parseFromINI(ini, null, ref(a))))
       }
       default: {
-        const mode = pick([XferMode.XFER_SAVE, XferMode.XFER_LOAD, XferMode.XFER_CRC, XferMode.XFER_INVALID])
+        const mode = random(4)
         const load = Array.from({ length: random(4) }, name)
-        const pieces = mode === XferMode.XFER_LOAD ? ['1', String(load.length), ...load] : []
+        const pieces = mode === LOAD ? ['1', String(load.length), ...load] : []
         const xfer = new Pieces(mode, [...pieces])
-        return change(`xfer ${i} ${mode} ${pieces.length} ${pieces.map(hex).join(' ')}`, () => (a.xfer(xfer as unknown as Xfer), xfer.pieces.map(p => p || '-')))
+        return change(`xfer ${i} ${mode} ${pieces.length} ${pieces.map(hex).join(' ')}`, () => (a.xfer(xfer), xfer.pieces.map(p => p || '-')))
       }
     }
   }

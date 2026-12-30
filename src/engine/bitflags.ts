@@ -21,9 +21,20 @@
 
 import { compareNoCase } from './asciistring.ts'
 import { ref, type Ref } from './ref.ts'
-import { type Xfer, XferMode } from './xfer.ts'
 
-type Tokens = { getNextToken(): string; getNextTokenOrNull(): string | null }
+/** What is asked of INI and Xfer. */
+interface Tokens {
+  getNextToken(): string
+  getNextTokenOrNull(): string | null
+}
+interface Xfer {
+  getXferMode(): number
+  xferVersion(versionData: Ref<number>, currentVersion: number): void
+  xferInt(intData: Ref<number>): void
+  xferAsciiString(asciiStringData: Ref<string>): void
+  xferUser(data: Int32Array, dataSize: number): void
+}
+const XferMode = { XFER_SAVE: 1, XFER_LOAD: 2, XFER_CRC: 3 } as const
 
 const kInit = 0
 
