@@ -1,0 +1,178 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Translated to TypeScript and changed: GameText.cpp and GameText.h. The functions that read the files are in src/formats/csf.ts.
+//
+// Left out, since nothing in the game sees them: m_maxLabelLen, m_language, the list of missing labels that a debug build prints,
+// and the title of the window. A lookup table holds the StringInfo itself, where the C++ has a pointer to its label and one to it.
+
+import { getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
+import { ref, type Ref } from './ref.ts'
+
+/** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
+export const G = {
+  TheFileSystem: null as { openFile(filename: string, access: number): (Readable & { close(): void }) | null } | null,
+  TheLanguageFilter: null as { filterLine(line: Ref<string>): void } | null,
+  TheGameText: null as GameTextInterface | null,
+}
+/** registry.cpp: this is what the original takes when the registry does not name a language. */
+export const Registry = { GetRegistryLanguage: (): string => 'english' }
+const File = { READ: 0x01, TEXT: 0x20, BINARY: 0x40 } as const
+
+// WinMain.cpp
+const g_strFile = 'data\\Generals.str'
+const g_csfFile = (language: string): string => `data\\${language}\\Generals.csf`
+
+/** Game text interface object for localised text. */
+export interface GameTextInterface {
+  init(): void
+  reset(): void
+  update(): void
+  destroy(): void
+  /** Returns the associated labeled unicode text. */
+  fetch(label: string, exists?: Ref<boolean> | null): string
+  /** Returns the same array each time, with other labels in it. */
+  getStringsWithLabelPrefix(label: string): string[]
+  initMapStringFile(filename: string): void
+}
+
+export function CreateGameTextInterface(): GameTextInterface {
+  return new GameTextManager()
+}
+
+/** What `read` makes of the file, or `null` if there is no such file. */
+function readFile<T>(filename: string, access: number, read: (file: Readable) => T): T | null {
+  const file = G.TheFileSystem!.openFile(filename, File.READ | access)
+  if (file === null) return null
+  const result = read(file)
+  file.close()
+  return result
+}
+
+const newStringInfo = (count: number): StringInfo[] => Array.from({ length: count }, () => new StringInfo())
+
+const compareLUT = (a: StringInfo, b: StringInfo): number => stricmp(a.label, b.label)
+
+/** As the C library of the reference does it: which of several equal labels is found depends on the way of the search. */
+function bsearch(label: string, lut: StringInfo[], count: number): StringInfo | null {
+  let l = 0
+  let u = count
+  while (l < u) {
+    const idx = (l + u) >>> 1
+    const comparison = stricmp(label, lut[idx]!.label)
+    if (comparison < 0) u = idx
+    else if (comparison > 0) l = idx + 1
+    else return lut[idx]!
+  }
+  return null
+}
+
+export class GameTextManager implements GameTextInterface {
+  m_textCount = 0
+  m_stringInfo: StringInfo[] | null = null
+  m_stringLUT: StringInfo[] | null = null
+  m_initialized = false
+  m_failed = '***FATAL*** String Manager failed to initilaize properly'
+  m_mapStringInfo: StringInfo[] | null = null
+  m_mapStringLUT: StringInfo[] | null = null
+  m_mapTextCount = 0
+  m_asciiStringVec: string[] = []
+
+  destroy(): void {
+    this.deinit()
+  }
+
+  init(): void {
+    const csfFile = g_csfFile(Registry.GetRegistryLanguage())
+    if (this.m_initialized) return
+    this.m_initialized = true
+
+    let textCount = readFile(g_strFile, File.TEXT, getStringCount)
+    const isStringFile = textCount !== null
+    if (!isStringFile) textCount = readFile(csfFile, File.BINARY, getCSFInfo)
+    if (textCount === null) return
+    this.m_textCount = textCount
+    if (this.m_textCount === 0) return
+
+    const stringInfo = (this.m_stringInfo = newStringInfo(this.m_textCount))
+    const parsed = isStringFile
+      ? readFile(g_strFile, File.TEXT, (file) => parseStringFile(file, stringInfo))
+      : readFile(csfFile, File.BINARY, (file) => parseCSF(file, stringInfo))
+    if (!parsed) {
+      this.deinit()
+      return
+    }
+    this.m_stringLUT = stringInfo.toSorted(compareLUT)
+  }
+
+  deinit(): void {
+    this.m_stringInfo = null
+    this.m_stringLUT = null
+    this.m_textCount = 0
+    this.m_initialized = false
+  }
+
+  update(): void {}
+
+  reset(): void {
+    this.m_mapStringInfo = null
+    this.m_mapStringLUT = null
+  }
+
+  initMapStringFile(filename: string): void {
+    this.m_mapTextCount = readFile(filename, File.TEXT, getStringCount) ?? 0
+    const mapStringInfo = (this.m_mapStringInfo = newStringInfo(this.m_mapTextCount))
+    readFile(filename, File.TEXT, (file) => parseStringFile(file, mapStringInfo, filterLine))
+    this.m_mapStringLUT = mapStringInfo.toSorted(compareLUT)
+  }
+
+  fetch(label: string, exists: Ref<boolean> | null = null): string {
+    if (this.m_stringInfo === null) {
+      if (exists) exists.value = false
+      return this.m_failed
+    }
+    let lookUp = bsearch(label, this.m_stringLUT!, this.m_textCount)
+    if (lookUp === null && this.m_mapStringLUT && this.m_mapTextCount) {
+      lookUp = bsearch(label, this.m_mapStringLUT, this.m_mapTextCount)
+    }
+    if (exists) exists.value = lookUp !== null
+    return lookUp === null ? `MISSING: '${label}'` : lookUp.text
+  }
+
+  getStringsWithLabelPrefix(label: string): string[] {
+    this.m_asciiStringVec.length = 0
+    if (this.m_stringLUT) {
+      for (let i = 0; i < this.m_textCount; ++i) {
+        if (this.m_stringLUT[i]!.label.startsWith(label)) this.m_asciiStringVec.push(this.m_stringLUT[i]!.label)
+      }
+    }
+    if (this.m_mapStringLUT) {
+      for (let i = 0; i < this.m_mapTextCount; ++i) {
+        if (this.m_mapStringLUT[i]!.label.startsWith(label)) this.m_asciiStringVec.push(this.m_mapStringLUT[i]!.label)
+      }
+    }
+    return this.m_asciiStringVec
+  }
+}
+
+function filterLine(text: string): string {
+  if (G.TheLanguageFilter === null) return text
+  const line = ref(text)
+  G.TheLanguageFilter.filterLine(line)
+  return line.value
+}
