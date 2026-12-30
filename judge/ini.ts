@@ -59,12 +59,12 @@ const fields: [string, string, string, unknown, string, () => string][] = [
   ['Image', 'parseMappedImage', 'NULL', null, 'm_image', () => word()],
   ['Anim', 'parseAnim2DTemplate', 'NULL', null, 'm_anim', () => word()],
   ['Percent', 'parsePercentToReal', 'NULL', null, 'm_percent', () => real() + one(['%', '%', ' %', '%%', ''])],
-  ['Bits8', 'parseBitString8', 'flagNames', flagNames, 'm_bits8', () => {
-    const names = flags(9)
+  ['Bits8', 'parseBitString8', 'flagNames', [...flagNames, null], 'm_bits8', () => {
+    const names = flags(next(20) ? 9 : 10) // Flag8 is one too many.
     if (names.trim() === '' || /[+-]/.test(names)) only |= 1 // The original adds to a number that nobody set.
     return names
   }],
-  ['Bits32', 'parseBitString32', 'flagNames', flagNames, 'm_bits32', () => flags(41)],
+  ['Bits32', 'parseBitString32', 'flagNames', [...flagNames, null], 'm_bits32', () => flags(41)],
   ['RGB', 'parseRGBColor', 'NULL', null, 'm_rgb', () => tagged(['R', 'G', 'B'], () => small(256))],
   ['RGBA', 'parseRGBAColorInt', 'NULL', null, 'm_rgba', () => tagged(['R', 'G', 'B', 'A'].slice(0, 3 + next(2)), () => small(256))],
   ['Color', 'parseColorInt', 'NULL', null, 'm_color', () => tagged(['R', 'G', 'B', 'A'].slice(0, 3 + next(2)), () => small(256))],
@@ -83,8 +83,8 @@ const fields: [string, string, string, unknown, string, () => string][] = [
   ['Upgrade', 'parseUpgradeTemplate', 'NULL', null, 'm_upgrade', () => one([word(), 'None'])],
   ['Power', 'parseSpecialPowerTemplate', 'NULL', null, 'm_power', () => one([word(), 'None'])],
   ['Science', 'parseScience', 'NULL', null, 'm_science', () => word()],
-  ['Index', 'parseIndexList', 'flagNames', flagNames, 'm_index', () => flag(41)],
-  ['ByteIndex', 'parseByteSizedIndexList', 'flagNames', flagNames, 'm_byteIndex', () => flag(41)],
+  ['Index', 'parseIndexList', 'flagNames', [...flagNames, null], 'm_index', () => flag(41)],
+  ['ByteIndex', 'parseByteSizedIndexList', 'flagNames', [...flagNames, null], 'm_byteIndex', () => flag(41)],
   ['Lookup', 'parseLookupList', 'lookup', lookup, 'm_lookup', () => one(['Near', 'near', 'NEAR', 'far', 'FAR', 'Far', 'Farther'])],
   ['Random', 'parseGameClientRandomVariable', 'NULL', null, 'm_random', () => `${real()} ${real()} ${one(['', '', 'uniform', 'CONSTANT', 'High_Bias', 'GAUSSIAN', 'none'])}`],
   ['DurationReal', 'parseDurationReal', 'NULL', null, 'm_durationReal', () => real()],
@@ -106,7 +106,7 @@ function digits(n: number): string {
   return s
 }
 const sign = (): string => one(['', '', '', '', '-', '+'])
-const small = (n: number): string => (mistake() ? one(['12.75', '7up', '-1', '-32769', '65536', 'x', '-', '+-1', '']) : one(['', '', '+']) + next(n))
+const small = (n: number): string => (mistake() ? one(['12.75', '7up', '-1', '-32768', '-32769', '65536', 'x', '-', '+-1', '']) : one(['', '', '+']) + next(n))
 function whole(): string {
   if (mistake()) return one(['', '.5', '-', '+', '--5', '1e3', '0x10', '%5', '2147483647', '-2147483648'])
   if (next(20)) return sign() + digits(1 + next(9))
@@ -167,7 +167,7 @@ function flags(n: number): string {
 const tagged = (names: string[], make: () => string): string =>
   names.map(n => (mistake() ? one(['', 'X', n + n]) : one([n, n, n.toLowerCase()])) + one([':', ':', ': ', ' ']) + make()).join(one([' ', ' ', '  ', '\t']))
 const list = (names: readonly string[]): string =>
-  Array.from({ length: 1 + next(5) }, () => (mistake() ? one(['', '+', 'Flag1', '+Flag1']) : one([() => 'ALL', () => 'none', () => '+' + one(names), () => '-' + one(names), () => '-' + one(names)])())).join(' ')
+  Array.from({ length: 1 + next(5) }, () => (mistake() ? one(['', '+', 'Flag1', '+Flag1']) : one([() => one(['ALL', 'All']), () => 'none', () => '+' + one(names), () => '-' + one(names), () => '-' + one(names)])())).join(' ')
 
 const source = (path: string): string => readFileSync(path, 'latin1').replaceAll('\r', '')
 const strings = (code: string, start: RegExp): string[] => {
@@ -217,7 +217,7 @@ function file(): string {
     if (next(100) === 0) s += `${'Int = 5'.padEnd(1015 + next(16))}Real = 3${eol()}` // The next line may begin inside the word.
     if (next(50)) s += end()
   }
-  if (next(200) === 0) s += one(['Horse\n', 'armor\n', '__proto__\n', 'constructor\n', 'Science\n', 'Rank\n'])
+  if (next(200) === 0) s += one(['Horse\n', 'armor\n', '__proto__\n', 'constructor\n', 'Science\n', 'Rank\n', 'Armor\nInt = x', 'Armor\nInt = x'])
   return s
 }
 
@@ -252,7 +252,7 @@ const parseOther: INIFieldParseProc = (ini, instance, store: Ref<string>, userDa
   store.value += `${userData}=${ini.getNextToken()};`
 }
 const wagonTable: FieldParse<Wagon>[] = [
-  ...fields.map(([token, parse, , userData, field]) => [token, INI[parse as 'parseInt'], userData, field] as FieldParse<Wagon>), ['Axle', parseAxle, null, 'm_rear'], [null, null, null, 0]]
+  ...fields.map(([token, parse, , userData, field]) => [token, INI[parse as 'parseInt'], userData, field] as FieldParse<Wagon>), ['Axle', parseAxle, null, 'm_rear'], ['Int', INI.parseReal, null, 'm_real'], [null, null, null, 0]]
 const otherTable: FieldParse<Wagon>[] = [['Load', INI.parseReal, null, 'm_real'], [null, parseOther, null, 'm_other']]
 theTypeTable.Armor = ini => ini.initFromINI(wagon, wagonTable)
 theTypeTable.Weapon = ini => {
@@ -285,7 +285,7 @@ Object.assign(G, {
   TheArmorStore: { findArmorTemplate: find }, TheWeaponStore: { findWeaponTemplate: find }, TheFXListStore: { findFXList: find }, TheParticleSystemManager: { findTemplate: find },
   TheDamageFXStore: { findDamageFX: find }, TheObjectCreationListStore: { findObjectCreationList: find }, TheUpgradeCenter: { findUpgrade: find }, TheSpecialPowerStore: { findSpecialPowerTemplate: find },
   TheScienceStore: { friend_lookupScience: (name: string) => { if (name[0] === 'x') throw new Error('no such science'); return name.length * 256 + name.charCodeAt(0) } },
-  DynamicAudioEventRTS: class { m_event = sound(); destroy(): void {} }, DamageTypeFlags: { s_bitNameList: damageNames }, TheDeathNames: deathNames, TheVeterancyNames: veterancyNames,
+  DynamicAudioEventRTS: class { m_event = sound(); destroy(): void {} }, DamageTypeFlags: { s_bitNameList: [...damageNames, null] }, TheDeathNames: [...deathNames, null], TheVeterancyNames: [...veterancyNames, null],
 } satisfies Partial<Record<keyof typeof G, unknown>>)
 
 const bytes = Buffer.alloc(8)

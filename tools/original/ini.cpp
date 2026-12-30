@@ -223,6 +223,7 @@ const FieldParse wagonTable[] = {
 #include "fields.inc"
 #undef F
   {"Axle", parseAxle, NULL, offsetof(Wagon, m_rear)},
+  {"Int", INI::parseReal, NULL, offsetof(Wagon, m_real)}, /* The first line of a name counts. */
   {NULL, NULL, NULL, 0}};
 const FieldParse otherTable[] = {{"Load", INI::parseReal, NULL, offsetof(Wagon, m_real)}, {NULL, parseOther, NULL, offsetof(Wagon, m_other)}};
 

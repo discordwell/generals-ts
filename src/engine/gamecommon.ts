@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: GameCommon.h and GameCommon.cpp. The enums and lists of names are in enums.ts, the lists of linked objects (MAKE_DLINK) stand in their classes.
+// Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames and the flags of veterancy so far, which the INI reader needs.
 
 const fround = Math.fround
 const PI = fround(3.14159265359)

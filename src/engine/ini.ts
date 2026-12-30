@@ -61,7 +61,7 @@ export const G = {
   TheSpecialPowerStore: null as { findSpecialPowerTemplate: Find } | null,
   TheScienceStore: null as { friend_lookupScience(scienceName: string): number } | null,
   DynamicAudioEventRTS: null as (new () => DynamicAudioEventRTS) | null,
-  DamageTypeFlags: { s_bitNameList: [] as readonly string[] },
+  DamageTypeFlags: { s_bitNameList: [] as readonly (string | null)[] },
   TheDeathNames: [] as readonly (string | null)[],
   TheVeterancyNames: [] as readonly (string | null)[],
 }
@@ -269,7 +269,7 @@ function findBlockParse(token: string): INIBlockParse | null {
 function findFieldParse(parseTable: readonly FieldParse[] | null, token: string): FieldParse | null {
   if (parseTable === null) return null // The C++ follows the null pointer.
   for (const parse of parseTable) {
-    if (parse[0] === token) return parse
+    if (parse[0] === token) return parse[1] === null ? null : parse
     if (parse[0] === null) return parse[1] === null ? null : [null, parse[1], token, parse[3]]
   }
   throw new Error(`a parse table without its last line, looked at for ${token}`)
@@ -625,18 +625,19 @@ export class INI {
     if (nameList?.[0] == null) throw error('INI_INVALID_NAME_LIST')
 
     // search for matching name
-    const count = nameList.findIndex(name => name !== null && stricmp(name, token) === 0)
-    if (count < 0) throw error('INI_INVALID_DATA', `token ${token} is not a valid member of the index list`)
-    return count
+    for (let count = 0; nameList[count] != null; count++) if (stricmp(nameList[count]!, token) === 0) return count
+    throw error('INI_INVALID_DATA', `token ${token} is not a valid member of the index list`)
   }
 
   static scanLookupList(token: string, lookupList: readonly LookupListRec[] | null): number {
     if (lookupList?.[0]?.name == null) throw error('INI_INVALID_NAME_LIST')
 
     // search for matching name
-    const lookup = lookupList.find(({ name }) => name !== null && stricmp(name, token) === 0)
-    if (lookup === undefined) throw error('INI_INVALID_DATA', `token ${token} is not a valid member of the lookup list`)
-    return lookup.value
+    for (const { name, value } of lookupList) {
+      if (name === null) break
+      if (stricmp(name, token) === 0) return value
+    }
+    throw error('INI_INVALID_DATA', `token ${token} is not a valid member of the lookup list`)
   }
 
   static parseUnsignedByte(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
@@ -1034,7 +1035,7 @@ export class INI {
 
   static parseDamageTypeFlags(ini: INI, instance: unknown, store: Ref<DamageTypeFlags>, userData: unknown): void {
     const names = G.DamageTypeFlags.s_bitNameList
-    const flags = names.map(() => true)
+    const flags = names.filter(name => name !== null).map(() => true)
     for (let token: string | null = ini.getNextToken(); token !== null; token = ini.getNextTokenOrNull()) {
       if (stricmp(token, 'ALL') === 0) flags.fill(true)
       else if (stricmp(token, 'NONE') === 0) flags.fill(false)
