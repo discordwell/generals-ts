@@ -163,10 +163,11 @@ export type LookupListRec = { readonly name: string | null; readonly value: numb
 const MAX_MULTI_FIELDS = 16
 
 export class MultiIniFieldParse {
-  private m_fieldParse: (readonly FieldParse[])[] = []
+  private m_fieldParse: (readonly FieldParse[] | null)[] = []
   private m_extraOffset: Offset[] = []
 
-  add(f: readonly FieldParse[], e: Offset = 0): void {
+  /** Without a table a block has no field and only needs its end. */
+  add(f: readonly FieldParse[] | null, e: Offset = 0): void {
     if (this.m_fieldParse.length >= MAX_MULTI_FIELDS) throw error('ERROR_BUG', 'too many multi-fields in INI::initFromINIMultiProc')
     this.m_fieldParse.push(f)
     this.m_extraOffset.push(e)
@@ -175,7 +176,7 @@ export class MultiIniFieldParse {
   getCount(): number {
     return this.m_fieldParse.length
   }
-  getNthFieldParse(i: number): readonly FieldParse[] {
+  getNthFieldParse(i: number): readonly FieldParse[] | null {
     return this.m_fieldParse[i]!
   }
   getNthExtraOffset(i: number): Offset {
@@ -263,7 +264,8 @@ function findBlockParse(token: string): INIBlockParse | null {
 }
 
 /** The line of the table for this field, or `null`. */
-function findFieldParse(parseTable: readonly FieldParse[], token: string): FieldParse | null {
+function findFieldParse(parseTable: readonly FieldParse[] | null, token: string): FieldParse | null {
+  if (parseTable === null) return null // The C++ follows the null pointer.
   for (const parse of parseTable) {
     if (parse[0] === token) return parse
     if (parse[0] === null) return parse[1] === null ? null : [null, parse[1], token, parse[3]]
@@ -447,7 +449,7 @@ export class INI {
     if (INIFile.s_xfer !== null) INIFile.s_xfer.xferUser(line, length)
   }
 
-  initFromINI<T extends object>(what: T | null, parseTable: readonly FieldParse<T>[]): void {
+  initFromINI<T extends object>(what: T | null, parseTable: readonly FieldParse<T>[] | null): void {
     const p = new MultiIniFieldParse()
     p.add(parseTable)
     this.initFromINIMulti(what, p)

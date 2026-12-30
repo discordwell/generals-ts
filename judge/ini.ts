@@ -187,7 +187,7 @@ fields.push(
 
 const blocks = (code: string): (readonly [token: string, parse: string])[] => [...code.slice(code.indexOf('theTypeTable[]')).split('};')[0]!.matchAll(/"(\w+)",\s*([\w:]+)/g)].map(m => [m[1]!, m[2]!] as const)
 /** The blocks that the test reads itself. Of the others only the name of their function is compared. */
-const own = ['Armor', 'Weapon', 'Science', 'Rank']
+const own = ['Armor', 'Weapon', 'Science', 'Rank', 'Road']
 const others = blocks(eaINI).filter(([token]) => !own.includes(token) && token !== 'WebpageURL')
 
 const eol = (): string => one(['\n', '\n', '\r\n', ' \n', '; note = 3\n', ' ;\n', '\t; a\0b\n'])
@@ -199,6 +199,7 @@ function file(): string {
   let s = blank()
   for (let blocks = 1 + next(2); blocks > 0; blocks--) {
     if (next(12) === 0) s += line(one(others)[0], '')
+    if (next(30) === 0) s += `${line('Road', '')}End\n`
     if (next(5) === 0) {
       s += 'Weapon Small\n'
       for (let i = next(5); i > 0; i--) s += one([() => line('Load', real()), () => line('SecondWheel', small(100)), () => line(word(), word())])()
@@ -262,6 +263,7 @@ theTypeTable.Weapon = ini => {
 }
 theTypeTable.Science = ini => ini.initFromINIMultiProc(wagon, p => { for (let i = 0; i < 17; i++) p.add(axleTable) })
 theTypeTable.Rank = ini => ini.initFromINI(null, axleTable)
+theTypeTable.Road = ini => ini.initFromINI(wagon, null)
 let called = ''
 for (const [token] of blocks(eaINI)) {
   if (own.includes(token)) continue

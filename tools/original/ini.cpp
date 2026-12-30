@@ -239,6 +239,7 @@ void INI::parseWeaponTemplateDefinition(INI *ini) {
 void seventeen(MultiIniFieldParse &p) { for (int i = 0; i < 17; i++) p.add(axleTable); }
 void INI::parseScienceDefinition(INI *ini) { ini->initFromINIMultiProc(&wagon, seventeen); }
 void INI::parseRankDefinition(INI *ini) { ini->initFromINI(NULL, axleTable); }
+void INI::parseTerrainRoadDefinition(INI *ini) { ini->initFromINI(&wagon, NULL); }
 
 struct Out {
   std::string s;
