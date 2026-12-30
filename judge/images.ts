@@ -68,7 +68,7 @@ function makeTga(): Uint8Array {
   const id = ea ? random(100) : random(140)
   const map = random(2)
   const start = ea ? 0 : random(4) && random(9)
-  const length = random(5) ? random(248) + (ea ? 1 : 0) : 256
+  const length = !ea && random(10) === 0 ? 0 : random(5) ? random(247) + 1 : 256
   const mapDepth = random(20) || ea ? pick(16, 24, 32) : pick(0, 15, 48)
 
   const head = fill(new Uint8Array(18 + id))
@@ -121,7 +121,7 @@ function makeDds(all = false): Uint8Array {
   view.setUint32(4, random(50) || all ? 124 : 100, true)
   view.setUint32(12, height, true)
   view.setUint32(16, width, true)
-  view.setUint32(24, random(4) + (caps === 0x200000 ? 1 : 0), true)
+  view.setUint32(24, caps === 0x200000 ? random(4) + 1 : random(100), true)
   view.setUint32(28, all ? 1 : ea ? Math.log2(width) + 1 : random(9), true)
   head.set(new TextEncoder().encode(code), 84)
   view.setUint32(112, caps, true)

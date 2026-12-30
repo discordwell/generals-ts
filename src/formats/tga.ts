@@ -48,6 +48,9 @@ const SIZEOF_TGAHeader = 18
 const SIZEOF_TGA2Footer = 26
 const SIZEOF_TGA2Extension = 495
 
+/** `long` has 32 bits in the game. In the reference it has 64, so that this check never fails there. */
+const LONG_MAX = 0x7fffffff
+
 const TGA_BytesPerPixel = (a: number): number => (a + 7) >> 3
 
 export class TGAHeader {
@@ -99,7 +102,8 @@ export class TGAHeader {
   }
 
   ImageBufferSize(): number {
-    return this.ImagePixelCount() * this.ImageBytesPerPixel()
+    const size = this.ImagePixelCount() * this.ImageBytesPerPixel()
+    return size > LONG_MAX ? 0 : size
   }
 }
 
