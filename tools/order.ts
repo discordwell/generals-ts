@@ -68,7 +68,7 @@ function list(folder: string, only?: string): void {
     if (n === undefined) { n = names.length; ids.set(s, n); names.push(s) }
     return n
   }
-  const facts = new Map<number, string[]>() // of each function: 'E', 'e', 'l', 'R', 'r', 'W', 'w' and the number of what it goes to
+  const facts = new Map<number, string[]>() // of each function: a letter of tools/original/order.cpp and the number of what it goes to
   const add = (n: number, kind: string, to: number): void => { const s = facts.get(n); if (s) s.push(kind + to); else facts.set(n, [kind + to]) }
   const label = new Map<number, string>()
   const unset = new Map<string, string>()
@@ -90,7 +90,7 @@ function list(folder: string, only?: string): void {
         const operand = site.get(p[2]!) ?? []
         site.set(p[2]!, operand)
         if (!QUIET.test(p[4]!)) operand.push([p[3]!, number(p[4]!)])
-      } else if (/^[EelRrWw]$/.test(kind) && !QUIET.test(p[2]!)) add(number(p[1]!), kind, number(p[2]!))
+      } else if (/^[EelnRrWw]$/.test(kind) && !QUIET.test(p[2]!)) add(number(p[1]!), kind, number(p[2]!))
     }
   }
   const graph = names.map((n, i) => (CLOSED.test(n) ? [] : [...new Set(facts.get(i) ?? [])].map(f => [f[0]!, Number(f.slice(1))] as const)))
@@ -101,7 +101,7 @@ function list(folder: string, only?: string): void {
   /** What functions read and write with all that they call. A state is a function on an object that others know (even) or that only the caller knows (odd). */
   const stamp = new Int32Array(names.length * 2)
   let run = 0
-  const follow = (start: number[], effects?: Effects, stop = /^$/): number[] => {
+  const follow = (start: number[], effects?: Effects, stop = /^$/, named = true): number[] => {
     run++
     for (const s of start) stamp[s] = run
     const seen = [...start]
@@ -110,7 +110,7 @@ function list(folder: string, only?: string): void {
       for (const [kind, to] of graph[seen[i]! >> 1]!) {
         if (kind === 'R' || (kind === 'r' && !own)) effects && set(effects.read, to)
         else if (kind === 'W' || (kind === 'w' && !own)) effects && set(effects.write, to)
-        else if (kind === 'E' || kind === 'e' || kind === 'l') {
+        else if (kind !== 'r' && kind !== 'w' && (kind !== 'n' || named)) {
           const next = to * 2 + (kind === 'l' ? 1 : kind === 'e' ? own : 0)
           if (stamp[next] !== run && !stop.test(names[to]!)) { stamp[next] = run; seen.push(next) }
         }
@@ -120,15 +120,15 @@ function list(folder: string, only?: string): void {
   }
   const memo = new Map<number, Effects>()
   const none = (): Effects => ({ read: new Uint32Array(words), write: new Uint32Array(words) })
-  const effectsOf = (list: [string, number][]): Effects => {
+  const effectsOf = (list: [string, number][], named = true): Effects => {
     const all = none()
     for (const [kind, to] of list) {
       if (kind === 'R' || kind === 'r') set(all.read, to)
       else if (kind === 'W' || kind === 'w') set(all.write, to)
       else {
         const state = to * 2 + (kind === 'l' ? 1 : 0)
-        let e = memo.get(state)
-        if (!e) { e = none(); follow([state], e); memo.set(state, e) }
+        let e = named ? memo.get(state) : undefined
+        if (!e) { e = none(); follow([state], e, undefined, named); if (named) memo.set(state, e) }
         for (let i = 0; i < words; i++) { all.read[i]! |= e.read[i]!; all.write[i]! |= e.write[i]! }
       }
     }
@@ -144,14 +144,15 @@ function list(folder: string, only?: string): void {
   const title = (n: number): string => label.get(n)?.split('\t')[0] ?? names[n]!
 
   const out = new Set<string>()
-  const made = new Set([...sites].map(s => s.split('\t')).filter(s => s[1] === 'static').map(s => number(s[2]!)))
+  // The order in which files make their variables before main() is open: does one use or change what another one uses or changes?
+  const started = new Map([...sites].map(s => s.split('\t')).filter(s => s[1] === 'static').map(s => [number(s[2]!), effectsOf([['E', number(s[2]!)]], false)]))
   for (const site of sites) {
     const [, kind, fn, at, what, more] = site.split('\t') as [string, string, string, string, string, string]
     if (only && only !== kind) continue
     let result = [what, more].filter(Boolean).join('\t')
     const parts = operands.get(`${fn}@${what}@${kind}`)
     if (/^(call|object|binary|compound|assign|shift)$/.test(kind)) {
-      const all = [...(parts?.values() ?? [])].map(effectsOf)
+      const all = [...(parts?.values() ?? [])].map(f => effectsOf(f))
       const clash: string[] = []
       const anything = number('*anything')
       const has = (a: Uint32Array, n: number): boolean => ((a[n >> 5]! >>> (n & 31)) & 1) === 1
@@ -166,16 +167,16 @@ function list(folder: string, only?: string): void {
       result = `${more}\t${clash.length} ${clash.slice(0, 5).join(' ')}`
     }
     if (kind === 'static') {
-      // The order of files at the start of the program is open: does it use or change another variable that is made then?
       const own = number(fn)
-      const e = effectsOf([['E', own]])
-      const others = [...made].filter(n => n !== own && (((e.read[n >> 5]! | e.write[n >> 5]!) >>> (n & 31)) & 1) === 1)
+      const e = started.get(own)!
+      const others = [...started].filter(([n, o]) => n !== own && (((e.read[n >> 5]! | e.write[n >> 5]!) >>> (n & 31)) & 1 || o.write.some((w, i) => w & (e.read[i]! | e.write[i]!)) || e.write.some((w, i) => w & o.read[i]!)))
       if (!others.length) continue
-      result += `\t${others.map(title).slice(0, 6).join(' ')}`
+      result += `\t${others.length} ${others.map(([n]) => title(n)).slice(0, 4).join(' ')}`
     }
     out.add([kind, where(number(fn)), at, title(number(fn)), result].join('\t'))
   }
-  if (!only || only === 'unset') for (const object of objects) {
+  // Thousands, and nearly all get their value in the next lines: only when asked for.
+  if (only === 'unset') for (const object of objects) {
     const [, fn, at, type, ctor] = object.split('\t') as [string, string, string, string, string]
     const open = (c: string, depth = 0): string => {
       const f = unset.get(c)

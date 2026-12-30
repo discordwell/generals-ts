@@ -2,7 +2,8 @@
  * Asks clang what in the C++ leaves an order or a value open, and prints it as lines of facts. tools/order.ts puts the facts of all files together.
  *
  *   F node name place         a function with a body, or a variable outside of functions
- *   E node node               the first calls, constructs, destroys or names the second; e: on its own object, l: on an object that only it knows
+ *   E node node               the first calls, constructs, destroys or uses the second; e: on its own object, l: on an object that only it knows,
+ *                             n: it only names a function, so that somebody can call it later
  *   O node node               the first overrides the second
  *   R node thing, W ...       the function reads or writes a field, a variable or memory of a type; r, w: of its own object
  *   S kind node place text    a place that leaves something open; kinds are in site()
@@ -164,13 +165,18 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
         if (s->isInStdNamespace() && n.contains("unordered_")) return "hash " + r->getNameAsString();
         if (s->isInStdNamespace() && (n == "map" || n == "set" || n == "multimap" || n == "multiset")) {
           QualType key = s->getTemplateArgs()[0].getAsType();
-          return (key->isPointerType() ? "pointer " : "ordered ") + key.getAsString();
+          if (key->isPointerType()) return "pointer " + key.getAsString();
         }
         if (s->isInStdNamespace() && n == "priority_queue") return "heap";
       }
       if (c->hasDefinition()) for (auto &b : c->bases()) if (auto *d = b.getType()->getAsCXXRecordDecl()) todo.push_back(d);
     }
     return "";
+  }
+
+  void walk(const Expr *e, const string &container, const string &how) {
+    static const std::set<string> single{"find", "end", "cend", "empty", "size", "clear", "erase", "insert", "emplace", "operator[]", "at", "count", "contains", "reserve", "rehash", "max_load_factor"};
+    if (!container.empty() && !single.count(how)) site("walk", e, container + "\t" + how);
   }
 
   /** Reads the operands of an expression one by one, when at least two of them do more than name a constant. */
@@ -301,8 +307,16 @@ public:
     return true;
   }
 
+  bool called(const Expr *e) {
+    auto parents = ctx.getParents(*e);
+    auto *cast = parents.empty() ? nullptr : parents[0].get<ImplicitCastExpr>();
+    if (!cast) return false;
+    auto above = ctx.getParents(*cast);
+    auto *call = above.empty() ? nullptr : above[0].get<CallExpr>();
+    return call && call->getCallee() == cast;
+  }
   bool VisitDeclRefExpr(DeclRefExpr *e) {
-    if (auto *f = dyn_cast<FunctionDecl>(e->getDecl())) { if (!isa<CXXMethodDecl>(f) || cast<CXXMethodDecl>(f)->isStatic()) edge(f); }
+    if (auto *f = dyn_cast<FunctionDecl>(e->getDecl())) { if (!isa<CXXMethodDecl>(f) || cast<CXXMethodDecl>(f)->isStatic()) edge(f, called(e) ? 'E' : 'n'); }
     else if (auto *v = dyn_cast<VarDecl>(e->getDecl())) {
       if (!v->hasLocalStorage()) edge(v);
       touch('R', e);
@@ -378,15 +392,14 @@ public:
       if (k == OO_Call) list.erase(list.begin());
       if (k != OO_AmpAmp && k != OO_PipePipe && k != OO_Comma && k != OO_Subscript && k != OO_Arrow)
         operands(k == OO_Equal ? "assign" : o->isAssignmentOp() ? "compound" : k == OO_LessLess || k == OO_GreaterGreater ? "shift" : k == OO_Call ? "call" : "binary", e, list);
-      if (method && !open(args[0]->getType()).empty() && k == OO_Equal) site("walk", e, open(args[0]->getType()) + "\toperator=");
+      if (method && k == OO_Equal) walk(e, open(args[0]->getType()), "operator=");
       return true;
     }
     arguments(f, args);
     if (auto *m = dyn_cast<CXXMemberCallExpr>(e)) {
       const Expr *o = m->getImplicitObjectArgument();
       if (method && !looks(method) && closed(method)) { if (o->getType()->isPointerType()) memory('W', o->getType()->getPointeeType()); else touch('W', o); }
-      string what = o ? open(o->getType()->isPointerType() ? o->getType()->getPointeeType() : o->getType()) : "";
-      if (!what.empty() && method && system(method)) site("walk", e, what + "\t" + method->getNameAsString());
+      if (method && system(method)) walk(e, open(o->getType()->isPointerType() ? o->getType()->getPointeeType() : o->getType()), method->getNameAsString());
       // The object against the arguments: settled since C++17, open before.
       std::vector<const Expr *> both{o};
       both.insert(both.end(), args.begin(), args.end());
@@ -398,14 +411,14 @@ public:
         "min_element", "max_element", "random_shuffle", "shuffle", "unique", "next_permutation"};
       if (orders.count(f->getNameAsString())) site("sort", e, text(e));
     }
+    if (f && !method && system(f)) for (auto *a : args) walk(e, open(a->getType()), f->getNameAsString());
     if (f && f->getNameAsString() == "qsort") site("sort", e, text(e));
     if (method && system(method) && method->getParent()->getName() == "list" && (method->getNameAsString() == "sort" || method->getNameAsString() == "merge")) site("sort", e, text(e));
     return true;
   }
 
   bool VisitCXXForRangeStmt(CXXForRangeStmt *s) {
-    string what = open(s->getRangeInit()->getType());
-    if (!what.empty()) site("walk", s->getRangeInit(), what + "\tfor");
+    walk(s->getRangeInit(), open(s->getRangeInit()->getType()), "for");
     return true;
   }
 
@@ -415,7 +428,7 @@ public:
     arguments(e->getConstructor(), args);
     if (!e->isListInitialization()) operands("call", e, args);
     if (!function() || !operand.empty()) return true;
-    if (e->getConstructor()->isCopyOrMoveConstructor() && !open(e->getType()).empty()) site("walk", e, open(e->getType()) + "\tcopy");
+    if (e->getConstructor()->isCopyOrMoveConstructor()) walk(e, open(e->getType()), "copy");
     // new gives memory that is zero, and a field was counted with its class.
     for (DynTypedNode n = DynTypedNode::create(*e);;) {
       auto parents = ctx.getParents(n);
@@ -433,7 +446,9 @@ public:
 
 class Consumer : public ASTConsumer {
   void HandleTranslationUnit(ASTContext &c) override {
-    if (c.getDiagnostics().hasErrorOccurred()) llvm::outs() << "S\tbroken\t\t" << c.getSourceManager().getFileEntryRefForID(c.getSourceManager().getMainFileID())->getName() << ":1\t\n";
+    StringRef name = c.getSourceManager().getFileEntryRefForID(c.getSourceManager().getMainFileID())->getName();
+    name.consume_front(source);
+    if (c.getDiagnostics().hasErrorOccurred()) llvm::outs() << "S\tbroken\t\t" << name << "\t\n";
     Visitor(c).TraverseDecl(c.getTranslationUnitDecl());
   }
 };
