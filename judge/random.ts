@@ -103,18 +103,21 @@ function call(when: () => string): void {
 function variable(Variable: typeof port.GameLogicRandomVariable | typeof port.GameClientRandomVariable): void {
   const v = new Variable()
   const [lo, hi] = boundsReal()
-  const type = (next() % 6) as 0 | 1 | 2 | 3 | 4 | 5
+  const name = Variable.DistributionTypeNames[next() % 6] as keyof typeof Variable.DistributionType
+  const type = Variable.DistributionType[name]
   if (reference && Variable === port.GameClientRandomVariable && lo >= hi) return
   const what = (): string => `${Variable.name}(${lo}, ${hi}, ${type})`
   v.setRange(lo, hi)
   put(v.getDistributionType(), what)
   putReal(v.getValue(), what)
   v.setRange(lo, hi, type)
-  put(v.getDistributionType(), what)
-  putReal(v.getMinimumValue(), what)
-  putReal(v.getMaximumValue(), what)
-  putReal(v.getValue(), what)
-  for (const c of Variable.DistributionTypeNames[type]!) put(c.charCodeAt(0), what)
+  const copy = new Variable()
+  copy.set(v)
+  put(copy.getDistributionType(), what)
+  putReal(copy.getMinimumValue(), what)
+  putReal(copy.getMaximumValue(), what)
+  putReal(copy.getValue(), what)
+  for (const c of name) put(c.charCodeAt(0), what)
 }
 
 const words = [0, 1, 0x80000000, 0xfffffffe, 0xffffffff]
