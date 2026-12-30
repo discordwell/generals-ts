@@ -60,7 +60,7 @@ const fields: [string, string, string, unknown, string, () => string][] = [
   ['Percent', 'parsePercentToReal', 'NULL', null, 'm_percent', () => real() + one(['%', '%', ' %', '%%', ''])],
   ['Bits8', 'parseBitString8', 'flagNames', flagNames, 'm_bits8', () => {
     const names = flags(9)
-    if (/[+-]/.test(names)) only |= 1 // The original adds to a number that nobody set.
+    if (names.trim() === '' || /[+-]/.test(names)) only |= 1 // The original adds to a number that nobody set.
     return names
   }],
   ['Bits32', 'parseBitString32', 'flagNames', flagNames, 'm_bits32', () => flags(41)],
