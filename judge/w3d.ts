@@ -58,7 +58,9 @@ async function build(): Promise<string> {
   const program = join(work, 'w3d')
   const [main, within, header, patch] = ['w3d.cpp', 'w3d-inside.cpp', 'w3d.h', 'w3d.patch'].map(f => resolve('tools/original', f)) as [string, string, string, string]
   const time = (f: string): number => (existsSync(f) ? statSync(f).mtimeMs : 0)
-  const commands = JSON.parse(readFileSync(join(folder, 'build/linux64-deploy/compile_commands.json'), 'utf8')) as { file: string; command: string }[]
+  const built = readdirSync(join(folder, 'build')).map(b => join(folder, 'build', b)).find(b => existsSync(join(b, 'compile_commands.json')))
+  if (!built) throw new Error(`no folder in ${folder}/build holds compile_commands.json`)
+  const commands = JSON.parse(readFileSync(join(built, 'compile_commands.json'), 'utf8')) as { file: string; command: string }[]
   const root = commands.find(c => c.file.endsWith('/WW3D2/htree.cpp'))!.file.replace(/\/Core\/.*/, '')
   const command = (name: string): { file: string; flags: string } => {
     const c = commands.find(e => basename(e.file) === `${name}.cpp` && /\/WWVegas\/(WW3D2|WWLib|WWMath)\//.test(e.file) && !/-DRTS_GENERALS|\/Generals\//.test(e.command))
@@ -91,7 +93,7 @@ async function build(): Promise<string> {
     return { name, command: `g++ ${include} -c ${look ? `-DIN_${name} '-DSOURCE="${source}"' ${within}` : source}`, sources: look ? [source, within, header, patch] : [source, header, patch] }
   })
   jobs.push({ name: 'main', command: `g++ -include ${header} ${command('hlod').flags} -c ${main}`, sources: [main, header, patch] })
-  const math = join(folder, 'build/linux64-deploy/_deps/gamemath-src')
+  const math = join(built, '_deps/gamemath-src')
   const c = ['float', 'double', 'common'].flatMap(p => readdirSync(join(math, p)).filter(f => f.endsWith('.c')).map(f => join(math, p, f)))
   jobs.push({ name: 'gamemath', command: `gcc -w -O2 -ffp-contract=off -I ${join(math, 'include')} -I ${join(math, 'common')} -r -nostdlib ${c.join(' ')}`, sources: [] })
   const objects = jobs.map(({ name }) => join(work, `${name}.o`))
