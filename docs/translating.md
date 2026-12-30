@@ -24,3 +24,21 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - `WWMath::Pow`, `Atan` and `Atan2` on doubles go through the float functions in the reference. Keep that.
 
 `src/engine/gamemath.ts` is written by `tools/gamemath.ts` from the C. `node judge/numbers.ts <folder of GameMath> 128` compares all of it with the compiled C, bit by bit.
+
+## Names
+
+- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that is called most keeps the plain name, and a comment at the declaration lists the others.
+- `new X(a, b)` is `new X(a, b)`. What the destructor does is the method `destroy()`, which calls the base's last; `deleteInstance(p)` and `delete p` are `p.destroy()`.
+- Several bases: the first is the base class. The others are interfaces, and the `get...Interface()` functions return `this` or `null` as in the C++.
+- A pointer is a reference or `null`. `ObjectID`, `DrawableID`, `TeamID` and the like stay numbers and are looked up at each use, as in the C++.
+- A class or struct that the C++ passes by reference and writes to is written to in place. A plain number, flag, string or pointer that is written to through a reference is a `Ref<T>`: `result.value`. `src/engine/ref.ts` holds it.
+- A struct is copied where the C++ copies it: `a.set(b)`, or `b.clone()` for a new one. Forgetting this is the most likely fault: assignment in JavaScript copies nothing.
+- Operators are methods: `=` `set`, `==` `equals`, `+` `plus`, `-` `minus`, `*` `times`, unary `-` `negated`, `+=` `plusEquals`, `[]` `at`. In a loop use the C++'s own functions that write into a given object, so that no garbage arises.
+- `Coord2D`, `Coord3D`, `ICoord2D`, `ICoord3D`, `Region2D`, `Region3D` and `IRegion2D` are classes with plain fields in `src/engine/basetype.ts`. The vectors and matrices of WWMath have a file each, as in the C++.
+- `AsciiString` and `UnicodeString` are JavaScript strings. A character of an `AsciiString` is one byte, 0 to 255. Functions of the two classes that JavaScript lacks are free functions in `src/engine/asciistring.ts`.
+- Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
+- An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheKindOfNames`) are converted too, not typed.
+- `DEBUG_ASSERTCRASH` and `DEBUG_LOG` are left out. `DEBUG_CRASH` and `throw` in release code stay: `throw new Error(...)` with the C++'s constant.
+- What is not translated yet throws `Untranslated` with its C++ name.
+- `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.
+- Files of numbers, containers and formats import what they need directly. Files with classes of the game import from `src/engine/all.ts` and from nowhere else in the engine, since the classes refer to each other in circles.
