@@ -226,7 +226,10 @@ export class Vector3 {
 
   /** Accurate distance calculation. */
   static Distance(p1: Vector3, p2: Vector3): number {
-    return p1.minus(p2).Length()
+    const x = fround(p1.X - p2.X)
+    const y = fround(p1.Y - p2.Y)
+    const z = fround(p1.Z - p2.Z)
+    return WWMath.Sqrt(sum3(x, x, y, y, z, z))
   }
 
   /** Fast but inaccurate distance calculation. */
