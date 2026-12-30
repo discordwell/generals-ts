@@ -22,11 +22,11 @@
 /**
  * Backward references of up to 131072 bytes, after a header of two bytes with the kind (0x100 a size to skip, 0x8000 sizes of four bytes) and the unpacked size:
  *
- *     0ffnnndd ffffffff              copy 3 to 10 bytes from up to 1024 back
- *     10nnnnnn ddffffff ffffffff     copy 4 to 67 bytes from up to 16384 back
- *     110fnndd ffffffff ffffffff nnnnnnnn   copy 5 to 1028 bytes from up to 131072 back
- *     111ddddd                       4 to 112 new bytes
- *     111111dd                       the end
+ *     0ffnnndd ffffffff                      copy 3 to 10 bytes from up to 1024 back
+ *     10nnnnnn ddffffff ffffffff             copy 4 to 67 bytes from up to 16384 back
+ *     110fnndd ffffffff ffffffff nnnnnnnn    copy 5 to 1028 bytes from up to 131072 back
+ *     111ddddd                               4 to 112 new bytes
+ *     111111dd                               the end
  *
  * f is the distance less one, d the number of new bytes that come before the copy.
  *
