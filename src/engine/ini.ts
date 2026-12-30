@@ -62,8 +62,8 @@ export const G = {
   TheScienceStore: null as { friend_lookupScience(scienceName: string): number } | null,
   DynamicAudioEventRTS: null as (new () => DynamicAudioEventRTS) | null,
   DamageTypeFlags: { s_bitNameList: [] as readonly string[] },
-  TheDeathNames: [] as readonly string[],
-  TheVeterancyNames: [] as readonly string[],
+  TheDeathNames: [] as readonly (string | null)[],
+  TheVeterancyNames: [] as readonly (string | null)[],
 }
 type AudioEventRTS = { setEventName(name: string): void }
 type DynamicAudioEventRTS = { m_event: AudioEventRTS; destroy(): void }
@@ -757,7 +757,7 @@ export class INI {
   }
 
   /** Like parseBitString32, for a field of 8 bits. */
-  static parseBitString8(ini: INI, instance: unknown, store: Ref<number>, userData: readonly string[]): void {
+  static parseBitString8(ini: INI, instance: unknown, store: Ref<number>, userData: readonly (string | null)[]): void {
     // The original begins with a number that nobody set. This is the reference's way, where a set eighth bit counts as a sign: + and - then fail below.
     const tmp = ref(((store.value << 24) >> 24) >>> 0)
     INI.parseBitString32(ini, null, tmp, userData)
@@ -769,7 +769,7 @@ export class INI {
    * We parse each token in the buffer, if the token is in the userData table of strings, we will set the
    * according bit flag for it. Plain names replace the flags that the field has, + and - change them.
    */
-  static parseBitString32(ini: INI, instance: unknown, bits: Ref<number>, flagList: readonly string[] | null): void {
+  static parseBitString32(ini: INI, instance: unknown, bits: Ref<number>, flagList: readonly (string | null)[] | null): void {
     if (flagList?.[0] == null) throw error('INI_INVALID_NAME_LIST')
 
     let foundNormal = false
@@ -953,11 +953,11 @@ export class INI {
   }
 
   /** Parse a single string token, check for that token in the index list of names provided and store the index into that list. */
-  static parseIndexList(ini: INI, instance: unknown, store: Ref<number>, nameList: readonly string[]): void {
+  static parseIndexList(ini: INI, instance: unknown, store: Ref<number>, nameList: readonly (string | null)[]): void {
     store.value = INI.scanIndexList(ini.getNextToken(), nameList)
   }
 
-  static parseByteSizedIndexList(ini: INI, instance: unknown, store: Ref<number>, nameList: readonly string[]): void {
+  static parseByteSizedIndexList(ini: INI, instance: unknown, store: Ref<number>, nameList: readonly (string | null)[]): void {
     const value = INI.scanIndexList(ini.getNextToken(), nameList)
     if (value < 0 || value > 255) throw error('ERROR_BUG', 'Bad index list INI::parseByteSizedIndexList')
     store.value = value
@@ -1031,6 +1031,7 @@ export class INI {
       c = ini.getNextTokenOrNull(SEPS)
     }
   }
+
   static parseDamageTypeFlags(ini: INI, instance: unknown, store: Ref<DamageTypeFlags>, userData: unknown): void {
     const names = G.DamageTypeFlags.s_bitNameList
     const flags = names.map(() => true)
