@@ -275,7 +275,8 @@ function mesh(tree: Tree): void {
   const corners = many(V, i => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1].map(x => x * 3))
   const triangles = [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]]
   const T = triangles.length
-  const oldest = chance(6)
+  const oldest = chance(5)
+  const NumMaterials = oldest ? below(4) : 0
   const skin = chance(3)
   const prelit = !oldest && chance(3) ? pick([F.W3D_MESH_FLAG_PRELIT_VERTEX, F.W3D_MESH_FLAG_PRELIT_LIGHTMAP_MULTI_PASS, F.W3D_MESH_FLAG_PRELIT_UNLIT]) : 0
   const Attributes = (prelit | pick([0, 0x1000, F.W3D_MESH_FLAG_TWO_SIDED, F.W3D_MESH_FLAG_CAST_SHADOW, F.W3D_MESH_FLAG_NPATCHABLE, F.OBSOLETE_W3D_MESH_FLAG_LIGHTMAPPED])
@@ -335,7 +336,7 @@ function mesh(tree: Tree): void {
   chunk(F.W3D_CHUNK_MESH, () => {
     chunk(F.W3D_CHUNK_MESH_HEADER3, make(F.W3dMeshHeader3Struct, {
       Version: oldest ? 0x20000 : F.W3D_CURRENT_MESH_VERSION, Attributes, MeshName: 'box', ContainerName: chance(4) ? '' : tree.Name, NumTris: T, NumVertices: V, SortLevel: pick([0, 0, 5]),
-      NumMaterials: 0,
+      NumMaterials,
     }))
     for (let texts = below(3); texts > 0; texts--) chunk(F.W3D_CHUNK_MESH_USER_TEXT, encode(`a box = of wood ${texts}\n`))
     // One in ten lacks its last corner, and the rest of the file is then not read.
@@ -348,7 +349,24 @@ function mesh(tree: Tree): void {
       chunk(F.W3D_CHUNK_TEXCOORDS, f32(many(V * 2, real)))
       if (chance(2)) chunk(F.W3D_CHUNK_VERTEX_COLORS, rgba(V))
     }
-    if (prelit) {
+    if (NumMaterials) {
+      const map = (id: number): void => chunk(id, () => {
+        chunk(F.W3D_CHUNK_MAP3_FILENAME, encode(`${word(8)}.tga`))
+        chunk(F.W3D_CHUNK_MAP3_INFO, make(F.W3dMap3Struct))
+      })
+      chunk(F.W3D_CHUNK_MATERIALS3, () => {
+        for (let i = 0; i < NumMaterials; i++) {
+          chunk(F.W3D_CHUNK_MATERIAL3, () => {
+            chunk(F.W3D_CHUNK_MATERIAL3_NAME, encode(`paint ${i}`))
+            chunk(F.W3D_CHUNK_MATERIAL3_INFO, make(F.W3dMaterial3Struct, { Attributes: below(2), ...(chance(2) && { DiffuseColor: { R: 0, G: 0, B: 0 } }) }))
+            if (!chance(3)) map(F.W3D_CHUNK_MATERIAL3_DC_MAP)
+            if (chance(4)) map(F.W3D_CHUNK_MATERIAL3_SC_MAP)
+            if (chance(2)) map(F.W3D_CHUNK_MATERIAL3_SI_MAP)
+          })
+        }
+      })
+      chunk(F.W3D_CHUNK_PER_TRI_MATERIALS, new Uint8Array(Uint16Array.from(many(T, () => below(NumMaterials))).buffer))
+    } else if (prelit) {
       chunk(F.W3D_CHUNK_PRELIT_UNLIT, maps)
       if (prelit !== F.W3D_MESH_FLAG_PRELIT_UNLIT) chunk(prelit === F.W3D_MESH_FLAG_PRELIT_VERTEX ? F.W3D_CHUNK_PRELIT_VERTEX : F.W3D_CHUNK_PRELIT_LIGHTMAP_MULTI_PASS, maps)
     } else maps()
@@ -590,6 +608,13 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
       }
     }
     say('mesh')
+    if (m.Materials3.length) {
+      const black = (i: F.W3dMaterial3Struct): boolean => i.DiffuseColor.R * i.DiffuseCoefficients.R + i.DiffuseColor.G * i.DiffuseCoefficients.G + i.DiffuseColor.B * i.DiffuseCoefficients.B === 0
+      const maps = m.Materials3.flatMap(old => [old.DCMap, black(old.Info) ? old.SIMap : null]).filter(map => map !== null)
+      int(m.Materials3.length, maps.length)
+      for (const map of maps) str(map.Filename)
+      return say('materials of version 3')
+    }
     int(m.MatInfo.PassCount, m.Shaders.length)
     for (const s of m.Shaders) int(s.DepthCompare, s.DepthMask, s.DestBlend, s.PriGradient, s.SecGradient, s.SrcBlend, s.Texturing, s.AlphaTest, s.DetailColorFunc, s.DetailAlphaFunc)
     int(m.Textures.length)

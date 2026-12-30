@@ -76,8 +76,9 @@ struct Manager : WW3DAssetManager {
 	/* Not a texture, only its place in the list. */
 	TextureClass *Get_Texture(const char *name, MipCountType, WW3DFormat, bool, TextureBaseClass::TexAssetType, bool) override {
 		textures.push_back(name);
-		char *fake = (char *)calloc(1, sizeof(TextureClass) + 64);
+		char *fake = (char *)calloc(1, sizeof(TextureClass));
 		((TextureClass *)fake)->NumRefs = 1 << 20;
+		new (&((TextureClass *)fake)->Name) StringClass(name);
 		return (TextureClass *)fake;
 	}
 };

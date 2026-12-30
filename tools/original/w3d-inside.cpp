@@ -61,6 +61,7 @@ void put_mesh(MeshModelClass *m, MeshLoadContextClass *c) {
 	if (tree) { ints(tree->PolyIndices, tree->PolyCount); for (int i = 0; i < tree->NodeCount; i++) ints(&tree->Nodes[i], 8); }
 	say("mesh");
 
+	if (int n = c->LegacyMaterials.Count()) { put(n); put((int)textures.size()); for (std::string &t : textures) put(t.c_str()); say("materials of version 3"); return; }
 	put(m->DefMatDesc->PassCount); put(c->Shaders.Count());
 	for (int i = 0; i < c->Shaders.Count(); i++) {
 		ShaderClass &s = c->Shaders[i];
