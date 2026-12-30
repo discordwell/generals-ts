@@ -43,17 +43,18 @@ function next(): number {
 }
 
 let at = 0
-function put(word: number, what: () => string): void {
-  if (word >>> 0 !== expected[at]) {
-    console.log(`word ${at}: the original gives ${expected[at]?.toString(16)}, the port ${(word >>> 0).toString(16)}, for ${what()}`)
+/** `same` is asked for the very number, so that a result which is not wrapped or not rounded does not pass. */
+function check(value: number, same: (word: number) => number, what: () => string): void {
+  const word = expected[at]
+  if (word === undefined || !Object.is(value, same(word))) {
+    console.log(`word ${at}: the original gives ${word === undefined ? 'nothing' : same(word)}, the port ${value}, for ${what()}`)
     process.exit(1)
   }
   at++
 }
-function putReal(f: number, what: () => string): void {
-  F32[0] = f
-  put(f !== f ? 0x7fc00000 : U32[0]!, what)
-}
+const put = (value: number, what: () => string): void => check(value, (word) => word, what)
+const putInt = (value: number, what: () => string): void => check(value, (word) => word | 0, what)
+const putReal = (value: number, what: () => string): void => check(value, toFloat, what)
 
 const { RandomValue } = port
 function state(when: () => string): void {
@@ -83,7 +84,7 @@ function boundsReal(): [number, number] {
   if (kind === 0) return [toFloat(a), toFloat(b)]
   const lo = fround(fround(a | 0) / 65536)
   const hi = fround(fround(b | 0) / 65536)
-  if (kind === 1) return [lo, lo]
+  if (kind === 1) return b % 8 === 0 ? [-0, 0] : b % 8 === 1 ? [Infinity, Infinity] : [lo, lo]
   if (kind === 2) return [-hi, hi]
   return [lo, hi]
 }
@@ -96,7 +97,7 @@ function call(when: () => string): void {
   const [lo, hi] = real ? boundsReal() : boundsInt()
   if (reference && which && lo >= hi) return
   const f = (real ? reals : ints)[which]!
-  ;(real ? putReal : put)(f(lo, hi), () => `${f.name}(${lo}, ${hi}) ${when()}`)
+  ;(real ? putReal : putInt)(f(lo, hi), () => `${f.name}(${lo}, ${hi}) ${when()}`)
 }
 
 function variable(Variable: typeof port.GameLogicRandomVariable | typeof port.GameClientRandomVariable): void {
@@ -119,9 +120,9 @@ function variable(Variable: typeof port.GameLogicRandomVariable | typeof port.Ga
 const words = [0, 1, 0x80000000, 0xfffffffe, 0xffffffff]
 state(() => 'at the start')
 
-const seeds = [0, 1, 0x7fffffff, 0x80000000, 0xffffffff, -0x6fdf3b64 - 20]
+const seeds = [0, 1, 0x7fffffff, 0x80000000, 0xffffffff, 5, -0x6fdf3b64 - 20, -7]
 for (let s = 0; s < 4096; s++) {
-  const seed = s < 6 ? seeds[s]! : next()
+  const seed = s < 8 ? seeds[s]! : next()
   if ((s & 3) === 3 && !reference) port.InitGameLogicRandom(seed)
   else port.InitRandom(seed)
   state(() => `after the seed ${seed}`)
@@ -131,7 +132,7 @@ for (let s = 0; s < 4096; s++) {
 
 for (let s = 0; s < 15625; s++) {
   for (let i = 0, rest = s; i < 6; i++, rest = Math.floor(rest / 5)) RandomValue.theGameLogicSeed[i] = words[rest % 5]!
-  put(port.GameLogicRandomValue(0, -2), () => `state ${s} of the five words`)
+  putInt(port.GameLogicRandomValue(0, -2), () => `state ${s} of the five words`)
   state(() => `after state ${s} of the five words`)
 }
 

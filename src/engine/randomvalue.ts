@@ -37,7 +37,7 @@ export const RandomValue = {
 
 /**
  * Add with carry, five times. The C++ has a macro for it, ADC(SUM, A, B, C): SUM = A + B + C; C = SUM < A || SUM < B.
- * From the second time on SUM and A are the same variable, so only B can show the carry. A carry that arises from the carry before it is lost, and stays so here.
+ * From the second time on SUM and A are the same variable, so only B is compared.
  */
 function randomValue(seed: Uint32Array): number {
   let ax: number

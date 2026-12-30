@@ -56,7 +56,7 @@ static void bounds(Real &lo, Real &hi) {
   UnsignedInt kind = next() & 3, a = next(), b = next();
   if (kind == 0) { memcpy(&lo, &a, 4); memcpy(&hi, &b, 4); return; }
   lo = (Real)(Int)a / 65536.0f; hi = (Real)(Int)b / 65536.0f;
-  if (kind == 1) hi = lo;
+  if (kind == 1) { hi = lo; if (b % 8 == 0) { lo = -0.0f; hi = 0.0f; } if (b % 8 == 1) lo = hi = INFINITY; }
   if (kind == 2) lo = -hi;
 }
 
@@ -91,10 +91,10 @@ int main() {
   const UnsignedInt words[] = { 0, 1, 0x80000000u, 0xfffffffeu, 0xffffffffu };
   state();
 
-  /* With the last of these the state's lowest word runs over at the 20th draw. */
-  const UnsignedInt seeds[] = { 0, 1, 0x7fffffffu, 0x80000000u, 0xffffffffu, 0u - 0x6fdf3b64u - 20 };
+  /* With the last but one of these the state's lowest word runs over at the 20th draw. */
+  const UnsignedInt seeds[] = { 0, 1, 0x7fffffffu, 0x80000000u, 0xffffffffu, 5, 0u - 0x6fdf3b64u - 20, 0u - 7 };
   for (int s = 0; s < 4096; s++) {
-    UnsignedInt seed = s < 6 ? seeds[s] : next();
+    UnsignedInt seed = s < 8 ? seeds[s] : next();
     if ((s & 3) == 3) InitGameLogicRandom(seed); else InitRandom(seed);
     state();
     for (int i = 0; i < 64; i++) call();
