@@ -21,7 +21,7 @@
 // Left out, since nothing in the game sees them: m_maxLabelLen, m_language, the list of missing labels that a debug build prints,
 // and the title of the window. A lookup table holds the StringInfo itself, where the C++ has a pointer to its label and one to it.
 
-import { getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
+import { clearBuffers, getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
 import { ref, type Ref } from './ref.ts'
 
 /** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
@@ -92,6 +92,10 @@ export class GameTextManager implements GameTextInterface {
   m_mapStringLUT: StringInfo[] | null = null
   m_mapTextCount = 0
   m_asciiStringVec: string[] = []
+
+  constructor() {
+    clearBuffers()
+  }
 
   destroy(): void {
     this.deinit()

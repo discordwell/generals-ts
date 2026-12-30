@@ -54,6 +54,11 @@ const memory = new Uint8Array(3 * MAX_UITEXT_LENGTH + (2 * MAX_UITEXT_LENGTH + 1
 const m_tbuffer = new Uint16Array(memory.buffer, 3 * MAX_UITEXT_LENGTH)
 const m_tbufferBytes = memory.subarray(3 * MAX_UITEXT_LENGTH)
 
+/** The constructor of GameTextManager does this. */
+export function clearBuffers(): void {
+  memory.fill(0)
+}
+
 const byte = new Uint8Array(1)
 const int = new Int32Array(1)
 const intBytes = new Uint8Array(int.buffer)
