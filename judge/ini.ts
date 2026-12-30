@@ -9,7 +9,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { G, INI, INIException, INIFile, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
+import { G, INI, INIException, INIFile, INILoadType, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
 import { GameClientRandomVariable } from '../src/engine/randomvalue.ts'
 import { Untranslated, type Ref } from '../src/engine/ref.ts'
 
@@ -403,7 +403,7 @@ files.forEach(({ text, only }, i) => {
   let first = 'read'
   let unknownField = false // The reference goes on after one.
   try {
-    ini.load(`#${i}`, 1, { xferUser })
+    ini.load(`#${i}`, INILoadType.INI_LOAD_OVERWRITE, { xferUser })
   } catch (e) {
     last = first = 'thrown'
     if (e instanceof INIException) last = `INIException ${e.message}`
@@ -427,7 +427,7 @@ files.forEach(({ text, only }, i) => {
   wagon.m_deathTypes = ((deaths << 1) | (deaths >>> 31)) >>> 0
   if (compare[1] && first + rest + dump(wagon) !== ofReference) wrong(`file ${i}, reference\n${text}`, first + rest + dump(wagon), ofReference)
 })
-ini.loadDirectory('some\\folder', true, 1, null)
+ini.loadDirectory('some\\folder', true, INILoadType.INI_LOAD_OVERWRITE, null)
 for (const list of [fromEA, fromReference]) if (opened.map(name => `${name}\n`).join('') !== list.at(-1)) wrong('order of the files in a folder', opened, list.at(-1))
 console.log(`${files.length} files: the same as Electronic Arts' INI.cpp in ${compared[0]}, as the reference's in ${compared[1]}. What ended them otherwise than well:`, Object.fromEntries(ends))
 

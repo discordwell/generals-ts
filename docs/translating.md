@@ -45,5 +45,7 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
 - What is not translated yet throws `Untranslated` with its C++ name.
 - `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
+- A `FieldParse` table keeps its form, with the field's name for its address: `{ "Speed", INI::parseVelocityReal, NULL, offsetof( RollerData, m_speed ) }` is `['Speed', INI.parseVelocityReal, null, 'm_speed']`.
+  The head of `src/engine/ini.ts` has the rest, and what the reference reads otherwise.
 - `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.
 - Files of numbers, containers and formats import what they need directly. Files with classes of the game import from `src/engine/all.ts` and from nowhere else in the engine, since the classes refer to each other in circles.

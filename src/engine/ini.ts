@@ -21,6 +21,8 @@
 // How a parse table is written here. The C++ hands a parse function the address of the field. Here it gets a Ref: `store.value` is the field.
 //   { "Speed", INI::parseVelocityReal, NULL, offsetof( RollerData, m_speed ) }    is    ['Speed', INI.parseVelocityReal, null, 'm_speed']
 // A field inside a struct or an array is a path, 'm_axis.x' or 'm_wheels.2'. The object itself is 0, as in the C++.
+// The C++ writes the bytes of a number, whatever the field's type is, and has tables with parseInt for a field that is an UnsignedInt, and the other way round.
+// Such a line gets the function for the type of its field here. Both read the same text to the same 32 bits.
 //
 // Left out: isValidINIFilename, which nobody calls, and isDeclarationOfType and isEndOfBlock, which only the editor of particle systems calls.
 // The reference differs in the rules at three places, and the original's rule is kept: an unknown field in a block is an error (the reference goes on),
@@ -294,14 +296,17 @@ function fieldAt(what: any, offset: Offset, extraOffset: Offset): Ref<any> {
 
 const INI_MAX_CHARS_PER_LINE = 1028
 
-export const INI_LOAD_INVALID = 0
-/** create new or load *over* existing data instance */
-export const INI_LOAD_OVERWRITE = 1
-/** create new or load into *new* override data instance */
-export const INI_LOAD_CREATE_OVERRIDES = 2
-/** create new or continue loading into existing data instance. */
-export const INI_LOAD_MULTIFILE = 3
-export type INILoadType = 0 | 1 | 2 | 3
+/** These control the behavior of loading the INI data into items */
+export const INILoadType = {
+  INI_LOAD_INVALID: 0,
+  /** create new or load *over* existing data instance */
+  INI_LOAD_OVERWRITE: 1,
+  /** create new or load into *new* override data instance */
+  INI_LOAD_CREATE_OVERRIDES: 2,
+  /** create new or continue loading into existing data instance. */
+  INI_LOAD_MULTIFILE: 3,
+} as const
+export type INILoadType = (typeof INILoadType)[keyof typeof INILoadType]
 
 /** INI Reader interface */
 export class INI {
@@ -309,7 +314,7 @@ export class INI {
   private m_readBuffer: Uint8Array | null = null
   private m_readBufferNext = 0
   private m_filename = 'None'
-  private m_loadType: INILoadType = INI_LOAD_INVALID
+  private m_loadType: INILoadType = INILoadType.INI_LOAD_INVALID
   private m_lineNum = 0
   /** The line up to its comment, and the same as bytes. */
   private m_buffer = ''
@@ -383,7 +388,7 @@ export class INI {
     this.m_readBuffer = null
     this.m_readBufferNext = 0
     this.m_filename = 'None'
-    this.m_loadType = INI_LOAD_INVALID
+    this.m_loadType = INILoadType.INI_LOAD_INVALID
     this.m_lineNum = 0
     this.m_endOfFile = false
     INIFile.s_xfer = null
@@ -391,6 +396,7 @@ export class INI {
 
   /** Load and parse an INI file */
   load(filename: string, loadType: INILoadType, pXfer: Xfer | null): void {
+    // The C++ calls setFPMode() here, so that the processor rounds to floats. `fround` does it for us.
     INIFile.s_xfer = pXfer
     this.prepFile(filename, loadType)
 
