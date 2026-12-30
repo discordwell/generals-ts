@@ -195,7 +195,7 @@ function including(name: string, files: string[]): string {
 const LOOSE = ['-w', '-ferror-limit=0', '-fno-access-control', '-Xclang', '-fallow-pch-with-compiler-errors']
 
 /**
- * The declarations of the outermost level that lie in the source's own files and hold an enum or an array, each with the file that clang named last.
+ * The declarations of the outermost level that lie in the source's own files, each with the file that clang named last.
  * The whole tree has 600 MB, so it is cut while it comes.
  */
 async function* declarations(source: Source, args: string[]): AsyncGenerator<{ node: Node; file: string }> {
@@ -209,7 +209,7 @@ async function* declarations(source: Source, args: string[]): AsyncGenerator<{ n
       file = text.slice(at + 9, text.indexOf('"', at + 9))
       break
     }
-    if ((text.includes('"EnumDecl"') || text.includes('[')) && (before.startsWith(source.root[0]) || text.includes(`"file": "${source.root[0]}/`))) {
+    if (before.startsWith(source.root[0]) || text.includes(`"file": "${source.root[0]}/`)) {
       yield { node: JSON.parse(text.slice(text.search(/^ {4}\{$/m))) as Node, file: before }
     }
   }
@@ -398,9 +398,9 @@ function program(items: Item[], headers: string[]): string {
     'static void S(const char *place, const char *text) { printf(text ? "%s\\t\\"%s\\"\\n" : "%s\\tnull\\n", place, text); }']
   const calls: string[] = []
   for (const item of items) {
-    // A static list of a function or of a file is reached by its own name, and a template needs some argument.
-    const inside = item.text !== undefined && !item.text.includes(`::${item.name}`)
-    const scope = inside ? '' : item.scope.map(s => (s === 'BitFlags' ? 'BitFlags<8>::' : `${s}::`)).join('')
+    // A list inside a function stands under its own name and may use those of the function's class. A template needs some argument.
+    const local = item.text !== undefined && item.scope.length > 0 && !item.text.includes(`::${item.name}`)
+    const scope = local ? '' : item.scope.map(s => (s === 'BitFlags' ? 'BitFlags<8>::' : `${s}::`)).join('')
     const list = scope + item.name
     const print = (item.values ?? []).flatMap(([n]) =>
       item.name ? namesOf(item).map(name => `V("${name}.${n}", ${scope}${n});`) : [`V("${[...item.scope, n].join('_')}", ${scope}${n});`])
@@ -409,10 +409,8 @@ function program(items: Item[], headers: string[]): string {
       print.push(...(e === null || typeof e === 'string' ? [`S("${place}", ${list}[${i}]);`] : [`S("${place}.name", ${list}[${i}].name);`, `V("${place}.value", ${list}[${i}].value);`]))
     }
     if (item.list) print.push(`V("${tsName(item)}.length", sizeof ${list} / sizeof ${list}[0]);`)
-    // A list from inside a function may use the names of the function's class.
-    const host = inside && known.has(item.scope[0] ?? '') ? ` : ${item.scope[0]}` : ''
-    out.push(...(item.text && !inside ? [`${item.name === 's_bitNameList' ? 'template<> ' : ''}${item.text};`] : []), `struct P${calls.length}${host} { static void print() {`, ...(inside && item.list ? [`${item.text};`] : []), ...print, '} };')
-    if (inside && !item.list) out.splice(-print.length - 2, 0, `${item.text};`)
+    if (item.text && !local) out.push(`${item.name === 's_bitNameList' ? 'template<> ' : ''}${item.text};`)
+    out.push(`struct P${calls.length}${local && known.has(item.scope[0]!) ? ` : ${item.scope[0]}` : ''} { static void print() {`, ...(local ? [`${item.text};`] : []), ...print, '} };')
     calls.push(`P${calls.length}::print();`)
   }
   return `${out.join('\n')}\nint main() {\n  ${calls.join('\n  ')}\n  return 0;\n}\n`
@@ -427,9 +425,9 @@ function* printed(place: string, value: unknown): Generator<string> {
 }
 
 /** Finds the enums once more, in the text that the preprocessor gives, and names those that the tree and the text do not share. */
-async function lost(items: Item[]): Promise<string[]> {
-  const source = electronicArts('zerohour', code)
-  const { stdout } = await run('clang++', [...source.flags, '-w', '-E', including(source.name, source.headers)], { maxBuffer: 1 << 28 })
+async function lost(source: Source, items: Item[]): Promise<string[]> {
+  // After an #error the text goes on.
+  const { stdout } = await run('clang++', [...source.flags, '-w', '-E', including(source.name, source.headers)], { maxBuffer: 1 << 28 }).catch((e: { stdout: string }) => e)
   const places: [number, string][] = []
   let text = ''
   for (const line of stdout.split('\n')) {
@@ -441,10 +439,10 @@ async function lost(items: Item[]): Promise<string[]> {
   for (const m of text.matchAll(/\benum\b[^;{}()]*\{([^}]*)\}/g)) {
     const file = places.findLast(([at]) => at <= m.index)![1]
     const names = m[1]!.split(',').map(e => /\w+/.exec(e)?.[0]).filter(Boolean)
-    if (file.startsWith('/ea/') && !names[0]!.endsWith('_GLUE_NOT_IMPLEMENTED')) inText.push(`${basename(file).toLowerCase()}: ${names.join(' ')}`)
+    if (file.startsWith(source.root[0]) && !names[0]!.endsWith('_GLUE_NOT_IMPLEMENTED')) inText.push(`${basename(file).toLowerCase()}: ${names.join(' ')}`)
   }
   const inTree = items.filter(i => i.values && !i.text).map(i => `${basename(i.file).toLowerCase()}: ${i.values!.map(([n]) => n).join(' ')}`)
-  console.log(`${inText.length} enums in the text of the headers, ${inTree.length} in the tree`)
+  console.error(`${inText.length} enums in the text of the headers, ${inTree.length} in the tree`)
   const count = (list: string[], l: string): number => list.filter(m => m === l).length
   return [...new Set([...inText, ...inTree])].filter(l => count(inText, l) !== count(inTree, l))
 }
@@ -471,7 +469,7 @@ async function prove(items: Item[]): Promise<void> {
   const ts = new Set(printed('', { ...(await import('../src/engine/enums.ts')) }))
   const wrong = [...[...cpp].filter(l => !ts.has(l)).map(l => `only in the C++: ${l}`), ...[...ts].filter(l => !cpp.has(l)).map(l => `only in enums.ts: ${l}`)]
   console.log(`${cpp.size} values and names printed by the C++, ${ts.size} in enums.ts, ${wrong.length} differ`)
-  wrong.push(...(await lost(items)).map(l => `in the text or in the tree alone: ${l}`))
+  wrong.push(...(await lost(electronicArts('zerohour', code), items)).map(l => `in the text or in the tree alone: ${l}`))
   for (const l of wrong.slice(0, 20)) console.log(l)
   if (wrong.length > 0) process.exitCode = 1
 }
@@ -500,5 +498,8 @@ const ea = await all(electronicArts('zerohour', code))
 if (options.prove) await prove(ea)
 else if (options.against) {
   const folder = resolve(options.against)
-  console.log(differences(ea, await all(existsSync(join(folder, 'Core')) ? generalsX(folder) : electronicArts('generals', folder))).join('\n'))
+  const other = existsSync(join(folder, 'Core')) ? generalsX(folder) : electronicArts('generals', folder)
+  const items = await all(other)
+  console.log(differences(ea, items).join('\n'))
+  for (const l of await lost(other, items)) console.log(`in the text or in the tree alone: ${l}`)
 } else process.stdout.write(typescript(ea))

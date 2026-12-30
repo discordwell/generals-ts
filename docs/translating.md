@@ -41,7 +41,9 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - `Coord2D`, `Coord3D`, `ICoord2D`, `ICoord3D`, `Region2D`, `Region3D` and `IRegion2D` are classes with plain fields in `src/engine/basetype.ts`. The vectors and matrices of WWMath have a file each, as in the C++.
 - `AsciiString` and `UnicodeString` are JavaScript strings. A character of an `AsciiString` is one byte, 0 to 255. Functions of the two classes that JavaScript lacks are free functions in `src/engine/asciistring.ts`.
 - Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
-- An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheKindOfNames`) are converted too, not typed.
+- An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheVeterancyNames`) are converted too, not typed.
+  An enum or a list of a class has the class before its name: `GameMessage_Type`, `KindOfMaskType_s_bitNameList`. The names of an enum without a name stand alone: `NEVER`, and `Object_NUM_SLEEP_HELPERS` in a class.
+  A list ends in `null` where the C++ ends it in `NULL`. All are in `src/engine/enums.ts`; an enum that stands in a .cpp file belongs to that file, unless a list of names goes with it.
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
 - What is not translated yet throws `Untranslated` with its C++ name.
 - `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
@@ -49,3 +51,42 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
   The head of `src/engine/ini.ts` has the rest, and what the reference reads otherwise.
 - `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.
 - Files of numbers, containers and formats import what they need directly. Files with classes of the game import from `src/engine/all.ts` and from nowhere else in the engine, since the classes refer to each other in circles.
+
+## Enums that differ in GeneralsX
+
+`src/engine/enums.ts` is written by `tools/enums.ts` and holds Electronic Arts' values as Visual C++ sees them, where every enum is an `int`: `ERROR_BAD_INI` is negative.
+`node tools/enums.ts <GeneralsMD/Code> --prove` compares it with a C++ program that includes the same headers, `--against <GeneralsX>` prints the differences below with all their numbers,
+and `--against <Generals/Code>` what differs in Generals.
+
+None of them changes a rule of the simulation. The port keeps Electronic Arts' values.
+
+- Messages: GeneralsX adds `MSG_LOGIC_CRC_PLAYBACK` (29), `MSG_META_SELECT_NEXT_IDLE_WORKER`, `MSG_META_INCREASE_MAX_RENDER_FPS`, `MSG_META_DECREASE_MAX_RENDER_FPS`, `MSG_META_INCREASE_LOGIC_TIME_SCALE`,
+  `MSG_META_DECREASE_LOGIC_TIME_SCALE`, `MSG_META_TOGGLE_PLAYER_OBSERVER`, `MSG_META_TAKE_SCREENSHOT_PNG`, `MSG_META_ALT_CAMERA_ROTATE_LEFT`, `MSG_META_ALT_CAMERA_ROTATE_RIGHT`, `MSG_META_TOGGLE_PAUSE`,
+  `MSG_META_TOGGLE_PAUSE_ALT`, `MSG_META_STEP_FRAME` and `MSG_META_STEP_FRAME_ALT`, and has `MSG_BEGIN_AREA_SELECTION_HINT` and `MSG_END_AREA_SELECTION_HINT` for `MSG_AREA_SELECTION_HINT`.
+  So the 137 messages from `MSG_BEGIN_META_MESSAGES` (29) to `MSG_HACK_HINT` (166) move by 1 to 15, and `GameMessageMetaTypeNames` with them. Those from 1000 on, which are sent and recorded, have the same numbers.
+  `MSG_AREA_SELECTION` (1058) is `MSG_AREA_SELECTION_DEPRECATED` there and is no longer sent: a recording made with GeneralsX lacks it.
+- Keys: DirectInput numbers a key by its scan code. GeneralsX counts them from 0 on Linux, so `KeyDefType`, `MappableKeyType` and `KeyNames` have other numbers. It also names the keys of the number pad
+  (`MK_KPDEL`, `MK_KPSTAR`, `MK_KPMINUS`, `MK_KPPLUS`, `MK_KPENTER`), and adds `KEY_COUNT` and `KEY_STATE_MODIFIERS`.
+- Added in the middle of an enum: `STATIC_GAME_LOD_VERY_HIGH` (3) with its name in `StaticGameLODNames`, so `STATIC_GAME_LOD_CUSTOM` is 4 and not 3 and `STATIC_GAME_LOD_COUNT` is 5, and `RECORDERMODETYPE_SIMULATION_PLAYBACK` (2), so `RECORDERMODETYPE_NONE` is 3 and not 2.
+- Taken out: three values of `TerrainLOD` with their names in `TerrainLODNames` (`TERRAIN_LOD_STRETCH_NO_CLOUDS`, `TERRAIN_LOD_HALF_CLOUDS`, `TERRAIN_LOD_STRETCH_CLOUDS`), so those after them move up; `PSREQUEST_READCDKEYSTATS` and `PSRESPONSE_PREORDER`, with the same effect;
+  `BATTLE_HONOR_OFFICERSCLUB`; the enum `CD::Disk`; `INI::INI_READ_BUFFER`; `DRAWABLE_STATUS_TINT_COLOR_LOCKED` (a repair of `Drawable::colorTint`, drawing only).
+- Added at the end, with their names in `KindOfMaskType::s_bitNameList`, `TheHordeActionTypeNames` and `TheCommandUsableInNames`: `KINDOF_NO_ATTACK_WARNING` (116, so `KINDOF_COUNT` is 117), `HORDEACTION_HORDE_FIXED` (1, so `HORDEACTION_COUNT` is 2; the default stays `HORDEACTION_HORDE`),
+  `COMMANDUSABLE_OBSERVER` (4) and `COMMANDUSABLE_EVERYWHERE`. The original stops at a file that uses one of these names.
+- Repaired lists: `TheMaxHealthChangeTypeNames` lacks `FULLY_HEAL` and the `NULL` at its end, `GameClientRandomVariable::DistributionTypeNames`, `GameLogicRandomVariable::DistributionTypeNames` and `DebrisDispositionNames` lack the `NULL`.
+  With a wrong name the original reads on behind the list; the port says that the name is unknown. `TheEvaMessageNames` lost its last name, `EVA_INVALID`, which stands for `EVA_COUNT` and is never looked up.
+- Other names for the same: `ATTITUDE_SLEEP`, `ATTITUDE_PASSIVE`, `ATTITUDE_NORMAL`, `ATTITUDE_ALERT`, `ATTITUDE_AGGRESSIVE` and `ATTITUDE_INVALID` for `AI_SLEEP` to `AI_INVALID` of `AttitudeType`, `WIN_STATUS_DRAGGABLE` for `WIN_STATUS_DRAGABLE`,
+  `FIREWALL_TYPE_UNUSED` for `FIREWALL_TYPE_NETGEAR_BUG`. `COMPRESSION_MAX` is 13, the last kind, and not 1 (`COMPRESSION_REFPACK`).
+- No longer in an enum, with the same value: `LOGICFRAMES_PER_SECOND` (30, a variable since the rate can be 60; new are `BaseFps` and `DefaultSimulationRate`), `MAX_WALL_PIECES`, `PATHFIND_QUEUE_LEN`, `ENEMY_SCAN_RATE` of `AIHuntState` and `AIAttackAreaState`,
+  `DEFAULT_FLOATING_TEXT_TIMEOUT`, `Keyboard::KEY_NAMES_COUNT`. `Keyboard::KEY_REPEAT_DELAY` is given in milliseconds (`KEY_REPEAT_DELAY_MSEC`, `KEY_REPEAT_INTERVAL_MSEC`).
+- Names that only count or mark the end. Gone: `CELLSHROUD_COUNT`, `OBJECTSHROUD_COUNT`, `SLLT_NUM_TYPES`, `SAVE_FILE_TYPE_NUM_TYPES`, `NUM_COMMAND_OPTIONS`, `NUM_CB_CONTEXTS`, `NUM_COLORS`, `NUM_HINT_TYPES`, `MOUSEMODE_MAX`, `WTS_COUNT`,
+  `AICMD_NUM_COMMANDS`, `NUM_AI_STATES`, `NUM_ATTACK_STATES`, `FS_NORMAL_COUNT`, `VOT_NumItems`, `BUDDYREQUEST_MAX`, `BUDDYRESPONSE_MAX`, `GAMESORT_MAX`, `BUDDY_MAX`, `DISCONNECT_MAX`, `LANCHAT_MAX`, `RET_MAX`, `ACT_MAX`,
+  `LANMessage::MSG_MAX`, `NUM_CONNECTIONS`, `NETCOMMANDTYPE_MAX`. New: `STATIC_GAME_LOD_FIRST`, `STATIC_GAME_LOD_LAST`, `DRAWABLE_STATUS_DEFAULT`, `HORDEACTION_DEFAULT`, `CPU_MAX` and those that end in `_COUNT` or `_END`,
+  for `static_assert`: `ACT`, `AP`, `SOUND_TYPE`, `AUDIO_CONTROL`, `COMMAND_OPTION`, `COMMAND_SOURCE_TYPE`, `RELATIONSHIP`, `COMPRESSION`, `DICT_TYPE`, `DISTRIBUTION`, `GWS`, `WIN_STATUS`, `IMAGE_STATUS`, `MAPPABLE_KEY_TRANSITION`, `COMMAND_USABLE_IN_TYPE`,
+  `PARTICLE_SHADER_TYPE`, `PARTICLE_TYPE`, `EMISSION_VELOCITY_TYPE`, `EMISSION_VOLUME_TYPE`, `WIND_MOTION`, `AC_BITS`, `ANIM_MODE`, `SHADOW_TYPE`, `LOCOMOTOR_APPEARANCE`, `LOCOMOTOR_PRIORITY`, `LOCOMOTOR_BEHAVIOR_Z`,
+  `LOCOMOTOR_SURFACE_TYPE`, `AUTO_ACQUIRE_STATES`, `MAX_HEALTH_CHANGE`, `OCL_CREATE_LOC`, `GUNSHIP_CREATE_LOC`, `STEALTH_LEVEL`, `ST`, `ITER_ORDER_TYPE`, `DISTANCE_CALCULATION_TYPE`, `WEAPON_RELOAD`, `WEAPON_AFFECTS_MASK_TYPE`,
+  `WEAPON_COLLIDE_MASK_TYPE`, `DEBRIS_DISPOSITION`.
+- New for things that the original does not have: `ArchiveFilter`, `LogicTimeQueryFlags_`, `MaxCatchUpFrames`, `FpsValueChange`, `RenderFpsPreset`, `LogicTimeScaleFpsPreset`, `MuteAudioReason`, `AudioManager::VOLUME_TYPE_...`, `LoadFlags_`,
+  `AntiAliasingMode`, `UnicodeEncoding`, `File::LINEBUF`, `File::FULLBUF`, `File::INDEPENDENT_STREAM`, `File::BUFFERSIZE`, `ScreenshotFormat`, `ResolutionFontSizeMethod`, `IntroState`, `ScreenEdgeScrollMode_`, `SCROLL_COMMAND_LMB`, `MBS_None`,
+  `CursorCaptureMode_`, `CursorCaptureBlockReason`, `ParticleAlignmentType` with `GroundAlignmentTypeNames`, `ZoomHeightPerSecond`, `WheelZoomStepCount`, `SLOT_MAVERICK_AI`, `LobbyGameModeFilter`, `RET_SIMULATION_MISMATCH`, `MSG_REQUEST_JOIN_60HZ`,
+  `MAX_PEERS`, `IntersectionResType`, `InitSetAllType`, `LabelType`, `ValueType`. Five of them stand beside changed code of the simulation, which the piece that translates it has to judge: `TightenPathInitMode_...` (`AIPathfind.cpp`: what an uninitialised
+  variable holds in the original), `MAX_SKIRMISH_SIDES` (64 places where the original has 16), `InvalidRunway` (-1), `SparseMatchFinderFlags_` and `HORDEACTION_HORDE_FIXED`.
