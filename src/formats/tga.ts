@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: TARGA.H and TARGA.CPP, with the reference's checks of the sizes in the header.
 // In place of a name, the functions take the bytes of the file, or null where there is no such file.
-// Left out, because nothing in the game calls them: Save and EncodeImage, GetExtension, IsCompressed.
+// Left out, because nothing in the game calls them: Save and EncodeImage, GetExtension, IsCompressed. Targa_Error_Handler only writes to the log.
 
 /* ImageType definiton */
 export const TGA_NOIMAGE = 0
@@ -103,7 +103,10 @@ export class TGAHeader {
   }
 }
 
-/** Colours stand as in the file, blue first, unless Load inverts them. The lowest line of the picture comes first. */
+/**
+ * Colours stand as in the file, blue first, unless Load inverts them. The lowest line of the picture comes first, unless the caller changes
+ * TGAIDF_YORIGIN between Open and Load, as the game does for its textures.
+ */
 export class Targa {
   Header = new TGAHeader()
 
@@ -303,7 +306,7 @@ export class Targa {
     }
   }
 
-  /** Top to bottom. The original's assembly forgets the last (stride & 15) bytes of each line; the reference does not. */
+  /** Top to bottom. Zero Hour's assembly leaves the last (stride & 15) bytes of each line where they are. Generals and the reference move them too. */
   YFlip(): void {
     const image = this.mImage!
     const stride = this.Header.Width * TGA_BytesPerPixel(this.Header.PixelDepth)

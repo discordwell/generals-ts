@@ -19,8 +19,9 @@
 // Translated to TypeScript and changed: ddsfile.h, ddsfile.cpp and the enum of ww3dformat.h. Sizes of levels are computed as in the reference.
 // In place of a name, the constructor takes the bytes of the file, or null where there is no such file. The C++ changes the last three letters
 // of the name to "dds" before it looks for it.
-// Left out: the hue shift, which nothing in the game sets; the copy from DXT1 to DXT2 for old cards; Get_Pixel and Get_Date_Time, which nothing
-// needs; volume textures, whose copy does nothing in the C++ either; Copy_CubeMap_Level_To_Surface, since the reference draws no cube maps.
+// Left out: the hue shift, which nothing in the game sets; the copy from DXT1 to DXT2 for old cards; the copy to a surface of Direct3D; Get_Pixel
+// and Get_Date_Time, which nothing needs; the copy of volume textures, which does nothing in the C++ either; Copy_CubeMap_Level_To_Surface, since
+// the reference draws no cube maps.
 
 import { Untranslated } from '../engine/ref.ts'
 
@@ -69,7 +70,7 @@ const DDSCAPS2_VOLUME = 0x00200000
 /** What is needed of LegacyDDSURFACEDESC2, which stands in the file after the four letters `DDS `. */
 const SIZEOF_LegacyDDSURFACEDESC2 = 124
 
-/** The codes of the compressed formats. Other files are not known to the C++ either, and it draws nothing for them. */
+/** The compressed formats. For other files the C++ draws nothing. Bare numbers of D3DFORMAT, which it would know here, stand in no file. */
 function D3DFormat_To_WW3DFormat(FourCC: string): WW3DFormat {
   switch (FourCC) {
     case 'DXT1': return WW3D_FORMAT_DXT1
@@ -156,7 +157,7 @@ export class DDSFileClass {
       for (let level = 0; level < this.MipLevels; ++level) this.CubeFaceSize += this.LevelSizes[level]!
 
       // this accounts for dropping 2 lowest mip levels
-      // Right for DXT1 with three or more levels left. In other files the C++ finds the second face at a wrong place, too.
+      // Right for DXT1 without reduction and with three or more levels left. Otherwise the C++ looks for the second face at a wrong place, too.
       if (this.MipLevels > 2) this.CubeFaceSize += 16
     }
   }
