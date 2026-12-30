@@ -109,7 +109,7 @@ export class Matrix4x4 {
 
   /**
    * The field of view angles are in radians. With left, right, bottom, top it is Init_Perspective_float_float_float_float_float_float.
-   * The C++ takes tan of the C library here, and so its last bit can be another one. It is only used for shadows.
+   * The C++ takes tan of the C library here, and so its last bit can be another one. Only the projectors of textures (shadows) use it.
    */
   Init_Perspective(hfov: number, vfov: number, znear: number, zfar: number): void {
     this.Make_Identity()
