@@ -521,7 +521,9 @@ const read_texture_stage: Reader = (cload, mesh, context) => {
 const read_texture_ids: Reader = (cload, mesh, context) => {
   let stage = stageOf(mesh.DefMatDesc, context)
   if (stage.TextureIds) stage = stageOf(mesh.AlternateMatDesc, context)
-  stage.TextureIds = read_ids(cload, mesh.Header.NumTris)
+  const ids = read_ids(cload, mesh.Header.NumTris)
+  // Where no triangle has a texture, the C++ sets nothing, and a second list still finds the place free.
+  if (ids.some(id => id !== 0xffffffff)) stage.TextureIds = ids
   return true
 }
 

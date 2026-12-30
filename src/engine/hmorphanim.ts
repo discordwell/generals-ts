@@ -29,14 +29,6 @@ import { ref } from './ref.ts'
 import { Vector3 } from './vector3.ts'
 
 const fround = Math.fround
-const pose_frame0 = ref(0)
-const pose_frame1 = ref(0)
-const fraction = ref(0)
-const t0 = new Vector3()
-const t1 = new Vector3()
-const q0 = new Quaternion()
-const q1 = new Quaternion()
-const quat = new Quaternion()
 
 /** Which pose frame belongs to which morph frame. */
 class TimeCodedMorphKeysClass {
@@ -166,31 +158,41 @@ export class HMorphAnimClass extends HAnimClass {
   Get_Visibility(_pividx: number, _frame: number): boolean { return true }
   Is_Node_Motion_Present(_pividx: number): boolean { return true }
 
-  /** The pose that a bone follows, with the frames and the fraction left in the variables of this file. */
-  private pose(pividx: number, frame: number): HAnimClass {
+  /** The pose that a bone follows, between which two of its frames, and how far. */
+  private pose(pividx: number, frame: number): { pose: HAnimClass; frame0: number; frame1: number; fraction: number } {
     const channel = this.PivotChannel[pividx]!
+    const pose_frame0 = ref(0)
+    const pose_frame1 = ref(0)
+    const fraction = ref(0)
     this.MorphKeyData[channel]!.Get_Morph_Info(frame, pose_frame0, pose_frame1, fraction)
-    return this.PoseData[channel]!
+    return { pose: this.PoseData[channel]!, frame0: fround(pose_frame0.value), frame1: fround(pose_frame1.value), fraction: fraction.value }
   }
 
+  // A pose may be such an animation itself, so nothing here is kept in variables of the file.
   Get_Translation(trans: Vector3, pividx: number, frame: number): void {
-    const pose = this.pose(pividx, frame)
-    pose.Get_Translation(t0, pividx, fround(pose_frame0.value))
-    pose.Get_Translation(t1, pividx, fround(pose_frame1.value))
-    Vector3.Lerp(t0, t1, fraction.value, trans)
+    const { pose, frame0, frame1, fraction } = this.pose(pividx, frame)
+    const t0 = new Vector3()
+    pose.Get_Translation(t0, pividx, frame0)
+    const t1 = new Vector3()
+    pose.Get_Translation(t1, pividx, frame1)
+    Vector3.Lerp(t0, t1, fraction, trans)
   }
 
   Get_Orientation(q: Quaternion, pividx: number, frame: number): void {
-    const pose = this.pose(pividx, frame)
-    pose.Get_Orientation(q0, pividx, fround(pose_frame0.value))
-    pose.Get_Orientation(q1, pividx, fround(pose_frame1.value))
-    Fast_Slerp(q, q0, q1, fraction.value)
+    const { pose, frame0, frame1, fraction } = this.pose(pividx, frame)
+    const q0 = new Quaternion()
+    pose.Get_Orientation(q0, pividx, frame0)
+    const q1 = new Quaternion()
+    pose.Get_Orientation(q1, pividx, frame1)
+    Fast_Slerp(q, q0, q1, fraction)
   }
 
   Get_Transform(mtx: Matrix3D, pividx: number, frame: number): void {
-    this.Get_Orientation(quat, pividx, frame)
-    Build_Matrix3D(quat, mtx)
-    this.Get_Translation(t0, pividx, frame)
-    mtx.Set_Translation(t0)
+    const q = new Quaternion()
+    this.Get_Orientation(q, pividx, frame)
+    Build_Matrix3D(q, mtx)
+    const trans = new Vector3()
+    this.Get_Translation(trans, pividx, frame)
+    mtx.Set_Translation(trans)
   }
 }

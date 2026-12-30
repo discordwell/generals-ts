@@ -287,7 +287,12 @@ function mesh(tree: Tree): void {
   const materials = 1 + below(3)
   const pictures = below(4)
   const rgba = (n: number): Uint8Array => Uint8Array.from(many(n * 4, () => below(256)))
-  const ids = (n: number, most: number, none: boolean): Uint8Array => u32(many(chance(2) ? 1 : n, () => (none && n > 1 && chance(5) ? below(most) : below(most))))
+  /** One number for all, or one for each. Where triangles may lack a picture, some do, now and then all. */
+  const ids = (n: number, most: number, none: boolean): Uint8Array => {
+    if (chance(2)) return u32([below(most)])
+    const rare = none && !chance(4) ? 5 : 1
+    return u32(many(n, () => (none && chance(rare) ? 0xffffffff : below(most))))
+  }
   const maps = (): void => {
     chunk(F.W3D_CHUNK_MATERIAL_INFO, make(F.W3dMaterialInfoStruct, { PassCount: 1 + below(2), VertexMaterialCount: materials, ShaderCount: shaders, TextureCount: pictures }))
     chunk(F.W3D_CHUNK_SHADERS, join_(...many(shaders, i => make(F.W3dShaderStruct, {
@@ -477,7 +482,10 @@ function file(seed: number): Uint8Array {
   compressed(tree, 'timed', F.ANIM_FLAVOR_TIMECODED)
   compressed(tree, 'delta', F.ANIM_FLAVOR_ADAPTIVE_DELTA)
   if (chance(2)) animation(tree, 'raw too', old)
-  if (chance(2)) morphing(tree, 'morph', ['raw', 'timed'])
+  if (chance(2)) {
+    morphing(tree, 'morph', ['raw', 'timed'])
+    if (chance(3)) morphing(tree, 'morph of a morph', ['morph', 'delta'])
+  }
   if (chance(4)) animation({ Name: 'nobody', Bones: 3 }, 'lost', false)
   mesh(tree)
   mesh(tree)
