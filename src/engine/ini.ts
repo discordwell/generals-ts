@@ -24,7 +24,7 @@
 // The C++ writes the bytes of a number, whatever the field's type is, and has tables with parseInt for a field that is an UnsignedInt, and the other way round.
 // Such a line gets the function for the type of its field here. Both read the same text to the same 32 bits.
 //
-// Left out: isValidINIFilename, which nobody calls, and isDeclarationOfType and isEndOfBlock, which only the editor of particle systems calls.
+// Left out: isValidINIFilename and FieldParse::set, which nobody calls, and isDeclarationOfType and isEndOfBlock, which only the editor of particle systems calls.
 // The reference differs in the rules at three places, and the original's rule is kept: an unknown field in a block is an error (the reference goes on),
 // a whole number that needs more than 32 bits loses the upper ones (the reference takes the largest), and `load` reads one file (the reference also reads a folder of the same name).
 
