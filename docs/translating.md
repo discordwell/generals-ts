@@ -42,7 +42,8 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - `AsciiString` and `UnicodeString` are JavaScript strings. A character of an `AsciiString` is one byte, 0 to 255. Functions of the two classes that JavaScript lacks are free functions in `src/engine/asciistring.ts`.
 - Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
 - An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheKindOfNames`) are converted too, not typed.
-- `DEBUG_ASSERTCRASH` and `DEBUG_LOG` are left out. `DEBUG_CRASH` and `throw` in release code stay: `throw new Error(...)` with the C++'s constant.
+- `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
 - What is not translated yet throws `Untranslated` with its C++ name.
+- `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
 - `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.
 - Files of numbers, containers and formats import what they need directly. Files with classes of the game import from `src/engine/all.ts` and from nowhere else in the engine, since the classes refer to each other in circles.

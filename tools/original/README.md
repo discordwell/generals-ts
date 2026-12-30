@@ -12,4 +12,4 @@
 | `GENERALS_JUDGE_DETAIL` | first and last frame with all fields: `77-79` |
 | `GENERALS_JUDGE_LAST` | the frame after which the program ends |
 
-`numbers.c` belongs to `judge/numbers.ts`.
+`build.sh` builds it in a container. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.
