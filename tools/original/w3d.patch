@@ -1,0 +1,43 @@
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/htree.cpp b/Core/Libraries/Source/WWVegas/WW3D2/htree.cpp
+index d9fd9d7..13114d3 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/htree.cpp
++++ b/Core/Libraries/Source/WWVegas/WW3D2/htree.cpp
+@@ -474,14 +474,6 @@ void HTreeClass::Anim_Update(const Matrix3D & root,HAnimClass * motion,float fra
+ For use by 'Generals' -MW*/
+ void HTreeClass::Anim_Update_Without_Interpolation(const Matrix3D & root,HRawAnimClass * motion,float frame)
+ {
+-	if (WW3D::Get_Sync_Frame_Time() == 0 && (int)motion->Get_Frame_Rate() == WWSyncPerSecond)
+-	{
+-		// TheSuperHackers @tweak Keep the animation frame step in sync with the ww3d frame step if they can align.
+-		// @todo This needs improving if the WWSyncPerSecond is changed or the animation frame rates can be larger.
+-		static_assert(WWSyncPerSecond == 30, "This is currently catered to a 30 fps sync");
+-		return;
+-	}
+-
+ 	PivotClass *pivot,*endpivot,*lastAnimPivot;
+ 
+ 	Pivot[0].Transform = root;
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/motchan.cpp b/Core/Libraries/Source/WWVegas/WW3D2/motchan.cpp
+index ca6d065..e8bd94a 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/motchan.cpp
++++ b/Core/Libraries/Source/WWVegas/WW3D2/motchan.cpp
+@@ -592,7 +592,7 @@ AdaptiveDeltaMotionChannelClass::AdaptiveDeltaMotionChannelClass() :
+ 			//ratio = ((ratio + 1.0f) / 128.0f);
+ 			ratio/=((float) FILTER_TABLE_GEN_SIZE);
+ 
+-			filtertable[i + FILTER_TABLE_GEN_START] = 1.0f - std::sinf( DEG_TO_RAD(90.0f * ratio));
++			filtertable[i + FILTER_TABLE_GEN_START] = 1.0f - WWMath::Sinf( DEG_TO_RAD(90.0f * ratio));
+ 		}
+ 
+ 		table_valid = true;
+diff --git a/Core/Libraries/Source/WWVegas/WWLib/WWDefines.h b/Core/Libraries/Source/WWVegas/WWLib/WWDefines.h
+index 853a371..bffad33 100644
+--- a/Core/Libraries/Source/WWVegas/WWLib/WWDefines.h
++++ b/Core/Libraries/Source/WWVegas/WWLib/WWDefines.h
+@@ -26,5 +26,5 @@
+ // desired for animations that teleport meshes from one location to another, such as blinking lights.
+ // @todo Implement a new flag per animation file to opt-out of interpolation.
+ #ifndef WW3D_ENABLE_RAW_ANIM_INTERPOLATION
+-#define WW3D_ENABLE_RAW_ANIM_INTERPOLATION (1)
++#define WW3D_ENABLE_RAW_ANIM_INTERPOLATION (0)
+ #endif

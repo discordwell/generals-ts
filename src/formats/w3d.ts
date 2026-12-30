@@ -28,6 +28,8 @@ import type { ChunkLoadClass } from './chunkio.ts'
 import { numbers, readStruct, text, type Struct, type StructOf } from './struct.ts'
 import * as F from './w3d_file.ts'
 
+const fround = Math.fround
+
 /** Reads count elements of size bytes. `read` says how many the chunk held. The rest is zero. */
 function elements(cload: ChunkLoadClass, size: number, count: number): { bytes: Uint8Array; read: number } {
   const all = cload.Read(size * count)
@@ -73,10 +75,15 @@ export interface W3dMaterialPass {
   VertexMaterialIds: Uint32Array | null
   /** One number for the whole mesh, or one for each triangle. */
   ShaderIds: Uint32Array | null
-  /** Red, green, blue and alpha for each vertex. The engine has one array of colours for all passes: the first DCG counts, and each DIG is multiplied into it. */
-  DCG: Uint8Array | null
-  DIG: Uint8Array | null
+  /** Whether the diffuse colour comes from ColorArray and not from the vertex material. */
+  DCGSource: boolean
   Stages: W3dTextureStage[]
+}
+/** MeshMatDescClass, as far as a file fills it. */
+export interface W3dMatDesc {
+  Passes: W3dMaterialPass[]
+  /** Alpha, red, green and blue in one number for each vertex. All passes share it. */
+  ColorArray: Uint32Array | null
 }
 export interface W3dMap3 {
   Filename: string
@@ -101,6 +108,8 @@ export interface W3dMesh {
   kind: 'mesh'
   Name: string
   Header: F.W3dMeshHeader3Struct
+  /** One byte in the engine. */
+  SortLevel: number
   /** Bits of FlagsType. */
   Flags: number
   /** Three for each vertex, as VertexNorm. */
@@ -120,13 +129,12 @@ export interface W3dMesh {
   Shaders: F.W3dShaderStruct[]
   VertexMaterials: W3dVertexMaterial[]
   Textures: W3dTexture[]
-  Passes: W3dMaterialPass[]
-  /** The second set of materials: what a pass holds twice. What a pass lacks here is taken from Passes. */
-  AlternatePasses: W3dMaterialPass[]
-  /** Only in files older than version 4: materials, the material of each triangle, and red, green, blue and an empty byte for each vertex. */
+  DefMatDesc: W3dMatDesc
+  /** The second set of materials: what the file holds twice. What is missing here is taken from DefMatDesc. */
+  AlternateMatDesc: W3dMatDesc
+  /** Only in files older than version 4: materials, and the material of each triangle. */
   Materials3: W3dMaterial3[]
   PerTriMaterials: Uint16Array | null
-  VertexColors: Uint8Array | null
 }
 
 /** Stands for MeshLoadContextClass: what is known while a mesh is read. */
@@ -137,18 +145,20 @@ interface Context {
   LoadedDIG: boolean
 }
 
-function passOf(passes: W3dMaterialPass[], pass: number): W3dMaterialPass {
-  while (passes.length <= pass) passes.push({ VertexMaterialIds: null, ShaderIds: null, DCG: null, DIG: null, Stages: [] })
-  return passes[pass]!
+function passOf(desc: W3dMatDesc, pass: number): W3dMaterialPass {
+  while (desc.Passes.length <= pass) desc.Passes.push({ VertexMaterialIds: null, ShaderIds: null, DCGSource: false, Stages: [] })
+  return desc.Passes[pass]!
 }
-function stageOf(pass: W3dMaterialPass, stage: number): W3dTextureStage {
-  while (pass.Stages.length <= stage) pass.Stages.push({ TextureIds: null, UV: null })
-  return pass.Stages[stage]!
+function stageOf(desc: W3dMatDesc, { CurPass, CurTexStage }: Context): W3dTextureStage {
+  const pass = passOf(desc, CurPass)
+  while (pass.Stages.length <= CurTexStage) pass.Stages.push({ TextureIds: null, UV: null })
+  return pass.Stages[CurTexStage]!
 }
-const Has_DCG_Source = (mesh: W3dMesh, pass: number): boolean => {
-  const p = passOf(mesh.Passes, pass)
-  return p.DCG !== null || p.DIG !== null || (pass === 0 && mesh.VertexColors !== null)
-}
+
+/** DX8Wrapper::Convert_Color. A byte that becomes a float and a byte again may lose one, and the engine does that to every colour. */
+const Convert_Color = (r: number, g: number, b: number, a: number): number =>
+  ((fround(a * 255) << 24) | ((fround(r * 255) & 0xff) << 16) | ((fround(g * 255) & 0xff) << 8) | (fround(b * 255) & 0xff)) >>> 0
+const unit = (byte: number): number => fround((byte & 0xff) / 255)
 
 export function Load_Mesh(cload: ChunkLoadClass): W3dMesh | null {
   cload.Open_Chunk()
@@ -158,12 +168,13 @@ export function Load_Mesh(cload: ChunkLoadClass): W3dMesh | null {
   cload.Close_Chunk()
 
   const mesh: W3dMesh = {
-    kind: 'mesh', Name: (Header.ContainerName ? `${Header.ContainerName}.` : '') + Header.MeshName, Header, Flags: 0,
+    kind: 'mesh', Name: (Header.ContainerName ? `${Header.ContainerName}.` : '') + Header.MeshName, Header, SortLevel: (Header.SortLevel << 24) >> 24, Flags: 0,
     Vertex: new Float32Array(Header.NumVertices * 3), VertexNorm: new Float32Array(Header.NumVertices * 3),
     Poly: new Uint16Array(Header.NumTris * 3), PolySurfaceType: new Uint8Array(Header.NumTris), PlaneEq: new Float32Array(Header.NumTris * 4),
     VertexShadeIdx: null, VertexBoneLink: null, UserText: null, CullTree: null,
     MatInfo: { PassCount: 1, VertexMaterialCount: 0, ShaderCount: 0, TextureCount: 0 },
-    Shaders: [], VertexMaterials: [], Textures: [], Passes: [], AlternatePasses: [], Materials3: [], PerTriMaterials: null, VertexColors: null,
+    Shaders: [], VertexMaterials: [], Textures: [], DefMatDesc: { Passes: [], ColorArray: null }, AlternateMatDesc: { Passes: [], ColorArray: null },
+    Materials3: [], PerTriMaterials: null,
   }
   const context: Context = { PrelitChunkID: 0xffffffff, CurPass: 0, CurTexStage: 0, LoadedDIG: false }
 
@@ -199,7 +210,7 @@ export function Load_Mesh(cload: ChunkLoadClass): W3dMesh | null {
   read_chunks(cload, mesh, context)
 
   // Files older than version 3 lack the root bone.
-  if (Header.Version < 0x30000 && mesh.VertexBoneLink) for (let bi = 0; bi < mesh.VertexBoneLink.length; bi++) mesh.VertexBoneLink[bi]! += 1
+  if (Header.Version < 0x30000 && mesh.Flags & F.FlagsType.SKIN && mesh.VertexBoneLink) for (let bi = 0; bi < mesh.VertexBoneLink.length; bi++) mesh.VertexBoneLink[bi]! += 1
   // From post_process. A mesh that can be hit and has no tree gets one from Generate_Culling_Tree, which is not done here.
   if (mesh.Flags & F.FlagsType.SKIN) mesh.CullTree = null
   return mesh
@@ -302,7 +313,7 @@ const read_aabtree: Reader = (cload, mesh) => {
 const read_texcoords: Reader = (cload, mesh, context) => {
   const { bytes, read } = elements(cload, 8, mesh.Header.NumVertices)
   if (read !== mesh.Header.NumVertices) return false
-  stageOf(passOf(mesh.Passes, context.CurPass), context.CurTexStage).UV = turned(numbers('f32', bytes))
+  stageOf(mesh.DefMatDesc, context).UV = turned(numbers('f32', bytes))
   return true
 }
 
@@ -331,6 +342,7 @@ const read_v3_materials: Reader = (cload, mesh) => {
     if (!cload.Open_Chunk() || cload.Cur_Chunk_ID() !== F.W3D_CHUNK_MATERIAL3_INFO) return false
     const Info = cload.Read_Struct(F.W3dMaterial3Struct)
     if (!Info) return false
+    if (Info.Attributes & F.W3DMATERIAL_USE_ALPHA) mesh.Flags |= F.FlagsType.SORT
     cload.Close_Chunk()
     const material: W3dMaterial3 = { Name, Info, DCMap: null, SIMap: null }
     while (cload.Open_Chunk()) {
@@ -356,11 +368,15 @@ const read_per_tri_materials: Reader = (cload, mesh) => {
   return read === mesh.Header.NumTris
 }
 
-const read_vertex_colors: Reader = (cload, mesh) => {
-  if (mesh.VertexColors) return true
-  const { bytes, read } = elements(cload, F.W3dRGBStruct.size, mesh.Header.NumVertices)
-  mesh.VertexColors = bytes
-  return read === mesh.Header.NumVertices
+const read_vertex_colors: Reader = (cload, mesh, context) => {
+  if (!mesh.DefMatDesc.ColorArray) {
+    const { bytes, read } = elements(cload, F.W3dRGBStruct.size, mesh.Header.NumVertices)
+    mesh.DefMatDesc.ColorArray = Uint32Array.from({ length: mesh.Header.NumVertices }, (_, i) =>
+      Convert_Color(unit(bytes[i * 4]!), unit(bytes[i * 4 + 1]!), unit(bytes[i * 4 + 2]!), 1))
+    if (read !== mesh.Header.NumVertices) return false
+  }
+  passOf(mesh.DefMatDesc, context.CurPass).DCGSource = true
+  return true
 }
 
 const read_material_info: Reader = (cload, mesh) => {
@@ -426,7 +442,7 @@ function Load_Texture(cload: ChunkLoadClass): W3dTexture | null {
 
 const read_material_pass: Reader = (cload, mesh, context) => {
   context.CurTexStage = 0
-  passOf(mesh.Passes, context.CurPass)
+  passOf(mesh.DefMatDesc, context.CurPass)
   while (cload.Open_Chunk()) {
     const read = pass_readers[cload.Cur_Chunk_ID()]
     if (read && !read(cload, mesh, context)) return false
@@ -440,17 +456,17 @@ const read_material_pass: Reader = (cload, mesh, context) => {
 const read_ids = (cload: ChunkLoadClass, count: number): Uint32Array => numbers('u32', unchecked(cload, 4, cload.Cur_Chunk_Length() === 4 ? 1 : count))
 
 const read_vertex_material_ids: Reader = (cload, mesh, context) => {
-  let pass = passOf(mesh.Passes, context.CurPass)
-  if (pass.VertexMaterialIds) pass = passOf(mesh.AlternatePasses, context.CurPass)
+  let pass = passOf(mesh.DefMatDesc, context.CurPass)
+  if (pass.VertexMaterialIds) pass = passOf(mesh.AlternateMatDesc, context.CurPass)
   pass.VertexMaterialIds = read_ids(cload, mesh.Header.NumVertices)
   return true
 }
 
 const read_shader_ids: Reader = (cload, mesh, context) => {
-  let pass = passOf(mesh.Passes, context.CurPass)
-  if (pass.ShaderIds) pass = passOf(mesh.AlternatePasses, context.CurPass)
+  let pass = passOf(mesh.DefMatDesc, context.CurPass)
+  if (pass.ShaderIds) pass = passOf(mesh.AlternateMatDesc, context.CurPass)
   pass.ShaderIds = read_ids(cload, mesh.Header.NumTris)
-  if (context.CurPass === 0 && mesh.Header.SortLevel === F.SORT_LEVEL_NONE) {
+  if (context.CurPass === 0 && mesh.SortLevel === F.SORT_LEVEL_NONE) {
     for (const id of pass.ShaderIds) {
       const shader = mesh.Shaders[id]
       if (shader && shader.DestBlend !== F.W3DSHADER_DESTBLENDFUNC_ZERO && shader.AlphaTest === F.W3DSHADER_ALPHATEST_DISABLE) mesh.Flags |= F.FlagsType.SORT
@@ -459,16 +475,36 @@ const read_shader_ids: Reader = (cload, mesh, context) => {
   return true
 }
 
+/** Of several arrays of colours the first counts. Only where light is baked into the vertices, the alpha of the later ones replaces that of the first. */
 const read_dcg: Reader = (cload, mesh, context) => {
-  const pass = passOf(Has_DCG_Source(mesh, context.CurPass) ? mesh.AlternatePasses : mesh.Passes, context.CurPass)
-  pass.DCG = unchecked(cload, F.W3dRGBAStruct.size, mesh.Header.NumVertices)
+  const matdesc = passOf(mesh.DefMatDesc, context.CurPass).DCGSource ? mesh.AlternateMatDesc : mesh.DefMatDesc
+  const { NumVertices } = mesh.Header
+  if (!matdesc.ColorArray) {
+    const color = unchecked(cload, F.W3dRGBAStruct.size, NumVertices)
+    matdesc.ColorArray = Uint32Array.from({ length: NumVertices }, (_, i) =>
+      Convert_Color(unit(color[i * 4]!), unit(color[i * 4 + 1]!), unit(color[i * 4 + 2]!), unit(color[i * 4 + 3]!)))
+  } else if (context.PrelitChunkID === F.W3D_CHUNK_PRELIT_VERTEX) {
+    const color = unchecked(cload, F.W3dRGBAStruct.size, NumVertices)
+    matdesc.ColorArray.forEach((dcg, i, array) => { array[i] = Convert_Color(unit(dcg >> 16), unit(dcg >> 8), unit(dcg), unit(color[i * 4 + 3]!)) })
+  }
+  passOf(matdesc, context.CurPass).DCGSource = true
   return true
 }
 
+/** Light for each vertex is multiplied into the colours. */
 const read_dig: Reader = (cload, mesh, context) => {
-  const pass = passOf(context.LoadedDIG ? mesh.AlternatePasses : mesh.Passes, context.CurPass)
+  const matdesc = context.LoadedDIG ? mesh.AlternateMatDesc : mesh.DefMatDesc
   context.LoadedDIG = true
-  pass.DIG = unchecked(cload, F.W3dRGBAStruct.size, mesh.Header.NumVertices)
+  const { NumVertices } = mesh.Header
+  const color = unchecked(cload, F.W3dRGBAStruct.size, NumVertices)
+  const before = matdesc.ColorArray
+  matdesc.ColorArray = Uint32Array.from({ length: NumVertices }, (_, i) => {
+    const [r, g, b] = [unit(color[i * 4]!), unit(color[i * 4 + 1]!), unit(color[i * 4 + 2]!)]
+    if (!before) return Convert_Color(r, g, b, 1)
+    const dcg = before[i]!
+    return Convert_Color(fround(unit(dcg >> 16) * r), fround(unit(dcg >> 8) * g), fround(unit(dcg) * b), unit(dcg >> 24))
+  })
+  passOf(matdesc, context.CurPass).DCGSource = true
   return true
 }
 
@@ -483,15 +519,15 @@ const read_texture_stage: Reader = (cload, mesh, context) => {
 }
 
 const read_texture_ids: Reader = (cload, mesh, context) => {
-  let stage = stageOf(passOf(mesh.Passes, context.CurPass), context.CurTexStage)
-  if (stage.TextureIds) stage = stageOf(passOf(mesh.AlternatePasses, context.CurPass), context.CurTexStage)
+  let stage = stageOf(mesh.DefMatDesc, context)
+  if (stage.TextureIds) stage = stageOf(mesh.AlternateMatDesc, context)
   stage.TextureIds = read_ids(cload, mesh.Header.NumTris)
   return true
 }
 
 const read_stage_texcoords: Reader = (cload, mesh, context) => {
-  let stage = stageOf(passOf(mesh.Passes, context.CurPass), context.CurTexStage)
-  if (stage.UV) stage = stageOf(passOf(mesh.AlternatePasses, context.CurPass), context.CurTexStage)
+  let stage = stageOf(mesh.DefMatDesc, context)
+  if (stage.UV) stage = stageOf(mesh.AlternateMatDesc, context)
   stage.UV = turned(numbers('f32', unchecked(cload, 8, Math.trunc(cload.Cur_Chunk_Length() / 8))))
   return true
 }
@@ -967,6 +1003,12 @@ function expected<T>(cload: ChunkLoadClass, id: number, read: () => T | null): T
 
 /** ParticleEmitterDefClass::Load_W3D. */
 export function Load_Emitter(cload: ChunkLoadClass): W3dEmitter | null {
+  const emitter = read_emitter(cload)
+  if (!emitter) cload.Open_Chunk() // the C++ opens one more chunk before it looks whether the last one failed
+  return emitter
+}
+
+function read_emitter(cload: ChunkLoadClass): W3dEmitter | null {
   const header = expected(cload, F.W3D_CHUNK_EMITTER_HEADER, () => cload.Read_Struct(F.W3dEmitterHeaderStruct))
   if (!header) return null
   const user = expected(cload, F.W3D_CHUNK_EMITTER_USER_DATA, () => {
@@ -1015,10 +1057,7 @@ export function Load_Emitter(cload: ChunkLoadClass): W3dEmitter | null {
         break
     }
     cload.Close_Chunk()
-    if (!ok) {
-      cload.Open_Chunk() // the C++ opens the next chunk before it looks whether the last one failed
-      return null
-    }
+    if (!ok) return null
   }
   return emitter
 }
@@ -1062,18 +1101,22 @@ const loaders: Record<number, ((cload: ChunkLoadClass) => W3dPrototype | null) |
   [F.W3D_CHUNK_EMITTER]: Load_Emitter,
 }
 
+/** What WW3DAssetManager::Load_Prototype gets from the loader of a chunk: null if there is none for it, or if the chunk is broken. */
+export function Load_Prototype(cload: ChunkLoadClass): W3dPrototype | null {
+  return loaders[cload.Cur_Chunk_ID()]?.(cload) ?? null
+}
+
 /** Who takes what a file holds. In the engine that is WW3DAssetManager. */
 export interface W3dTaker {
   Load_Tree(cload: ChunkLoadClass): void
   Load_Anim(cload: ChunkLoadClass): void
-  Add_Prototype(proto: W3dPrototype): void
+  Load_Prototype(cload: ChunkLoadClass): void
 }
 
 /** WW3DAssetManager::Load_3D_Assets. */
 export function Load_3D_Assets(cload: ChunkLoadClass, taker: W3dTaker): void {
   while (cload.Open_Chunk()) {
-    const id = cload.Cur_Chunk_ID()
-    switch (id) {
+    switch (cload.Cur_Chunk_ID()) {
       case F.W3D_CHUNK_HIERARCHY:
         taker.Load_Tree(cload)
         break
@@ -1082,10 +1125,9 @@ export function Load_3D_Assets(cload: ChunkLoadClass, taker: W3dTaker): void {
       case F.W3D_CHUNK_MORPH_ANIMATION:
         taker.Load_Anim(cload)
         break
-      default: {
-        const proto = loaders[id]?.(cload)
-        if (proto) taker.Add_Prototype(proto)
-      }
+      default:
+        taker.Load_Prototype(cload)
+        break
     }
     cload.Close_Chunk()
   }
