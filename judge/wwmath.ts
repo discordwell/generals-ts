@@ -322,7 +322,7 @@ const tests: Record<string, () => void> = {
     put_all([(c) => c.Set_float12(raw), (c) => c.set(Matrix3D.of(...raw)), (c) => c.Set_Vector3_Vector3_Vector3_Vector3(x, y, z, p)])
     put_all([(c) => c.Set_Vector3_float(axis, k), (c) => c.Set_Vector3_float_float(axis, s, k), (c) => c.Set_Matrix3x3_Vector3(r, p), (c) => c.Set_Quaternion_Vector3(q, p), (c) => c.Set_Vector3(p), (c) => c.set(a.clone()), (c) => c.set(a)])
     put_all([(c) => c.Set_float12(raw), (c) => c.Set(...raw), (c) => c.Set_Vector3_Vector3_Vector3_Vector3(x, y, z, p)])
-    put_all([(c) => c.Set_Vector3_float(axis, k), (c) => c.Set_Vector3_float_float(axis, s, k), (c) => c.Set_Matrix3x3_Vector3(r, p), (c) => c.Set_Quaternion_Vector3(q, p), (c) => c.Set_Vector3(p)]); on(m, a, (c) => c.setAt(2, 1, k)); put(a.at(1, 3))
+    put_all([(c) => c.Set_Vector3_float(axis, k), (c) => c.Set_Vector3_float_float(axis, s, k), (c) => c.Set_Matrix3x3_Vector3(r, p), (c) => c.Set_Quaternion_Vector3(q, p), (c) => c.Set_Vector3(p)]); on(m, a, (c) => c.setAt(2, 1, k)); put(a.at(1, 3)); put(a.at(2, 0))
     v(a.Get_Translation()); a.Get_Translation(p); v(p); on(m, a, (c) => c.Set_Translation(x)); on(m, a, (c) => c.Set_Rotation_Matrix3x3(r)); on(m, a, (c) => c.Set_Rotation(q))
     put(a.Get_X_Translation()); put(a.Get_Y_Translation()); put(a.Get_Z_Translation())
     c.set(a); put_all([(c) => c.Set_X_Translation(k), (c) => c.Set_Y_Translation(k), (c) => c.Set_Z_Translation(k)])
@@ -494,11 +494,13 @@ const tests: Record<string, () => void> = {
     const a = r2(), b = r2(), t = new Region2D()
     const p = c2()
     on(r, a, (t) => t.intersectWith(b)); on(r, a, (t) => t.uniteWith_Region2D(b)); on(r, a, (t) => t.uniteWith(p)); bool(a.is(a.lo.x)); put(a.width()); put(a.height())
-    bool(a.contains_Real_Real(p.x, p.y)); bool(a.containsWithin_Real_Real(p.x, p.y)); bool(a.contains(p)); bool(a.containsWithin(p)); bool(a.contains_Region2D(b)); bool(a.containsWithin_Region2D(b)); bool(a.contains_Region2D(a)); t.zero(); r(t)
+    bool(a.contains_Real_Real(p.x, p.y)); bool(a.containsWithin_Real_Real(p.x, p.y)); bool(a.contains(p)); bool(a.containsWithin(p)); bool(a.contains_Region2D(b)); bool(a.containsWithin_Region2D(b)); bool(a.contains_Region2D(a))
+    t.set(a); t.uniteWith(p); bool(t.contains(p)); bool(t.containsWithin(p)); t.zero(); r(t)
     const d = ir2(), e = ir2(), g = new IRegion2D()
     const q = i2()
     on(ir, d, (g) => g.intersectWith(e)); on(ir, d, (g) => g.uniteWith_IRegion2D(e)); on(ir, d, (g) => g.uniteWith(q)); bool(d.is(d.lo.x)); int(d.width()); int(d.height())
-    bool(d.contains_Int_Int(q.x, q.y)); bool(d.containsWithin_Int_Int(q.x, q.y)); bool(d.contains(q)); bool(d.containsWithin(q)); bool(d.contains_IRegion2D(e)); bool(d.containsWithin_IRegion2D(e)); bool(d.contains_IRegion2D(d)); g.zero(); ir(g)
+    bool(d.contains_Int_Int(q.x, q.y)); bool(d.containsWithin_Int_Int(q.x, q.y)); bool(d.contains(q)); bool(d.containsWithin(q)); bool(d.contains_IRegion2D(e)); bool(d.containsWithin_IRegion2D(e)); bool(d.contains_IRegion2D(d))
+    g.set(d); g.uniteWith(q); bool(g.contains(q)); bool(g.containsWithin(q)); g.zero(); ir(g)
   },
 
   regions3() {
@@ -508,12 +510,14 @@ const tests: Record<string, () => void> = {
     on(r, a, (t) => t.intersectWith(b)); on(r, a, (t) => t.uniteWith_Region3D(b)); on(r, a, (t) => t.uniteWith(p)); bool(a.is(a.lo.x)); put(a.width()); put(a.height()); put(a.depth())
     on(r, a, (t) => t.setXY(r2())); on(r, a, (t) => t.setXYFromPoints(points, count)); t.setFromPoints(points, count); r(t)
     bool(a.contains_Real_Real_Real(p.x, p.y, p.z)); bool(a.containsWithin_Real_Real_Real(p.x, p.y, p.z)); bool(a.contains_Coord3D(p)); bool(a.isInRegionWithZ(p)); bool(a.contains_Region3D(b)); bool(a.containsWithin_Region3D(b))
-    bool(a.contains(p.asCoord2D())); bool(a.isInRegionNoZ(p) && a.containsWithin(p.asCoord2D())); bool(a.contains_Region3D(a)); t.zero(); r(t)
+    bool(a.contains(p.asCoord2D())); bool(a.containsWithin(p.asCoord2D())); bool(a.contains_Region3D(a))
+    t.set(a); t.uniteWith(p); bool(t.contains_Coord3D(p)); bool(t.containsWithin_Coord3D(p)); bool(t.contains(p.asCoord2D())); bool(t.containsWithin(p.asCoord2D())); bool(t.isInRegionNoZ(p)); t.zero(); r(t)
     const d = ir3(), e = ir3(), g = new IRegion3D()
     const q = i3()
     on(ir, d, (g) => g.intersectWith(e)); on(ir, d, (g) => g.uniteWith_IRegion3D(e)); on(ir, d, (g) => g.uniteWith(q)); bool(d.is(d.lo.x)); int(d.width()); int(d.height()); int(d.depth())
     bool(d.contains_Int_Int_Int(q.x, q.y, q.z)); bool(d.containsWithin_Int_Int_Int(q.x, q.y, q.z)); bool(d.contains_ICoord3D(q)); bool(d.containsWithin_ICoord3D(q)); bool(d.contains_IRegion3D(e)); bool(d.containsWithin_IRegion3D(e))
-    bool(d.contains(q.asICoord2D())); bool(d.containsWithin(q.asICoord2D())); bool(d.contains_IRegion3D(d)); g.zero(); ir(g)
+    bool(d.contains(q.asICoord2D())); bool(d.containsWithin(q.asICoord2D())); bool(d.contains_IRegion3D(d))
+    g.set(d); g.uniteWith(q); bool(g.contains_ICoord3D(q)); bool(g.containsWithin_ICoord3D(q)); bool(g.contains(q.asICoord2D())); bool(g.containsWithin(q.asICoord2D())); g.zero(); ir(g)
   },
 }
 

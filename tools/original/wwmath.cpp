@@ -318,7 +318,7 @@ TEST(matrix3d) {
   put(Matrix3D(raw)); put(Matrix3D(raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9], raw[10], raw[11])); put(Matrix3D(x, y, z, p));
   put(Matrix3D(axis, k)); put(Matrix3D(axis, s, k)); put(Matrix3D(r, p)); put(Matrix3D(q, p)); put(Matrix3D(p)); put(Matrix3D(a)); c = a; put(c);
   c.Set(raw); put(c); c.Set(raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9], raw[10], raw[11]); put(c); c.Set(x, y, z, p); put(c);
-  c.Set(axis, k); put(c); c.Set(axis, s, k); put(c); c.Set(r, p); put(c); c.Set(q, p); put(c); c.Set(p); put(c); c = a; c[2][1] = k; put(c); put(a[1][3]);
+  c.Set(axis, k); put(c); c.Set(axis, s, k); put(c); c.Set(r, p); put(c); c.Set(q, p); put(c); c.Set(p); put(c); c = a; c[2][1] = k; put(c); put(a[1][3]); put(a[2][0]);
   put(a.Get_Translation()); a.Get_Translation(&p); put(p); c = a; c.Set_Translation(x); put(c); c = a; c.Set_Rotation(r); put(c); c = a; c.Set_Rotation(q); put(c);
   put(a.Get_X_Translation()); put(a.Get_Y_Translation()); put(a.Get_Z_Translation());
   c = a; c.Set_X_Translation(k); put(c); c.Set_Y_Translation(k); put(c); c.Set_Z_Translation(k); put(c);
@@ -494,11 +494,13 @@ TEST(regions2) {
   Region2D a = r2(), b = r2(), c;
   Coord2D p = c2();
   c = a; c.intersectWith(b); put(c); c = a; c.uniteWith(b); put(c); c = a; c.uniteWith(p); put(c); put(a.is(a.lo.x)); put(a.width()); put(a.height());
-  put(a.contains(p.x, p.y)); put(a.containsWithin(p.x, p.y)); put(a.contains(p)); put(a.containsWithin(p)); put(a.contains(b)); put(a.containsWithin(b)); put(a.contains(a)); c.zero(); put(c);
+  put(a.contains(p.x, p.y)); put(a.containsWithin(p.x, p.y)); put(a.contains(p)); put(a.containsWithin(p)); put(a.contains(b)); put(a.containsWithin(b)); put(a.contains(a));
+  c = a; c.uniteWith(p); put(c.contains(p)); put(c.containsWithin(p)); c.zero(); put(c);
   IRegion2D d = ir2(), e = ir2(), g;
   ICoord2D q = i2();
   g = d; g.intersectWith(e); put(g); g = d; g.uniteWith(e); put(g); g = d; g.uniteWith(q); put(g); put(d.is(d.lo.x)); put(d.width()); put(d.height());
-  put(d.contains(q.x, q.y)); put(d.containsWithin(q.x, q.y)); put(d.contains(q)); put(d.containsWithin(q)); put(d.contains(e)); put(d.containsWithin(e)); put(d.contains(d)); g.zero(); put(g);
+  put(d.contains(q.x, q.y)); put(d.containsWithin(q.x, q.y)); put(d.contains(q)); put(d.containsWithin(q)); put(d.contains(e)); put(d.containsWithin(e)); put(d.contains(d));
+  g = d; g.uniteWith(q); put(g.contains(q)); put(g.containsWithin(q)); g.zero(); put(g);
 }
 
 TEST(regions3) {
@@ -509,12 +511,14 @@ TEST(regions3) {
   c = a; c.intersectWith(b); put(c); c = a; c.uniteWith(b); put(c); c = a; c.uniteWith(p); put(c); put(a.is(a.lo.x)); put(a.width()); put(a.height()); put(a.depth());
   c = a; c.setXY(r2()); put(c); c = a; c.setXYFromPoints(points, count); put(c); c.setFromPoints(points, count); put(c);
   put(a.contains(p.x, p.y, p.z)); put(a.containsWithin(p.x, p.y, p.z)); put(a.contains(p)); put(a.containsWithin(p)); put(a.contains(b)); put(a.containsWithin(b));
-  put(a.contains(p.asCoord2D())); put(a.containsWithin(p.asCoord2D())); put(a.contains(a)); c.zero(); put(c);
+  put(a.contains(p.asCoord2D())); put(a.containsWithin(p.asCoord2D())); put(a.contains(a));
+  c = a; c.uniteWith(p); put(c.contains(p)); put(c.containsWithin(p)); put(c.contains(p.asCoord2D())); put(c.containsWithin(p.asCoord2D())); put(c.containsWithin(p.asCoord2D())); c.zero(); put(c);
   IRegion3D d = ir3(), e = ir3(), g;
   ICoord3D q = i3();
   g = d; g.intersectWith(e); put(g); g = d; g.uniteWith(e); put(g); g = d; g.uniteWith(q); put(g); put(d.is(d.lo.x)); put(d.width()); put(d.height()); put(d.depth());
   put(d.contains(q.x, q.y, q.z)); put(d.containsWithin(q.x, q.y, q.z)); put(d.contains(q)); put(d.containsWithin(q)); put(d.contains(e)); put(d.containsWithin(e));
-  put(d.contains(q.asICoord2D())); put(d.containsWithin(q.asICoord2D())); put(d.contains(d)); g.zero(); put(g);
+  put(d.contains(q.asICoord2D())); put(d.containsWithin(q.asICoord2D())); put(d.contains(d));
+  g = d; g.uniteWith(q); put(g.contains(q)); put(g.containsWithin(q)); put(g.contains(q.asICoord2D())); put(g.containsWithin(q.asICoord2D())); g.zero(); put(g);
 }
 
 int main(int argc, char **argv) {
