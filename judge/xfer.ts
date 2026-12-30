@@ -112,11 +112,13 @@ function getNumber(d: DataView, at: number, kind: string): any {
   }
   return get[kind]!()
 }
+/** The bytes of a number. A whole number that its type cannot hold is named, since -1 and 65535 have the same bytes in a Short. */
 function numberHex(v: any, kind: string): string {
   const d = new DataView(new ArrayBuffer(8))
   if (kind === 'l') d.setBigInt64(0, v, true)
   else if (kind === 'f') v === v ? d.setFloat32(0, v, true) : d.setUint32(0, 0xffc00000, true)
   else d.setInt32(0, v, true)
+  if (kind !== 'f' && getNumber(d, 0, kind) !== v) return `${v} is no ${kind}`
   return hex(new Uint8Array(d.buffer, 0, SIZE[kind]))
 }
 const text = (m: Uint8Array): string => String.fromCharCode(...m)
