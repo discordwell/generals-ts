@@ -5,6 +5,7 @@
 #include "EAC/codex.h"
 #include "EAC/refcodex.h"
 #include <string>
+#include <sys/resource.h>
 #include <vector>
 
 GlobalData theGlobalData, *TheGlobalData = &theGlobalData;
@@ -21,6 +22,7 @@ UnsignedInt CalcNewSize(UnsignedInt) { abort(); }
 Bool DecompressMemory(void *, Int, void *, Int &) { abort(); }
 Bool CompressMemory(void *, Int, void *, Int &) { abort(); }
 
+/* What a task gives goes into `out`, and with its length before it to the program's output. */
 static std::string all, out;
 static size_t at;
 static unsigned u8() { return (unsigned char)all[at++]; }
@@ -205,6 +207,10 @@ static void read() {
 }
 
 int main() {
+  /* A task that never ends shall not take the machine with it. */
+  rlimit most = {1u << 30, 1u << 30};
+  setrlimit(RLIMIT_AS, &most);
+  alarm(60);
   for (char part[65536]; size_t n = fread(part, 1, sizeof part, stdin);) all.append(part, n);
   while (at < all.size()) {
     char task = u8();
@@ -217,6 +223,9 @@ int main() {
     else if (task == 'R') read();
     else return 1;
     delete TheNameKeyGenerator;
+    unsigned length = out.size();
+    fwrite(&length, 4, 1, stdout);
+    fwrite(out.data(), 1, out.size(), stdout);
+    out.clear();
   }
-  fwrite(out.data(), 1, out.size(), stdout);
 }
