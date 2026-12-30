@@ -1,0 +1,139 @@
+# What the C++ leaves open
+
+A C++ program may leave open in which order it does something, or read a value that nobody has set. Two builds of the same source can then play two different games.
+This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference with `tools/original/order.patch`.
+
+Lines are those of the reference at `fec38713`, with Electronic Arts' line behind them where the place exists there. `ZH` is `GeneralsMD/Code/GameEngine/Source`, `Core` is `Core/GameEngine/Source`.
+
+## Rules for both sides
+
+1. **A map or a set is walked in the order of its keys:** numbers ascending, names ascending by their bytes, as `strcmp` and `<` on our strings do. Where the key is the address of a template, its name takes the place of the address.
+2. **A hash map that is only looked up stays what it is.** Nobody sees its order. In the port it is a `Map`.
+3. **A sort is stable:** what is equal stays in the order it came in. `Array.prototype.sort` does that.
+4. **What nobody has set is 0,** `false` or `null`. The flag `-ftrivial-auto-var-init=zero` does it for the reference's local variables; `new` gives memory that is zero in Electronic Arts' code already.
+5. **Arguments with effects on each other** are evaluated from the last to the first, as gcc does on x86-64 (measured) and as is known of the original's compiler. The simulation has no such place; the client has three.
+
+## Containers that are walked
+
+| Reference | EA | Container | Who walks it | Does the result reach the game? | Order |
+|---|---|---|---|---|---|
+| ZH/Common/RTS/Team.cpp:110 | :115 | hash map of `TeamID` | `TeamRelationMap::xfer` | saved game only | ID ascending, patched |
+| ZH/Common/RTS/Player.cpp:256 | :259 | hash map of `PlayerIndex` | `PlayerRelationMap::xfer` | saved game only | index ascending, patched |
+| ZH/GameLogic/System/GameLogic.cpp:5658 | :4925 | hash map of names | `GameLogic::xfer`, `m_thingTemplateBuildableOverrides` | saved game only | name, patched |
+| ZH/GameLogic/System/GameLogic.cpp:5698 | :4965 | hash map of names | `GameLogic::xfer`, `m_controlBarOverrides` | saved game only | name, patched |
+| ZH/Common/RTS/ScoreKeeper.cpp:436 | :439 | map by address of template | `ScoreKeeper::xferObjectCountMap` | saved game only | name of the template, patched |
+| ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:288 | :297 | map by address of template | `AttackPriorityInfo::xfer` | saved game only | name of the template, patched |
+| ZH/GameClient/InGameUI.cpp:5109 | :4706 | set by address of template | `InGameUI::selectMatchingAcrossRegion` | **yes:** the order of the IDs in `MSG_CREATE_SELECTED_GROUP`, and so the order of the units in the group | name of the template, patched |
+| ZH/Common/RTS/ScoreKeeper.cpp:158, 171 | yes | map by address of template | `getTotalUnitsBuilt`, `getTotalObjectsBuilt` | yes, but it is a sum | any |
+| ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:269 | :278 | map by address of template | counts its entries | no | any |
+| Core/GameClient/FXList.cpp:885 | no | hash map of name keys | looks for one name | no, a name occurs once | any |
+| Core/GameClient/System/ParticleSys.cpp:3221, 3514, 3672, ScriptEngine.cpp:9343, 9559 | yes | hash map of names | destructor, particle editor, loading of textures | no | any |
+| Core/Common/Audio/GameAudio.cpp:193, 898, 977, 1000 | yes | hash map of names | destructor, sounds of a map, search for music | no | any |
+
+The checksum of a frame runs `crc()` and never `xfer()` (also in the reference's `XferDeepCRC`), so none of the first six reaches it. They do reach a dump that is written with `xfer()`.
+Before the patch the last two of these six followed the addresses of the templates.
+
+All other walks over hash maps are in the windows (`WindowVideoManager`), the network and the graphics drivers.
+Hash maps that are only looked up: objects and drawables by ID, templates, weapons, armour, damage effects, particle systems, existence of files.
+Every other `std::map` and `std::set` of the engine has numbers, names, `NameKeyType` or `BitFlags` as keys, never an address.
+
+**`NameKeyType`.** Such a map is walked in the order in which the names got their numbers. So the port has to call `nameToKey` for the same names in the same order, also for names that only the client uses. `StaticNameKey` and the
+function's own `static NameKeyType` get their number at the first use and not at the start.
+`TerrainLogic::addWaypoint` (Core/GameLogic/Map/TerrainLogic.cpp:1389) uses two of them in one argument list. That is harmless: reading the map's dictionaries has made both keys before.
+
+## Sorts
+
+| Reference | EA | What | Order of equals |
+|---|---|---|---|
+| ZH/Common/PartitionSolver.cpp:96, 99 | :94, :97 | units and transports by size, for the two script actions that load a team into transports. Reaches the game: it decides who sits where | as they came. EA uses `std::sort`, which is not stable; the reference uses `std::stable_sort` already |
+| ZH/Common/MultiplayerSettings.cpp:118 | no | amounts of starting money | equals are identical |
+| Core/GameClient/GameText.cpp:394, 429, 1319, 1979 | :370, :1154 | labels of texts, then `bsearch` | open when a label occurs twice in one file. Shown text only |
+
+The rest sorts for drawing, for tools or for statistics.
+
+Not a sort of the library, but the order of equals matters: these are written by hand in the C++, their order is settled, and it has to be translated statement by statement.
+
+- `GameLogic::m_sleepyUpdates`, the heap of the update modules. Modules that wake in the same frame run in the order that the swaps of the heap leave.
+- `SimpleObjectIterator` in PartitionManager.cpp, which sorts the objects in a range by distance.
+- `SparseMatchFinder::findBestInfoSlow`: of two equally good matches the first wins.
+
+## Comparisons of addresses
+
+The tool lists 351 places that compare or subtract addresses, or turn one into a number. In GameLogic and Common all of them stay inside one array or string, or carry a small number in a `void *`. None gives an order.
+
+## Order of evaluation
+
+The tool lists 685 expressions, 98 of them in GameLogic and Common. All of these were read, and those of the client and the libraries that the logic calls.
+The simulation has no expression in which two operands draw random numbers, neither in the reference nor in Electronic Arts' code. No operand there changes what another one reads, whatever virtual function it calls.
+Three argument lists draw twice from the client's generator:
+
+| Reference | EA | What | Order |
+|---|---|---|---|
+| ZH/GameLogic/Object/Update/StructureCollapseUpdate.cpp:188, 216 | :190, :218 | shudder of a collapsing building, for its drawable | first y, then x; patched |
+| Core/GameClient/System/ParticleSys.cpp:3351 | W3DParticleSys.cpp:190 | offset of a smudge | first y, then x; patched |
+
+Drawing only, and not patched: `part_buf.cpp:1568` draws three numbers of a generator of its own for one colour. Calls that fill a cache, so that their order changes nothing: `AdaptiveDeltaMotionChannelClass::getframe` (motchan.cpp:895, 902).
+
+**A trap of the port.** JavaScript evaluates everything from left to right. C++ since 2017, and so the reference, takes the right side of `=` and `+=` first. In `x += f()` JavaScript reads `x` before the call, C++ after it.
+The tool finds no `+=` in the engine whose right side changes the left one, so `x += f()` may stay. `a[i] = f()` is safe as well, except in the drawing code: `*pDestData++ = ... *pDestData ...` (WorldHeightMap.cpp:2613 to 2615) reads the old
+place, since the right side comes first.
+
+## Values that nobody has set
+
+With rule 4 all of these are 0 on both sides.
+
+| Reference | EA | Value | When it is read without being set | Reaches the game? |
+|---|---|---|---|---|
+| ZH/GameLogic/Object/Update/StealthUpdate.cpp:614, 874 | :618, :875 | `stealthDelay`, `orderIdlesToAttack` | the rider decides about stealth and has no `StealthUpdate` | yes: when the vehicle may hide again |
+| ZH/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp:815 | :773 | `ppinfo.hangarInternal`, `hangarInternalOrient` | no parking place is free for a new aircraft | yes: its position |
+| ZH/GameLogic/Object/Update/AIUpdate/JetAIUpdate.cpp:875 | :873 | all of `ppinfo` | the airfield has given away the place of an aircraft that takes off | yes: its lift |
+| Core/GameLogic/Map/TerrainLogic.cpp:986 | :951 | `t` in `Bridge::getBridgeHeight` | the plane of the bridge is vertical | yes: a height |
+| Core/GameLogic/AI/Pathfinder/PathfindLayer.cpp:242 | AIPathfind.cpp:3414 | `bridgeBounds` | no piece of a wall is left | yes: the cells of the wall |
+| ZH/GameLogic/AI/AISkirmishPlayer.cpp:1011 | :994 | `buildPos` | the computer's list of buildings has no command centre | yes: where it builds |
+| Core/GameLogic/Map/TerrainLogic.cpp:2547 | yes | `p[i].z` | always, for the water grid | no, unless the water is tilted |
+| ZH/GameLogic/Object/Body/ActiveBody.cpp:1027 | :1015 | `pos` | fewer bones than expected | no: particles |
+
+Electronic Arts' code reads more such values, which the reference has set in its source. The port takes the reference's value, since the first build's value was whatever lay on the stack:
+
+| Reference | EA | Value | Set to |
+|---|---|---|---|
+| Core/GameLogic/AI/AIPathfind.cpp:397 | `Pathfinder::classifyFence` | `cellBounds.hi` | 0 for the first object that `processDestroyList` takes away in a frame, else 1000000: `m_classifyFenceZeroInit` |
+| Core/GameLogic/AI/AIPathfind.cpp:3659 | :6161 | `newCostSoFar` | 0 |
+| Core/GameLogic/AI/AIPathfind.cpp:4763 | :8419 | `pos` in `tightenPathCallback` | what `m_tightenPathInitMode` gives |
+| ZH/GameLogic/AI/AIPlayer.cpp:1115 | `AIPlayer::onUnitProduced` | `supplyTruck` | `false`. In the original's build it was `true`, says the reference |
+| ZH/GameLogic/Object/PartitionManager.cpp, `getClosestObjects` | :3258 | `closestVec` | `maxDist` three times. Nobody reads it, says the reference |
+| ZH/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp:521 | :512 | `approachBones` | 0 |
+
+**Why two flags.** gcc may delete the zeroing of memory in front of a constructor, since a new object has no value by the language's rules. A small program loses it from `-O1` on, and keeps it with `-fno-lifetime-dse`; clang never deletes it.
+In today's reference the allocators are real calls, so nothing is lost yet, but nothing guarantees that.
+
+## Before main()
+
+14 variables are made before `main()` by code that also runs for a variable of another file. None matters: an empty string that is copied before it is made is empty as well, and the others are empty lists and dictionaries, graphics, threads and profiling.
+
+## Where the reference keeps things otherwise than Electronic Arts
+
+The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
+its head), objects by ID and weapons by name (a hash map for a search).
+
+## How the list was made, and how to make it again
+
+`tools/original/order.cpp` reads the syntax tree of clang for all 958 C++ files of Zero Hour's game (43,464 functions and variables). `tools/order.ts` puts the facts together and follows every call, virtual ones into all overrides.
+An expression is listed when one operand writes a field, a variable or memory that another one reads or writes, or when it calls through a pointer to a function.
+
+```
+clang++ -std=c++17 -fno-rtti -O1 $(llvm-config-18 --cxxflags | sed 's/-std=[^ ]*//') tools/original/order.cpp -o order -L$(llvm-config-18 --libdir) -l:libclang-cpp.so.18.1 -lLLVM-18
+ORDER_TOOL=./order node tools/order.ts read <reference, built> <folder for the facts>
+node tools/order.ts list <folder of the facts>
+```
+
+Reading takes 17 minutes of processor time (2.5 minutes on 8 threads), listing 30 seconds. `tools/original/order-planted.cpp` holds 14 planted faults and one innocent line. The list has to name all 14 and not `quiet`:
+
+```
+./order --source=$PWD/tools/original tools/original/order-planted.cpp -- -std=c++20 > <folder>/planted.facts && node tools/order.ts list <folder>
+```
+
+Values that nobody has set: `clang -Wconditional-uninitialized`, `gcc -Wall -O2` and clang's analyser over the 517 files of GameLogic, Common and what they call, and each local object whose constructor leaves a field open (`node tools/order.ts list <folder> unset`).
+
+What this cannot see: a pointer that is used after its object is gone. The memory pools give the place to the next object of the same kind, so such a pointer sees a stranger in C++ and the dead object in the port. The reference says that `AIGroup` does this
+(`RETAIL_COMPATIBLE_AIGROUP` in GameDefines.h). A build with `RTS_BUILD_OPTION_ASAN=ON` finds these places in a recorded game.
