@@ -393,12 +393,15 @@ export class WWMath {
     return fround(angle - fround(WWMATH_TWO_PI * Math.floor(fround(fround(angle + WWMATH_PI) / WWMATH_TWO_PI))))
   }
 
-  /** Only in the reference. Electronic Arts' release divides by `divisor`, also where that is smaller than `epsilon` or negative. */
-  static Div_Safe(dividend: number, divisor: number, epsilon = WWMATH_EPSILON): number {
-    return fround(dividend / (epsilon < divisor ? divisor : epsilon))
+  /**
+   * Only in the reference, which divides by no less than `epsilon` when its own rules are on. With RETAIL_COMPATIBLE_CRC it is a plain division,
+   * as Electronic Arts' release writes it in all the places that call this. So a divisor of 0 gives an infinity and a negative one stays negative.
+   */
+  static Div_Safe(dividend: number, divisor: number, _epsilon?: number): number {
+    return fround(dividend / divisor)
   }
 
-  static Div_Safe_double(dividend: number, divisor: number, epsilon = WWMATH_EPSILON): number {
-    return dividend / (epsilon < divisor ? divisor : epsilon)
+  static Div_Safe_double(dividend: number, divisor: number, _epsilon?: number): number {
+    return dividend / divisor
   }
 }

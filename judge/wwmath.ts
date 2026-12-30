@@ -587,6 +587,9 @@ async function compile(): Promise<void> {
   for (const file of ['BaseType.h', 'BaseFunctions.h', 'Debug.h', 'RealRange.h', 'trig.h', 'ICoord2D.h', 'ICoord3D.h', 'Coord2D.h', 'Coord3D.h', 'IRegion2D.h', 'IRegion3D.h', 'Region2D.h', 'Region3D.h', 'RGBColor.h']) change(join(Lib, 'Include/Lib', file), `Lib/${file}`)
   change(join(Lib, 'Include/Lib/BaseDefines.h'), 'Lib/BaseDefines.h', ['RETAIL_COMPATIBLE_CRC (0)', 'RETAIL_COMPATIBLE_CRC (1)'], [' || RETAIL_COMPATIBLE_CRC', ''])
   change(join(WWMathFolder, 'wwmath.cpp'), 'wwmath.cpp', ['#include "lookuptable.h"', 'struct LookupTableMgrClass { static void Init() {} static void Shutdown() {} };'], ['#if RETAIL_COMPATIBLE_CRC', '#if 0'])
+  // Div_Safe hangs on the switch of the mathematics, but it is a rule: with RETAIL_COMPATIBLE_CRC the reference divides as it stands.
+  change(join(WWMathFolder, 'wwmath.h'), 'wwmath.h', ['#if USE_DETERMINISTIC_MATH\n\treturn dividend / std::max', '#if 0\n\treturn dividend / std::max'])
+  for (const file of ['vector2.h', 'vector3.h', 'vector4.h', 'matrix3.h', 'matrix3.cpp', 'matrix3d.h', 'matrix3d.cpp', 'matrix4.h', 'matrix4.cpp', 'quat.h', 'quat.cpp']) change(join(WWMathFolder, file), file)
   copyFileSync('tools/original/wwmath.cpp', join(build, 'main.cpp'))
 
   const run = promisify(execFile)
@@ -595,7 +598,7 @@ async function compile(): Promise<void> {
   const thirds = [0, 1, 2].map((part) => sources.filter((_, k) => k % 3 === part))
   await Promise.all(thirds.map((some) => run('gcc', ['-c', '-O2', '-ffp-contract=off', '-w', '-I', resolve(gamemath!, 'include'), '-I', resolve(gamemath!, 'common'), ...some], { cwd: join(build, 'gamemath') })))
   const objects = sources.map((file) => join(build, 'gamemath', file.replace(/.*\//, '').replace(/\.c$/, '.o')))
-  const include = [build, join(reference!, 'Dependencies/Utility'), WWMathFolder, join(Lib, 'Include'), Lib, join(gamemath!, 'include')].flatMap((folder) => ['-I', folder])
+  const include = [build, join(reference!, 'Dependencies/Utility'), join(Lib, 'Include'), Lib, join(gamemath!, 'include')].flatMap((folder) => ['-I', folder])
   await Promise.all([['zerohour', 'RTS_ZEROHOUR'], ['generals', 'RTS_GENERALS']].map(([program, game]) =>
     run('g++', ['-std=c++20', '-O2', '-ffp-contract=off', '-fwrapv', '-fno-strict-aliasing', '-DNDEBUG', `-D${game}=1`, '-w', ...include, join(build, 'main.cpp'), ...objects, '-o', join(build, program!)])))
   write('stamp', stamp)
