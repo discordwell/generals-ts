@@ -90,7 +90,7 @@ if (values.fault) {
   const right = port.addCRC
   let words = 0
   port.addCRC = function (val) {
-    right.call(this, ++words === 70000 ? val + 1 : val)
+    right.call(this, ++words === 20000 ? val + 1 : val)
   }
 }
 
