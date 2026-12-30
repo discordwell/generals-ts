@@ -43,6 +43,7 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
 - An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheVeterancyNames`) are converted too, not typed.
   An enum or a list of a class has the class before its name: `GameMessage_Type`, `KindOfMaskType_s_bitNameList`. The names of an enum without a name stand alone: `NEVER`, and `Object_NUM_SLEEP_HELPERS` in a class.
+  The type of an enum that holds any number in the C++ is `number`: `ObjectID`, `NameKeyType`, `ScienceType`, `PathfindLayerEnum`, `UpdateSleepTime`, `StateReturnType` and a few more.
   A list ends in `null` where the C++ ends it in `NULL`. All are in `src/engine/enums.ts`; an enum that stands in a .cpp file belongs to that file, unless a list of names goes with it.
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
 - What is not translated yet throws `Untranslated` with its C++ name.
@@ -76,8 +77,8 @@ None of them changes a rule of the simulation. The port keeps Electronic Arts' v
   With a wrong name the original reads on behind the list; the port says that the name is unknown. `TheEvaMessageNames` lost its last name, `EVA_INVALID`, which stands for `EVA_COUNT` and is never looked up.
 - Other names for the same: `ATTITUDE_SLEEP`, `ATTITUDE_PASSIVE`, `ATTITUDE_NORMAL`, `ATTITUDE_ALERT`, `ATTITUDE_AGGRESSIVE` and `ATTITUDE_INVALID` for `AI_SLEEP` to `AI_INVALID` of `AttitudeType`, `WIN_STATUS_DRAGGABLE` for `WIN_STATUS_DRAGABLE`,
   `FIREWALL_TYPE_UNUSED` for `FIREWALL_TYPE_NETGEAR_BUG`. `COMPRESSION_MAX` is 13, the last kind, and not 1 (`COMPRESSION_REFPACK`).
-- No longer in an enum, with the same value: `LOGICFRAMES_PER_SECOND` (30, a variable since the rate can be 60; new are `BaseFps` and `DefaultSimulationRate`), `MAX_WALL_PIECES`, `PATHFIND_QUEUE_LEN`, `ENEMY_SCAN_RATE` of `AIHuntState` and `AIAttackAreaState`,
-  `DEFAULT_FLOATING_TEXT_TIMEOUT`, `Keyboard::KEY_NAMES_COUNT`. `Keyboard::KEY_REPEAT_DELAY` is given in milliseconds (`KEY_REPEAT_DELAY_MSEC`, `KEY_REPEAT_INTERVAL_MSEC`).
+- No longer in an enum, with the same value at 30 Hz: `LOGICFRAMES_PER_SECOND` (30, a variable since the rate can be 60; new are `BaseFps` and `DefaultSimulationRate`), `MAX_WALL_PIECES`, `PATHFIND_QUEUE_LEN`, `ENEMY_SCAN_RATE` of `AIHuntState` and `AIAttackAreaState`,
+  `DEFAULT_FLOATING_TEXT_TIMEOUT`, `Keyboard::KEY_NAMES_COUNT` (`KEY_COUNT`). `Keyboard::KEY_REPEAT_DELAY` is given in milliseconds (`KEY_REPEAT_DELAY_MSEC`, `KEY_REPEAT_INTERVAL_MSEC`).
 - Names that only count or mark the end. Gone: `CELLSHROUD_COUNT`, `OBJECTSHROUD_COUNT`, `SLLT_NUM_TYPES`, `SAVE_FILE_TYPE_NUM_TYPES`, `NUM_COMMAND_OPTIONS`, `NUM_CB_CONTEXTS`, `NUM_COLORS`, `NUM_HINT_TYPES`, `MOUSEMODE_MAX`, `WTS_COUNT`,
   `AICMD_NUM_COMMANDS`, `NUM_AI_STATES`, `NUM_ATTACK_STATES`, `FS_NORMAL_COUNT`, `VOT_NumItems`, `BUDDYREQUEST_MAX`, `BUDDYRESPONSE_MAX`, `GAMESORT_MAX`, `BUDDY_MAX`, `DISCONNECT_MAX`, `LANCHAT_MAX`, `RET_MAX`, `ACT_MAX`,
   `LANMessage::MSG_MAX`, `NUM_CONNECTIONS`, `NETCOMMANDTYPE_MAX`. New: `STATIC_GAME_LOD_FIRST`, `STATIC_GAME_LOD_LAST`, `DRAWABLE_STATUS_DEFAULT`, `HORDEACTION_DEFAULT`, `CPU_MAX` and those that end in `_COUNT` or `_END`,

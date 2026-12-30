@@ -138,7 +138,7 @@ export const Dict_MAX_LEN = 32767
 export const Dict_DataType = { DICT_NONE: -1, DICT_BOOL: 0, DICT_INT: 1, DICT_REAL: 2, DICT_ASCIISTRING: 3, DICT_UNICODESTRING: 4 } as const
 export type Dict_DataType = (typeof Dict_DataType)[keyof typeof Dict_DataType]
 export const Dict_DictPairKeyType = { DICTPAIRKEY_ILLEGAL: 0 } as const
-export type Dict_DictPairKeyType = (typeof Dict_DictPairKeyType)[keyof typeof Dict_DictPairKeyType]
+export type Dict_DictPairKeyType = number
 
 // GameEngine/Include/Common/DisabledTypes.h
 export const DisabledType = {
@@ -249,11 +249,11 @@ export type SnapshotType = (typeof SnapshotType)[keyof typeof SnapshotType]
 
 // GameEngine/Include/Common/GameType.h
 export const ObjectID = { INVALID_ID: 0, FORCE_OBJECTID_TO_LONG_SIZE: 134217727 } as const
-export type ObjectID = (typeof ObjectID)[keyof typeof ObjectID]
+export type ObjectID = number
 export const DrawableID = { INVALID_DRAWABLE_ID: 0, FORCE_DRAWABLEID_TO_LONG_SIZE: 134217727 } as const
-export type DrawableID = (typeof DrawableID)[keyof typeof DrawableID]
+export type DrawableID = number
 export const FormationID = { NO_FORMATION_ID: 0, FORCE_FORMATIONID_TO_LONG_SIZE: 134217727 } as const
-export type FormationID = (typeof FormationID)[keyof typeof FormationID]
+export type FormationID = number
 export const TimeOfDay = {
   TIME_OF_DAY_INVALID: 0, TIME_OF_DAY_FIRST: 1, TIME_OF_DAY_MORNING: 1, TIME_OF_DAY_AFTERNOON: 2, TIME_OF_DAY_EVENING: 3, TIME_OF_DAY_NIGHT: 4,
   TIME_OF_DAY_COUNT: 5,
@@ -266,7 +266,7 @@ export type Scorches = (typeof Scorches)[keyof typeof Scorches]
 export const WeaponSlotType = { PRIMARY_WEAPON: 0, SECONDARY_WEAPON: 1, TERTIARY_WEAPON: 2, WEAPONSLOT_COUNT: 3 } as const
 export type WeaponSlotType = (typeof WeaponSlotType)[keyof typeof WeaponSlotType]
 export const PathfindLayerEnum = { LAYER_INVALID: 0, LAYER_GROUND: 1, LAYER_WALL: 15, LAYER_LAST: 15 } as const
-export type PathfindLayerEnum = (typeof PathfindLayerEnum)[keyof typeof PathfindLayerEnum]
+export type PathfindLayerEnum = number
 
 // GameEngine/Include/Common/Geometry.h
 export const GeometryType = { GEOMETRY_SPHERE: 0, GEOMETRY_CYLINDER: 1, GEOMETRY_BOX: 2, GEOMETRY_NUM_TYPES: 3, GEOMETRY_FIRST: 0 } as const
@@ -475,7 +475,7 @@ export type ModuleInterfaceType = (typeof ModuleInterfaceType)[keyof typeof Modu
 
 // GameEngine/Include/Common/NameKeyGenerator.h
 export const NameKeyType = { NAMEKEY_INVALID: 0, NAMEKEY_MAX: 8388608, FORCE_NAMEKEYTYPE_LONG: 2147483647 } as const
-export type NameKeyType = (typeof NameKeyType)[keyof typeof NameKeyType]
+export type NameKeyType = number
 export const NameKeyGenerator_SOCKET_COUNT = 45007
 
 // GameEngine/Include/Common/OSDisplay.h
@@ -552,7 +552,7 @@ export type RecorderModeType = (typeof RecorderModeType)[keyof typeof RecorderMo
 
 // GameEngine/Include/Common/Science.h
 export const ScienceType = { SCIENCE_INVALID: -1 } as const
-export type ScienceType = (typeof ScienceType)[keyof typeof ScienceType]
+export type ScienceType = number
 
 // GameEngine/Include/Common/SpecialPowerType.h
 export const SpecialPowerType = {
@@ -579,7 +579,7 @@ export type SpecialPowerType = (typeof SpecialPowerType)[keyof typeof SpecialPow
 export const MACHINE_DONE_STATE_ID = 999998
 export const INVALID_STATE_ID = 999999
 export const StateReturnType = { STATE_CONTINUE: 0, STATE_SUCCESS: -1, STATE_FAILURE: -2 } as const
-export type StateReturnType = (typeof StateReturnType)[keyof typeof StateReturnType]
+export type StateReturnType = number
 export const EXIT_MACHINE_WITH_SUCCESS = 9998
 export const EXIT_MACHINE_WITH_FAILURE = 9999
 export const StateExitType = { EXIT_NORMAL: 0, EXIT_RESET: 1 } as const
@@ -1321,7 +1321,7 @@ export const Mouse_NUM_MOUSE_EVENTS = 256
 
 // GameEngine/Include/GameClient/ParticleSys.h
 export const ParticleSystemID = { INVALID_PARTICLE_SYSTEM_ID: 0 } as const
-export type ParticleSystemID = (typeof ParticleSystemID)[keyof typeof ParticleSystemID]
+export type ParticleSystemID = number
 export const MAX_KEYFRAMES = 8
 export const ParticlePriorityType = {
   INVALID_PRIORITY: 0, PARTICLE_PRIORITY_LOWEST: 1, WEAPON_EXPLOSION: 1, SCORCHMARK: 2, DUST_TRAIL: 3, BUILDUP: 4, DEBRIS_TRAIL: 5, UNIT_DAMAGE_FX: 6,
@@ -1869,7 +1869,7 @@ export type PhysicsBehavior_PhysicsFlagsType = (typeof PhysicsBehavior_PhysicsFl
 
 // GameEngine/Include/GameLogic/Module/ProductionUpdate.h
 export const ProductionID = { PRODUCTIONID_INVALID: 0 } as const
-export type ProductionID = (typeof ProductionID)[keyof typeof ProductionID]
+export type ProductionID = number
 export const ProductionType = { PRODUCTION_INVALID: 0, PRODUCTION_UNIT: 1, PRODUCTION_UPGRADE: 2 } as const
 export type ProductionType = (typeof ProductionType)[keyof typeof ProductionType]
 
@@ -1981,7 +1981,7 @@ export const FX_DAMAGE_LOC_TYPE_COORD = 1
 
 // GameEngine/Include/GameLogic/Module/UpdateModule.h
 export const UpdateSleepTime = { UPDATE_SLEEP_INVALID: 0, UPDATE_SLEEP_NONE: 1, UPDATE_SLEEP_FOREVER: 1073741823 } as const
-export type UpdateSleepTime = (typeof UpdateSleepTime)[keyof typeof UpdateSleepTime]
+export type UpdateSleepTime = number
 export const SleepyUpdatePhase = { PHASE_INITIAL: 0, PHASE_PHYSICS: 1, PHASE_NORMAL: 2, PHASE_FINAL: 3 } as const
 export type SleepyUpdatePhase = (typeof SleepyUpdatePhase)[keyof typeof SleepyUpdatePhase]
 export const ExitDoorType = { DOOR_1: 0, DOOR_2: 1, DOOR_3: 2, DOOR_4: 3, DOOR_COUNT_MAX: 4, DOOR_NONE_AVAILABLE: -1, DOOR_NONE_NEEDED: -2 } as const
@@ -2179,7 +2179,7 @@ export const BuildListInfo_MAX_RESOURCE_GATHERERS = 10
 
 // GameEngine/Include/GameLogic/TerrainLogic.h
 export const WaypointID = { INVALID_WAYPOINT_ID: 2147483647 } as const
-export type WaypointID = (typeof WaypointID)[keyof typeof WaypointID]
+export type WaypointID = number
 export const Waypoint_MAX_LINKS = 8
 export const TerrainLogic_MAX_DYNAMIC_WATER = 64
 

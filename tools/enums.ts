@@ -47,6 +47,10 @@ const IN_CPP: Record<string, string[]> = {
   'GameLogic/System/Damage.cpp': ['DamageTypeFlags::s_bitNameList'],
   'W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp': ['INIReadFlagsType', 'ACBits', 'ACBitsNames'],
 }
+/** Enums that hold any number in the C++, and name only a few: identities, layers of bridges, and how many frames to sleep. */
+const ANY_NUMBER = ['ObjectID', 'DrawableID', 'FormationID', 'NameKeyType', 'Dict_DictPairKeyType', 'ScienceType', 'ParticleSystemID', 'ProductionID', 'WaypointID', 'PathfindLayerEnum',
+  'UpdateSleepTime', 'StateReturnType']
+
 /** Headers of the libraries that the engine needs, besides those that its own headers include. */
 const LIBRARIES = ['Compression.h', 'WWMath/aaplane.h', 'WWMath/colmath.h', 'WWMath/culltype.h', 'WWMath/plane.h', 'WWMath/tri.h', 'WW3D2/rendobj.h']
 
@@ -383,7 +387,7 @@ function typescript(items: Item[]): string {
     if (item.list) {
       out.push(wrap(`export const ${name} = [`, item.list.map(e => (e === null || typeof e === 'string' ? quote(e) : `{ name: ${quote(e.name)}, value: ${e.value} }`)), '] as const'))
     } else if (item.name) {
-      out.push(wrap(`export const ${name} = { `, item.values!.map(([n, v]) => `${n}: ${v}`), ' } as const'), `export type ${name} = (typeof ${name})[keyof typeof ${name}]`)
+      out.push(wrap(`export const ${name} = { `, item.values!.map(([n, v]) => `${n}: ${v}`), ' } as const'), `export type ${name} = ${ANY_NUMBER.includes(name) ? 'number' : `(typeof ${name})[keyof typeof ${name}]`}`)
       if (item.alias) out.push(`export { ${name} as ${namesOf(item)[1]} }`)
     } else out.push(...item.values!.map(([n, v]) => `export const ${[...item.scope, n].join('_')} = ${v}`))
   }
