@@ -10,6 +10,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { G, INI, INIException, INIFile, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
+import { GameClientRandomVariable } from '../src/engine/randomvalue.ts'
 import { Untranslated, type Ref } from '../src/engine/ref.ts'
 
 const [ea, reference, fileCount = '60000', numberCount = '1500000', seed = '1'] = process.argv.slice(2)
@@ -135,7 +136,7 @@ const F32 = new Float32Array(1)
 const U32 = new Uint32Array(F32.buffer)
 /** A number that lies exactly between two floats, and one that lies a little beside it: a double cannot tell some of these apart. */
 function halfway(): string {
-  U32[0] = next(0x7f800000 - 1)
+  U32[0] = next(9) ? next(0x7f800000) : one([0, 1, 0x7fffff, 0x800000, 0x7f7fffff])
   const low = F32[0]!
   U32[0]!++
   const middle = Number.isFinite(F32[0]!) ? (low + F32[0]!) / 2 : 3.4028235677973366e38
@@ -238,7 +239,7 @@ class Wagon {
   m_image = null; m_anim = null; m_percent = 0.5; m_bits8 = 0x41; m_bits32 = 0x80000100; m_rgb = { red: 0, green: 0, blue: 0 }; m_rgba = { red: 0, green: 0, blue: 0, alpha: 0 }; m_color = 0
   m_coord3 = { x: 0, y: 0, z: 0 }; m_coord2 = { x: 0, y: 0 }; m_icoord2 = { x: 0, y: 0 }; m_dynamicSound: { m_event: Sound } | null = null; m_sound = sound()
   m_thing = null; m_armor = null; m_weapon = null; m_fx = null; m_particles = null; m_damageFX = null; m_ocl = null; m_upgrade = null; m_power = null; m_science = 0
-  m_index = 9; m_byteIndex = 0; m_lookup = 9; m_random = { low: 0, high: 0, type: 0, setRange(low: number, high: number, type: number) { Object.assign(this, { low, high, type }) } }
+  m_index = 9; m_byteIndex = 0; m_lookup = 9; m_random = new GameClientRandomVariable()
   m_durationReal = 0; m_duration = 0; m_durationShort = 0; m_velocity = 0; m_acceleration = 0; m_veterancy = 0; m_sounds: string[] = []; m_damageTypes = new DamageBits(); m_deathTypes = 0
   m_front = new Axle(); m_rear = new Axle(); m_other = ''
 }
@@ -286,21 +287,23 @@ Object.assign(G, {
 } satisfies Partial<Record<keyof typeof G, unknown>>)
 
 const bytes = Buffer.alloc(8)
-const hex = (n: number): string => (n >>> 0).toString(16)
-const f = (...reals: number[]): string => reals.map(r => (bytes.writeFloatLE(r), hex(bytes.readUInt32LE()))).join(' ')
+/** An unsigned number, a signed one and floats. What the type cannot hold is printed as it is, and then nothing is the same as it. */
+const hex = (n: number): string => (n === n >>> 0 ? n.toString(16) : `not unsigned: ${n}`)
+const int = (n: number): string => (n === (n | 0) ? hex(n >>> 0) : `not an Int: ${n}`)
+const f = (...reals: number[]): string => reals.map(r => (Object.is(r, Math.fround(r)) ? (bytes.writeFloatLE(r), hex(bytes.readUInt32LE())) : `not rounded: ${r}`)).join(' ')
 const s = (v: string | null): string => `'${v ?? 'null'}'`
 const all = (v: string[]): string => [hex(v.length), ...v.map(s)].join(' ')
 const heard = (v: Sound): string => `${s(v.name)} ${hex(v.infos)}`
 const damageBits = (v: DamageBits): string => v.bits.map(Number).join('')
 function dump(w: Wagon): string {
   return [
-    hex(w.m_byte), hex(w.m_short & 0xffff), hex(w.m_unsignedShort), hex(w.m_int), hex(w.m_unsignedInt), f(w.m_real, w.m_positive, w.m_angle, w.m_angularVelocity), hex(+w.m_bool), hex(w.m_bitInInt), s(w.m_string),
+    hex(w.m_byte), hex(w.m_short === (w.m_short << 16) >> 16 ? w.m_short & 0xffff : -1), hex(w.m_unsignedShort), int(w.m_int), hex(w.m_unsignedInt), f(w.m_real, w.m_positive, w.m_angle, w.m_angularVelocity), hex(+w.m_bool), hex(w.m_bitInInt), s(w.m_string),
     s(w.m_quoted), all(w.m_strings), all(w.m_append), [w.m_sciences.length, ...w.m_sciences].map(hex).join(' '), s(w.m_label), s(w.m_image), s(w.m_anim), f(w.m_percent), hex(w.m_bits8), hex(w.m_bits32),
-    f(w.m_rgb.red, w.m_rgb.green, w.m_rgb.blue), hex(w.m_rgba.red), hex(w.m_rgba.green), hex(w.m_rgba.blue), hex(w.m_rgba.alpha), hex(w.m_color), f(w.m_coord3.x, w.m_coord3.y, w.m_coord3.z, w.m_coord2.x, w.m_coord2.y),
-    hex(w.m_icoord2.x), hex(w.m_icoord2.y), w.m_dynamicSound ? heard(w.m_dynamicSound.m_event) : s(null), heard(w.m_sound), s(w.m_thing), s(w.m_armor), s(w.m_weapon), s(w.m_fx), s(w.m_particles), s(w.m_damageFX),
-    s(w.m_ocl), s(w.m_upgrade), s(w.m_power), hex(w.m_science), hex(w.m_index), hex(w.m_byteIndex), hex(w.m_lookup), f(w.m_random.low, w.m_random.high), hex(w.m_random.type), f(w.m_durationReal), hex(w.m_duration),
-    hex(w.m_durationShort), f(w.m_velocity, w.m_acceleration), hex(w.m_veterancy), all(w.m_sounds), damageBits(w.m_damageTypes), hex(w.m_deathTypes), f(w.m_front.m_load), hex(w.m_front.m_wheels[1]!), f(w.m_rear.m_load),
-    hex(w.m_rear.m_wheels[1]!), s(w.m_other), s(called), '',
+    f(w.m_rgb.red, w.m_rgb.green, w.m_rgb.blue), hex(w.m_rgba.red), hex(w.m_rgba.green), hex(w.m_rgba.blue), hex(w.m_rgba.alpha), int(w.m_color), f(w.m_coord3.x, w.m_coord3.y, w.m_coord3.z, w.m_coord2.x, w.m_coord2.y),
+    int(w.m_icoord2.x), int(w.m_icoord2.y), w.m_dynamicSound ? heard(w.m_dynamicSound.m_event) : s(null), heard(w.m_sound), s(w.m_thing), s(w.m_armor), s(w.m_weapon), s(w.m_fx), s(w.m_particles), s(w.m_damageFX),
+    s(w.m_ocl), s(w.m_upgrade), s(w.m_power), int(w.m_science), int(w.m_index), hex(w.m_byteIndex), int(w.m_lookup), f(w.m_random.m_low, w.m_random.m_high), int(w.m_random.m_type), f(w.m_durationReal), hex(w.m_duration),
+    hex(w.m_durationShort), f(w.m_velocity, w.m_acceleration), hex(w.m_veterancy), all(w.m_sounds), damageBits(w.m_damageTypes), hex(w.m_deathTypes), f(w.m_front.m_load), int(w.m_front.m_wheels[1]!), f(w.m_rear.m_load),
+    int(w.m_rear.m_wheels[1]!), s(w.m_other), s(called), '',
   ].join(' ')
 }
 
@@ -419,7 +422,7 @@ files.forEach(({ text, only }, i) => {
   if (compare[0] && last + rest + dump(wagon) !== ofEA) wrong(`file ${i}, Electronic Arts\n${text}`, last + rest + dump(wagon), ofEA)
   // It counts the bits for the kinds of death from 0 and not from -1.
   const deaths = wagon.m_deathTypes
-  wagon.m_deathTypes = (deaths << 1) | (deaths >>> 31)
+  wagon.m_deathTypes = ((deaths << 1) | (deaths >>> 31)) >>> 0
   if (compare[1] && first + rest + dump(wagon) !== ofReference) wrong(`file ${i}, reference\n${text}`, first + rest + dump(wagon), ofReference)
 })
 ini.loadDirectory('some\\folder', true, 1, null)

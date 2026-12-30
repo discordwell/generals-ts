@@ -31,6 +31,7 @@ import {
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
 } from './gamecommon.ts'
 import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './damage.ts'
+import { GameClientRandomVariable } from './randomvalue.ts'
 import { ref, Untranslated, type Ref } from './ref.ts'
 
 const fround = Math.fround
@@ -960,14 +961,14 @@ export class INI {
   }
 
   /** Parse a "random variable". The format is "FIELD = low high [distribution]". */
-  static parseGameClientRandomVariable(ini: INI, instance: unknown, store: Ref<{ setRange(low: number, high: number, type: any): void }>, userData: unknown): void {
+  static parseGameClientRandomVariable(ini: INI, instance: unknown, store: Ref<GameClientRandomVariable>, userData: unknown): void {
     const low = INI.scanReal(ini.getNextToken())
     const high = INI.scanReal(ini.getNextToken())
 
     // if omitted, assume uniform
-    let type = 1
+    let type: GameClientRandomVariable['m_type'] = GameClientRandomVariable.DistributionType.UNIFORM
     const token = ini.getNextTokenOrNull()
-    if (token !== null) type = INI.scanIndexList(token, ['CONSTANT', 'UNIFORM', 'GAUSSIAN', 'TRIANGULAR', 'LOW_BIAS', 'HIGH_BIAS'])
+    if (token !== null) type = INI.scanIndexList(token, GameClientRandomVariable.DistributionTypeNames) as typeof type
 
     // set the range of the random variable
     store.value.setRange(low, high, type)
