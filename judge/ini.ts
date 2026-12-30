@@ -325,7 +325,8 @@ function build(side: 'ea' | 'reference'): Promise<string> {
     mkdirSync(dirname(join(folder, name)), { recursive: true })
     writeFileSync(join(folder, name), text, 'latin1')
   }
-  const header = (name: string): string => source(join(name.includes('INIException') || name.includes('BitFlags') || side === 'ea' ? join(side === 'ea' ? eaEngine : join(reference!, 'GeneralsMD/Code/GameEngine'), 'Include') : join(core, 'Include'), name))
+  const engine = (name: string): string => (side === 'ea' ? eaEngine : /INIException|BitFlags/.test(name) ? join(reference!, 'GeneralsMD/Code/GameEngine') : core)
+  const header = (name: string): string => source(join(engine(name), 'Include', name))
   let code = side === 'ea' ? eaINI : source(join(core, 'Source/Common/INI/INI.cpp'))
   const real = ['Common/INI.h', 'Common/INIException.h', 'Common/GameCommon.h', 'Common/Errors.h', 'Common/BitFlags.h', 'GameLogic/Damage.h', 'GameClient/Color.h', ...(side === 'ea' ? [] : ['Common/SimulationValue.h'])]
   for (const text of [code, ...real.map(header)]) for (const [, name] of text.matchAll(/^#include (?:"|<(?=Utility))(.+?)[">]/gm)) write(name!, '')
