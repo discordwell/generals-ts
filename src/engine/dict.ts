@@ -18,18 +18,10 @@
 
 // Translated to TypeScript and changed: Dict.h and Dict.cpp.
 
-import { NameKeyType } from './namekeygenerator.ts'
+import { Dict_DataType, NameKeyType } from './enums.ts'
 import type { Ref } from './ref.ts'
 
-export const Dict_DataType = {
-  DICT_NONE: -1,
-  DICT_BOOL: 0,
-  DICT_INT: 1,
-  DICT_REAL: 2,
-  DICT_ASCIISTRING: 3,
-  DICT_UNICODESTRING: 4,
-} as const
-export type Dict_DataType = (typeof Dict_DataType)[keyof typeof Dict_DataType]
+
 
 type Value = boolean | number | string
 

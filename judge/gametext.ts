@@ -9,9 +9,11 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CreateGameTextInterface, G, GameTextManager } from '../src/engine/gametext.ts'
+import { CreateGameTextInterface, GameTextManager } from '../src/engine/gametext.ts'
 import { ref } from '../src/engine/ref.ts'
 import type { StringInfo } from '../src/formats/csf.ts'
+import { G } from '../src/engine/globals.ts'
+import { standIn } from './stand-in.ts'
 
 const folder = process.argv[2]
 if (!folder) throw new Error('usage: node judge/gametext.ts <folder GameEngine of the C++> [files] [seed]')
@@ -146,7 +148,7 @@ let endless = 0
 let different = 0
 let entries = 0
 cases.forEach((files, n) => {
-  G.TheFileSystem = {
+  G.TheFileSystem = standIn<typeof G.TheFileSystem>({
     openFile(name) {
       const data = files[fileIndex(name)]
       if (!data) return null
@@ -161,7 +163,7 @@ cases.forEach((files, n) => {
         close() {},
       }
     },
-  }
+  })
   G.TheLanguageFilter = n & 1 ? { filterLine: (s) => void (s.value = s.value.replaceAll('q', '*')) } : null
   out = ''
   const g = CreateGameTextInterface() as GameTextManager

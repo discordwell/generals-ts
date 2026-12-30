@@ -33,40 +33,15 @@ import {
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
 } from './gamecommon.ts'
 import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './damage.ts'
+import { INILoadType } from './enums.ts'
+import { G } from './globals.ts'
 import { GameClientRandomVariable } from './randomvalue.ts'
 import { ref, Untranslated, type Ref } from './ref.ts'
 
 const fround = Math.fround
 
-type Find = (name: string) => unknown
-/** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
-export const G = {
-  TheFileSystem: null as {
-    openFile(filename: string, access: number): { readEntireAndClose(): Uint8Array } | null
-    /** Adds the names in the order of the C++'s FilenameList: without regard to upper and lower case, and each once. */
-    getFileListInDirectory(directory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void
-  } | null,
-  TheGameText: null as { fetch(label: string): string } | null,
-  TheMappedImageCollection: null as { findImageByName: Find } | null,
-  TheAnim2DCollection: null as { findTemplate: Find } | null,
-  TheAudio: null as { getInfoForAudioEvent(eventToFindAndFill: AudioEventRTS): void } | null,
-  TheThingFactory: null as { findTemplate: Find } | null,
-  TheArmorStore: null as { findArmorTemplate: Find } | null,
-  TheWeaponStore: null as { findWeaponTemplate: Find } | null,
-  TheFXListStore: null as { findFXList: Find } | null,
-  TheParticleSystemManager: null as { findTemplate: Find } | null,
-  TheDamageFXStore: null as { findDamageFX: Find } | null,
-  TheObjectCreationListStore: null as { findObjectCreationList: Find } | null,
-  TheUpgradeCenter: null as { findUpgrade: Find } | null,
-  TheSpecialPowerStore: null as { findSpecialPowerTemplate: Find } | null,
-  TheScienceStore: null as { friend_lookupScience(scienceName: string): number } | null,
-  DynamicAudioEventRTS: null as (new () => DynamicAudioEventRTS) | null,
-  DamageTypeFlags: { s_bitNameList: [] as readonly (string | null)[] },
-  TheDeathNames: [] as readonly (string | null)[],
-  TheVeterancyNames: [] as readonly (string | null)[],
-}
-type AudioEventRTS = { setEventName(name: string): void }
-type DynamicAudioEventRTS = { m_event: AudioEventRTS; destroy(): void }
+export type AudioEventRTS = { setEventName(name: string): void }
+export type DynamicAudioEventRTS = { m_event: AudioEventRTS; destroy(): void }
 type DamageTypeFlags = { clear(): void; set(i: number): void }
 type Xfer = { xferUser(data: Uint8Array, dataSize: number): void }
 
@@ -296,17 +271,7 @@ function fieldAt(what: any, offset: Offset, extraOffset: Offset): Ref<any> {
 
 const INI_MAX_CHARS_PER_LINE = 1028
 
-/** These control the behavior of loading the INI data into items */
-export const INILoadType = {
-  INI_LOAD_INVALID: 0,
-  /** create new or load *over* existing data instance */
-  INI_LOAD_OVERWRITE: 1,
-  /** create new or load into *new* override data instance */
-  INI_LOAD_CREATE_OVERRIDES: 2,
-  /** create new or continue loading into existing data instance. */
-  INI_LOAD_MULTIFILE: 3,
-} as const
-export type INILoadType = (typeof INILoadType)[keyof typeof INILoadType]
+
 
 /** INI Reader interface */
 export class INI {

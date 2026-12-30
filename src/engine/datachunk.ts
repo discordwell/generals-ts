@@ -20,14 +20,11 @@
 // The destructors that only free memory are left out. DataChunkOutput writes in its destructor, so its destroy() has to be called.
 
 import { CompressionManager } from '../formats/compression.ts'
-import { Dict, Dict_DataType } from './dict.ts'
-import { G, type NameKeyType } from './namekeygenerator.ts'
+import { Dict } from './dict.ts'
+import { Dict_DataType, type NameKeyType } from './enums.ts'
+import { G } from './globals.ts'
 import { type Ref, ref } from './ref.ts'
 
-/** What this file needs of the file system, which is not translated yet, with the C++'s names, so that an import can take its place. */
-export const Files = {
-  TheFileSystem: null as { openFile(filename: string, access: number): { size(): number; readEntireAndClose(): Uint8Array; close(): void } | null } | null,
-}
 const File = { READ: 0x00000001, BINARY: 0x00000040 } as const
 
 export const K_HEIGHT_MAP_VERSION_1 = 1 // Height map cell = 5.0
@@ -80,7 +77,7 @@ export class CachedFileInputStream implements ChunkInputStream {
 
   /** Returns true if open succeeded. */
   open(path: string): boolean {
-    let file = Files.TheFileSystem!.openFile(path, File.READ | File.BINARY)
+    let file = G.TheFileSystem!.openFile(path, File.READ | File.BINARY)
     this.m_size = 0
 
     if (file) {

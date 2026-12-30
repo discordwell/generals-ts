@@ -19,7 +19,9 @@
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
-import { G, Xfer, XferFile, XferMode, XferOptions } from './xfer.ts'
+import { Xfer, XferFile } from './xfer.ts'
+import { XferMode, XferOptions } from './enums.ts'
+import { G } from './globals.ts'
 
 export class XferLoad extends Xfer {
   override m_xferMode: XferMode = XferMode.XFER_LOAD

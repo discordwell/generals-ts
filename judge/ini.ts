@@ -9,9 +9,12 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { G, INI, INIException, INIFile, INILoadType, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
+import { INI, INIException, INIFile, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
 import { GameClientRandomVariable } from '../src/engine/randomvalue.ts'
 import { Untranslated, type Ref } from '../src/engine/ref.ts'
+import { INILoadType } from '../src/engine/enums.ts'
+import { G } from '../src/engine/globals.ts'
+import { standIn } from './stand-in.ts'
 
 const [ea, reference, fileCount = '60000', numberCount = '1500000', seed = '1'] = process.argv.slice(2)
 if (!ea || !reference) throw new Error("usage: node judge/ini.ts <folder of Electronic Arts' source> <folder of GeneralsX> [files] [numbers] [seed]")
@@ -375,7 +378,7 @@ const packed = Buffer.concat(files.flatMap(({ text }) => [Buffer.from(new Uint32
 const [fromEA, fromReference] = programs.map(program => pieces(run(program, ['files', ...inFolder], packed))) as [string[], string[]]
 
 const opened: string[] = []
-G.TheFileSystem = {
+G.TheFileSystem = standIn<typeof G.TheFileSystem>({
   openFile(filename) {
     if (filename[0] !== '#') opened.push(filename)
     return { readEntireAndClose: () => (filename[0] === '#' ? Buffer.from(files[Number(filename.slice(1))]!.text, 'latin1') : new Uint8Array()) }
@@ -384,7 +387,7 @@ G.TheFileSystem = {
     const names = new Map(inFolder.toReversed().map(name => [name.toLowerCase(), name]))
     list.push(...[...names.keys()].sort().map(name => directory + names.get(name)))
   },
-}
+})
 const wrong = (what: string, port: unknown, original: unknown): never => {
   console.log(`${what}\nport:     ${port}\noriginal: ${original}`)
   process.exit(1)

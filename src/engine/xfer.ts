@@ -27,47 +27,13 @@
 //   other struct writes it into such an array and reads it back when loading. The checksum goes by words of four bytes from the start of each piece, so four
 //   Bools in one piece are not four pieces of one Bool.
 
+import { XferMode, XferOptions, XferStatus } from './enums.ts'
+import { G } from './globals.ts'
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
 
-export const XferMode = {
-  XFER_INVALID: 0,
-  XFER_SAVE: 1,
-  XFER_LOAD: 2,
-  XFER_CRC: 3,
-  NUM_XFER_TYPES: 4,
-} as const
-export type XferMode = (typeof XferMode)[keyof typeof XferMode]
 
-export const XferStatus = {
-  XFER_STATUS_INVALID: 0,
-  XFER_OK: 1,
-  XFER_EOF: 2,
-  XFER_FILE_NOT_FOUND: 3,
-  XFER_FILE_NOT_OPEN: 4,
-  XFER_FILE_ALREADY_OPEN: 5,
-  XFER_READ_ERROR: 6,
-  XFER_WRITE_ERROR: 7,
-  XFER_MODE_UNKNOWN: 8,
-  XFER_SKIP_ERROR: 9,
-  XFER_BEGIN_END_MISMATCH: 10,
-  XFER_OUT_OF_MEMORY: 11,
-  XFER_STRING_ERROR: 12,
-  XFER_INVALID_VERSION: 13,
-  XFER_INVALID_PARAMETERS: 14,
-  XFER_LIST_NOT_EMPTY: 15,
-  XFER_UNKNOWN_STRING: 16,
-  XFER_ERROR_UNKNOWN: 17,
-  NUM_XFER_STATUS: 18,
-} as const
-export type XferStatus = (typeof XferStatus)[keyof typeof XferStatus]
 
-export const XferOptions = {
-  XO_NONE: 0x00000000,
-  XO_NO_POST_PROCESSING: 0x00000001,
-  XO_ALL: 0xffffffff,
-} as const
-export type XferOptions = (typeof XferOptions)[keyof typeof XferOptions]
 
 /** `&object->key`: a field of an object or an element of an array as a reference. */
 export function refTo<O extends object, K extends keyof O>(object: O, key: K): Ref<O[K]> {
@@ -137,19 +103,8 @@ type RGBColor = { red: number, green: number, blue: number }
 type RGBAColor = RGBColor & { alpha: number }
 type Matrix3D = { Row: Float32Array }
 type UpgradeMaskType = { readonly m_bits: Int32Array, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
-type UpgradeTemplate = { friend_getNext(): UpgradeTemplate | null, getUpgradeMask(): UpgradeMaskType, getUpgradeName(): string }
+export type UpgradeTemplate = { friend_getNext(): UpgradeTemplate | null, getUpgradeMask(): UpgradeMaskType, getUpgradeName(): string }
 
-/** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
-export const G = {
-  TheGameState: null as {
-    realMapPathToPortableMapPath(path: string): string
-    portableMapPathToRealMapPath(path: string): string
-    addPostProcessSnapshot(snapshot: Snapshot): void
-  } | null,
-  TheScienceStore: null as { getInternalNameForScience(science: number): string, getScienceFromInternalName(name: string): number } | null,
-  TheUpgradeCenter: null as { firstUpgradeTemplate(): UpgradeTemplate | null, findUpgrade(name: string): UpgradeTemplate | null } | null,
-  KindOfMaskType: null as { getNameFromSingleBit(i: number): string | null, getSingleBitFromName(token: string): number } | null,
-}
 const SCIENCE_INVALID = -1
 
 export abstract class Xfer {

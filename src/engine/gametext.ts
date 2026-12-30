@@ -22,14 +22,9 @@
 // and the title of the window. A lookup table holds the StringInfo itself, where the C++ has a pointer to its label and one to it.
 
 import { clearBuffers, getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
+import { G } from './globals.ts'
 import { ref, type Ref } from './ref.ts'
 
-/** What this file needs of others that are not translated yet, with the C++'s names, so that an import can take its place. */
-export const G = {
-  TheFileSystem: null as { openFile(filename: string, access: number): (Readable & { close(): void }) | null } | null,
-  TheLanguageFilter: null as { filterLine(line: Ref<string>): void } | null,
-  TheGameText: null as GameTextInterface | null,
-}
 /** registry.cpp: this is what the original takes when the registry does not name a language. */
 export const Registry = { GetRegistryLanguage: (): string => 'english' }
 const File = { READ: 0x01, TEXT: 0x20, BINARY: 0x40 } as const

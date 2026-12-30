@@ -19,7 +19,8 @@
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
-import { asciiBytes, wideBytes, Xfer, XferFile, XferMode } from './xfer.ts'
+import { asciiBytes, wideBytes, Xfer, XferFile } from './xfer.ts'
+import { XferMode } from './enums.ts'
 
 /** The bytes of an unsigned int in the other order, as on every little-endian machine. */
 const htonl = (val: number): number => ((val << 24) | ((val & 0xff00) << 8) | ((val >>> 8) & 0xff00) | (val >>> 24)) >>> 0

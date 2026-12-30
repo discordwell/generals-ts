@@ -11,10 +11,13 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Ref, ref } from '../src/engine/ref.ts'
 import { Snapshot } from '../src/engine/snapshot.ts'
-import { G, refTo, Xfer, XferDisk, XferStatus, XferType } from '../src/engine/xfer.ts'
+import { refTo, Xfer, XferDisk, XferType } from '../src/engine/xfer.ts'
 import { XferCRC, XferDeepCRC } from '../src/engine/xfercrc.ts'
 import { XferLoad } from '../src/engine/xferload.ts'
 import { XferSave } from '../src/engine/xfersave.ts'
+import { XferStatus } from '../src/engine/enums.ts'
+import { G } from '../src/engine/globals.ts'
+import { standIn } from './stand-in.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { fault: { type: 'boolean' } } })
 const [ea, core] = positionals
@@ -57,7 +60,7 @@ const upgrades = Array.from({ length: 14 }, (_, i) => ({
 })) as { friend_getNext(): any, getUpgradeName(): string, getUpgradeMask(): Mask }[]
 let added = 0
 G.KindOfMaskType = { getNameFromSingleBit: i => (i >= 0 && i < 100 ? `kind${i}` : null), getSingleBitFromName: name => numberIn(name, 'kind', 100) }
-G.TheScienceStore = { getInternalNameForScience: s => `science${s}`, getScienceFromInternalName: name => numberIn(name, 'science', 100) }
+G.TheScienceStore = standIn<typeof G.TheScienceStore>({ getInternalNameForScience: s => `science${s}`, getScienceFromInternalName: name => numberIn(name, 'science', 100) })
 G.TheUpgradeCenter = { firstUpgradeTemplate: () => upgrades[13]!, findUpgrade: name => upgrades[numberIn(name, 'upgrade', 14)] ?? null }
 G.TheGameState = { realMapPathToPortableMapPath: s => `portable/${s}`, portableMapPathToRealMapPath: s => `real/${s}`, addPostProcessSnapshot: () => void added++ }
 

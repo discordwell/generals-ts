@@ -11,10 +11,12 @@ import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import * as str from '../src/engine/asciistring.ts'
 import * as flags from '../src/engine/bitflags.ts'
-import { Dict, Dict_DataType } from '../src/engine/dict.ts'
-import { G, KEYNAME, NAMEKEY, NameKeyGenerator, StaticNameKey } from '../src/engine/namekeygenerator.ts'
+import { Dict } from '../src/engine/dict.ts'
+import { KEYNAME, NAMEKEY, NameKeyGenerator, StaticNameKey } from '../src/engine/namekeygenerator.ts'
 import { ref } from '../src/engine/ref.ts'
 import { SparseMatchFinder } from '../src/engine/sparsematchfinder.ts'
+import { Dict_DataType } from '../src/engine/enums.ts'
+import { G } from '../src/engine/globals.ts'
 
 const gx = process.argv[2]
 if (!gx) throw new Error('usage: node judge/names.ts <folder of GeneralsX> [calls]')

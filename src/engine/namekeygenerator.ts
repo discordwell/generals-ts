@@ -19,17 +19,12 @@
 // Translated to TypeScript and changed: NameKeyGenerator.h and NameKeyGenerator.cpp.
 
 import { compareNoCase, toLower } from './asciistring.ts'
+import { NameKeyType } from './enums.ts'
+import { G } from './globals.ts'
 import type { Ref } from './ref.ts'
 
-/** All other values are given out while the program runs. */
-export const NameKeyType = {
-  NAMEKEY_INVALID: 0,
-  NAMEKEY_MAX: 1 << 23,
-  FORCE_NAMEKEYTYPE_LONG: 0x7fffffff,
-} as const
-export type NameKeyType = number
 
-export const G: { TheNameKeyGenerator: NameKeyGenerator | null } = { TheNameKeyGenerator: null }
+
 
 const SOCKET_COUNT = 45007
 

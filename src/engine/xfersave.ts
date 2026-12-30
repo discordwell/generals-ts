@@ -19,7 +19,8 @@
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
-import { asciiBytes, wideBytes, Xfer, XferFile, XferMode, XferStatus } from './xfer.ts'
+import { asciiBytes, wideBytes, Xfer, XferFile } from './xfer.ts'
+import { XferMode, XferStatus } from './enums.ts'
 
 /** An open block: where in the file its size has to go, and the block around it. */
 interface XferBlockData {

@@ -12,11 +12,14 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { CachedFileInputStream, DataChunkInput, type DataChunkInfo, DataChunkOutput, Files } from '../src/engine/datachunk.ts'
-import { Dict, Dict_DataType } from '../src/engine/dict.ts'
-import { G, NameKeyGenerator } from '../src/engine/namekeygenerator.ts'
+import { CachedFileInputStream, DataChunkInput, type DataChunkInfo, DataChunkOutput } from '../src/engine/datachunk.ts'
+import { Dict } from '../src/engine/dict.ts'
+import { NameKeyGenerator } from '../src/engine/namekeygenerator.ts'
 import { ref } from '../src/engine/ref.ts'
 import { CompressionManager, CompressionType } from '../src/formats/compression.ts'
+import { Dict_DataType } from '../src/engine/enums.ts'
+import { G } from '../src/engine/globals.ts'
+import { standIn } from './stand-in.ts'
 
 const program = 'build/chunks/chunks'
 const ROUNDS = 100
@@ -113,7 +116,7 @@ function write(t: Tasks): Buffer {
 function read(t: Tasks): Buffer {
   const bytes = t.bytes()
   const name = t.text()
-  Files.TheFileSystem = { openFile: path => (path === 'there' ? { size: () => bytes.length, readEntireAndClose: () => bytes, close: () => {} } : null) }
+  G.TheFileSystem = standIn<typeof G.TheFileSystem>({ openFile: path => (path === 'there' ? { size: () => bytes.length, readEntireAndClose: () => bytes, close: () => {} } : null) })
   const labels: string[] = []
   const parents: string[] = []
   const steps: string[] = []
@@ -271,7 +274,7 @@ function packed(source: Uint8Array): Buffer {
 
 function opened(file: Uint8Array): CachedFileInputStream {
   const stream = new CachedFileInputStream()
-  Files.TheFileSystem = { openFile: () => ({ size: () => file.length, readEntireAndClose: () => file, close: () => {} }) }
+  G.TheFileSystem = standIn<typeof G.TheFileSystem>({ openFile: () => ({ size: () => file.length, readEntireAndClose: () => file, close: () => {} }) })
   stream.open('')
   return stream
 }
