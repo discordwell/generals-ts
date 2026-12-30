@@ -192,8 +192,9 @@ static void prototype(ChunkLoadClass &cload) {
 
 /* The same calls with the same numbers as in judge/w3d.ts. */
 static void play(HAnimClass *a, HTreeClass *original) {
-	HTreeClass t(*original);
-	if (below(4) == 0) t.Scale(1.0f + real() / 16.0f);
+	HTreeClass scaled(*original);
+	if (below(4) == 0) scaled.Scale(1.0f + real() / 16.0f);
+	HTreeClass t(scaled);
 	if (t.Num_Pivots() > 1 && below(3) == 0) { int bone = 1 + below(t.Num_Pivots() - 1); t.Capture_Bone(bone); Matrix3D m = matrix(); t.Control_Bone(bone, m, below(2) == 1); }
 	HAnimClass *other = a;
 	for (HAnimClass *b : anims) if (b != a && b->Get_Num_Pivots() == a->Get_Num_Pivots()) other = b;
@@ -203,7 +204,7 @@ static void play(HAnimClass *a, HTreeClass *original) {
 			case 0: frame += 0.5f; break;
 			case 1: frame += 1.0f; break;
 			case 2: frame = (float)below(a->Get_Num_Frames() + 2); break;
-			case 3: frame = (float)below(a->Get_Num_Frames() * 1024) / 1024.0f; break;
+			case 3: frame = (float)below(a->Get_Num_Frames() * 1024) / 1000.0f; break;
 		}
 		if (frame > a->Get_Num_Frames()) frame = 0.0f;
 		Matrix3D root = matrix(), m;
@@ -216,7 +217,7 @@ static void play(HAnimClass *a, HTreeClass *original) {
 		if (below(4) == 0) {
 			float percentage = (float)below(1001) / 1000.0f;
 			t.Blend_Update(root, a, frame, other, frame * 0.5f, percentage); pose("Blend_Update", t);
-			HAnimComboClass combo(2 + below(2));
+			HAnimComboClass combo(below(4));
 			for (int i = 0; i < combo.Get_Num_Anims(); i++) { combo.Set_Motion(i, i & 1 ? other : a); combo.Set_Frame(i, frame * 0.25f * i); combo.Set_Weight(i, (float)below(5) / 4.0f); }
 			if (below(2)) for (int i = 0; i < combo.Get_Num_Anims(); i++) { combo.Peek_Anim_Combo_Data(i)->Build_Active_Pivot_Map(); }
 			t.Combo_Update(root, &combo); pose("Combo_Update", t);
@@ -232,7 +233,7 @@ static void morph(HTreeClass *t) {
 	float a = real(), b = real();
 	put(*HTreeClass::Create_Morphed(4, weights, same)); put(*HTreeClass::Create_Interpolated(same[0], same[1], same[2], same[3], a, b)); put(*HTreeClass::Create_Interpolated(same[0], same[1], same[2], a, b)); say("Create_Interpolated");
 	Matrix3D root(1); t->Base_Update(root); Vector3 scale; scale.X = real(); scale.Y = real(); scale.Z = real(); put(*HTreeClass::Alter_Avatar_HTree(t, scale)); say("Alter_Avatar_HTree");
-	Matrix3D m; t->Get_Bone_Control(0, m); put(m); for (int i = 0; i < t->Num_Pivots(); i++) put(t->Get_Bone_Index(t->Get_Bone_Name(i))); put(t->Get_Bone_Index("nobody")); say("Get_Bone_Index");
+	Matrix3D m; t->Get_Bone_Control(0, m); put(m); for (int i = 0; i < t->Num_Pivots(); i++) put(t->Get_Bone_Index(t->Get_Bone_Name(i))); put(t->Get_Bone_Index("nobody")); put(t->Get_Bone_Index("bONE 1")); say("Get_Bone_Index");
 }
 
 int main(int argc, char **argv) {

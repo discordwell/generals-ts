@@ -178,7 +178,9 @@ function hierarchy(Name: string, Bones: number, old: boolean): Tree {
     chunk(F.W3D_CHUNK_PIVOTS, join_(...many(Bones, i => {
       const first = i === 0 && !old
       const ParentIdx = i === 0 ? 0xffffffff : below(i)
-      return make(F.W3dPivotStruct, { Name: first ? 'RootTransform' : `Bone ${i}`, ParentIdx, ...(first && { Translation: { X: 0, Y: 0, Z: 0 }, Rotation: { Q: [0, 0, 0, 1] } }), ...(!first && { Rotation: { Q: rotation() } }) })
+      // Some have a name that Alter_Avatar_HTree looks for.
+      const Name = first ? 'RootTransform' : chance(4) ? pick([' RIGHTFOREARM', ' LEFTHAND', 'RIGHTINDEX', 'LEFTTHUMB']) : `Bone ${i}`
+      return make(F.W3dPivotStruct, { Name, ParentIdx, ...(first && { Translation: { X: 0, Y: 0, Z: 0 }, Rotation: { Q: [0, 0, 0, 1] } }), ...(!first && { Rotation: { Q: rotation() } }) })
     })))
     if (chance(3)) chunk(F.W3D_CHUNK_PIVOT_FIXUPS, f32(many(Bones * 12, real)))
   })
@@ -754,8 +756,9 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
   }
 
   const play = (a: HAnimClass, original: HTreeClass): void => {
-    const t = original.clone()
-    if (below(4) === 0) t.Scale(fround(1 + fround(real() / 16)))
+    const scaled = original.clone()
+    if (below(4) === 0) scaled.Scale(fround(1 + fround(real() / 16)))
+    const t = scaled.clone()
     if (t.Num_Pivots() > 1 && below(3) === 0) {
       const bone = 1 + below(t.Num_Pivots() - 1)
       t.Capture_Bone(bone)
@@ -769,7 +772,7 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
         case 0: frame = fround(frame + 0.5); break
         case 1: frame = fround(frame + 1); break
         case 2: frame = below(a.Get_Num_Frames() + 2); break
-        case 3: frame = below(a.Get_Num_Frames() * 1024) / 1024; break
+        case 3: frame = fround(below(a.Get_Num_Frames() * 1024) / 1000); break
       }
       if (frame > a.Get_Num_Frames()) frame = 0
       const root = matrix()
@@ -804,7 +807,7 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
         const percentage = fround(below(1001) / 1000)
         t.Blend_Update(root, a, frame, other, fround(frame * 0.5), percentage)
         pose('Blend_Update', t)
-        const combo = new HAnimComboClass(2 + below(2))
+        const combo = new HAnimComboClass(below(4))
         const n = combo.Get_Num_Anims()
         for (let i = 0; i < n; i++) {
           combo.Set_Motion(i, i & 1 ? other : a)
@@ -842,7 +845,7 @@ function port(bytes: Uint8Array, fault: boolean): Line[] {
     t.Get_Bone_Control(0, m)
     float(...m.Row)
     for (let i = 0; i < t.Num_Pivots(); i++) int(t.Get_Bone_Index(t.Get_Bone_Name(i)))
-    int(t.Get_Bone_Index('nobody'))
+    int(t.Get_Bone_Index('nobody'), t.Get_Bone_Index('bONE 1'))
     say('Get_Bone_Index')
   }
 
