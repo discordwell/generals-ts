@@ -39,7 +39,7 @@ export type Bool = boolean
 export const PI = fround(3.14159265359)
 export const TWO_PI = fround(6.28318530718)
 
-/** Of a Real. For an Int it is Math.imul(x, x). */
+/** Of a Real. The C++ has a template: of an Int it is Math.imul(x, x), and of a double, `sqr(height * 0.5)`, it is x * x without rounding. */
 export const sqr = (x: Real): Real => fround(x * x)
 
 /** As in Electronic Arts' release, with `val` in the middle. */
