@@ -200,6 +200,11 @@ function read(t: Tasks): Buffer {
       file.reset()
       say('at', stream.tell())
     }
+    while (!file.atEndOfFile() && --left > 0) {
+      sayText(file.openDataChunk(ref(0)))
+      sayState(file)
+      file.closeDataChunk()
+    }
     const some = new Uint8Array(5)
     say('seek', stream.absoluteSeek(3))
     say('read', stream.read(some, 5))
@@ -264,13 +269,17 @@ function packed(source: Uint8Array): Buffer {
   return dest.subarray(0, CompressionManager.compressData(CompressionType.COMPRESSION_REFPACK, source, source.length, dest, dest.length))
 }
 
-/** How many names the table of contents of a file of chunks promises. */
-function namesIn(file: Uint8Array): number {
+function opened(file: Uint8Array): CachedFileInputStream {
   const stream = new CachedFileInputStream()
   Files.TheFileSystem = { openFile: () => ({ size: () => file.length, readEntireAndClose: () => file, close: () => {} }) }
   stream.open('')
+  return stream
+}
+
+/** How many names the table of contents of a file of chunks promises. */
+function namesIn(file: Uint8Array): number {
   const head = Buffer.alloc(8)
-  stream.read(head, 8)
+  opened(file).read(head, 8)
   return head.readInt32LE(4)
 }
 
@@ -348,6 +357,12 @@ function* chunks(): Generator<Bytes> {
   for (const form of ['whole', 'packed', 'damaged', 'damaged']) {
     const r = task('R')
     let bytes = form === 'whole' ? file : form === 'packed' ? packed(file) : chance(3) ? damaged(packed(file), 8) : damaged(file, chance(4) ? 0 : 4)
+    if (form === 'damaged' && chance(4)) {
+      // The size of the first chunk, too large, too small or negative.
+      bytes = Buffer.from(file)
+      const at = new DataChunkInput(opened(file)).m_fileposOfFirstChunk
+      if (at + 10 <= bytes.length) bytes.writeInt32LE(pick([below(200), -below(200), next() | 0]), at + 6)
+    }
     // Both sides would read millions of names that are not there, until the memory is full.
     if (namesIn(bytes) > 100000) bytes = file
     r.text(bytes).text(chance(30) ? 'not there' : 'there')
@@ -372,7 +387,7 @@ function differing(block: number): { count: number; bad: string[] } {
   for (let i = 0; i < ROUNDS; i++) for (const make of [packing, chunks]) for (const t of make()) tasks.push(Buffer.from(t.bytes))
   // Once a source of more than 0xffffff bytes, whose header is another.
   if (block === 0) tasks.push(Buffer.from(task('P').text(Buffer.concat(Array.from({ length: 300 }, () => Buffer.concat([noise(500), Buffer.alloc(56000, below(256))])))).bytes))
-  const theirs = execFileSync(program, { input: Buffer.concat(tasks), maxBuffer: 1 << 30, env: { ...process.env, GLIBC_TUNABLES: 'glibc.malloc.perturb=255' } })
+  const theirs = execFileSync(program, { input: Buffer.concat(tasks), maxBuffer: 1 << 30, env: { ...process.env, GLIBC_TUNABLES: 'glibc.malloc.perturb=255:glibc.malloc.tcache_count=0' } })
   const bad: string[] = []
   let at = 0
   tasks.forEach((t, i) => {
@@ -382,9 +397,11 @@ function differing(block: number): { count: number; bad: string[] } {
     const ours = Buffer.from(runPort(t))
     if (workerData.fault && block === 1 && i === 77) ours[ours.length - 1]! ^= 1
     if (ours.equals(original)) return
-    let first = 0
-    while (ours[first] === original[first]) first++
-    const near = (b: Buffer): string => (t[0] === 0x52 ? JSON.stringify(latin(b.subarray(Math.max(4, first - 60), first + 30))) : b.subarray(first, first + 16).toString('hex'))
+    // What a reading task saw is text after its length.
+    const text = t[0] === 0x52
+    let first = text ? 4 : 0
+    while (first < ours.length && ours[first] === original[first]) first++
+    const near = (b: Buffer): string => (text ? JSON.stringify(latin(b.subarray(Math.max(4, first - 60), first + 30))) : b.subarray(first, first + 16).toString('hex'))
     bad.push(`block ${block}, task ${i} (${String.fromCharCode(t[0]!)}): from byte ${first} on (${ours.length} and ${original.length}): port ${near(ours)}, reference ${near(original)}`)
   })
   if (at !== theirs.length) throw new Error(`block ${block}: the reference gave ${theirs.length - at} bytes too many`)

@@ -191,6 +191,13 @@ static void read() {
       file.reset();
       say("at", stream.tell());
     }
+    /* The chunks one after the other, opened by hand. */
+    while (!file.atEndOfFile() && --left > 0) {
+      DataChunkVersionType ver;
+      sayText(file.openDataChunk(&ver));
+      sayState(file);
+      file.closeDataChunk();
+    }
     char some[5] = {0};
     say("seek", stream.absoluteSeek(3));
     say("read", stream.read(some, 5));
