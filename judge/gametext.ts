@@ -41,7 +41,7 @@ function str(): string {
   const long = next(40) === 0
   let s = many(3, line)
   for (let i = next(12); i > 0; i--) {
-    s += one(['', '', ' ', '\t']) + label() + (long && !next(4) ? 'L'.repeat(10230 + next(20)) : '') + line()
+    s += one(['', '', ' ', '\t']) + label() + (long && !next(4) ? 'L'.repeat(10236 + next(7)) + one(['', 'END', '"']) : '') + line()
     if (next(8) === 0) s += words(bad).replaceAll('"', '') + '\n'
     for (let texts = next(10) ? 1 : next(3); texts > 0; texts--) {
       const text = words(bad) + (long && !next(3) ? 'long '.repeat(2030 + next(40)) : '')
@@ -174,6 +174,7 @@ cases.forEach((files, n) => {
   prefix(g, ''), prefix(g, 'a'), prefix(g, 'TEST:'), prefix(g, 'TEST:b')
   const first = g.m_mapTextCount ? g.m_mapStringInfo![0]!.label : ''
   g.reset()
+  files[0] = null // A second init must do nothing, and one after a failure must read again.
   g.init()
   ask(g, first)
   g.destroy()

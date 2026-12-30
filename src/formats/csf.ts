@@ -141,7 +141,9 @@ function readToEndOfQuote(file: Readable, input: number, out: number, wavefile: 
   let inLine = true
   const next = (): number | null => {
     if (inLine) {
-      const ch = memory[input++]!
+      const ch = memory[input++]
+      // A line that fills m_buffer can make this read what it writes to `wavefile` for ever. The C++ crashes then.
+      if (ch === undefined) throw new Error('readToEndOfQuote: line too long')
       if (ch !== 0) return ch
       inLine = false // have exhausted the input buffer
     }

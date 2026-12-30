@@ -155,6 +155,7 @@ int main(int, char **argv) {
       prefix(g, ""), prefix(g, "a"), prefix(g, "TEST:"), prefix(g, "TEST:b");
       std::string label = g->m_mapTextCount ? g->m_mapStringInfo[0].label.str() : "";
       g->reset();
+      there[0] = false;
       g->init();
       ask(g, label);
       g->deinit();
