@@ -18,6 +18,18 @@ index 05f79ec9f..fa4975b0e 100644
      Source/Common/System/XferLoad.cpp
      Source/Common/System/XferSave.cpp
      Source/Common/TerrainTypes.cpp
+diff --git a/Core/GameEngine/Include/Common/Snapshot.h b/Core/GameEngine/Include/Common/Snapshot.h
+index 186be224a..5fb152727 100644
+--- a/Core/GameEngine/Include/Common/Snapshot.h
++++ b/Core/GameEngine/Include/Common/Snapshot.h
+@@ -44,6 +44,7 @@ class Snapshot
+ friend class GameState;
+ friend class XferLoad;
+ friend class XferSave;
++friend class XferJudge;
+ friend class XferCRC;
+ 
+ public:
 diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
 new file mode 100644
 index 000000000..46a8804f3
