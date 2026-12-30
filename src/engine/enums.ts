@@ -2867,21 +2867,6 @@ export const RenderObjClass_DEFAULT_BITS = 1537
 export const DebugType = { WWDEBUG_TYPE_INFORMATION: 0, WWDEBUG_TYPE_WARNING: 1, WWDEBUG_TYPE_ERROR: 2, WWDEBUG_TYPE_USER: 3 } as const
 export type DebugType = (typeof DebugType)[keyof typeof DebugType]
 
-// Libraries/Source/WWVegas/WWLib/RANDOM.H
-export const RandomClass_SIGNIFICANT_BITS = 15
-export const RandomClass_MULT_CONSTANT = 1103515245
-export const RandomClass_ADD_CONSTANT = 12345
-export const RandomClass_THROW_AWAY_BITS = 10
-export const Random2Class_SIGNIFICANT_BITS = 32
-export const Random3Class_SIGNIFICANT_BITS = 32
-export const Random4Class_SIGNIFICANT_BITS = 32
-
-// Libraries/Source/WWVegas/WWLib/wwstring.h
-export const StringClass_MAX_TEMP_STRING = 8
-export const StringClass_MAX_TEMP_LEN = 248
-export const StringClass_MAX_TEMP_BYTES = 256
-export const StringClass_ALL_TEMP_STRINGS_USED_MASK = 255
-
 // Libraries/Source/WWVegas/WWMath/aaplane.h
 export const AAPlaneClass_AxisEnum = { XNORMAL: 0, YNORMAL: 1, ZNORMAL: 2 } as const
 export type AAPlaneClass_AxisEnum = (typeof AAPlaneClass_AxisEnum)[keyof typeof AAPlaneClass_AxisEnum]
@@ -2894,10 +2879,6 @@ export type CollisionMath_OverlapType = (typeof CollisionMath_OverlapType)[keyof
 export const CULLTYPE = { CULL_OUTSIDE: 0, CULL_INTERSECTING: 1, CULL_INSIDE: 2 } as const
 export type CULLTYPE = (typeof CULLTYPE)[keyof typeof CULLTYPE]
 
-// Libraries/Source/WWVegas/WWMath/gridcull.h
-export const GridCullSystemClass_TERMINATION_CELL_COUNT = 16384
-export const GridCullSystemClass_UNGRIDDED_ADDRESS = -1
-
 // Libraries/Source/WWVegas/WWMath/plane.h
 export const PlaneClass_FRONT = 0
 export const PlaneClass_BACK = 1
@@ -2907,39 +2888,3 @@ export const PlaneClass_ON = 2
 export const TRI_RAYCAST_FLAG_NONE = 0
 export const TRI_RAYCAST_FLAG_HIT_EDGE = 1
 export const TRI_RAYCAST_FLAG_START_IN_TRI = 2
-
-// Libraries/Source/WWVegas/WWMath/v3_rnd.h
-export const Vector3Randomizer_CLASSID_UNKNOWN = -1
-export const Vector3Randomizer_CLASSID_SOLIDBOX = 0
-export const Vector3Randomizer_CLASSID_SOLIDSPHERE = 1
-export const Vector3Randomizer_CLASSID_HOLLOWSPHERE = 2
-export const Vector3Randomizer_CLASSID_SOLIDCYLINDER = 3
-export const Vector3Randomizer_CLASSID_MAXKNOWN = 4
-export const Vector3Randomizer_CLASSID_LAST = 65535
-
-// Libraries/Source/WWVegas/WWMath/wwmathids.h
-export const WWMATH_CHUNKID_LINEARCURVE1D = 524288
-export const WWMATH_CHUNKID_HERMITESPLINE1D = 524289
-export const WWMATH_CHUNKID_CATMULLROMSPLINE1D = 524290
-export const WWMATH_CHUNKID_CARDINALSPLINE1D = 524291
-export const WWMATH_CHUNKID_TCBSPLINE1D = 524292
-export const WWMATH_CHUNKID_LINEARCURVE3D = 524544
-export const WWMATH_CHUNKID_HERMITESPLINE3D = 524545
-export const WWMATH_CHUNKID_CATMULLROMSPLINE3D = 524546
-export const WWMATH_CHUNKID_CARDINALSPLINE3D = 524547
-export const WWMATH_CHUNKID_TCBSPLINE3D = 524548
-export const WWMATH_CHUNKID_VEHICLECURVE = 524549
-
-// Libraries/Source/WWVegas/WWSaveLoad/saveloadids.h
-export const CHUNKID_SAVELOAD_BEGIN = 256
-export const CHUNKID_SAVELOAD_DEFMGR = 257
-export const CHUNKID_TWIDDLER = 258
-export const CHUNKID_WW3D_BEGIN = 65536
-export const CHUNKID_WWPHYS_BEGIN = 131072
-export const CHUNKID_WWAUDIO_BEGIN = 196608
-export const CHUNKID_COMBAT_BEGIN = 262144
-export const CHUNKID_COMMANDO_EDITOR_BEGIN = 327680
-export const CHUNKID_PHYSTEST_BEGIN = 393216
-export const CHUNKID_COMMANDO_BEGIN = 458752
-export const CHUNKID_WWMATH_BEGIN = 524288
-export const CHUNKID_WWTRANSLATEDB_BEGIN = 589824

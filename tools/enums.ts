@@ -3,15 +3,15 @@
  *
  *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> > src/engine/enums.ts
  *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> --prove
- *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> --against <folder of GeneralsX>
+ *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> --against <folder of GeneralsX, or Generals/Code of Electronic Arts>
  *
  * --prove writes a C++ program that includes the same headers and prints every value and name, runs it, and compares it with src/engine/enums.ts.
  * It also counts the enums in what the preprocessor gives, so that none is lost.
- * --against lists what differs in GeneralsX, as it is built for Linux with RETAIL_COMPATIBLE_CRC 1.
+ * --against lists what differs in GeneralsX, as it is built for Linux with RETAIL_COMPATIBLE_CRC 1, or in Generals.
  */
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
 /** Lists and enums that stand in a .cpp file. Everything in a header is taken anyway. */
@@ -48,7 +48,7 @@ const IN_CPP: Record<string, string[]> = {
   'W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp': ['INIReadFlagsType', 'ACBits', 'ACBitsNames'],
 }
 /** Headers of the libraries that the engine needs, besides those that its own headers include. */
-const LIBRARIES = ['Compression.h', 'WWMath/*.h', 'WW3D2/rendobj.h']
+const LIBRARIES = ['Compression.h', 'WWMath/aaplane.h', 'WWMath/colmath.h', 'WWMath/culltype.h', 'WWMath/plane.h', 'WWMath/tri.h', 'WW3D2/rendobj.h']
 
 /** Headers of Windows, DirectX and GameSpy that are not published. tools/original/absent.h stands for each of them. */
 const ABSENT = `atlbase.h atlcom.h comutil.h D3DX8Math.h dinput.h direct.h EABrowserDispatch/BrowserDispatch.h EXCPT.H fstream.h GameSpy/GP/GP.h GameSpy/gstats/gpersist.h
@@ -109,6 +109,8 @@ const unique = (list: string[]): string[] => [...new Set(list)].sort()
 
 interface Source {
   name: string
+  /** For Windows every enum is an int, and a file has one name however it is spelled. */
+  windows: boolean
   flags: string[]
   /** Folder names as clang gives them, and where they are. */
   root: [string, string]
@@ -132,23 +134,24 @@ function overlay(name: string, folders: [string, string][], changed: Map<string,
   return file
 }
 
-/** The release build of GameEngine.dsp, for Windows, where every enum is an int. */
-function electronicArts(changed?: Map<string, string>): Source {
+/** The release build of GameEngine.dsp. */
+function electronicArts(name: string, code: string, changed?: Map<string, string>): Source {
   const include = join(code, 'GameEngine/Include')
   const system = '/usr/include/x86_64-linux-gnu'
   const cxx = `/usr/include/c++/${readdirSync('/usr/include/c++').sort().at(-1)}`
   const defines = new Set(headersOf(include).flatMap(f => [...readFileSync(join(include, f), 'latin1').matchAll(/^#ifdef (DEFINE_\w+)/gm)].map(m => m[1]!)))
   return {
-    name: 'ea',
+    name,
+    windows: true,
     root: ['/ea', code],
     headers: ['PreRTS.h', ...unique([
       ...headersOf(include).filter(f => !/^#error.*obsolete/m.test(readFileSync(join(include, f), 'latin1'))),
-      ...LIBRARIES.flatMap(f => (f.endsWith('*.h') ? readdirSync(join(code, 'Libraries/Source/WWVegas', dirname(f))).filter(h => h.endsWith('.h')).map(h => join(dirname(f), h)) : [f])),
+      ...LIBRARIES,
     ])],
     cpp: file => ['GameEngine/Source', 'GameEngineDevice/Source'].map(f => join('/ea', f, file)).find(f => existsSync(f.replace('/ea', code))),
     flags: [
       '--target=x86_64-pc-windows-msvc', '-fmsc-version=1200', '-fgnuc-version=4.2.1', '-fms-extensions', '-fms-compatibility', '-fdelayed-template-parsing',
-      '-std=gnu++98', '-nostdinc', '-ivfsoverlay', overlay(changed ? 'ea-changed' : 'ea', [['/ea', code]], changed),
+      '-std=gnu++98', '-nostdinc', '-ivfsoverlay', overlay(name, [['/ea', code]], changed),
       ...['GameEngine/Include/Precompiled', 'GameEngine/Include', 'GameEngineDevice/Include', 'Libraries/Include', 'Libraries/Source/Compression',
         ...['', '/WWLib', '/WWMath', '/WWDebug', '/WWSaveLoad', '/WW3D2'].map(f => `Libraries/Source/WWVegas${f}`)].map(f => `-I/ea/${f}`), '-I/absent',
       ...[cxx, cxx.replace('/usr/include', system), `${cxx}/backward`].flatMap(f => ['-isystem', f]),
@@ -165,8 +168,9 @@ function generalsX(folder: string): Source {
   const defines = new Set(headers.flatMap(h => includes.map(i => join(i, h)).filter(existsSync)).flatMap(f => [...readFileSync(f, 'latin1').matchAll(/^#ifdef (DEFINE_\w+)/gm)].map(m => m[1]!)))
   return {
     name: 'generalsx',
+    windows: false,
     root: [folder, folder],
-    headers: ['Precompiled/PreRTS.h', ...headers.filter(h => !/GameSpyGameInfo/.test(h)), 'compression.h', 'WWMath/tri.h', 'WWMath/plane.h', 'WW3D2/rendobj.h'],
+    headers: ['Precompiled/PreRTS.h', ...headers.filter(h => !/GameSpyGameInfo/.test(h)), ...LIBRARIES],
     cpp: file => parts.flatMap(p => ['GameEngine', 'GameEngineDevice'].map(g => join(folder, p, g, 'Source', file))).find(f => existsSync(f)),
     flags: [
       '-std=c++20', '-ivfsoverlay', overlay('generalsx', []),
@@ -248,6 +252,7 @@ async function read(source: Source, args: string[], known: Map<string, Set<numbe
   }
   const text = (n: Node): string | null => {
     if (n.kind === 'StringLiteral') return JSON.parse(n.value!) as string
+    if (n.kind === 'CXXNullPtrLiteralExpr') return null
     if (n.kind === 'ImplicitCastExpr' || n.kind === 'ParenExpr') return text(n.inner![0]!)
     if (evaluate(n) !== 0) throw new Error(`neither a text nor NULL: ${n.kind}`)
     return null
@@ -272,7 +277,7 @@ async function read(source: Source, args: string[], known: Map<string, Set<numbe
         const values = n.inner.filter(c => c.kind === 'EnumConstantDecl').map((c): [string, number] => {
           const given = c.inner?.find(i => i.kind.endsWith('Expr'))
           last = given ? evaluate(given) : last + 1
-          if (source.name === 'ea') last |= 0
+          if (source.windows) last |= 0
           known.set(c.name!, (known.get(c.name!) ?? new Set()).add(last))
           return [c.name!, last]
         })
@@ -343,7 +348,7 @@ async function all(source: Source): Promise<Item[]> {
     }
   }))
   // An #include may spell a file otherwise than the folder does.
-  const spelled = new Map(source.name === 'ea' ? readdirSync(code, { recursive: true, encoding: 'utf8' }).map(f => [f.toLowerCase(), f]) : [])
+  const spelled = new Map(source.windows ? readdirSync(source.root[1], { recursive: true, encoding: 'utf8' }).map(f => [f.toLowerCase(), f]) : [])
   for (const item of items) item.file = spelled.get(item.file.toLowerCase()) ?? item.file
   return items.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))
 }
@@ -421,6 +426,29 @@ function* printed(place: string, value: unknown): Generator<string> {
   } else yield `${place}\t${typeof value === 'string' ? `"${value}"` : String(value)}`
 }
 
+/** Finds the enums once more, in the text that the preprocessor gives, and names those that the tree and the text do not share. */
+async function lost(items: Item[]): Promise<string[]> {
+  const source = electronicArts('zerohour', code)
+  const { stdout } = await run('clang++', [...source.flags, '-w', '-E', including(source.name, source.headers)], { maxBuffer: 1 << 28 })
+  const places: [number, string][] = []
+  let text = ''
+  for (const line of stdout.split('\n')) {
+    const marker = /^# \d+ "([^"]*)"/.exec(line)
+    if (marker) places.push([text.length, marker[1]!])
+    else text += `${line}\n`
+  }
+  const inText: string[] = []
+  for (const m of text.matchAll(/\benum\b[^;{}()]*\{([^}]*)\}/g)) {
+    const file = places.findLast(([at]) => at <= m.index)![1]
+    const names = m[1]!.split(',').map(e => /\w+/.exec(e)?.[0]).filter(Boolean)
+    if (file.startsWith('/ea/') && !names[0]!.endsWith('_GLUE_NOT_IMPLEMENTED')) inText.push(`${basename(file).toLowerCase()}: ${names.join(' ')}`)
+  }
+  const inTree = items.filter(i => i.values && !i.text).map(i => `${basename(i.file).toLowerCase()}: ${i.values!.map(([n]) => n).join(' ')}`)
+  console.log(`${inText.length} enums in the text of the headers, ${inTree.length} in the tree`)
+  const count = (list: string[], l: string): number => list.filter(m => m === l).length
+  return [...new Set([...inText, ...inTree])].filter(l => count(inText, l) !== count(inTree, l))
+}
+
 async function prove(items: Item[]): Promise<void> {
   const changed = new Map(FOR_CLANG.map(([file, from, to]) => {
     const before = readFileSync(join(code, file), 'latin1')
@@ -430,7 +458,7 @@ async function prove(items: Item[]): Promise<void> {
     writeFileSync(path, after, 'latin1')
     return [join(code, file), path] as const
   }))
-  const source = electronicArts(changed)
+  const source = electronicArts('changed', code, changed)
   const headers = ['PreRTS.h', ...new Set(items.filter(i => !i.text).map(i => `/ea/${i.file}`))]
   const file = join(build, 'program')
   writeFileSync(`${file}.cpp`, program(items, headers), 'latin1')
@@ -443,10 +471,34 @@ async function prove(items: Item[]): Promise<void> {
   const ts = new Set(printed('', { ...(await import('../src/engine/enums.ts')) }))
   const wrong = [...[...cpp].filter(l => !ts.has(l)).map(l => `only in the C++: ${l}`), ...[...ts].filter(l => !cpp.has(l)).map(l => `only in enums.ts: ${l}`)]
   console.log(`${cpp.size} values and names printed by the C++, ${ts.size} in enums.ts, ${wrong.length} differ`)
+  wrong.push(...(await lost(items)).map(l => `in the text or in the tree alone: ${l}`))
   for (const l of wrong.slice(0, 20)) console.log(l)
   if (wrong.length > 0) process.exitCode = 1
 }
 
-const ea = await all(electronicArts())
+/**
+ * What differs in GeneralsX. An enumerator is looked up by its class and name, whatever its enum is called.
+ * Values are compared as 32 bits: on Linux an enum without negative values is unsigned.
+ */
+function differences(ours: Item[], theirs: Item[]): string[] {
+  const side = (items: Item[]): Map<string, [value: string, of: string]> => new Map(items.flatMap(i => [
+    ...(i.values ?? []).map(([n, v]): [string, [string, string]] => [[...i.scope, n].join('::'), [String(v | 0), `${basename(i.file)} ${cppName(i)}`]]),
+    ...(i.list ?? []).map((e, n): [string, [string, string]] => [`${cppName(i)}[${n}]`, [JSON.stringify(e), `${basename(i.file)} ${cppName(i)}`]]),
+  ]))
+  // Their headers bring in more of the libraries than ours.
+  const files = new Set(ours.map(i => basename(i.file).toLowerCase()))
+  const [a, b] = [side(ours), side(theirs.filter(i => /GameEngine/.test(i.file) || files.has(basename(i.file).toLowerCase())))]
+  const out = new Map<string, string[]>()
+  for (const name of new Set([...a.keys(), ...b.keys()])) {
+    const [x, y] = [a.get(name), b.get(name)]
+    if (x?.[0] !== y?.[0]) out.set((x ?? y)![1], [...(out.get((x ?? y)![1]) ?? []), `${name} ${x?.[0] ?? 'none'} -> ${y?.[0] ?? 'none'}`])
+  }
+  return [...out].map(([of, list]) => `${of}: ${list.join(', ')}`)
+}
+
+const ea = await all(electronicArts('zerohour', code))
 if (options.prove) await prove(ea)
-else process.stdout.write(typescript(ea))
+else if (options.against) {
+  const folder = resolve(options.against)
+  console.log(differences(ea, await all(existsSync(join(folder, 'Core')) ? generalsX(folder) : electronicArts('generals', folder))).join('\n'))
+} else process.stdout.write(typescript(ea))
