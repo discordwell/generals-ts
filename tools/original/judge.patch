@@ -1,0 +1,283 @@
+diff --git a/Core/GameEngine/CMakeLists.txt b/Core/GameEngine/CMakeLists.txt
+index 05f79ec9f..fa4975b0e 100644
+--- a/Core/GameEngine/CMakeLists.txt
++++ b/Core/GameEngine/CMakeLists.txt
+@@ -140,6 +140,7 @@ set(GAMEENGINE_SRC
+     Include/Common/WorkingDirectory.h
+     Include/Common/Xfer.h
+     Include/Common/XferCRC.h
++    Include/Common/XferJudge.h
+     Include/Common/XferDeepCRC.h
+     Include/Common/XferLoad.h
+     Include/Common/XferSave.h
+@@ -698,6 +699,7 @@ set(GAMEENGINE_SRC
+ #    Source/Common/System/Upgrade.cpp
+     Source/Common/System/Xfer.cpp
+     Source/Common/System/XferCRC.cpp
++    Source/Common/System/XferJudge.cpp
+     Source/Common/System/XferLoad.cpp
+     Source/Common/System/XferSave.cpp
+     Source/Common/TerrainTypes.cpp
+diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
+new file mode 100644
+index 000000000..46a8804f3
+--- /dev/null
++++ b/Core/GameEngine/Include/Common/XferJudge.h
+@@ -0,0 +1,66 @@
++// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
++#pragma once
++
++#include "Common/Xfer.h"
++#include <cstdio>
++#include <string>
++
++/**
++ * An Xfer that saves nothing and records what it is shown.
++ *
++ * For each frame: the number of random draws, the generator's state, and one checksum for each block and for each object. For the frames asked for also each
++ * field: from where in the code it was handed over, its kind and its bytes. The address becomes file and line with addr2line, so the engine's own
++ * xfer functions stay as they are.
++ *
++ * GENERALS_JUDGE        the file to write
++ * GENERALS_JUDGE_DETAIL first and last frame with all fields, as in 77-79
++ * GENERALS_JUDGE_LAST   the frame after which the program ends
++ */
++class XferJudge : public Xfer
++{
++public:
++	static void frame();		///< called at the end of GameLogic::update
++
++	virtual void open( AsciiString identifier ) override { Xfer::open( identifier ); }
++	virtual void close() override {}
++	virtual Int beginBlock() override { return 0; }
++	virtual void endBlock() override {}
++	virtual void skip( Int dataSize ) override {}
++	virtual void xferSnapshot( Snapshot *snapshot ) override;
++
++	virtual void xferVersion( XferVersion *v, XferVersion current ) override { *v = current; field( __builtin_return_address( 0 ), "version", v, 1 ); }
++	virtual void xferByte( Byte *p ) override { field( __builtin_return_address( 0 ), "i8", p, 1 ); }
++	virtual void xferUnsignedByte( UnsignedByte *p ) override { field( __builtin_return_address( 0 ), "u8", p, 1 ); }
++	virtual void xferBool( Bool *p ) override { field( __builtin_return_address( 0 ), "bool", p, 1 ); }
++	virtual void xferInt( Int *p ) override { field( __builtin_return_address( 0 ), "i32", p, 4 ); }
++	virtual void xferInt64( Int64 *p ) override { field( __builtin_return_address( 0 ), "i64", p, 8 ); }
++	virtual void xferUnsignedInt( UnsignedInt *p ) override { field( __builtin_return_address( 0 ), "u32", p, 4 ); }
++	virtual void xferShort( Short *p ) override { field( __builtin_return_address( 0 ), "i16", p, 2 ); }
++	virtual void xferUnsignedShort( UnsignedShort *p ) override { field( __builtin_return_address( 0 ), "u16", p, 2 ); }
++	virtual void xferReal( Real *p ) override { field( __builtin_return_address( 0 ), "f32", p, 4 ); }
++	virtual void xferDouble( double *p ) override { field( __builtin_return_address( 0 ), "f64", p, 8 ); }
++	virtual void xferMarkerLabel( AsciiString ) override {}
++	virtual void xferAsciiString( AsciiString *p ) override { field( __builtin_return_address( 0 ), "ascii", p->str(), p->getLength() ); }
++	virtual void xferUnicodeString( UnicodeString *p ) override;
++	virtual void xferCoord3D( Coord3D *p ) override { field( __builtin_return_address( 0 ), "f32", p, sizeof( *p ) ); }
++	virtual void xferICoord3D( ICoord3D *p ) override { field( __builtin_return_address( 0 ), "i32", p, sizeof( *p ) ); }
++	virtual void xferRegion3D( Region3D *p ) override { field( __builtin_return_address( 0 ), "f32", p, sizeof( *p ) ); }
++	virtual void xferIRegion3D( IRegion3D *p ) override { field( __builtin_return_address( 0 ), "i32", p, sizeof( *p ) ); }
++	virtual void xferCoord2D( Coord2D *p ) override { field( __builtin_return_address( 0 ), "f32", p, sizeof( *p ) ); }
++	virtual void xferICoord2D( ICoord2D *p ) override { field( __builtin_return_address( 0 ), "i32", p, sizeof( *p ) ); }
++	virtual void xferRegion2D( Region2D *p ) override { field( __builtin_return_address( 0 ), "f32", p, sizeof( *p ) ); }
++	virtual void xferIRegion2D( IRegion2D *p ) override { field( __builtin_return_address( 0 ), "i32", p, sizeof( *p ) ); }
++	virtual void xferObjectID( ObjectID *p ) override { field( __builtin_return_address( 0 ), "i32", p, 4 ); }
++	virtual void xferDrawableID( DrawableID *p ) override { /* the client's own count, no part of the simulation */ }
++	virtual void xferMatrix3D( Matrix3D *p ) override { field( __builtin_return_address( 0 ), "f32", p, 48 ); }
++
++protected:
++	XferJudge() { m_xferMode = XFER_SAVE; }
++	virtual void xferImplementation( void *data, Int dataSize ) override { field( __builtin_return_address( 0 ), "raw", data, dataSize ); }
++	__attribute__((noinline)) void field( void *from, const char *kind, const void *data, Int size );
++	void end( const char *what, const std::string &name );
++
++	FILE *m_out = nullptr;
++	Bool m_detail = FALSE;
++	UnsignedInt m_sum = 2166136261u;
++};
+diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
+index bc7444443..a8c6e25c8 100644
+--- a/Core/GameEngine/Source/Common/RandomValue.cpp
++++ b/Core/GameEngine/Source/Common/RandomValue.cpp
+@@ -56,6 +56,7 @@ static UnsignedInt theGameClientSeed[6] =
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+ };
+ 
++UnsignedInt TheJudgeLogicDraws = 0;
+ static UnsignedInt theGameLogicSeed[6] =
+ {
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+@@ -277,7 +278,7 @@ Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line )
+ 	const UnsignedInt delta = hi - lo + 1;
+ #endif
+ 
+-	const Int rval = ((Int)(randomValue(theGameLogicSeed) % delta)) + lo;
++	const Int rval = ((Int)(++TheJudgeLogicDraws, randomValue(theGameLogicSeed) % delta)) + lo;
+ 
+ #ifdef DEBUG_RANDOM_LOGIC
+ 	DEBUG_LOG(( "%d: GetGameLogicRandomValue = %d (%d - %d), %s line %d",
+@@ -304,7 +305,7 @@ Real GetGameLogicRandomValueReal( Real lo, Real hi, const char *file, int line )
+ 	const Real delta = hi - lo;
+ #endif
+ 
+-	const Real rval = ((Real)(randomValue(theGameLogicSeed)) * theMultFactor) * delta + lo;
++	const Real rval = ((Real)(++TheJudgeLogicDraws, randomValue(theGameLogicSeed)) * theMultFactor) * delta + lo;
+ 
+ #ifdef DEBUG_RANDOM_LOGIC
+ 	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
+diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
+new file mode 100644
+index 000000000..ad17e997b
+--- /dev/null
++++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
+@@ -0,0 +1,113 @@
++// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
++#include "PreRTS.h"
++
++#include "Common/XferJudge.h"
++#include "Common/GameEngine.h"
++#include "Common/PlayerList.h"
++#include "Common/RandomValue.h"
++#include "Common/Snapshot.h"
++#include "Common/Team.h"
++#include "Common/ThingTemplate.h"
++#include "GameLogic/GameLogic.h"
++#include "GameLogic/Object.h"
++#include "GameLogic/PartitionManager.h"
++#include "GameLogic/ScriptEngine.h"
++#include "GameLogic/SidesList.h"
++
++#include <cstdlib>
++#include <dlfcn.h>
++
++extern UnsignedInt TheJudgeLogicDraws;		// RandomValue.cpp
++
++void XferJudge::field( void *from, const char *kind, const void *data, Int size )
++{
++	const unsigned char *bytes = static_cast<const unsigned char *>( data );
++	for( Int i = 0; i < size; ++i )
++		m_sum = ( m_sum ^ bytes[ i ] ) * 16777619u;
++	if( !m_detail )
++		return;
++	static const char *base = []() { Dl_info info; dladdr( reinterpret_cast<void *>( &XferJudge::frame ), &info ); return static_cast<const char *>( info.dli_fbase ); }();
++	fprintf( m_out, ". %lx %s ", static_cast<unsigned long>( static_cast<const char *>( from ) - base - 1 ), kind );
++	for( Int i = 0; i < size; ++i )
++		fprintf( m_out, "%02x", bytes[ i ] );
++	fputc( '\n', m_out );
++}
++
++void XferJudge::xferUnicodeString( UnicodeString *p )
++{
++	// wchar_t is four bytes wide here and two in the original: write two
++	std::string text;
++	for( Int i = 0; i < p->getLength(); ++i )
++	{
++		const UnsignedInt c = static_cast<UnsignedInt>( p->getCharAt( i ) );
++		text += static_cast<char>( c & 255 );
++		text += static_cast<char>( c >> 8 & 255 );
++	}
++	field( __builtin_return_address( 0 ), "unicode", text.data(), static_cast<Int>( text.size() ) );
++}
++
++void XferJudge::end( const char *what, const std::string &name )
++{
++	fprintf( m_out, "%s %s %08x\n", what, name.c_str(), m_sum );
++	m_sum = 2166136261u;
++}
++
++void XferJudge::xferSnapshot( Snapshot *snapshot )
++{
++	if( snapshot == nullptr )
++		return;
++	Object *obj = dynamic_cast<Object *>( snapshot );
++	if( obj == nullptr )
++	{
++		snapshot->xfer( this );
++		return;
++	}
++	// An object has a checksum of its own, and the one of what surrounds it goes on behind it.
++	const UnsignedInt around = m_sum;
++	m_sum = 2166136261u;
++	snapshot->xfer( this );
++	end( "object", std::to_string( obj->getID() ) + " " + obj->getTemplate()->getName().str() );
++	m_sum = around;
++}
++
++void XferJudge::frame()
++{
++	static const char *path = getenv( "GENERALS_JUDGE" );
++	if( path == nullptr || TheGameLogic->isInShellGame() )
++		return;
++	static XferJudge judge;
++	static UnsignedInt first = 1, last = 0, stop = 0xffffffffu;
++	if( judge.m_out == nullptr )
++	{
++		judge.m_out = fopen( path, "w" );
++		if( judge.m_out == nullptr )
++		{
++			fprintf( stderr, "the judge cannot write %s\n", path );
++			exit( 3 );
++		}
++		if( const char *range = getenv( "GENERALS_JUDGE_DETAIL" ) )
++			sscanf( range, "%u-%u", &first, &last );
++		if( const char *end = getenv( "GENERALS_JUDGE_LAST" ) )
++			stop = static_cast<UnsignedInt>( atol( end ) );
++	}
++	const UnsignedInt now = TheGameLogic->getFrame();
++	judge.m_detail = now >= first && now <= last;
++	fprintf( judge.m_out, "frame %u draws %u seed %08x\n", now, TheJudgeLogicDraws, GetGameLogicRandomSeedCRC() );
++
++	const struct { const char *name; Snapshot *snapshot; } blocks[] = {
++		{ "TeamFactory", TheTeamFactory }, { "Players", ThePlayerList }, { "GameLogic", TheGameLogic }, { "ScriptEngine", TheScriptEngine },
++		{ "SidesList", TheSidesList }, { "Partition", ThePartitionManager },
++	};
++	for( const auto &block : blocks )
++	{
++		judge.m_sum = 2166136261u;
++		judge.xferSnapshot( block.snapshot );
++		judge.end( "block", block.name );
++	}
++	if( now >= stop )
++	{
++		fprintf( judge.m_out, "end\n" );
++		fclose( judge.m_out );
++		_Exit( 0 );
++	}
++}
+diff --git a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h b/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
+index 20cf58c96..a084b9caa 100644
+--- a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
++++ b/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
+@@ -19,7 +19,7 @@
+ #pragma once
+ 
+ #ifndef RETAIL_COMPATIBLE_CRC
+-#define RETAIL_COMPATIBLE_CRC (0) // Game is expected to be CRC compatible with retail Generals 1.08, Zero Hour 1.04
++#define RETAIL_COMPATIBLE_CRC (1) // Game is expected to be CRC compatible with retail Generals 1.08, Zero Hour 1.04
+ #endif
+ 
+ #ifndef RETAIL_COMPATIBLE_DATA
+@@ -36,6 +36,6 @@
+ #endif
+ #endif
+ 
+-#if !HAS_GAMEMATH || RETAIL_COMPATIBLE_CRC
++#if !HAS_GAMEMATH
+ #undef USE_DETERMINISTIC_MATH // Unfortunately cannot actually use deterministic math
+ #endif
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+index 200f1e61d..db14cbe79 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+@@ -82,6 +82,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
+ #include "Common/WellKnownKeys.h"
+ #include "Common/Xfer.h"
+ #include "Common/XferCRC.h"
++#include "Common/XferJudge.h"
+ #include "Common/XferDeepCRC.h"
+ #include "Common/GameSpyMiscPreferences.h"
+ 
+@@ -4282,6 +4283,8 @@ void GameLogic::update()
+ 		m_frame++;
+ 		m_hasUpdated = TRUE;
+ 	}
++
++	XferJudge::frame();
+ }
+ 
+ // ------------------------------------------------------------------------------------------------

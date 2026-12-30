@@ -1,0 +1,15 @@
+# The reference
+
+`judge.patch` goes onto GeneralsX at `fec38713cca42044277636d72a242d8191302779`. It changes three things:
+
+- `RETAIL_COMPATIBLE_CRC` is 1, so the rules are those of Electronic Arts' release, and the deterministic mathematics stays on.
+- It counts the draws of the simulation's random generator.
+- `XferJudge` writes the state of the simulation at the end of each frame: the draws, the generator's state, a checksum for each block and each object, and for chosen frames each field with the address of the code that handed it over. `addr2line` turns that into file and line.
+
+| Variable | Meaning |
+|---|---|
+| `GENERALS_JUDGE` | the file to write; without it the program runs as always |
+| `GENERALS_JUDGE_DETAIL` | first and last frame with all fields: `77-79` |
+| `GENERALS_JUDGE_LAST` | the frame after which the program ends |
+
+`numbers.c` belongs to `judge/numbers.ts`.
