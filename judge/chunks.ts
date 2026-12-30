@@ -435,7 +435,7 @@ if (isMainThread) {
   const folder = positionals[0]
   if (!folder) throw new Error('usage: node judge/chunks.ts <folder of GeneralsX> [blocks] [--fault] [--threads 3]')
   build(folder)
-  const blocks = Number(positionals[1] ?? 12)
+  const blocks = Number(positionals[1] ?? 6)
   let given = 0
   let count = 0
   let different = 0

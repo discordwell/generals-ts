@@ -235,4 +235,6 @@ int main() {
     fwrite(out.data(), 1, out.size(), stdout);
     out.clear();
   }
+  /* What DataChunkOutput leaves behind. */
+  remove((std::string(theGlobalData.getPath_UserData().str()) + "_tmpChunk.dat").c_str());
 }
