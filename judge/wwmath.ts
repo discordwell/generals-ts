@@ -5,7 +5,7 @@
  *
  * The tests are the same as in tools/original/wwmath.cpp, number by number. Where the two differ it names the lines in both files.
  * A result that is not rounded to its type counts as different too.
- * --fault changes the last bit of one result of Matrix3D.mul. The comparison has to find it.
+ * --fault changes the last bit of a few results of Matrix3D.mul. The comparison has to find it.
  */
 import { execFile, execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -516,8 +516,7 @@ const tests: Record<string, () => void> = {
 
 if (values.fault) {
   const mul = Matrix3D.prototype.mul
-  let calls = 0
-  Matrix3D.prototype.mul = function (A, B) { mul.call(this, A, B); if (++calls === 20000) this.Row[6]! *= 1 + 2 ** -23 }
+  Matrix3D.prototype.mul = function (A, B) { mul.call(this, A, B); if (which === 1000) this.Row[6]! *= 1 + 2 ** -23 }
 }
 
 function run(name: string, block: number): string {
@@ -546,13 +545,13 @@ function compare(name: string): string {
   run(test!, bad[0]!)
   const ours = log
   stop = all.findIndex((of, k) => parseInt(of[2]!, 16) !== ours[k])
-  if (stop < 0) stop = all.length
+  if (stop < 0) return `${name} DIFFERS in ${bad.length} of ${blocks} blocks, but not when block ${bad[0]} is run again`
   log = []
   run(test!, bad[0]!)
   log = null
-  const [which, line_, bits] = all[stop] ?? ['', '', 'nothing']
-  const where = stop < ours.length ? `${ours[stop]!.toString(16).padStart(8, '0')} at judge/wwmath.ts:${line}` : 'nothing'
-  return `${name} DIFFERS in ${bad.length} of ${blocks} blocks. First in block ${bad[0]}, case ${which}: ${bits} at tools/original/wwmath.cpp:${line_}, ${where}`
+  const [which, line_, bits] = all[stop]!
+  const place = `${name} DIFFERS in ${bad.length} of ${blocks} blocks. First in block ${bad[0]}, case ${which}`
+  return `${place}: ${bits} at tools/original/wwmath.cpp:${line_}, ${ours[stop]?.toString(16).padStart(8, '0')} at judge/wwmath.ts:${line}`
 }
 
 async function compile(): Promise<void> {
