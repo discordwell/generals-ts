@@ -4,6 +4,10 @@ The source is Electronic Arts' release, `https://github.com/electronicarts/CnC_G
 What differs in `Generals` stands behind one setting, so that both games run on one engine. The reference that the port is held against is
 `https://github.com/fbraz3/GeneralsX` at `fec38713cca42044277636d72a242d8191302779`, at 30 Hz. Where a fix there changes a rule of the game, Electronic Arts' code decides, and the difference is noted here.
 
+The reference has a switch, `RETAIL_COMPATIBLE_CRC`, at 289 places. Its default, 0, changes rules of the game: which modules of a disabled object still run, for example. The port follows 1, which is
+Electronic Arts' behaviour, and so do the other switches `RETAIL_COMPATIBLE_...` and `PRESERVE_RETAIL_...`, which are 1 already. Only the mathematics is the deterministic one in both. So the reference is built twice:
+`recorded`, as it is, plays the recordings that come with it, and `judge`, with the switch at 1 and `USE_DETERMINISTIC_MATH` kept at 1, is what the port is held against.
+
 - One C++ file becomes one TypeScript file of the same name. Classes, functions, fields and constants keep their C++ names. Statements keep their order.
 - Each file starts with the original's copyright and GPL notice, and a line that says it was translated to TypeScript and changed.
 - The simulation runs in Node without a browser. It reads no clock, no `Math.random` and no DOM. The client only reads its state or queues messages.
