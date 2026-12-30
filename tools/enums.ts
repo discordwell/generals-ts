@@ -6,7 +6,7 @@
  *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> --against <folder of GeneralsX, or Generals/Code of Electronic Arts>
  *
  * --prove writes a C++ program that includes the same headers and prints every value and name, runs it, and compares it with src/engine/enums.ts.
- * It also counts the enums in what the preprocessor gives, so that none is lost.
+ * It also counts the enums and lists in what the preprocessor gives, so that none is lost.
  * --against lists what differs in GeneralsX, as it is built for Linux with RETAIL_COMPATIBLE_CRC 1, or in Generals.
  */
 import { execFile, spawn } from 'node:child_process'
@@ -428,7 +428,7 @@ function* printed(place: string, value: unknown): Generator<string> {
   } else yield `${place}\t${typeof value === 'string' ? `"${value}"` : String(value)}`
 }
 
-/** Finds the enums once more, in the text that the preprocessor gives, and names those that the tree and the text do not share. */
+/** Finds the enums and lists once more, in the text that the preprocessor gives, and names those that the tree and the text do not share. */
 async function lost(source: Source, items: Item[]): Promise<string[]> {
   // After an #error the text goes on.
   const { stdout } = await run('clang++', [...source.flags, '-w', '-E', including(source.name, source.headers)], { maxBuffer: 1 << 28 }).catch((e: { stdout: string }) => e)
@@ -445,8 +445,13 @@ async function lost(source: Source, items: Item[]): Promise<string[]> {
     const names = m[1]!.split(',').map(e => /\w+/.exec(e)?.[0]).filter(Boolean)
     if (file.startsWith(source.root[0]) && !names[0]!.endsWith('_GLUE_NOT_IMPLEMENTED')) inText.push(`${basename(file).toLowerCase()}: ${names.join(' ')}`)
   }
-  const inTree = items.filter(i => i.values && !i.text).map(i => `${basename(i.file).toLowerCase()}: ${i.values!.map(([n]) => n).join(' ')}`)
-  console.error(`${inText.length} enums in the text of the headers, ${inTree.length} in the tree`)
+  for (const m of text.matchAll(/\b(?:char\s*\*\s*(?:const\s+)?|LookupListRec\s+)(\w+)\s*\[[^\]]*\]\s*=\s*\{/g)) {
+    const file = places.findLast(([at]) => at <= m.index)![1]
+    if (file.startsWith(source.root[0])) inText.push(`${basename(file).toLowerCase()}: ${m[1]}[]`)
+  }
+  const inTree = items.filter(i => !i.text).map(i => `${basename(i.file).toLowerCase()}: ${i.values ? i.values.map(([n]) => n).join(' ') : `${i.name}[]`}`)
+  const lists = (all: string[]): number => all.filter(l => l.endsWith('[]')).length
+  console.error(`${inText.length - lists(inText)} enums and ${lists(inText)} lists in the text of the headers, ${inTree.length - lists(inTree)} and ${lists(inTree)} in the tree`)
   const count = (list: string[], l: string): number => list.filter(m => m === l).length
   return [...new Set([...inText, ...inTree])].filter(l => count(inText, l) !== count(inTree, l))
 }
