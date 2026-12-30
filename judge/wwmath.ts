@@ -105,10 +105,12 @@ const ir3 = (): IRegion3D => { const r = new IRegion3D(); r.lo.set(i3()); r.hi.s
 
 let hash = 0
 let which = 0
-/** Case, line in this file and bits of each number, when a block is looked at closely. */
-let log: string[] | null = null
+/** The bits of each number, when a block is looked at closely, and the line in this file that gives number `stop`. */
+let log: number[] | null = null
+let stop = -1
+let line = ''
 function word(w: number): void {
-  if (log) log.push(`${which} ${new Error().stack!.split('\n').map((l) => /at Object\.\w+ .*:(\d+):\d+\)/.exec(l)?.[1]).find(Boolean)} ${(w >>> 0).toString(16).padStart(8, '0')}`)
+  if (log && log.push(w >>> 0) - 1 === stop) line = /at Object\.\w+ .*:(\d+):\d+\)/.exec(new Error().stack!)?.[1] ?? '?'
   hash = Math.imul(hash ^ w, 16777619)
   hash ^= hash >>> 15
 }
@@ -205,7 +207,7 @@ const tests: Record<string, () => void> = {
     const a = v2(), b = v2(), c = new Vector2()
     const k = f(), s = f(), t = f()
     v(new Vector2(k, s)); v(a.clone()); v(c.set(a)); c.Set(k, s); v(c); c.Set_Vector2(b); v(c); put(a.at(0)); put(a.at(1)); put(a.U); put(a.V)
-    c.set(a); c.setAt(1, k); v(c); c.U = s; c.V = t; v(c)
+    c.set(a); c.setAt(1, k); v(c); c.setAt(0, t); v(c); c.U = s; c.V = t; v(c)
     on(v, a, (c) => c.Normalize()); put(a.Length()); put(a.Length2()); v(a.negated()); v(a.clone())
     on(v, a, (c) => c.plusEquals(b)); on(v, a, (c) => c.minusEquals(b)); on(v, a, (c) => c.timesEquals(k)); on(v, a, (c) => c.dividedByEquals(k))
     v(a.times(k)); v(a.times(k)); v(a.dividedBy(k)); v(a.plus(b)); v(a.minus(b)); put(Vector2.Dot_Product(a, b)); put(Vector2.Dot_Product(a, b)); put(Vector2.Perp_Dot_Product(a, b))
@@ -539,15 +541,18 @@ function compare(name: string): string {
   const bad: number[] = []
   for (let b = 0; b < blocks; b++) if (run(test!, b) !== expected[b]) bad.push(b)
   if (!bad.length) return ''
+  const all = theirs(name, bad[0]!, 'detail').map((line) => line.split(' '))
   log = []
   run(test!, bad[0]!)
-  const [ours, all] = [log, theirs(name, bad[0]!, 'detail')]
+  const ours = log
+  stop = all.findIndex((of, k) => parseInt(of[2]!, 16) !== ours[k])
+  if (stop < 0) stop = all.length
+  log = []
+  run(test!, bad[0]!)
   log = null
-  const at = all.findIndex((line, k) => line.split(' ')[2] !== ours[k]?.split(' ')[2])
-  if (at < 0) return `${name} DIFFERS in ${bad.length} of ${blocks} blocks, but not when block ${bad[0]} is run again`
-  const [which, line, bits] = all[at]!.split(' ')
-  const [, line2, bits2] = ours[at]?.split(' ') ?? []
-  return `${name} DIFFERS in ${bad.length} of ${blocks} blocks. First in block ${bad[0]}, case ${which}: ${bits} at tools/original/wwmath.cpp:${line}, ${bits2} at judge/wwmath.ts:${line2}`
+  const [which, line_, bits] = all[stop] ?? ['', '', 'nothing']
+  const where = stop < ours.length ? `${ours[stop]!.toString(16).padStart(8, '0')} at judge/wwmath.ts:${line}` : 'nothing'
+  return `${name} DIFFERS in ${bad.length} of ${blocks} blocks. First in block ${bad[0]}, case ${which}: ${bits} at tools/original/wwmath.cpp:${line_}, ${where}`
 }
 
 async function compile(): Promise<void> {

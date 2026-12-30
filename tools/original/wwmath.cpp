@@ -202,7 +202,7 @@ TEST(vector2) {
   float k = f(), s = f(), t = f();
   float raw[2] = { k, s };
   put(Vector2(raw)); put(Vector2(a)); c = a; put(c); c.Set(k, s); put(c); c.Set(b); put(c); put(a[0]); put(a[1]); put(a.U); put(a.V);
-  c = a; c[1] = k; put(c); c.U = s; c.V = t; put(c);
+  c = a; c[1] = k; put(c); c[0] = t; put(c); c.U = s; c.V = t; put(c);
   c = a; c.Normalize(); put(c); put(a.Length()); put(a.Length2()); put(-a); put(+a);
   c = a; c += b; put(c); c = a; c -= b; put(c); c = a; c *= k; put(c); c = a; c /= k; put(c);
   put(a * k); put(k * a); put(a / k); put(a + b); put(a - b); put(a * b); put(Vector2::Dot_Product(a, b)); put(Vector2::Perp_Dot_Product(a, b));
