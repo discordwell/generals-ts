@@ -8,6 +8,10 @@ The reference has a switch, `RETAIL_COMPATIBLE_CRC`, at 289 places. Its default,
 Electronic Arts' behaviour, and so do the other switches `RETAIL_COMPATIBLE_...` and `PRESERVE_RETAIL_...`, which are 1 already. Only the mathematics is the deterministic one in both. So the reference is built twice:
 `recorded`, as it is, plays the recordings that come with it, and `judge`, with the switch at 1 and `USE_DETERMINISTIC_MATH` kept at 1, is what the port is held against.
 
+Bones are read by the simulation, and there the reference differs in three places, which `tools/original/w3d.patch` takes back: it moves bones between two frames of an uncompressed animation
+(`WW3D_ENABLE_RAW_ANIM_INTERPOLATION`), where Electronic Arts' code takes the nearest whole frame; it leaves them where they are while no time passes between two pictures; and it takes one
+sine from the C library.
+
 - One C++ file becomes one TypeScript file of the same name. Classes, functions, fields and constants keep their C++ names. Statements keep their order.
 - Each file starts with the original's copyright and GPL notice, and a line that says it was translated to TypeScript and changed.
 - The simulation runs in Node without a browser. It reads no clock, no `Math.random` and no DOM. The client only reads its state or queues messages.

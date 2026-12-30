@@ -155,7 +155,7 @@ function stageOf(desc: W3dMatDesc, { CurPass, CurTexStage }: Context): W3dTextur
   return pass.Stages[CurTexStage]!
 }
 
-/** DX8Wrapper::Convert_Color. A byte that becomes a float and a byte again may lose one, and the engine does that to every colour. */
+/** DX8Wrapper::Convert_Color cuts off. A byte that only becomes a float and a byte again stays the same. */
 const Convert_Color = (r: number, g: number, b: number, a: number): number =>
   ((fround(a * 255) << 24) | ((fround(r * 255) & 0xff) << 16) | ((fround(g * 255) & 0xff) << 8) | (fround(b * 255) & 0xff)) >>> 0
 const unit = (byte: number): number => fround((byte & 0xff) / 255)

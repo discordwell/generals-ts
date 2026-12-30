@@ -6,6 +6,8 @@
 - It counts the draws of the simulation's random generator.
 - `XferJudge` writes the state of the simulation at the end of each frame: the draws, the generator's state, a checksum for each block and each object, and for chosen frames each field with the address of the code that handed it over. `addr2line` turns that into file and line.
 
+`w3d.patch` belongs on top of it: animations then move the bones as in Electronic Arts' release (see `docs/translating.md`). `judge/w3d.ts` applies it to its own copies.
+
 | Variable | Meaning |
 |---|---|
 | `GENERALS_JUDGE` | the file to write; without it the program runs as always |
