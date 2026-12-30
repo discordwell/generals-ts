@@ -57,7 +57,7 @@ function number(k: number): number {
     case 0: U32[0] = bits; return F32[0]!
     case 1: case 2: return fround(fround(bits | 0) / 268435456)
     case 3: return fround(fround(bits | 0) / 524288)
-    case 4: return ((bits % 9) - 4) * 0.5
+    case 4: { const x = ((bits % 9) - 4) * 0.5; return x === 0 && bits >>> 31 ? -0 : x }
     default: return fround(fround(bits | 0) / 2147483648)
   }
 }

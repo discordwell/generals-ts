@@ -34,7 +34,7 @@ static float number(int k) {
     case 0: memcpy(&x, &bits, 4); return x;
     case 1: case 2: return (float)(int32_t)bits / 268435456.0f;
     case 3: return (float)(int32_t)bits / 524288.0f;
-    case 4: return (float)((int)(bits % 9) - 4) * 0.5f;
+    case 4: x = (float)((int)(bits % 9) - 4) * 0.5f; return x == 0.0f && bits >> 31 ? -0.0f : x;
     default: return (float)(int32_t)bits / 2147483648.0f;
   }
 }
