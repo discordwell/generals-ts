@@ -45,7 +45,7 @@ function str(): string {
     if (next(8) === 0) s += words(bad).replaceAll('"', '') + '\n'
     for (let texts = next(10) ? 1 : next(3); texts > 0; texts--) {
       const text = words(bad) + (long && !next(3) ? 'long '.repeat(2030 + next(40)) : '')
-      s += one(['', '  ']) + '"' + text + (next(bad) ? '"' : '') + one(['', '', ' ', ' = ', '=']) + many(3, letter) + one(['', '', 'wave1', 'wave_b', ' two words', '\xe4']) + line()
+      s += one(['', '  ']) + '"' + text + (next(bad) ? '"' : '') + one(['', '', ' ', ' = ', '=']) + many(3, letter) + one(['', '', 'wave1', 'wave_b', ' two words', '\xe4', next(bad) ? '' : '\xff END']) + line()
     }
     if (next(bad)) s += one(['END', 'End', 'end', ' END ']) + line()
   }
@@ -65,7 +65,9 @@ function csf(): Buffer {
   int(labels)
   int(0)
   int(next(9))
+  const heads: number[] = []
   for (let i = 0; i < labels; i++) {
+    heads.push(Buffer.concat(parts).length)
     id(' LBL')
     const texts = next(8) ? 1 : next(4)
     int(texts)
@@ -80,7 +82,10 @@ function csf(): Buffer {
     }
   }
   const file = Buffer.concat(parts)
-  return bad === 25 && !next(3) ? file.subarray(0, next(file.length + 1)) : file
+  if (bad !== 25 || next(3)) return file
+  // Broken off, but not in the two numbers behind LBL: there the C++ goes on with what lay on the stack.
+  const end = next(file.length + 1)
+  return file.subarray(0, heads.find((head) => end >= head + 4 && end < head + 12) ?? end)
 }
 
 const none = null as Buffer | null
