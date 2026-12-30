@@ -18,8 +18,9 @@
 
 // Translated to TypeScript and changed: AsciiString.h, AsciiString.cpp, UnicodeString.h and UnicodeString.cpp.
 
-// Both classes are JavaScript strings. Here is what JavaScript lacks. It has: the operators, concat, startsWith, endsWith, find (indexOf), reverseFind (lastIndexOf),
-// removeLastChar (slice(0, -1)). Not to be used are toLowerCase and trim, which know more letters and spaces than the C++.
+// Both classes are JavaScript strings. Here is what JavaScript lacks. It has: the operators, concat, startsWith, endsWith, getLength, removeLastChar (slice(0, -1)),
+// find (indexOf) and reverseFind (lastIndexOf). A condition `s.find('x')` is `s.includes('x')`, since a place is not a pointer: the first one is 0.
+// Not to be used are toLowerCase and trim: they know more letters and spaces than the C++.
 import type { Ref } from './ref.ts'
 
 const MAX_FORMAT_BUF_LEN = 2048
