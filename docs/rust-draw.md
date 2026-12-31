@@ -54,7 +54,10 @@ vertex shader. The particles are not moved there too, since whoever sorts them n
 With `?draw=new` another worker draws than the one in which the engine runs, from a tape of what the engine asks of Direct3D ([two-threads.md](two-threads.md)). This crate is there too, on the same card, and takes over one thing after the other:
 
 - `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
-  All else stays on the tape, so nothing is ever missing.
+  All else stays on the tape, so nothing is ever missing: of 1,980 models of all 2,115 kinds of things these are five (`whyNot` in `cratemodels.ts`).
+- `src/browser/cratelook.ts` writes the rows: place, turn, animation, hidden parts, held bones, tracks, colour, and what the player's view says of them. `src/browser/cratemodels.ts` gives each model, picture and animation a number when it is met first.
+  While a game loads, and between two frames, `src/engine/readahead.ts` shows it what will be built, so that nothing has to be read when it comes into sight. The colours of the players are layers of one picture, 16 at most.
+- What turns by an animation stands between two of its frames in a picture between two frames of the logic. The original shows whole ones. Rotors, wheels and limbs are the only things that look smoother than there.
 - What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
 - It draws the effects (`src/browser/effectrows.ts`). The engine makes the particles and knows in which frame each will die, for the limits of the settings, but moves none of them. Whoever needs to know where one is, such as a saved game,
   takes it back: then the engine makes up for all the steps in between.

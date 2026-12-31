@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Build_Quaternion, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
+  Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import type { CrateModels, Known } from './cratemodels.ts'
 
@@ -35,7 +35,7 @@ export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: 
   if (data.m_enableBehindBuildingMarkers && G.TheGameLogic!.getShowBehindBuildingMarkers()) {
     if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE)) marks |= opacity === 1 ? MARK.HIDES : 0
     // Whoever has just come out of a building is not seen through it.
-    else if (SEEN_BEHIND.some(kind => draw.isKindOf(kind)) && (draw.getObject()?.getSafeOcclusionFrame() ?? Infinity) <= Math.max(G.TheGameLogic!.getFrame(), data.m_defaultOcclusionDelay + 1)) marks |= MARK.SHINES_THROUGH
+    else if (isSeenBehind(draw) && (draw.getObject()?.getSafeOcclusionFrame() ?? Infinity) <= Math.max(G.TheGameLogic!.getFrame(), data.m_defaultOcclusionDelay + 1)) marks |= MARK.SHINES_THROUGH
   }
   return {
     set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP, marks, opacity, glow, reach: casts ? volume?.getReach() ?? 0 : 0, sun: volume?.getShadowLengthScale() ?? 0,
@@ -45,17 +45,33 @@ export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: 
 /** The crate lays the dark spot below a soldier onto the ground, but not onto a bridge, and it reaches over 5 cells at most (`SPOT_ACROSS` of shader.rs). */
 function takesSpot(spot: W3DProjectedShadow, draw: Drawable): boolean {
   const { m_decalSizeX: long, m_decalSizeY: wide, m_decalOffsetU: along, m_decalOffsetV: across } = spot
-  const reach = Math.hypot(long, wide) / 2 + Math.hypot(long * along, wide * across)
+  const reach = Math.sqrt(long * long + wide * wide) / 2 + Math.sqrt((long * along) ** 2 + (wide * across) ** 2)
   spot.m_isInCrate = G.TheWritableGlobalData!.m_useShadowDecals && draw.getTemplate()!.getShadowType() === ShadowType.SHADOW_DECAL && reach <= 2 * MAP_XY_FACTOR &&
     (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) === PathfindLayerEnum.LAYER_GROUND
   return spot.m_isInCrate
 }
 
-const SEEN_BEHIND = [KindOfType.KINDOF_SCORE, KindOfType.KINDOF_SCORE_CREATE, KindOfType.KINDOF_SCORE_DESTROY, KindOfType.KINDOF_MP_COUNT_FOR_VICTORY]
+const isSeenBehind = (draw: Drawable): boolean =>
+  draw.isKindOf(KindOfType.KINDOF_SCORE) || draw.isKindOf(KindOfType.KINDOF_SCORE_CREATE) || draw.isKindOf(KindOfType.KINDOF_SCORE_DESTROY) || draw.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)
 
 interface Moving { CurMotionMode: number; ModeAnim: { Motion: HAnimClass | null }; Compute_Current_Frame(): number }
 
-const unscaled = new Matrix3D(true)
+/** Build_Quaternion of a matrix that makes larger too, four numbers of 16 bits. Thousands of these are written for a picture. */
+function writeTurn(Row: Float32Array, scale: number, to: Int16Array, at: number): void {
+  const k = 32767 / scale, a = Row[0]! * k, e = Row[5]! * k, i = Row[10]! * k, sum = a + e + i
+  // Each sum is four squares times 32767; the largest of them is the safest to divide by.
+  let x = 32767 + a - e - i, y = 32767 - a + e - i, z = 32767 - a - e + i, w = 32767 + sum
+  const yz = (Row[9]! - Row[6]!) * k, xz = (Row[2]! - Row[8]!) * k, xy = (Row[4]! - Row[1]!) * k, most = Math.max(x, y, z, w)
+  if (most === w) [x, y, z] = [yz, xz, xy]
+  else if (most === x) [y, z, w] = [(Row[1]! + Row[4]!) * k, (Row[2]! + Row[8]!) * k, yz]
+  else if (most === y) [x, z, w] = [(Row[1]! + Row[4]!) * k, (Row[6]! + Row[9]!) * k, xz]
+  else [x, y, w] = [(Row[2]! + Row[8]!) * k, (Row[6]! + Row[9]!) * k, xy]
+  const s = 0.5 * Math.sqrt(32767 / most)
+  to[at] = x * s
+  to[at + 1] = y * s
+  to[at + 2] = z * s
+  to[at + 3] = w * s
+}
 
 /** A list of words that grows. */
 class List {
@@ -93,18 +109,13 @@ export class RowWriter {
     const { models } = this, moving = robj as unknown as Moving, { tree } = known
     const at = this.units.room(UNIT_WORDS), { f32, u32, i16 } = this.units
     const { Row } = robj.Get_Transform()
-    const scale = Math.hypot(Row[0]!, Row[4]!, Row[8]!) || 1
-    for (let i = 0; i < 12; i++) unscaled.Row[i] = i % 4 === 3 ? 0 : Row[i]! / scale
-    const { X, Y, Z, W } = Build_Quaternion(unscaled)
+    const scale = Math.sqrt(Row[0]! * Row[0]! + Row[4]! * Row[4]! + Row[8]! * Row[8]!) || 1
     const motion = tree && moving.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM ? moving.ModeAnim.Motion : null
     f32[at] = Row[3]!
     f32[at + 1] = Row[7]!
     f32[at + 2] = Row[11]!
     f32[at + 3] = motion ? moving.Compute_Current_Frame() : 0
-    i16[2 * at + 8] = X * 32767
-    i16[2 * at + 9] = Y * 32767
-    i16[2 * at + 10] = Z * 32767
-    i16[2 * at + 11] = W * 32767
+    writeTurn(Row, scale, i16, 2 * at + 8)
     u32[at + 6] = known.look! | (models.animation(known, motion) << 16)
     let hidden = known.others.length > 0 ? known.others[robj.Get_LOD_Level()]! : 0
     if (tree) for (let i = 0; i < known.parts && i < MESHES_WITH_A_BIT; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) hidden |= 1 << i
