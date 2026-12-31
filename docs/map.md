@@ -1,4 +1,4 @@
-# A map of the code
+# How the code works
 
 The C++ of the game is translated file by file: `GameLogic.cpp` and `GameLogic.h` are `src/engine/gamelogic.ts`, with the same names of classes, functions and fields inside. Whoever knows the original finds everything at once, and a comment in the original's words is the original's.
 What the original asked of Windows, DirectX and its libraries is asked here through a few small files, and the browser answers.
@@ -7,17 +7,45 @@ What the original asked of Windows, DirectX and its libraries is asked here thro
 
 | Folder | What is in it |
 |---|---|
+| `src` | The game and the page that plays it, in TypeScript |
+| `rust` | A second engine with the same rules, for battles of thousands, and what draws them. It is being built: [rust.md](rust.md) |
+| `maps` | Maps of our own, as the game reads them, and in `maps/plans` what they are made from: [maps.md](maps.md) |
+| `tools` | Programs for whoever works on it: build the page, play it without a screen, host it, make maps, write generated files |
+| `judge` | Programs that compare it with the original C++: [compared.md](compared.md) |
+| `test` | Tests for what no comparison with the original can see |
+| `docs` | These pages |
+
+The parts of `src` and `tools`:
+
+| Folder | What is in it |
+|---|---|
 | `src/engine` | The game: its rules, its computer players, its windows and its drawing. It knows no browser and no Node |
 | `src/formats` | The formats of its files: archives (`big.ts`), models (`w3d.ts`), textures (`dds.ts`, `tga.ts`), texts (`csf.ts`), films (`bink.ts`), compression, sound |
 | `src/net` | Games against each other: the player's line and the relay's rooms, without Node and without a browser ([multiplayer.md](multiplayer.md)) |
 | `src/browser` | What stands in for Windows: Direct3D 8 on WebGL 2, sound, films, fonts, mouse, keyboard, files |
 | `src/browser/page` | The page: choosing the folders, starting the engine, the page's own settings, the file for a fault that a player hands over |
-| `judge` | Programs that compare the port with the original C++ |
-| `tools` | Building and playing the page, finding wrong roundings, and the programs that write generated files. `tools/relay` runs the rooms for everybody ([relay.md](relay.md)), and `tools/host` is the program that a player downloads to host an evening ([hosting.md](hosting.md)). `tools/original` has the patches with which the C++ is built for a comparison |
-| `test` | Tests for what no comparison with the original can see |
-| `maps` | Maps of our own and their plans: [maps.md](maps.md) |
+| `src/rust` | Starts what is written in Rust, in the page |
+| `tools/host` | The program that a player downloads to host an evening ([hosting.md](hosting.md)) |
+| `tools/relay` | The rooms for everybody, all year ([relay.md](relay.md)) |
+| `tools/maps` | What the plans of maps are made with |
+| `tools/original` | The patches with which the C++ is built for a comparison |
 
 A few files are written by a program and not by hand; their first lines say by which: `enums.ts`, `constants.ts`, `gamemath.ts`, `d3d8types.ts` and `src/formats/w3d_file.ts`.
+
+## Working on it
+
+With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm install` once:
+
+| | |
+|---|---|
+| `pnpm start` | builds the page and serves it on this machine, anew at each load |
+| `pnpm build` | writes `dist/` |
+| `pnpm check` | checks the types |
+| `pnpm test` | runs the tests. Those in `test/browser` need `pnpm exec playwright install chromium firefox webkit` once |
+| `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
+| `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
+
+FOLDER is your own copy of the game. The head of each program says what else it can do.
 
 ## Two threads
 
@@ -75,3 +103,9 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 - A shot: `weapon.ts`, `activebody.ts` for the damage, `fxlist.ts` for what is seen of it.
 - The shortest program that runs the engine: `judge/port.ts` with `judge/start.ts`.
 - All variables that the whole engine shares are fields of `G` in `globals.ts`: `G.TheGameLogic`. `all.ts` is the order in which the files load.
+
+## The other pages for whoever works on it
+
+- [translating.md](translating.md): how C++ becomes TypeScript here. [order.md](order.md): what is settled where the C++ leaves an order open.
+- [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md) and [pro-rules.md](pro-rules.md): what is ours in the rules.
+- [two-threads.md](two-threads.md), [rust.md](rust.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust.

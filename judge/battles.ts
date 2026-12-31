@@ -5,7 +5,7 @@
  *        [--battles 0-185] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--trust] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
  *   --recordings <folder> only writes the recordings of these battles there, for judge/port.ts and tools/original/play.sh
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
- *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
+ *   node judge/battles.ts <folder of results> --table        writes the tables of docs/compared.md and docs/battles.md from the results
  *   --missions with both: every mission and challenge of the player's Campaign.ini and every other map for one player, with a camera that the scripts move. In the first round
  *     nobody plays, in the others somebody gives orders (judge/orders.ts). The table is docs/missions.md
  *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch

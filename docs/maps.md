@@ -49,6 +49,10 @@ became of it. Look at the map from above (`--picture`) and in the game before yo
 | Cinder Lake | 16 | The inside of a dead volcano in autumn, bases on its terraces, the young cone in the lake |
 | Whitehorn | 16 | A valley in winter around a mountain, and four passes up to the town under its peak |
 
+<img src="pictures/meridian.webp" width="400" alt="Meridian from above"> <img src="pictures/lantern-city.webp" width="400" alt="Lantern City from above">
+
+Meridian and Lantern City, as `--picture` draws them: starts are red, supplies yellow, oil and other tech buildings pink. The colours are our own, and nothing in such a picture comes from the game's files.
+
 Starts are numbered so that neighbours follow each other: the first eight stand together, and blocks of 8, 16 and 32 are fair teams. The one to show first is Meridian from above; from a player's place it is Lantern City.
 
 ## Is it fair?
