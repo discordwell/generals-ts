@@ -1,5 +1,5 @@
 // The memory of Direct3D 8: buffers of vertices and indices, surfaces and textures. Each keeps its bytes in an ArrayBuffer, which a Lock gives away, and sends what has
-// changed to the graphics card when something is drawn with it. Only what was drawn into lives on the card alone; a Lock reads it back.
+// changed to the graphics card when something is drawn with it. Only what was drawn into and what PreLoad has sent live on the card alone; a Lock reads them back.
 
 import {
   type BOOL, D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_DXT1, D3DFMT_INDEX32, D3DFMT_L6V5U5,
@@ -422,6 +422,12 @@ export class Surface implements IDirect3DSurface8 {
     return D3D_OK
   }
   UnlockRect(): HRESULT { return D3D_OK }
+  /** The card has everything: a later Lock reads it back, which a picture in blocks does not allow. */
+  letGo(): void {
+    if (!this.memory || this.dirty) return
+    this.memory = null
+    this.drawn = true
+  }
 
   /** This part of the memory has to go to the card. */
   touch(left: number, top: number, right: number, bottom: number): void {
@@ -676,6 +682,11 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
     return this.name
   }
 
+  /** For pictures that are written once: they go to the card now, and their bytes are let go. When the card loses them whoever made them has to make them again. */
+  override PreLoad(): void {
+    this.ready()
+    for (const surface of this.surfaces) surface.letGo()
+  }
   free(): void {
     for (const surface of this.surfaces) surface.free()
     if (this.name) this.card.gl.deleteTexture(this.name)

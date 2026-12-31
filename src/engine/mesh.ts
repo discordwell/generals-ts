@@ -327,7 +327,7 @@ export class MeshClass extends RenderObjClass {
 /** A mesh from the data of a file, with textures from the asset manager. */
 export function Create_Mesh(data: W3dMesh): MeshClass {
   const manager = WW3DAssetManager.Get_Instance()!
-  const textures = data.Textures.map(texture => Load_Texture(texture, (name, mip_level_count) => manager.Get_Texture(name, mip_level_count)))
+  const textures = data.Textures.map(texture => Load_Texture(texture, (name, mip_level_count, texture_format) => manager.Get_Texture(name, mip_level_count, texture_format)))
   const mesh = new MeshClass(new MeshModelClass(data, textures))
   for (const tex of textures) tex?.Release_Ref()
   return mesh

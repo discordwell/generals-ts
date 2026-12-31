@@ -160,6 +160,8 @@ class TextureLoadTaskClass {
   }
   private End_Load(): void {
     this.Unlock_Surfaces()
+    // The pixels are let go. Textures that take the colour of a player are read once more.
+    if (this.Texture.Is_Reducible()) this.D3DTexture!.PreLoad()
     this.Apply()
   }
   private Apply_Missing_Texture(): void {
