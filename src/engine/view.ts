@@ -59,7 +59,7 @@ export class View extends Snapshot {
   setZoomLimited(limit: boolean): void { return untranslated('View::setZoomLimited') }
   isZoomLimited(): boolean { return untranslated('View::isZoomLimited') }
   pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null { return untranslated('View::pickDrawable = 0') }
-  iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((...args: any[]) => any) | null, userData: void | null): number { return untranslated('View::iterateDrawablesInRegion = 0') }
+  iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: (draw: Drawable | null, userData: any) => boolean, userData: unknown): number { return untranslated('View::iterateDrawablesInRegion = 0') }
   getScreenCornerWorldPointsAtZ(topLeft: Coord3D | null, topRight: Coord3D | null, bottomLeft: Coord3D | null, bottomRight: Coord3D | null, z: number): void { return untranslated('View::getScreenCornerWorldPointsAtZ') }
   setWidth(width: number): void { return untranslated('View::setWidth') }
   getWidth(): number { return untranslated('View::getWidth') }

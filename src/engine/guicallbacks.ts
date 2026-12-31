@@ -432,8 +432,6 @@ export function GeneralsExpPointsSystem(window: GameWindow | null, msg: number, 
 
 export function GeneralsExpPointsInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GeneralsExpPointsInput') }
 
-export function IdleWorkerSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('IdleWorkerSystem') }
-
 export function ShowDisconnectWindow(): void { return untranslated('ShowDisconnectWindow') }
 
 export function HideDisconnectWindow(): void { return untranslated('HideDisconnectWindow') }

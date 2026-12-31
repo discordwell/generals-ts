@@ -125,8 +125,8 @@ export class GameWindow {
   winGetHiliteTextBorderColor(): number { return untranslated('GameWindow::winGetHiliteTextBorderColor') }
   winSetInstanceData(data: WinInstanceData | null): number { return untranslated('GameWindow::winSetInstanceData') }
   winGetInstanceData(): WinInstanceData | null { return untranslated('GameWindow::winGetInstanceData') }
-  winGetUserData(): void | null { return untranslated('GameWindow::winGetUserData') }
-  winSetUserData(userData: void | null): void { return untranslated('GameWindow::winSetUserData') }
+  winGetUserData(): unknown { return untranslated('GameWindow::winGetUserData') }
+  winSetUserData(userData: unknown): void { return untranslated('GameWindow::winSetUserData') }
   winSetParent(parent: GameWindow | null): number { return untranslated('GameWindow::winSetParent') }
   winGetParent(): GameWindow | null { return untranslated('GameWindow::winGetParent') }
   winIsChild(child: GameWindow | null): boolean { return untranslated('GameWindow::winIsChild') }

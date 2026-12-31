@@ -36,9 +36,9 @@ export function GadgetButtonDrawOverlayImage(g: GameWindow | null, image: Image 
 
 export function GadgetButtonSetBorder(g: GameWindow | null, color: number, drawBorder?: boolean): void { return untranslated('GadgetButtonSetBorder') }
 
-export function GadgetButtonSetData(g: GameWindow | null, data: void | null): void { return untranslated('GadgetButtonSetData') }
+export function GadgetButtonSetData(g: GameWindow | null, data: unknown): void { return untranslated('GadgetButtonSetData') }
 
-export function GadgetButtonGetData(g: GameWindow | null): void | null { return untranslated('GadgetButtonGetData') }
+export function GadgetButtonGetData(g: GameWindow | null): unknown { return untranslated('GadgetButtonGetData') }
 
 export function GadgetButtonSetAltSound(g: GameWindow | null, altSound: string): void { return untranslated('GadgetButtonSetAltSound') }
 
