@@ -53,6 +53,7 @@ export const MainMenuFile = {
 
   // window ids
   skirmishID: invalid(),
+  buttonCustomMissionID: invalid(),
   optionsID: invalid(),
   exitID: invalid(),
   worldBuilderID: invalid(),
@@ -207,6 +208,7 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
 
   // get ids for our windows
   file.skirmishID = NAMEKEY('MainMenu.wnd:ButtonSkirmish')
+  file.buttonCustomMissionID = NAMEKEY('MainMenu.wnd:ButtonCustomMission')
   file.optionsID = NAMEKEY('MainMenu.wnd:ButtonOptions')
   file.exitID = NAMEKEY('MainMenu.wnd:ButtonExit')
   file.worldBuilderID = NAMEKEY('MainMenu.wnd:ButtonWorldBuilder')
@@ -556,6 +558,19 @@ export function MainMenuSystem(window: GameWindow, msg: number, mData1: unknown,
           G.TheShell!.push('Menus/SkirmishGameOptionsMenu.wnd')
           signal(SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED)
           break
+        case file.buttonCustomMissionID: {
+          // The last patch of the game brought this button. Electronic Arts' release has nothing for it, this is the reference's.
+          if (file.campaignSelected || file.dontAllowTransitions) break
+          file.buttonPushed = true
+          file.campaignSelected = true
+          file.dropDownWindows[DROPDOWN_SINGLE]!.winHide(false)
+          TheTransitionHandler.remove('MainMenuFactionSkirmish')
+
+          const back = 'MainMenuSinglePlayerMenuBackCustomMission'
+          TheTransitionHandler.reverse(TheTransitionHandler.findGroup(back) ? back : 'MainMenuSinglePlayerMenuBackSkirmish')
+          G.TheShell!.push('Menus/MapSelectMenu.wnd')
+          break
+        }
         case file.optionsID: {
           if (file.dontAllowTransitions) break
           file.dontAllowTransitions = true
