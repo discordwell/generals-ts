@@ -28,6 +28,8 @@ oldpad.md
 *.DDS
 *.tga
 *.TGA
+# The small pictures of our own maps.
+!/maps/*/*.tga
 *.pal
 *.PAL
 *.iso
