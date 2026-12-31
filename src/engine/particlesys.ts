@@ -2257,6 +2257,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   m_uniqueSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   /** A std::list. While update walks it, new systems come at its end, and only the one at hand is taken out. */
   m_allParticleSystemList: ParticleSystem[] = []
+  private m_updating = 0
   /** The same by their numbers: vehicles look for their dust and smoke in each picture. */
   private readonly m_systemsByID = new Map<ParticleSystemID, ParticleSystem>()
   m_particleCount: number = 0
@@ -2316,6 +2317,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
     for (let it = 0; it < this.m_allParticleSystemList.length;) {
       const sys = this.m_allParticleSystemList[it]!
+      this.m_updating = it
 
       if (sys.update(this.m_localPlayerIndex) === false) sys.destroy() // which takes it out of the list
       else ++it
@@ -2452,7 +2454,8 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
   /** Remove a particle system from the master particle system list. */
   friend_removeParticleSystem(particleSystemToRemove: ParticleSystem): void {
-    const it = this.m_allParticleSystemList.indexOf(particleSystemToRemove)
+    // Mostly it is the one that update() has at hand.
+    const it = this.m_allParticleSystemList[this.m_updating] === particleSystemToRemove ? this.m_updating : this.m_allParticleSystemList.indexOf(particleSystemToRemove)
     if (it !== -1) {
       this.m_allParticleSystemList.splice(it, 1)
       const id = particleSystemToRemove.getSystemID()

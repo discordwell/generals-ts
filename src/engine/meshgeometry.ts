@@ -23,7 +23,7 @@
 
 import type { W3dAABTree, W3dMesh } from '../formats/w3d.ts'
 import {
-  AABTreeBuilderClass, AABTreeClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type RayCollisionTestClass, type SphereClass,
+  AABTreeBuilderClass, AABTreeClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type RayCollisionTestClass, type SphereClass,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -180,22 +180,6 @@ export class MeshGeometryClass {
     if (this.CullTree) {
       const uniform = Math.abs(fround(sc.X - sc.Y)) < WWMATH_EPSILON && Math.abs(fround(sc.X - sc.Z)) < WWMATH_EPSILON
       this.CullTree = uniform ? { ...this.CullTree, Bounds: this.CullTree.Bounds.map(bound => bound * sc.X) } : null
-    }
-  }
-
-  /** The vertices of a skin where its bones have carried them, in the space of the world. */
-  get_deformed_vertices(dst_vert: Float32Array, dst_norm: Float32Array | null, htree: HTreeClass): void {
-    const { Vertex, VertexNorm, VertexCount } = this
-    const bonelink = this.VertexBoneLink!
-    for (let vi = 0; vi < VertexCount;) {
-      // Vertices of one bone follow each other
-      const idx = bonelink[vi]!
-      let cnt = vi + 1
-      while (cnt < VertexCount && bonelink[cnt] === idx) cnt++
-      const tm = htree.Get_Transform(idx)
-      VectorProcessorClass.Transform(dst_vert, Vertex, tm, vi, cnt - vi)
-      if (dst_norm) VectorProcessorClass.Rotate(dst_norm, VertexNorm, tm, vi, cnt - vi)
-      vi = cnt
     }
   }
 

@@ -19,6 +19,7 @@ import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { applyComfort } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
+import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
 import type { OwnFile } from './maps.ts'
@@ -43,6 +44,8 @@ export interface Start {
   held?: boolean
   /** What is not said is as in the original. */
   settings?: Partial<Settings>
+  /** Of a test: the graphics card is asked for nothing, and what is left is what our own code costs. */
+  isCardIdle?: boolean
   /** Pictures a second, as in the settings. */
   pictures?: number
 }
@@ -108,7 +111,7 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
   XferDisk.files = kept
@@ -141,7 +144,12 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   WinMainFile.clientHeight = height
   // Asked of another one, since a canvas keeps the kind of its first context. Older versions of Safari have none in a worker.
   if (!new OffscreenCanvas(1, 1).getContext('webgl2')) return link.send('unable', 'This browser cannot draw the game: it has no WebGL 2 in a worker. Chrome, Edge, Firefox and Safari from version 17 on have it, unless the graphics card is switched off in the settings.')
-  installDirect3D({ canvas, present, desktop: { Width: width, Height: height } })
+  if (DEVELOPMENT && isCardIdle) {
+    const card = new IdleCard()
+    Object.assign(canvas, { getContext: () => card.gl })
+    Object.assign(self, { card })
+    installDirect3D({ canvas, present: () => card.present(), desktop: { Width: width, Height: height } })
+  } else installDirect3D({ canvas, present, desktop: { Width: width, Height: height } })
 
   startMiles(link)
 

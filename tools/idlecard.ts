@@ -41,6 +41,8 @@ export class IdleCard {
   /** The counts of each picture, the newest last. */
   readonly pictures: PictureCounts[] = []
   now = none()
+  /** Since the beginning */
+  readonly made = { programs: 0, textures: 0 }
   private picture = 0
   readonly gl: WebGL2RenderingContext
 
@@ -119,7 +121,10 @@ export class IdleCard {
           if (source.split(new RegExp(`\\b${name}\\b`)).length > 2) uniforms.set(name!, { name: size ? `${name}[0]` : name!, size: Number(size ?? 1), type: type === 'vec4' ? gl.FLOAT_VEC4 : gl.FLOAT })
         }
       },
-      linkProgram: () => void this.now.newPrograms++,
+      linkProgram: () => {
+        this.now.newPrograms++
+        this.made.programs++
+      },
       getProgramParameter: ({ uniforms }: { uniforms: Map<string, Uniform> }, name: number) => (name === gl.ACTIVE_UNIFORMS ? uniforms.size : true),
       getActiveUniform: ({ uniforms }: { uniforms: Map<string, Uniform> }, at: number) => [...uniforms.values()][at],
       getUniformLocation: () => ({}),
@@ -133,6 +138,7 @@ export class IdleCard {
       },
       createTexture: () => {
         this.now.newTextures++
+        this.made.textures++
         return {}
       },
       createVertexArray: (): CountedArray => ({ indices: null, vertices: [] }),

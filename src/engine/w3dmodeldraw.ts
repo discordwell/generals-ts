@@ -1088,6 +1088,10 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   m_particleSystemIDs: W3DModelDraw_ParticleSysTrackerType[] = []
   m_subObjectVec: ModelConditionInfo_HideShowSubObjInfo[] = []
   m_hideHeadlights = true
+  /** The parts of m_renderObject that hideAllHeadlights found, and for how many parts that holds. */
+  private m_headlights: RenderObjClass[] = []
+  private m_headlightsOf: RenderObjClass | null = null
+  private m_headlightsCount = 0
   m_pauseAnimation = false
   m_animationMode: number = ANIM_MODE_LOOP
 
@@ -1712,12 +1716,20 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
   /** Hides all subobjects which are headlights.  Used to disable lights on models during the day. */
   hideAllHeadlights(hide: boolean): void {
-    if (this.m_renderObject) {
-      for (let subObj = 0; subObj < this.m_renderObject.Get_Num_Sub_Objects(); subObj++) {
-        const test = this.m_renderObject.Get_Sub_Object(subObj)!
-        if (test.Get_Name().includes('HEADLIGHT')) test.Set_Hidden(hide)
+    const { m_renderObject } = this
+    if (!m_renderObject) return
+    // Each change of state comes here, and the names of the parts stay.
+    const count = m_renderObject.Get_Num_Sub_Objects()
+    if (this.m_headlightsOf !== m_renderObject || this.m_headlightsCount !== count) {
+      this.m_headlightsOf = m_renderObject
+      this.m_headlightsCount = count
+      this.m_headlights = []
+      for (let subObj = 0; subObj < count; subObj++) {
+        const test = m_renderObject.Get_Sub_Object(subObj)!
+        if (test.Get_Name().includes('HEADLIGHT')) this.m_headlights.push(test)
       }
     }
+    for (const headlight of this.m_headlights) headlight.Set_Hidden(hide)
   }
 
   static hideAllMuzzleFlashes(state: ModelConditionInfo | null, renderObject: RenderObjClass | null): void {

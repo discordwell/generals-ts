@@ -142,11 +142,6 @@ export class MeshClass extends RenderObjClass {
     this.Validate_Cached_Bounding_Volumes()
   }
 
-  /** Gets the vertices, and the normals, as the skeleton of the container has moved them. */
-  Get_Deformed_Vertices(dst_vert: Float32Array, dst_norm: Float32Array | null = null): void {
-    this.Model.get_deformed_vertices(dst_vert, dst_norm, this.Container!.Get_HTree()!)
-  }
-
   /** If this mesh model has never been rendered, we need to generate the DX8 datastructures */
   Render(rinfo: RenderInfoClass): void {
     if (!this.Is_Not_Hidden_At_All()) return

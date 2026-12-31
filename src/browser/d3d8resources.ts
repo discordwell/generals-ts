@@ -125,6 +125,8 @@ abstract class Buffer extends Resource {
   /** the bytes of a dynamic buffer that the card has */
   private first = 0
   private last = 0
+  /** the end of what was locked since the last D3DLOCK_DISCARD */
+  private written = 0
 
   constructor(card: Card, size: number, usage: number, pool: D3DPOOL) {
     super(card)
@@ -139,6 +141,7 @@ abstract class Buffer extends Resource {
     if (to > this.size) return D3DERR_INVALIDCALL
     ppbData.set(this.memory, OffsetToLock)
     if (Flags & D3DLOCK_READONLY) return D3D_OK
+    this.written = Flags & D3DLOCK_DISCARD ? to : Math.max(this.written, to)
     if (this.from < this.to && !(this.dynamic && Flags & D3DLOCK_DISCARD)) {
       from = Math.min(from, this.from)
       to = Math.max(to, this.to)
@@ -148,6 +151,12 @@ abstract class Buffer extends Resource {
     return D3D_OK
   }
   Unlock(): HRESULT { return D3D_OK }
+
+  /** Whether a draw that begins at this byte finds all that was written behind it on the card as soon as what is new is sent, whichever vertices it takes. */
+  covers(from: number): boolean {
+    const changed = this.from < this.to
+    return changed ? this.to >= this.written : this.name !== null && from >= this.first && this.last >= this.written
+  }
 
   /** Sees to it that the card has the bytes from `from` to `to`, and returns where byte 0 of the whole lies in its buffer: 0, or before its start. */
   ready(from: number, to: number): number {

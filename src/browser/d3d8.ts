@@ -990,8 +990,8 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.prepare(PrimitiveType)
     const count = vertices(PrimitiveType, primCount), wide = indices.bytes === 4, numbers = wide ? indices.memory.u32 : indices.memory.u16
     let most = 0
-    // What the C++ says of the range is not always true, and the graphics card never minded.
-    if (buffer.dynamic) for (let i = startIndex, end = startIndex + count; i < end; i++) if (numbers[i]! > most) most = numbers[i]!
+    // What the C++ says of the range is not always true, and the graphics card never minded. So the indices are asked, unless the card has or gets all vertices anyway.
+    if (buffer.dynamic && !buffer.covers(this.baseVertex * this.streams[0]!.stride)) for (let i = startIndex, end = startIndex + count; i < end; i++) if (numbers[i]! > most) most = numbers[i]!
     // The indices come first: a new buffer of theirs takes the vertex array away.
     if (this.outlined(PrimitiveType)) {
       this.outline(PrimitiveType, primCount, numbers, startIndex)

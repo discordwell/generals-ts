@@ -140,6 +140,9 @@ function multiply(out: Matrix4x4, { Row: a }: Matrix4x4, { Row: b }: Matrix4x4):
   for (let i = 0; i < 16; i += 4) for (let k = 0; k < 4; k++) out.Row[i + k] = a[i]! * b[k]! + a[i + 1]! * b[4 + k]! + a[i + 2]! * b[8 + k]! + a[i + 3]! * b[12 + k]!
 }
 
+/** The triangle that Find_Draw got before, and its squares. */
+const before = { node: null as SortingNodeStruct | null, left: 0, right: 0, top: 0, bottom: 0 }
+
 /** Gives the triangle with these corners to the last draw of its kind, or to a new one where something else has been drawn over that. Returns the number of the draw. */
 function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number): number {
   const { x, y } = places
@@ -150,6 +153,17 @@ function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number):
   if (!(top > 0)) top = 0
   if (!(right < ACROSS)) right = ACROSS - 1
   if (!(bottom < DOWN)) bottom = DOWN - 1
+
+  // The second triangle of a quad lies where the first one lies.
+  if (node === before.node && left >= before.left && right <= before.right && top >= before.top && bottom <= before.bottom) {
+    draws.counts[node.last_draw]!++
+    return node.last_draw
+  }
+  before.node = node
+  before.left = left
+  before.right = right
+  before.top = top
+  before.bottom = bottom
 
   let last = -1
   for (let row = top * ACROSS; row <= bottom * ACROSS; row += ACROSS) for (let at = row + left; at <= row + right; at++) if (touched[at]! > last) last = touched[at]!
@@ -264,6 +278,7 @@ export class SortingRendererClass {
     const { draw, idx, order, tri } = tis
     draws.nodes.length = draws.counts.length = 0
     touched.fill(-1)
+    before.node = null
     for (let a = 0; a < polygons; a++) {
       const triangle = order[a]!
       draw[triangle] = Find_Draw(nodes[first + idx[triangle]!]!, tri[3 * triangle]!, tri[3 * triangle + 1]!, tri[3 * triangle + 2]!)
@@ -308,7 +323,8 @@ export class SortingRendererClass {
     const { sorting_state, min_vertex_index, polygon_count, start_index, vertex_count } = state
     const { u32, f32 } = vertex_buffer.VertexBuffer
     const src_verts = (sorting_state.vba_offset + sorting_state.index_base_offset + min_vertex_index) * SIZE
-    for (let i = 0; i < vertex_count * SIZE; i++) dest[dest_first + i] = u32[src_verts + i]!
+    if (vertex_count > 24) dest.set(u32.subarray(src_verts, src_verts + vertex_count * SIZE), dest_first)
+    else for (let i = 0; i < vertex_count * SIZE; i++) dest[dest_first + i] = u32[src_verts + i]!
 
     multiply(world_view, sorting_state.world, sorting_state.view)
     multiply(on_screen, world_view, projection)

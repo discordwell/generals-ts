@@ -19,12 +19,12 @@ import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { startSkirmish } from '../src/browser/page/skirmish.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
-import {
-  BuildableStatus, Clock, CommandSourceType, Coord3D, G, KindOfType, NO_MAX_SHOTS_LIMIT, Region3D, type ThingTemplate, Version, Win32GameEngine, WinMainFile,
-  mountFolder, setStringInRegistry,
-} from '../src/engine/all.ts'
+import * as Engine from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
+import { middleOfMap, placeArmies } from './armies.ts'
 import { IdleCard, idleFonts, type PictureCounts } from './idlecard.ts'
+
+const { Clock, Coord3D, G, Version, Win32GameEngine, WinMainFile, mountFolder, setStringInRegistry } = Engine
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { map: { type: 'string' }, slots: { type: 'string', default: 'CE,0,2,0,-1:CE,1,3,1,-1' }, seed: { type: 'string', default: '1' },
   cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' }, counters: { type: 'string' }, whole: { type: 'boolean', default: false },
@@ -85,20 +85,6 @@ measure(display, 'drawBetween', times.picture, () => isDrawing)
 measure(client, 'UPDATE', times.turn)
 measure(client, 'updateBetween', times.turn)
 measure(logic, 'UPDATE', times.logic)
-/** A piece of work that is always the same, to say how fast this machine is at the moment: it walks through a list of numbers in memory. */
-interface Link { value: number; next: Link | null }
-const links: Link[] = Array.from({ length: 4096 }, (_, value) => ({ value: value + 0.5, next: null }))
-for (let i = 0; i < links.length; i++) links[i]!.next = links[(i * 1597 + 1) % links.length]!
-const ruler: number[] = []
-let rulerSum = 0
-function layRuler(): void {
-  const begun = process.threadCpuUsage()
-  for (let i = 0, link = links[0]!; i < 100000; i++, link = link.next!) rulerSum = Math.fround(rulerSum * 0.5 + link.value)
-  const { user, system } = process.threadCpuUsage(begun)
-  ruler.push((user + system) / 1000)
-}
-const RULER = 0.4
-
 const round = (seconds = 1 / 30): void => {
   clock += seconds * 1000
   G.TheFramePacer!.update(seconds, 30)
@@ -106,8 +92,8 @@ const round = (seconds = 1 / 30): void => {
 }
 
 /** Where most objects of players stand near each other. */
-function busiestPlace(): Coord3D {
-  interface Cell { place: Coord3D, count: number }
+function busiestPlace(): Engine.Coord3D {
+  interface Cell { place: Engine.Coord3D, count: number }
   const cells = new Map<string, Cell>()
   let best: Cell | null = null
   for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {
@@ -123,44 +109,11 @@ function busiestPlace(): Coord3D {
   return best!.place
 }
 
-function middle(): Coord3D {
-  const extent = new Region3D()
-  G.TheTerrainLogic!.getExtent(extent)
-  const [x, y] = [Math.round((extent.lo.x + extent.hi.x) / 2), Math.round((extent.lo.y + extent.hi.y) / 2)]
-  return new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
-}
-
-/** Units that each player can build, one kind after the other, in a block at the middle of the map that faces it. */
-function placeArmies(count: number): void {
-  const center = middle()
-  const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
-  players.forEach((player, side) => {
-    const templates: ThingTemplate[] = []
-    for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
-      const isUnit = template.isKindOf(KindOfType.KINDOF_VEHICLE) || template.isKindOf(KindOfType.KINDOF_INFANTRY)
-      const isBuilt = template.isBuildableItem() && template.getBuildable() === BuildableStatus.BSTATUS_YES && template.getDefaultOwningSide() === player.getSide()
-      if (isUnit && isBuilt && template.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !template.isKindOf(KindOfType.KINDOF_AIRCRAFT)) templates.push(template)
-    }
-    const group = G.TheAI!.createGroup()!
-    const angle = (side / players.length) * 2 * Math.PI
-    const across = Math.ceil(Math.sqrt(count))
-    for (let i = 0; i < count; i++) {
-      const object = G.TheThingFactory!.newObject(templates[i % templates.length]!, player.getDefaultTeam())
-      const [out, aside] = [120 + Math.floor(i / across) * 25, ((i % across) - across / 2) * 25]
-      const [x, y] = [Math.fround(center.x + out * Math.cos(angle) - aside * Math.sin(angle)), Math.fround(center.y + out * Math.sin(angle) + aside * Math.cos(angle))]
-      object.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
-      object.setOrientation(Math.fround(angle + Math.PI))
-      group.add(object)
-    }
-    group.groupAttackMoveToPosition(center, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_AI)
-  })
-}
-
 function look(): void {
   const view = G.TheTacticalView!
   if (values.at === undefined) return view.lookAt(busiestPlace())
   const [x = 0, y = 0] = values.at.split(',').map(Number)
-  view.lookAt(values.at === 'middle' ? middle() : new Coord3D(x, y, 0))
+  view.lookAt(values.at === 'middle' ? middleOfMap(Engine) : new Coord3D(x, y, 0))
 }
 
 function battle(isDrawn: boolean, sums: number[] | null): void {
@@ -170,10 +123,15 @@ function battle(isDrawn: boolean, sums: number[] | null): void {
   isDrawing = values.whole || (isDrawn && sums !== null)
   while (logic.getFrame() < (sums ? last : from)) {
     if (values.whole && logic.isInGame() && logic.getFrame() % 30 === 0) look()
+    const before = { ...card.made }
     round()
+    if (values.whole && logic.isInGame()) slowRounds.push({ frame: logic.getFrame(), turn: times.turn.at(-1)!, logic: times.logic.at(-1)!, programs: card.made.programs - before.programs, textures: card.made.textures - before.textures })
     sums?.push(logic.getCRC(1) >>> 0)
   }
 }
+
+/** With --whole: the milliseconds of each round, and what was made in it. */
+const slowRounds: { frame: number; turn: number; logic: number; programs: number; textures: number }[] = []
 
 /** In which pictures something was made that should be there before the battle begins. */
 function describeMakings(): string {
@@ -184,7 +142,11 @@ function describeMakings(): string {
     const part = card.pictures.slice(from, to)
     lines.push(line(`${from + 1} to ${from + part.length}`, names.map(name => part.reduce((sum, counts) => sum + counts[name], 0).toFixed(0))))
   }
-  return lines.join('\n')
+  const slow = slowRounds.filter(({ frame }) => frame > 30).sort((a, b) => b.turn + b.logic - a.turn - a.logic).slice(0, 25)
+  return [
+    ...lines, 'the longest rounds, client and logic:',
+    ...slow.map(({ frame, turn, logic, programs, textures }) => `  ${turn.toFixed(0).padStart(4)} and ${logic.toFixed(0)} ms at frame ${frame}, with ${programs} new programs and ${textures} new textures`),
+  ].join('\n')
 }
 
 const nameOf = ({ functionName, url, lineNumber }: { functionName: string; url: string; lineNumber: number }): string => `${functionName || '(anonymous)'} ${url.split('/').pop()}:${lineNumber + 1}`
@@ -237,7 +199,7 @@ if (values.sums) {
 } else {
   battle(true, null)
   if (Number(values.armies) > 0) {
-    placeArmies(Number(values.armies))
+    placeArmies(Engine, Number(values.armies), middleOfMap(Engine))
     for (let i = 0; i < 100; i++) round()
   }
   G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
@@ -245,12 +207,11 @@ if (values.sums) {
   G.TheFramePacer!.m_between = values.between
   const pictures = Number(values.pictures)
   const draw = (count: number): void => {
-    for (const list of [...Object.values(times), ruler]) list.length = 0
+    for (const list of Object.values(times)) list.length = 0
     card.pictures.length = 0
     for (let i = 0; i < count; i++) {
       if (i % 30 === 0) look()
       round(values.between ? 1 / 60 : 1 / 30)
-      layRuler()
     }
   }
   draw(60) // The first pictures load textures and make shaders.
@@ -270,10 +231,8 @@ if (values.sums) {
     return [0, 0.25, 0.5, 0.95, 1].map(part => sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]!.toFixed(digits).padStart(8)).join('')
   }
   console.log(`frame ${logic.getFrame()}, ${logic.getObjectCount()} objects, ${client.getRenderedObjectCount()} in the picture, ${G.TheParticleSystemManager!.getParticleCount()} particles`)
-  const speed = (RULER * ruler.length) / ruler.reduce((a, b) => a + b)
-  console.log(`This machine is ${speed.toFixed(2)} times as fast as the one that the milliseconds are given for.`)
   console.log(`milliseconds         least quarter  middle      95    most`)
-  for (const [name, list] of [['the client\'s turn', times.turn], ['the picture in it', times.picture], ['the logic', times.logic]] as const) console.log(`  ${name.padEnd(17)}${say(list.map(time => time * speed), 1)}`)
+  for (const [name, list] of [['the client\'s turn', times.turn], ['the picture in it', times.picture], ['the logic', times.logic]] as const) console.log(`  ${name.padEnd(17)}${say(list, 1)}`)
   console.log('a picture has')
   for (const name of Object.keys(card.now) as (keyof PictureCounts)[]) console.log(`  ${name.padEnd(17)}${say(card.pictures.map(counts => counts[name]), 0)}`)
 

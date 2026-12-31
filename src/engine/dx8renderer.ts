@@ -55,7 +55,6 @@ function remove<T>(list: T[], item: T): void {
 }
 
 // Memory for the time of a call
-const temp = { vertices: new Float32Array(0), normals: new Float32Array(0) }
 const theShader = new ShaderClass()
 const theAlphaShader = new ShaderClass()
 const tmp_world = new Matrix3D()
@@ -631,30 +630,39 @@ export class DX8SkinFVFCategoryContainer extends DX8FVFCategoryContainer {
     for (const list of this.visible_texture_category_list) for (let tex = list.pop(); tex; tex = list.pop()) tex.is_visible = false
     this.clearVisibleSkinList()
   }
+  /** The vertices of a skin as its bones have moved them. The C++ has them in arrays between. */
   private static Write_Vertices(mesh: MeshClass, f32: Float32Array, u32: Uint32Array, first: number): void {
     const mmc = mesh.Peek_Model()
     const count = mmc.Get_Vertex_Count()
-    if (temp.vertices.length < 3 * count) {
-      temp.vertices = new Float32Array(3 * count)
-      temp.normals = new Float32Array(3 * count)
-    }
-    const { vertices, normals } = temp
+    const vertices = mmc.Get_Vertex_Array()
+    const normals = mmc.VertexNorm
+    const bones = mmc.VertexBoneLink!
+    const htree = mesh.Get_Container()!.Get_HTree()!
     const uv0 = mmc.Get_UV_Array_By_Index(0)
     const uv1 = mmc.Get_UV_Array_By_Index(1)
     const diffuse = mmc.Get_Color_Array(0, false)
-    mesh.Get_Deformed_Vertices(vertices, normals)
-    for (let v = 0, to = first; v < count; v++, to += VertexFormatXYZNDUV2.SIZE) {
-      f32[to] = vertices[3 * v]!
-      f32[to + 1] = vertices[3 * v + 1]!
-      f32[to + 2] = vertices[3 * v + 2]!
-      f32[to + 3] = normals[3 * v]!
-      f32[to + 4] = normals[3 * v + 1]!
-      f32[to + 5] = normals[3 * v + 2]!
-      u32[to + 6] = diffuse ? diffuse[v]! : 0xffffffff // white as in the reference, and not 0, which nobody sees where a mesh is not lit
-      f32[to + 7] = uv0 ? uv0[2 * v]! : 0
-      f32[to + 8] = uv0 ? uv0[2 * v + 1]! : 0
-      f32[to + 9] = uv1 ? uv1[2 * v]! : 0
-      f32[to + 10] = uv1 ? uv1[2 * v + 1]! : 0
+    for (let v = 0, to = first; v < count;) {
+      // Vertices of one bone follow each other
+      const bone = bones[v]!
+      const { Row } = htree.Get_Transform(bone)
+      const xx = Row[0]!, xy = Row[1]!, xz = Row[2]!, xw = Row[3]!
+      const yx = Row[4]!, yy = Row[5]!, yz = Row[6]!, yw = Row[7]!
+      const zx = Row[8]!, zy = Row[9]!, zz = Row[10]!, zw = Row[11]!
+      for (; v < count && bones[v] === bone; v++, to += VertexFormatXYZNDUV2.SIZE) {
+        const x = vertices[3 * v]!, y = vertices[3 * v + 1]!, z = vertices[3 * v + 2]!
+        f32[to] = xx * x + xy * y + xz * z + xw
+        f32[to + 1] = yx * x + yy * y + yz * z + yw
+        f32[to + 2] = zx * x + zy * y + zz * z + zw
+        const nx = normals[3 * v]!, ny = normals[3 * v + 1]!, nz = normals[3 * v + 2]!
+        f32[to + 3] = xx * nx + xy * ny + xz * nz
+        f32[to + 4] = yx * nx + yy * ny + yz * nz
+        f32[to + 5] = zx * nx + zy * ny + zz * nz
+        u32[to + 6] = diffuse ? diffuse[v]! : 0xffffffff // white as in the reference, and not 0, which nobody sees where a mesh is not lit
+        f32[to + 7] = uv0 ? uv0[2 * v]! : 0
+        f32[to + 8] = uv0 ? uv0[2 * v + 1]! : 0
+        f32[to + 9] = uv1 ? uv1[2 * v]! : 0
+        f32[to + 10] = uv1 ? uv1[2 * v + 1]! : 0
+      }
     }
   }
 

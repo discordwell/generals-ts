@@ -11,6 +11,7 @@
 //   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
+//   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
@@ -20,23 +21,26 @@
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
+//   profile SECONDS   which functions of the worker take the most time, and play.cpuprofile for Chrome's developer tools
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
 //   windows           the windows that can be seen, with their places and texts
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
+//   armies N          puts N units of each player into the middle of the map, who attack each other, and the camera there
 //   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
 //
 // Other tools take openGame() from here.
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { chromium, firefox, webkit, type Page, type Worker } from 'playwright'
+import { chromium, firefox, webkit, type CDPSession, type Page, type Worker } from 'playwright'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
+import { middleOfMap, placeArmies } from './armies.ts'
 import { serve } from './page.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -52,6 +56,13 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isByHand?: boolean
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
+}
+
+/** What Chrome's debugger writes down: every 200 microseconds the function that runs. */
+export interface Profile {
+  nodes: { id: number; callFrame: { functionName: string; lineNumber: number } }[]
+  samples: number[]
+  timeDeltas: number[]
 }
 
 /** A window that can be seen, in pixels of the picture. */
@@ -80,6 +91,8 @@ export interface Game {
   times(): Promise<string>
   /** Megabytes behind a garbage collection: objects of the worker, the buffers of its typed arrays, and both of the page. Chromium alone. */
   memory(): Promise<{ objects: number; buffers: number; page: number } | null>
+  /** Of the worker, as long as this. Only from Chromium. */
+  profile(seconds: number): Promise<Profile | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
@@ -205,32 +218,44 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     })()
     return (await Promise.race([answer, isStopped])) as T
   }
-  const memory = async (): Promise<{ objects: number; buffers: number; page: number } | null> => {
+  /** Asks Chromium's debugger about the worker, which is a target of its own that Playwright's session reaches only by letters. */
+  const debug = async <T>(work: (letter: (method: string, params?: object) => Promise<any>, session: CDPSession) => Promise<T>): Promise<T | null> => {
     if (browser !== 'chromium') return null
     const session = await context.newCDPSession(page)
-    // The worker is a target of its own, which Playwright's session reaches only by letters.
     const attached = new Promise<string>(resolve => session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => targetInfo.type === 'worker' && resolve(sessionId)))
     await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false })
     const sessionId = await attached
-    const letter = (id: number, method: string): Promise<Record<string, number>> =>
-      new Promise(resolve => {
-        session.on('Target.receivedMessageFromTarget', ({ message }) => {
-          const answer = JSON.parse(message)
-          if (answer.id === id) resolve(answer.result)
-        })
-        void session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method }) })
-      })
-    await letter(1, 'HeapProfiler.collectGarbage')
-    const { usedSize = 0, backingStorageSize = 0 } = await letter(2, 'Runtime.getHeapUsage')
+    const waiting = new Map<number, (result: unknown) => void>()
+    session.on('Target.receivedMessageFromTarget', ({ message }) => {
+      const answer = JSON.parse(message)
+      waiting.get(answer.id)?.(answer.result)
+    })
+    let last = 0
+    const result = await work((method, params = {}) => new Promise(resolve => {
+      waiting.set(++last, resolve)
+      void session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: last, method, params }) })
+    }), session)
+    await session.detach()
+    return result
+  }
+  const memory = (): Promise<{ objects: number; buffers: number; page: number } | null> => debug(async (letter, session) => {
+    await letter('HeapProfiler.collectGarbage')
+    const { usedSize = 0, backingStorageSize = 0 } = await letter('Runtime.getHeapUsage')
     await session.send('HeapProfiler.collectGarbage')
     const own = (await session.send('Runtime.getHeapUsage')) as { usedSize: number; backingStorageSize?: number }
-    await session.detach()
     const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
     return { objects: megabytes(usedSize), buffers: megabytes(backingStorageSize), page: megabytes(own.usedSize + (own.backingStorageSize ?? 0)) }
-  }
+  })
+  const profile = (seconds: number): Promise<Profile | null> => debug(async letter => {
+    await letter('Profiler.enable')
+    await letter('Profiler.setSamplingInterval', { interval: 200 })
+    await letter('Profiler.start')
+    await sleep(seconds * 1000)
+    return (await letter('Profiler.stop')).profile
+  })
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    page, worker, evaluate, frame, check, ask, memory,
+    page, worker, evaluate, frame, check, ask, memory, profile,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
@@ -270,6 +295,18 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'state': return console.log(await game.state())
     case 'times': return console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
+    case 'armies':
+      await game.evaluate(`{ const middle = (${middleOfMap})(Engine); (${placeArmies})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle) }`)
+      return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
+    case 'profile': {
+      const profile = await game.profile(x)
+      if (profile === null) return
+      writeFileSync(join(out, 'play.cpuprofile'), JSON.stringify(profile))
+      const names = new Map(profile.nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, `${functionName || '(anonymous)'} ${lineNumber + 1}`]))
+      const own = new Map<string, number>()
+      profile.samples.forEach((id, at) => own.set(names.get(id)!, (own.get(names.get(id)!) ?? 0) + (profile.timeDeltas[at + 1] ?? 0) / 1000))
+      return console.log(['milliseconds a second, by function and its line in worker.js:', ...[...own].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([name, time]) => `  ${(time / x).toFixed(1)} ${name}`)].join('\n'))
+    }
     case 'click': return press('left')
     case 'rclick': return press('right')
     case 'dclick': return press('left', 2)
@@ -310,6 +347,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       generals: { type: 'boolean', default: false },
       pass: { type: 'boolean', default: false },
       fast: { type: 'boolean', default: false },
+      'idle-card': { type: 'boolean', default: false },
       pictures: { type: 'string', default: '30' },
       settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },
@@ -323,7 +361,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], pictures: Number(values.pictures),
     settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
