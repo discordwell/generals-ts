@@ -3,6 +3,7 @@
 //!   mathjudge                       the names of the tests
 //!   mathjudge FROM TO NAME...       a line for each test: its name and one checksum for each block from FROM up to TO, on THREADS threads
 //!   mathjudge where                 where this program lies, to be started without `rust/x`
+//!   mathjudge speed                 how long the functions take
 //!   mathjudge detail NAME BLOCK     each word of that block with the line of the test that gave it
 #![allow(non_snake_case)]
 #![allow(clippy::disallowed_methods, clippy::eq_op)] // a NaN is found by x != x
@@ -11,6 +12,7 @@ mod judge;
 mod numbers;
 mod random;
 mod same;
+mod speed;
 mod wwmath;
 
 use judge::Judge;
@@ -57,6 +59,7 @@ fn main() {
     match words[..] {
         [] => println!("{}", tests().join("\n")),
         ["where"] => println!("{}", std::env::current_exe().unwrap().display()),
+        ["speed"] => speed::run(),
         ["detail", name, block] => {
             for (line, word) in run(name, block.parse().unwrap(), true).log.unwrap() {
                 println!("{line} {word:08x}");
@@ -84,6 +87,16 @@ mod tests {
         for line in include_str!("known.txt").lines() {
             let (name, hash) = line.split_once(' ').unwrap();
             assert_eq!(format!("{:08x}", super::run(name, 0, false).hash), hash, "{name}");
+        }
+    }
+
+    /** Floats around 0, 1 and 128, or random ones. */
+    #[test]
+    fn four_at_once_are_the_same() {
+        for (name, _) in super::same::TESTS {
+            for block in [0, 1016, 1072] {
+                assert_eq!(super::run(name, block, false).hash, 0, "{name}, block {block}");
+            }
         }
     }
 }

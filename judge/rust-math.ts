@@ -2,11 +2,11 @@
  * Holds the arithmetic of the engine in Rust (rust/math) against the original's C and C++, bit by bit, over many numbers.
  *
  *   node judge/rust-math.ts <folder of GeneralsX> <folder of GameMath> <GeneralsMD/Code/GameEngine of the original>
- *        [--blocks 64] [--every 4096] [--ways native,node,chromium,firefox,webkit] [--only NAME,NAME] [--at-once 8] [--built]
+ *        [--blocks 64] [--every 4096] [--ways native,arm,node,chromium,firefox,webkit] [--only NAME,NAME] [--at-once 8] [--built]
  *
  * --blocks: so many blocks of random inputs for each test, 65536 numbers or 4096 cases each.
  * --every: so many of the 4096 parts of all floats there are, for the functions of one float. In one way after the other: 4096 is all of them.
- * --ways: where the Rust runs. The first says with `detail` where it differs.
+ * --ways: where the Rust runs. `native` also says where it differs. `arm` is a program for ARM under qemu-aarch64-static, for a machine that is none.
  * --built: the programs of the C and C++ lie in build/ already. Without it judge/numbers.ts, judge/wwmath.ts and judge/random.ts make them, and hold the port in TypeScript against them too.
  *
  * The tests and their numbers are those of tools/original/numbers.c, wwmath.cpp and random.cpp. rust/mathjudge does the same with the Rust.
@@ -39,7 +39,7 @@ const names = list.filter(name => !values.only || values.only.split(',').include
 const isNumbers = (name: string): boolean => list.indexOf(name) < list.findIndex(other => other.startsWith('every:'))
 
 /** Goes over all floats there are. */
-const isEvery = (name: string): boolean => /^every:|^same:(sin|cos|acos|toInt|sqrt|atan2_1|atan2_left)$/.test(name)
+const isEvery = (name: string): boolean => /^every:|^same:(sin|cos|acos|toInt|round|(generals:)?(floor|ceil)|sqrt|atan2_1|atan2_left)$/.test(name)
 /** The blocks of a test. */
 const count = (name: string): number => (name.startsWith('random:') ? 1 : isEvery(name) ? Number(values.every) : Number(values.blocks))
 
@@ -71,12 +71,20 @@ async function theirs(name: string, from: number, to: number): Promise<string[]>
   return last((await said).stdout).slice(from)
 }
 
+const ARM = 'aarch64-unknown-linux-musl'
+function buildArm(): void {
+  execFileSync('rustup', ['target', 'add', ARM], { stdio: 'inherit', cwd: 'rust' }) // for the version that rust-toolchain.toml names
+  const env = { ...process.env, [`CARGO_TARGET_${ARM.toUpperCase().replaceAll('-', '_')}_LINKER`]: 'rust-lld' }
+  execFileSync('rust/x', ['cargo', 'build', '--quiet', '--profile', 'fast', '--target', ARM, '-p', 'mathjudge'], { stdio: 'inherit', env })
+}
+
 /** What the Rust says. In a page or in Node one program has one thread, and there are several programs. */
 async function ours(way: string, name: string, from: number, to: number): Promise<string[]> {
   const words = [String(from), String(to), name]
-  const browser = way !== 'native' && way !== 'node'
+  const arm = program.replace('/target/', `/target/${ARM}/`)
+  const browser = way !== 'native' && way !== 'arm' && way !== 'node'
   const env = { ...process.env, THREADS: '1', ...(browser && { BROWSER: way }) }
-  const said = way === 'native' ? run(program, words, { ...big, env }) : run(process.execPath, ['tools/rust.ts', browser ? 'page' : way, 'mathjudge', ...words], { ...big, env })
+  const said = way === 'native' ? run(program, words, { ...big, env }) : way === 'arm' ? run('qemu-aarch64-static', [arm, ...words], { ...big, env }) : run(process.execPath, ['tools/rust.ts', browser ? 'page' : way, 'mathjudge', ...words], { ...big, env })
   return (await said).stdout.trim().split('\n').at(-1)!.split(' ').slice(1)
 }
 
@@ -94,7 +102,8 @@ await all(parts.filter(part => !expected.has(part)), async part => void expected
 let failed = false
 for (const way of values.ways.split(',')) {
   const start = performance.now()
-  if (way !== 'native') execFileSync('rust/x', ['wasm', 'mathjudge'], { stdio: 'inherit', env: { ...process.env, FAST: '1' } })
+  if (way === 'arm') buildArm()
+  else if (way !== 'native') execFileSync('rust/x', ['wasm', 'mathjudge'], { stdio: 'inherit', env: { ...process.env, FAST: '1' } })
   const bad = new Map<string, number[]>()
   await all(parts, async part => {
     const given = await ours(way, part.name, part.from, part.to)

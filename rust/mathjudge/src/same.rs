@@ -1,6 +1,6 @@
 //! The functions for four numbers against those for one. The checksum of a block is the number of lanes that differ: 0.
 use crate::judge::Judge;
-use math::basetype::{Coord2D, Coord3D};
+use math::basetype::{self, Coord2D, Coord3D, RTS};
 use math::four::{self, F32x4, I32x4, Vector3x4};
 use math::matrix3d::{Matrix3D, makeAlignToNormalMatrix, orientationMatrix};
 use math::randomvalue::RandomStream;
@@ -18,6 +18,11 @@ pub const TESTS: &[(&str, Test)] = &[
     ("same:cos", |part, j| every(part, j, |x| four::sinCos(x).1, Cos)),
     ("same:acos", |part, j| every(part, j, four::acos, ACos)),
     ("same:toInt", |part, j| every(part, j, |x| F32x4::from_bits(x.to_int()), |x| f32::from_bits(toInt(x) as u32))),
+    ("same:round", |part, j| whole(part, j, basetype::fast_float2long_round, round_as_written)),
+    ("same:floor", |part, j| whole(part, j, basetype::REAL_TO_INT_FLOOR, |x| round_as_written(floor_as_written(x)))),
+    ("same:ceil", |part, j| whole(part, j, basetype::REAL_TO_INT_CEIL, |x| round_as_written(ceil_as_written(x)))),
+    ("same:generals:floor", |part, j| whole(part, j, basetype::REAL_TO_INT_FLOOR, |x| round_as_written(floor_as_written(x)))),
+    ("same:generals:ceil", |part, j| whole(part, j, basetype::REAL_TO_INT_CEIL, |x| round_as_written(ceil_as_written(x)))),
     ("same:sqrt", |part, j| every(part, j, F32x4::sqrt, f32::sqrt)),
     ("same:atan2_1", |part, j| every(part, j, |y| four::atan2(y, F32x4::splat(1.0)), |y| WWMath::Atan2(y, 1.0))),
     ("same:atan2_left", |part, j| every(part, j, |y| four::atan2(y, F32x4::splat(-3.7)), |y| WWMath::Atan2(y, -3.7))),
@@ -69,6 +74,24 @@ fn every(part: u32, j: &mut Judge, four: impl Fn(F32x4) -> F32x4, one: impl Fn(f
         let x: [f32; 4] = std::array::from_fn(|lane| f32::from_bits(bits + lane as u32));
         j.compare(four(F32x4::from_array(x)).to_array(), x.map(&one));
     }
+}
+
+/** From float to int in fewer steps, against the steps of the C++. */
+fn whole(part: u32, j: &mut Judge, short: fn(f32) -> i32, written: impl Fn(f32) -> i32) {
+    for bits in part << 20..=(part << 20 | 0xfffff) {
+        let x = f32::from_bits(bits);
+        j.hash += (short(x) != written(x)) as u32;
+    }
+}
+fn round_as_written(f: f32) -> i32 {
+    let f = f as f64;
+    toInt(if f < 0.0 { -(0.5 - f).floor() } else { (f + 0.5).floor() })
+}
+fn floor_as_written(x: f32) -> f32 {
+    if RTS::GENERALS() { x.floor() } else { basetype::fast_float_floor(x) }
+}
+fn ceil_as_written(x: f32) -> f32 {
+    if RTS::GENERALS() { x.ceil() } else { basetype::fast_float_ceil(x) }
 }
 
 #[inline(never)]

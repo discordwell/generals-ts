@@ -83,8 +83,9 @@ pub fn deg2rad(deg: Real) -> Real {
 /** Halves go away from zero, as in the reference. The original rounds as the processor is set. Infinity gives the smallest int. */
 #[inline]
 pub fn fast_float2long_round(f: Real) -> Int {
-    let f = f as f64;
-    toInt(if f < 0.0 { -(0.5 - f).floor() } else { (f + 0.5).floor() })
+    let whole = toInt(f);
+    let rest = f - whole as Real;
+    if whole == Int::MIN { whole } else { whole + (rest >= 0.5) as Int - (rest <= -0.5) as Int }
 }
 
 /** Cuts off. From 2 to the power of 32 on the C++ loses bits that are no fraction: its shift count wraps. */
@@ -113,13 +114,26 @@ pub fn fast_float_ceil(f: Real) -> Real {
     fast_float_trunc(if f >= 0.0 { f + almost1 } else { f })
 }
 
+/** `fast_float2long_round(fast_float_ceil(x))` in the C++. What comes out of the inner one is whole, so to cut off once is enough. */
 #[inline]
 pub fn REAL_TO_INT_CEIL(x: Real) -> Int {
-    fast_float2long_round(if RTS::GENERALS() { x.ceil() } else { fast_float_ceil(x) })
+    toInt(if RTS::GENERALS() {
+        x.ceil()
+    } else if x >= 0.0 {
+        x + almost1
+    } else {
+        x
+    })
 }
 #[inline]
 pub fn REAL_TO_INT_FLOOR(x: Real) -> Int {
-    fast_float2long_round(if RTS::GENERALS() { x.floor() } else { fast_float_floor(x) })
+    toInt(if RTS::GENERALS() {
+        x.floor()
+    } else if x < 0.0 {
+        x - almost1
+    } else {
+        x
+    })
 }
 
 /** These cut off. */

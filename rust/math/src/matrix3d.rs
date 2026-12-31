@@ -19,6 +19,7 @@
 // Translated to Rust and changed: WWMath/matrix3d.h and matrix3d.cpp. What stands there under ALLOW_TEMPORARIES is not compiled and is left out.
 
 use crate::basetype::Coord3D;
+use crate::four::F32x4;
 use crate::matrix3::{Matrix3x3, Re_Orthogonalize_Rows, Rotate_Columns, matrices, perpendicular, rows};
 use crate::quat::{Build_Matrix3, Build_Quaternion, Quaternion, Slerp};
 use crate::trig::{Cos, Sin};
@@ -454,14 +455,14 @@ impl Matrix3D {
 
     #[inline]
     pub fn Multiply(A: &Matrix3D, B: &Matrix3D) -> Matrix3D {
-        let mut result = Matrix3D::default();
-        for (to, a) in result.Row.iter_mut().zip(&A.Row) {
-            for j in 0..4 {
-                to[j] = a[0] * B[0][j] + a[1] * B[1][j] + a[2] * B[2][j];
-            }
-            to[3] += a[3];
+        let [b0, b1, b2] = B.Row.map(F32x4::from_array);
+        Matrix3D {
+            Row: A.Row.map(|[x, y, z, w]| {
+                let row = b0 * F32x4::splat(x) + b1 * F32x4::splat(y) + b2 * F32x4::splat(z);
+                // To add -0 changes nothing, and to add 0 would: it makes 0 of -0.
+                (row + F32x4::from_array([-0.0, -0.0, -0.0, w])).to_array()
+            }),
         }
-        result
     }
 
     /** The new least and greatest corner. */

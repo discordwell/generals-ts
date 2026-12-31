@@ -18,6 +18,7 @@
 
 // Translated to Rust and changed: WWMath/matrix4.h and matrix4.cpp.
 
+use crate::four::F32x4;
 use crate::gamemath::gm_tan;
 use crate::matrix3::{ROWCOL, matrices, matrix_operators};
 use crate::matrix3d::Matrix3D;
@@ -212,7 +213,9 @@ impl Matrix4x4 {
     }
 
     pub fn Multiply(a: &Matrix4x4, b: &Matrix4x4) -> Matrix4x4 {
-        Matrix4x4::each(|i, j| ROWCOL(&a[i], &b.Row, j) + a[i][3] * b[3][j])
+        let [b0, b1, b2, b3] = b.Row.map(F32x4::from_array);
+        let row = |[x, y, z, w]: [f32; 4]| b0 * F32x4::splat(x) + b1 * F32x4::splat(y) + b2 * F32x4::splat(z) + b3 * F32x4::splat(w);
+        Matrix4x4 { Row: a.Row.map(|a| row(a).to_array()) }
     }
     pub fn Multiply_Matrix3D_Matrix4x4_Matrix4x4(a: &Matrix3D, b: &Matrix4x4) -> Matrix4x4 {
         // last row of a is 0,0,0,1
