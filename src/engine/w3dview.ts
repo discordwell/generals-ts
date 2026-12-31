@@ -175,6 +175,8 @@ export class TZoomCameraInfo {
 
 // Each belongs to the function that it is named after.
 const viewport_min = new Vector2()
+const view_plane_min = new Vector2()
+const view_plane_max = new Vector2()
 const viewport_max = new Vector2()
 const build_source = new Vector3()
 const build_target = new Vector3()
@@ -332,16 +334,36 @@ export class W3DView extends View implements SubsystemInterface {
     this.m_cameraOffset.x = fround(-(this.m_cameraOffset.y * gm_tan(m_cameraYaw * (PI / 180))))
   }
 
-  /** Sets the height of the viewport, while maintaining original camera perspective. */
+  m_framedHeight: number = 0
+  override getFramedHeight(): number { return this.m_framedHeight }
+
+  /**
+   * Sets the height of the viewport, while maintaining original camera perspective.
+   *
+   * A control bar in the middle of a wide screen leaves room on both sides. The view goes on there to the lower edge of the screen, and what the camera looks at stays where it was.
+   */
   override setHeight(height: number): void {
+    const screen = G.TheDisplay!.getHeight()
+    this.m_framedHeight = height
+    if (height < screen && G.TheDisplay!.getUILayoutOriginX() > 0) height = screen
+
     // extend View functionality
     super.setHeight(height)
 
     const camera = this.m_3DCamera!
-    camera.Set_Aspect_Ratio(fround(this.getWidth() / height))
+    camera.Set_Aspect_Ratio(fround(this.getWidth() / this.m_framedHeight))
     camera.Get_Viewport(viewport_min, viewport_max)
-    viewport_max.Y = fround((this.m_originY + height) / G.TheDisplay!.getHeight())
+    viewport_max.Y = fround((this.m_originY + height) / screen)
     camera.Set_Viewport(viewport_min, viewport_max)
+    this.extendViewPlane()
+  }
+
+  private extendViewPlane(): void {
+    if (this.m_framedHeight === this.m_height) return
+    const camera = this.m_3DCamera!
+    camera.Get_View_Plane(view_plane_min, view_plane_max)
+    view_plane_min.Y = fround(view_plane_max.Y * (1 - (2 * this.m_height) / this.m_framedHeight))
+    camera.Set_View_Plane(view_plane_min, view_plane_max)
   }
 
   /** Sets the width of the viewport, while maintaining original camera perspective. */
@@ -350,7 +372,7 @@ export class W3DView extends View implements SubsystemInterface {
     super.setWidth(width)
 
     const camera = this.m_3DCamera!
-    camera.Set_Aspect_Ratio(fround(width / this.getHeight()))
+    camera.Set_Aspect_Ratio(fround(width / this.m_framedHeight))
     camera.Get_Viewport(viewport_min, viewport_max)
     viewport_max.X = fround((this.m_originX + width) / G.TheDisplay!.getWidth())
     camera.Set_Viewport(viewport_min, viewport_max)
@@ -358,6 +380,7 @@ export class W3DView extends View implements SubsystemInterface {
     // we want to maintain the same scale, so we'll need to adjust the fov.
     // default W3D fov for full-screen is 50 degrees.
     camera.Set_View_Plane_float_float(fround(fround(width / G.TheDisplay!.getWidth()) * DEG_TO_RADF(50)), -1)
+    this.extendViewPlane()
   }
 
   /** Sets location of top-left view corner on display */
@@ -500,7 +523,7 @@ export class W3DView extends View implements SubsystemInterface {
 
       // Pick at the center
       screen.x = toInt(fround(fround(0.5 * this.getWidth()) + this.m_originX))
-      screen.y = toInt(fround(fround(0.5 * this.getHeight()) + this.m_originY))
+      screen.y = toInt(fround(fround(0.5 * this.m_framedHeight) + this.m_originY))
 
       this.getPickRay(screen, rayStart, rayEnd)
 
@@ -508,7 +531,7 @@ export class W3DView extends View implements SubsystemInterface {
       center.y = Vector3.Find_Y_At_Z(maxEdgeZ, rayStart, rayEnd)
       center.z = maxEdgeZ
 
-      screen.y = toInt(fround(this.m_originY + fround(fround(0.95) * this.getHeight())))
+      screen.y = toInt(fround(this.m_originY + fround(fround(0.95) * this.m_framedHeight)))
       this.getPickRay(screen, rayStart, rayEnd)
       center.x = fround(center.x - Vector3.Find_X_At_Z(maxEdgeZ, rayStart, rayEnd))
       center.y = fround(center.y - Vector3.Find_Y_At_Z(maxEdgeZ, rayStart, rayEnd))

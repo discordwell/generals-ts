@@ -1,6 +1,6 @@
 // Holds our pictures against the reference's.
 //
-//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium] [--settings JSON]   takes from our page what the reference was asked for, and compares
 //   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
 //
 // REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
@@ -8,7 +8,7 @@
 //
 // For each picture and for each of its twelve parts (A to D from left to right, 1 to 3 from above) it writes the mean difference of a colour, 0 to 255. "far" is the share of points in which a colour differs by more
 // than 32. The line below, if there is one, says what the engines themselves have otherwise: the frame, the clocks, the number of random numbers that the picture took, the camera.
-// --draws writes client-draws.txt as the reference does: who asked for random numbers of the client between two pictures.
+// --settings are those of src/browser/page/settings.ts; without them all is as in the original. --draws writes client-draws.txt as the reference does: who asked for random numbers of the client between two pictures.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -172,7 +172,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     if (what === 'picture') takePicture(rest)
     else if (what === 'camera') setCamera(rest === 'off' ? null : numbers)
     else if (what === 'move') post(Engine.WM_MOUSEMOVE, buttons, (mouse = [numbers[0]!, numbers[1]!]))
-    else if (what === 'over') post(Engine.WM_MOUSEMOVE, buttons, (mouse = windowOrders.middleOf(rest)))
+    else if (what === 'over') post(Engine.WM_MOUSEMOVE, buttons, (mouse = windowOrders.middleOf(rest) ?? mouse))
     else if (what === 'down' || what === 'up') {
       const [down, up, bit] = BUTTONS[numbers[0]!]!
       buttons = what === 'down' ? buttons | bit : buttons & ~bit
@@ -284,7 +284,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
 
 // ----------------------------------------------------------- the page
 
-export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'onMessage'> {
+export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'settings' | 'onMessage'> {
   game: string
   /** Whether client-draws.txt says who asks for the client's random numbers, as the reference's does. */
   named?: boolean
@@ -450,7 +450,7 @@ function comparePictures(reference: string, out: string): void {
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' } } })
 const [reference, out] = positionals
 if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
 mkdirSync(out, { recursive: true })
@@ -458,7 +458,7 @@ const said = new Set<string>()
 try {
   if (values.game) {
     await takePictures(reference, out, {
-      game: values.game, named: values.draws, browser: values.browser as NonNullable<GameOptions['browser']>,
+      game: values.game, named: values.draws, settings: JSON.parse(values.settings) as NonNullable<GameOptions['settings']>, browser: values.browser as NonNullable<GameOptions['browser']>,
       onMessage(message) {
         if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
         said.add(message)

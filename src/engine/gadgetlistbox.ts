@@ -28,7 +28,7 @@ import {
   GadgetSliderSetEnabledColor, GadgetSliderSetHiliteBorderColor, GadgetSliderSetHiliteColor, type GameFont, type GameWindow, GameWindowMessage, GP_DONT_UPDATE, GWS_COMBO_BOX, GWS_MOUSE_TRACK, GWS_PUSH_BUTTON,
   GWS_SCROLL_LISTBOX, GWS_VERT_SLIDER, ICoord2D, type Image, KEY_STATE_DOWN, KEY_STATE_UP, Keyboard_MAX_KEY_STATES, KeyDefType, LISTBOX_IMAGE, LISTBOX_TEXT, type Ref, ref, TEXT_WIDTH_OFFSET, TOTAL_OUTLINE_HEIGHT,
   WIN_STATE_HILITED, WIN_STATUS_ACTIVE, WIN_STATUS_BORDER, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE, type WindowMsgData, WindowMsgHandledType,
-  WinInstanceData,
+  WinInstanceData, sizeOfPart,
 } from './all.ts'
 
 const { fround } = Math
@@ -1301,8 +1301,8 @@ export function GadgetListboxCreateScrollbar(listbox: GameWindow | null): void {
   winInstData.init()
 
   // size of button
-  const buttonWidth = 21 // GADGET_SIZE;
-  const buttonHeight = 22 // GADGET_SIZE;
+  const buttonWidth = sizeOfPart(21) // GADGET_SIZE;
+  const buttonHeight = sizeOfPart(22) // GADGET_SIZE;
 
   // ----------------------------------------------------------------------
   // Create Top Button

@@ -38,11 +38,18 @@ export const Comfort = {
   m_wheelSteps: 0,
   /** The view scrolls when the mouse is at the edge of the picture. */
   m_edgeScroll: true,
-  /** Text grows with the picture. In the original it ends at twice its size, which is small in a large picture. */
+  /** Text grows with the picture, but not more than the height of the windows in which it stands: in the original it is cut off when the picture is wide. There it also ends at twice its size, which is small in a large picture. So do the parts of windows that have one size there. */
   m_largeText: false,
+  /** On a screen that is wider than 16:9 menus and the control bar stand in its middle, 16:9 wide. The original makes them as wide as the screen. */
+  m_centerWindows: false,
   /** The keys of ComfortTranslator. */
   m_moreKeys: false,
   m_translator: null as ComfortTranslator | null,
+}
+
+/** The size of a part of a window that has the same in the original on every screen, such as the arrows beside a list. */
+export function sizeOfPart(pixels: number): number {
+  return Comfort.m_largeText ? Math.round(pixels * Math.max(1, Math.min(G.TheDisplay!.getUILayoutWidth() / 800, G.TheDisplay!.getHeight() / 600))) : pixels
 }
 
 /** How much wider the picture is than one of this shape. */

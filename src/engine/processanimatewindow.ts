@@ -65,9 +65,7 @@ export class ProcessAnimateWindowSlideFromRight extends ProcessAnimateWindow {
 
   constructor() {
     super()
-    this.m_maxVel.x = -40
     this.m_maxVel.y = 0
-    this.m_slowDownThreshold = 80
     this.m_slowDownRatio = fround(0.67)
     this.m_speedUpRatio = fround(2 - this.m_slowDownRatio)
   }
@@ -99,6 +97,10 @@ export class ProcessAnimateWindowSlideFromRight extends ProcessAnimateWindow {
     startPos.x = curPos.x = (restPos.x + travelDistance) | 0
     startPos.y = curPos.y = restPos.y
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.x = fround(-40 * scale)
+    this.m_slowDownThreshold = toInt(fround(80 * scale))
     vel.x = this.m_maxVel.x
     vel.y = 0
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
@@ -115,8 +117,9 @@ export class ProcessAnimateWindowSlideFromRight extends ProcessAnimateWindow {
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x < endPos.x) {
-      // The original does not move the window there: it can stop short of its place. The reference does.
+      // The original does not move the window there: it stops short of its place.
       curPos.x = endPos.x
+      win.winSetPosition(curPos.x, curPos.y)
       animWin.setFinished(true)
       return true
     }
@@ -170,9 +173,7 @@ export class ProcessAnimateWindowSlideFromLeft extends ProcessAnimateWindow {
 
   constructor() {
     super()
-    this.m_maxVel.x = 40
     this.m_maxVel.y = 0
-    this.m_slowDownThreshold = 80
     this.m_slowDownRatio = fround(0.67)
     this.m_speedUpRatio = fround(2 - this.m_slowDownRatio)
   }
@@ -202,6 +203,10 @@ export class ProcessAnimateWindowSlideFromLeft extends ProcessAnimateWindow {
     startPos.x = curPos.x = (restPos.x - travelDistance) | 0
     startPos.y = curPos.y = restPos.y
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.x = fround(40 * scale)
+    this.m_slowDownThreshold = toInt(fround(80 * scale))
     vel.set(this.m_maxVel)
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
   }
@@ -217,8 +222,9 @@ export class ProcessAnimateWindowSlideFromLeft extends ProcessAnimateWindow {
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x > endPos.x) {
-      // The original does not move the window there: it can stop short of its place. The reference does.
+      // The original does not move the window there: it stops short of its place.
       curPos.x = endPos.x
+      win.winSetPosition(curPos.x, curPos.y)
       animWin.setFinished(true)
       return true
     }
@@ -272,9 +278,7 @@ export class ProcessAnimateWindowSlideFromTop extends ProcessAnimateWindow {
 
   constructor() {
     super()
-    this.m_maxVel.y = 40
     this.m_maxVel.x = 0
-    this.m_slowDownThreshold = 80
     this.m_slowDownRatio = fround(0.67)
     this.m_speedUpRatio = fround(2 - this.m_slowDownRatio)
   }
@@ -304,6 +308,10 @@ export class ProcessAnimateWindowSlideFromTop extends ProcessAnimateWindow {
     startPos.x = curPos.x = restPos.x
     startPos.y = curPos.y = (restPos.y - travelDistance) | 0
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.y = fround(40 * scale)
+    this.m_slowDownThreshold = toInt(fround(80 * scale))
     vel.set(this.m_maxVel)
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
   }
@@ -374,9 +382,7 @@ export class ProcessAnimateWindowSlideFromBottom extends ProcessAnimateWindow {
 
   constructor() {
     super()
-    this.m_maxVel.y = -40
     this.m_maxVel.x = 0
-    this.m_slowDownThreshold = 80
     this.m_slowDownRatio = fround(0.67)
     this.m_speedUpRatio = fround(2 - this.m_slowDownRatio)
   }
@@ -406,6 +412,10 @@ export class ProcessAnimateWindowSlideFromBottom extends ProcessAnimateWindow {
     startPos.x = curPos.x = restPos.x
     startPos.y = curPos.y = (restPos.y + travelDistance) | 0
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.y = fround(-40 * scale)
+    this.m_slowDownThreshold = toInt(fround(80 * scale))
     vel.set(this.m_maxVel)
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
   }
@@ -651,9 +661,7 @@ export class ProcessAnimateWindowSlideFromTopFast extends ProcessAnimateWindow {
 
   constructor() {
     super()
-    this.m_maxVel.y = 60
     this.m_maxVel.x = 0
-    this.m_slowDownThreshold = 40
     this.m_slowDownRatio = fround(0.67)
     this.m_speedUpRatio = fround(4 - this.m_slowDownRatio)
   }
@@ -684,6 +692,10 @@ export class ProcessAnimateWindowSlideFromTopFast extends ProcessAnimateWindow {
     startPos.x = curPos.x = restPos.x
     startPos.y = curPos.y = -size.y | 0
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.y = fround(60 * scale)
+    this.m_slowDownThreshold = toInt(fround(40 * scale))
     vel.set(this.m_maxVel)
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
   }
@@ -754,9 +766,7 @@ export class ProcessAnimateWindowSlideFromRightFast extends ProcessAnimateWindow
 
   constructor() {
     super()
-    this.m_maxVel.x = -80
     this.m_maxVel.y = 0
-    this.m_slowDownThreshold = 60
     this.m_slowDownRatio = fround(0.77)
     this.m_speedUpRatio = fround(3 - this.m_slowDownRatio)
   }
@@ -803,6 +813,10 @@ export class ProcessAnimateWindowSlideFromRightFast extends ProcessAnimateWindow
     startPos.x = curPos.x = (restPos.x + travelDistance) | 0
     startPos.y = curPos.y = restPos.y
     win.winSetPosition(startPos.x, startPos.y)
+    // The way is as long as the screen is wide. The original has the same speed on each, so that a window takes its time on a large one.
+    const scale = fround(G.TheDisplay!.getWidth() / 800)
+    this.m_maxVel.x = fround(-80 * scale)
+    this.m_slowDownThreshold = toInt(fround(60 * scale))
     vel.x = this.m_maxVel.x
     vel.y = 0
     animWin.setAnimData(startPos, endPos, curPos, restPos, vel, (Clock.timeGetTime() + animWin.getDelay()) >>> 0, 0)
@@ -819,8 +833,9 @@ export class ProcessAnimateWindowSlideFromRightFast extends ProcessAnimateWindow
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x < endPos.x) {
-      // The original does not move the window there: it can stop short of its place. The reference does.
+      // The original does not move the window there: it stops short of its place.
       curPos.x = endPos.x
+      win.winSetPosition(curPos.x, curPos.y)
       animWin.setFinished(true)
       return true
     }

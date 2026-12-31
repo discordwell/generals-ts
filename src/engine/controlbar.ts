@@ -1272,6 +1272,13 @@ export class ControlBar extends SubsystemInterface {
     this.m_specialPowerLayout!.hide(true)
 
     this.m_specialPowerShortcutParent = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY(`${layoutName}:GenPowersShortcutBarParent`))
+    // It belongs to the right edge of the screen, also where other windows stand in the middle.
+    const originX = G.TheDisplay!.getUILayoutOriginX()
+    if (originX > 0 && this.m_specialPowerShortcutParent) {
+      const [x, y] = [ref(0), ref(0)]
+      this.m_specialPowerShortcutParent.winGetPosition(x, y)
+      this.m_specialPowerShortcutParent.winSetPosition(x.value + originX, y.value)
+    }
 
     const tempName = `${layoutName}:ButtonCommand%d`
     const parentName = `${layoutName}:ButtonParent%d`

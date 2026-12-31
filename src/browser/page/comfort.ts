@@ -7,7 +7,10 @@ export interface ComfortSettings {
   camera: 'original' | 'wide' | 'far'
   /** How many notches of the wheel lie between the lowest camera and the highest. */
   wheel: 'original' | 'quick'
+  /** Text grows with the picture and stays in its window, or is as large as in the original. */
   text: 'original' | 'large'
+  /** Menus and the control bar on a screen wider than 16:9. */
+  windows: 'original' | 'middle'
   /** Where the mouse at the edge of the picture scrolls. */
   edge: 'always' | 'full' | 'never'
   moreKeys: boolean
@@ -15,12 +18,17 @@ export interface ComfortSettings {
   soundBehind: boolean
 }
 
+/** The size of texts and the place of windows. What is there already has to be laid out anew afterwards, see size.ts. */
+export function applyLayout({ text, windows }: Pick<ComfortSettings, 'text' | 'windows'>): void {
+  Comfort.m_largeText = text === 'large'
+  Comfort.m_centerWindows = windows === 'middle'
+}
+
 /** When the engine is ready, and again when the player has chosen otherwise or has changed to full screen. */
-export function applyComfort({ camera, wheel, text, edge, moreKeys }: ComfortSettings, isFull: boolean): void {
+export function applyComfort({ camera, wheel, edge, moreKeys }: ComfortSettings, isFull: boolean): void {
   Comfort.m_fitWideScreens = camera !== 'original'
   Comfort.m_cameraHeight = camera === 'far' ? 1.5 : 1
   Comfort.m_wheelSteps = wheel === 'quick' ? 6 : 0
-  Comfort.m_largeText = text === 'large'
   Comfort.m_edgeScroll = edge === 'always' || (edge === 'full' && isFull)
   Comfort.m_moreKeys = moreKeys
   if (Comfort.m_translator === null) G.TheMessageStream?.attachTranslator(new ComfortTranslator(), 15) // before the game's own keys

@@ -59,19 +59,28 @@ export class ControlBarSchemeAnimation {
 /** What ControlBarScheme::init does with each of the windows that it moves. COMMAND_BAR_SIZE_OFFSET is 0. */
 function place(win: GameWindow, ul: ICoord2D, lr: ICoord2D, resMultiplier: Coord2D): void {
   let x: number, y: number
+  const originX = G.TheDisplay!.getUILayoutOriginX()
   const parent = win.winGetParent()
   if (parent) {
     const parX = ref(0)
     const parY = ref(0)
     parent.winGetScreenPosition(parX, parY)
-    x = REAL_TO_INT(fround(fround(fround(ul.x) * resMultiplier.x) - fround(parX.value)))
+    x = REAL_TO_INT(fround(fround(fround(ul.x) * resMultiplier.x) - fround(parX.value - originX)))
     y = REAL_TO_INT(fround(fround(fround(ul.y) * resMultiplier.y) - fround(parY.value)))
   } else {
-    x = REAL_TO_INT(fround(fround(ul.x) * resMultiplier.x))
+    x = REAL_TO_INT(fround(fround(ul.x) * resMultiplier.x)) + originX
     y = REAL_TO_INT(fround(fround(ul.y) * resMultiplier.y))
   }
   win.winSetPosition(x, y)
   win.winSetSize(REAL_TO_INT(fround(fround(lr.x - ul.x) * resMultiplier.x)), REAL_TO_INT(fround(fround(lr.y - ul.y) * resMultiplier.y)))
+}
+
+const layout_offset = new ICoord2D()
+/** The pictures of a scheme have their places in the part of the screen that windows are laid out for. */
+function inLayout(offset: ICoord2D): ICoord2D {
+  layout_offset.x = offset.x + G.TheDisplay!.getUILayoutOriginX()
+  layout_offset.y = offset.y
+  return layout_offset
 }
 
 /** Class that each scheme will have.  Contains all information about that scheme */
@@ -165,7 +174,7 @@ export class ControlBarScheme {
     }
     const manager = G.TheWindowManager!
     const resMultiplier = new Coord2D()
-    resMultiplier.x = fround(fround(G.TheDisplay!.getWidth()) / INT_TO_REAL(this.m_ScreenCreationRes.x))
+    resMultiplier.x = fround(fround(G.TheDisplay!.getUILayoutWidth()) / INT_TO_REAL(this.m_ScreenCreationRes.x))
     resMultiplier.y = fround(fround(G.TheDisplay!.getHeight()) / INT_TO_REAL(this.m_ScreenCreationRes.y))
 
     let win = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:PopupCommunicator'))
@@ -434,8 +443,8 @@ export class ControlBarSchemeManager {
     if (this.m_currentScheme) this.m_currentScheme.update()
   }
 
-  drawForeground(offset: ICoord2D): void { this.m_currentScheme?.drawForeground(this.m_multiplyer, offset) }
-  drawBackground(offset: ICoord2D): void { this.m_currentScheme?.drawBackground(this.m_multiplyer, offset) }
+  drawForeground(offset: ICoord2D): void { this.m_currentScheme?.drawForeground(this.m_multiplyer, inLayout(offset)) }
+  drawBackground(offset: ICoord2D): void { this.m_currentScheme?.drawBackground(this.m_multiplyer, inLayout(offset)) }
 
   setControlBarSchemeByPlayer(p: Player | null): void {
     const communicatorButton = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:PopupCommunicator'))
@@ -476,7 +485,7 @@ export class ControlBarSchemeManager {
 
     if (tempScheme) {
       // setup the multiplyer value
-      this.m_multiplyer.x = fround(fround(G.TheDisplay!.getWidth()) / fround(tempScheme.m_ScreenCreationRes.x))
+      this.m_multiplyer.x = fround(fround(G.TheDisplay!.getUILayoutWidth()) / fround(tempScheme.m_ScreenCreationRes.x))
       this.m_multiplyer.y = fround(fround(G.TheDisplay!.getHeight()) / fround(tempScheme.m_ScreenCreationRes.y))
       this.m_currentScheme = tempScheme
     } else {

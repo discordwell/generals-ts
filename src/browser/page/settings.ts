@@ -12,9 +12,9 @@ export interface Settings extends ComfortSettings {
 }
 
 /** What plays best. */
-export const BEST: Settings = { pictures: 60, camera: 'wide', wheel: 'quick', text: 'large', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, showClock: false }
+export const BEST: Settings = { pictures: 60, camera: 'wide', wheel: 'quick', text: 'large', windows: 'middle', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, showClock: false }
 /** As it was in 2003. */
-export const ORIGINAL: Settings = { pictures: 30, camera: 'original', wheel: 'original', text: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, showClock: false }
+export const ORIGINAL: Settings = { pictures: 30, camera: 'original', wheel: 'original', text: 'original', windows: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, showClock: false }
 
 const KEY = 'generals-ts settings'
 

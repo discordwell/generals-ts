@@ -17,7 +17,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
-import { applyComfort } from './comfort.ts'
+import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
@@ -156,6 +156,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   // WinMain
   G.TheVersion = new Version()
   G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
+  applyLayout(settings)
   applyComfort(settings, isFull)
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
@@ -192,7 +193,10 @@ function applySettings(): void {
 }
 link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
   ;({ settings, isFull } = now)
-  if (engine) applySettings()
+  if (engine) {
+    applySettings()
+    wanted ??= { width: G.TheDisplay!.getWidth(), height: G.TheDisplay!.getHeight() }
+  }
   focus(hasFocus)
 })
 
@@ -244,7 +248,7 @@ function frame(): boolean {
   if (!isDue(now)) return false
   G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
   last = now
-  if (wanted && changeSize(wanted.width, wanted.height)) wanted = null
+  if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
   running.update()
   keep(times.frames, performance.now() - now)
   faults.round()
@@ -320,7 +324,7 @@ link.on('tick', () => {
   link.send('ticked', engine && G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame() ? G.TheGameLogic!.getFrame() : null)
 })
 link.on<boolean>('focus', isActive => focus(isActive))
-/** The size that the window has now, until the picture has it too. */
+/** The size that the picture shall have, until it has it and all is laid out as the settings say. */
 let wanted: { width: number; height: number } | null = null
 link.on<{ width: number; height: number }>('size', size => {
   if (chosenResolution(XferDisk.files, RTS.GENERALS) === null) wanted = size

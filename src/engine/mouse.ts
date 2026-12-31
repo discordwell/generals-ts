@@ -323,7 +323,7 @@ export abstract class Mouse extends SubsystemInterface {
     let forceRecalc = false
     if (tooltip !== '' && width !== this.m_lastTooltipWidth) {
       forceRecalc = true
-      let widthInPixels = toInt(fround(fround(fround(G.TheDisplay!.getWidth()) * this.m_tooltipWidth) * width))
+      let widthInPixels = toInt(fround(fround(fround(G.TheDisplay!.getUILayoutWidth()) * this.m_tooltipWidth) * width))
       if (widthInPixels < 10) {
         widthInPixels = 120
       } else if (widthInPixels >>> 0 > G.TheDisplay!.getWidth()) {

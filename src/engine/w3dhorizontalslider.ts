@@ -51,7 +51,7 @@ export function W3DGadgetHorizontalSliderImageDraw(window: GameWindow, instData:
   if (fillSquare === null) return // the C++ reads it without asking
 
   const s = window.winGetUserData() as _SliderData
-  const xMulti = fround(G.TheDisplay!.getWidth() / 800)
+  const xMulti = fround(G.TheDisplay!.getUILayoutWidth() / 800)
 
   // figure out how many boxes we draw
   let numBoxes = 0

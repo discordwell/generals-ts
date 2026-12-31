@@ -20,7 +20,7 @@
 
 import {
   type _SliderData, G, GADGET_SIZE, GadgetGameMessage, type GameWindow, GameWindowMessage, GWS_MOUSE_TRACK, KEY_STATE_DOWN, KeyDefType, type Ref, ref, toInt, WIN_STATE_HILITED, type WindowMsgData,
-  WindowMsgHandledType,
+  WindowMsgHandledType, sizeOfPart,
 } from './all.ts'
 
 const { fround } = Math
@@ -242,7 +242,7 @@ export function GadgetVerticalSliderSystem(window: GameWindow, msg: number, mDat
       window.winGetSize(sizeX, sizeY)
       s.minVal = mData1 as number
       s.maxVal = mData2 as number
-      s.numTicks = fround(fround(sizeY.value - GADGET_SIZE) / fround(s.maxVal - s.minVal))
+      s.numTicks = fround(fround(sizeY.value - sizeOfPart(GADGET_SIZE)) / fround(s.maxVal - s.minVal))
       s.position = s.minVal
 
       // Translate to window coords
@@ -272,7 +272,7 @@ export function GadgetVerticalSliderSystem(window: GameWindow, msg: number, mDat
       const width = mData1 as number
       const thumb = window.winGetChild()
 
-      if (thumb) thumb.winSetSize(width, GADGET_SIZE)
+      if (thumb) thumb.winSetSize(width, sizeOfPart(GADGET_SIZE))
       break
     }
 

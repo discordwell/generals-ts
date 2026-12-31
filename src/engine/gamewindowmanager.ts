@@ -86,7 +86,7 @@ import {
   WIN_STATUS_ABOVE, WIN_STATUS_ACTIVE, WIN_STATUS_BELOW, WIN_STATUS_BORDER, WIN_STATUS_DESTROYED, WIN_STATUS_DRAGABLE, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE,
   WIN_STATUS_NO_FOCUS, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE, WIN_STATUS_SEE_THRU, WIN_STATUS_TAB_STOP, WIN_STATUS_WRAP_CENTERED, WinInputReturnCode, WinInstanceData,
   WindowMessageBoxData, type WindowMsgData, WindowMsgHandledType, _ComboBoxData, _EntryData, _ListboxData, _RadioButtonData, _SliderData, _TabControlData, _TextData, ref, toInt,
-  translate_AsciiString,
+  translate_AsciiString, sizeOfPart,
 } from './all.ts'
 
 const { fround } = Math
@@ -1399,7 +1399,7 @@ export abstract class GameWindowManager extends SubsystemInterface {
     if (instData.getStyle() & GWS_HORZ_SLIDER) {
       sliderData.numTicks = fround(fround(width - HORIZONTAL_SLIDER_THUMB_WIDTH) / fround(sliderData.maxVal - sliderData.minVal))
     } else {
-      sliderData.numTicks = fround(fround(height - GADGET_SIZE) / fround(sliderData.maxVal - sliderData.minVal))
+      sliderData.numTicks = fround(fround(height - sizeOfPart(GADGET_SIZE)) / fround(sliderData.maxVal - sliderData.minVal))
     }
 
     // Add the slider data struct to the window's class data
@@ -1448,7 +1448,7 @@ export abstract class GameWindowManager extends SubsystemInterface {
     winInstData.init()
 
     // size of button
-    const buttonWidth = 21
+    const buttonWidth = sizeOfPart(21)
 
     // ----------------------------------------------------------------------
     // Create Drop Down Button

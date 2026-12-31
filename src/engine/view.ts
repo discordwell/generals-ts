@@ -125,6 +125,8 @@ export abstract class View extends Snapshot {
   getWidth(): number { return this.m_width }
   setHeight(height: number): void { this.m_height = height }
   getHeight(): number { return this.m_height }
+  /** The height that was set. The view itself can go on below it, see W3DView. */
+  getFramedHeight(): number { return this.m_height }
   setOrigin(x: number, y: number): void {
     this.m_originX = x
     this.m_originY = y

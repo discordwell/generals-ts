@@ -74,11 +74,11 @@ export class GlobalLanguage extends SubsystemInterface {
   /** Adjusts font size for resolution. jba. */
   adjustFontSize(theFontSize: number): number {
     const { m_xResolution, m_yResolution } = G.TheWritableGlobalData!
-    // Windows grow with the height too, and text must stay in them.
-    let adjustFactor = fround((Comfort.m_largeText ? Math.min(m_xResolution, (m_yResolution * 16) / 9) : m_xResolution) / 800)
+    let adjustFactor = fround(m_xResolution / 800)
     adjustFactor = fround(1 + fround(fround(adjustFactor - 1) * this.m_resolutionFontSizeAdjustment))
+    const most = Comfort.m_largeText ? fround(m_yResolution / 600) : 2
+    if (adjustFactor > most) adjustFactor = most
     if (adjustFactor < 1) adjustFactor = 1
-    if (adjustFactor > 2 && !Comfort.m_largeText) adjustFactor = 2
     const pointSize = REAL_TO_INT_FLOOR(fround(theFontSize * adjustFactor))
     return pointSize
   }

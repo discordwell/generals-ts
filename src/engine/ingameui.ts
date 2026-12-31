@@ -29,7 +29,7 @@ import {
   RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL,
   type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
-  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS,
+  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -898,11 +898,11 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     if (y > 100) y = 100
     if (y < 0) y = 0
 
-    this.m_popupMessageData.x = REAL_TO_INT(fround(fround(G.TheDisplay!.getWidth()) * fround(INT_TO_REAL(x) / 100)))
+    this.m_popupMessageData.x = REAL_TO_INT(fround(fround(G.TheDisplay!.getUILayoutWidth()) * fround(INT_TO_REAL(x) / 100))) + G.TheDisplay!.getUILayoutOriginX()
     this.m_popupMessageData.y = REAL_TO_INT(fround(fround(G.TheDisplay!.getHeight()) * fround(INT_TO_REAL(y) / 100)))
     // cap the lower limit of the width
     if (width < 50) width = 50
-    this.m_popupMessageData.width = width
+    this.m_popupMessageData.width = sizeOfPart(width)
     this.m_popupMessageData.textColor = textColor
     this.m_popupMessageData.pause = pause
     this.m_popupMessageData.pauseMusic = pauseMusic
@@ -2042,7 +2042,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       const startX = REAL_TO_INT(fround(this.m_superweaponPosition.x * fround(G.TheDisplay!.getWidth())))
       let startY = REAL_TO_INT(fround(this.m_superweaponPosition.y * fround(G.TheDisplay!.getHeight())))
 
-      const bottomMargin = REAL_TO_INT(fround(fround(G.TheTacticalView!.getHeight()) * fround(0.82)))
+      const bottomMargin = REAL_TO_INT(fround(fround(G.TheTacticalView!.getFramedHeight()) * fround(0.82)))
 
       let marginExceeded = false
 

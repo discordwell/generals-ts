@@ -281,11 +281,12 @@ function parseScreenRect(x: Ref<number>, y: Ref<number>, width: Ref<number>, hei
   scanInt(strtok(null, seps)!, refTo(createRes, 'y'))
 
   // shrink or expand the screen region by the ratio of the current resolution divided by the creation resolution
-  const xScale = fround(fround(G.TheDisplay!.getWidth()) / fround(createRes.x))
+  const originX = G.TheDisplay!.getUILayoutOriginX()
+  const xScale = fround(fround(G.TheDisplay!.getUILayoutWidth()) / fround(createRes.x))
   const yScale = fround(fround(G.TheDisplay!.getHeight()) / fround(createRes.y))
-  screenRegion.lo.x = toInt(fround(fround(screenRegion.lo.x) * xScale))
+  screenRegion.lo.x = toInt(fround(fround(screenRegion.lo.x) * xScale)) + originX
   screenRegion.lo.y = toInt(fround(fround(screenRegion.lo.y) * yScale))
-  screenRegion.hi.x = toInt(fround(fround(screenRegion.hi.x) * xScale))
+  screenRegion.hi.x = toInt(fround(fround(screenRegion.hi.x) * xScale)) + originX
   screenRegion.hi.y = toInt(fround(fround(screenRegion.hi.y) * yScale))
 
   // given the screen region upper left compute the upper left that we will give this window, if we have a parent note that the position

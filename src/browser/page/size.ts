@@ -1,19 +1,21 @@
-// The window of the browser has another size. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
+// The window of the browser has another size, or the player wants texts and windows otherwise. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
-import { G, type GameWindow, HideControlBar, InGameUIFile, NAMEKEY, ref } from '../../engine/all.ts'
-import { limitCamera } from './comfort.ts'
+import { Comfort, G, type GameWindow, HideControlBar, InGameUIFile, NAMEKEY, ref } from '../../engine/all.ts'
+import { applyLayout, type ComfortSettings, limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
-export function changeSize(width: number, height: number): boolean {
+export function changeSize(width: number, height: number, layout: Pick<ComfortSettings, 'text' | 'windows'>): boolean {
   const TheDisplay = G.TheDisplay!
-  const before = { width: TheDisplay.getWidth(), height: TheDisplay.getHeight() }
-  if (before.width === width && before.height === height) return true
+  const before = { screen: TheDisplay.getWidth(), width: TheDisplay.getUILayoutWidth(), height: TheDisplay.getHeight(), left: TheDisplay.getUILayoutOriginX() }
+  const isLaidOut = Comfort.m_largeText === (layout.text === 'large') && Comfort.m_centerWindows === (layout.windows === 'middle')
+  if (before.screen === width && before.height === height && isLaidOut) return true
   if (G.TheGameLogic!.isLoadingMap() || TheDisplay.isMoviePlaying() || G.TheGameEngine!.isWaiting()) return false
 
   // A scene of a film, for one, has no control bar.
   const isBarHidden = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ControlBarParent'))?.winIsHidden() ?? false
   const fontScale = G.TheGlobalLanguageData!.adjustFontSize(1000)
+  applyLayout(layout)
   if (!TheDisplay.setDisplayMode(width, height, TheDisplay.getBitDepth(), TheDisplay.getWindowed())) return true
   G.TheWritableGlobalData!.m_xResolution = width
   G.TheWritableGlobalData!.m_yResolution = height
@@ -21,8 +23,8 @@ export function changeSize(width: number, height: number): boolean {
   G.TheMouse!.mouseNotifyResolutionChange()
   G.TheMouse!.setMouseLimits()
   const newFontScale = G.TheGlobalLanguageData!.adjustFontSize(1000) / fontScale
-  scaleTexts(width / before.width, height / before.height, newFontScale)
-  scaleWindows(width / before.width, height / before.height, newFontScale)
+  scaleTexts(width / before.screen, height / before.height, newFontScale)
+  scaleWindows(TheDisplay.getUILayoutWidth() / before.width, height / before.height, newFontScale, before.left, TheDisplay.getUILayoutOriginX())
 
   limitCamera()
   G.TheInGameUI!.recreateControlBar()
@@ -57,7 +59,8 @@ function scaleTexts(x: number, y: number, font: number): void {
   caption.blockPos.x = caption.position.x + width.value
 }
 
-function scaleWindows(x: number, y: number, font: number): void {
+/** `from` and `to` are the left edges of the part of the screen that windows are laid out for. */
+function scaleWindows(x: number, y: number, font: number, from: number, to: number): void {
   // A gadget moves its parts when its own size changes, so all places are read before the first is set. Parents come before their children.
   const places: { window: GameWindow; left: number; top: number; right: number; bottom: number }[] = []
   const walk = (first: GameWindow | null): void => {
@@ -72,9 +75,10 @@ function scaleWindows(x: number, y: number, font: number): void {
   walk(G.TheWindowManager!.winGetWindowList())
 
   for (const { window, left, top, right, bottom } of places) {
-    const [atX, atY] = [Math.round(left * x), Math.round(top * y)]
-    window.winSetPosition(atX, atY)
-    window.winSetSize(Math.round(right * x) - atX, Math.round(bottom * y) - atY)
+    const isInWindow = window.winGetParent() !== null
+    const placeX = (at: number): number => (isInWindow ? Math.round(at * x) : Math.round((at - from) * x) + to)
+    window.winSetPosition(placeX(left), Math.round(top * y))
+    window.winSetSize(placeX(right) - placeX(left), Math.round(bottom * y) - Math.round(top * y))
     const { m_headerTemplateName } = window.winGetInstanceData()
     const old = window.winGetFont()
     const template = m_headerTemplateName === '' ? null : G.TheHeaderTemplateManager!.getFontFromTemplate(m_headerTemplateName)

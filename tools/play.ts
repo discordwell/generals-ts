@@ -8,6 +8,7 @@
 //   --seed 1 --cash 10000 --speed 30
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
 //   --size 1024x768   of the picture
+//   --ratio 2         points of the screen in one pixel of the page, as on a screen with small ones. The picture has the points of --size
 //   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
@@ -49,6 +50,8 @@ declare const Engine: EngineType
 declare const times: Times
 
 export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'>> {
+  /** Points of the screen in one pixel of the page. */
+  ratio?: number
   browser?: 'chromium' | 'firefox' | 'webkit'
   /** Chromium alone: more pictures than the screen shows. With `fast` the game then goes as fast as the machine. */
   isUnlimited?: boolean
@@ -79,6 +82,7 @@ export interface WindowPlace {
 }
 
 export interface Game {
+  readonly ratio: number
   readonly page: Page
   readonly worker: Worker
   /** What a piece of code gives in the worker, where Engine is all of src/engine/all.ts. In every browser, unlike worker.evaluate. */
@@ -169,7 +173,7 @@ function describeTimes(): string {
   ].join('\n')
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
@@ -177,7 +181,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
   }[browser])
-  const context = await launched.newContext({ viewport: { width, height } })
+  const context = await launched.newContext({ viewport: { width: width / ratio, height: height / ratio }, deviceScaleFactor: ratio })
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))
   page.on('pageerror', error => onMessage(String(error)))
@@ -255,7 +259,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   })
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    page, worker, evaluate, frame, check, ask, memory, profile,
+    ratio, page, worker, evaluate, frame, check, ask, memory, profile,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
@@ -273,7 +277,13 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
 async function runStep(game: Game, step: string, out: string): Promise<void> {
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
-  const { mouse, keyboard } = game.page
+  const { keyboard, mouse: hand } = game.page
+  /** Places are points of the picture, and the browser counts in pixels of the page. */
+  const mouse = {
+    move: (x: number, y: number, how?: { steps: number }) => hand.move(x / game.ratio, y / game.ratio, how),
+    click: (x: number, y: number, how: { button: 'left' | 'right'; clickCount: number; delay: number }) => hand.click(x / game.ratio, y / game.ratio, how),
+    down: hand.down.bind(hand), up: hand.up.bind(hand), wheel: hand.wheel.bind(hand),
+  }
   const [x = 0, y = 0, x2 = 0, y2 = 0] = numbers
   const press = async (button: 'left' | 'right', clickCount = 1): Promise<void> => {
     await mouse.move(x, y)
@@ -343,7 +353,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     allowPositionals: true,
     options: {
       map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
-      slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, browser: { type: 'string', default: 'chromium' },
+      slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
       pass: { type: 'boolean', default: false },
       fast: { type: 'boolean', default: false },
@@ -361,7 +371,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], pictures: Number(values.pictures),
     settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1

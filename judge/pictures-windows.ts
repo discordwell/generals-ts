@@ -8,7 +8,7 @@ export interface WindowOrders {
   /** Whether it was one of these orders. */
   carryOut(what: string, rest: string): boolean
   /** Where the mouse has to go for "over WINDOW". */
-  middleOf(name: string): [number, number]
+  middleOf(name: string): [number, number] | null
   /** Before the orders of a picture are carried out. */
   drawn(): void
   /** The files that "drawn NAME" has written since it was last asked. */
@@ -186,7 +186,7 @@ export function prepareWindowOrders(): void {
     upgrade: rest => void G.ThePlayerList!.getLocalPlayer()!.addUpgrade(G.TheUpgradeCenter!.findUpgrade(rest)!, Engine.UpgradeStatusType.UPGRADE_STATUS_COMPLETE),
     message: rest => G.TheInGameUI!.message(rest),
     subtitle: rest => G.TheInGameUI!.militarySubtitle(rest, 8000),
-    popup: rest => G.TheInGameUI!.popupMessage(rest, 20, 20, 30, false, false),
+    popup: rest => G.TheInGameUI!.popupMessage(rest, 20, 20, 240, false, false),
     action(rest) {
       const { VICTORY, DEFEAT, LOCALDEFEAT } = Engine.ScriptAction_ScriptActionType
       const action = new Engine.ScriptAction(rest === 'victory' ? VICTORY : rest === 'defeat' ? DEFEAT : LOCALDEFEAT)
@@ -208,7 +208,10 @@ export function prepareWindowOrders(): void {
       },
       middleOf(name) {
         const window = G.TheWindowManager!.winGetWindowFromId(null, G.TheNameKeyGenerator!.nameToKey(name))
-        if (!window) throw new Error(`there is no window ${name}`)
+        if (!window) {
+          console.warn(`there is no window ${name}`)
+          return null
+        }
         const [x, y, width, height] = [ref(0), ref(0), ref(0), ref(0)]
         window.winGetScreenPosition(x, y)
         window.winGetSize(width, height)
