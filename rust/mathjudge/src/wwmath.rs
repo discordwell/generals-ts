@@ -1,6 +1,6 @@
 //! Vectors, matrices, quaternions, coordinates and collisions over random inputs. The tests are the same as in tools/original/wwmath.cpp and judge/wwmath.ts, number by number.
 use crate::judge::Judge;
-use math::aabox::AABoxClass;
+use math::aabox::{AABoxClass, MinMaxAABoxClass};
 use math::basetype as bt;
 use math::basetype::{Coord2D, Coord3D, ICoord2D, ICoord3D, IRegion2D, IRegion3D, RTS, Region2D, Region3D};
 use math::castres::CastResultStruct;
@@ -11,9 +11,10 @@ use math::matrix3::{self as m3x3, Matrix3x3};
 use math::matrix3d::{Matrix3D, To_D3DMATRIX};
 use math::matrix4::{Matrix4x4, To_D3DMATRIX_Matrix4x4, To_Matrix4x4};
 use math::obbox::OBBoxClass;
+use math::plane::PlaneClass;
 use math::quat::{self as qt, Quaternion};
-use math::sphere::SphereClass;
-use math::tri::TriClass;
+use math::sphere::{SphereClass, Spheres_Intersect};
+use math::tri::{Point_In_Triangle_2D, TriClass};
 use math::trig;
 use math::vector2::{self as vec2, Vector2};
 use math::vector3::{Equal_Within_Epsilon, Vector3};
@@ -242,6 +243,7 @@ pub const TESTS: &[(&str, Test)] = &[
     ("regions2", regions2),
     ("regions3", regions3),
     ("collisions", collisions),
+    ("shapes", shapes),
     // The same once more by the rules of the first game.
     ("generals:basetype_functions", basetype_functions),
     ("generals:coord2d", coord2d),
@@ -1256,4 +1258,82 @@ fn collisions(j: &mut Judge) {
     j.bool(CollisionMath::Collide_LineSegClass_TriClass(&line, &tri, &mut r));
     j.bool(CollisionMath::Collide_LineSegClass_AABoxClass(&line, &a, &mut r));
     j.hit(&r);
+}
+
+fn shapes(j: &mut Judge) {
+    let mut v = [j.near3(), j.near3(), j.near3(), j.near3()];
+    let how = j.next() % 8;
+    match how {
+        0 => v[1] = v[0],
+        1 => (v[0], v[2]) = (v[1], v[1]),
+        2 => v[2] = (v[0] + v[1]) * 0.5,
+        _ => {}
+    }
+    let mut p = j.near3();
+    match how {
+        3 => p = v[2],
+        4 => p = (v[0] + v[1]) * 0.5,
+        _ => {}
+    }
+
+    let plane = PlaneClass::of_Vector3_Vector3_Vector3(&v[0], &v[1], &v[2]);
+    j.all(plane.N);
+    j.put(plane.D);
+    let (t, inside) = plane.Compute_Intersection(&v[3], &p).unwrap_or((-7.0, false));
+    j.bool(inside);
+    j.put(t);
+    for axis in 0..3 {
+        let mut flags = 0;
+        j.bool(Point_In_Triangle_2D(&v[0], &v[1], &v[2], &p, axis, (axis + 1) % 3, &mut flags));
+        j.int(flags as i32);
+    }
+
+    let (line, other) = (LineSegClass::new(v[0], v[1]), LineSegClass::new(v[2], v[3]));
+    j.all(line.Find_Point_Closest_To(&p));
+    let found = line.Find_Intersection(&other);
+    j.bool(found.is_some());
+    for (point, fraction) in found.unwrap_or([(Vector3::new(7.0, 7.0, 7.0), 7.0); 2]) {
+        j.all(point);
+        j.put(fraction);
+    }
+    j.all(line.Compute_Point(t));
+
+    let q = j.turn();
+    let tm = Matrix3D::of_Quaternion_Vector3(&q, &j.near3());
+    let mut b = AABoxClass::of_Vector3_int(&v);
+    j.all([b.Center, b.Extent]);
+    let mut turned = b.Transform(&tm);
+    j.all([turned.Center, turned.Extent]);
+    turned.Translate(&p);
+    j.all(turned.Center);
+    turned = b.Transform(&tm);
+    j.all([turned.Center, turned.Extent]);
+    let mut corners = MinMaxAABoxClass::from(&b);
+    j.all([corners.MinCorner, corners.MaxCorner]);
+    corners.Add_Point(&p);
+    j.all([corners.MinCorner, corners.MaxCorner]);
+    corners.Add_Box_AABoxClass(&turned);
+    j.all([corners.MinCorner, corners.MaxCorner]);
+    corners = corners.Transform(&tm);
+    j.all([corners.MinCorner, corners.MaxCorner]);
+    b = AABoxClass::from(&corners);
+    j.all([b.Center, b.Extent]);
+    b = AABoxClass::of_Min_Max(&v[0], &v[3]);
+    j.all([b.Center, b.Extent]);
+    corners = MinMaxAABoxClass::Empty;
+    corners.Add_Box_AABoxClass(&b);
+    j.all([corners.MinCorner, corners.MaxCorner]);
+
+    let mut s = SphereClass::of_Vector3_int(&v[..1 + j.next() as usize % 4]);
+    j.all(s.Center);
+    j.put(s.Radius);
+    let radius = if how == 6 { 0.0 } else { j.near().abs() };
+    let o = SphereClass::new(if how == 5 { s.Center } else { p }, radius);
+    j.bool(Spheres_Intersect(&s, &o));
+    s.Add_Sphere(&o);
+    j.all(s.Center);
+    j.put(s.Radius);
+    s.Transform(&tm);
+    j.all(s.Center);
+    j.put(s.Radius);
 }

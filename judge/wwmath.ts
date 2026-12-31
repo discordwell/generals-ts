@@ -14,7 +14,7 @@ import { parseArgs, promisify } from 'node:util'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import * as bt from '../src/engine/basetype.ts'
 import { Coord2D, Coord3D, ICoord2D, ICoord3D, IRegion2D, IRegion3D, Region2D, Region3D } from '../src/engine/basetype.ts'
-import { AABoxClass } from '../src/engine/aabox.ts'
+import { AABoxClass, MinMaxAABoxClass } from '../src/engine/aabox.ts'
 import { CastResultStruct } from '../src/engine/castres.ts'
 import { CollisionMath } from '../src/engine/colmath.ts'
 import { FrustumClass } from '../src/engine/frustum.ts'
@@ -24,11 +24,12 @@ import { Matrix3x3 } from '../src/engine/matrix3.ts'
 import { DynamicMatrix3D, Matrix3D, To_D3DMATRIX } from '../src/engine/matrix3d.ts'
 import { Matrix4x4, To_D3DMATRIX_Matrix4x4, To_Matrix4x4 } from '../src/engine/matrix4.ts'
 import { OBBoxClass } from '../src/engine/obbox.ts'
+import { PlaneClass } from '../src/engine/plane.ts'
 import * as qt from '../src/engine/quat.ts'
 import { Quaternion, SlerpInfoStruct } from '../src/engine/quat.ts'
 import { ref } from '../src/engine/ref.ts'
-import { SphereClass } from '../src/engine/sphere.ts'
-import { TriClass } from '../src/engine/tri.ts'
+import { SphereClass, Spheres_Intersect } from '../src/engine/sphere.ts'
+import { Point_In_Triangle_2D, TriClass } from '../src/engine/tri.ts'
 import * as trig from '../src/engine/trig.ts'
 import * as vec2 from '../src/engine/vector2.ts'
 import { Vector2 } from '../src/engine/vector2.ts'
@@ -557,6 +558,40 @@ const tests: Record<string, () => void> = {
     fresh(); bool(CollisionMath.Collide_LineSegClass_AABoxClass(line, a, r)); hit(r)
     fresh(); bool(CollisionMath.Collide_LineSegClass_OBBoxClass(line, o, r)); hit(r)
     fresh(); r.Fraction = 0.5; bool(CollisionMath.Collide_LineSegClass_OBBoxClass(line, o, r)); bool(CollisionMath.Collide_LineSegClass_TriClass(line, tri, r)); bool(CollisionMath.Collide_LineSegClass_AABoxClass(line, a, r)); hit(r)
+  },
+
+  shapes() {
+    const p4 = [near3(), near3(), near3(), near3()] as const
+    const how = next() % 8
+    const middle = (): Vector3 => p4[0].plus(p4[1]).times(0.5)
+    if (how === 0) p4[1].set(p4[0])
+    if (how === 1) { p4[0].set(p4[1]); p4[2].set(p4[1]) }
+    if (how === 2) p4[2].set(middle())
+    const p = near3()
+    if (how === 3) p.set(p4[2])
+    if (how === 4) p.set(middle())
+
+    const plane = new PlaneClass(p4[0], p4[1], p4[2]); v(plane.N); put(plane.D)
+    const t = ref(-7); bool(plane.Compute_Intersection(p4[3], p, t)); put(t.value)
+    for (let axis = 0; axis < 3; axis++) { const flags = ref(0); bool(Point_In_Triangle_2D(p4[0], p4[1], p4[2], p, axis, (axis + 1) % 3, flags)); int(flags.value) }
+
+    const line = new LineSegClass(p4[0], p4[1]), other = new LineSegClass(p4[2], p4[3])
+    const p1 = new Vector3(7, 7, 7), p2 = new Vector3(7, 7, 7), at = new Vector3(), f1 = ref(7), f2 = ref(7)
+    v(line.Find_Point_Closest_To(p)); bool(line.Find_Intersection(other, p1, f1, p2, f2)); v(p1); put(f1.value); v(p2); put(f2.value)
+    line.Compute_Point(t.value, at); v(at)
+
+    const tm = new Matrix3D(); tm.Set_Quaternion_Vector3(turn(), near3())
+    const box = new AABoxClass(); box.Init_Vector3_int(p4, 4); v(box.Center); v(box.Extent)
+    const turned = box.clone(); turned.Transform(tm); v(turned.Center); v(turned.Extent)
+    turned.Translate(p); v(turned.Center); AABoxClass.Transform(tm, box, turned); v(turned.Center); v(turned.Extent)
+    const corners = new MinMaxAABoxClass(); corners.Init_AABoxClass(box); v(corners.MinCorner); v(corners.MaxCorner)
+    corners.Add_Point(p); v(corners.MinCorner); v(corners.MaxCorner); corners.Add_Box_AABoxClass(turned); v(corners.MinCorner); v(corners.MaxCorner)
+    corners.Transform(tm); v(corners.MinCorner); v(corners.MaxCorner); box.Init_MinMaxAABoxClass(corners); v(box.Center); v(box.Extent)
+    box.Init_Min_Max(p4[0], p4[3]); v(box.Center); v(box.Extent); corners.Init_Empty(); corners.Add_Box_AABoxClass(box); v(corners.MinCorner); v(corners.MaxCorner)
+
+    const s = SphereClass.of_Vector3_int(p4, 1 + (next() % 4)); v(s.Center); put(s.Radius)
+    const o = new SphereClass(how === 5 ? s.Center : p, how === 6 ? 0 : Math.abs(near()))
+    bool(Spheres_Intersect(s, o)); s.Add_Sphere(o); v(s.Center); put(s.Radius); s.Transform(tm); v(s.Center); put(s.Radius)
   },
 }
 

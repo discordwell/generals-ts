@@ -570,6 +570,41 @@ TEST(collisions) {
   r.Fraction = 0.5f; put(CollisionMath::Collide(line, o, &r)); put(CollisionMath::Collide(line, tri, &r)); put(CollisionMath::Collide(line, a, &r)); put(r);
 }
 
+/* Planes, triangles, spheres, boxes and the closest points of lines. Now and then two points are the same one, so that nothing is left of the plane or the triangle. */
+TEST(shapes) {
+  Vector3 v[4];
+  for (int i = 0; i < 4; i++) v[i] = near3();
+  uint32_t how = next() % 8;
+  if (how == 0) v[1] = v[0];
+  if (how == 1) v[2] = v[0] = v[1];
+  if (how == 2) v[2] = (v[0] + v[1]) * 0.5f;
+  Vector3 p = near3();
+  if (how == 3) p = v[2];
+  if (how == 4) p = (v[0] + v[1]) * 0.5f;
+
+  PlaneClass plane(v[0], v[1], v[2]); put(plane.N); put(plane.D);
+  float t = -7.0f; put(plane.Compute_Intersection(v[3], p, &t) == PlaneClass::INSIDE_SEGMENT); put(t);
+  for (int axis = 0; axis < 3; axis++) { unsigned char flags = 0; put(Point_In_Triangle_2D(v[0], v[1], v[2], p, axis, (axis + 1) % 3, flags)); put((int)flags); }
+
+  LineSegClass line(v[0], v[1]), other(v[2], v[3]);
+  Vector3 p1(7, 7, 7), p2(7, 7, 7), at; float f1 = 7, f2 = 7;
+  put(line.Find_Point_Closest_To(p)); put(line.Find_Intersection(other, &p1, &f1, &p2, &f2)); put(p1); put(f1); put(p2); put(f2);
+  line.Compute_Point(t, &at); put(at);
+
+  Matrix3D tm; { Quaternion q = turn(); tm.Set(q, near3()); }
+  AABoxClass box; box.Init(v, 4); put(box.Center); put(box.Extent);
+  AABoxClass turned = box; turned.Transform(tm); put(turned.Center); put(turned.Extent);
+  turned.Translate(p); put(turned.Center); AABoxClass::Transform(tm, box, &turned); put(turned.Center); put(turned.Extent);
+  MinMaxAABoxClass corners(box); put(corners.MinCorner); put(corners.MaxCorner);
+  corners.Add_Point(p); put(corners.MinCorner); put(corners.MaxCorner); corners.Add_Box(turned); put(corners.MinCorner); put(corners.MaxCorner);
+  corners.Transform(tm); put(corners.MinCorner); put(corners.MaxCorner); box.Init(corners); put(box.Center); put(box.Extent);
+  box.Init_Min_Max(v[0], v[3]); put(box.Center); put(box.Extent); corners.Init_Empty(); corners.Add_Box(box); put(corners.MinCorner); put(corners.MaxCorner);
+
+  SphereClass s(v, 1 + next() % 4); put(s.Center); put(s.Radius);
+  SphereClass o(how == 5 ? s.Center : p, how == 6 ? 0.0f : WWMath::Fabsf(near()));
+  put(Spheres_Intersect(s, o)); s.Add_Sphere(o); put(s.Center); put(s.Radius); s.Transform(tm); put(s.Center); put(s.Radius);
+}
+
 int main(int argc, char **argv) {
   WWMath::Init();
   const char *name = argv[1];

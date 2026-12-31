@@ -64,3 +64,4 @@ generals:basetype_functions 555dc617
 generals:coord2d b4d30add
 random:original 6b13bd5c
 random:reference 43a454a4
+shapes 5cb0bacf
