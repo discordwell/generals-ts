@@ -20,9 +20,9 @@
 // game has, and what editors ask of a buffer. The C++ writes the same code for each property of a particle; here it stands once, in ParticleKeyFrames.
 
 import {
-  AABoxClass, type CameraClass, NewParticleStruct, type ParticleEmitterClass, type ParticleEmitterDefClass, type ParticlePropertyStruct, PointGroupClass, PointGroupClass_FlagsType,
-  PredictiveLODOptimizerClass, type RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_PARTICLEBUFFER, type SceneClass, SceneClass_RegType, type SphereClass, Vector2, Vector3,
-  WW3D, WW3DAssetManager, WWMATH_EPSILON, WWMATH_PI,
+  AABoxClass, NewParticleStruct, type ParticleEmitterClass, type ParticleEmitterDefClass, type ParticlePropertyStruct, PointGroupClass, PointGroupClass_FlagsType,
+  type RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_PARTICLEBUFFER, type SceneClass, SceneClass_RegType, type SphereClass, Vector3,
+  WW3D, WW3DAssetManager, WWMATH_EPSILON,
 } from './all.ts'
 import { SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
 import { Random3Class } from './random.ts'
@@ -36,7 +36,7 @@ const LodCount = 17
 const oo_intmax = 1 / 0x7fffffff
 const rand_gen = new Random3Class()
 
-const cam = new Vector3(), vpr_min = new Vector2(), vpr_max = new Vector2(), min_coords = new Vector3(), max_coords = new Vector3()
+const cam = new Vector3(), min_coords = new Vector3(), max_coords = new Vector3()
 
 /** The values of a property over the life of a particle, and what chance adds for each particle. */
 class ParticleKeyFrames {
@@ -142,7 +142,6 @@ export class ParticleBufferClass extends RenderObjClass {
   /** One in 16 of the particles is left out for each of it. */
   private DecimationThreshold = 0
   private LodBias = 1
-  private ProjectedArea = 0
   private readonly Value = new Float32Array(LodCount + 1)
   private readonly Cost = new Float32Array(LodCount)
 
@@ -379,37 +378,7 @@ export class ParticleBufferClass extends RenderObjClass {
     box.set(this.BoundingBox)
   }
 
-  override Prepare_LOD(camera: CameraClass): void {
-    if (!this.Is_Not_Hidden_At_All()) return
-
-    // Estimate the screen area of the particle buffer: the lesser of the projection of the bounding sphere, which may grossly overestimate it, and of the screen area of
-    // an individual particle times the maximum number of particles, which may be too high for densely overlapping ones.
-    camera.Get_Position(cam)
-    const viewport = camera.Get_Viewport_void()
-    camera.Get_View_Plane(vpr_min, vpr_max)
-    const width_factor = viewport.Width() / (vpr_max.X - vpr_min.X)
-    const height_factor = viewport.Height() / (vpr_max.Y - vpr_min.Y)
-    const sphere = this.Get_Bounding_Sphere()
-    const dist = Vector3.Distance(sphere.Center, cam)
-    const bounding = dist ? sphere.Radius / dist : 0
-    const particle = dist ? this.MaxSize / dist : 0
-    const proj_area = WWMATH_PI * Math.min(bounding * bounding, particle * particle * this.MaxNum) * width_factor * height_factor
-
-    // Filter the area over time so we don't get as many pops in the LOD algorithm
-    this.ProjectedArea = 0.9 * this.ProjectedArea + 0.1 * proj_area
-
-    // Ensure lod is no less than minimum allowed
-    const minlod = this.Calculate_Cost_Value_Arrays(this.ProjectedArea, this.Value, this.Cost)
-    if (this.Get_LOD_Level() < minlod) this.Set_LOD_Level(minlod)
-
-    PredictiveLODOptimizerClass.Add_Object(this)
-  }
-  override Increment_LOD(): void { if (this.DecimationThreshold > 0) this.DecimationThreshold-- }
-  /** The C++ lets it go one further, beyond the arrays. */
-  override Decrement_LOD(): void { if (this.DecimationThreshold < LodCount - 1) this.DecimationThreshold++ }
   override Get_Cost(): number { return this.Cost[LodCount - 1 - this.DecimationThreshold]! }
-  override Get_Value(): number { return this.Value[LodCount - 1 - this.DecimationThreshold]! }
-  override Get_Post_Increment_Value(): number { return this.Value[LodCount - this.DecimationThreshold]! }
   override Set_LOD_Level(lod: number): void { this.DecimationThreshold = LodCount - 1 - Math.min(Math.max(lod, 0), LodCount - 1) }
   override Get_LOD_Level(): number { return LodCount - 1 - this.DecimationThreshold }
   override Get_LOD_Count(): number { return LodCount }

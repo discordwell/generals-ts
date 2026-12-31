@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: segline.h and segline.cpp.
 
 import {
-  AABoxClass, LineSegClass, PredictiveLODOptimizerClass, RenderObjClass, RenderObjClass_CLASSID_SEGLINE, type ShaderClass, SphereClass, Vector2, Vector3, WW3D, ref,
-  type CameraClass, type RayCollisionTestClass, type RenderInfoClass, type TextureClass,
+  AABoxClass, LineSegClass, RenderObjClass, RenderObjClass_CLASSID_SEGLINE, type ShaderClass, SphereClass, Vector2, Vector3, WW3D, ref,
+  type RayCollisionTestClass, type RenderInfoClass, type TextureClass,
 } from './all.ts'
 import { SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
 import { MAX_SEGLINE_SUBDIV_LEVELS, SegLineRendererClass, type SegLineRendererClass_TextureMapMode } from './seglinerenderer.ts'
@@ -38,7 +38,6 @@ export class SegmentedLineClass extends RenderObjClass {
   /** If >0, the line will be subdivided with random noise: more levels, more polygons. */
   MaxSubdivisionLevels = 0
   /** Used in LOD calculations */
-  NormalizedScreenArea = 0
   /** In object space, three numbers for each point */
   PointLocations = new Float32Array(6)
   NumPoints = 0
@@ -49,7 +48,6 @@ export class SegmentedLineClass extends RenderObjClass {
     this.LineRenderer = new SegLineRendererClass(src && src.LineRenderer)
     if (!src) return
     this.MaxSubdivisionLevels = src.MaxSubdivisionLevels
-    this.NormalizedScreenArea = src.NormalizedScreenArea
     this.PointLocations = src.PointLocations.slice()
     this.NumPoints = src.NumPoints
   }
@@ -213,41 +211,7 @@ export class SegmentedLineClass extends RenderObjClass {
     box.Init_Min_Max(min_coords, max_coords)
   }
 
-  override Prepare_LOD(camera: CameraClass): void {
-    // Find the maximum screen dimension of the object in pixels
-    this.NormalizedScreenArea = this.Get_Screen_Size(camera)
-
-    // Ensure subdivision level is legal
-    this.LineRenderer.Set_Current_Subdivision_Level(Math.min(this.LineRenderer.Get_Current_Subdivision_Level(), this.MaxSubdivisionLevels))
-
-    // Prepare LOD processing if the line has subdivision enabled:
-    if (this.MaxSubdivisionLevels > 0) PredictiveLODOptimizerClass.Add_Object(this)
-    else PredictiveLODOptimizerClass.Add_Cost(this.Get_Cost()) // Not added to optimizer, need to add cost
-  }
-  override Increment_LOD(): void {
-    this.LineRenderer.Set_Current_Subdivision_Level(Math.min(this.LineRenderer.Get_Current_Subdivision_Level() + 1, this.MaxSubdivisionLevels))
-  }
-  override Decrement_LOD(): void {
-    const lvl = this.LineRenderer.Get_Current_Subdivision_Level()
-    if (lvl > 0) this.LineRenderer.Set_Current_Subdivision_Level(lvl - 1)
-  }
   override Get_Cost(): number { return this.Get_Num_Polys() }
-  override Get_Value(): number {
-    // If we are at the minimum LOD, we must return AT_MIN_LOD.
-    if (this.LineRenderer.Get_Current_Subdivision_Level() === 0) return RenderObjClass.AT_MIN_LOD
-    return fround(this.Benefit(this.Get_Num_Polys()) / this.Get_Cost())
-  }
-  override Get_Post_Increment_Value(): number {
-    // If we are at the maximum LOD, we must return AT_MAX_LOD.
-    if (this.LineRenderer.Get_Current_Subdivision_Level() === this.MaxSubdivisionLevels) return RenderObjClass.AT_MAX_LOD
-    // Assumption: each subdivision level doubles polycount, and Cost() == polycount
-    const polycount = 2 * this.Get_Num_Polys()
-    return fround(this.Benefit(polycount) / polycount)
-  }
-  private Benefit(polycount: number): number {
-    const benefit_factor = fround(1 - fround(0.5 / fround(polycount * polycount)))
-    return fround(benefit_factor * this.NormalizedScreenArea)
-  }
   override Set_LOD_Level(lod: number): void { this.LineRenderer.Set_Current_Subdivision_Level(Math.min(Math.max(0, lod), this.MaxSubdivisionLevels)) }
   override Get_LOD_Level(): number { return this.LineRenderer.Get_Current_Subdivision_Level() }
   override Get_LOD_Count(): number { return this.MaxSubdivisionLevels }

@@ -24,10 +24,10 @@
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type { AABoxIntersectionTestClass, CameraClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
+import type { AABoxIntersectionTestClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
-  RenderObjClass_IGNORE_LOD_COST, RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
+  RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
   RenderObjClass_IS_NOT_HIDDEN_AT_ALL, RenderObjClass_IS_REALLY_VISIBLE, RenderObjClass_IS_SELF_SHADOWED, RenderObjClass_IS_TRANSLUCENT, RenderObjClass_IS_VISIBLE,
   RenderObjClass_SUBOBJS_MATCH_LOD, RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY,
 } from './enums.ts'
@@ -36,17 +36,13 @@ import type { HTreeClass } from './htree.ts'
 import type { MaterialInfoClass } from './matinfo.ts'
 import { Matrix3D } from './matrix3d.ts'
 import { type MultiListNodeClass, type MultiListObject, Remove_From_All_Lists } from './multilist.ts'
-import { PredictiveLODOptimizerClass } from './predlod.ts'
 import type { Ref } from './ref.ts'
 import { SphereClass } from './sphere.ts'
-import { Vector2 } from './vector2.ts'
 import { Vector3 } from './vector3.ts'
 import { WW3D } from './ww3d.ts'
-import { WWMATH_FLOAT_MAX, WWMATH_PI } from './wwmath.ts'
+import { WWMATH_FLOAT_MAX } from './wwmath.ts'
 
 const fround = Math.fround
-const vpr_min = new Vector2()
-const vpr_max = new Vector2()
 
 /** The C++ compares the bits, so -0 is not 0. */
 function Check_Is_Transform_Identity(m: Matrix3D): boolean {
@@ -267,20 +263,12 @@ export abstract class RenderObjClass implements MultiListObject {
   Update_Obj_Space_Bounding_Volumes(): void {}
 
   // Predictive LOD
-  Prepare_LOD(_camera: CameraClass): void {
-    // Since we are not adding this object to the predictive LOD optimizer, at least add its cost in.
-    PredictiveLODOptimizerClass.Add_Cost(this.Get_Cost())
-  }
   Recalculate_Static_LOD_Factors(): void {}
-  Increment_LOD(): void {}
-  Decrement_LOD(): void {}
   Get_Cost(): number {
     const polycount = this.Get_Num_Polys()
     // If polycount is zero set Cost to a small nonzero amount to avoid divisions by zero.
     return fround(polycount !== 0 ? polycount : 0.000001)
   }
-  Get_Value(): number { return RenderObjClass.AT_MIN_LOD }
-  Get_Post_Increment_Value(): number { return RenderObjClass.AT_MAX_LOD }
   Set_LOD_Level(_lod: number): void {}
   Get_LOD_Level(): number { return 0 }
   Get_LOD_Count(): number { return 1 }
@@ -299,18 +287,6 @@ export abstract class RenderObjClass implements MultiListObject {
   Get_User_Data(): unknown { return this.User_Data }
   Get_Num_Snap_Points(): number { return 0 }
   Get_Snap_Point(_index: number, _set: Vector3): void {}
-  /** get normalized area of object: its bounding sphere on the screen, as if the object was at the center. */
-  Get_Screen_Size(camera: CameraClass): number {
-    const cam = camera.Get_Position()
-    const viewport = camera.Get_Viewport_void()
-    camera.Get_View_Plane(vpr_min, vpr_max)
-    const width_factor = fround(viewport.Width() / fround(vpr_max.X - vpr_min.X))
-    const height_factor = fround(viewport.Height() / fround(vpr_max.Y - vpr_min.Y))
-    const sphere = this.Get_Bounding_Sphere()
-    const dist = sphere.Center.minus(cam).Length()
-    const radius = dist ? fround(sphere.Radius / dist) : 0
-    return fround(fround(fround(fround(WWMATH_PI * radius) * radius) * width_factor) * height_factor)
-  }
   Scale(_scale: number): void {}
   Scale_float_float_float(_scalex: number, _scaley: number, _scalez: number): void {}
   /** set's a scale factor that's factored into transform matrix. */
@@ -355,8 +331,6 @@ export abstract class RenderObjClass implements MultiListObject {
   Is_Sub_Objects_Match_LOD_Enabled(): boolean { return (this.Bits & RenderObjClass_SUBOBJS_MATCH_LOD) !== 0 }
   Set_Sub_Object_Transforms_Dirty(onoff: boolean): void { this.flag(RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY, onoff) }
   Are_Sub_Object_Transforms_Dirty(): boolean { return (this.Bits & RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY) !== 0 }
-  Set_Ignore_LOD_Cost(onoff: boolean): void { this.flag(RenderObjClass_IGNORE_LOD_COST, onoff) }
-  Is_Ignoring_LOD_Cost(): boolean { return (this.Bits & RenderObjClass_IGNORE_LOD_COST) !== 0 }
   Set_Is_Self_Shadowed(): void { this.flag(RenderObjClass_IS_SELF_SHADOWED, true) }
   Unset_Is_Self_Shadowed(): void { this.flag(RenderObjClass_IS_SELF_SHADOWED, false) }
   Is_Self_Shadowed(): boolean { return (this.Bits & RenderObjClass_IS_SELF_SHADOWED) !== 0 }

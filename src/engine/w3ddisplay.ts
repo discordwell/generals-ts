@@ -29,7 +29,7 @@
 
 import {
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
-  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
+  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
   type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
   WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
@@ -146,7 +146,6 @@ export class W3DDisplay extends Display {
       this.m_myLight[j] = null
     }
 
-    PredictiveLODOptimizerClass.Free()
 
     // shutdown
     W3DShaderManager.shutdown()

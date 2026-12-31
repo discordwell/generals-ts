@@ -22,7 +22,7 @@
 
 import {
   type CameraClass, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DFILL_POINT, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DVIEWPORT8, D3D_OK, DX8TextureManagerClass, DX8Wrapper,
-  Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, PredictiveLODOptimizerClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
+  Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
   type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, TextureFilterClass, TextureFilterClass_TextureFilterMode, TextureLoader, TheDX8MeshRenderer, Vector3,
   WW3DAssetManager, WW3DErrorType, ref,
 } from './all.ts'
@@ -70,8 +70,6 @@ export class WW3D {
   }
 
   static Shutdown(): WW3DErrorType {
-    // Free memory in predictive LOD optimizer
-    PredictiveLODOptimizerClass.Free()
 
     // Release all of our assets
     WW3DAssetManager.Get_Instance()?.Free_Assets()

@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: w3dexclusionlist.cpp and w3dexclusionlist.h.
 
-import { untranslated } from './all.ts'
 import type { HAnimClass } from './hanim.ts'
 import type { HTreeClass } from './htree.ts'
 import type { PrototypeClass } from './proto.ts'
@@ -46,7 +45,4 @@ export class W3DExclusionListClass {
   }
   Is_Excluded_char(root_name: string): boolean { return this.NameHash.has(root_name) }
 
-  // Not translated yet.
-  Names: unknown = null
-  destroy(): void { return untranslated('W3DExclusionListClass::~W3DExclusionListClass') }
 }

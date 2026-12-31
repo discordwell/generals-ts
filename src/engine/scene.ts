@@ -200,8 +200,6 @@ export class SimpleSceneClass extends SceneClass {
     for (it.First(); !it.Is_Done(); it.Next()) {
       const robj = it.Peek_Obj()
       robj.Set_Visible(robj.Is_Force_Visible() || !camera.Cull_Sphere(robj.Get_Bounding_Sphere()))
-      // Prepare visible objects for LOD:
-      if (robj.Is_Really_Visible() && !robj.Is_Ignoring_LOD_Cost()) robj.Prepare_LOD(camera)
     }
     this.Visibility_Checked = true
   }

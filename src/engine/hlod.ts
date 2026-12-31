@@ -24,10 +24,10 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HLod, type SubObjectArray, type W3dHLod } from '../formats/w3d.ts'
 import { W3D_CHUNK_HLOD } from '../formats/w3d_file.ts'
 import {
-  AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PredictiveLODOptimizerClass, PrototypeClass, PrototypeLoaderClass, RENDER_SHADOW, RenderObjClass,
+  AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PrototypeClass, PrototypeLoaderClass, RENDER_SHADOW, RenderObjClass,
   RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_NULL, RenderObjClass_CLASSID_OBBOX,
   RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type AABoxIntersectionTestClass, type CameraClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
+  type AABoxIntersectionTestClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
   type ProxyClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass,
   type Vector3,
 } from './all.ts'
@@ -503,23 +503,6 @@ export class HLodClass extends Animatable3DObjClass {
     return res
   }
 
-  override Prepare_LOD(camera: CameraClass): void {
-    if (!this.Is_Not_Hidden_At_All()) return
-    // Find the maximum screen dimension of the object in pixels
-    const norm_area = this.Get_Screen_Size(camera)
-    // Prepare LOD processing if this object has more than one LOD:
-    if (this.Lod.length > 1) {
-      // Prepare cost and value arrays (and ensure current LOD doesn't violate clamping):
-      const minlod = this.Calculate_Cost_Value_Arrays(norm_area, this.Value, this.Cost)
-      if (this.CurLod < minlod) this.Set_LOD_Level(minlod)
-      PredictiveLODOptimizerClass.Add_Object(this)
-    } else {
-      // Not added to optimizer, need to add cost
-      PredictiveLODOptimizerClass.Add_Cost(this.Get_Cost())
-    }
-    // Recursively call for the additional objects:
-    for (const { Model } of this.AdditionalModels.Nodes) if (Model.Is_Not_Hidden_At_All()) Model.Prepare_LOD(camera)
-  }
   /** The Cost metric is simply the number of polygons, and the Benefit Metric is 1 - 0.5 / #polygons^2. */
   override Recalculate_Static_LOD_Factors(): void {
     for (const lod of this.Lod) {
@@ -534,15 +517,7 @@ export class HLodClass extends Animatable3DObjClass {
       lod.BenefitFactor = polycount !== 0 ? fround(1 - fround(0.5 / fround(Math.imul(polycount, polycount)))) : 0
     }
   }
-  override Increment_LOD(): void {
-    if (this.CurLod < this.Lod.length - 1) this.Change_LOD(this.CurLod + 1)
-  }
-  override Decrement_LOD(): void {
-    if (this.CurLod >= 1) this.Change_LOD(this.CurLod - 1)
-  }
   override Get_Cost(): number { return this.Cost[this.CurLod]! }
-  override Get_Value(): number { return this.Value[this.CurLod]! }
-  override Get_Post_Increment_Value(): number { return this.Value[this.CurLod + 1]! }
   override Set_LOD_Level(lod: number): void {
     lod = Math.min(Math.max(0, lod), this.Lod.length - 1)
     if (lod !== this.CurLod) this.Change_LOD(lod)
