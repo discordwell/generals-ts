@@ -176,7 +176,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
 
     // If a script should change the ready frame, we need to update the paused frame. This value isn't
     // used directly to determine if paused or not... it uses m_pausedCount.
-    this.m_pausedOnFrame = G.TheGameLogic!.getFrame()
+    if (!RTS.GENERALS) this.m_pausedOnFrame = G.TheGameLogic!.getFrame()
   }
 
   resolveSpecialPower(): void {}

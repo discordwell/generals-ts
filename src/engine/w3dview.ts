@@ -27,7 +27,7 @@ import {
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
-  W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt,
+  W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1429,7 +1429,7 @@ export class W3DView extends View implements SubsystemInterface {
     }
 
     info.angle.startAngle = this.m_angle
-    info.angle.endAngle = angle
+    info.angle.endAngle = RTS.GENERALS ? fround(this.m_angle + angle) : angle // Generals turns by the angle, and not to it.
     this.startRotation(milliseconds, easeIn, easeOut)
   }
 
@@ -1728,7 +1728,7 @@ export class W3DView extends View implements SubsystemInterface {
           const angle = angleToward(dir.X, dir.Y, dirLength)
 
           if (info.curFrame <= info.numFrames) {
-            const factor = info.ease.call(fround(info.curFrame / info.numFrames))
+            const factor = RTS.GENERALS ? fround(1 / (info.numFrames - info.curFrame + 1)) : info.ease.call(fround(info.curFrame / info.numFrames))
             const angleDiff = fround(normAngle(fround(angle - this.m_angle)) * factor)
             this.m_angle = normAngle(fround(this.m_angle + angleDiff))
             this.setTimeMultiplierOfRotation(factor)
