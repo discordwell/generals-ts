@@ -37,7 +37,8 @@ Everything else is as in the original, its faults too: a comment says where one 
   `OverchargeBehavior`); who has reached his place at a dock has reached it (`DockUpdate`); the last carriage of a train does not take its own locomotive (`RailroadBehavior.pulls`).
 - The shadow of a part that no longer throws one is gone (`constructVolume` of `w3dvolumetricshadow.ts`). Both originals go on drawing the old one, turned with the part: a dark band on a bomber whose bay has opened.
 - An arrow key, a key that turns or zooms the camera or the middle button moves the camera only as long as it is down (`LookAtTranslator.letGo`, `InGameUI.moveCameraByKeys`). When a window gets the message that it goes up, such as the
-  line for the name of a saved game, the original goes on: the view runs to the end of the map with the next key. And nobody is followed any more when a game ends or another one is loaded (`View.reset`).
+  line for the name of a saved game, the original goes on: the view runs to the end of the map with the next key. The same holds for the right button:
+  a click shorter than a frame that takes back a chosen command left the view running after the mouse. And nobody is followed any more when a game ends or another one is loaded (`View.reset`).
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 
 ## Numbers

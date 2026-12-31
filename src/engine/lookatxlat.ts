@@ -390,13 +390,15 @@ export class LookAtTranslator extends GameMessageTranslator {
 
   /**
    * Repair: a window can use up the message that a key or a button has gone up, as the line for the name of a saved game does. In the original the view goes on turning then, and scrolls to the
-   * end of the map with the next key, whatever that is.
+   * end of the map with the next key, whatever that is. SelectionTranslator uses up the end of a right click that takes back a command, and ends the scrolling before this translator has begun it
+   * when the click is shorter than a frame, as a tap is.
    */
   private letGo(): void {
     const { scrollDir } = LookAtXlatFile
     for (let i = 0; i < 4; i++) if (scrollDir[i] && !G.TheKeyboard!.getKeyStateBit(ARROWS[i]!, KEY_STATE_DOWN)) scrollDir[i] = false
     if (this.m_isScrolling && this.m_scrollType === LookAtTranslator_SCROLL_KEY && !scrollDir.includes(true)) this.stopScrolling()
     if (this.m_isRotating && G.TheMouse!.getMouseStatus().middleState === MouseButtonState.MBS_Up) this.m_isRotating = false
+    if (this.m_isScrolling && this.m_scrollType === LookAtTranslator_SCROLL_RMB && G.TheMouse!.getMouseStatus().rightState === MouseButtonState.MBS_Up) this.stopScrolling()
   }
 
   /** The case MSG_FRAME_TICK of translateGameMessage. */

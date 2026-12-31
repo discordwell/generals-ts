@@ -136,3 +136,21 @@ test('a key or a button that goes up while a window has the keyboard and the mou
   assert.equal(scrolled, 1)
   assert.equal(angle, 0)
 })
+
+test('a right click shorter than a frame that takes back a command does not leave the view running', () => {
+  let scrolled = 0
+  let isScrolling = false
+  Object.assign(G, {
+    TheShell: null, TheStatsCollector: null, TheGameLogic: quiet({ getFrame: () => 1 }), TheDisplay: { getWidth: () => 800, getHeight: () => 600 }, TheMouse: quiet({ getMouseStatus: () => ({ rightState: MouseButtonState.MBS_Up }) }),
+    TheFramePacer: { getBaseOverUpdateFpsRatio: () => 1 }, TheWritableGlobalData: { m_horizontalScrollSpeedFactor: 1, m_verticalScrollSpeedFactor: 1, m_keyboardScrollFactor: 1 },
+    TheInGameUI: quiet({ getInputEnabled: () => true, isScrolling: () => isScrolling, setScrolling: (is: boolean) => void (isScrolling = is) }), TheTacticalView: quiet({ scrollBy: () => void scrolled++ }),
+  })
+  const translator = new LookAtTranslator()
+  const tell = (type: GameMessage_Type, x = 0): void => void translator.translateGameMessage({ getType: () => type, getArgument: () => ({ integer: 0, pixel: new ICoord2D(x, 300) }) } as never)
+  tell(GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, 400) // SelectionTranslator comes first, and has kept that the button went up.
+  tell(GameMessage_Type.MSG_FRAME_TICK)
+  tell(GameMessage_Type.MSG_RAW_MOUSE_POSITION, 500)
+  tell(GameMessage_Type.MSG_FRAME_TICK)
+  assert.equal(isScrolling, false)
+  assert.equal(scrolled, 0)
+})
