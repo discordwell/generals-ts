@@ -103,8 +103,9 @@ machines with other work on them, one thread; milliseconds for a frame of the lo
 | | 1,000 | 82 | 459 | 43 / 65 | 999 | 4 | 44 / 70 |
 | | 2,000 | 88 | 1,576 | 59 / 80 | 1,962 | 73 | 77 / 96 |
 
-By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 32 / 57
-as a large battle. 4,000 that stand take 5 ms. In the page on an Apple M4 Max, drawn by its graphics chip, the logic of 1,000 against 1,000 takes 19 to 25 ms in the middle and 29 to 31 for 95 of 100.
+By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, one run after the other on a calm machine, in the middle and for 95 of 100: 53 / 92 ms before this work,
+49 / 88 by the original's rules now, and 25 / 37 as a large battle; in millions of instructions, which do not depend on what else the machine does, 259 / 493, 223 / 431 and 79 / 170.
+4,000 that stand take 5 ms. In the page on an Apple M4 Max, drawn by its graphics chip, the logic of 1,000 against 1,000 takes 19 to 25 ms in the middle and 29 to 31 for 95 of 100.
 
 ### When it is too much for the machine
 
