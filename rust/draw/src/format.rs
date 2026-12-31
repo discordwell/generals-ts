@@ -1,0 +1,141 @@
+//! What the logic hands over for a picture: one block of memory for each of its frames, in one thread's memory, as a message or shared.
+//!
+//! `Head`, then `Unit`s, then `Control`s, then `Light`s, one behind the other, little-endian. A unit takes 64 bytes and 8 for each bone that is not where its animation has it: some 180 KB for 2,000 tanks with a
+//! turret, a barrel and a recoil, 700 KB for 8,000. The rows of the units go to the graphics card as they are.
+//!
+//! What a unit looks like (a model with its animations, by which condition) is a number here. Whoever turns names into numbers has done so while the game loads.
+
+/// "draw", and the number of this format.
+pub const MAGIC: u32 = 0x6472_6101;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Head {
+    pub magic: u32,
+    /// Of the logic. Two that do not follow each other have nothing between them.
+    pub frame: u32,
+    pub units: u32,
+    pub controls: u32,
+    pub lights: u32,
+    pub spare: [u32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Unit {
+    pub place: [f32; 3],
+    /// Of the animation. A whole number is a pose of the file.
+    pub frame: f32,
+
+    /// A quaternion, 32767 for 1.
+    pub turn: [i16; 4],
+    pub look: u16,
+    /// Of the model, 0 for its pose of rest.
+    pub animation: u16,
+    /// A bit for each mesh that is not to be seen, by its number in the model.
+    pub hidden: u32,
+
+    /// What is added to the light on it, 8192 for 1: damage, a choice, what is switched off.
+    pub tint: [i16; 3],
+    /// 65535 for what nobody sees through.
+    pub opacity: u16,
+    /// How far the texture of the left and the right track has moved, 65536 for its whole length.
+    pub treads: [i16; 2],
+    /// The colour of its player: a place in the palette.
+    pub house: u8,
+    /// `SET_...`
+    pub lights: u8,
+    /// Heat that is seen through its skin, 255 for 1.
+    pub glow: u8,
+    /// `CASTS`, `SHROUDED`
+    pub marks: u8,
+
+    /// Whoever comes into its place in the logic's list has another one.
+    pub id: u32,
+    /// Rows stand in the order of these: its place in the logic's list.
+    pub slot: u32,
+    /// The first of its controls in the upper 24 bits, how many they are in the lower 8.
+    pub controls: u32,
+    pub scale: f32,
+}
+
+pub const SET_MAP: u8 = 0;
+pub const SET_INFANTRY: u8 = 1;
+/// As a player remembers it who no longer sees it.
+pub const SET_REMEMBERED: u8 = 2;
+pub const CASTS: u8 = 1;
+pub const SHROUDED: u8 = 2;
+
+/// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Control {
+    pub bone: u16,
+    /// `TURN` or `MOVE` and the axis, 0 to 2, or `HIDE`
+    pub kind: u16,
+    pub amount: f32,
+}
+pub const TURN: u16 = 0;
+pub const MOVE: u16 = 3;
+pub const HIDE: u16 = 6;
+
+/// A light of an explosion or a shot, as `LightEnvironmentClass` takes one that shines to all sides.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Light {
+    pub place: [f32; 3],
+    /// Behind it there is nothing of the light.
+    pub outer: f32,
+    pub diffuse: [f32; 3],
+    pub inner: f32,
+    pub ambient: [f32; 3],
+    pub spare: f32,
+}
+
+/// Made of numbers alone, without gaps, so that any bits are one.
+pub trait Plain: Copy + Default {}
+impl Plain for Head {}
+impl Plain for Unit {}
+impl Plain for Control {}
+impl Plain for Light {}
+impl Plain for f32 {}
+impl Plain for [f32; 2] {}
+impl Plain for [f32; 3] {}
+impl Plain for [f32; 4] {}
+
+/// The first `count` rows of these words, and the words behind them. None if there are not so many.
+pub fn rows<T: Plain>(words: &[u32], count: usize) -> Option<(&[T], &[u32])> {
+    let (from, rest) = words.split_at_checked(count.checked_mul(size_of::<T>() / 4)?)?;
+    // SAFETY: T is Plain, not aligned more strictly than words, and `from` has as many bytes.
+    Some((unsafe { std::slice::from_raw_parts(from.as_ptr().cast(), count) }, rest))
+}
+
+pub fn words<T: Plain>(rows: &[T]) -> &[u32] {
+    // SAFETY: as above, the other way round.
+    unsafe { std::slice::from_raw_parts(rows.as_ptr().cast(), size_of_val(rows) / 4) }
+}
+
+pub struct Frame<'a> {
+    pub head: Head,
+    pub units: &'a [Unit],
+    pub controls: &'a [Control],
+    pub lights: &'a [Light],
+}
+
+impl Frame<'_> {
+    /// None if the block is not one of these or breaks off.
+    pub fn read(block: &[u32]) -> Option<Frame<'_>> {
+        let (head, rest) = rows::<Head>(block, 1)?;
+        let head = *head.first().filter(|head| head.magic == MAGIC)?;
+        let (units, rest) = rows(rest, head.units as usize)?;
+        let (controls, rest) = rows(rest, head.controls as usize)?;
+        let (lights, _) = rows(rest, head.lights as usize)?;
+        Some(Frame { head, units, controls, lights })
+    }
+}
+
+/// The block of a frame, for whoever has it in lists.
+pub fn write(frame: u32, units: &[Unit], controls: &[Control], lights: &[Light]) -> Vec<u32> {
+    let head = Head { magic: MAGIC, frame, units: units.len() as u32, controls: controls.len() as u32, lights: lights.len() as u32, spare: [0; 3] };
+    [words(&[head]), words(units), words(controls), words(lights)].concat()
+}

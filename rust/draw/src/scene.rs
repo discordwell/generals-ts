@@ -1,0 +1,440 @@
+//! All that is drawn, and the drawing of one picture.
+
+use std::collections::BTreeMap;
+
+use crate::format::Frame;
+use crate::frame::{Frames, Group, Instance};
+use crate::gl;
+use crate::model::{Batch, Blend, Geometry, Look, Model, Stage, Vertex, Words};
+use crate::pose::{Pose, Vector, dot};
+use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, Traits, VEILED};
+use crate::store::{Skin, SkinHead, Table, round_up};
+
+const POSES_A_ROW: usize = 1024;
+
+/// What the page says of the camera for each picture.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct View {
+    /// Rows of the matrix that takes a place of the world to where WebGL clips it
+    pub camera: [[f32; 4]; 4],
+    pub eye: Vector,
+    /// From the last but one frame of the logic, 0, to the last one, 1
+    pub phase: f32,
+    pub right: Vector,
+    /// Milliseconds, for what moves by itself
+    pub time: f32,
+    pub up: Vector,
+    pub spare: f32,
+}
+impl crate::format::Plain for View {}
+
+/// What the map and the hour say, the same for many pictures. All in fours, as `Picture` has them.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Weather {
+    pub suns: [[f32; 4]; SETS * shader::SET_SIZE],
+    pub houses: [[f32; 4]; shader::HOUSES],
+    pub shade: [f32; 4],
+    pub shroud: [f32; 4],
+}
+impl crate::format::Plain for Weather {}
+impl Default for Weather {
+    fn default() -> Weather {
+        Weather { suns: [[0.0; 4]; SETS * shader::SET_SIZE], houses: [[1.0; 4]; shader::HOUSES], shade: [1.0; 4], shroud: [0.0; 4] }
+    }
+}
+
+/// One batch of one model, in the order in which all are drawn.
+struct Turn {
+    look: Look,
+    model: usize,
+    batch: usize,
+}
+
+/// A part of the list of instances of this picture
+#[derive(Clone, Copy, Default)]
+struct Run {
+    first: u32,
+    count: u32,
+}
+
+/// Something that has to be drawn after what stands behind it.
+struct Item {
+    depth: f32,
+    turn: u32,
+    is_veiled: bool,
+    instance: Instance,
+}
+
+/// What WebGL is set to. Only what differs is said again.
+#[derive(Default)]
+struct State {
+    blend: Option<(u32, u32)>,
+    writes_depth: Option<bool>,
+    two_sided: Option<bool>,
+    program: u32,
+    skin: u32,
+    detail: u32,
+    scroll: Option<[f32; 4]>,
+}
+
+pub struct Scene {
+    pub models: Vec<Model>,
+    pub frames: Frames,
+    pub weather: Weather,
+    geometry: Geometry,
+    /// Vertices and triangles that the card has not got yet
+    is_new: bool,
+    buffers: [u32; 2],
+    array: u32,
+    list: u32,
+    block: u32,
+    poses: Table,
+    baked: Vec<Pose>,
+    skins: BTreeMap<u32, Skin>,
+    programs: BTreeMap<Traits, Program>,
+    turns: Vec<Turn>,
+    // Of one picture
+    instances: Vec<Instance>,
+    runs: Vec<[Run; 2]>,
+    items: Vec<Item>,
+    pub visible: usize,
+}
+
+impl Scene {
+    pub fn new() -> Scene {
+        let mut skins = BTreeMap::new();
+        let head = SkinHead {
+            width: 1,
+            height: 1,
+            levels: 1,
+            layers: 1,
+            internal: gl::RGBA8,
+            format: gl::RGBA,
+            kind: gl::UNSIGNED_BYTE,
+            min_filter: gl::NEAREST,
+            mag_filter: gl::NEAREST,
+            wrap: [gl::REPEAT; 2],
+        };
+        skins.insert(0, Skin::new(&head, &[255; 4]));
+        let block = gl::create_buffer();
+        gl::bind_buffer(gl::UNIFORM_BUFFER, block);
+        gl::buffer_size(gl::UNIFORM_BUFFER, size_of::<Picture>() as u32, gl::STREAM_DRAW);
+        Scene {
+            models: Vec::new(),
+            frames: Frames::default(),
+            weather: Weather::default(),
+            geometry: Geometry::default(),
+            is_new: false,
+            buffers: [gl::create_buffer(), gl::create_buffer()],
+            array: gl::create_vertex_array(),
+            list: gl::create_buffer(),
+            block,
+            poses: Table::new(POSES_A_ROW as u32 * 2, gl::RGBA32F),
+            baked: Vec::new(),
+            skins,
+            programs: BTreeMap::new(),
+            turns: Vec::new(),
+            instances: Vec::new(),
+            runs: Vec::new(),
+            items: Vec::new(),
+            visible: 0,
+        }
+    }
+
+    /// The number it gets is that of `Unit::look`. None if the words break off.
+    pub fn add_model(&mut self, words: &[u32]) -> Option<u32> {
+        let mut model = Model::read(&mut Words(words), &mut self.geometry)?;
+        let number = self.models.len();
+        self.bake(&mut model, 0);
+        for (batch, Batch { look, .. }) in model.batches.iter().enumerate() {
+            self.turns.push(Turn { look: *look, model: number, batch });
+        }
+        self.models.push(model);
+        let place = |look: &Look| (look.stage, u8::MAX - look.level, look.blend, look.alpha_test, look.detail_kind, look.two_sided, look.texture, look.detail);
+        self.turns.sort_by_key(|turn| (place(&turn.look), turn.model, turn.batch));
+        self.is_new = true;
+        Some(number as u32)
+    }
+
+    /// All bones of each frame, where they are in the model. The number it gets is that of `Unit::animation`.
+    pub fn add_animation(&mut self, model: u32, poses: &[Pose]) -> Option<u32> {
+        let mut own = std::mem::take(&mut self.models);
+        let model = own.get_mut(model as usize)?;
+        model.add_animation(poses);
+        let number = model.animations.len() - 1;
+        self.bake(model, number);
+        self.models = own;
+        Some(number as u32)
+    }
+
+    /// Puts the bones that count into the pose texture, unless they come with each frame.
+    fn bake(&mut self, model: &mut Model, number: usize) {
+        if model.is_controlled {
+            return;
+        }
+        let animation = &mut model.animations[number];
+        animation.base = self.baked.len() as u32;
+        let bones = model.skeleton.parents.len();
+        for frame in model.poses[animation.first..].chunks_exact(bones) {
+            self.baked.extend(model.seen.iter().map(|&bone| frame[bone as usize]));
+        }
+        self.is_new = true;
+    }
+
+    pub fn add_skin(&mut self, number: u32, head: &SkinHead, bytes: &[u8]) {
+        self.skins.insert(number, Skin::new(head, bytes));
+    }
+
+    pub fn take_frame(&mut self, block: &[u32]) -> Option<()> {
+        self.frames.take(&Frame::read(block)?, &self.models);
+        Some(())
+    }
+
+    fn send_new(&mut self) {
+        if !std::mem::take(&mut self.is_new) {
+            return;
+        }
+        gl::bind_vertex_array(self.array);
+        for (target, buffer) in [(gl::ARRAY_BUFFER, self.buffers[0]), (gl::ELEMENT_ARRAY_BUFFER, self.buffers[1])] {
+            gl::bind_buffer(target, buffer);
+        }
+        let Geometry { vertices, indices } = &self.geometry;
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&vertices[..]) as u32, gl::STATIC_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, vertices);
+        gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(&indices[..]) as u32, gl::STATIC_DRAW);
+        gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, indices);
+        let size = size_of::<Vertex>() as u32;
+        let floats = [
+            (0, 3, gl::FLOAT, 0),
+            (1, 3, gl::SHORT, 12),
+            (3, 4, gl::FLOAT, 20),
+            (4, 4, gl::UNSIGNED_BYTE, 36),
+            (5, 3, gl::UNSIGNED_BYTE, 40),
+            (6, 3, gl::UNSIGNED_BYTE, 44),
+        ];
+        for (index, count, kind, offset) in floats {
+            gl::enable_vertex_attrib_array(index);
+            gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, offset);
+        }
+        gl::enable_vertex_attrib_array(2);
+        gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_SHORT, size, 18);
+        // The number of the mesh and the marks lie apart, each behind a colour of three bytes.
+        gl::enable_vertex_attrib_array(7);
+        gl::vertex_attrib_i_pointer(7, 1, gl::UNSIGNED_INT, size, 40);
+        gl::enable_vertex_attrib_array(9);
+        gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_INT, size, 44);
+        gl::enable_vertex_attrib_array(8);
+        gl::vertex_attrib_divisor(8, 1);
+
+        let count = self.baked.len();
+        round_up(&mut self.baked, POSES_A_ROW);
+        self.poses.grow((self.baked.len() / POSES_A_ROW) as u32);
+        self.poses.put(0, &self.baked);
+        self.baked.truncate(count);
+    }
+
+    /// Draws all units into what is bound, whose depth is clear or holds the ground.
+    pub fn draw(&mut self, view: &View) {
+        self.send_new();
+        self.choose(view);
+        self.fill_block(view);
+        let run = |runs: &[[Run; 2]], group: usize, veiled: bool| runs[group][veiled as usize];
+        let group_of = self.group_of();
+
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.instances[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.instances);
+        for (unit, texture) in [(shader::UNITS, self.frames.units.texture), (shader::BONES, self.frames.bones.texture), (shader::POSES, self.poses.texture)] {
+            gl::active_texture(gl::TEXTURE0 + unit);
+            gl::bind_texture(gl::TEXTURE_2D, texture);
+        }
+        gl::enable(gl::DEPTH_TEST);
+        gl::depth_func(gl::LEQUAL);
+        gl::enable(gl::BLEND);
+
+        let mut state = State::default();
+        let runs = std::mem::take(&mut self.runs);
+        for stage in [Stage::Solid, Stage::Edges, Stage::Levels] {
+            for at in 0..self.turns.len() {
+                let Turn { look, model, batch } = self.turns[at];
+                let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
+                self.draw_run(&mut state, view, &look, model, batch, false, run(&runs, group, false));
+            }
+        }
+        // Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
+        for at in 0..self.turns.len() {
+            let Turn { look, model, batch } = self.turns[at];
+            let Some(group) = group_of[model].filter(|_| look.stage < Stage::Sorted) else { continue };
+            self.draw_run(&mut state, view, &look, model, batch, true, run(&runs, group, true));
+        }
+        self.runs = runs;
+        let mut first = self.instances.len() - self.items.len();
+        let items = std::mem::take(&mut self.items);
+        for same in items.chunk_by(|a, b| a.turn == b.turn && a.is_veiled == b.is_veiled) {
+            let Turn { look, model, batch } = self.turns[same[0].turn as usize];
+            self.draw_run(&mut state, view, &look, model, batch, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
+            first += same.len();
+        }
+        self.items = items;
+        gl::depth_mask(1);
+        gl::disable(gl::BLEND);
+        gl::bind_vertex_array(0);
+    }
+
+    fn group_of(&self) -> Vec<Option<usize>> {
+        let mut group_of = vec![None; self.models.len()];
+        for (number, group) in self.frames.groups.iter().enumerate() {
+            group_of[group.model] = Some(number);
+        }
+        group_of
+    }
+
+    /// Who is in the picture, and what of it has to be drawn from the back to the front.
+    fn choose(&mut self, view: &View) {
+        let planes = planes(&view.camera);
+        self.instances.clear();
+        self.runs.clear();
+        self.items.clear();
+        let forward = view.camera[3];
+        for &Group { model, first, veiled, end } in &self.frames.groups {
+            let sorted: Vec<u32> =
+                (0..self.turns.len()).filter(|&at| self.turns[at].model == model && self.turns[at].look.stage == Stage::Sorted).map(|at| at as u32).collect();
+            let run = [(first..veiled, false), (veiled..end, true)].map(|(range, is_veiled)| {
+                let first = self.instances.len();
+                for at in range {
+                    let sphere = between(&self.frames.spheres[at], view.phase);
+                    if !planes.iter().all(|plane| plane[0] * sphere[0] + plane[1] * sphere[1] + plane[2] * sphere[2] + plane[3] > -sphere[3]) {
+                        continue;
+                    }
+                    let instance = self.frames.instances[at];
+                    self.instances.push(instance);
+                    let depth = forward[0] * sphere[0] + forward[1] * sphere[1] + forward[2] * sphere[2];
+                    self.items.extend(sorted.iter().map(|&turn| Item { depth, turn, is_veiled, instance }));
+                }
+                Run { first: first as u32, count: (self.instances.len() - first) as u32 }
+            });
+            self.runs.push(run);
+        }
+        self.visible = self.instances.len();
+        self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
+        self.instances.extend(self.items.iter().map(|item| item.instance));
+    }
+
+    fn fill_block(&self, view: &View) {
+        let Weather { suns, houses, shade, shroud } = self.weather;
+        let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
+        let mut picture = Picture {
+            camera: view.camera,
+            eye: four(view.eye, view.phase),
+            right: four(view.right, 0.0),
+            up: four(view.up, 0.0),
+            suns,
+            houses,
+            lights: [[0.0; 4]; 3 * LIGHTS],
+            shade,
+            sun: [[0.0; 4]; 4],
+            shroud,
+            ground: [0.0; 4],
+        };
+        for (light, to) in self.frames.lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
+            // DX8Wrapper::Set_Light_Environment
+            let linear = if (light.inner - light.outer).abs() < 1e-5 { 0.0 } else { 0.1 / light.inner };
+            to.copy_from_slice(&[four(light.place, light.outer), four(light.diffuse, linear), four(light.ambient, 8.0 / (light.outer * light.outer))]);
+        }
+        gl::bind_buffer(gl::UNIFORM_BUFFER, self.block);
+        gl::buffer_sub_data(gl::UNIFORM_BUFFER, 0, &[picture]);
+        gl::bind_buffer_base(gl::UNIFORM_BUFFER, 0, self.block);
+    }
+
+    fn draw_run(&mut self, state: &mut State, view: &View, look: &Look, model: usize, batch: usize, is_veiled: bool, run: Run) {
+        if run.count == 0 {
+            return;
+        }
+        let mut traits = 0;
+        for (is_so, bit) in [
+            (look.alpha_test, ALPHA_TEST),
+            (look.detail_kind == 2, DETAIL_SCALE),
+            (look.detail_kind == 4, DETAIL_ADD),
+            (self.models[model].is_controlled, CONTROLLED),
+            (is_veiled && look.blend != Blend::Add, VEILED),
+        ] {
+            traits |= if is_so { bit } else { 0 };
+        }
+        let traits = Traits(traits);
+        let program = self.programs.entry(traits).or_insert_with(|| {
+            state.program = 0;
+            shader::unit_program(traits)
+        });
+        if state.program != program.number {
+            state.program = program.number;
+            state.scroll = None;
+            gl::use_program(program.number);
+        }
+        // An additive mesh cannot change to alpha: it would get a black edge. (`Render_Override`)
+        let blend = match look.blend {
+            _ if traits.0 & VEILED != 0 => (gl::ONE, gl::ONE_MINUS_SRC_ALPHA),
+            Blend::None => (gl::ONE, gl::ZERO),
+            Blend::Add => (gl::ONE, gl::ONE),
+            Blend::Alpha => (gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA),
+            Blend::Screen => (gl::ONE, gl::ONE_MINUS_SRC_COLOR),
+            Blend::Multiply => (gl::ZERO, gl::SRC_COLOR),
+        };
+        if state.blend != Some(blend) {
+            state.blend = Some(blend);
+            gl::blend_func(blend.0, blend.1);
+        }
+        if state.writes_depth != Some(look.writes_depth) {
+            state.writes_depth = Some(look.writes_depth);
+            gl::depth_mask(look.writes_depth as u32);
+        }
+        if state.two_sided != Some(look.two_sided) {
+            state.two_sided = Some(look.two_sided);
+            if look.two_sided { gl::disable(gl::CULL_FACE) } else { gl::enable(gl::CULL_FACE) }
+        }
+        let texture = |number: u32| self.skins.get(&number).unwrap_or(&self.skins[&0]).texture;
+        let (skin, detail) = (texture(look.texture), texture(look.detail));
+        if state.skin != skin {
+            state.skin = skin;
+            gl::active_texture(gl::TEXTURE0 + shader::SKIN);
+            gl::bind_texture(gl::TEXTURE_2D_ARRAY, skin);
+        }
+        if state.detail != detail && look.detail_kind != 0 {
+            state.detail = detail;
+            gl::active_texture(gl::TEXTURE0 + shader::DETAIL);
+            gl::bind_texture(gl::TEXTURE_2D_ARRAY, detail);
+        }
+        let moved = look.scroll.map(|speed| (speed * view.time) % 1.0);
+        let scroll = if look.detail_kind == 0 { [moved[0], moved[1], 0.0, 0.0] } else { [0.0, 0.0, moved[0], moved[1]] };
+        if state.scroll != Some(scroll) {
+            state.scroll = Some(scroll);
+            gl::uniform4f(program.scroll, scroll[0], scroll[1], scroll[2], scroll[3]);
+        }
+        let Batch { first, count, .. } = self.models[model].batches[batch];
+        gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, 16, run.first * 16);
+        gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+    }
+}
+
+impl Default for Scene {
+    fn default() -> Scene {
+        Scene::new()
+    }
+}
+
+fn between(sphere: &[[f32; 4]; 2], phase: f32) -> [f32; 4] {
+    std::array::from_fn(|k| sphere[0][k] + (sphere[1][k] - sphere[0][k]) * phase)
+}
+
+/// The six sides of what the camera sees, each with a normal of length 1 that points inwards.
+fn planes(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
+    std::array::from_fn(|side| {
+        let sign = if side % 2 == 0 { 1.0 } else { -1.0 };
+        let plane: [f32; 4] = std::array::from_fn(|k| camera[3][k] + sign * camera[side / 2][k]);
+        let normal = [plane[0], plane[1], plane[2]];
+        let length = dot(normal, normal).sqrt();
+        plane.map(|k| k / length)
+    })
+}
