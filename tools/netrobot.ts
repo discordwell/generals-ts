@@ -5,7 +5,7 @@
 //
 // FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo.
 //   --lines LIST      one for each player: milliseconds there and back / packets lost of a hundred
-//   --in LIST         where each plays: node, chromium, firefox, webkit. The last one goes for the rest too
+//   --in LIST         where each plays: node, chromium, firefox, webkit, or light: without the engine, so that eight fit onto one machine. The last one goes for the rest too
 //   --computers N     computer players beside them
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --cut 1:40+20     the line of player 1 breaks off after 40 seconds, for 20
@@ -56,6 +56,7 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void): P
   const [{ G, HeadlessGameEngine, mountFolder, setStringInRegistry, Version }, { playInRoom }] = await Promise.all([import('../src/engine/all.ts'), import('../judge/netplayer.ts')])
   mountFolder('', nodeFolder(folder))
   mountFolder('ZH_Generals', nodeFolder(join(folder, 'ZH_Generals')))
+  if (player.isLight) return playInRoom(player, say)
   setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
   G.TheVersion = new Version()
   G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
@@ -76,7 +77,7 @@ if (values.player) {
   const { place, options } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
-  await (place === 'node' ? playHere(options, say) : playInBrowser(place as BrowserName, options, say))
+  await (place === 'node' || place === 'light' ? playHere(options, say) : playInBrowser(place as BrowserName, options, say))
 }
 
 /** The relay as it is, on a server that hands out the page of the robots too. */
@@ -129,7 +130,8 @@ const SCENES: { [name: string]: Scene } = {
   'reload, waiting': { lines: '50/0,50/0', reload: '1:40+2', patience: '600' },
   'half speed': { lines: '50/0,50/0', slower: '1:2' },
   'too slow': { lines: '50/0,50/0', least: '1:50' },
-  eight: { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', watch: '30' },
+  eight: { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,light,light,light,light,light,light,node', watch: '30' },
+  'eight engines': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', watch: '30' },
   browsers: { lines: '50/1,50/1,50/1,50/1', in: 'chromium,firefox,webkit,node' },
 }
 
@@ -181,7 +183,7 @@ async function play(name: string, scene: Scene): Promise<Result> {
       const { computers = '0', map = values.map, patience = values.patience } = scene
       const of = (text: string | undefined): number | null => (text?.startsWith(`${who}:`) ? Number(text.slice(2)) : null)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
@@ -232,7 +234,7 @@ async function play(name: string, scene: Scene): Promise<Result> {
     // Whoever stood still ends later.
     await Promise.race([Promise.all([...events, until(() => reports.every(Boolean))]), sleep(120_000)])
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await compare(lines.map((_, i) => file(i)))
+    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' ? [] : [i])), file)
     if (players.some(({ report }) => !report)) different.push(`no end: ${players.flatMap(({ report }, i) => (report ? [] : [i])).join(', ')}`)
     return { name, scene, seconds, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
@@ -244,18 +246,17 @@ async function play(name: string, scene: Scene): Promise<Result> {
 }
 
 /** Frame by frame against the first. A program that was killed has written its dump anew. */
-async function compare(files: string[]): Promise<{ compared: number; different: string[] }> {
+async function compare(players: number[], file: (player: number) => string): Promise<{ compared: number; different: string[] }> {
   const different: string[] = []
   let compared = Infinity
-  for (const [i, file] of files.entries()) {
-    if (i === 0) continue
-    const other = frameTexts(createReadStream(files[0]!))
+  for (const i of players.slice(1)) {
+    const other = frameTexts(createReadStream(file(players[0]!)))
     let same = 0
-    for await (const text of frameTexts(createReadStream(file))) {
+    for await (const text of frameTexts(createReadStream(file(i)))) {
       const { value } = await other.next()
       if (value !== undefined && value !== text) {
         const a = parseFrame(value), wrong = differences(a, parseFrame(text))
-        different.push(`${i} from 0 in frame ${a.number}: ${wrong.slice(0, 4).map(({ part }) => part).join(', ')}`)
+        different.push(`${i} from ${players[0]} in frame ${a.number}: ${wrong.slice(0, 4).map(({ part }) => part).join(', ')}`)
         break
       }
       same++

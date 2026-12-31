@@ -4,7 +4,7 @@
  */
 import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
-import type { FrameEntry } from '../src/net/line.ts'
+import type { FrameEntry, LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
@@ -20,6 +20,8 @@ export interface PlayerOptions {
   code: string
   token: number[]
   name: string
+  /** Without the engine, which then need not stand: he only takes the frames and gives orders that mean nothing. So eight fit onto one machine. */
+  isLight: boolean
   /** Of the whole game. */
   people: number
   computers: number
@@ -109,7 +111,7 @@ function gameOf(setup: Room): SkirmishGameInfo {
   return info
 }
 
-/** The engine has to stand already. */
+/** The engine has to stand already, but for a light one. */
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
   const { people, computers, last, every, detail, pace, seed, slower, least, patience } = options
   let sent = 0, got = 0
@@ -158,8 +160,9 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   Clock.QueryPerformanceCounter = () => performance.now()
   const { slot } = line
   const began = performance.now()
-  startNetworkGame(gameOf(line.setup), slot, line)
-  const network = G.TheNetwork!, logic = G.TheGameLogic!, client = G.TheGameClient!
+  if (options.isLight) line.loaded(100)
+  else startNetworkGame(gameOf(line.setup), slot, line)
+  const network = G.TheNetwork
   let dump = null as XferNetwork | null, person = null as Person | null
   let orders = 0, frame = 0, ranAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   let heldSince = 0, held = null as { reason: string; slots: number[] } | null
@@ -169,7 +172,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (held) report.held.push({ ...held, ms: Math.round(now - heldSince) })
     held = null
   }
-  network.onEvent = event => {
+  const hear = (event: LineEvent): void => {
     const now = performance.now()
     if (event.kind === 'held') {
       letGo(now)
@@ -179,53 +182,67 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     else if (event.kind === 'differs') differs ??= event.frame
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
+  if (network) network.onEvent = hear
   const hand: { at: number; bytes: Uint8Array }[] = []
   const dice = new Dice(seed + slot)
   let phase = 0
   let thought = 0
+  const logic = G.TheGameLogic!
   const speak = (): void => {
     if (slot < 0 || !isWithOthers) return
+    phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
     const begun = performance.now()
+    if (!network) {
+      if (dice.chance(pace)) for (const size of [30, 20]) hand.push({ at: begun + phase, bytes: Uint8Array.from({ length: size + dice.below(30) }, () => dice.below(256)) })
+      return
+    }
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
     person ??= new Person(player, new Dice(seed * 1000 + slot), { pace, wild: 0.1, leaves: Infinity }, (_, type, args) => {
       const bytes = orderToBytes(messageOf(player, type, args))
       if (bytes) hand.push({ at: performance.now() + phase, bytes })
     })
-    // Nobody clicks at the moment in which a frame has run.
-    phase = dice.between(0, PERIOD)
     person.frame(worldNow())
     thought = Math.max(thought, performance.now() - begun)
   }
   /** Whether a frame of the logic ran. */
   const round = (): boolean => {
     const begun = performance.now()
-    client.updateHeadless()
-    G.TheMessageStream!.propagateMessages()
-    network.UPDATE()
-    if (!network.isFrameDataReady()) return false
-    logic.UPDATE()
-    if (logic.getFrame() === 0 || !network.isInGame() || logic.m_isWaitingForOthers) return false
+    if (network) {
+      G.TheGameClient!.updateHeadless()
+      G.TheMessageStream!.propagateMessages()
+      network.UPDATE()
+      if (!network.isFrameDataReady()) return false
+      logic.UPDATE()
+      if (logic.getFrame() === 0 || !network.isInGame() || logic.m_isWaitingForOthers) return false
+    } else {
+      if (!line.take(frame + 1)) return false
+      line.ran(frame + 1, null)
+    }
     const took = performance.now() - begun
     const rest = Math.max(took * (slower - 1), least - took)
     for (const until = performance.now() + rest; performance.now() < until;);
     times.push(took + Math.max(0, rest))
-    frame = logic.getFrame()
+    frame = network ? logic.getFrame() : frame + 1
     if (times.length === 1) say({ kind: 'playing' })
     if (frame % 30 === 0) say({ kind: 'frame', frame })
-    if (frame <= last) {
+    if (network && frame <= last) {
       dump ??= new XferNetwork(text => say({ kind: 'dump', text }), detail, every)
       dump.frame()
     }
     return true
   }
+  /** In the first rounds the engine loads the map. */
+  const dueNow = (): number => (!network ? line.due(performance.now(), MOST) : network.isInGame() ? network.framesDue() : 1)
+  let isDone = false
   for (;;) {
     line.step()
     const now = performance.now()
     for (; hand.length > 0 && hand[0]!.at <= now; orders++) line.send(hand.shift()!.bytes)
-    if (logic.m_isWaitingForOthers) logic.UPDATE()
+    if (network && logic.m_isWaitingForOthers) logic.UPDATE()
     else {
-      const due = network.isInGame() ? Math.min(MOST, network.framesDue()) : 1
-      if (due === 0) network.liteupdate()
+      const due = Math.min(MOST, dueNow())
+      if (!network) for (const event of line.events()) hear(event)
+      else if (due === 0) network.liteupdate()
       let ran = 0
       while (ran < due && performance.now() - now < LONGEST_ROUND && round()) ran++
       if (ran > 0) {
@@ -242,9 +259,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         }
         ranAt = now
         speak()
-        if (frame >= last && dump) {
-          dump.finish()
+        if (frame >= last && !isDone) {
+          dump?.finish()
           dump = null
+          isDone = true
           letGo(now)
           say({ kind: 'done', report: {
             ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, differs, roundTrip: Math.round(line.roundTrip), orders, sent, got,
@@ -260,6 +278,6 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         for (const other of slots) if (other !== slot) line.tell({ kind: 'without', slot: other, is: true })
       }
     }
-    await breathe(network.isInGame() && network.framesDue() > 0 ? 0 : 2)
+    await breathe(dueNow() > 0 ? 0 : 2)
   }
 }
