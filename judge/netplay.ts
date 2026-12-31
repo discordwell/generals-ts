@@ -1,9 +1,9 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--out folder]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--out folder]
  *
- * The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
+ * --large plays by the rules for large battles. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
@@ -35,7 +35,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' },
   },
 })
@@ -138,7 +138,7 @@ function settings(): string {
   const list = slots.map(([kind = 'H', template = '-1', start = '-1', team = '-1'], i) =>
     kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
   while (list.length < 8) list.push('X')
-  return `US=1;M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;SR=0;SC=${values.money};O=N;S=${list.join(':')}:;`
+  return `US=1;M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;SR=0;SC=${values.money};O=N;S=${list.join(':')}:${values.large ? 'R1:' : ''};`
 }
 
 /** Plays until the last frame. `speak` comes behind each frame. */

@@ -41,10 +41,11 @@
   #progress { position: absolute; inset: auto 0 12vh; margin: 0; text-align: center; color: #bbb }
   #progress::after { content: ''; display: block; width: 12rem; height: 2px; margin: .8rem auto 0; background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 25% #3b3a31; animation: way 1.4s ease-in-out infinite alternate }
   @keyframes way { to { background-position: 100% } }
-  .fault, .clock { position: absolute; top: 0; right: 0; padding: .4rem .8rem; background: #131310cc; font-size: .8rem; font-variant-numeric: tabular-nums }
+  .fault, .clock, .rules { position: absolute; top: 0; right: 0; padding: .4rem .8rem; background: #131310cc; font-size: .8rem; font-variant-numeric: tabular-nums }
   .fault, .links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.2rem }
   .fault button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
   .clock { pointer-events: none }
+  .rules { display: flex; align-items: center; gap: .5rem; accent-color: var(--mark) }
   .fault:not([hidden]) ~ .clock { display: none }
 
   dialog { box-sizing: border-box; width: min(34rem, 100vw - 1.5rem); max-height: calc(100dvh - 1.5rem); padding: 1.5rem; border: 1px solid #3b3a31; border-radius: .6rem; background: var(--plate); color: var(--ink) }

@@ -12,6 +12,7 @@ import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, ty
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { type Remembered, rememberFolders, rememberedFolders } from './remember.ts'
+import { watchRules } from './rules.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
@@ -217,6 +218,7 @@ function play(more: Partial<Start> = {}): void {
     isMenuOpen = isOpen
     applySettings()
   })
+  const rules = watchRules(link, canvas)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
@@ -228,6 +230,7 @@ function play(more: Partial<Start> = {}): void {
     ended.abort()
     input?.end()
     clock.end()
+    rules.end()
     worker.terminate()
     prepared = prepare()
     miles.close()

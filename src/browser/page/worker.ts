@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
   WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
@@ -22,6 +22,7 @@ import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
+import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
@@ -213,6 +214,18 @@ link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
   focus(hasFocus)
 })
 
+/** The menu that is open and chooses the rules of its game: the page has the box for them. */
+let rulesNow: RulesNow | null = null
+function showRules(): void {
+  const game = G.TheShell!.isShellActive() && G.TheShell!.top()?.m_update === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : null
+  if (game?.getRules() === rulesNow?.rules) return
+  rulesNow = game && { rules: game.getRules(), isMine: true }
+  link.send('rules', rulesNow)
+}
+link.on<number>('rules', rules => {
+  if (rulesNow?.isMine) G.TheSkirmishGameInfo?.setRules(rules)
+})
+
 /** So many times are kept, of the last ten seconds and more. */
 const KEPT = 600
 const keep = (list: number[], time: number): void => {
@@ -279,6 +292,7 @@ function frame(now: number, screenStep: number): boolean {
   running.update()
   keep(times.frames, performance.now() - begun)
   faults.round()
+  showRules()
   if (running.getQuitting()) {
     engine = null
     void settled().then(() => link.send('quit'))

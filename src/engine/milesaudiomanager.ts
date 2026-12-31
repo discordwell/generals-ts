@@ -21,7 +21,7 @@
 
 import {
   AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, Coord3D, type File,
-  File_access, ICoord2D, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
+  File_access, ICoord2D, Large, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
 } from './all.ts'
 import {
   DSSPEAKER_5POINT1, DSSPEAKER_7POINT1, DSSPEAKER_CONFIG, DSSPEAKER_DIRECTOUT, DSSPEAKER_HEADPHONE, DSSPEAKER_MONO, DSSPEAKER_QUAD, DSSPEAKER_STEREO, DSSPEAKER_SURROUND,
@@ -1582,9 +1582,11 @@ export class AudioFileCache {
 
     openedAudioFile.m_fileSize = fileSize
     this.m_currentlyUsedSize += openedAudioFile.m_fileSize
-    if (this.m_currentlyUsedSize > this.m_maxSize) {
+    // The game's 4 MB are full in a large battle, and then each shot is read from the disk again.
+    const maxSize = Large.on ? 16 * this.m_maxSize : this.m_maxSize
+    if (this.m_currentlyUsedSize > maxSize) {
       // We need to free some samples, or we're not going to be able to play this sound.
-      if (!this.freeEnoughSpaceForSample(openedAudioFile)) {
+      if (!this.freeEnoughSpaceForSample(openedAudioFile, maxSize)) {
         this.m_currentlyUsedSize -= openedAudioFile.m_fileSize
         this.releaseOpenAudioFile(openedAudioFile)
         return null
@@ -1622,8 +1624,8 @@ export class AudioFileCache {
   }
 
   /** This function will return TRUE if it was able to free enough space, and FALSE otherwise. */
-  freeEnoughSpaceForSample(sampleThatNeedsSpace: OpenAudioFile): boolean {
-    const spaceRequired = this.m_currentlyUsedSize - this.m_maxSize
+  freeEnoughSpaceForSample(sampleThatNeedsSpace: OpenAudioFile, maxSize: number): boolean {
+    const spaceRequired = this.m_currentlyUsedSize - maxSize
     let runningTotal = 0
 
     const filesToClose: string[] = []
