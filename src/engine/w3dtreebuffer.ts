@@ -202,7 +202,8 @@ const detailAlphaShader = new ShaderClass(SHADE_CNST(
 ))
 
 // Made once, since they are needed for each picture.
-const lightDirection = new Vector3()
+/** Where the light comes from, turned around and of length 1. The C++ makes them anew for each vertex. */
+const lightRays = Array.from({ length: MAX_GLOBAL_LIGHTS }, () => new Vector3())
 const normal = new Vector3()
 const emissive = new Vector3()
 const vLoc = new Vector3()
@@ -483,7 +484,7 @@ export class W3DTreeBuffer extends Snapshot {
     if (this.m_treeTexture instanceof W3DTreeBuffer_W3DTreeTextureClass) this.m_treeTexture.setLOD(lod)
   }
 
-  /** Calculates the diffuse lighting. */
+  /** Calculates the diffuse lighting. lightRays belong to objectLighting. */
   doLighting(normal: Vector3, objectLighting: readonly GlobalData_TerrainLighting[], emissive: Vector3, vertDiffuse: number, scale: number): number {
     const { ambient } = objectLighting[0]! // only the first light contributes to ambient
     let shadeR = fround(ambient.red + emissive.X)
@@ -491,10 +492,8 @@ export class W3DTreeBuffer extends Snapshot {
     let shadeB = fround(ambient.blue + emissive.Z)
 
     for (let i = 0; i < MAX_GLOBAL_LIGHTS; i++) {
-      const { lightPos, diffuse } = objectLighting[i]!
-      lightDirection.Set(-lightPos.x, -lightPos.y, -lightPos.z)
-      lightDirection.Normalize()
-      let shade = Vector3.Dot_Product(lightDirection, normal)
+      const { diffuse } = objectLighting[i]!
+      let shade = Vector3.Dot_Product(lightRays[i]!, normal)
 
       if (shade > 1) shade = 1
       if (shade < 0) shade = 0
@@ -535,6 +534,11 @@ export class W3DTreeBuffer extends Snapshot {
     for (let i = 0; i < this.m_numTrees; i++) this.m_trees[i]!.bufferNdx = -1
     let curTree = 0
     const objectLighting = G.TheWritableGlobalData!.m_terrainObjectsLighting[G.TheWritableGlobalData!.m_timeOfDay]!
+    for (let i = 0; i < MAX_GLOBAL_LIGHTS; i++) {
+      const { lightPos } = objectLighting[i]!
+      lightRays[i]!.Set(-lightPos.x, -lightPos.y, -lightPos.z)
+      lightRays[i]!.Normalize()
+    }
     for (let bNdx = 0; bNdx < MAX_BUFFERS; bNdx++) {
       this.m_curNumTreeVertices[bNdx] = 0
       this.m_curNumTreeIndices[bNdx] = 0
