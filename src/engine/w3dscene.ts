@@ -89,6 +89,32 @@ function rayMissesSphere(ray: LineSegClass, sphere: SphereClass): boolean {
 
 const getLocalPlayerIndex = (): number => (G.ThePlayerList ? G.ThePlayerList.getLocalPlayer()!.getPlayerIndex() : 0)
 
+/** What the player sees of a drawable. For one with an object the call may take the render object out of its scene. */
+export function shroudStatusOf(robj: RenderObjClass, drawInfo: DrawableInfo, draw: Drawable, localPlayerIndex: number): ObjectShroudStatus {
+  const TheGameLogic = G.TheGameLogic!
+  const obj = draw.getObject()
+  if (obj) {
+    const ss = obj.getShroudedStatus(localPlayerIndex)
+    // For objects like planes, that pop out of the shroud, fire, then head back, we keep drawing them for 2 seconds after they return to the fogged area,
+    // so the player can see them and missiles chasing them.  jba.
+    if (ss === OBJECTSHROUD_CLEAR) draw.setShroudClearFrame(TheGameLogic.getFrame())
+    else if (ss >= OBJECTSHROUD_FOGGED && draw.getShroudClearFrame() !== 0) {
+      const limit = (obj.isEffectivelyDead() ? 5 : 2) * LOGICFRAMES_PER_SECOND
+      // It's been less than 2 seconds since we could see them clear, so keep showing them.
+      if (TheGameLogic.getFrame() < limit + draw.getShroudClearFrame()) return OBJECTSHROUD_PARTIAL_CLEAR
+    }
+    return ss
+  }
+  // drawable with no object so no way to know if it's shrouded.
+  // Check to see if there is another unrelated object which controls the shroud status (Hack for prison camps which contain enemy prisoner drawables)
+  if (drawInfo.m_shroudStatusObjectID !== ObjectID.INVALID_ID) {
+    const shroudObject = TheGameLogic.findObjectByID(drawInfo.m_shroudStatusObjectID)
+    // we will assume that drawables without objects are 'particle' like and therefore don't need drawing if fogged/shrouded.
+    if (shroudObject && shroudObject.getShroudedStatus(localPlayerIndex) >= OBJECTSHROUD_FOGGED) return OBJECTSHROUD_SHROUDED
+  }
+  return OBJECTSHROUD_CLEAR
+}
+
 /** The world: the ground, all models, their lights and what lies between the player and them. */
 export interface RTS3DScene extends SubsystemInterface {}
 export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
@@ -234,11 +260,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
           continue
         }
         if (Crate.rows) {
-          const info = drawableInfoOf(robj)
-          if (info) {
-            info.m_inCrate = crate !== null && this.goesToCrate(crate, robj, info.m_drawable, camera)
-            if (info.m_inCrate) continue
-          }
+          robj.In_Crate = crate !== null && this.goesToCrate(crate, robj, camera)
+          if (robj.In_Crate) continue
         }
         if (robj.Is_Hidden() || camera.Cull_Sphere(robj.Get_Bounding_Sphere())) {
           robj.Set_Visible(false)
@@ -269,8 +292,9 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     lockDirtyStuff.destroy()
   }
   /** Whether the crate draws it. Then it is only said here whether it is in sight. */
-  private goesToCrate(crate: Rows, robj: RenderObjClass, draw: Drawable | null, camera: CameraClass): boolean {
-    if (robj.Is_Hidden() || (draw && (draw.isDrawableEffectivelyHidden() || draw.getFullyObscuredByShroud()))) return false
+  private goesToCrate(crate: Rows, robj: RenderObjClass, camera: CameraClass): boolean {
+    const info = drawableInfoOf(robj), draw = info && info.m_drawable
+    if (!info || robj.Is_Hidden() || (draw && (draw.isDrawableEffectivelyHidden() || draw.getFullyObscuredByShroud()))) return false
     const sphere = robj.Get_Bounding_Sphere()
     sph.Center.set(sphere.Center)
     sph.Radius = sphere.Radius + BESIDE
@@ -361,29 +385,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     const ambient = this.Get_Ambient_Light()
     if (draw) {
       if (draw.isDrawableEffectivelyHidden()) return
-      const TheGameLogic = G.TheGameLogic!
-      const obj = draw.getObject()
-      if (obj) {
-        ss = obj.getShroudedStatus(localPlayerIndex)
-        // For objects like planes, that pop out of the shroud, fire, then head back, we keep drawing them for 2 seconds after they return to the fogged area,
-        // so the player can see them and missiles chasing them.  jba.
-        if (ss === OBJECTSHROUD_CLEAR) draw.setShroudClearFrame(TheGameLogic.getFrame())
-        else if (ss >= OBJECTSHROUD_FOGGED && draw.getShroudClearFrame() !== 0) {
-          const limit = (obj.isEffectivelyDead() ? 5 : 2) * LOGICFRAMES_PER_SECOND
-          // It's been less than 2 seconds since we could see them clear, so keep showing them.
-          if (TheGameLogic.getFrame() < limit + draw.getShroudClearFrame()) ss = OBJECTSHROUD_PARTIAL_CLEAR
-        }
-        if (!robj.Peek_Scene()) return // this object was removed by the getShroudedStatus() call.
-      } else {
-        // drawable with no object so no way to know if it's shrouded.
-        ss = OBJECTSHROUD_CLEAR
-        // Check to see if there is another unrelated object which controls the shroud status (Hack for prison camps which contain enemy prisoner drawables)
-        if (drawInfo!.m_shroudStatusObjectID !== ObjectID.INVALID_ID) {
-          const shroudObject = TheGameLogic.findObjectByID(drawInfo!.m_shroudStatusObjectID)
-          // we will assume that drawables without objects are 'particle' like and therefore don't need drawing if fogged/shrouded.
-          if (shroudObject && shroudObject.getShroudedStatus(localPlayerIndex) >= OBJECTSHROUD_FOGGED) ss = OBJECTSHROUD_SHROUDED
-        }
-      }
+      ss = shroudStatusOf(robj, drawInfo!, draw, localPlayerIndex)
+      if (!robj.Peek_Scene()) return // this object was removed by the getShroudedStatus() call.
 
       const sceneLights = draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? this.m_infantryLight : this.m_globalLight
       lightEnv.Reset(sph.Center, ambient)
@@ -651,9 +654,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     for (it.First(this.RenderList); !it.Is_Done(); ) {
       const robj = it.Peek_Obj()
       it.Next() // advance to next object in case this one gets deleted during renderOneObject().
-      if (!robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP) continue
+      if (!robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP || (isRegular && robj.In_Crate)) continue
       const drawInfo = drawableInfoOf(robj)
-      if (isRegular && drawInfo && drawInfo.m_inCrate) continue
       // Almost all objects are drawn later, from the lists of Visibility_Check.
       if (drawInfo && drawInfo.m_drawable && drawInfo.m_flags & (ERF_DELAYED_RENDER | ERF_POTENTIAL_OCCLUDER | ERF_IS_NON_OCCLUDER_OR_OCCLUDEE)) continue
       this.renderOneObject(rinfo, robj, localPlayerIndex)

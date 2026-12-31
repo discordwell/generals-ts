@@ -30,6 +30,8 @@ pub const SET_SIZE: usize = 7;
 pub struct Picture {
     /// Rows. A place times these is what the card wants.
     pub camera: [[f32; 4]; 4],
+    /// `View::place`
+    pub place: [f32; 4],
     /// Place of the camera; how far the picture is on its way from one frame of the logic to the next
     pub eye: [f32; 4],
     /// In its fourth place the seconds by which the clouds have gone
@@ -51,11 +53,17 @@ pub struct Picture {
 macro_rules! block {
     () => {
         "layout(std140) uniform Picture {
-  vec4 camera[4]; vec4 eye; vec4 right; vec4 up;
+  vec4 camera[4]; vec4 screen; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[16]; vec4 lights[192];
   vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
 };
-vec4 seen(vec4 rows[4], vec3 spot) { return vec4(dot(rows[0], vec4(spot, 1.)), dot(rows[1], vec4(spot, 1.)), dot(rows[2], vec4(spot, 1.)), dot(rows[3], vec4(spot, 1.))); }
+// The same steps in the same order as in src/browser/d3d8shaders.ts, so that what lies on something that this one has drawn has the same depth.
+vec4 seen(vec3 spot) {
+  vec4 p = vec4(spot, 1.), at = vec4(dot(p, camera[0]), dot(p, camera[1]), dot(p, camera[2]), dot(p, camera[3]));
+  at.xy = vec2(at.x + screen.x * at.w, screen.w * (at.y - screen.y * at.w));
+  at.z = 2. * at.z - at.w;
+  return at;
+}
 "
     };
 }
@@ -127,7 +135,7 @@ int signed16(uint word) { return int(word << 16) >> 16; }
 void main() {
   vec3 spot = place, n = normal;
   if (!find(bone, ambientMesh >> 24, spot, n)) { gl_Position = NOWHERE; return; }
-  gl_Position = seen(camera, spot);
+  gl_Position = seen(spot);
   uvec4 now2 = row(unit.x, 2u);
   uint marks = emissiveMarks >> 24;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
@@ -184,7 +192,7 @@ void main() {
     float ground = flies ? sunPlace.w : mix(uintBitsToFloat(row(unit.y & 0x7fffffffu, 0u).z), uintBitsToFloat(row(unit.x, 0u).z), eye.w) - DEEPER;
     spot += way * max((spot.z - ground) / -way.z, 0.);
   }
-  gl_Position = seen(camera, spot);
+  gl_Position = seen(spot);
 }
 ";
 
@@ -209,7 +217,7 @@ void main() {
   vec3 world = vec3((vec2(cell) - ground.x) * ground.y, texelFetch(heights, cell, 0).r * 255. * ground.z + .01 * ground.y);
   vec2 from = world.xy - place;
   at = vec2(dot(along, from), dot(vec2(-along.y, along.x), from)) * spot.xy + spot.zw;
-  gl_Position = isBelow && (row(unit.x, 2u).w & 0x1000000u) != 0u ? seen(camera, world) : NOWHERE;
+  gl_Position = isBelow && (row(unit.x, 2u).w & 0x1000000u) != 0u ? seen(world) : NOWHERE;
 }
 ";
 /// So many cells one way and the other: the largest spot of a soldier, lying across them

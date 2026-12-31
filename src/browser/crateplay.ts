@@ -1,33 +1,46 @@
 // The crate rust/draw in the worker that draws, on the card of the Direct3D that plays the tapes: d3d8play.ts gives it its turns. docs/rust-draw.md
 
 import { Drawing } from '../rust/drawing.ts'
-import type { CrateHere } from './d3d8play.ts'
-import { TOLD } from './d3d8tape.ts'
+import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
+import { TELL, TOLD } from './d3d8tape.ts'
 
 export class CratePlayer implements CrateHere {
-  readonly drawing: Drawing
-  private readonly begun = new Float32Array(32)
+  private readonly gl: WebGL2RenderingContext
+  private readonly module: WebAssembly.Module
+  /** Null before the engine has said the first word to it, and from when the card is lost until it says it again. */
+  drawing: Drawing | null = null
+  private readonly begun = new Float32Array(VIEW_WORDS)
   /** How many of its units are in the picture. */
   visible = 0
   private isNew = true
   private enhance = 0
 
-  constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) { this.drawing = new Drawing(gl, module) }
+  constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) {
+    this.gl = gl
+    this.module = module
+    void new Drawing(gl, module) // Whoever cannot make one says so now.
+  }
+
+  private get now(): Drawing | null { return this.gl.isContextLost() ? (this.drawing = null) : this.drawing }
 
   take(what: number, number: number, bytes: Uint8Array): void {
     this.isNew = true
-    this.drawing.tell(TOLD[what]!, number, bytes)
+    const name = TOLD[what]!
+    if (name === TOLD[TELL.RESTART]) this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module)
+    else this.now?.tell(name, number, bytes)
   }
-  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.drawing.addTexture(number, texture, isFlat, filters) }
+  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.now?.addTexture(number, texture, isFlat, filters) }
   draw(stage: number, view: Float32Array, enhance: number): void {
+    const drawing = this.now
+    if (!drawing) return
     let isSame = !this.isNew && enhance === this.enhance
-    for (let i = 0; i < 32 && isSame; i++) isSame = this.begun[i] === view[i]
+    for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
     if (!isSame) {
       this.begun.set(view)
       this.isNew = false
-      this.drawing.setEnhance(this.enhance = enhance)
-      this.visible = this.drawing.begin(view)
+      drawing.setEnhance(this.enhance = enhance)
+      this.visible = drawing.begin(view)
     }
-    this.drawing.drawPart(stage)
+    drawing.drawPart(stage)
   }
 }

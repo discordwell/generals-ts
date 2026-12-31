@@ -21,7 +21,7 @@ pub const SHROUD: u32 = u32::MAX;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct View {
-    /// Rows of the matrix that takes a place of the world to where WebGL clips it
+    /// Rows of the matrix that takes a place of the world to where Direct3D 8 clips it: its depth goes from 0 to 1. The tape that this engine's own drawing leaves behind has the same one, so both have the same depth to the last bit
     pub camera: [[f32; 4]; 4],
     pub eye: Vector,
     /// From the last but one frame of the logic, 0, to the last one, 1
@@ -31,6 +31,8 @@ pub struct View {
     pub time: f32,
     pub up: Vector,
     pub spare: f32,
+    /// One over the width and the height, since Direct3D 8 has the middle of a point in its corner, or 0; nothing; and -1 for a picture that is upside down, or 1
+    pub place: [f32; 4],
     /// Left, below, width and height in points, as WebGL counts them
     pub viewport: [i32; 4],
 }
@@ -47,10 +49,10 @@ impl View {
         let right = unit(cross(forward, [0.0, 0.0, 1.0]));
         let up = cross(right, forward);
         let row = |axis: Vector, k: f32| [axis[0] * k, axis[1] * k, axis[2] * k, -dot(axis, eye) * k];
-        let mut depth = row(forward, (FAR + NEAR) / (FAR - NEAR));
-        depth[3] -= 2.0 * FAR * NEAR / (FAR - NEAR);
+        let mut depth = row(forward, FAR / (FAR - NEAR));
+        depth[3] -= FAR * NEAR / (FAR - NEAR);
         let camera = [row(right, WIDE), row(up, WIDE * width as f32 / height as f32), depth, row(forward, 1.0)];
-        View { camera, eye, phase, right, time, up, spare: 0.0, viewport: [0, 0, width, height] }
+        View { camera, eye, phase, right, time, up, spare: 0.0, place: [0.0, 0.0, 0.0, 1.0], viewport: [0, 0, width, height] }
     }
 }
 
@@ -619,6 +621,7 @@ impl Scene {
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
             camera: view.camera,
+            place: view.place,
             eye: four(view.eye, view.phase),
             right: four(view.right, view.time * 0.001 % 100.0),
             up: four(view.up, 0.0),
@@ -733,7 +736,7 @@ fn between(sphere: &[[f32; 4]; 2], phase: f32) -> [f32; 4] {
 fn planes(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
     std::array::from_fn(|side| {
         let sign = if side % 2 == 0 { 1.0 } else { -1.0 };
-        let plane: [f32; 4] = std::array::from_fn(|k| camera[3][k] + sign * camera[side / 2][k]);
+        let plane: [f32; 4] = if side == 4 { camera[2] } else { std::array::from_fn(|k| camera[3][k] + sign * camera[side / 2][k]) };
         let normal = [plane[0], plane[1], plane[2]];
         let length = dot(normal, normal).sqrt();
         plane.map(|k| k / length)

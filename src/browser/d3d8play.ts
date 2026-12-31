@@ -11,6 +11,8 @@ import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
 import { OP, type Tape, type ToEngine } from './d3d8tape.ts'
 
+/** `View` of rust/draw/src/scene.rs */
+export const VIEW_WORDS = 36
 /** The crate rust/draw, on the same card: crateplay.ts. */
 export interface CrateHere {
   /** What its functions take, from the tape. */
@@ -100,6 +102,8 @@ export class Player {
   crate: CrateHere | null = null
   /** What of the better graphics is on in the next picture: src/rust/enhance.ts */
   enhance = 0
+  /** Textures of the tape that the crate draws with too, by their numbers there. */
+  private readonly flat = new Map<number, Texture>()
 
   constructor(screen: Screen, give: (used: ToEngine['returned']) => void) {
     this.d3d = new Direct3D8(screen)
@@ -206,6 +210,7 @@ export class Player {
         case OP.SKIN: {
           const isFlat = w[at + 5] !== 0, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
           this.crate?.addTexture(w[at]!, isFlat ? textures[0]!.ready() : makeLayers(textures), isFlat, w.subarray(at + 1, at + 5))
+          if (isFlat) this.flat.set(w[at]!, textures[0]!)
           ;(this.device as Device).forgetBindings()
           break
         }
@@ -514,6 +519,7 @@ export class Player {
           isBeside = (word & 255) === OP.BESIDE
           break
         case OP.WORLD:
+          for (const texture of this.flat.values()) texture.ready()
           if (!isUnseen && this.crate) (device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance))
           break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
@@ -523,7 +529,7 @@ export class Player {
     }
   }
 
-  private readonly seen = new Float32Array(32)
+  private readonly seen = new Float32Array(VIEW_WORDS)
   private readonly seenAt = new Int32Array(this.seen.buffer)
   /** `View` of scene.rs: the camera as the device has it now. */
   private worldView(phase: number, time: number): Float32Array {
@@ -531,14 +537,7 @@ export class Player {
     device.GetTransform(D3DTS_VIEW, m)
     device.GetTransform(D3DTS_PROJECTION, m2)
     multiply(m, m2, product)
-    // Direct3D 8 has the middle of a point in its corner, and its depth goes from 0 to 1. The picture is upside down.
-    for (let k = 0; k < 4; k++) {
-      const w = product[4 * k + 3]!
-      seen[k] = product[4 * k]! + w / viewport.Width
-      seen[4 + k] = w / viewport.Height - product[4 * k + 1]!
-      seen[8 + k] = 2 * product[4 * k + 2]! - w
-      seen[12 + k] = w
-    }
+    for (let k = 0; k < 4; k++) for (let row = 0; row < 4; row++) seen[4 * row + k] = product[4 * k + row]!
     inverse(m, m3)
     for (let k = 0; k < 3; k++) {
       seen[16 + k] = m3[12 + k]!
@@ -547,10 +546,13 @@ export class Player {
     }
     seen[19] = phase
     seen[23] = time
-    seenAt[28] = viewport.X
-    seenAt[29] = viewport.Y
-    seenAt[30] = viewport.Width
-    seenAt[31] = viewport.Height
+    seen[28] = 1 / viewport.Width
+    seen[29] = 1 / viewport.Height
+    seen[31] = -1 // Pictures of the device are upside down.
+    seenAt[32] = viewport.X
+    seenAt[33] = viewport.Y
+    seenAt[34] = viewport.Width
+    seenAt[35] = viewport.Height
     return seen
   }
 

@@ -1,7 +1,8 @@
 // The worker that stands for the logic on the page of the field: takes ten kinds of units and the ground from the TypeScript engine, hands them to the worker that draws, and then lets them march.
 
 import type { Skin } from '../../src/rust/drawing.ts'
-import { Engine, objectsOf, put, round, start, tenKinds, type Place, weather } from './engine.ts'
+import { Engine, objectsOf, put, round, start, tenKinds, type Place } from './engine.ts'
+import { weather } from '../../src/browser/cratelook.ts'
 import { ground, shroud } from './ground.ts'
 import { Intake, keepingCard, type UnitRow, UNIT_CASTS } from './intake.ts'
 import { March, type Pattern } from './march.ts'

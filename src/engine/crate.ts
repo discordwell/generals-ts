@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { Drawable, DrawableInfo, RenderObjClass, RTS3DScene } from './all.ts'
+import type { Drawable, RenderObjClass, RTS3DScene } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -33,7 +33,7 @@ export interface Rows {
 export const Crate = {
   rows: null as Rows | null,
   /** Whether the crate draws it in this picture. */
-  has: (robj: RenderObjClass): boolean => (robj.Get_User_Data() as DrawableInfo | null)?.m_inCrate ?? false,
+  has: (robj: RenderObjClass): boolean => robj.In_Crate,
 }
 
 /** So far beside the picture somebody may stand and still throw a shadow into it, or be in it before the camera has come to where it goes. */

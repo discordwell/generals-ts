@@ -83,7 +83,7 @@ export class Recorder {
   /** What the crate gets to know: one of TELL, and what its function takes. */
   tellCrate(what: number, number: number, ...parts: (Uint32Array | Float32Array | Uint8Array)[]): void {
     const size = parts.reduce((sum, { byteLength }) => sum + byteLength, 0)
-    const { u8 } = this.space(size)
+    const { u8 } = this.space(size || 4)
     let to = this.at
     for (const { buffer, byteOffset, byteLength } of parts) {
       u8.set(new Uint8Array(buffer, byteOffset, byteLength), to)
@@ -99,6 +99,8 @@ export class Recorder {
   /** Pictures for the crate: SKIN in d3d8tape.ts. */
   tellSkin(number: number, [min, mag, wrapU, wrapV]: readonly number[], isFlat: boolean, textures: readonly Texture[]): void {
     for (const texture of textures) {
+      // The layers of an array are made of all bytes, also of those that the other worker has had already.
+      if (!isFlat) for (const surface of texture.surfaces) surface.touch(0, 0, surface.width, surface.height)
       texture.send()
       texture.device.changed.delete(texture)
     }
@@ -251,6 +253,7 @@ class Surface implements IDirect3DSurface8 {
     pDesc.Height = this.height
     return D3D_OK
   }
+  get hasBytes(): boolean { return this.memory !== null }
   bytes(): D3DPOINTER { return (this.memory ??= new D3DPOINTER().alloc(this.pitch * this.rows * this.depth)) }
   letGo(): void { this.memory = null }
   LockRect(pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: number): HRESULT {
@@ -338,6 +341,8 @@ export class Texture extends Resource {
     return old
   }
   GetLevelCount(): number { return this.levels }
+  /** Whether what was written into it is still here. */
+  get hasBytes(): boolean { return this.surfaces.every(surface => surface.hasBytes) }
   send(): void { for (const surface of this.surfaces) surface.send() }
   override PreLoad(): void {
     this.send()

@@ -85,44 +85,6 @@ export const objectsOf = (scene: Engine.RTS3DScene): Engine.RenderObjClass[] => 
   return list
 }
 
-/** `Weather` of scene.rs: the lights of the map for all, for soldiers and for what is only remembered, and the colours of the players. */
-export function weather(scene: Engine.RTS3DScene, palette: readonly number[]): Float32Array {
-  const words = new Float32Array(4 * (3 * 7 + 16 + 3))
-  const inside = scene as unknown as { m_globalLight: (Engine.LightClass | null)[]; m_infantryLight: Engine.LightClass[]; m_numGlobalLights: number }
-  const data = G.TheWritableGlobalData!
-  const fogged = data.m_fogAlpha / data.m_clearAlpha
-  const [colour, ray] = [new Engine.Vector3(), new Engine.Vector3()]
-  const sets = [[inside.m_globalLight, 1], [inside.m_infantryLight, 1], [inside.m_globalLight, fogged]] as const
-  sets.forEach(([lights, share], set) => {
-    const at = 4 * 7 * set
-    const ambient = scene.Get_Ambient_Light()
-    const shine = [ambient.X * share, ambient.Y * share, ambient.Z * share]
-    for (let i = 0; i < Math.min(3, inside.m_numGlobalLights); i++) {
-      const light = lights[i]!
-      light.Get_Diffuse(colour)
-      if (Math.max(colour.X, colour.Y, colour.Z) * share < 0.05) continue // LightEnvironmentClass.Add_Light
-      light.Get_Transform().Get_Z_Vector(ray)
-      words.set([-ray.X, -ray.Y, -ray.Z, 0], at + 4 * i)
-      words.set([colour.X * share, colour.Y * share, colour.Z * share, 1], at + 4 * (3 + i))
-      light.Get_Ambient(colour)
-      ;[colour.X, colour.Y, colour.Z].forEach((value, k) => (shine[k]! += value * share))
-    }
-    words.set(shine, at + 4 * 6)
-  })
-  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, 1], 4 * (21 + i)))
-  const shade = G.TheW3DShadowManager!.getShadowColor()
-  words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * 37)
-  const sun = G.TheW3DShadowManager!.getLightPosWorld(0)
-  words.set([sun.X, sun.Y, sun.Z, 0], 4 * 38)
-  const shroud = G.TheTerrainRenderObject!.getShroud()
-  if (shroud) {
-    // projectShroud of w3dshadermanager.ts: a point of it has no cell before the first one.
-    const [wide, high] = [shroud.getCellWidth(), shroud.getCellHeight()]
-    words.set([shroud.getDrawOriginX() - wide, shroud.getDrawOriginY() - high, 1 / (wide * shroud.getTextureWidth()), 1 / (high * shroud.getTextureHeight())], 4 * 39)
-  }
-  return words
-}
-
 /** `View` of scene.rs, of the engine's own camera, for a canvas of this size. */
 export function view(canvasWidth: number, canvasHeight: number, phase: number, time: number): Float32Array {
   const camera = (G.TheTacticalView as Engine.W3DView).m_3DCamera!
@@ -134,23 +96,20 @@ export function view(canvasWidth: number, canvasHeight: number, phase: number, t
   const place = new Engine.Matrix3D()
   camera.Get_D3D_Projection_Matrix(projection)
   camera.Get_View_Matrix(place)
-  const words = new Float32Array(32)
+  const words = new Float32Array(36)
   const clip = Array.from({ length: 4 }, (_, row) => Array.from({ length: 4 }, (_, column) => {
     let sum = column === 3 ? projection.Row[4 * row + 3]! : 0
     for (let k = 0; k < 3; k++) sum += projection.Row[4 * row + k]! * place.Row[4 * k + column]!
     return sum
   }))
-  const [x, y, z, w] = clip as [number[], number[], number[], number[]]
-  // Direct3D 8 has the middle of a point in its corner, and its depth goes from 0 to 1.
-  words.set(x.map((value, k) => value + w[k]! / width), 0)
-  words.set(y.map((value, k) => value - w[k]! / height), 4)
-  words.set(z.map((value, k) => 2 * value - w[k]!), 8)
-  words.set(w, 12)
+  clip.forEach((row, i) => words.set(row, 4 * i))
   const { Row } = camera.Get_Transform()
   words.set([Row[3]!, Row[7]!, Row[11]!, phase], 16)
   words.set([Row[0]!, Row[4]!, Row[8]!, time], 20)
   words.set([Row[1]!, Row[5]!, Row[9]!, 0], 24)
-  new Int32Array(words.buffer).set([Math.trunc(least.X * canvasWidth), canvasHeight - Math.trunc(least.Y * canvasHeight) - height, width, height], 28)
+  // Direct3D 8 has the middle of a point in its corner.
+  words.set([1 / width, 1 / height, 0, 1], 28)
+  new Int32Array(words.buffer).set([Math.trunc(least.X * canvasWidth), canvasHeight - Math.trunc(least.Y * canvasHeight) - height, width, height], 32)
   return words
 }
 export { Engine }

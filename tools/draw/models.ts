@@ -62,7 +62,7 @@ class Names extends Intake {
   }
   picture(name: string): string | null {
     const texture = manager.Get_Texture(name)
-    const skin = texture && this.pack(this.layersOf(texture, name))
+    const skin = texture && this.pack(this.layersOf(texture, name), this.filtersOf(texture))
     return skin && `${checksum(skin.bytes)} [${[skin.width, skin.height, skin.levels, skin.layers, skin.internal, skin.minFilter, skin.magFilter, skin.wrapU, skin.wrapV].join(', ')}]`
   }
 }

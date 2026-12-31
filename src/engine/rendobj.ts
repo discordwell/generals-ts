@@ -75,6 +75,9 @@ export abstract class RenderObjClass implements MultiListObject {
   private Number = 0
   static Last_Number = 0
   Get_Number(): number { return (this.Number ||= ++RenderObjClass.Last_Number) }
+  /** For crate.ts: whether the crate draws it in this picture, and what that knows of its model. */
+  In_Crate = false
+  Crate_Model: object | null = null
 
   /** A copy is in no scene and in no container. */
   constructor(src: RenderObjClass | null = null) {

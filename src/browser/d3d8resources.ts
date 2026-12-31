@@ -699,13 +699,18 @@ export class VolumeTexture extends Texture implements IDirect3DVolumeTexture8 {
   UnlockBox(_Level: number): HRESULT { return D3D_OK }
 }
 
-/** The pictures of several textures of one size and format as the layers of one, for the crate that draws. Nobody has drawn with them yet, so their bytes are still here. */
+/** The pictures of several textures of one size and format as the layers of one, for the crate that draws. Their bytes have just come. */
 export function makeLayers(textures: readonly Texture[]): WebGLTexture {
   const { card, format, width, height, levels } = textures[0]!, { gl } = card
   const how = cardFormat(card, format, width % 4 === 0 && height % 4 === 0), name = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, name)
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, how.internal, width, height, textures.length)
-  textures.forEach((texture, layer) => { for (const surface of texture.surfaces) surface.send(how, layer) })
+  textures.forEach((texture, layer) => {
+    for (const surface of texture.surfaces) {
+      surface.send(how, layer)
+      surface.touch(0, 0, surface.width, surface.height) // Whoever draws with the texture itself has none of it yet.
+    }
+  })
   return name
 }
 

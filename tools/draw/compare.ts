@@ -1,8 +1,9 @@
 // A worker that draws the same units twice, by the TypeScript engine and by the crate, and says how the two pictures differ. run.ts starts it.
 
 import type { Place } from './engine.ts'
-import { Engine, objectsOf, put, round, start, tenKinds, view, weather } from './engine.ts'
+import { Engine, objectsOf, put, round, start, tenKinds, view } from './engine.ts'
 import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
+import { weather } from '../../src/browser/cratelook.ts'
 import { ground, shroud } from './ground.ts'
 import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, type UnitLook } from './intake.ts'
 

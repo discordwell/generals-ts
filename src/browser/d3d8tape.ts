@@ -40,7 +40,7 @@ export const OP = {
   CRATE: 60,
   /**
    * A picture for the crate: its number there, WebGL's filters for smaller and for larger ones, what is beyond its edges to the side and above, is it flat, how many textures, and their numbers. Those are the layers of one, one
-   * for each colour of a player, and nothing was drawn with them yet. A flat one stays the texture that it is, and changes with it.
+   * for each colour of a player, and all their bytes come right before. A flat one stays the texture that it is, and changes with it.
    */
   SKIN: 62,
 
@@ -102,9 +102,9 @@ export const OP = {
   WORLD: 61,
 } as const
 
-/** The functions of rust/drawpage by their numbers on the tape. */
-export const TOLD = ['add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame'] as const
-export const TELL = { MODEL: 0, ANIMATION: 1, SKIN: 2, WEATHER: 3, GROUND: 4, SHADOWS: 5, FRAME: 6 } as const
+/** The functions of rust/drawpage by their numbers on the tape. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
+export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame'] as const
+export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7 } as const
 
 /** Milliseconds, by the clock of the engine's worker. */
 type Time = number

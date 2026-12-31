@@ -54,7 +54,12 @@ fn parts(words: &[u32]) -> Option<ModelParts> {
 /// Straight down on a square of this size
 fn view(size: f32, phase: f32) -> View {
     let k = 2.0 / size;
-    View { camera: [[k, 0.0, 0.0, 0.0], [0.0, k, 0.0, 0.0], [0.0, 0.0, -0.001, 0.0], [0.0, 0.0, 0.0, 1.0]], phase, ..View::default() }
+    View {
+        camera: [[k, 0.0, 0.0, 0.0], [0.0, k, 0.0, 0.0], [0.0, 0.0, -0.0005, 0.5], [0.0, 0.0, 0.0, 1.0]],
+        place: [0.0, 0.0, 0.0, 1.0],
+        phase,
+        ..View::default()
+    }
 }
 
 fn units(count: u32, looks: u16, step: f32) -> (Vec<Unit>, Vec<Control>) {

@@ -213,6 +213,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     isPainterBehind = () => drawn - shown > WAITING
     way.on<ToEngine['lost']>('lost', isLost => {
       recorder.cooperative = isLost ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET
+      if (!isLost && card.hasCrate) installRows(recorder)
       lost(isLost)
     })
     if (DEVELOPMENT) Object.assign(self, { recorder })

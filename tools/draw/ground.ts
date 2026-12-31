@@ -1,7 +1,8 @@
 // The ground of the map as the TypeScript engine has it, for rust/draw/src/ground.rs: heights, the pictures of each cell and the light of the sun. Where the crates read maps themselves this is not needed.
 
 import { SHROUD } from '../../src/rust/drawing.ts'
-import { CLAMP, LINEAR, REPEAT, Words, type Intake } from './intake.ts'
+import { CLAMP, filtersNow, LINEAR, REPEAT, Words } from '../../src/browser/cratemodels.ts'
+import type { Intake } from './intake.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
 type TextureClass = import('../../src/engine/all.ts').TextureClass
@@ -10,7 +11,8 @@ const LINEAR_MIPMAP_NEAREST = 0x2701, LINEAR_MIPMAP_LINEAR = 0x2703
 
 /** The shroud as it is now. */
 export function shroud(Engine: EngineType, intake: Intake): void {
-  intake.add(Engine.G.TheTerrainRenderObject!.getShroud()?.getShroudTexture() ?? null, [LINEAR, LINEAR], CLAMP, SHROUD)
+  const picture = Engine.G.TheTerrainRenderObject!.getShroud()?.getShroudTexture()
+  if (picture) intake.addSkin([picture], [LINEAR, LINEAR, CLAMP, CLAMP], SHROUD)
 }
 
 export function ground(Engine: EngineType, intake: Intake): Uint32Array {
@@ -38,8 +40,8 @@ export function ground(Engine: EngineType, intake: Intake): Uint32Array {
 
   const words = new Words()
   words.words(
-    columns, rows, border, intake.add(tiles!, [data.m_trilinearTerrainTex ? LINEAR_MIPMAP_LINEAR : LINEAR_MIPMAP_NEAREST, LINEAR], CLAMP),
-    hasClouds ? intake.add(clouds!, intake.filtersOf(2), REPEAT) : 0, data.m_useLightMap ? intake.add(noise!, intake.filtersOf(3), REPEAT) : 0, thirds.length,
+    columns, rows, border, intake.addSkin([tiles!], [data.m_trilinearTerrainTex ? LINEAR_MIPMAP_LINEAR : LINEAR_MIPMAP_NEAREST, LINEAR, CLAMP, CLAMP]),
+    hasClouds ? intake.addSkin([clouds!], [...filtersNow(2), REPEAT, REPEAT]) : 0, data.m_useLightMap ? intake.addSkin([noise!], [...filtersNow(3), REPEAT, REPEAT]) : 0, thirds.length,
   )
   words.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE])
   const { red, green, blue } = data.m_terrainAmbient[0]!

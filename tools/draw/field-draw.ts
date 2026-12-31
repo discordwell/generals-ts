@@ -75,14 +75,14 @@ function look({ view, units }: Scene, phase: number, time: number): Float32Array
   const row = (axis: number[], k: number): number[] => [...axis.map(value => value * k), -k * axis.reduce((sum, value, i) => sum + value * eye[i]!, 0)]
   const wide = 1 / Math.tan((25 * Math.PI) / 180)
   const [near, far] = [10, 12000]
-  const words = new Float32Array(32)
+  const words = new Float32Array(36)
   const depth = row(back!, -1)
   words.set(row(right!, wide), 0)
   words.set(row(up!, (wide * width) / height), 4)
-  words.set(depth.map((value, i) => (value * (far + near)) / (far - near) - (i === 3 ? (2 * far * near) / (far - near) : 0)), 8)
+  words.set(depth.map((value, i) => (value * far) / (far - near) - (i === 3 ? (far * near) / (far - near) : 0)), 8)
   words.set(depth, 12)
-  words.set([...eye, phase, ...right!, time, ...up!, 0], 16)
-  new Int32Array(words.buffer).set([0, 0, width, height], 28)
+  words.set([...eye, phase, ...right!, time, ...up!, 0, 0, 0, 0, 1], 16)
+  new Int32Array(words.buffer).set([0, 0, width, height], 32)
   return words
 }
 

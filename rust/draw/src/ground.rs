@@ -263,7 +263,7 @@ void main() {
     colour.rgb += strength * (hue.rgb * clamp(dot(way / max(distance, .0001), normal), 0., 1.) + lights[3 * i + 2].rgb);
   }
   colour.rgb = min(colour.rgb, 1.);
-  gl_Position = seen(camera, world);
+  gl_Position = seen(world);
 }
 ";
 
