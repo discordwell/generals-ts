@@ -18,9 +18,18 @@
 
 // Translated to TypeScript and changed: SkirmishBattleHonors.h and SkirmishBattleHonors.cpp.
 //
-// The three functions at the end stand in the header, and their bodies in PopupPlayerInfo.cpp.
+// The two functions at the end stand in the header, and their bodies in PopupPlayerInfo.cpp. They have no text and ResetBattleHonorInsertion is left out: the C++ no longer adds the text.
 
-import { type GameDifficulty, GameWindow, Image, type Ref, UserPreferences, WinInstanceData, untranslated } from './all.ts'
+import {
+  BATTLE_HONOR_AIR_WING, BATTLE_HONOR_APOCALYPSE, BATTLE_HONOR_BATTLE_TANK, BATTLE_HONOR_BLITZ10, BATTLE_HONOR_BLITZ5, BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA,
+  BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_DOMINATION, BATTLE_HONOR_DOMINATION_ONLINE, BATTLE_HONOR_ENDURANCE, BATTLE_HONOR_FAIR_PLAY,
+  BATTLE_HONOR_GLOBAL_GENERAL, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA, BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_NOT_GAINED, BATTLE_HONOR_OFFICERSCLUB, BATTLE_HONOR_STREAK,
+  BATTLE_HONOR_STREAK_ONLINE, BATTLE_HONOR_ULTIMATE, G, GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxGetEntryBasedOnXY, GadgetListBoxGetItemData,
+  GadgetListBoxGetNumColumns, GadgetListBoxSetItemData, type GameDifficulty, GameMakeColor, type GameWindow, HILONGTOSHORT, type Image, LOLONGTOSHORT, MAX_BATTLE_HONOR_IMAGE_HEIGHT,
+  MAX_BATTLE_HONOR_IMAGE_WIDTH, type Ref, UserPreferences, type WinInstanceData, ref, toInt,
+} from './all.ts'
+
+const fround = Math.fround
 
 /** Of the reference: the key has backslashes, whatever the map's path has. */
 const getEnduranceMedalKey = (mapName: string, difficulty: number): string => `${mapName.replaceAll('/', '\\')}_${difficulty}`
@@ -84,8 +93,61 @@ export class SkirmishBattleHonors extends UserPreferences {
   getChallengeCampaignComplete(challenge: number, difficulty: GameDifficulty): boolean { return this.getInt(`ChallengeCampaign${challenge}_${difficulty}`, 0) !== 0 }
 }
 
-export function ResetBattleHonorInsertion(): void { return untranslated('ResetBattleHonorInsertion') }
+const enabledColor = -1
+const disabledColor = GameMakeColor(80, 80, 80, 255)
 
-export function InsertBattleHonor(list: GameWindow | null, image: Image | null, enabled: boolean, itemData: number, row: Ref<number>, column: Ref<number>, text?: string, extra?: number): void { return untranslated('InsertBattleHonor') }
+export function InsertBattleHonor(list: GameWindow | null, image: Image | null, enabled: boolean, itemData: number, row: Ref<number>, column: Ref<number>, extra = 0): void {
+  const width = toInt(fround(MAX_BATTLE_HONOR_IMAGE_WIDTH * fround(G.TheDisplay!.getWidth() / 800)))
+  const height = toInt(fround(MAX_BATTLE_HONOR_IMAGE_HEIGHT * fround(G.TheDisplay!.getHeight() / 600)))
 
-export function BattleHonorTooltip(window: GameWindow | null, instData: WinInstanceData | null, mouse: number): void { return untranslated('BattleHonorTooltip') }
+  if (!enabled) itemData |= BATTLE_HONOR_NOT_GAINED
+
+  GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color(list, image, row.value, column.value, height, width, true, enabled ? enabledColor : disabledColor)
+  GadgetListBoxSetItemData(list, itemData, row.value, column.value)
+  GadgetListBoxSetItemData(list, extra, row.value - 1, column.value)
+
+  if (++column.value >= GadgetListBoxGetNumColumns(list)) {
+    column.value = 0
+    row.value++
+  }
+}
+
+const honorTooltips: readonly [honor: number, name: string][] = [
+  [BATTLE_HONOR_LOYALTY_USA, 'LoyaltyUSA'], [BATTLE_HONOR_LOYALTY_CHINA, 'LoyaltyChina'], [BATTLE_HONOR_LOYALTY_GLA, 'LoyaltyGLA'], [BATTLE_HONOR_BATTLE_TANK, 'BattleTank'],
+  [BATTLE_HONOR_AIR_WING, 'AirWing'], [BATTLE_HONOR_ENDURANCE, 'Endurance'], [BATTLE_HONOR_CAMPAIGN_USA, 'CampaignUSA'], [BATTLE_HONOR_CAMPAIGN_CHINA, 'CampaignChina'],
+  [BATTLE_HONOR_CAMPAIGN_GLA, 'CampaignGLA'], [BATTLE_HONOR_BLITZ5, 'Blitz5'], [BATTLE_HONOR_BLITZ10, 'Blitz10'], [BATTLE_HONOR_FAIR_PLAY, 'FairPlay'], [BATTLE_HONOR_APOCALYPSE, 'Apocalypse'],
+  [BATTLE_HONOR_OFFICERSCLUB, 'OfficersClub'], [BATTLE_HONOR_CHALLENGE_MODE, 'CampaignChallenge'], [BATTLE_HONOR_ULTIMATE, 'Ultimate'], [BATTLE_HONOR_GLOBAL_GENERAL, 'GlobalGeneral'],
+  [BATTLE_HONOR_CHALLENGE, 'Challenge'], [BATTLE_HONOR_STREAK, 'Streak'], [BATTLE_HONOR_STREAK_ONLINE, 'Streak'], [BATTLE_HONOR_DOMINATION, 'Domination'],
+  [BATTLE_HONOR_DOMINATION_ONLINE, 'Domination'],
+]
+
+/** What is added to the name of an honor that comes in steps, or 'Disabled' below the first step. */
+const step = (value: number, steps: readonly number[]): string | number => steps.find(least => value >= least) ?? 'Disabled'
+
+function honorTooltip(battleHonor: number, name: string, extraValue: number): string {
+  const online = battleHonor & (BATTLE_HONOR_STREAK_ONLINE | BATTLE_HONOR_DOMINATION_ONLINE) ? 'Online' : ''
+  let suffix: string | number = ''
+  if (battleHonor & BATTLE_HONOR_NOT_GAINED) suffix = 'Disabled'
+  else if (name === 'Streak') suffix = step(extraValue, [1000, 500, 100, 25, 10, 3])
+  else if (name === 'Domination') suffix = step(extraValue, [10000, 1000, 500, 100])
+
+  if (suffix === 'Disabled') return `TOOLTIP:BattleHonor${name === 'Blitz10' ? 'Blitz' : name}${online}Disabled`
+  return `TOOLTIP:BattleHonor${name}${suffix}${online}`
+}
+
+export function BattleHonorTooltip(window: GameWindow, instData: WinInstanceData, mouse: number): void {
+  const row = ref(0)
+  const col = ref(0)
+  GadgetListBoxGetEntryBasedOnXY(window, LOLONGTOSHORT(mouse), HILONGTOSHORT(mouse), row, col)
+
+  const nowhere = row.value === -1 || col.value === -1
+  const battleHonor = nowhere ? 0 : ((GadgetListBoxGetItemData(window, row.value, col.value) ?? 0) as number)
+  if (battleHonor === 0) {
+    G.TheMouse!.setCursorTooltip(G.TheGameText!.fetch('TOOLTIP:BattleHonors'))
+    return
+  }
+  const extraValue = (GadgetListBoxGetItemData(window, row.value - 1, col.value) ?? 0) as number
+
+  const honor = honorTooltips.find(([which]) => battleHonor & which)
+  if (honor) G.TheMouse!.setCursorTooltip(G.TheGameText!.fetch(honorTooltip(battleHonor, honor[1], extraValue)), -1, null, 1.5)
+}

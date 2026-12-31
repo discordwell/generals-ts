@@ -18,10 +18,10 @@
 
 // Translated to TypeScript and changed: UserPreferences.cpp, UserPreferences.h, and the class OptionPreferences of OptionsMenu.cpp.
 //
-// The file comes from TheFileSystem and not from fopen(). LANPreferences belongs to LanLobbyMenu.cpp.
+// The file comes from TheFileSystem and not from fopen().
 
 import {
-  File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim, untranslated,
+  File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim,
 } from './all.ts'
 
 const fround = Math.fround
@@ -330,18 +330,16 @@ export class OptionPreferences extends UserPreferences {
   }
 }
 
+/** LanLobbyMenu.cpp. The menu of the maps of a skirmish asks for its one choice; the rest belongs to the menus of a local network. */
 export class LANPreferences extends UserPreferences {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UserPreferences>));  }
-  override destroy(): void { return untranslated('LANPreferences::~LANPreferences') }
-  getUserName(): string { return untranslated('LANPreferences::getUserName') }
-  getPreferredFaction(): number { return untranslated('LANPreferences::getPreferredFaction') }
-  getPreferredColor(): number { return untranslated('LANPreferences::getPreferredColor') }
-  getPreferredMap(): string { return untranslated('LANPreferences::getPreferredMap') }
-  usesSystemMapDir(): boolean { return untranslated('LANPreferences::usesSystemMapDir') }
-  getNumRemoteIPs(): number { return untranslated('LANPreferences::getNumRemoteIPs') }
-  getRemoteIPEntry(i: number): string { return untranslated('LANPreferences::getRemoteIPEntry') }
-  getSuperweaponRestricted(): boolean { return untranslated('LANPreferences::getSuperweaponRestricted') }
-  getStartingCash(): Money { return untranslated('LANPreferences::getStartingCash') }
-  setSuperweaponRestricted(superweaponRestricted: boolean): void { return untranslated('LANPreferences::setSuperweaponRestricted') }
-  setStartingCash(startingCash: Money): void { return untranslated('LANPreferences::setStartingCash') }
+  constructor() {
+    super()
+    // note, the superclass will put this in the right dir automatically, this is just a leaf name
+    this.load('Network.ini')
+  }
+
+  usesSystemMapDir(): boolean {
+    const it = this.get('UseSystemMapDir')
+    return it === undefined || compareNoCase(it, 'yes') === 0
+  }
 }

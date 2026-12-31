@@ -16,18 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: SkirmishPreferences.h, with the bodies from SkirmishGameOptionsMenu.cpp. The menu itself is not here.
+// Translated to TypeScript and changed: SkirmishPreferences.h, with the bodies from SkirmishGameOptionsMenu.cpp. The menu itself is in skirmishgameoptionsmenu.ts.
 
 import {
-  G, GadgetSliderGetPosition, GameInfoToAsciiString, type GameWindow, IPEnumeration, Money, NameKeyType, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString,
-  QuotedPrintableToUnicodeString, UnicodeStringToQuotedPrintable, UserPreferences, atoi, compareNoCase, format, getDefaultMap, isValidMap, strtoul, translate_AsciiString, trim,
+  G, GadgetSliderGetPosition, GameInfoToAsciiString, IPEnumeration, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString,
+  QuotedPrintableToUnicodeString, SkirmishGameOptionsMenuFile, UnicodeStringToQuotedPrintable, UserPreferences, atoi, compareNoCase, format, getDefaultMap, isValidMap, strtoul, translate_AsciiString, trim,
 } from './all.ts'
-
-/** The two variables of the menu that write() reads. The menu sets them when it opens. */
-export const SkirmishGameOptionsMenuFile = {
-  parentSkirmishGameOptions: null as GameWindow | null,
-  sliderGameSpeedID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
-}
 
 const superweaponRestrictionKey = 'SuperweaponRestrict'
 const startingCashKey = 'StartingCash'

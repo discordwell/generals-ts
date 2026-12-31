@@ -30,16 +30,6 @@ export function OptionsMenuSystem(window: GameWindow | null, msg: number, mData1
 
 export function OptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('OptionsMenuInput') }
 
-export function MapSelectMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('MapSelectMenuInit') }
-
-export function MapSelectMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('MapSelectMenuUpdate') }
-
-export function MapSelectMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('MapSelectMenuShutdown') }
-
-export function MapSelectMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MapSelectMenuSystem') }
-
-export function MapSelectMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MapSelectMenuInput') }
-
 export function ReplayMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('ReplayMenuInit') }
 
 export function ReplayMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('ReplayMenuUpdate') }
@@ -49,16 +39,6 @@ export function ReplayMenuShutdown(layout: WindowLayout | null, userData: void |
 export function ReplayMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuSystem') }
 
 export function ReplayMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuInput') }
-
-export function ScoreScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('ScoreScreenInit') }
-
-export function ScoreScreenUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('ScoreScreenUpdate') }
-
-export function ScoreScreenShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('ScoreScreenShutdown') }
-
-export function ScoreScreenSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ScoreScreenSystem') }
-
-export function ScoreScreenInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ScoreScreenInput') }
 
 export function SaveLoadMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SaveLoadMenuInit') }
 
@@ -82,26 +62,6 @@ export function PopupCommunicatorSystem(window: GameWindow | null, msg: number, 
 
 export function PopupCommunicatorInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupCommunicatorInput') }
 
-export function SkirmishGameOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishGameOptionsMenuInit') }
-
-export function SkirmishGameOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishGameOptionsMenuUpdate') }
-
-export function SkirmishGameOptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishGameOptionsMenuShutdown') }
-
-export function SkirmishGameOptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SkirmishGameOptionsMenuSystem') }
-
-export function SkirmishGameOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SkirmishGameOptionsMenuInput') }
-
-export function SkirmishMapSelectMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishMapSelectMenuInit') }
-
-export function SkirmishMapSelectMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishMapSelectMenuUpdate') }
-
-export function SkirmishMapSelectMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('SkirmishMapSelectMenuShutdown') }
-
-export function SkirmishMapSelectMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SkirmishMapSelectMenuSystem') }
-
-export function SkirmishMapSelectMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SkirmishMapSelectMenuInput') }
-
 export function KeyboardOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuInit') }
 
 export function KeyboardOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuUpdate') }
@@ -111,10 +71,6 @@ export function KeyboardOptionsMenuShutdown(layout: WindowLayout | null, userDat
 export function KeyboardOptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuSystem') }
 
 export function KeyboardOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuInput') }
-
-export function GameInfoWindowInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameInfoWindowInit') }
-
-export function GameInfoWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameInfoWindowSystem') }
 
 export function InGamePopupMessageInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('InGamePopupMessageInit') }
 
