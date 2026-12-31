@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: Thing.h and Object.h, Geometry.h, Team.h, as far as they are asked for yet: who it is, where it stands, and what of it others look at. What an object does stands in the crates of the areas.
 
 use crate::*;
-use bitflags::{DisabledMaskType, KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType};
+use bitflags::{DisabledMaskType, KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType, WeaponSetFlags};
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
@@ -117,10 +117,11 @@ fields! {
         m_containedBy: Option<Obj>, state;
         m_containedByFrame: u32, state;
         m_team: Option<Idx<Team>>, state;
-        /// m_weaponSet's
-        m_weapons: [Option<Idx<Weapon>>; 3], state;
-        m_curWeapon: u8, state;
+        m_weaponSet: WeaponSet, state;
+        m_curWeaponSetFlags: WeaponSetFlags, state;
         m_weaponBonusCondition: u32, state;
+        /// WeaponSetConditionType of each slot, to only write what has changed
+        m_lastWeaponCondition: [WeaponSetConditionType; WEAPONSLOT_COUNT], state;
         m_layer: PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND, state;
         m_safeOcclusionFrame: u32, state;
         m_privateStatus: i32, state;
@@ -158,7 +159,7 @@ impl Object {
         if dead { self.m_privateStatus |= EFFECTIVELY_DEAD } else { self.m_privateStatus &= !EFFECTIVELY_DEAD }
     }
     pub fn getCurrentWeapon(&self) -> Option<Idx<Weapon>> {
-        self.m_weapons[self.m_curWeapon as usize]
+        self.m_weaponSet.getCurWeapon()
     }
     pub fn getGeometryInfo(&self) -> &GeometryInfo {
         &self.m_geometryInfo

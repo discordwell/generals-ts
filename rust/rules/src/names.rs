@@ -10,7 +10,7 @@ macro_rules! later {
         pub type $R = Ref<$T>;
     )*};
 }
-later!(UpgradeTemplate UpgradeTemplateRef, ParticleSystemTemplate ParticleSystemTemplateRef, CommandButton CommandButtonRef, ArmorTemplateSet ArmorTemplateSetRef);
+later!(UpgradeTemplate UpgradeTemplateRef, ParticleSystemTemplate ParticleSystemTemplateRef, CommandButton CommandButtonRef);
 later!(DamageFX DamageFXRef, ObjectCreationList ObjectCreationListRef, FXList FXListRef, PolygonTrigger PolygonTriggerRef, AttackPriorityInfo AttackPriorityInfoRef);
 
 /// Templates that a saved game names.

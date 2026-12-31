@@ -145,7 +145,7 @@ fn addBehavior(w: &mut Now, me: Obj, class: u16, data: u32) -> Idx<BehaviorModul
 pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
     let weapon = Weapon::new(template, &rules(w).TheWeaponStore[template]);
     let weapon = w.add(weapon, object);
-    w[object].m_weapons[0] = Some(weapon)
+    w[object].m_weaponSet.m_weapons[0] = Some(weapon)
 }
 
 fn destroyObject(w: &mut Now, object: Obj) {
@@ -173,7 +173,7 @@ pub fn update(w: &mut World) {
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
     // destroy all pending objects
     for object in w.take_gone::<Object>() {
-        let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weapons);
+        let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
         w.leaveModules(object, &modules);
         for module in &modules {
             if let Some(destructor) = w.the::<ModuleClasses>().get(module.class()).destructor {

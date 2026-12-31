@@ -58,7 +58,8 @@ fields! {
         /// particle systems created and attached to this object, the last one first
         m_particleSystems: Vec<ParticleSystemID>, save(with xfer::countedBackwards::<u16, _>);
         m_curArmorSetFlags: ArmorSetFlags, save;
-        m_curArmorSet: ArmorTemplateSetRef, state;
+        /// Which one of its template's
+        m_curArmorSet: Option<u8>, state;
         m_curArmor: ArmorTemplateRef, state;
         m_curDamageFX: DamageFXRef, state;
     }

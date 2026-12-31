@@ -25,6 +25,7 @@ mod statemachine;
 mod turretai;
 mod upgrademodule;
 mod weapon;
+mod weaponset;
 pub use activebody::*;
 pub use ai::*;
 pub use aipathfind::*;
@@ -50,6 +51,7 @@ pub use statemachine::*;
 pub use turretai::*;
 pub use upgrademodule::*;
 pub use weapon::*;
+pub use weaponset::*;
 
 // What every rule needs, so that one line brings it: `use object::*`.
 pub use rules::*;

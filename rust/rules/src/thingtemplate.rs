@@ -84,6 +84,8 @@ fields! {
         m_experienceValues: [i32; LEVEL_COUNT];
         m_experienceRequired: [i32; LEVEL_COUNT];
         m_occlusionDelay: u32;
+        m_weaponTemplateSets: Vec<WeaponTemplateSet>;
+        m_armorTemplateSets: Vec<ArmorTemplateSet>;
         /// Its modules, in the order of the file
         m_behaviorModuleInfo: Vec<ModuleInfo>;
     }

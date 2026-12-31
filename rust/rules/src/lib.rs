@@ -21,6 +21,7 @@
 //! What is declared with `fields!` is read by it. A parse function that looks a name up gets `&mut Rules`.
 
 mod armor;
+mod armorset;
 mod locomotor;
 mod names;
 mod physicsupdate;
@@ -28,7 +29,9 @@ mod science;
 mod store;
 mod thingtemplate;
 mod weapon;
+mod weaponset;
 pub use armor::*;
+pub use armorset::*;
 pub use locomotor::*;
 pub use names::*;
 pub use physicsupdate::*;
@@ -36,6 +39,7 @@ pub use science::*;
 pub use store::*;
 pub use thingtemplate::*;
 pub use weapon::*;
+pub use weaponset::*;
 
 pub use ini::{INI, INIBlockParse, INILoadType, Result, error};
 pub type Real = f32;

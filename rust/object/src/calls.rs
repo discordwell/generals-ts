@@ -19,7 +19,7 @@
 //! What one area calls of another that lies above it, each with the name of its class. The crate `logic` puts the functions in.
 
 use crate::*;
-use enums::PathfindLayerEnum;
+use enums::*;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use world::{Idx, Mine, Now, W, calls};
@@ -38,6 +38,20 @@ calls! {
     fn TheGameLogic_destroyObject(w: &mut Now, object: Obj);
     /// What hangs on a new place: cells, areas of scripts, who follows. The matrix is there already.
     fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
+    // weapons
+    /// WeaponSet::updateWeaponSet: the weapons for the conditions that hold now
+    fn Object_updateWeaponSet(w: &mut Now, this: Obj);
+    /// WeaponSet::chooseBestWeaponForTarget: it is the current one afterwards. With no victim it is the first one, for shooting at the ground.
+    fn Object_chooseBestWeaponForTarget(w: &mut W, this: Mine<Object>, victim: Option<Obj>, criteria: WeaponChoiceCriteria, cmdSource: CommandSourceType) -> bool = false;
+    /// Whether he could harm the victim with anything he has: enemies, what his weapons are made for. Range and ammunition do not count.
+    fn Object_getAbleToAttackSpecificObject(w: &W, this: Obj, t: AbleToAttackType, target: Option<Obj>, commandSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
+    fn Object_setWeaponBonusCondition(w: &mut Now, this: Obj, wst: WeaponBonusConditionType, set: bool);
+    /// WeaponStore::createAndFireTempWeapon
+    fn TheWeaponStore_createAndFireTempWeapon(w: &mut Now, weapon: WeaponTemplateRef, source: Option<Obj>, pos: &Coord3D);
+    // ai
+    fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
+    /// Whom an idle unit takes by itself
+    fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
     // ground, partition
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the original's search.
