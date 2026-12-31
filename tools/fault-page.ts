@@ -32,6 +32,7 @@ function beginInWorker({ log, watched }: { log: Log; watched: Watched }): void {
   G.TheWritableGlobalData!.m_playIntro = false
   G.TheWritableGlobalData!.m_afterIntro = true
   while (G.TheShell!.top() === null) G.TheGameEngine!.update()
+  if (log.begin.kind === 'load') G.TheShell!.hideShell() // A new game does it itself, for a saved one the menu does.
   Object.assign(self, { replay: new Replay(log, watched) })
   // Nobody sees the way there, but windows come and go by the picture.
   const display = G.TheDisplay!
