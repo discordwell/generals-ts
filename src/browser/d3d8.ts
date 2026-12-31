@@ -32,10 +32,10 @@ import {
   type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, type POINT,
   type RECT,
 } from '../engine/d3d8.ts'
-import { formatInfo, knownFormat } from '../engine/d3dformat.ts'
+import { formatInfo } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 import { type PixelShader, pixelShader, type VertexShader, vertexShader } from './d3d8asm.ts'
-import { Card, CubeTexture, depthFormat, type GL, IndexBuffer, PlaneTexture, Stream, Surface, type Texture, VertexArray, VertexBuffer, VolumeTexture } from './d3d8resources.ts'
+import { Card, CubeTexture, depthFormat, type GL, isTextureFormat, IndexBuffer, PlaneTexture, Stream, Surface, type Texture, VertexArray, VertexBuffer, VolumeTexture } from './d3d8resources.ts'
 import {
   ALPHAFUNC_SHIFT, AMBIENT_SHIFT, COUNT_SHIFT, DIFFUSE, DIFFUSE_SHIFT, DIRECTIONAL_SHIFT, EMISSIVE_SHIFT, fixedPixel, fixedStages, fixedVertex, FLAT, FOG, FOGTABLE_SHIFT,
   FOGVERTEX_SHIFT, GENERATE_SHIFT, KEY, LIGHTING, LIGHT_VECTORS, LOCALVIEWER, LODBIAS, NORMAL, NORMALIZE, POINTS, POINTSCALE, POINT_SHIFT, POSITION, PROJECTED, PSIZE, RANGEFOG,
@@ -125,7 +125,7 @@ export class Direct3D8 implements IDirect3D8 {
     if (Usage & D3DUSAGE_DEPTHSTENCIL) return depth && RType === D3DRTYPE_SURFACE ? D3D_OK : D3DERR_NOTAVAILABLE
     if (Usage & D3DUSAGE_RENDERTARGET) return TARGETS.includes(CheckFormat) ? D3D_OK : D3DERR_NOTAVAILABLE
     // No graphics card had textures with three bytes for a pixel, and SurfaceClass::DrawPixel cannot write into one.
-    return depth || CheckFormat === D3DFMT_R8G8B8 || !knownFormat(CheckFormat) ? D3DERR_NOTAVAILABLE : D3D_OK
+    return CheckFormat === D3DFMT_R8G8B8 || !isTextureFormat(CheckFormat) ? D3DERR_NOTAVAILABLE : D3D_OK
   }
   CheckDepthStencilMatch(_Adapter: number, _DeviceType: number, _AdapterFormat: D3DFORMAT, RenderTargetFormat: D3DFORMAT, DepthStencilFormat: D3DFORMAT): HRESULT {
     return TARGETS.includes(RenderTargetFormat) && (DepthStencilFormat === D3DFMT_D16 || DepthStencilFormat === D3DFMT_D24S8 || DepthStencilFormat === D3DFMT_D24X8) ? D3D_OK : D3DERR_NOTAVAILABLE
@@ -311,7 +311,7 @@ export function defaultStates(rs: Uint32Array, tss: Uint32Array, parameters: D3D
   }
 }
 
-export const usable = (format: D3DFORMAT, usage: number): boolean => knownFormat(format) && !(usage & D3DUSAGE_DEPTHSTENCIL) && (!(usage & D3DUSAGE_RENDERTARGET) || TARGETS.includes(format))
+export const usable = (format: D3DFORMAT, usage: number): boolean => isTextureFormat(format) && !(usage & D3DUSAGE_DEPTHSTENCIL) && (!(usage & D3DUSAGE_RENDERTARGET) || TARGETS.includes(format))
 
 export class Device implements IDirect3DDevice8 {
   declare readonly d3d: Direct3D8

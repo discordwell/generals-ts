@@ -2,14 +2,14 @@
 // changed to the graphics card when something is drawn with it. Only what was drawn into and what PreLoad has sent live on the card alone; a Lock reads them back.
 
 import {
-  D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_DXT1, D3DFMT_INDEX32, D3DFMT_L6V5U5, D3DFMT_Q8W8V8U8, D3DFMT_R5G6B5,
+  D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8P8, D3DFMT_A8R8G8B8, D3DFMT_DXT1, D3DFMT_INDEX32, D3DFMT_L6V5U5, D3DFMT_P8, D3DFMT_Q8W8V8U8, D3DFMT_R5G6B5,
   D3DFMT_V8U8, D3DFMT_X1R5G5B5, D3DFMT_X4R4G4B4, D3DFMT_X8L8V8U8, D3DFMT_X8R8G8B8, type D3DFORMAT, type D3DLOCKED_BOX, type D3DLOCKED_RECT, D3DLOCK_DISCARD,
   D3DLOCK_NO_DIRTY_UPDATE, D3DLOCK_READONLY, D3DPOINTER, type D3DPOOL, D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM, type D3DRESOURCETYPE, D3DRTYPE_CUBETEXTURE, D3DRTYPE_INDEXBUFFER,
   D3DRTYPE_SURFACE, D3DRTYPE_TEXTURE, D3DRTYPE_VERTEXBUFFER, D3DRTYPE_VOLUMETEXTURE, type D3DSURFACE_DESC, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET, D3D_OK,
   type D3DBOX, type HRESULT, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DIndexBuffer8, type IDirect3DResource8, type IDirect3DSurface8,
   type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, type RECT,
 } from '../engine/d3d8.ts'
-import { type FormatInfo, formatInfo, formatPitch, formatRows, packRow, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
+import { type FormatInfo, formatInfo, formatPitch, formatRows, knownFormat, packRow, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 
 import type { Larger, Source } from './larger.ts'
@@ -272,6 +272,13 @@ function cardFormat(card: Card, format: D3DFORMAT, whole: boolean): CardFormat {
   if (!s3tc || !whole) return rgba('unblock')
   const internal = format === D3DFMT_DXT1 ? s3tc.COMPRESSED_RGBA_S3TC_DXT1_EXT : formatInfo(format).bytes === 16 && isDXT3(format) ? s3tc.COMPRESSED_RGBA_S3TC_DXT3_EXT : s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT
   return { internal, format: 0, type: 0, way: 'block' }
+}
+/** What cardFormat can bring to the card: colours, blocks, palettes and these displacements. The rest are depths, and displacements of 16, 11 and 10 bits. */
+const SIGNED: readonly D3DFORMAT[] = [D3DFMT_V8U8, D3DFMT_L6V5U5, D3DFMT_X8L8V8U8, D3DFMT_Q8W8V8U8]
+export function isTextureFormat(format: D3DFORMAT): boolean {
+  if (!knownFormat(format)) return false
+  const { block, channels } = formatInfo(format)
+  return block || channels !== null || SIGNED.includes(format) || format === D3DFMT_P8 || format === D3DFMT_A8P8
 }
 /** DXT2 and DXT3: the last letter of the code */
 const isDXT3 = (format: D3DFORMAT): boolean => format >>> 24 === 0x32 || format >>> 24 === 0x33

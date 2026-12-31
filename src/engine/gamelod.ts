@@ -332,8 +332,8 @@ export class GameLODManager {
 
     this.m_idealDetailLevel = optionPref.getIdealStaticGameDetail() as StaticGameLODLevel
     if (GameLODFile.isAskedAtEachStart) {
-      // The file can be that of another computer, or of a browser that had no graphics card yet. The original's benchmark also says Low of every processor that is newer than itself,
-      // and then the pictures have half their size at each detail. Whoever has chosen no other detail than the one that was found gets the new one.
+      // The file can be that of another computer, or of a browser that had no graphics card yet, and with a wrong Low in it the pictures have half their size at each detail. Whoever has chosen no other
+      // detail than the one that was found gets the new one.
       if (userSetDetail === this.m_idealDetailLevel) userSetDetail = STATIC_GAME_LOD_UNKNOWN
       this.m_idealDetailLevel = STATIC_GAME_LOD_UNKNOWN
     }
