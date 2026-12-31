@@ -142,6 +142,8 @@ export function fixedVertex(key: Int32Array, coords: number): string {
   if (rhw) {
     head += 'uniform vec4 R;'
     body += 'float w=p.w==0.?1.:1./p.w;P=vec4(p.xy*R.xy+R.zw,p.z,1.)*w;P.y=-P.y;'
+    // A stage can still ask for coordinates from the camera's space, where such a vertex never was.
+    if (needEye) body += 'vec3 e=p.xyz,n=vec3(0.);'
   } else {
     body += 'vec4 o=vec4(p.xyz,1.);P=vec4(dot(o,T[0]),dot(o,T[1]),dot(o,T[2]),dot(o,T[3]));'
     if (needEye) body += 'vec3 e=vec3(dot(o,T[4]),dot(o,T[5]),dot(o,T[6]));'

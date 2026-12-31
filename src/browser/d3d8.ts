@@ -214,6 +214,8 @@ interface Pointer { location: number; size: number; type: number; normalized: bo
 interface Layout { id: number; pointers: Pointer[]; stride: number; streams: boolean; own: VertexArray }
 
 interface Shader { handle: number; vertex: VertexShader | null; fvf: number }
+/** Before the first SetVertexShader */
+const NONE: Shader = { handle: 0, vertex: null, fvf: D3DFVF_XYZ }
 
 const DIRTY_KEY = 1, DIRTY_BLEND = 2, DIRTY_DEPTH = 4, DIRTY_STENCIL = 8, DIRTY_CULL = 16, DIRTY_TARGET = 32, DIRTY_VIEWPORT = 64, DIRTY_LAYOUT = 128
 const ALL_DIRTY = 255
@@ -293,7 +295,7 @@ export class Device implements IDirect3DDevice8 {
   private readonly viewport = new D3DVIEWPORT8()
   private readonly vertexConstants = new Float32Array(96 * 4)
   private readonly pixelConstants = new Float32Array(8 * 4)
-  private shader: Shader = { handle: 0, vertex: null, fvf: D3DFVF_XYZ }
+  private shader = NONE
   private pixel: { handle: number; shader: PixelShader } | null = null
   private readonly streams: { buffer: VertexBuffer | null; stride: number }[] = Array.from({ length: 16 }, () => ({ buffer: null, stride: 0 }))
   private indices: IndexBuffer | null = null
@@ -460,6 +462,10 @@ export class Device implements IDirect3DDevice8 {
     }
     this.indices?.Release()
     this.indices = null
+    this.shader = NONE
+    this.pixel = null
+    this.vertexConstants.fill(0)
+    this.pixelConstants.fill(0)
     this.lights.length = 0
     for (const matrix of [this.world, this.view, this.projection, ...this.textureMatrices]) matrix.set(identity())
     this.wholeViewport()
@@ -726,8 +732,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     if (pViewport.X + pViewport.Width > target.width || pViewport.Y + pViewport.Height > target.height) return D3DERR_INVALIDCALL
     Object.assign(viewport, pViewport)
     this.dirty |= DIRTY_VIEWPORT
-    this.versions[PLACEMENT]!++
-    this.versions[SCREEN]!++
     return D3D_OK
   }
   GetViewport(pViewport: D3DVIEWPORT8): HRESULT {
@@ -1197,6 +1201,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
         else gl.depthRange(MinZ, MaxZ)
         this.versions[PLACEMENT]!++
         this.versions[SCREEN]!++
+        this.versions[POINTSIZE]!++
       }
       this.dirty &= DIRTY_LAYOUT
     }

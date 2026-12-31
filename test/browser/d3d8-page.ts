@@ -293,6 +293,18 @@ const tests: Record<string, () => void> = {
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) same(`texel ${x},${y}`, at(x + 3, y + 5), asColor(picture[16 * y + x]!))
     same('left of it', at(2, 5), [0, 0, 0, 1])
     for (const [x, y, c] of [[29, 10, 0], [30, 10, 1], [39, 11, 1], [40, 11, 0], [30, 9, 0], [30, 12, 0]] as const) same(`red ${x},${y}`, at(x, y), [c, 0, 0, 1])
+    // Coordinates made from the camera's space, left over from another draw: such a vertex has none, and still draws.
+    const one = texture(1, 1)
+    fill(one, 0, () => 0xff336699)
+    device.SetTexture(0, one)
+    stage(0, { [D.D3DTSS_COLOROP]: D.D3DTOP_SELECTARG1, [D.D3DTSS_TEXTURETRANSFORMFLAGS]: D.D3DTTFF_COUNT2 })
+    for (const made of [D.D3DTSS_TCI_CAMERASPACENORMAL, D.D3DTSS_TCI_CAMERASPACEPOSITION, D.D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR]) {
+      clear()
+      stage(0, { [D.D3DTSS_TEXCOORDINDEX]: made })
+      rectangle(0, 0, 4, 4)
+      same(`coordinates 0x${made.toString(16)}`, pixels()(1, 1), asColor(0xff336699))
+    }
+    one.Release()
     for (const [x, y, c] of [[30, 21, 0], [31, 21, 1], [40, 22, 1], [41, 21, 0], [31, 20, 0], [31, 23, 0]] as const) same(`green ${x},${y}`, at(x, y), [0, c, 0, 1])
     t.Release()
   },
@@ -753,6 +765,17 @@ const tests: Record<string, () => void> = {
     for (let x = 30; x < W; x++) if (at(x, H / 2)[0] + at(x, H / 2)[1] + at(x, H / 2)[2] > 0) wide++
     is('width by distance', Math.abs(wide - size) <= 1, true)
     is('its middle', at(Math.round(middle), H / 2).slice(0, 3).some(c => c > 0), true)
+    // The same point in a viewport a third as high
+    clear(0xff000000)
+    const viewport = new D.D3DVIEWPORT8()
+    Object.assign(viewport, { X: 0, Y: 0, Width: W, Height: H / 3 })
+    ok(device.SetViewport(viewport))
+    ok(device.DrawPrimitiveUP(D.D3DPT_POINTLIST, 1, memory, put(own, [{ p: [1, 0, 3], d: 0xffffffff }])))
+    const low = pixels()
+    wide = 0
+    for (let x = 30; x < W; x++) if (low(x, H / 6)[0] + low(x, H / 6)[1] + low(x, H / 6)[2] > 0) wide++
+    is('width in a lower viewport', Math.abs(wide - size / 3) <= 1, true)
+    ok(device.SetViewport(Object.assign(viewport, { Height: H })))
     t.Release()
   },
 
@@ -950,8 +973,13 @@ export async function run(): Promise<{ name: string; failures: string[] }[]> {
     extension.restoreContext()
     await restored
     is('back', device.TestCooperativeLevel(), D.D3DERR_DEVICENOTRESET)
+    const shader = ref(0)
+    ok(device.CreatePixelShader(assembleShader('ps.1.1\nmov r0, c0'), shader))
+    ok(device.SetPixelShader(shader.value))
     ok(device.Reset(parameters))
     is('reset', device.TestCooperativeLevel(), D.D3D_OK)
+    device.GetPixelShader(shader)
+    is('a pixel shader after Reset', shader.value, 0)
     draw()
     vertices.value!.Release()
     picture.Release()
