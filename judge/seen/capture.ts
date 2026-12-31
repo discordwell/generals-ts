@@ -9,7 +9,7 @@ import { add, type Event, FOR, M, NOBODY, World } from '../../src/seen/world.ts'
 /** Kinds of events */
 export const KIND = { EFFECT: 0, SOUND: 1 } as const
 
-interface Last { x: number; y: number; dx: number; dy: number; beforeX: number; beforeY: number }
+interface Last { x: number; y: number; high: number; dx: number; dy: number; beforeX: number; beforeY: number }
 const middle = (a: number, b: number, c: number): number => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c))
 
 export class Capture {
@@ -23,21 +23,21 @@ export class Capture {
   private readonly sounds = new Map<string, number>()
   private last = new Map<number, Last>()
   private heard: { kind: number; number: number; at: Coord3D | null; thing: Thing | null; for: number; player: number }[] = []
+  isFirst = true
   readonly rowOf = new Map<number, number>()
   readonly things: Thing[] = []
   readonly views: View[]
 
   constructor() {
-    const all = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!)
-    this.players = all.filter(player => player.isPlayableSide() && !player.isPlayerObserver())
+    const everybody = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!)
+    this.players = everybody.filter(player => player.isPlayableSide() && !player.isPlayerObserver())
     this.numberOf = new Uint8Array(256).fill(NOBODY)
     this.players.forEach((player, i) => { this.numberOf[player.getPlayerIndex()] = i })
     for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) this.looks.set(template, this.looks.size)
-    // A front has the name of what it pretends to be.
-    for (const [front] of this.looks) if (front.isKindOf(KindOfType.KINDOF_FS_FAKE)) {
-      const real = [...this.looks.keys()].find(one => !one.isKindOf(KindOfType.KINDOF_FS_FAKE) && one.getDisplayName() === front.getDisplayName() && one.isKindOf(KindOfType.KINDOF_STRUCTURE))
-      if (real) this.fronts.set(front, real)
-    }
+    // A front has the name of what it pretends to be, and is of the same side. All that have these two get one number for others, or the rarer one of two real ones would tell.
+    const kindOf = (one: ThingTemplate): string => one.isKindOf(KindOfType.KINDOF_STRUCTURE) ? `${one.getDefaultOwningSide()} ${one.getDisplayName()}` : ''
+    const all = [...this.looks.keys()], pretended = new Set(all.filter(one => one.isKindOf(KindOfType.KINDOF_FS_FAKE)).map(kindOf))
+    for (const one of all) if (pretended.has(kindOf(one))) this.fronts.set(one, all.find(real => !real.isKindOf(KindOfType.KINDOF_FS_FAKE) && kindOf(real) === kindOf(one)) ?? one)
     this.listen()
     this.views = this.players.map(player => ({ ...viewSize(), ...placeOf(firstOf(player)) }))
     this.watch()
@@ -69,6 +69,7 @@ export class Capture {
     this.things.forEach((thing, i) => { count = this.row(thing, i, count, last) })
     world.cellsFrom[world.count] = count
     this.last = last
+    this.isFirst = false
 
     world.events = this.heard.map(({ kind, number, at, thing, for: who, player }): Event => {
       const place = at ?? thing?.getPosition() ?? null
@@ -90,12 +91,12 @@ export class Capture {
     world.seemsOwner[i] = isDisguised ? this.numberOf[stealth!.getDisguisedPlayerIndex()] ?? NOBODY : player
     world.seemsLook[i] = this.looks.get(isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template)!
     world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
-      (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
+      (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) || this.isFromTheMap(thing) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
     world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1
     world.x[i] = Math.max(0, place.x)
     world.y[i] = Math.max(0, place.y)
     const high = thing.getHeightAboveTerrain()
-    world.high[i] = Math.abs(high) < 1 ? 0 : high
+    world.high[i] = Math.abs(high) < 2 || (high < 15 && !thing.isKindOf(KindOfType.KINDOF_PROJECTILE) && !thing.isKindOf(KindOfType.KINDOF_AIRCRAFT)) ? 0 : high
     world.angle[i] = thing.getOrientation()
     const before = this.last.get(id)
     // The middle one of three frames each way, or one push would send it off.
@@ -103,7 +104,9 @@ export class Capture {
     const speed = Math.hypot(goesX, goesY), drift = Math.atan2(goesY, goesX) - world.angle[i]!
     world.speed[i] = speed < 1 / 64 ? 0 : speed
     world.drift[i] = Math.abs(Math.sin(drift)) < 0.05 ? Math.cos(drift) > 0 ? 0 : Math.PI : drift
-    last.set(id, { x: place.x, y: place.y, dx, dy, beforeX: before?.dx ?? dx, beforeY: before?.dy ?? dy })
+    // What stands or drives on the ground has the ground for its height, though it hops on a slope.
+    world.climb[i] = world.high[i] && before ? world.high[i]! - before.high : 0
+    last.set(id, { x: place.x, y: place.y, high: world.high[i]!, dx, dy, beforeX: before?.dx ?? dx, beforeY: before?.dy ?? dy })
     const ai = thing.getAI(), turret = ref(0)
     ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, turret, null)
     world.turret[i] = turret.value
@@ -137,6 +140,9 @@ export class Capture {
     }
     return count
   }
+
+  /** In the first frame everybody sees the houses of the map, as in the original, which shows them beneath the fog from the start: their places are in the map's file. From then on he remembers them. */
+  private isFromTheMap(thing: Thing): boolean { return this.isFirst && thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && this.players.every(player => player.getRelationship(thing.getTeam()) === Relationship.NEUTRAL) }
 
   private sight(cells: typeof G.ThePartitionManager extends infer P ? P extends { m_cells: infer C } ? C : never : never): void {
     const { world } = this
@@ -194,6 +200,9 @@ export class Capture {
     }
   }
 
+  /** Of the things that orders have named so many were not there: many, when a recording was made with other rules and has parted from this game. */
+  named = 0
+  missing = 0
   /** Where each of them looks: at what he has last chosen or ordered. A recording does not say more. */
   private watch(): void {
     const logic = G.TheGameLogic!, dispatch = logic.logicMessageDispatcher.bind(logic), T = GameMessage_Type, A = GameMessageArgumentDataType
@@ -206,7 +215,9 @@ export class Capture {
           if (kind === A.ARGUMENTDATATYPE_LOCATION) places.push(argument.location.clone())
           else if (kind === A.ARGUMENTDATATYPE_OBJECTID) {
             const place = G.TheGameLogic!.findObjectByID(argument.objectID)?.getPosition()
+            this.named++
             if (place) places.push(place)
+            else this.missing++
           }
         }
         if (places.length) Object.assign(view, { x: places.reduce((sum, { x }) => sum + x, 0) / places.length, y: places.reduce((sum, { y }) => sum + y, 0) / places.length })

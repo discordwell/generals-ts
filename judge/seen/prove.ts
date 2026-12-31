@@ -2,12 +2,11 @@
 // 1. A second host with another world (hidden.ts) writes the same letters to the last bit.
 // 2. The engine itself says of each thing that arrives whether the original would show it to this player.
 
-import { ObjectShroudStatus, Relationship, StealthLookType } from '../../src/engine/all.ts'
-import type { Guest } from '../../src/seen/guest.ts'
+import { KindOfType, ObjectShroudStatus, Relationship, StealthLookType } from '../../src/engine/all.ts'
 import { type Settings, type View, Viewer } from '../../src/seen/host.ts'
 import type { Letter } from '../../src/seen/letter.ts'
 import { F, FIELDS, rowOf } from '../../src/seen/row.ts'
-import { M, type World } from '../../src/seen/world.ts'
+import type { World } from '../../src/seen/world.ts'
 import type { Capture } from './capture.ts'
 import { Numbers, otherWorld, type Random } from './hidden.ts'
 
@@ -23,14 +22,14 @@ export class Proof {
 
   constructor(player: number, settings: Settings, random: Random) {
     this.player = player
-    this.other = new Viewer(player, settings)
-    this.numbers = new Numbers(random)
+    const numbers = this.numbers = new Numbers(random)
+    this.other = new Viewer(player, { ...settings, lot: id => settings.lot(numbers.original(id)) })
     this.random = random
   }
   look(world: World, capture: Capture | null): void {
     const { player } = this
     this.mayKnow = new Uint8Array(world.count)
-    for (let i = 0; i < world.count; i++) this.mayKnow[i] = (capture ? isShownByEngine(capture, i, player) : world.isSeen(i, player)) ? 1 : 0
+    for (let i = 0; i < world.count; i++) this.mayKnow[i] = (capture ? isShownByEngine(capture, i, player, this.now === null) : world.isSeen(i, player)) ? 1 : 0
     if (capture) for (let i = 0; i < world.count; i++) {
       this.counts['things']!++
       if (!this.mayKnow[i]) this.counts['hidden']!++
@@ -48,31 +47,30 @@ export class Proof {
     if (Buffer.compare(bytes, other) !== 0 && this.counts['parted']!++ < 3) console.log(`frame ${this.now!.frame}, player ${this.player}: ${bytes.length} and ${other.length} bytes, not the same`)
   }
   /** Each row that comes is a thing that the engine shows him now, and says of it what is true. */
-  arrived(guest: Guest, letter: Letter, world: World): void {
-    const rows = new Map<string, number>(), row = new Int32Array(FIELDS), key = (row: Int32Array): string => `${row[F.X]} ${row[F.Y]} ${row[F.LOOK]} ${row[F.OWNER]} ${row[F.ANGLE]}`
+  arrived(letter: Letter, world: World): void {
+    const rows = new Map<string, number[]>(), row = new Int32Array(FIELDS), key = (row: Int32Array): string => `${row[F.X]} ${row[F.Y]} ${row[F.LOOK]} ${row[F.OWNER]} ${row[F.ANGLE]}`
     if (letter.listed.length === 0) return
     for (let i = 0; i < world.count; i++) {
       if (!this.mayKnow[i]) continue
       rowOf(world, i, this.player, 0, row)
-      rows.set(key(row), i)
+      const same = key(row)
+      rows.get(same)?.push(i) ?? rows.set(same, [i])
     }
     for (const listed of letter.listed) {
       if (!listed.row) continue
       this.counts['rows']!++
-      const i = rows.get(key(listed.row))
-      if (i === undefined) {
-        this.counts['forbidden']!++
-        continue
-      }
-      rowOf(world, i, this.player, listed.row[F.HOLDER]!, row)
-      if (row.some((value, field) => value !== listed.row![field]) && (row[F.MARKS]! & M.RIDES) === 0) this.counts['unlike']!++
+      const twins = rows.get(key(listed.row))
+      if (!twins) this.counts['forbidden']!++
+      else if (!twins.some(i => {
+        rowOf(world, i, this.player, listed.row![F.HOLDER]!, row)
+        return row.every((value, field) => value === listed.row![field])
+      })) this.counts['unlike']!++
     }
-    void guest
   }
 }
 
 /** What the original's client asks before it draws a thing: W3DView, W3DScene and StealthUpdate, for this player instead of the one at the machine. */
-function isShownByEngine(capture: Capture, i: number, player: number): boolean {
+function isShownByEngine(capture: Capture, i: number, player: number, isFirst: boolean): boolean {
   const thing = capture.things[i]!, who = capture.players[player]!, owner = thing.getControllingPlayer()
   if (owner === who || owner?.getRelationship(who.getDefaultTeam()) === Relationship.ALLIES) return true
   const holder = thing.getContainedBy()
@@ -80,6 +78,9 @@ function isShownByEngine(capture: Capture, i: number, player: number): boolean {
   if ((thing.getDrawable() as unknown as { m_hidden: boolean }).m_hidden) return false
   if (thing.getStealth()?.calcStealthedStatusForPlayer(thing, who) === StealthLookType.STEALTHLOOK_INVISIBLE) return false
   const at = holder ? capture.rowOf.get(holder.getID()) : undefined
-  if (at !== undefined) return isShownByEngine(capture, at, player)
-  return thing.getShroudedStatus(who.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR && thing.getShroudedStatus(who.getPlayerIndex()) !== ObjectShroudStatus.OBJECTSHROUD_INVALID
+  if (at !== undefined) return isShownByEngine(capture, at, player, isFirst)
+  // It begins with the whole map beneath the fog, so all see its houses once.
+  const status = thing.getShroudedStatus(who.getPlayerIndex())
+  const isHouse = isFirst && thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && who.getRelationship(thing.getTeam()) === Relationship.NEUTRAL
+  return status !== ObjectShroudStatus.OBJECTSHROUD_INVALID && status <= (isHouse ? ObjectShroudStatus.OBJECTSHROUD_FOGGED : ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR)
 }

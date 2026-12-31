@@ -98,8 +98,11 @@ export function confirmedBy(letter: Letter): (number: number) => boolean {
   return number => base >= 0 && number <= base && (number === base || number < base - WINDOW || confirmed[base - number - 1]!)
 }
 
-/** All that stands in a letter behind its head of three bytes. `across`: so many bits has a place on this map. */
-export function sayLetter(c: Coder, letter: Letter, memory: Memory, isOwn: (owner: number) => boolean, across: number): void {
+/** The two sides no longer have the same: whoever reads has to ask for everything anew. */
+export class Parted extends Error {}
+
+/** All that stands in a letter behind its head of three bytes. `player` is the one to whom it goes. `across`: so many bits has a place on this map. */
+export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: number, across: number): void {
   const { base } = letter
   if (base >= 0) for (let i = 0; i < WINDOW; i++) letter.confirmed[i] = c.bit(G.CONFIRMED, letter.confirmed[i] ? 1 : 0) === 1
   const isConfirmed = confirmedBy(letter), baseFrame = base >= 0 ? memory.frames.get(base)! : 0
@@ -117,7 +120,7 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, isOwn: (owne
     const isGone = c.bit(KIND + state, listed.kind === GONE ? 1 : 0)
     listed.kind = isGone ? GONE : was === null || c.bit(KIND + 4, listed.kind === NEW ? 1 : 0) ? NEW : CHANGED
     if (isGone) listed.row = null
-    else sayRow(c, listed.row!, listed.kind === NEW ? null : was, listed.kind === NEW ? 0 : letter.frame - last!.frame, isOwn, across)
+    else sayRow(c, listed.row!, listed.kind === NEW ? null : was, listed.kind === NEW ? 0 : letter.frame - last!.frame, player, across)
   }
 
   const facts = Memory.confirmed(memory.facts, letter.number, isConfirmed)?.row
@@ -133,6 +136,12 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, isOwn: (owne
     before = letter.cells[2 * i + 1] = c.bit(G.STATE + before, letter.cells[2 * i + 1] === 2 ? 1 : 0) ? 2 : c.bit(G.STATE + 3, letter.cells[2 * i + 1] === 0 ? 1 : 0) ? 0 : 1
   }
   sayEvents(c, letter, across)
+
+  let sum = letter.listed.length
+  for (const { name, row } of letter.listed) for (let i = 0; i < FIELDS; i++) sum = Math.imul(sum ^ (row?.[i] ?? name), 0x01000193)
+  for (const value of letter.facts) sum = Math.imul(sum ^ value, 0x01000193)
+  sum = (sum ^ sum >>> 16) & 0xff
+  if (c.plain(8, sum) !== sum) throw new Parted(`letter ${letter.number}`)
 }
 
 function sayEvents(c: Coder & { readonly guesses?: Uint16Array }, letter: Letter, across: number): void {

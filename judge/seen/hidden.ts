@@ -13,7 +13,10 @@ export class Numbers {
   private readonly of = new Map<number, number>()
   private readonly used = new Set<number>([0])
   private readonly random: Random
+  private readonly back = new Map<number, number>()
   constructor(random: Random) { this.random = random }
+  /** Its number in the first world, for the lot between two that nobody can tell apart. */
+  original(other: number): number { return this.back.get(other) ?? other }
   get(id: number): number {
     let other = this.of.get(id)
     while (other === undefined) {
@@ -21,6 +24,7 @@ export class Numbers {
       if (this.used.has(drawn)) continue
       this.used.add(drawn)
       this.of.set(id, other = drawn)
+      this.back.set(drawn, id)
     }
     return other
   }
@@ -61,7 +65,7 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   let cells = 0
   rows.forEach(({ from, isHidden }, to) => {
     const i = from < 0 ? -1 - from : from
-    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'speed', 'drift', 'health', 'built', 'level', 'task', 'load', 'progress'] as const) other[name][to] = world[name][i]!
+    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress'] as const) other[name][to] = world[name][i]!
     for (let n = 0; n < 4; n++) {
       other.conditions[4 * to + n] = world.conditions[4 * i + n]!
       other.seemsConditions[4 * to + n] = world.seemsConditions[4 * i + n]!
@@ -70,15 +74,17 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
     other.holder[to] = world.holder[i]! < 0 ? -1 : at.get(world.holder[i]!) ?? -1
     other.cellsFrom[to] = cells
     for (let n = world.cellsFrom[i]!; n < world.cellsFrom[i + 1]!; n++) other.cells[cells++] = world.cells[n]!
+    if (world.owner[i] !== player) {
+      other.task[to] = pick(60000)
+      other.load[to] = pick(60000)
+      other.progress[to] = pick(60000)
+    }
     if (isHidden) change(other, to)
     else if (!world.isAlly(player, world.owner[i]!)) {
       // Of what he sees he sees the front only.
       other.look[to] = pick(900)
       for (let n = 0; n < 4; n++) other.conditions[4 * to + n] = pick(0x100000000)
       if (world.seemsOwner[i] !== NOBODY && !world.isAlly(player, world.seemsOwner[i]!)) other.owner[to] = stranger(world.owner[i]!)
-      other.task[to] = pick(60000)
-      other.load[to] = pick(60000)
-      other.progress[to] = pick(60000)
       other.health[to] = Math.max(1e-6, (Math.ceil(world.health[i]! * 32) - 0.02 - 0.9 * random()) / 32)
       if (world.health[i] === 0) other.health[to] = 0
     }

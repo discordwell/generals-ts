@@ -6,7 +6,7 @@
  * --start          a game, as in judge/start.ts
  * --map NAME --computers 8   a skirmish of computer players instead, on that map (of the game's files, or of --maps maps), --teams 2 in so many teams
  * --armies 1000    two armies of so many instead, that attack each other (tools/many.ts)
- * --last 9000      so many frames
+ * --last 9000      so many frames, --from 8000 of which the first ones are not counted
  * --beat 1         a letter each so many frames
  * --rtt 125        milliseconds there and back until a letter is confirmed; --lost 1 of 100 letters are lost
  * --copies 8       the same game so many times side by side on one large map: eight times as many players, for what 64 cost
@@ -95,7 +95,7 @@ class Seat {
   constructor(player: number, world: World) {
     this.player = player
     this.viewer = new Viewer(player, settings)
-    this.guest = new Guest(world.across, world.cellsWide * world.cellsHigh, owner => world.isAlly(player, owner))
+    this.guest = new Guest(world.across, world.cellsWide * world.cellsHigh, player)
     this.proof = values.prove ? new Proof(player, settings, random) : null
   }
   private fresh(): Second { return { own: 0, others: 0, buildings: 0, remembered: 0, shots: 0, effects: 0, sounds: 0, inView: 0, inViewMoving: 0, moving: 0, bytes: 0, listed: 0, host: 0, guest: 0 } }
@@ -124,7 +124,7 @@ class Seat {
         now.listed += letter.listed.length
         now.effects += letter.events.filter(({ kind }) => kind === 0).length
         now.sounds += letter.events.filter(({ kind }) => kind === 1).length
-        this.proof?.arrived(guest, letter, world)
+        this.proof?.arrived(letter, world)
         this.answers.push({ at: world.frame + Math.max(1, away), said: guest.confirmation() })
       }
     }
@@ -167,14 +167,14 @@ for (; frames < Number(values.last) && isPlaying(); frames++) {
   step()
   logic += cpu() - from
   from = cpu()
-  const one = capture.frame(), { world, views } = copies > 1 ? copiesOf(one, capture.views, capture.players.length, copies) : { world: one, views: capture.views }
+  const one = capture.frame(), { world, views } = copies > 1 && one.frame >= Number(values.from) ? copiesOf(one, capture.views, capture.players.length, copies) : { world: one, views: capture.views }
   captured += cpu() - from
   if (one.events.length && frames % 30 === 0) capture.fight.clear()
   for (const event of one.events) if (event.cell >= 0 && event.kind === 0) capture.fight.add(event.cell)
   capture.players.forEach((_, i) => { if ((isWatched || !isReplay) && frames % 150 === 10 * i) capture.look(i, random) })
+  if (one.frame < Number(values.from)) continue
   if (values.lag) {
-    if (one.frame < Number(values.from)) continue
-    if (lags.length === 0) for (const rtt of values.lag.split(',')) lags.push(new Lag(0, one, Number(rtt), random))
+    if (lags.length === 0) for (const rtt of values.lag.split(',')) lags.push(new Lag(0, one, Number(rtt), random, settings, beat))
     for (const lag of lags) lag.frame(one, capture.views[0]!)
     continue
   }
@@ -202,6 +202,7 @@ if (!values.quiet) {
   ] as [string, (second: Second) => number, number?][]) console.log(line(name, of, digits))
   console.log(`a frame: logic ${(logic / frames).toFixed(1)} ms, reading the engine ${(captured / frames).toFixed(1)} ms, all letters ${(all.reduce((sum, { host }) => sum + host, 0) / frames).toFixed(2)} ms, up from the host ${(all.reduce((sum, { bytes }) => sum + bytes, 0) * 8 / 1e6 / (frames / 30)).toFixed(2)} Mbit/s in the mean`)
 }
+if (isReplay) console.log(`orders have named ${capture.named} things, and ${capture.missing} of them were not there`)
 if (values.prove) for (const seat of seats) console.log(`player ${seat.player}: ${JSON.stringify(seat.counts)}`)
 if (values.json) writeFileSync(values.json, JSON.stringify({ players: seats.length, frames, beat, rtt: Number(values.rtt), logic: logic / frames, captured: captured / frames, seats: seats.map(({ seconds }) => seconds) }))
 process.exit(seats.some(({ counts }) => counts['parted'] || counts['forbidden']) ? 1 : 0)

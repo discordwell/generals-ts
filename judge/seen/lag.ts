@@ -5,7 +5,7 @@
 // What turns out wrong in the last two is put right over a tenth of a second.
 
 import { Guest } from '../../src/seen/guest.ts'
-import { SETTINGS, type View, Viewer } from '../../src/seen/host.ts'
+import { type Settings, type View, Viewer } from '../../src/seen/host.ts'
 import { ahead, F, PLACE } from '../../src/seen/row.ts'
 import { M, type World } from '../../src/seen/world.ts'
 import type { Random } from './hidden.ts'
@@ -32,7 +32,6 @@ export class Lag {
   bytes = 0
   private readonly viewer: Viewer
   private readonly guest: Guest
-  private readonly player: number
   private readonly random: Random
   private readonly coming: { at: number; bytes: Uint8Array }[] = []
   private readonly answers: { at: number; said: [number, boolean[]] }[] = []
@@ -41,12 +40,14 @@ export class Lag {
   private time = 0
   private latest = 0
 
-  constructor(player: number, world: World, rtt: number, random: Random) {
-    this.player = player
+  private readonly beat: number
+
+  constructor(player: number, world: World, rtt: number, random: Random, settings: Settings, beat: number) {
     this.rtt = rtt
     this.random = random
-    this.viewer = new Viewer(player, SETTINGS)
-    this.guest = new Guest(world.across, world.cellsWide * world.cellsHigh, owner => world.isAlly(player, owner))
+    this.beat = beat
+    this.viewer = new Viewer(player, settings)
+    this.guest = new Guest(world.across, world.cellsWide * world.cellsHigh, player)
   }
 
   frame(world: World, view: View): void {
@@ -57,10 +58,12 @@ export class Lag {
     for (const { said } of this.answers.filter(({ at }) => at <= now)) this.viewer.confirm(...said)
     this.answers.splice(0, this.answers.findLastIndex(({ at }) => at <= now) + 1)
     this.viewer.look(world)
-    const bytes = this.viewer.letter(world, view)
-    this.bytes += bytes.length
-    this.latest = Math.max(this.latest, now + this.rtt / 2 + this.random() * 8)
-    this.coming.push({ at: this.latest, bytes })
+    if (world.frame % this.beat === 0) {
+      const bytes = this.viewer.letter(world, view)
+      this.bytes += bytes.length
+      this.latest = Math.max(this.latest, now + this.rtt / 2 + this.random() * 8)
+      this.coming.push({ at: this.latest, bytes })
+    }
     // The frame before this one is over: the truth between the two is known now.
     if (this.time === 0) this.time = now
     for (; this.time < now; this.time += PICTURE) this.picture(this.time, view)

@@ -1,7 +1,7 @@
 // The other end: what a player's machine makes of the letters. It has nothing else of the game.
 
 import { freshGuesses, Reader } from './bits.ts'
-import { GONE, GUESSES, LATEST_BY, type Letter, Memory, sayLetter, WINDOW } from './letter.ts'
+import { GONE, GUESSES, LATEST_BY, type Letter, Memory, Parted, sayLetter, WINDOW } from './letter.ts'
 import { PLACE } from './row.ts'
 
 export interface Shown {
@@ -19,21 +19,21 @@ export class Guest {
   frame = 0
   newest = -1
   private readonly memory = new Memory()
-  private readonly isOwn: (owner: number) => boolean
+  private readonly player: number
   private readonly bits: number
   private readonly got = new Set<number>()
   private readonly cellLetters: Int32Array
   private readonly ends = new Map<number, number>()
 
-  /** What he knows of the map and of who is on his side, before the first letter. */
-  constructor(across: number, cells: number, isOwn: (owner: number) => boolean) {
+  /** What he knows of the map before the first letter. */
+  constructor(across: number, cells: number, player: number) {
     this.bits = 32 - Math.clz32(Math.max(across, 1) * PLACE)
     this.cells = new Uint8Array(cells)
     this.cellLetters = new Int32Array(cells).fill(-1)
-    this.isOwn = isOwn
+    this.player = player
   }
 
-  /** null: it comes too late. */
+  /** null: it comes too late. When it throws Parted this guest is of no use any more: a new one, and Viewer.again(). */
   read(bytes: Uint8Array): Letter | null {
     const low = bytes[0]! | bytes[1]! << 8, back = bytes[2]!
     // The number goes on beyond two bytes.
@@ -41,10 +41,10 @@ export class Guest {
     if (number <= this.newest - LATEST_BY) return null
     const base = back === 0 ? -1 : number - back
     const guesses = base < 0 ? freshGuesses(GUESSES) : this.memory.guesses.get(base)?.slice()
-    if (!guesses) throw new Error(`letter ${number} goes on from ${base}, which is not here`)
+    if (!guesses) throw new Parted(`letter ${number} goes on from ${base}, which is not here`)
     const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [] }
     const reader = new Reader(guesses, bytes.subarray(3))
-    sayLetter(reader, letter, this.memory, this.isOwn, this.bits)
+    sayLetter(reader, letter, this.memory, this.player, this.bits)
     this.memory.keep(letter, reader.guesses)
     this.got.add(number)
     this.got.delete(number - 2 * WINDOW)

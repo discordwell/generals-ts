@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { otherWorld, Numbers } from '../judge/seen/hidden.ts'
 import { freshGuesses, NUMBER, oneOf, Reader, signed, whole, Writer } from '../src/seen/bits.ts'
 import { Guest } from '../src/seen/guest.ts'
-import { type View, Viewer } from '../src/seen/host.ts'
+import { lot, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { ahead, F, FIELDS, PLACE, rowOf } from '../src/seen/row.ts'
 import { add, FOR, has, M, NOBODY, World } from '../src/seen/world.ts'
 
@@ -112,7 +112,7 @@ class Invented {
 }
 
 const VIEW: View = { x: 800, y: 800, across: 300, up: 200 }
-const guestOf = (world: World, player: number): Guest => new Guest(world.across, WIDE * WIDE, owner => world.isAlly(player, owner))
+const guestOf = (world: World, player: number): Guest => new Guest(world.across, WIDE * WIDE, player)
 
 test('Numbers come back out of the bits as they went in', () => {
   const random = dice(1), sent = Array.from({ length: 20000 }, () => {
@@ -141,10 +141,23 @@ test('Who sees a thing is the same for all at once and one by one', () => {
 test('Over a line that loses and overtakes, a player has what he sees and nothing else', () => {
   const invented = new Invented(3, 150), random = dice(4), viewer = new Viewer(0)
   let guest: Guest | null = null, right = 0, late = 0
-  const letters: { at: number; bytes: Uint8Array }[] = [], answers: { at: number; said: [number, boolean[]] }[] = []
+  const steady = new Viewer(0)
+  let other: Guest | null = null
+  let letters: { at: number; bytes: Uint8Array }[] = [], answers: { at: number; said: [number, boolean[]] }[] = []
   for (let n = 0; n < 1500; n++) {
     const world = invented.frame()
     guest ??= guestOf(world, 0)
+    other ??= guestOf(world, 0)
+    steady.look(world)
+    other.read(steady.letter(world, VIEW))
+    steady.confirm(...other.confirmation())
+    // Somebody whose page was closed, or whose line was dead for too long, comes back.
+    if (n === 700) {
+      viewer.again()
+      guest = guestOf(world, 0)
+      letters = []
+      answers = []
+    }
     viewer.look(world)
     const bytes = viewer.letter(world, VIEW)
     assert.ok(bytes.length <= 2400)
@@ -181,6 +194,8 @@ test('Over a line that loses and overtakes, a player has what he sees and nothin
     assert.ok(shown, `the thing in row ${i} is not there`)
     left.delete(shown)
   }
+  const remembered = (guest: Guest): string[] => [...guest.shown.values()].filter(({ row }) => row[F.MARKS]! & M.BUILDING).map(({ row }) => `${row[F.LOOK]} ${row[F.X]} ${row[F.Y]}`).sort()
+  assert.deepEqual(remembered(guest!), remembered(other!), 'whoever came back remembers something else')
   for (const { row } of left) assert.ok(row[F.MARKS]! & M.BUILDING, 'something is shown that is neither seen nor a building from before')
   for (let cell = 0; cell < WIDE * WIDE; cell++) assert.equal(guest!.cells[cell], has(world.clear, cell, 0) ? 2 : has(world.explored, cell, 0) ? 1 : 0)
   assert.deepEqual(guest!.facts, world.facts[0])
@@ -189,7 +204,7 @@ test('Over a line that loses and overtakes, a player has what he sees and nothin
 /** Two hosts, two worlds, the same for this player: when do their letters part? */
 function partsAt(seed: number, player: number, Host: typeof Viewer, frames = 600): number {
   const invented = new Invented(seed, 150), random = dice(seed + 100), numbers = new Numbers(random)
-  const one = new Host(player), two = new Host(player)
+  const one = new Host(player), two = new Host(player, { ...SETTINGS, lot: id => lot(numbers.original(id)) })
   for (let n = 0; n < frames; n++) {
     const world = invented.frame(), other = otherWorld(world, player, i => world.isSeen(i, player), numbers, random)
     one.look(world)
@@ -222,6 +237,7 @@ test('Each way to let something out is found', () => {
     'the order of the rows': tamper((world, player) => { for (let i = 0, n = 0; i < world.count; i++) if (world.isSeen(i, player)) world.level[i] = n++ & 3 }),
     'what is heard in the dark': tamper(world => { for (const event of world.events) event.for = FOR.ALL }),
     'the exact health of an enemy': tamper((world, player) => { for (let i = 0; i < world.count; i++) if (!world.isAlly(player, world.owner[i]!)) world.built[i] = world.health[i]! * 255 }),
+    'what an ally is doing': tamper((world, player) => { for (let i = 0; i < world.count; i++) if (world.isAlly(player, world.owner[i]!)) world.built[i] = world.task[i]! & 0xff }),
     'the length of a letter': class extends Viewer {
       override letter(world: World, view: View): Uint8Array {
         const bytes = super.letter(world, view)

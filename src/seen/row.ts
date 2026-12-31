@@ -3,22 +3,24 @@
 import { type Coder, NUMBER, oneOf, signed } from './bits.ts'
 import { M, NOBODY, type World } from './world.ts'
 
-/** A quarter of a unit of the map is less than a point of the screen. */
-export const PLACE = 4
-export const TURN = 1024
-const SPEED = 64
-const HIGH = 2
+/** Half a unit of the map is about a point of the screen. */
+export const PLACE = 2
+export const TURN = 256
+/** From the way it looks to the way it goes */
+export const DRIFT = 64
+const SPEED = 32
+const CLIMB = 8
 /** The bar over a thing has no more steps than this for those who are not on its side. */
 const BAR = 32
 
 export const F = {
   X: 0, Y: 1, HIGH: 2, ANGLE: 3, SPEED: 4,
   /** From the way it looks to the way it goes. In a crowd they are not the same. */
-  DRIFT: 5, TURRET: 6, HEALTH: 7, C0: 8, C1: 9, C2: 10, C3: 11, MARKS: 12, LEVEL: 13, BUILT: 14, LOOK: 15, OWNER: 16,
-  /** From here on for its own side alone. */
-  TASK: 17, LOAD: 18, PROGRESS: 19, HOLDER: 20,
+  DRIFT: 5, CLIMB: 6, TURRET: 7, HEALTH: 8, C0: 9, C1: 10, C2: 11, C3: 12, MARKS: 13, LEVEL: 14, BUILT: 15, LOOK: 16, OWNER: 17,
+  /** From here on for its owner alone. */
+  TASK: 18, LOAD: 19, PROGRESS: 20, HOLDER: 21,
 } as const
-export const FIELDS = 21
+export const FIELDS = 22
 /** Those that change seldom. They are asked for with one question together. */
 const SELDOM = [F.MARKS, F.LEVEL, F.BUILT, F.LOOK, F.OWNER], OWN = [F.TASK, F.LOAD, F.PROGRESS, F.HOLDER]
 /** Marks that somebody may know who is not on its side. */
@@ -28,13 +30,14 @@ const turnOf = (radians: number, steps: number): number => ((Math.round(radians 
 
 /** The thing as this player may know it. `holder` is his name for that in which it is. */
 export function rowOf(world: World, i: number, player: number, holder: number, to: Int32Array): void {
-  const isOwn = world.isAlly(player, world.owner[i]!)
+  const isOwn = world.isAlly(player, world.owner[i]!), isMine = world.owner[i] === player
   to[F.X] = Math.round(world.x[i]! * PLACE)
   to[F.Y] = Math.round(world.y[i]! * PLACE)
-  to[F.HIGH] = Math.round(world.high[i]! * HIGH)
+  to[F.HIGH] = Math.round(world.high[i]!)
   to[F.ANGLE] = turnOf(world.angle[i]!, TURN)
   to[F.SPEED] = Math.round(world.speed[i]! * SPEED)
-  to[F.DRIFT] = to[F.SPEED] === 0 ? 0 : turnOf(world.drift[i]!, 256)
+  to[F.DRIFT] = to[F.SPEED] === 0 ? 0 : turnOf(world.drift[i]!, DRIFT)
+  to[F.CLIMB] = Math.round(world.climb[i]! * CLIMB)
   to[F.TURRET] = turnOf(world.turret[i]!, 256)
   to[F.HEALTH] = Math.ceil(world.health[i]! * (isOwn ? 255 : BAR))
   for (let n = 0; n < 4; n++) to[F.C0 + n] = (isOwn ? world.conditions : world.seemsConditions)[4 * i + n]! | 0
@@ -43,24 +46,25 @@ export function rowOf(world: World, i: number, player: number, holder: number, t
   to[F.BUILT] = world.built[i]!
   to[F.LOOK] = isOwn ? world.look[i]! : world.seemsLook[i]!
   to[F.OWNER] = isOwn ? world.owner[i]! : world.seemsOwner[i]!
-  to[F.TASK] = isOwn ? world.task[i]! : 0
-  to[F.LOAD] = isOwn ? world.load[i]! : 0
-  to[F.PROGRESS] = isOwn ? world.progress[i]! : 0
-  to[F.HOLDER] = isOwn ? holder : 0
+  to[F.TASK] = isMine ? world.task[i]! : 0
+  to[F.LOAD] = isMine ? world.load[i]! : 0
+  to[F.PROGRESS] = isMine ? world.progress[i]! : 0
+  to[F.HOLDER] = isMine ? holder : 0
 }
 
 /** Where it will be `frames` later if it goes on as it goes. */
-export function ahead(row: Int32Array, frames: number, axis: 0 | 1): number {
+export function ahead(row: Int32Array, frames: number, axis: 0 | 1 | 2): number {
+  if (axis === 2) return row[F.HIGH]! + row[F.CLIMB]! * frames / CLIMB
   const speed = row[F.SPEED]!
   if (speed === 0) return row[axis]!
-  const turn = row[F.ANGLE]! * (2 * Math.PI / TURN) + row[F.DRIFT]! * (2 * Math.PI / 256)
+  const turn = row[F.ANGLE]! * (2 * Math.PI / TURN) + row[F.DRIFT]! * (2 * Math.PI / DRIFT)
   return row[axis]! + (axis === 0 ? Math.cos(turn) : Math.sin(turn)) * speed * frames * (PLACE / SPEED)
 }
 
 /** The places of the guesses. Whoever moves changes otherwise than whoever stands. */
 const G = {
   LISTED: 0, KIND: 4, PLACE: 12, X: 16, Y: X(1), HIGH: X(2), HAS_HIGH: X(3), HAS_ANGLE: X(3) + 2, ANGLE: X(3) + 4, HAS_SPEED: X(4) + 4, SPEED: X(4) + 6, HAS_TURRET: X(5) + 6, TURRET: X(5) + 8, HAS_HEALTH: X(6) + 8, HEALTH: X(6) + 10,
-  HAS_CONDITIONS: X(7) + 10, CONDITION: X(7) + 12, HAS_SELDOM: X(7) + 140, HAS_ONE: X(7) + 142, SELDOM: X(7) + 152, HAS_OWN: X(12) + 152, HAS_OWN_ONE: X(12) + 154, OWN: X(12) + 160, HAS_DRIFT: X(16) + 160, DRIFT: X(16) + 162, REST: X(17) + 162,
+  HAS_CONDITIONS: X(7) + 10, CONDITION: X(7) + 12, HAS_SELDOM: X(7) + 140, HAS_ONE: X(7) + 142, SELDOM: X(7) + 152, HAS_OWN: X(12) + 152, HAS_OWN_ONE: X(12) + 154, OWN: X(12) + 160, HAS_DRIFT: X(16) + 160, DRIFT: X(16) + 162, HAS_CLIMB: X(17) + 162, CLIMB: X(17) + 164, REST: X(18) + 164,
 }
 function X(n: number): number { return 16 + n * NUMBER }
 /** Whoever says more than rows has the places from REST on. */
@@ -69,8 +73,8 @@ export const { LISTED, KIND, REST } = G
 const EMPTY = new Int32Array(FIELDS)
 EMPTY[F.OWNER] = NOBODY
 
-/** `was` is what both sides have, null for somebody new, and `frames` how long ago that was. The row lies in `row` and comes to lie there. */
-export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames: number, isOwn: (owner: number) => boolean, across: number): void {
+/** `was` is what both sides have, null for somebody new, and `frames` how long ago that was. The row lies in `row` and comes to lie there. `player` is the one to whom it is said. */
+export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames: number, player: number, across: number): void {
   const isNew = was === null, before = was ?? EMPTY, moves = !isNew && before[F.SPEED] !== 0 ? 1 : 0
   if (isNew) {
     row[F.X] = c.plain(across, row[F.X]!)
@@ -81,10 +85,12 @@ export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames
     row[F.X] = x + (is && signed(c, G.X, row[F.X]! - x))
     row[F.Y] = y + (is && signed(c, G.Y, row[F.Y]! - y))
   }
-  row[F.HIGH] = before[F.HIGH]! + (c.bit(G.HAS_HIGH + (before[F.HIGH] ? 1 : 0), row[F.HIGH] !== before[F.HIGH] ? 1 : 0) && signed(c, G.HIGH, row[F.HIGH]! - before[F.HIGH]!))
+  const high = Math.round(ahead(before, frames, 2)), flies = high !== 0 ? 1 : 0
+  row[F.HIGH] = high + (c.bit(G.HAS_HIGH + flies, row[F.HIGH] !== high ? 1 : 0) && signed(c, G.HIGH, row[F.HIGH]! - high))
+  row[F.CLIMB] = before[F.CLIMB]! + (c.bit(G.HAS_CLIMB + flies, row[F.CLIMB] !== before[F.CLIMB] ? 1 : 0) && signed(c, G.CLIMB, row[F.CLIMB]! - before[F.CLIMB]!))
   row[F.ANGLE] = around(c, G.HAS_ANGLE + moves, G.ANGLE, row[F.ANGLE]!, before[F.ANGLE]!, TURN)
   row[F.SPEED] = before[F.SPEED]! + (c.bit(G.HAS_SPEED + moves, row[F.SPEED] !== before[F.SPEED] ? 1 : 0) && signed(c, G.SPEED, row[F.SPEED]! - before[F.SPEED]!))
-  row[F.DRIFT] = row[F.SPEED] === 0 ? 0 : around(c, G.HAS_DRIFT + (before[F.DRIFT] ? 1 : 0), G.DRIFT, row[F.DRIFT]!, before[F.DRIFT]!, 256)
+  row[F.DRIFT] = row[F.SPEED] === 0 ? 0 : around(c, G.HAS_DRIFT + (before[F.DRIFT] ? 1 : 0), G.DRIFT, row[F.DRIFT]!, before[F.DRIFT]!, DRIFT)
   row[F.TURRET] = around(c, G.HAS_TURRET + moves, G.TURRET, row[F.TURRET]!, before[F.TURRET]!, 256)
   row[F.HEALTH] = before[F.HEALTH]! + (c.bit(G.HAS_HEALTH + moves, row[F.HEALTH] !== before[F.HEALTH] ? 1 : 0) && signed(c, G.HEALTH, row[F.HEALTH]! - before[F.HEALTH]!))
   sayConditions(c, row, before, moves)
@@ -93,7 +99,7 @@ export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames
     fields.forEach((field, n) => { row[field] = before[field]! + (some && c.bit(one + n, row[field] !== before[field] ? 1 : 0) && signed(c, at + n * NUMBER, row[field]! - before[field]!)) })
   }
   few(G.HAS_SELDOM + (isNew ? 1 : 0), G.HAS_ONE, G.SELDOM, SELDOM)
-  if (isOwn(row[F.OWNER]!)) few(G.HAS_OWN + moves, G.HAS_OWN_ONE, G.OWN, OWN)
+  if (row[F.OWNER] === player) few(G.HAS_OWN + moves, G.HAS_OWN_ONE, G.OWN, OWN)
   else for (const field of OWN) row[field] = 0
 }
 

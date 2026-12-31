@@ -48,6 +48,7 @@ export class World {
   /** In a frame, and from the way it looks to the way it goes. */
   speed = new Float32Array(0)
   drift = new Float32Array(0)
+  climb = new Float32Array(0)
   /** Of 1. */
   health = new Float32Array(0)
   built = new Uint8Array(0)
@@ -87,7 +88,7 @@ export class World {
   room(count: number, cells: number): void {
     if (this.id.length < count) {
       const size = Math.max(256, 2 * count)
-      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'speed', 'drift', 'health', 'built', 'level', 'task', 'load', 'progress', 'holder'] as const) {
+      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'holder'] as const) {
         const old = this[name], grown = new (old.constructor as new (length: number) => typeof old)(size)
         grown.set(old as never)
         Object.assign(this, { [name]: grown })
