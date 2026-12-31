@@ -91,6 +91,25 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
   until its site is there, and a rally point has its mark, line and sound (`answerPlacing` and `answerRallyPoint` of `gamelogicdispatch.ts`). Nothing moves before its order counts: it might have to go back.
 - **The recording** is the one of a skirmish, and shows the same game when it is played.
 
+## A computer in somebody's place
+
+`src/engine/takeover.ts`. Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.
+Between the two every order of this player is dropped by the logic. It may happen in any frame from the first one on, and again and again.
+
+1. The player becomes a computer player as in a skirmish, `StandInPlayer`, with copies of the scripts and teams of his side. His money, upgrades, sciences, powers, control groups and his default team stay his. What the scripts would give a computer for
+   nothing is left out, and so is that it sells everything when it has lost.
+2. The list of what his side builds is laid around his command center. Each building that he has takes the nearest place of its kind in the list, at its own spot. What is left over comes to the list as well. When a script asks for a building
+   of a kind of which he has more than were asked for so far, it is taken as built. What is destroyed later is built again where it stood.
+3. Unfinished buildings, holes of the GLA and builders are in that list as if he had begun them. Who carries supplies belongs to the nearest center.
+4. The counters that the scripts wind on every so many seconds get the steps of the game so far, in the second frame, behind the scripts that begin. So the attacks, buildings and upgrades are those of this minute of the game.
+5. The army is in no team. The scripts take from it whom they want, before they train anybody. Whom they do not want he leads himself, each two seconds: hackers hack; when a building of his own or of an ally is shot at, all who stand about go
+   there; and each two minutes (four when easy, one when hard), for the first time after a minute, they attack the nearest building of the enemy together, when they are worth 1500 and half as much as his army.
+6. A map without the areas that such scripts ask for gets them: two squares around each start, and for any other name the whole map.
+7. Handing back: the scripts, teams, the list, and what was queued for teams go. All units come back to the default team with the order that they have. What the factories work at stays, since it is paid.
+8. A saved game has a block of its own for it, `CHUNK_TakeOver`, which stands before the teams and players: loading makes the scripts, teams and areas anew, and then their state is read as usual.
+
+`node judge/takeover.ts <folder of the game>` plays whole games with it, and compares them with those of a computer that was there from the start.
+
 ## The same everywhere
 
 All players have to come to the same state, whatever browser and processor they have. The mathematics of the logic are our own (`src/engine/gamemath.ts`). Each player's screen, options, sound and speed must not reach the logic:

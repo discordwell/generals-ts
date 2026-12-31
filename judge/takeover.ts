@@ -11,14 +11,14 @@
  *   back       the same, and he comes back again and again
  *   calm       somebody who only builds, trains and learns, so that there is an odd base and an army when he is taken over
  *   left       the same, but nobody takes over: he does nothing any more
- * --level is his strength and that of his allies, --against that of the others. --minutes writes how they stand each minute. --bare takes the areas and paths of computer players off the map. The folder can be a world of judge/world.ts. --keep <folder> writes the recording of each game there, its dump for judge/compare.ts, and a saved game half a minute behind each change.
+ * --level is his strength and that of his allies, --against that of the others. --minutes writes how they stand each minute, --tell what the first has and wants in the end. --bare takes the areas and paths of computer players off the map. The folder can be a world of judge/world.ts. --keep <folder> writes the recording of each game there, its dump for judge/compare.ts, and a saved game half a minute behind each change.
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, G, GameDifficulty, GameMessage, GameMessageArgumentDataType, GameMessage_Type, HeadlessGameEngine, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, Version, XferDisk,
+  BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, G, GameDifficulty, GameMessage, GameMessageArgumentDataType, GameMessage_Type, HeadlessGameEngine, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, type ThingTemplate, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
@@ -30,7 +30,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     games: { type: 'string', default: '0-19' }, kinds: { type: 'string', default: 'computer,first,again,calm' }, level: { type: 'string', default: 'M' }, last: { type: 'string', default: '72000' }, jobs: { type: 'string', default: '4' },
-    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.03' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
+    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, tell: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.03' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
   },
 })
 const [folder] = positionals
@@ -44,7 +44,7 @@ const [earliest, latest] = values.after.split('-').map(Number)
 
 /** How a player stands: buildings, soldiers and vehicles, how many of them stand about in no team, what the army costs, money that he has and has had, own losses and what he has destroyed. */
 interface Standing { buildings: number; units: number; loose: number; army: number; money: number; earned: number; lost: number; destroyed: number }
-interface Result { game: number; kind: string; map: string; sides: string[]; players: number; takes: number[]; end: number; winner: 'first' | 'second' | null; standings: Standing[][]; error?: string }
+interface Result { game: number; kind: string; map: string; sides: string[]; players: number; takes: number[]; end: number; winner: 'first' | 'second' | null; standings: Standing[][]; told?: string; error?: string }
 
 if (values.one) {
   const [number, kind] = values.one.split(':')
@@ -80,12 +80,12 @@ async function playAll(): Promise<void> {
   }
 }
 
-function say({ game, kind, map, sides, takes, end, winner, standings, error }: Result): string {
+function say({ game, kind, map, sides, takes, end, winner, standings, told, error }: Result): string {
   if (error) return `${game} ${kind}: ERROR ${error}`
   const at = (frame: number): string => (frame / MINUTE).toFixed(1)
   const one = (s: Standing | undefined): string => (s ? `${s.buildings}b ${s.units}u(${s.loose}) ${s.army}$ ${s.money}m ${s.earned}e -${s.lost} +${s.destroyed}` : '')
   const line = `${game} ${kind} (${map}, ${sides.join(' ')}): ${winner ? `${winner} wins` : 'open'} after ${at(end)} min, taken over at ${takes.slice(0, 12).map(at).join(' ')}: ${standings.at(-1)!.map(one).join(' | ')}`
-  return values.minutes ? [line, ...standings.map((s, i) => `   ${String(i).padStart(3)} min  ${s.map(x => one(x).padEnd(52)).join('| ')}`)].join('\n') : line
+  return [line, ...(values.minutes ? standings.map((s, i) => `   ${String(i).padStart(3)} min  ${s.map(x => one(x).padEnd(52)).join('| ')}`) : []), ...(told ? [told] : [])].join('\n')
 }
 
 async function play(number: number, kind: string): Promise<Result> {
@@ -166,8 +166,7 @@ async function play(number: number, kind: string): Promise<Result> {
         }
       }
       if (person && me.getPlayerType() === PlayerType.PLAYER_HUMAN && frame > 1) {
-        if (isCalm && frame % 300 === 60) buildAtSupplies(me)
-        person.frame(worldNow())
+        if (!isCalm || !(frame < 1800 || frame % 300 === 0) || frame % 30 > 0 || !buildAtSupplies(me)) person.frame(worldNow())
       }
       if (frame % MINUTE === 0 && result.standings.length < frame / MINUTE) result.standings.push(standingsOf(players))
       const lives = players.map(p => !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(p))
@@ -189,29 +188,38 @@ async function play(number: number, kind: string): Promise<Result> {
     writeFileSync(`${kept}.rep`, XferDisk.files.get(`${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`)!)
   }
   result.standings.push(standingsOf(players))
+  if (values.tell) result.told = toldOf(players[0]!)
   return result
 }
 
-/** What nobody forgets: a building for supplies beside the nearest source that has none. */
-function buildAtSupplies(player: Player): void {
-  const all = worldNow().all, own = all.filter(o => o.getControllingPlayer() === player)
-  const builder = own.find(o => o.isKindOf(KindOfType.KINDOF_DOZER) && !o.getAI()?.getDozerAIInterface()?.isAnyTaskPending()), start = own[0]?.getPosition()
-  if (!builder || !start) return
-  const thing = buttonsOf(builder.getCommandSetString()).map(b => b.getThingTemplate()).find(t => t?.isKindOf(KindOfType.KINDOF_STRUCTURE) && t.isKindOf(KindOfType.KINDOF_CASH_GENERATOR))
-  const centers = own.filter(o => o.getTemplate() === thing)
-  if (!thing || centers.length > 1 || G.TheBuildAssistant!.canMakeUnit(builder, thing) !== CanMakeType.CANMAKE_OK) return
+/** What nobody forgets, and does first: a building for supplies beside the nearest source that has none, and the power that it asks for. Says whether he has ordered one. */
+function buildAtSupplies(player: Player): boolean {
+  const all = worldNow().all, own = all.filter(o => o.getControllingPlayer() === player), home = own.find(o => o.isKindOf(KindOfType.KINDOF_COMMANDCENTER))?.getPosition()
+  const builder = own.find(o => o.isKindOf(KindOfType.KINDOF_DOZER) && !o.getAI()?.getDozerAIInterface()?.isAnyTaskPending())
+  if (!builder || !home) return false
+  const things = buttonsOf(builder.getCommandSetString()).map(b => b.getThingTemplate()!).filter(t => t?.isKindOf(KindOfType.KINDOF_STRUCTURE))
+  const center = things.find(t => t.isKindOf(KindOfType.KINDOF_CASH_GENERATOR)), power = things.find(t => t.isKindOf(KindOfType.KINDOF_FS_POWER)), centers = own.filter(o => o.getTemplate() === center)
+  if (!center || centers.length > 1) return false
+  const can = (thing: ThingTemplate): boolean => G.TheBuildAssistant!.canMakeUnit(builder, thing) === CanMakeType.CANMAKE_OK
   const far = (a: Coord3D, b: Coord3D): number => Math.hypot(a.x - b.x, a.y - b.y)
-  const sources = all.filter(o => o.isKindOf(KindOfType.KINDOF_SUPPLY_SOURCE) && o.isKindOf(KindOfType.KINDOF_STRUCTURE) && !centers.some(c => far(c.getPosition()!, o.getPosition()!) < 400)).sort((a, b) => far(a.getPosition()!, start) - far(b.getPosition()!, start))
-  const L = BuildAssistant_LocalLegalToBuildOptions, angle = thing.getPlacementViewAngle()
-  for (let i = 0; i < 100 && sources[0]; i++) {
-    const { x, y } = sources[0].getPosition()!, away = 100 + i * 2, place = new Coord3D(Math.fround(x + away * Math.cos(i * 2.4)), Math.fround(y + away * Math.sin(i * 2.4)), 0)
+  if (can(center)) {
+    const sources = all.filter(o => o.isKindOf(KindOfType.KINDOF_SUPPLY_SOURCE) && o.isKindOf(KindOfType.KINDOF_STRUCTURE) && !centers.some(c => far(c.getPosition()!, o.getPosition()!) < 400)).sort((a, b) => far(a.getPosition()!, home) - far(b.getPosition()!, home))
+    return sources[0] !== undefined && build(player, builder, center, sources[0].getPosition()!)
+  }
+  return power !== undefined && !own.some(o => o.getTemplate() === power) && can(power) && build(player, builder, power, home)
+}
+
+function build(player: Player, builder: GameObject, thing: ThingTemplate, { x, y }: Coord3D): boolean {
+  const L = BuildAssistant_LocalLegalToBuildOptions, A = GameMessageArgumentDataType, angle = thing.getPlacementViewAngle()
+  for (let i = 0; i < 100; i++) {
+    const away = 100 + i * 2, place = new Coord3D(Math.fround(x + away * Math.cos(i * 2.4)), Math.fround(y + away * Math.sin(i * 2.4)), 0)
     if (G.TheBuildAssistant!.isLocationLegalToBuild(place, thing, angle, L.TERRAIN_RESTRICTIONS | L.CLEAR_PATH | L.NO_OBJECT_OVERLAP, builder, player) !== LegalBuildCode.LBC_OK) continue
-    const A = GameMessageArgumentDataType
     const say = (type: GameMessage_Type, args: Argument[]): void => G.TheCommandList!.appendMessage(messageOf(player, type, args))
     say(GameMessage_Type.MSG_CREATE_SELECTED_GROUP, [[A.ARGUMENTDATATYPE_BOOLEAN, true], [A.ARGUMENTDATATYPE_OBJECTID, builder.getID()]])
     say(GameMessage_Type.MSG_DOZER_CONSTRUCT, [[A.ARGUMENTDATATYPE_INTEGER, thing.getTemplateID()], [A.ARGUMENTDATATYPE_LOCATION, place], [A.ARGUMENTDATATYPE_REAL, angle]])
-    return
+    return true
   }
+  return false
 }
 
 /** The map as somebody makes one who does not think of computer players. */
@@ -223,6 +231,18 @@ function strip(): void {
     else PolygonTrigger.ThePolygonTriggerListPtr = area.getNext()
   }
   for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) way.m_pathLabel1 = way.m_pathLabel2 = way.m_pathLabel3 = ''
+}
+
+/** What he has in the end, and the list of what he wants to build: ! was asked for, a number stands there, - does not. */
+function toldOf(player: Player): string {
+  const has = new Map<string, number>(), list: string[] = []
+  for (const obj of worldNow().all) {
+    if (obj.getControllingPlayer() !== player) continue
+    const name = `${obj.getTemplate()!.getName()}${obj.getAI()?.isIdle() ? '' : '*'}`
+    has.set(name, (has.get(name) ?? 0) + 1)
+  }
+  for (let info = player.getBuildList(); info; info = info.getNext()) list.push(`${info.getTemplateName()}${info.isPriorityBuild() ? '!' : ''}${G.TheGameLogic!.findObjectByID(info.getObjectID()) ? info.getObjectID() : '-'}`)
+  return `   has ${[...has].map(([name, n]) => `${name} ${n}`).join(', ')}\n   list ${list.join(' ')}`
 }
 
 function standingsOf(players: Player[]): Standing[] {

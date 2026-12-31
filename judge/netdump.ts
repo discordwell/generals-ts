@@ -1,20 +1,24 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import { G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, type Script, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
 import { XferJudge } from './dump.ts'
 import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
 
 /** The scripts with their counters, without those that follow the player at this machine: judge/localscripts.ts. */
 class SharedScripts extends Snapshot {
   private local: LocalScripts | null = null
+  private all: Script[] = []
   override crc(): void {}
   override loadPostProcess(): void {}
   override xfer(xfer: Xfer): void {
-    if (!this.local) {
+    const all = allScripts()
+    // A computer that takes somebody's place brings scripts of its own.
+    if (!this.local || all.length !== this.all.length || all.some((script, i) => script !== this.all[i])) {
       this.local = localScripts()
+      this.all = all
       for (const harm of this.local.harmful) console.log(`  a script that follows the local player touches the game: ${harm}`)
     }
     const { scripts, variables } = this.local
-    for (const script of allScripts()) if (!scripts.has(script)) xfer.xferSnapshot(script)
+    for (const script of all) if (!scripts.has(script)) xfer.xferSnapshot(script)
     const { m_counters, m_flags } = G.TheScriptEngine!
     for (const counter of m_counters) if (counter.name && !variables.has(counter.name)) xfer.xferInt(refTo(counter, 'value'))
     for (const flag of m_flags) if (flag.name && !variables.has(flag.name)) xfer.xferBool(refTo(flag, 'value'))

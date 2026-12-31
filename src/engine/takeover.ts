@@ -1,7 +1,7 @@
 // Ours and not translated: a computer player takes the place of somebody who has gone in the middle of a game, and hands it back. docs/multiplayer.md says what it does.
 
 import {
-  AISkirmishPlayer, BuildListInfo, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameMessage_Type, KEYNAME, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
+  AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
   type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
   ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
@@ -59,12 +59,11 @@ export class StandInPlayer extends AISkirmishPlayer {
         middle.y = Math.fround(middle.y + obj.getPosition()!.y)
       }
     }
-    if (rest.length === 0) return
-    middle.x = Math.fround(middle.x / rest.length)
-    middle.y = Math.fround(middle.y / rest.length)
+    middle.x = Math.fround(middle.x / Math.max(rest.length, 1))
+    middle.y = Math.fround(middle.y / Math.max(rest.length, 1))
 
-    const enemy = this.getAiEnemy()
-    let against = 0, target: Object | null = null, attacker: Object | null = null, isOwn = false
+    const enemy = this.getAiEnemy(), base = Math.fround(this.m_baseRadius + 300)
+    let own = 0, against = 0, target: Object | null = null, attacker: Object | null = null, isOwn = false
     for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
       const owner = obj.getControllingPlayer()
       if (obj.isEffectivelyDead()) continue
@@ -78,8 +77,17 @@ export class StandInPlayer extends AISkirmishPlayer {
           attacker = by
           isOwn = owner === this.m_player
         }
-      } else if (owner === enemy && obj.isAbleToAttack()) against += obj.getTemplate()!.calcCostToBuild(enemy)
+      } else if (obj.isAbleToAttack() && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+        if (owner === this.m_player) own += obj.getTemplate()!.calcCostToBuild(owner)
+        else if (owner === enemy) against += obj.getTemplate()!.calcCostToBuild(enemy)
+        if (!isOwn && this.isIntruder(obj, base)) {
+          attacker = obj
+          isOwn = true
+        }
+      }
     }
+    if (own < against) this.trainAnybody()
+    if (rest.length === 0) return
     if (attacker) {
       if (frame < this.m_nextHelp) return
       this.m_nextHelp = frame + 10 * LOGICFRAMES_PER_SECOND
@@ -102,6 +110,58 @@ export class StandInPlayer extends AISkirmishPlayer {
       return true
     }
     return false
+  }
+  /** The scripts build nothing where such a one stands about. */
+  private isIntruder(obj: Object, base: number): boolean {
+    return near(obj.getPosition()!, this.m_baseCenter) < Math.fround(base * base) && this.m_player.getRelationship(obj.getTeam()) === Relationship.ENEMIES && !obj.isKindOf(KindOfType.KINDOF_AIRCRAFT)
+      && (!obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) || obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED))
+  }
+
+  /** The scripts know teams for the factories that a computer has by now. When some are missing the others would stand still: a free one makes somebody who fights then, as long as the enemy is stronger. */
+  private trainAnybody(): void {
+    if (this.m_player.getMoney().countMoney() < G.TheAI!.getAiData()!.m_resourcesPoor || !this.m_player.getCanBuildUnits()) return
+    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
+      const factory = G.TheGameLogic!.findObjectByID(info.getObjectID()), production = factory?.getProductionUpdateInterface(), buttons = factory && G.TheControlBar!.findCommandSet(factory.getCommandSetString())
+      if (!factory || !production || !buttons || factory.getControllingPlayer() !== this.m_player || production.getProductionCount() > 0 || GameLogicRandomValue(1, 5) > 1) continue // The scripts come first.
+      const things: ThingTemplate[] = []
+      for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+        const button = buttons.getCommandButton(i), thing = button?.getCommandType() === GUICommandType.GUI_COMMAND_UNIT_BUILD ? button.getThingTemplate() : null
+        if (thing?.canPossiblyHaveAnyWeapon() && !thing.isKindOf(KindOfType.KINDOF_DOZER) && !thing.isKindOf(KindOfType.KINDOF_HARVESTER) && G.TheBuildAssistant!.canMakeUnit(factory, thing) === CanMakeType.CANMAKE_OK) things.push(thing)
+      }
+      if (things.length > 0) production.queueCreateUnit(things[GameLogicRandomValue(0, things.length - 1)]!, production.requestUniqueUnitID())
+    }
+  }
+
+  /** Where nothing can be built the next one in the list has its turn, and this one looks for a place at home then. */
+  override buildStructureWithDozer(plan: ThingTemplate, info: BuildListInfo): Object | null {
+    const building = super.buildStructureWithDozer(plan, info)
+    if (building || this.m_player.getMoney().countMoney() < plan.calcCostToBuild(this.m_player) || !this.findDozer(info.getLocation())) return building
+    this.bringHome(plan, info)
+    let last = this.m_player.getBuildList()!, before: BuildListInfo | null = null
+    for (let next = last.getNext(); next; next = last.getNext()) {
+      if (next === info) before = last
+      last = next
+    }
+    if (last === info) return null
+    if (before) before.setNextBuildList(info.getNext())
+    else this.m_player.m_pBuildList = info.getNext()
+    info.setNextBuildList(null)
+    last.setNextBuildList(info)
+    return null
+  }
+  /** What brings money or guards it stays where it was meant to be. */
+  private bringHome(plan: ThingTemplate, info: BuildListInfo): void {
+    if (!plan.isKindOf(KindOfType.KINDOF_CASH_GENERATOR) && !plan.isKindOf(KindOfType.KINDOF_FS_BASE_DEFENSE)) info.setLocation(new Coord3D(this.m_baseCenter.x, this.m_baseCenter.y, 0))
+  }
+  /** What a player has built far away, at the enemy's gate perhaps, is not built there again. */
+  override processBaseBuilding(): void {
+    const far = Math.fround(this.m_baseRadius + 500)
+    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
+      if (near(info.getLocation(), this.m_baseCenter) < Math.fround(far * far) || G.TheGameLogic!.findObjectByID(info.getObjectID())) continue
+      const plan = G.TheThingFactory!.findTemplate(info.getTemplateName())
+      if (plan) this.bringHome(plan, info)
+    }
+    super.processBaseBuilding()
   }
   override buildSpecificAIBuilding(thingName: string): void { if (!this.hasMore(thingName)) super.buildSpecificAIBuilding(thingName) }
   override buildBySupplies(minimumCash: number, thingName: string): void { if (!this.hasMore(thingName)) super.buildBySupplies(minimumCash, thingName) }
