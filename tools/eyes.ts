@@ -183,6 +183,16 @@ export function makeEyes() {
     return found.winGetInstanceData()!.m_decoratedNameString || '(no name)'
   }
 
+  const sounds: string[] = []
+  const audio = G.TheAudio!
+  const add = audio.addAudioEvent
+  audio.addAudioEvent = event => {
+    const handle = add.call(audio, event)
+    const owner = event && event.getObjectID() !== 0 ? G.TheGameLogic!.findObjectByID(event.getObjectID()) : null
+    if (event && handle >= Engine.AudioHandleSpecialValues.AHSV_FirstHandle && event.getDrawableID() === 0 && (!owner || owner.getControllingPlayer() === me()) && sounds.length < 1000) sounds.push(event.getEventName())
+    return handle
+  }
+
   /** Pictures since the robot is here, also while the game is paused. */
   let rounds = 0
   let every = 1
@@ -244,6 +254,15 @@ export function makeEyes() {
       }
       const window = find(G.TheWindowManager!.winGetWindowList())
       return window && { ...middleOf(window), isEnabled: window.winGetEnabled(), text: textOf(window) }
+    },
+
+    /** The sounds that were begun since the last question, without those of the map and of the others. */
+    sounds(): string[] {
+      return sounds.splice(0)
+    },
+    /** The music and the voices that play at this moment. */
+    streams(): string[] {
+      return (G.TheAudio as import('../src/engine/all.ts').MilesAudioManager).m_playingStreams.map(({ m_audioEventRTS }) => m_audioEventRTS?.getEventName() ?? '')
     },
 
     /** The files of the layouts that can be seen, each once. */

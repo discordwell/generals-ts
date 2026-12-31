@@ -4,7 +4,7 @@
 //   node tools/robot.ts FOLDER [options]        FOLDER as for tools/play.ts
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
-//   --map N           entry of the list of maps, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
+//   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
@@ -14,6 +14,7 @@
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score
+//   --pictures 60     pictures a second, with --every 0
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
@@ -28,8 +29,8 @@ declare const eyes: Eyes
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '-1' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' },
-    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' },
+    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' },
+    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -203,7 +204,7 @@ class Robot {
   }
 
   /** From the main menu to the first frame of a skirmish. */
-  async begin(army: number): Promise<void> {
+  async begin(army: number, map = options.map === '' ? -1 : Number(options.map.split(',')[0])): Promise<void> {
     this.name = `army ${army}`
     this.rallied.clear()
     this.refused.clear()
@@ -219,9 +220,9 @@ class Robot {
       await this.press('MainMenu.wnd:ButtonSkirmish', 60)
     }
     const chosen: string[] = []
-    if (Number(options.map) >= 0) {
+    if (map >= 0) {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
-      chosen.push(await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', Number(options.map), false))
+      chosen.push(await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false))
       await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
     }
     chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
@@ -805,14 +806,16 @@ class Robot {
     await step('a frame around units selects them', async () => {
       const one = (await units())[0]!
       await this.bring(one.x, one.y)
-      const inPicture: { x: number; y: number }[] = []
+      const inPicture: { x: number; y: number; id: number; name: string }[] = []
       for (const unit of await units()) {
         const at = await pixel(unit)
-        if (at.isInside && at.isFree) inPicture.push(at)
+        if (at.isInside && at.isFree && at.y < FLOOR - 20 && unit.isSelectable) inPicture.push({ ...at, id: unit.id, name: unit.name })
       }
       const xs = inPicture.map(({ x }) => x), ys = inPicture.map(({ y }) => y)
       await this.pull(Math.max(2, Math.min(...xs) - 25), Math.max(2, Math.min(...ys) - 25), Math.min(width - 3, Math.max(...xs) + 25), Math.min(FLOOR - 12, Math.max(...ys) + 25))
-      expect((await selected()).length >= inPicture.length * 0.7, `a frame around ${inPicture.length} units selects ${(await selected()).length}`)
+      const now = await selected()
+      const left = inPicture.filter(({ id }) => !now.some(other => other.id === id))
+      expect(left.length === 0, `a frame around ${inPicture.length} units leaves out ${left.map(({ name }) => name).join(', ')}`)
       await this.shot('selected')
     })
     await step('a double click selects all of a kind', async () => {
@@ -844,7 +847,7 @@ class Robot {
       const less = (await selected()).length
       await keyboard.up('Shift')
       await this.wait()
-      expect(more >= 2, `with Shift a second unit is not added: ${more}`)
+      expect(more >= 2, `with Shift a second unit is not added: ${one!.name}, ${other.unit.name} at ${other.at.x},${other.at.y}`)
       expect(less < more, `with Shift a unit is not taken away: ${less} of ${more}`)
     })
     await step('groups', async () => {
@@ -1013,6 +1016,56 @@ class Robot {
       expect(!after.mine.some(({ id }) => id === begun.id), 'a building that is begun is not taken back')
       expect(after.money > paid, 'a building that is taken back gives no money')
     })
+    await step('sounds', async () => {
+      const { page } = this.game
+      await page.evaluate(() => {
+        const { context, output } = (window as unknown as { miles: { context: AudioContext; output: AudioNode } }).miles
+        const analyser = context.createAnalyser()
+        output.connect(analyser)
+        Object.assign(window, { analyser })
+      })
+      /** How loud the next second is, from 0 to 1, and what the engine began in it. */
+      const listen = async (act: () => Promise<unknown>): Promise<{ loud: number; began: string[] }> => {
+        await this.ask(() => eyes.sounds(), null)
+        await act()
+        let loud = 0
+        for (let n = 0; n < 12; n++) {
+          await this.wait(3, 80)
+          loud = Math.max(loud, await page.evaluate(() => {
+            const analyser = (window as unknown as { analyser: AnalyserNode }).analyser
+            const wave = new Float32Array(analyser.fftSize)
+            analyser.getFloatTimeDomainData(wave)
+            return wave.reduce((most, value) => Math.max(most, Math.abs(value)), 0)
+          }))
+        }
+        return { loud, began: await this.ask(() => eyes.sounds(), null) }
+      }
+      const streams = await this.ask(() => eyes.streams(), null)
+      const quiet = await listen(() => this.wait(2))
+      this.say(`plays: ${streams.join(', ')}; loudness ${quiet.loud.toFixed(3)}`)
+      expect(streams.length > 0, 'there is no music')
+      expect(quiet.loud > 0.001, 'nothing is to be heard')
+      const [one] = await units()
+      await this.deselect()
+      const hear = async (what: string, act: () => Promise<unknown>): Promise<void> => {
+        const { loud, began } = await listen(act)
+        this.say(`${what}: ${began.join(', ')}; loudness ${loud.toFixed(3)}`)
+        expect(began.length > 0, `${what} is not heard`)
+      }
+      const at = one && (await this.bring(one.x, one.y, one.z + 5))
+      if (one && at) {
+        await hear('a unit that is selected', () => this.select(one))
+        await hear('a unit that is sent away', () => this.click(at.x + 60, at.y - 20))
+      }
+      const dozer = (await this.look()).mine.find(({ role, isInside }) => role === 'dozer' && !isInside)
+      if (dozer && (await this.select(dozer))) {
+        const button = await buttonOf('DOZER_CONSTRUCT')
+        if (button) await hear('a button of the control bar', () => this.click(button.x, button.y))
+      }
+      await this.cancel()
+      await hear('the button of the generals', () => this.press('ControlBar.wnd:ButtonGeneral'))
+      await this.press('GeneralsExpPoints.wnd:ButtonExit', 20)
+    })
     await step('texts at the mouse', async () => {
       const center = (await this.look()).mine.find(({ role }) => role === 'center')!
       if (!(await this.select(center))) return
@@ -1137,7 +1190,7 @@ class Robot {
 mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, isByHand: options['by-hand'],
+  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'],
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
@@ -1158,8 +1211,9 @@ try {
   const results: string[] = []
   if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
-  else for (const army of options.armies.split(',').map(Number)) {
-    await robot.begin(army)
+  else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
+    const maps = options.map.split(',')
+    await robot.begin(army, options.map === '' ? -1 : Number(maps[i % maps.length]))
     const { how, frame } = await robot.play()
     await robot.leave(how)
     results.push(`army ${army} ${how} at frame ${frame}`)
