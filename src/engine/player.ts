@@ -266,7 +266,7 @@ function doFindMostReadySpecialPowerForThing(obj: Object, info: PlayerObjectFind
         const sp = m.getSpecialPower()
         if (!sp) continue
 
-        const percentage = sp.getPercentReady()
+        const percentage = sp.getPercentReady() >>> 0 // a Real that is cut off to 0 or 1
         if (percentage > info.highestPercentage) {
           // This weapon is more ready than any others we've checked.
           info.obj = obj
@@ -876,7 +876,7 @@ export class Player extends Snapshot {
       const diffInt = d.getInt(TheKey_skirmishDifficulty.key(), exists)
       let difficulty = G.TheScriptEngine!.getGlobalDifficulty()
       if (exists.value) difficulty = diffInt as GameDifficulty
-      if (this.m_ai) (this.m_ai as AIPlayer).setAIDifficulty(difficulty)
+      if (this.m_ai) this.m_ai.setAIDifficulty(difficulty)
 
       if (found) {
         this.m_playerName = qualTemplatePlayerName
