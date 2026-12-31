@@ -218,4 +218,6 @@ async function playFromServer(): Promise<boolean> {
 }
 
 Object.assign(window, { isStarted: true })
+// Tools begin with it when they have chosen a folder in the way of a player.
+if (DEVELOPMENT) Object.assign(window, { play })
 if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()

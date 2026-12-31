@@ -8,7 +8,7 @@
 //   --seed 1 --cash 10000 --speed 30
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
 //   --size 1024x768   of the picture
-//   --browser NAME    chromium, firefox or webkit
+//   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
 //   --pass            goes on where a function is not translated yet, and names those that were reached
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
@@ -150,7 +150,7 @@ function describeTimes(): string {
 }
 
 export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
-  const { address, server } = await serve(0, resolve(games))
+  const { address, server } = await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
@@ -163,7 +163,14 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
   page.on('pageerror', error => onMessage(String(error)))
   const begun = page.waitForEvent('worker')
   const start: Partial<Start> = { ...more, width, height }
-  await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
+  if (browser === 'chromium') await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
+  else {
+    // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
+    await page.goto(address)
+    await page.locator('#folder').setInputFiles(resolve(games))
+    await page.locator('#play:enabled').waitFor({ timeout: 120_000 })
+    await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(more), start)
+  }
   const worker = await begun
 
   /** The page takes the worker away when the engine has stopped, and says why. */
