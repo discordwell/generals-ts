@@ -3,6 +3,7 @@
 export * from './asciistring.ts'
 export * from './basetype.ts'
 export * from './bitflags.ts'
+export * from './clock.ts'
 export * from './constants.ts'
 export * from './masks.ts'
 export * from './crc.ts'

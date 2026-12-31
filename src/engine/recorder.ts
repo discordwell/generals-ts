@@ -96,3 +96,6 @@ export class RecorderClass_ReplayHeader {
 }
 
 export function createRecorder(): RecorderClass | null { return untranslated('createRecorder') }
+
+/** Variables of Recorder.cpp. A replay sets the interval from its file. */
+export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
