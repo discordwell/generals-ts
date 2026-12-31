@@ -21,7 +21,7 @@
 import {
   AbleToAttackType, AllowPlayerRelationship, Armor, ArmorSetFlags, ArmorSetType, type ArmorTemplateSet, AudioEventRTS, BodyDamageType, BodyModule, BodyModuleData, BridgeBehavior, BridgeTowerType,
   CanAttackResult, CommandSourceType, ConvertDurationFromMsecsToFrames, Coord3D, type DamageFX, DamageInfo, type DamageInfoInput, DamageType, DisabledType, DistanceCalculationType, type FieldParse, G, GameClientRandomValue,
-  GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
+  GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
   ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
   VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr,
 } from './all.ts'
@@ -99,17 +99,17 @@ export class ActiveBodyModuleData extends BodyModuleData {
   m_subdualDamageHealAmount = 0
 
   static override buildFieldParse(p: MultiIniFieldParse): void {
-    BodyModuleData.buildFieldParse(p)
+    ModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
   }
 }
 
 export class ActiveBody extends BodyModule {
-  m_currentHealth: number
+  m_currentHealth = 0
   /** previous health value before current health change op */
-  m_prevHealth: number
-  m_maxHealth: number
-  m_initialHealth: number
+  m_prevHealth = 0
+  m_maxHealth = 0
+  m_initialHealth = 0
   /** Starts at zero and goes up. Inherited modules will do something when "subdued". */
   m_currentSubdualDamage = 0
   m_curDamageState: BodyDamageType = BodyDamageType.BODY_PRISTINE
@@ -361,7 +361,7 @@ export class ActiveBody extends BodyModule {
       case DamageType.DAMAGE_STATUS: {
         // Damage amount is msec time we set the status given in damageStatusType
         const realFramesToStatusFor = ConvertDurationFromMsecsToFrames(amount)
-        obj.doStatusDamage(damageInfo.in.m_damageStatusType, REAL_TO_INT_CEIL(realFramesToStatusFor))
+        obj.doStatusDamage(damageInfo.in.m_damageStatusType, fround(REAL_TO_INT_CEIL(realFramesToStatusFor)))
         alreadyHandled = true
         allowModifier = false
         break
@@ -637,7 +637,7 @@ export class ActiveBody extends BodyModule {
     // save the current health as the previous health
     this.m_prevHealth = this.m_currentHealth
 
-    const factor = fround(initialPercent / 100)
+    const factor = fround(fround(initialPercent) / 100)
     const newHealth = fround(factor * this.m_initialHealth)
 
     // change the health to the requested percentage.
