@@ -9,11 +9,12 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { constants } from 'node:fs'
-import { type FileHandle, open, realpath } from 'node:fs/promises'
+import { type FileHandle, open } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { pipeline } from 'node:stream'
 import type { GameFile, Games } from '../../src/browser/page/folders.ts'
+import { realpath } from './search.ts'
 
 const HERE = '127.0.0.1'
 const isFromHere = (address = ''): boolean => /^(::ffff:)?127\.|^::1$/.test(address)
@@ -81,7 +82,10 @@ export async function shareFiles(found: Games, page: string): Promise<Share> {
     if (!isSame(word, key) || !file || start >= end) return nothing()
     if (!opened.has(file)) opened.set(file, openFound(file.source as string))
     const handle = await opened.get(file)!.catch(() => null)
-    if (!handle) return nothing()
+    if (!handle) {
+      opened.delete(file) // Another program may hold it for a moment.
+      return nothing()
+    }
     pipeline(piecesOf(handle, start, end), begin('application/octet-stream', end - start), () => {}) // The browser may turn away before the end.
   }
 

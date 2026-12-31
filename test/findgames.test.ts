@@ -198,3 +198,22 @@ test('a key ends it', async context => {
   machine.install('generals', '~/a/generals')
   assert.deepEqual(await findOnMachine(machine, [], () => {}, AbortSignal.abort()), { zeroHour: null, generals: null })
 })
+
+test('a key ends it also when a disk or a program does not answer', { timeout: 5000 }, async context => {
+  const machine: Machine = { ...invent(context, 'win32'), registry: () => new Promise(() => {}) }
+  assert.deepEqual(await findOnMachine(machine, [], () => {}, AbortSignal.timeout(50)), { zeroHour: null, generals: null })
+})
+
+test('when it has ended the bar moves no more, or it would stand in the window for good and take every key', async context => {
+  const machine = invent(context, 'linux')
+  for (let i = 0; i < 300; i++) machine.put(`~/Games/${i}/notes.txt`)
+  const parts: number[] = []
+  const enough = new AbortController()
+  await findOnMachine(machine, [], part => {
+    // The first is the folder above, and then sixteen are read at once.
+    if (parts.push(part) === 2) enough.abort()
+  }, enough.signal)
+  const { length } = parts
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.equal(parts.length, length)
+})

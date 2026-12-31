@@ -21,6 +21,8 @@ export type ToGames =
 
 /** Milliseconds between two looks at how far it has come. */
 const LOOK = 100
+/** After so many the window says that it looks, and a key ends it: a disk of the network that is gone may keep it waiting. */
+const SOON = 1500
 
 /** `page` is the origin of the page. */
 export async function handOutGames(folder: string, page: string): Promise<void> {
@@ -39,11 +41,13 @@ export async function handOutGames(folder: string, page: string): Promise<void> 
     last = JSON.parse(readFileSync(kept, 'utf8')) as string[]
   } catch {} // The first time.
   let said = performance.now()
+  const soon = setTimeout(say, SOON, { kind: 'looks', part: 0 } satisfies FromGames)
   const games: Games = await findOnMachine(thisMachine, last, part => {
     if (performance.now() - said < LOOK) return
     said = performance.now()
     say({ kind: 'looks', part })
   }, enough.signal)
+  clearTimeout(soon)
   try {
     writeFileSync(kept, JSON.stringify(foldersOf(games)))
   } catch {} // Then it looks anew the next time.

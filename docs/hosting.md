@@ -38,7 +38,7 @@ The program looks for both games, which may lie in different places, and stops a
    **Linux:** the libraries of Steam, also as Flatpak and Snap, and what its console has fetched. Then `locate`, where it is there.
 3. Everywhere, with a bar that any key ends, and for a minute at most: what CrossOver, Whisky, PlayOnMac, Proton, Lutris, Heroic, Bottles and Wine keep, other disks, sticks and discs, a disk of Windows that Parallels shows, and the home folder. Likely folders come first.
 
-It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder.
+It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder. Whoever chooses another folder on the page keeps that one, and gets the one that was found when his own is gone.
 
 **They never leave the machine.** A player who joins needs a copy of his own. The files have a server of their own beside that of the rooms, and it answers only when all of this is right (`tools/host/files.ts`):
 
@@ -47,7 +47,7 @@ It reads names and sizes, follows no link, and writes down where the games are i
 - The path has a key of 256 bits, new at each start. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. A browser's history may still have the used ticket, which opens nothing. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
 - A file goes by its number in the list of what was found. No name and no path comes from whoever asks, a link that has taken the place of a file is refused, and there is nothing but reading.
 
-`test/gamefiles.test.ts` has a test for each of these. With the right key in hand the running program was asked from the network, through Cloudflare's tunnel and from foreign pages in the same browser, also by a name that leads to 127.0.0.1, and nothing came out. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser; the page then stands there without the games.
+`test/gamefiles.test.ts` has a test for each of these. With the right key in hand the running program was asked from the network, also where a firewall led the packets of a neighbour on to 127.0.0.1, through Cloudflare's tunnel and from foreign pages in the same browser, also by a name that leads to 127.0.0.1, and nothing came out. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser. It then has the files, and the page stands there without them.
 
 Tried: on Linux with the real games in Chromium and Firefox, and invented folders for every place above (`test/findgames.test.ts`). For Windows the program ran under Wine, with its `reg`. **Nobody has tried it on a real Windows or a Mac:** the registry as the EA app and The First Decade write it, Spotlight, the question of macOS whether Terminal may look into a folder, CrossOver, Whisky and Parallels, and Safari.
 

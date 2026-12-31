@@ -100,6 +100,14 @@ test('nobody in the house can reach it', async context => {
   }
 })
 
+test('a file that could not be opened for a moment is there again afterwards', async context => {
+  const { share, file, folder } = await begin(context)
+  renameSync(join(folder, 'game'), join(folder, 'moved'))
+  assertNothing(await ask(share.address, `${file}?0-9`), 'gone')
+  renameSync(join(folder, 'moved'), join(folder, 'game'))
+  assert.equal((await ask(share.address, `${file}?0-999`)).body, RULES)
+})
+
 test('no path of whoever asks leads to a file', async context => {
   const { share, file, folder } = await begin(context)
   const key = file.slice(0, 65)

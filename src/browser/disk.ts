@@ -64,13 +64,16 @@ const asked = new Set<string>()
 const early = new Map<string, Uint8Array>()
 const numberOf = ({ source }: GameFile): string => (source as string).slice((source as string).lastIndexOf('/') + 1)
 
-/** `names` is what readSoFar said at the last start. */
+/** `names` is what readSoFar said at the last start. Without one it is where each start begins: the tables of the archives, and the pointers. */
 export async function readBefore(files: readonly GameFile[], names: readonly string[]): Promise<void> {
   const known = new Map(files.filter(({ source }) => typeof source === 'string').map(file => [numberOf(file), file]))
-  await Promise.all(names.map(async name => {
+  const first = (): string[] => [...known].filter(([, { path }]) => /\.(big|ani)$/i.test(path)).map(([number]) => `${number} 0`)
+  await Promise.all((names.length > 0 ? names : first()).map(async name => {
     const [number, offset] = name.split(' ') as [string, string]
     const { source, size } = known.get(number) ?? { source: '', size: 0 }
-    if (Number(offset) < size) early.set(name, new Uint8Array(await (await fetch(`${source as string}?${offset}-${Number(offset) + BLOCK}`)).arrayBuffer()))
+    if (Number(offset) >= size) return
+    const answer = await fetch(`${source as string}?${offset}-${Number(offset) + BLOCK}`)
+    if (answer.ok) early.set(name, new Uint8Array(await answer.arrayBuffer()))
   })).catch(() => {}) // Then the engine asks for it again.
 }
 /** The engine is ready, and what it reads from now on is another thing each time. */

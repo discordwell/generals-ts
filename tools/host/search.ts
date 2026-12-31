@@ -2,12 +2,16 @@
 // It ends at the first place where both are whole. Nothing but names and sizes is read, and no link is followed.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
-import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { mkdtempSync, realpath as realpathOf } from 'node:fs'
+import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { addGames, findGames, type GameFile, type Games, playable } from '../../src/browser/page/folders.ts'
 import { canHoldGame, type Entry, search } from '../../src/browser/page/search.ts'
+
+/** Looks for links itself. The one of node:fs/promises asks the system, which knows no way to some disks (of memory, or encrypted ones) and may write a name in other letters than the folder has it. */
+export const realpath = promisify(realpathOf)
 
 /** What is asked of the machine. A test invents one in a folder. */
 export interface Machine {
@@ -154,11 +158,21 @@ function reader(say: (part: number) => void): (path: string, share: number) => P
 /** The folders in which the files of the games lie. */
 export const foldersOf = ({ zeroHour, generals }: Games): string[] => [...new Set([zeroHour, generals].flatMap(files => files ?? []).map(({ path, source }) => wholeOf((source as string).slice(0, -path.length - 1))))]
 
-/** `last` is what foldersOf said the last time. `say` hears from 0 to 1 how far it has come where it takes time. When `signal` is aborted it returns what it has. */
+/** `last` is what foldersOf said the last time. `say` hears from 0 to 1 how far it has come where it takes time. When `signal` is aborted it returns what it has, also when a disk or a program does not answer. */
 export async function findOnMachine(machine: Machine, last: string[], say: (part: number) => void, signal: AbortSignal): Promise<Games> {
-  const { system, home } = machine
   const games: Games = { zeroHour: null, generals: null }
   const ended = AbortSignal.any([signal, AbortSignal.timeout(LONGEST)])
+  let isOver = false
+  // Folders that are being read when it ends go on being read.
+  const tell = (part: number): void => void (isOver || say(part))
+  if (!ended.aborted) await Promise.race([lookThrough(machine, last, tell, ended, games), new Promise(resolve => ended.addEventListener('abort', resolve))])
+  isOver = true
+  return { ...games }
+}
+
+/** Puts what it finds into `games`. */
+async function lookThrough(machine: Machine, last: string[], say: (part: number) => void, ended: AbortSignal, games: Games): Promise<void> {
+  const { system, home } = machine
   const isWhole = (): boolean => playable(games).includes('zeroHour')
   const look = async (places: string[], say: (part: number) => void = () => {}): Promise<void> => {
     const entryAt = reader(say)
@@ -173,7 +187,7 @@ export async function findOnMachine(machine: Machine, last: string[], say: (part
 
   await look(last)
   const isKnown = playable(games).length > 0
-  if (isWhole()) return games
+  if (isWhole()) return
 
   const inHome = (folders: string[] = []): string[] => folders.map(folder => join(home, folder))
   const written = system === 'win32' ? await writtenByWindows(machine) : { games: [], steams: [] }
@@ -185,7 +199,6 @@ export async function findOnMachine(machine: Machine, last: string[], say: (part
   await look([...written.games, ...bySteam])
   if (!isWhole() && !ended.aborted) await look(await named(machine))
   // Whoever has only the first game does not wait each time.
-  if (isWhole() || isKnown || ended.aborted) return games
+  if (isWhole() || isKnown || ended.aborted) return
   await look([...libraries.map(library => join(library, 'steamapps/compatdata')), ...inHome(BOTTLES[system]), ...(await disksOf(machine)), home], say)
-  return games
 }

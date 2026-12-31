@@ -12,7 +12,7 @@ import { largerPointers } from './largerpointers.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
-import { missingLine, playable, replaceGames } from './folders.ts'
+import { type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
 import { gamesOfHost, hasOwnFolder, keepOwnFolder, readLast, rememberRead } from './hosted.ts'
 import { bindOwnFiles } from './owndialog.ts'
@@ -38,9 +38,13 @@ const say: Say = (words, act) => element('note').replaceChildren(words, act ?? '
 const own = bindOwnFiles()
 const finder = new Finder(element<HTMLInputElement>('folder'), say, files => own.take(files))
 const { games } = finder
+/** What the program on this machine has found. */
+let hosted: Games | null = null
 let canDraw = true
 
 function show(): void {
+  // Also when the player's own folder is gone, or the browser no longer gives it.
+  if (hosted && finder.offers.length === 0) replaceGames(games, hosted)
   const all = finder.offers
   // Who opens the link of a room plays the game of that room.
   const isInvited = codeOfLink() !== ''
@@ -369,11 +373,10 @@ for (const isGenerals of [false, true]) {
  * tools/play.ts says behind the # what to begin, and then it begins at once.
  */
 async function takeFromHost(): Promise<boolean> {
-  const found = await gamesOfHost()
-  if (found === null) return false
-  replaceGames(games, found)
+  if (hosted === null) return false
+  replaceGames(games, hosted)
   // Whoever has only the first game does not hear it each time.
-  if (found.zeroHour || playable(games).length === 0) say(missingLine(games))
+  if (hosted.zeroHour || playable(games).length === 0) say(missingLine(games))
   show()
   if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
@@ -385,6 +388,7 @@ async function takeFromHost(): Promise<boolean> {
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
+hosted = await gamesOfHost()
 if (hasOwnFolder()) await finder.findLast().catch(console.warn)
 if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast().catch(console.warn)
 show()
