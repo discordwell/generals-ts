@@ -16,22 +16,96 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/DrawGroupInfo.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DrawGroupInfo.h, DrawGroupInfo.cpp and INIDrawGroupInfo.cpp.
 
-import { type FieldParse, untranslated } from './all.ts'
+import { type FieldParse, GameMakeColor, INI, type Ref, refTo } from './all.ts'
+
+function parseInt(ini: INI, _instance: unknown, store: Ref<DrawGroupInfo>, userData: number): void {
+  const dgi = store.value
+  let offset: Ref<number>
+  if (userData === 0) {
+    offset = refTo(dgi, 'm_pixelOffsetX')
+    dgi.m_usingPixelOffsetX = true
+  } else {
+    offset = refTo(dgi, 'm_pixelOffsetY')
+    dgi.m_usingPixelOffsetY = true
+  }
+
+  INI.parseInt(ini, null, offset, null)
+}
+
+function parsePercentToReal(ini: INI, _instance: unknown, store: Ref<DrawGroupInfo>, userData: number): void {
+  const dgi = store.value
+  let offset: Ref<number>
+  if (userData === 0) {
+    offset = refTo(dgi, 'm_percentOffsetX')
+    dgi.m_usingPixelOffsetX = false
+  } else {
+    offset = refTo(dgi, 'm_percentOffsetY')
+    dgi.m_usingPixelOffsetY = false
+  }
+
+  INI.parsePercentToReal(ini, null, offset, null)
+}
 
 export class DrawGroupInfo {
-  m_fontName: string = ''
-  m_fontSize: number = 0
-  m_fontIsBold: boolean = false
-  m_usePlayerColor: boolean = false
-  m_colorForText: number = 0
-  m_colorForTextDropShadow: number = 0
-  m_dropShadowOffsetX: number = 0
-  m_dropShadowOffsetY: number = 0
-  m_usingPixelOffsetX: boolean = false
-  m_usingPixelOffsetY: boolean = false
-  static s_fieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  constructor() {  }
-  getFieldParse(): FieldParse | null { return untranslated('DrawGroupInfo::getFieldParse') }
+  m_fontName: string
+  m_fontSize: number
+  m_fontIsBold: boolean
+
+  m_usePlayerColor: boolean
+  m_colorForText: number
+  m_colorForTextDropShadow: number
+
+  m_dropShadowOffsetX: number
+  m_dropShadowOffsetY: number
+
+  // The two offsets are a union in the C++, and m_usingPixelOffsetX says which one it holds.
+  m_pixelOffsetX: number = 0
+  m_percentOffsetX: number
+  m_usingPixelOffsetX: boolean
+
+  m_pixelOffsetY: number
+  m_percentOffsetY: number = 0
+  m_usingPixelOffsetY: boolean
+
+  // Useful defaults.
+  constructor() {
+    this.m_fontName = 'Arial'
+    this.m_fontSize = 10
+    this.m_fontIsBold = false
+
+    this.m_usePlayerColor = true
+    this.m_colorForText = GameMakeColor(255, 255, 255, 255)
+    this.m_colorForTextDropShadow = GameMakeColor(0, 0, 0, 255)
+
+    this.m_dropShadowOffsetX = -1
+    this.m_dropShadowOffsetY = -1
+
+    this.m_percentOffsetX = Math.fround(-0.05)
+    this.m_usingPixelOffsetX = false
+
+    this.m_pixelOffsetY = -10
+    this.m_usingPixelOffsetY = true
+  }
+
+  /** the parse table for INI definition */
+  static readonly s_fieldParseTable: readonly FieldParse<DrawGroupInfo>[] = [
+    ['UsePlayerColor', INI.parseBool, null, 'm_usePlayerColor'],
+    ['ColorForText', INI.parseColorInt, null, 'm_colorForText'],
+    ['ColorForTextDropShadow', INI.parseColorInt, null, 'm_colorForTextDropShadow'],
+    ['FontName', INI.parseQuotedAsciiString, null, 'm_fontName'],
+    ['FontSize', INI.parseInt, null, 'm_fontSize'],
+    ['FontIsBold', INI.parseBool, null, 'm_fontIsBold'],
+    ['DropShadowOffsetX', INI.parseInt, null, 'm_dropShadowOffsetX'],
+    ['DropShadowOffsetY', INI.parseInt, null, 'm_dropShadowOffsetY'],
+    ['DrawPositionXPixel', parseInt, 0, 0],
+    ['DrawPositionXPercent', parsePercentToReal, 0, 0],
+    ['DrawPositionYPixel', parseInt, 1, 0],
+    ['DrawPositionYPercent', parsePercentToReal, 1, 0],
+    [null, null, null, 0],
+  ]
+  getFieldParse(): readonly FieldParse<DrawGroupInfo>[] {
+    return DrawGroupInfo.s_fieldParseTable
+  }
 }

@@ -142,7 +142,7 @@ export class ControlBarSchemeManager {
   setControlBarSchemeByPlayer(p: Player | null): void { return untranslated('ControlBarSchemeManager::setControlBarSchemeByPlayer') }
   setControlBarSchemeByPlayerTemplate(pt: PlayerTemplate | null, useSmall?: boolean): void { return untranslated('ControlBarSchemeManager::setControlBarSchemeByPlayerTemplate') }
   setControlBarScheme(schemeName: string): void { return untranslated('ControlBarSchemeManager::setControlBarScheme') }
-  getFieldParse(): FieldParse | null { return untranslated('ControlBarSchemeManager::getFieldParse') }
+  getFieldParse(): readonly FieldParse[] { return untranslated('ControlBarSchemeManager::getFieldParse') }
   static parseImagePart(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('ControlBarSchemeManager::parseImagePart') }
   static parseAnimatingPart(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('ControlBarSchemeManager::parseAnimatingPart') }
   static parseAnimatingPartImage(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('ControlBarSchemeManager::parseAnimatingPartImage') }

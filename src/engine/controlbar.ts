@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/ControlBar.h. Take this line away when the file is translated.
 
-import { AnimateWindowManager, type AudioEventRTS, CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandOption, CommandSourceType, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, DisplayString, Drawable, DrawableID, type FieldParse, GUICommandType, GadgetGameMessage, GameWindow, GameWindowTransitionsHandler, ICoord2D, INI, IRegion2D, Image, Object, ObjectID, Overridable, Player, PlayerTemplate, ProductionType, RadiusCursorType, type Ref, Relationship, ScienceType, SpecialPowerTemplate, SubsystemInterface, ThingTemplate, TimeOfDay, type UpgradeTemplate, WeaponSlotType, WindowLayout, WindowVideoManager, blank, untranslated } from './all.ts'
+import { AnimateWindowManager, type AudioEventRTS, CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandOption, CommandSourceType, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, DisplayString, Drawable, DrawableID, type FieldParse, G, GUICommandType, GadgetGameMessage, GameWindow, GameWindowTransitionsHandler, ICoord2D, INI, INILoadType, IRegion2D, Image, Object, ObjectID, Overridable, Player, PlayerTemplate, ProductionType, RadiusCursorType, type Ref, Relationship, ScienceType, SpecialPowerTemplate, SubsystemInterface, ThingTemplate, TimeOfDay, type UpgradeTemplate, WeaponSlotType, WindowLayout, WindowVideoManager, blank, untranslated } from './all.ts'
 
 export const COMMAND_OPTION_NEED_OBJECT_TARGET = CommandOption.NEED_TARGET_ENEMY_OBJECT | CommandOption.NEED_TARGET_NEUTRAL_OBJECT | CommandOption.NEED_TARGET_ALLY_OBJECT
 
@@ -49,7 +49,7 @@ export class CommandButton extends Overridable {
   m_flashCount: number = 0
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Overridable>));  }
   override destroy(): void { return untranslated('CommandButton::~CommandButton') }
-  getFieldParse(): FieldParse | null { return untranslated('CommandButton::getFieldParse') }
+  getFieldParse(): readonly FieldParse[] { return untranslated('CommandButton::getFieldParse') }
   static parseCommand(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('CommandButton::parseCommand') }
   isContextCommand(): boolean { return untranslated('CommandButton::isContextCommand') }
   isValidRelationshipTarget(r: Relationship): boolean { return untranslated('CommandButton::isValidRelationshipTarget') }
@@ -300,7 +300,26 @@ export class ControlBar extends SubsystemInterface {
   getForegroundMarkerPos(x: Ref<number> | null, y: Ref<number> | null): void { return untranslated('ControlBar::getForegroundMarkerPos') }
   getBackgroundMarkerPos(x: Ref<number> | null, y: Ref<number> | null): void { return untranslated('ControlBar::getBackgroundMarkerPos') }
   static parseCommandSetDefinition(ini: INI | null): void { return untranslated('ControlBar::parseCommandSetDefinition') }
-  static parseCommandButtonDefinition(ini: INI | null): void { return untranslated('ControlBar::parseCommandButtonDefinition') }
+  /** Parse a command button. Translated from INICommandButton.cpp. */
+  static parseCommandButtonDefinition(ini: INI): void {
+    // read the name
+    const name = ini.getNextToken()
+
+    // find existing item if present
+    let button = G.TheControlBar!.findNonConstCommandButton(name)
+    if (button === null) {
+      // allocate a new item
+      button = G.TheControlBar!.newCommandButton(name)
+      if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
+        button!.markAsOverride()
+      }
+    } else if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
+      button = G.TheControlBar!.newCommandButtonOverride(button)
+    }
+
+    // parse the ini definition
+    ini.initFromINI(button, button!.getFieldParse())
+  }
   drawTransitionHandler(): void { return untranslated('ControlBar::drawTransitionHandler') }
   getArrowImage(): Image | null { return untranslated('ControlBar::getArrowImage') }
   setArrowImage(arrowImage: Image | null): void { return untranslated('ControlBar::setArrowImage') }
