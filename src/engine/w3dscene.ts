@@ -25,7 +25,7 @@ import {
   D3DFVF_XYZRHW, D3DPOINTER, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_AMBIENT, D3DRS_COLORWRITEENABLE, D3DRS_DESTBLEND, D3DRS_FILLMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE,
   D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC,
   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_ZERO, DX8Wrapper, DoParticles, DoShadows, DoTrees, type Drawable, type DrawableInfo, DrawableInfo_ExtraRenderFlags, G,
-  HSV_To_RGB, KindOfType, LOGICFRAMES_PER_SECOND, LightClass, LightClass_LightType, LightEnvironmentClass, LineSegClass, MAX_PLAYER_COUNT, MaterialPassClass, ObjectID, ObjectShroudStatus,
+  HSV_To_RGB, KindOfType, LOGICFRAMES_PER_SECOND, LightClass, LightClass_LightType, LightEnvironmentClass, type LineSegClass, MAX_PLAYER_COUNT, MaterialPassClass, ObjectID, ObjectShroudStatus,
   PrepareShadows, RGB_To_HSV, RayCollisionTestClass, RefRenderObjListIterator, type RenderInfoClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, type RenderObjClass,
   RenderObjClass_CLASSID_IMAGE3D, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType,
   ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType,
@@ -177,9 +177,9 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
    */
   castRay(raytest: RayCollisionTestClass, testAll: boolean, collisionType: number): boolean {
     const result = new CastResultStruct()
-    const ray = new LineSegClass().set(raytest.Ray)
     // check if a mesh is translucent before colliding with it. Skips headlights, etc.
-    const tempRayTest = new RayCollisionTestClass(ray, result, COLL_TYPE_ALL, true)
+    const tempRayTest = new RayCollisionTestClass(raytest.Ray, result, COLL_TYPE_ALL, true)
+    const ray = tempRayTest.Ray
     const newEndPoint = new Vector3()
     let hit = false
 

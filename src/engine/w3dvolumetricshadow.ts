@@ -816,9 +816,8 @@ export class W3DVolumetricShadow extends Shadow {
     const objPos = this.m_robj!.Get_Position()
     const lastValidTerrainPoint = objPos.clone()
     let baseGroundHeight = objPos.Z
-    const lineseg = new LineSegClass()
     const result = new CastResultStruct()
-    const raytest = new RayCollisionTestClass(lineseg, result)
+    const raytest = new RayCollisionTestClass(new LineSegClass(), result)
     // vertices of top of bounding box since they will generate the longest shadow
     projectBoxCorners(this.m_robj!.Get_Bounding_Box(), light, objPos.Z, Corners)
 
@@ -831,7 +830,7 @@ export class W3DVolumetricShadow extends Shadow {
       const lightRay = corner.minus(light) // vector light to corner
       lightRay.Normalize()
 
-      lineseg.Set(corner, corner.plus(lightRay.times(MAX_EXTRUSION_LENGTH)))
+      raytest.Ray.Set(corner, corner.plus(lightRay.times(MAX_EXTRUSION_LENGTH)))
       result.Reset()
 
       // find out where this ray intersects terrain.
