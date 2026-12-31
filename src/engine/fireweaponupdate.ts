@@ -16,30 +16,106 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/FireWeaponUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FireWeaponUpdate.cpp and FireWeaponUpdate.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Weapon, WeaponTemplate, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon,
+  WeaponSlotType, WeaponStatus, type WeaponTemplate, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('FireWeaponUpdate')
+
+const dataFieldParse: readonly FieldParse<FireWeaponUpdateModuleData>[] = [
+  ['Weapon', INI.parseWeaponTemplate, null, 'm_weaponTemplate'],
+  ['InitialDelay', INI.parseDurationUnsignedInt, null, 'm_initialDelayFrames'],
+  ['ExclusiveWeaponDelay', INI.parseDurationUnsignedInt, null, 'm_exclusiveWeaponDelay'],
+  [null, null, null, 0],
+]
 
 export class FireWeaponUpdateModuleData extends UpdateModuleData {
   m_weaponTemplate: WeaponTemplate | null = null
-  m_initialDelayFrames: number = 0
-  m_exclusiveWeaponDelay: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('FireWeaponUpdateModuleData::buildFieldParse') }
+  m_initialDelayFrames = 0
+  /** If non-zero, any other weapon having fired this recently will keep us from doing anything */
+  m_exclusiveWeaponDelay = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Fires a weapon at its own feet as quickly as the weapon allows. */
 export class FireWeaponUpdate extends UpdateModule {
   m_weapon: Weapon | null = null
-  m_initialDelayFrame: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('FireWeaponUpdate::FireWeaponUpdate') }
-  override destroy(): void { return untranslated('FireWeaponUpdate::~FireWeaponUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('FireWeaponUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('FireWeaponUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('FireWeaponUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('FireWeaponUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('FireWeaponUpdate::loadPostProcess') }
-  getFireWeaponUpdateModuleData(): FireWeaponUpdateModuleData | null { return untranslated('FireWeaponUpdate::getFireWeaponUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('FireWeaponUpdate::friend_newModuleData') }
-  override update(): UpdateSleepTime { return untranslated('FireWeaponUpdate::update') }
-  isOkayToFire(): boolean { return untranslated('FireWeaponUpdate::isOkayToFire') }
+  m_initialDelayFrame: number
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    const tmpl = this.getFireWeaponUpdateModuleData().m_weaponTemplate
+    if (tmpl) {
+      this.m_weapon = G.TheWeaponStore!.allocateNewWeapon(tmpl, WeaponSlotType.PRIMARY_WEAPON)
+      this.m_weapon!.loadAmmoNow(this.getObject())
+    }
+
+    this.m_initialDelayFrame = (G.TheGameLogic!.getFrame() + this.getFireWeaponUpdateModuleData().m_initialDelayFrames) >>> 0
+  }
+
+  override destroy(): void {
+    if (this.m_weapon) this.m_weapon.destroy()
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FireWeaponUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getFireWeaponUpdateModuleData(): FireWeaponUpdateModuleData { return this.getModuleData() as FireWeaponUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new FireWeaponUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, FireWeaponUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override update(): UpdateSleepTime {
+    if (G.TheGameLogic!.getFrame() < this.m_initialDelayFrame) return UpdateSleepTime.UPDATE_SLEEP_NONE
+
+    // If my weapon is ready, shoot it.
+    if (this.isOkayToFire()) this.m_weapon!.forceFireWeapon(this.getObject(), this.getObject()!.getPosition())
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  isOkayToFire(): boolean {
+    const me = this.getObject()!
+    const data = this.getFireWeaponUpdateModuleData()
+
+    if (this.m_weapon === null) return false
+
+    // Weapon is reloading
+    if (this.m_weapon.getStatus() !== WeaponStatus.READY_TO_FIRE) return false
+
+    if (me.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
+
+    // Firing a real weapon suppresses this module
+    if (data.m_exclusiveWeaponDelay > 0 && G.TheGameLogic!.getFrame() < (me.getLastShotFiredFrame() + data.m_exclusiveWeaponDelay) >>> 0) return false
+
+    return true
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 2
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferSnapshot(this.m_weapon)
+
+    if (version.value >= 2) xfer!.xferUnsignedInt(refTo(this, 'm_initialDelayFrame'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

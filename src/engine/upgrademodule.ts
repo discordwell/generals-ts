@@ -40,7 +40,7 @@ export class UpgradeMuxData {
   m_conflictingMask: UpgradeMaskType = null as unknown as UpgradeMaskType
   m_requiresAllTriggers: boolean = false
   constructor() {  }
-  static getFieldParse(): FieldParse | null { return untranslated('UpgradeMuxData::getFieldParse') }
+  static getFieldParse(): readonly FieldParse<UpgradeMuxData>[] { return untranslated('UpgradeMuxData::getFieldParse') }
   requiresAllActivationUpgrades(): boolean { return untranslated('UpgradeMuxData::requiresAllActivationUpgrades') }
   getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { return untranslated('UpgradeMuxData::getUpgradeActivationMasks') }
   performUpgradeFX(obj: Object | null): void { return untranslated('UpgradeMuxData::performUpgradeFX') }

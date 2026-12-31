@@ -16,28 +16,93 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/EnemyNearUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: EnemyNearUpdate.cpp and EnemyNearUpdate.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  AI_CAN_SEE, type FieldParse, G, GameLogicRandomValue, INI, LOGICFRAMES_PER_SECOND, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing,
+  UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('EnemyNearUpdate')
+
+const dataFieldParse: readonly FieldParse<EnemyNearUpdateModuleData>[] = [
+  ['ScanDelayTime', INI.parseDurationUnsignedInt, null, 'm_enemyScanDelayTime'],
+  [null, null, null, 0],
+]
 
 export class EnemyNearUpdateModuleData extends UpdateModuleData {
-  m_enemyScanDelayTime: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('EnemyNearUpdateModuleData::buildFieldParse') }
+  m_enemyScanDelayTime = LOGICFRAMES_PER_SECOND
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Reacts when an enemy is within range. */
 export class EnemyNearUpdate extends UpdateModule {
-  m_enemyScanDelay: number = 0
-  m_enemyNear: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('EnemyNearUpdate::EnemyNearUpdate') }
-  override destroy(): void { return untranslated('EnemyNearUpdate::~EnemyNearUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('EnemyNearUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('EnemyNearUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('EnemyNearUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('EnemyNearUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('EnemyNearUpdate::loadPostProcess') }
-  getEnemyNearUpdateModuleData(): EnemyNearUpdateModuleData | null { return untranslated('EnemyNearUpdate::getEnemyNearUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('EnemyNearUpdate::friend_newModuleData') }
-  override update(): UpdateSleepTime { return untranslated('EnemyNearUpdate::update') }
-  checkForEnemies(): void { return untranslated('EnemyNearUpdate::checkForEnemies') }
+  m_enemyScanDelay = 0
+  m_enemyNear = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    // bias a random amount so everyone doesn't spike at once
+    this.m_enemyScanDelay = (this.m_enemyScanDelay + GameLogicRandomValue(0, this.getEnemyNearUpdateModuleData().m_enemyScanDelayTime)) >>> 0
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new EnemyNearUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getEnemyNearUpdateModuleData(): EnemyNearUpdateModuleData { return this.getModuleData() as EnemyNearUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new EnemyNearUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, EnemyNearUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  checkForEnemies(): void {
+    // periodic enemy checks
+    if (this.m_enemyScanDelay === 0) {
+      this.m_enemyScanDelay = this.getEnemyNearUpdateModuleData().m_enemyScanDelayTime
+
+      const visionRange = this.getObject()!.getVisionRange()
+      const enemy = G.TheAI!.findClosestEnemy(this.getObject(), visionRange, AI_CAN_SEE)
+      this.m_enemyNear = enemy !== null
+    } else {
+      --this.m_enemyScanDelay
+    }
+  }
+
+  /** Sit around until an enemy gets near. */
+  override update(): UpdateSleepTime {
+    const enemyWasNear = this.m_enemyNear
+
+    this.checkForEnemies()
+
+    if (this.m_enemyNear && !enemyWasNear) {
+      const draw = this.getObject()!.getDrawable()
+      if (draw) draw.setModelConditionState(ModelConditionFlagType.MODELCONDITION_ENEMYNEAR)
+    } else if (!this.m_enemyNear && enemyWasNear) {
+      const draw = this.getObject()!.getDrawable()
+      if (draw) draw.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_ENEMYNEAR)
+    }
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferUnsignedInt(refTo(this, 'm_enemyScanDelay'))
+    xfer!.xferBool(refTo(this, 'm_enemyNear'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
