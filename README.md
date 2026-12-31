@@ -19,3 +19,4 @@ Computer players fight whole battles in the original C++ and in this port, and t
 
 It is not made or supported by Electronic Arts. The C++ is under the GPL v3 with additional terms (`LICENSE.md`), and so is this. The game's data is not in this repository. You need a copy of your own.
 For browsers without Arial, Times New Roman and Courier New the page brings Arimo, Tinos and Cousine, which have the same widths (SIL Open Font License).
+The films are decoded after FFmpeg's Bink decoder (LGPL 2.1 or later, named in `src/formats/bink.ts`).
