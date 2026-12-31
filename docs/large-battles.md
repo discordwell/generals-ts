@@ -49,7 +49,8 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 
 How long ways are, 400 random pairs of places on each of five maps, against the original's search: 99.5 to 100 of 100 in the middle, 102 at 95 of 100, 108 at most, and never none where the original has one.
 Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.
-Of 500 with one order through the middle of an eight-player map 492 are there after 5,400 frames, where one alone needs 2,600. Without the prices for narrow places and for waiting it was 382.
+Of 500 with one order through the middle of an eight-player map 492 are there after 5,400 frames, where one alone needs 2,600. Without the prices for narrow places and for waiting it was 382. Of 2,000 half
+are there after 5,400 frames and 1,898 after 9,000: the gaps let no more through.
 
 ## The crowd
 
