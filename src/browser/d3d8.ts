@@ -521,8 +521,10 @@ export class Device implements IDirect3DDevice8 {
   SetGammaRamp(_Flags: number, pRamp: D3DGAMMARAMP): void {
     const bytes = new Uint8Array(256 * 4)
     let plain = true
+    // A ramp that changes nothing has 257 times the colour, or, as the game makes it, one less than 256 times.
+    const byte = (value: number): number => Math.min(255, (value + 1) >> 8)
     for (let i = 0; i < 256; i++) {
-      const rgb = [pRamp.red[i]! >> 8, pRamp.green[i]! >> 8, pRamp.blue[i]! >> 8]
+      const rgb = [byte(pRamp.red[i]!), byte(pRamp.green[i]!), byte(pRamp.blue[i]!)]
       bytes.set([...rgb, 255], 4 * i)
       if (rgb.some(c => c !== i)) plain = false
     }
