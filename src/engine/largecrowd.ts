@@ -29,6 +29,9 @@ const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.86
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
 const FIELDS = 9
+/** Hundreds can die in a second, and each leaves several pieces that fly and roll. So many may come at once, and so many more in each frame. */
+const DEBRIS_AT_ONCE = 200
+const DEBRIS_IN_A_FRAME = 3
 /** No unit drives farther in a frame. */
 const STEP = 8
 /** Nothing touches a unit that stands so much lower or higher. */
@@ -137,6 +140,7 @@ export class LargeCrowd {
   /** The number of the last frame in which it moved */
   private movedIn = new Float64Array(0)
   private frame = 0
+  private debris = DEBRIS_AT_ONCE
 
   // What `steer` has said last: a direction and a speed, and until when it holds
   private aimX = new Float64Array(0)
@@ -260,10 +264,13 @@ export class LargeCrowd {
     this.movers.push(i)
   }
 
+  hasRoomForDebris(): boolean { return this.debris > 0 && this.debris-- > 0 }
+
   /** At the end of each frame, when all have said where they are. */
   settle(): void {
     for (const i of this.moversBefore) if (this.movedIn[i] !== this.frame) this.goneX[i] = this.goneY[i] = 0
     this.frame++
+    this.debris = Math.min(DEBRIS_AT_ONCE, this.debris + DEBRIS_IN_A_FRAME)
     const { first, sorted, squares, objects, x, y, fromX, fromY, squaresX, squaresY, size } = this
     first.fill(0)
     for (let i = 0; i < size; i++) {

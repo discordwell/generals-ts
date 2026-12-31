@@ -932,7 +932,7 @@ class GenericObjectCreationNugget extends ObjectCreationNugget {
       else {
         // this is using the generic debris type so it's probably safe to
         // remove if requested by the GameLOD manager.
-        if (G.TheGameLODManager!.isDebrisSkipped()) continue
+        if (G.TheGameLODManager!.isDebrisSkipped() || G.ThePartitionManager!.m_crowd?.hasRoomForDebris() === false) continue
 
         tmpl = debrisTemplate
       }
