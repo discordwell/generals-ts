@@ -1235,7 +1235,7 @@ export class Drawable extends Thing implements Snapshot {
         eventInfo = this.m_ambientSound.m_event.getAudioEventInfo()
       }
 
-      if (eventInfo === null || eventInfo.isPermanentSound()) {
+      if (RTS.GENERALS || eventInfo === null || eventInfo.isPermanentSound()) {
         this.startAmbientSound()
       }
     }
@@ -3881,7 +3881,7 @@ export class Drawable extends Thing implements Snapshot {
       // Do we actually want to start the ambient sound up? If it is a permanent sound, then yes; but if it is
       // a one-shot sound, we don't want to start it even if it's enabled (because the sound might have finished
       // playing long ago). This is what the "onlyIfPermanent" parameter does.
-      this.startAmbientSound(true)
+      this.startAmbientSound(!RTS.GENERALS)
     } else {
       this.stopAmbientSound()
     }
