@@ -2,6 +2,7 @@
 // things stand, and what can be built, trained and used from the CommandSets of the game while it runs. What a player would call a fault it writes down.
 //
 //   node tools/robot.ts FOLDER [options]        FOLDER as for tools/play.ts
+//   --generals        Generals, the first game
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
 //   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
@@ -32,7 +33,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
-    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
+    generals: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -1309,6 +1310,7 @@ class Robot {
 mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
+  ...(options.generals && { isGenerals: true }),
   width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'],
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
