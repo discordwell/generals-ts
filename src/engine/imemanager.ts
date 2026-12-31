@@ -20,7 +20,7 @@
 
 import { GameWindow, type Ref, SubsystemInterface, untranslated } from './all.ts'
 
-export class IMEManagerInterface extends SubsystemInterface {
+export abstract class IMEManagerInterface extends SubsystemInterface {
   override destroy(): void { return untranslated('IMEManagerInterface::~IMEManagerInterface') }
   attach(window: GameWindow | null): void { return untranslated('IMEManagerInterface::attach = 0') }
   detatch(): void { return untranslated('IMEManagerInterface::detatch = 0') }

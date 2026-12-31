@@ -42,7 +42,7 @@ export class CDDrive extends CDDriveInterface {
   setPath(path: string | null): void { return untranslated('CDDrive::setPath') }
 }
 
-export class CDManagerInterface extends SubsystemInterface {
+export abstract class CDManagerInterface extends SubsystemInterface {
   override destroy(): void { return untranslated('CDManagerInterface::~CDManagerInterface') }
   driveCount(): number { return untranslated('CDManagerInterface::driveCount = 0') }
   getDrive(index: number): CDDriveInterface | null { return untranslated('CDManagerInterface::getDrive = 0') }

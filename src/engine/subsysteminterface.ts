@@ -16,34 +16,75 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/SubsystemInterface.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SubsystemInterface.h and SubsystemInterface.cpp.
 
-import { Xfer, untranslated } from './all.ts'
+import { G, INI, INILoadType, type Xfer } from './all.ts'
 
-export class SubsystemInterface {
+/** The base of all parts of the engine. TheSubsystemList knows them only where times are measured (DUMP_PERF_STATS), which a release does not do. */
+export abstract class SubsystemInterface {
   m_name: string = ''
-  constructor() {  }
-  destroy(): void { return untranslated('SubsystemInterface::~SubsystemInterface') }
-  init(): void { return untranslated('SubsystemInterface::init = 0') }
-  postProcessLoad(): void { return untranslated('SubsystemInterface::postProcessLoad') }
-  reset(): void { return untranslated('SubsystemInterface::reset = 0') }
-  update(): void { return untranslated('SubsystemInterface::update = 0') }
-  draw(): void { return untranslated('SubsystemInterface::draw') }
-  UPDATE(): void { return untranslated('SubsystemInterface::UPDATE') }
-  DRAW(): void { return untranslated('SubsystemInterface::DRAW') }
-  getName(): string { return untranslated('SubsystemInterface::getName') }
-  setName(name: string): void { return untranslated('SubsystemInterface::setName') }
+
+  constructor() {
+    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this)
+  }
+
+  destroy(): void {
+    if (G.TheSubsystemList) G.TheSubsystemList.removeSubsystem(this)
+  }
+
+  /** Assign any default values to data required for the class */
+  abstract init(): void
+  /** Called for all subsystems after all other Subsystems are inited. */
+  postProcessLoad(): void {}
+  /** Go back to an empty state that is ready to accept a completely new set of data */
+  abstract reset(): void
+  /** Called once each time through the game loop */
+  abstract update(): void
+  draw(): void {}
+
+  UPDATE(): void { this.update() }
+  DRAW(): void { this.draw() }
+
+  getName(): string { return this.m_name }
+  setName(name: string): void { this.m_name = name }
 }
 
 export class SubsystemInterfaceList {
-  m_subsystems: (SubsystemInterface | null)[] = []
-  m_allSubsystems: (SubsystemInterface | null)[] = []
-  constructor() {  }
-  destroy(): void { return untranslated('SubsystemInterfaceList::~SubsystemInterfaceList') }
-  initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null, name?: string): void { return untranslated('SubsystemInterfaceList::initSubsystem') }
-  addSubsystem(sys: SubsystemInterface | null): void { return untranslated('SubsystemInterfaceList::addSubsystem') }
-  removeSubsystem(sys: SubsystemInterface | null): void { return untranslated('SubsystemInterfaceList::removeSubsystem') }
-  postProcessLoadAll(): void { return untranslated('SubsystemInterfaceList::postProcessLoadAll') }
-  resetAll(): void { return untranslated('SubsystemInterfaceList::resetAll') }
-  shutdownAll(): void { return untranslated('SubsystemInterfaceList::shutdownAll') }
+  m_subsystems: SubsystemInterface[] = []
+
+  destroy(): void {
+    this.shutdownAll()
+  }
+
+  addSubsystem(sys: SubsystemInterface): void {}
+  removeSubsystem(sys: SubsystemInterface): void {}
+
+  /** A part that this machine does not have is null: the reference passes over it. */
+  initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null, name = ''): void {
+    if (sys === null) return
+
+    sys.setName(name)
+    sys.init()
+
+    const ini = new INI()
+    if (path1) ini.load(path1, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+    if (path2) ini.load(path2, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+    if (dirpath) ini.loadDirectory(dirpath, true, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+
+    this.m_subsystems.push(sys)
+  }
+
+  postProcessLoadAll(): void {
+    for (const sys of this.m_subsystems) sys.postProcessLoad()
+  }
+
+  resetAll(): void {
+    for (let i = this.m_subsystems.length - 1; i >= 0; i--) this.m_subsystems[i]!.reset()
+  }
+
+  shutdownAll(): void {
+    // must go in reverse order!
+    for (let i = this.m_subsystems.length - 1; i >= 0; i--) this.m_subsystems[i]!.destroy()
+    this.m_subsystems.length = 0
+  }
 }

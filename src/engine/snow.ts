@@ -40,7 +40,7 @@ export class WeatherSetting extends Overridable {
   getFieldParse(): FieldParse | null { return untranslated('WeatherSetting::getFieldParse') }
 }
 
-export class SnowManager extends SubsystemInterface {
+export abstract class SnowManager extends SubsystemInterface {
   m_startingHeights: number | null = null
   m_time: number = 0
   m_velocity: number = 0
