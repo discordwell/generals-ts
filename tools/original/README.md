@@ -35,7 +35,7 @@ the patch gives the letters of the reference the widths and heights that they ha
 
 `generals.patch` goes on top of the four for the first game: the same rules put back in `Generals/`. The port plays it with `judge/port.ts --generals <folder of Generals>`; every rule that differs asks `RTS.GENERALS`.
 
-For the sound `sound.ts` changes a clone with the four patches: Electronic Arts' own sound manager comes back, and `miles.cpp` stands in for the Miles Sound System and writes down each call. `judge/sound.ts` does the same in the port, and `judge/compare-sound.ts` compares.
+For the sound `sound.ts` changes a clone with the four patches: Electronic Arts' own sound manager comes back, and `miles.cpp` stands in for the Miles Sound System and writes down each call. `judge/sound.ts` does the same in the port, and `judge/compare-sound.ts` compares. `--orders` there also gives both sides orders at random: music, speech, pauses, volumes.
 A dump changes the game a little, in the reference and in the port alike, so leave `GENERALS_JUDGE` away when the port runs without `--dump`.
 
 `build.sh` builds it in a container, `play.sh` plays a recording with it. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.
