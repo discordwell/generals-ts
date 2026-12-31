@@ -1,3 +1,4 @@
 #!/bin/sh
 # For a double click on macOS.
-exec "$(dirname "$0")/host.sh" "$@"
+# By sh, since macOS starts no script itself that was downloaded.
+exec sh "$(dirname "$0")/host.sh" "$@"

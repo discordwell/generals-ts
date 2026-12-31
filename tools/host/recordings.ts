@@ -22,6 +22,9 @@ const LARGEST_PACKED = 8 << 20
 /** Somebody who is let in could play as many games as he likes. In all together, in bytes. */
 const MOST = 1000
 const ROOM = 2 * 2 ** 30
+/** Of a name: systems take 255 bytes, and Windows wants the folders before it and the name in 260 letters. */
+const LETTERS = 150
+const BYTES = 230
 /** What is shorter was only tried. */
 const SHORTEST = 30 * 30
 
@@ -54,10 +57,15 @@ export class Recordings {
       for (const token of this.relay.tokensOf(code)) this.games.get(key)?.seats.add(token)
     }
   }
-  /** When it began, who played and who has won, in letters that every system takes. */
+  /** When it began, who has won and who else played, in letters that every system takes. Of many players only as many as have room. */
   private nameOf(game: Game, winners: readonly string[]): string {
     const others = new Set([...this.games.values()].filter(other => other !== game).map(({ file }) => file.toLowerCase()))
-    const name = `${game.began} ${game.players.map(player => player + (winners.includes(player) ? ' (won)' : '')).join(', ')}`.replace(/[<>:"/\\|?*\p{C}]/gu, '_')
+    const hasWon = (player: string): boolean => winners.includes(player)
+    const players = game.players.toSorted((a, b) => Number(hasWon(b)) - Number(hasWon(a))).map(player => (player + (hasWon(player) ? ' (won)' : '')).replace(/[<>:"/\\|?*\p{C}]/gu, '_'))
+    const nameWith = (count: number): string => `${game.began} ${players.slice(0, count).join(', ')}${count < players.length ? ` +${players.length - count}` : ''}`
+    let count = players.length
+    while (nameWith(count).length > LETTERS || Buffer.byteLength(nameWith(count)) > BYTES) --count
+    const name = nameWith(count)
     for (let count = 1; ; ++count) {
       const file = `${name}${count > 1 ? ` ${count}` : ''}.rep`
       if (!others.has(file.toLowerCase())) return file
@@ -82,12 +90,12 @@ export class Recordings {
     this.bytes += recording.length
     if (length < SHORTEST || length <= game.frames || this.bytes > ROOM) return answer(204)
     const isFirst = game.frames === 0
-    game.frames = length
     const old = game.file
     game.file = this.nameOf(game, decodeURIComponent(String(request.headers.winners ?? '')).split('\n'))
     mkdirSync(this.folder, { recursive: true })
     writeFileSync(join(this.folder, `${game.file}.new`), recording)
     renameSync(join(this.folder, `${game.file}.new`), join(this.folder, game.file))
+    game.frames = length
     if (old !== '' && old !== game.file) rmSync(join(this.folder, old), { force: true })
     if (isFirst) this.say([...this.games.values()].filter(({ frames }) => frames > 0).length)
     answer(204)

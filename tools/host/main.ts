@@ -1,8 +1,8 @@
 // The program of somebody who hosts games for others: the page, the rooms, and a window that shows the link. tools/host.ts builds it, and start files for each system start it.
 //
-//   node host.mjs [--port 8080] [--address https://...] [--no-page]
+//   node host.mjs [ADDRESS] [--port 8080] [--no-page]
 //
-// --address: where others find this machine already, by a tunnel or a web server. --no-page: does not open the page in a browser
+// ADDRESS: where others find this machine already, by a tunnel or a web server. --no-page: does not open the page in a browser
 
 import { isMainThread, workerData } from 'node:worker_threads'
 import { serve } from './server.ts'

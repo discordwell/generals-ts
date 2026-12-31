@@ -552,6 +552,19 @@ test('a line of a player whom the relay has lost is ended without an answer, so 
   assert.equal(answers, 0)
 })
 
+test('the room of an evening goes on counting its games after everybody has gone', () => {
+  const relay = new Relay(new World(1).bytes)
+  const code = relay.stand()
+  for (const game of [1, 2]) {
+    const player = new Stranger(relay, code, game)
+    player.tell(0, { kind: 'start' })
+    assert.equal(relay.list[0]!.game, game)
+    relay.closed(player['connection'], 0)
+    relay.step(game * 3600_000)
+    assert.equal(relay.counts.rooms, 0)
+  }
+})
+
 test('whoever leaves his room and makes another one gets another one', () => {
   const relay = new Relay(new World(1).bytes)
   const maker = new Stranger(relay, '', 1)

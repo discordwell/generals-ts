@@ -64,11 +64,14 @@ export class RelayRoom {
   private readonly values: Values = new Map()
   private seed: number = 0
   private game: Game | null = null
+  /** So many games have begun here. */
+  games: number
   private isChanged = false
   private toldAt: number = 0
   private file: File | null = null
 
-  constructor(code: string, random: (size: number) => Uint8Array, now: number) {
+  constructor(code: string, random: (size: number) => Uint8Array, now: number, games = 0) {
+    this.games = games
     this.code = code
     this.random = random
     this.next = now
@@ -381,7 +384,7 @@ export class RelayRoom {
     this.file = null
     for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [] })
     for (const member of this.members) member.hasLeft = false
-    this.game = new Game({ ...this.view(0), phase: 'loading', game: (this.game?.number ?? 0) + 1 }, players)
+    this.game = new Game({ ...this.view(0), phase: 'loading', game: ++this.games }, players)
     // Who still watches the end of the game before comes to this one when he has seen it.
     for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.game)
     this.isChanged = true

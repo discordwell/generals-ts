@@ -1,13 +1,13 @@
 # Hosting an evening
 
-[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder of 5 MB. Whoever starts it needs no account and nothing installed: where
+[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder of 7 MB (3 MB as a ZIP). Whoever starts it needs no account and nothing installed: where
 Node.js 22 or later is missing the start file fetches it from nodejs.org into the folder (38 to 59 MB, once, behind a key) and compares its checksum. To remove everything delete the folder.
 
 - **Windows:** `host.cmd`. It is not signed, so Windows may warn: More info, Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.
 - **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway.
 - **Linux:** `sh host.sh`
 
-Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, but there Windows' own `certutil`, the firewall and the warning are missing.
+Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, with a stand-in for Windows' own `certutil`, and without its firewall and its warning.
 
 The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
 
@@ -22,7 +22,7 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | 1 to 9 | goes into a room |
 | Q | ends it. The tunnel and the port close with it |
 
-Whoever has a tunnel or a web server of his own already starts it with `--address https://...`, and the link has that address.
+Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
 
 ## Which way
 
@@ -43,7 +43,7 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 
 - **Who is where** stands in the window, and N makes a room for each match. A number goes into it, and there the host can watch as well as play.
 - **How much later watchers see the game** is chosen in the room, by its host, before the game: "Watch live", 1 or 3 minutes late, or off.
-- **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
+- **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names, whoever has won first. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
   one by "Saves", "Add" on the start page, and then LOAD REPLAY in the game.
 
 ## How it is made

@@ -22,8 +22,17 @@ const CLOSED: { readonly [K in NoDoor]: string } = {
   shared: 'Your provider gives your address to others too, so nobody finds you by it.',
 }
 
+/** Of a tunnel or a web server that the host has already. */
+function addressIn(text: string): string {
+  const address = URL.parse(/^https?:\/\//.test(text) ? text : `https://${text}`)
+  if (address) return address.origin
+  console.error(`${text} is no address.`)
+  process.exit(1)
+}
+
 export async function showWindow(program: URL): Promise<void> {
-  const { values: { port: wanted, address: given, 'no-page': isQuiet } } = parseArgs({ options: { port: { type: 'string', default: '8080' }, address: { type: 'string' }, 'no-page': { type: 'boolean', default: false } } })
+  const { positionals: [own], values: { port: wanted, 'no-page': isQuiet } } = parseArgs({ allowPositionals: true, options: { port: { type: 'string', default: '8080' }, 'no-page': { type: 'boolean', default: false } } })
+  const given = own === undefined ? null : addressIn(own)
   const folder = join(fileURLToPath(program), '..')
   const house = await ownAddresses()
   const server = new Worker(program, { workerData: Number(wanted) })
@@ -41,11 +50,14 @@ export async function showWindow(program: URL): Promise<void> {
   let tunnel: Tunnel | null = null
   /** The way that is being opened or closed. */
   let isBusy = false
+  /** What the router is asked for. */
+  let asked: Promise<unknown> | null = null
+  let isEnding = false
   let word = ''
   let shown = ''
 
   const inHouse = (): string[] => (house.length > 0 ? house : [{ address: 'localhost' }]).map(({ address }) => `http://${address}:${port}`)
-  const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given ? new URL(given).origin : null)
+  const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given)
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
   const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}${game}`)
@@ -79,7 +91,7 @@ export async function showWindow(program: URL): Promise<void> {
     ]
   }
   function show(): void {
-    if (port === 0) return
+    if (port === 0 || isEnding) return
     const text = lines().map(line => ` ${line}`).join('\n')
     if (text === shown) return
     shown = text
@@ -98,7 +110,7 @@ export async function showWindow(program: URL): Promise<void> {
       return say('')
     }
     say('Asking the router ...')
-    const answer = await openDoor(port, house.map(({ address }) => address))
+    const answer = await (asked = openDoor(port, house.map(({ address }) => address)))
     if (typeof answer === 'string') return say(`${CLOSED[answer]} [T] works without it.`)
     door = answer
     // Many routers let nobody out and in again, so only a yes says something.
@@ -131,11 +143,12 @@ export async function showWindow(program: URL): Promise<void> {
   }
 
   let isAsked = false
-  let isEnding = false
   async function end(code = 0): Promise<void> {
     if (isEnding) return
     isEnding = true
     tunnel?.close()
+    // Else the port that it opens now would stay open.
+    await asked
     await door?.close()
     process.exit(code)
   }
@@ -184,6 +197,8 @@ export async function showWindow(program: URL): Promise<void> {
   })
   if (process.stdin.isTTY) process.stdin.setRawMode(true)
   process.stdin.setEncoding('utf8').on('data', (keys: string) => {
+    // F2 and the arrows come as several letters.
+    if (keys.startsWith('\x1b')) return
     for (const key of keys.toLowerCase()) void press(key)
   })
   // Whatever goes wrong here, the games go on.

@@ -50,8 +50,8 @@ export class Relay {
   private readonly limits: typeof LIMITS
   private readonly sign: string
   private readonly rooms = new Map<string, Kept>()
-  /** Codes that are good before anybody is there, and again after everybody has gone. */
-  private readonly standing = new Set<string>()
+  /** Codes that are good before anybody is there, and again after everybody has gone. With each how many games it has had: a page that is still there, and whoever keeps recordings, know a game by its number. */
+  private readonly standing = new Map<string, number>()
   private readonly peers = new Map<Connection, Peer>()
   private lookAt: number = 0
   /** No new rooms, for the sake of those that are there. */
@@ -81,7 +81,7 @@ export class Relay {
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {
     const code = this.newCode()
-    this.standing.add(code)
+    this.standing.set(code, 0)
     return code
   }
   private get bytes(): number {
@@ -154,7 +154,7 @@ export class Relay {
     return this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
   }
   private add(code: string, address: string, maker: string, now: number): Kept {
-    const kept = { room: new RelayRoom(code, this.random, now), address, maker, madeAt: now, usedAt: now }
+    const kept = { room: new RelayRoom(code, this.random, now, this.standing.get(code)), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
   }
@@ -197,6 +197,7 @@ export class Relay {
   }
   private end({ room }: Kept): void {
     this.rooms.delete(room.code)
+    if (this.standing.has(room.code)) this.standing.set(room.code, room.games)
     for (const { connection } of room.members) {
       if (!connection) continue
       closeWith(connection, 'no room')

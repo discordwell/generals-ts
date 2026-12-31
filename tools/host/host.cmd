@@ -12,11 +12,10 @@ set "SUM=e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f"
 :begin
 pushd "%~dp0program" 2>nul || goto packed
 set "NODE=node\node.exe"
-if exist node\node.exe goto run
+"%NODE%" -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" >nul 2>nul && goto run
 for %%N in (node.exe) do set "NODE=%%~$PATH:N"
 if not defined NODE goto fetch
-"%NODE%" -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" >nul 2>nul
-if not errorlevel 1 goto run
+"%NODE%" -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" >nul 2>nul && goto run
 
 :fetch
 echo.
@@ -32,7 +31,7 @@ set "NODE=node\node.exe"
 
 :run
 "%NODE%" host.mjs %*
-if errorlevel 1 pause
+if not %errorlevel%==0 pause
 exit /b
 
 :failed
