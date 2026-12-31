@@ -384,6 +384,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     })
     const look = (): void => { for (const wait of waiting.splice(0)) wait[0]() ? wait[1]() : waiting.push(wait) }
     const there = new Set<number>()
+    /** Whose program has ended by itself. */
+    const died = new Set<number>()
     /** How far each one is, and when he said it. */
     const told = lines.map(() => ({ frame: 0, at: performance.now() }))
     const stream = { settings: '', frames: [] as object[][] }
@@ -398,7 +400,12 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
       told[who] = { frame: 0, at: performance.now() }
-      child.on('exit', code => programs.get(who) === child && fail(new Error(`${name}: the program of player ${who} has ended with ${code}`)))
+      child.on('exit', code => {
+        if (programs.get(who) !== child) return
+        died.add(who)
+        fail(new Error(`${name}: the program of player ${who} has ended with ${code}`))
+        look()
+      })
       const write = textFile(file(who))
       createInterface(child.stdout!).on('line', text => {
         const saying = JSON.parse(text) as Saying | { pid: number }
@@ -463,7 +470,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         if (minutes.push(now) % 5 === 0) console.error(`${name}, minute ${minutes.length}: frames ${now.frames.join(' ')}; MB ${now.memory.join(' ')}; the relay ${now.relay.memory} MB, ${now.relay.processor / 1000} s`)
       } catch {} // The game has ended.
     }, 60_000)
-    const missing = (): number[] => lines.flatMap((_, i) => (reports[i] || hasClosed.has(i) || (i >= people && !programs.has(i)) ? [] : [i]))
+    const missing = (): number[] => lines.flatMap((_, i) => (reports[i] || hasClosed.has(i) || died.has(i) || (i >= people && !programs.has(i)) ? [] : [i]))
     await Promise.race([at(seconds), until(() => missing().length === 0)])
     const after = costOf(relayPid), span = (performance.now() - counted) / 1000
     const used = lines.map((_, i) => network.traffic(i))
@@ -473,13 +480,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || (reports[i]?.hasLeft ?? false))
+    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < last - 60))
     for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
     const ends = new Set(reports.flatMap(report => (report && !report.hasLeft ? [report.over] : [])))
     if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
     different.push(...firstDraws(work))
+    if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     if (different.length > 0) {
       const kept = join(out, fileName(name))
