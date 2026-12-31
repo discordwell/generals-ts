@@ -578,10 +578,10 @@ export class ScriptActions extends ScriptActionsInterface {
         this.doMergeTeamIntoTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
         return
       case ScriptAction_ScriptActionType.IDLE_ALL_UNITS:
-        this.doIdleAllPlayerUnits('')
+        this.setUnitsShouldIdleOrResume(true)
         return
       case ScriptAction_ScriptActionType.RESUME_SUPPLY_TRUCKING:
-        this.doResumeSupplyTruckingForIdleUnits('')
+        this.setUnitsShouldIdleOrResume(false)
         return
       case ScriptAction_ScriptActionType.DISABLE_INPUT:
         this.doDisableInput()
@@ -3309,26 +3309,11 @@ export class ScriptActions extends ScriptActionsInterface {
     teamSrc.deleteTeam()
     teamDest.setActive() // in case we just created him.
   }
-  doIdleAllPlayerUnits(playerName: string): void {
-    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
-    if (player && playerName !== '') {
-      player.setUnitsShouldIdleOrResume(true)
-    } else {
-      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
-        const player = G.ThePlayerList!.getNthPlayer(i)!
-        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) player.setUnitsShouldIdleOrResume(true)
-      }
-    }
-  }
-  doResumeSupplyTruckingForIdleUnits(playerName: string): void {
-    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
-    if (player && playerName !== '') {
-      player.setUnitsShouldIdleOrResume(false)
-    } else {
-      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
-        const player = G.ThePlayerList!.getNthPlayer(i)!
-        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) player.setUnitsShouldIdleOrResume(false)
-      }
+  /** The people's units stop, or their supply trucks go on. The C++ can do it for one player, but nobody asks for that. */
+  setUnitsShouldIdleOrResume(idle: boolean): void {
+    for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+      const player = G.ThePlayerList!.getNthPlayer(i)!
+      if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) player.setUnitsShouldIdleOrResume(idle)
     }
   }
   doDisableInput(): void {

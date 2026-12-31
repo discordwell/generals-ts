@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: AITNGuard.h and AITNGuard.cpp.
 
 import {
-  AI, AIAttackState, AIEnterState, AIPickUpCrateState, AI_TN_GUARD_ATTACK_AGGRESSOR, AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_IDLE, AI_TN_GUARD_INNER, AI_TN_GUARD_OUTER,
+  AI, AIAttackState, AIEnterState, AI_TN_GUARD_ATTACK_AGGRESSOR, AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_IDLE, AI_TN_GUARD_INNER, AI_TN_GUARD_OUTER,
   AI_TN_GUARD_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface,
   AttackStateMachine_StateType, CanAttackResult, CommandSourceType, Coord3D, DistanceCalculationType, G, GameLogicRandomValue, GuardMode, Object, ObjectID,
   PartitionFilterPossibleToAttack, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, Relationship,
@@ -536,23 +536,17 @@ export class AITNGuardReturnState extends AIEnterState {
   }
 }
 
-export class AITNGuardPickUpCrateState extends AIPickUpCrateState {
+/** Would pick up a crate from an enemy we killed: AIUpdateInterface.checkForCrateToPickup. */
+export class AITNGuardPickUpCrateState extends State {
+  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
   override onEnter(): StateReturnType {
-    const owner = this.getMachineOwner()!
-    const ai = owner.getAIUpdateInterface()!
-
-    // Check to see if we have created a crate we need to pick up.
-    const crate = ai.checkForCrateToPickup()
-    if (crate) {
-      this.getMachine()!.setGoalObject(crate)
-      return super.onEnter()
-    }
-
-    return STATE_SUCCESS // no crate, so we're done.
+    this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
+    return STATE_SUCCESS
   }
-
-  /** The base's is not called. */
-  override onExit(status: StateExitType): void {}
+  override update(): StateReturnType { return STATE_SUCCESS }
+  override crc(_xfer: Xfer): void {}
+  override xfer(_xfer: Xfer): void {}
+  override loadPostProcess(): void {}
 }
 
 export class AITNGuardAttackAggressorState extends State {

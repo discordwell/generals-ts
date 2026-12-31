@@ -2657,11 +2657,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   notifyCrate(id: ObjectID): void { this.m_crateCreated = id }
   getCrateID(): ObjectID { return this.m_crateCreated }
-  checkForCrateToPickup(): Object | null {
-    // A fault of the original: it clears the number before it looks for the crate, and so never finds one.
-    this.m_crateCreated = ObjectID.INVALID_ID
-    return null
-  }
+  /** A fault of the original: it clears the number before it looks for the crate, and so never finds one. AIPickUpCrateState, which would fetch it, is left out. */
+  checkForCrateToPickup(): void { this.m_crateCreated = ObjectID.INVALID_ID }
   setIgnoreCollisionTime(frames: number): void { this.m_ignoreCollisionsUntil = (G.TheGameLogic!.getFrame() + frames) >>> 0 }
   setQueueForPathTime(frames: number): void {
     if (frames >= UpdateSleepTime.UPDATE_SLEEP_NONE && this.getWakeFrame() > UPDATE_SLEEP(frames)) {

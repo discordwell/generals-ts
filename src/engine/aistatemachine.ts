@@ -87,7 +87,6 @@ export class AIStateMachine extends StateMachine {
     this.defineState(S.AI_ATTACK_AREA, new AIAttackAreaState(this), S.AI_IDLE, S.AI_IDLE)
     this.defineState(S.AI_FACE_OBJECT, new AIFaceState(this, true), S.AI_IDLE, S.AI_IDLE)
     this.defineState(S.AI_FACE_POSITION, new AIFaceState(this, false), S.AI_IDLE, S.AI_IDLE)
-    this.defineState(S.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), S.AI_IDLE, S.AI_IDLE)
 
     this.defineState(S.AI_RAPPEL_INTO, new AIRappelState(this), S.AI_IDLE, S.AI_IDLE)
     this.defineState(S.AI_BUSY, new AIBusyState(this), S.AI_IDLE, S.AI_IDLE)
@@ -106,15 +105,6 @@ export class AIStateMachine extends StateMachine {
 
     const ai = this.getOwner()!.getAI()
     if (ai) ai.friend_notifyStateMachineChanged()
-  }
-
-  override resetToDefaultState(): StateReturnType {
-    const tmp = super.resetToDefaultState()
-
-    const ai = this.getOwner()!.getAI()
-    if (ai) ai.friend_notifyStateMachineChanged()
-
-    return tmp
   }
 
   override setState(newStateID: number): StateReturnType {
@@ -413,13 +403,7 @@ export class AIIdleState extends State {
         }
       }
 
-      // Check to see if we have created a crate we need to pick up.
-      const crate = ai.checkForCrateToPickup()
-      if (crate) {
-        ai.aiMoveToObject(crate, CommandSourceType.CMD_FROM_AI)
-        // since we just changed the state, it doesn't really matter what we return here.
-        return StateReturnType.STATE_CONTINUE
-      }
+      ai.checkForCrateToPickup()
 
       if (
         !obj.isDisabledByType(DisabledType.DISABLED_PARALYZED) &&
@@ -970,7 +954,6 @@ export class AIAttackMoveStateMachine extends StateMachine {
     const S = AIStateType
     // order matters: first state is the default state.
     this.defineState(S.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), S.AI_IDLE, S.AI_IDLE)
-    this.defineState(S.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), S.AI_IDLE, S.AI_IDLE)
     this.defineState(S.AI_ATTACK_OBJECT, new AIAttackState(this, false, true, false, null), S.AI_IDLE, S.AI_IDLE)
   }
 
@@ -1831,49 +1814,6 @@ export class AIAttackPursueTargetState extends AIInternalMoveToState {
   }
 }
 
-/** Pick up an upgrade crate after a kill. */
-export class AIPickUpCrateState extends AIInternalMoveToState {
-  m_delayCounter = 0
-
-  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
-
-  override onEnter(): StateReturnType {
-    const goalObj = this.getMachineGoalObject()
-    if (!goalObj) {
-      return StateReturnType.STATE_FAILURE
-    }
-    this.setAdjustsDestination(true)
-    this.m_goalPosition.set(goalObj.getPosition()!)
-    this.m_delayCounter = 3
-    return StateReturnType.STATE_CONTINUE
-  }
-
-  override update(): StateReturnType {
-    if (this.m_delayCounter) {
-      this.m_delayCounter--
-      if (this.m_delayCounter === 0) {
-        return super.onEnter()
-      }
-      return StateReturnType.STATE_CONTINUE
-    }
-    // do movement
-    const status = super.update()
-
-    return status
-  }
-
-  override xfer(xfer: Xfer): void {
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    xfer.xferVersion(version, currentVersion)
-
-    super.xfer(xfer)
-
-    xfer.xferInt(refTo(this, 'm_delayCounter'))
-    xfer.xferCoord3D(this.m_goalPosition)
-  }
-}
-
 /** Execute an Attack-Move */
 export class AIAttackMoveToState extends AIMoveToState {
   m_commandSrc: CommandSourceType = 0 // Original command source.  We switch to CMD_FROM_AI when auto-acquiring.
@@ -1944,13 +1884,7 @@ export class AIAttackMoveToState extends AIMoveToState {
     }
 
     if (attackMoveMachine.isInIdleState()) {
-      // Check to see if we have created a crate we need to pick up.
-      const crate = ai.checkForCrateToPickup()
-      if (crate) {
-        attackMoveMachine.setGoalObject(crate)
-        attackMoveMachine.setState(AIStateType.AI_PICK_UP_CRATE)
-        return StateReturnType.STATE_CONTINUE
-      }
+      ai.checkForCrateToPickup()
 
       const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
       if (nextObjectToAttack !== null) {
@@ -2472,13 +2406,7 @@ export class AIAttackFollowWaypointPathState extends AIFollowWaypointPathState {
     }
 
     if (attackFollowMachine.isInIdleState()) {
-      // Check to see if we have created a crate we need to pick up.
-      const crate = ai.checkForCrateToPickup()
-      if (crate) {
-        attackFollowMachine.setGoalObject(crate)
-        attackFollowMachine.setState(AIStateType.AI_PICK_UP_CRATE)
-        return StateReturnType.STATE_CONTINUE
-      }
+      ai.checkForCrateToPickup()
 
       const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
       if (nextObjectToAttack !== null) {
@@ -3609,7 +3537,6 @@ class AIAttackThenIdleStateMachine extends StateMachine {
     super(owner, name)
     // order matters: first state is the default state.
     this.defineState(AIStateType.AI_ATTACK_OBJECT, new AIAttackState(this, false, true, false, null), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
-    this.defineState(AIStateType.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
     this.defineState(AIStateType.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
   }
   override crc(xfer: Xfer | null): void { super.crc(xfer!) }
@@ -3660,14 +3587,8 @@ export class AIAttackSquadState extends State {
     // if we're in attack state,
     if (this.m_attackSquadMachine.getCurrentStateID() !== AIStateType.AI_IDLE) return attackStatus
 
-    // Check to see if we have created a crate we need to pick up.
     const ai = this.getMachineOwner()!.getAI()!
-    const crate = ai.checkForCrateToPickup()
-    if (crate) {
-      this.m_attackSquadMachine.setGoalObject(crate)
-      this.m_attackSquadMachine.setState(AIStateType.AI_PICK_UP_CRATE)
-      return StateReturnType.STATE_CONTINUE
-    }
+    ai.checkForCrateToPickup()
 
     // choose a new target and start over.
     const victim = this.chooseVictim()
@@ -4377,14 +4298,8 @@ export class AIHuntState extends State {
       // (this can happen for units which never auto-reload, like the Raptor)
       if (owner.isOutOfAmmo() && !owner.isKindOf(KindOfType.KINDOF_PROJECTILE)) return StateReturnType.STATE_FAILURE
 
-      // Check to see if we have created a crate we need to pick up.
       const ai = owner.getAI()!
-      const crate = ai.checkForCrateToPickup()
-      if (crate) {
-        this.m_huntMachine!.setGoalObject(crate)
-        this.m_huntMachine!.setState(AIStateType.AI_PICK_UP_CRATE)
-        return StateReturnType.STATE_CONTINUE
-      }
+      ai.checkForCrateToPickup()
 
       this.m_nextEnemyScanTime = (now + AIHuntState_ENEMY_SCAN_RATE) >>> 0
 

@@ -68,22 +68,6 @@ export class TurretStateMachine extends StateMachine {
 
   getTurretAI(): TurretAI | null { return this.m_turretAI }
 
-  override clear(): void {
-    super.clear()
-
-    const turret = this.getTurretAI()
-    if (turret) turret.friend_notifyStateMachineChanged()
-  }
-
-  override resetToDefaultState(): StateReturnType {
-    const tmp = super.resetToDefaultState()
-
-    const turret = this.getTurretAI()
-    if (turret) turret.friend_notifyStateMachineChanged()
-
-    return tmp
-  }
-
   override setState(newStateID: number): StateReturnType {
     const oldID = this.getCurrentStateID()
     const tmp = super.setState(newStateID)

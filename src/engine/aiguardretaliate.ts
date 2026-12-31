@@ -19,13 +19,12 @@
 // Translated to TypeScript and changed: GameLogic/AIGuardRetaliate.h and GameLogic/AI/AIGuardRetaliate.cpp.
 
 import {
-  AI, AIAttackState, AIEnterState, AIInternalMoveToState, AIPickUpCrateState, AIStateType, AI_GUARD_RETALIATE_ATTACK_AGGRESSOR, AI_GUARD_RETALIATE_GET_CRATE,
-  AI_GUARD_RETALIATE_IDLE, AI_GUARD_RETALIATE_INNER, AI_GUARD_RETALIATE_OUTER, AI_GUARD_RETALIATE_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD,
-  AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface, CanAttackResult, CommandSourceType, Coord3D, DamageType, DistanceCalculationType,
-  EXIT_MACHINE_WITH_SUCCESS, G, GameLogicRandomValue, GuardRetaliateExitConditions_ExitConditionsEnum, type Object, ObjectID, type PartitionFilter,
-  PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack, PartitionFilterRejectBuildings, PartitionFilterRelationship,
-  PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Relationship, STATE_SLEEP, State, StateConditionInfo, type StateExitType,
-  StateMachine, StateReturnType, type Xfer, ref, refTo, sqr,
+  AI, AIAttackState, AIEnterState, AIInternalMoveToState, AI_GUARD_RETALIATE_ATTACK_AGGRESSOR, AI_GUARD_RETALIATE_GET_CRATE, AI_GUARD_RETALIATE_IDLE, AI_GUARD_RETALIATE_INNER,
+  AI_GUARD_RETALIATE_OUTER, AI_GUARD_RETALIATE_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface,
+  CanAttackResult, CommandSourceType, Coord3D, DamageType, DistanceCalculationType, EXIT_MACHINE_WITH_SUCCESS, G, GameLogicRandomValue,
+  GuardRetaliateExitConditions_ExitConditionsEnum, type Object, ObjectID, type PartitionFilter, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter,
+  PartitionFilterPossibleToHijack, PartitionFilterRejectBuildings, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus,
+  Relationship, STATE_SLEEP, State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, ref, refTo, sqr,
 } from './all.ts'
 
 const fround = Math.fround
@@ -125,8 +124,6 @@ export class AIGuardRetaliateMachine extends StateMachine {
     this.defineState(AI_GUARD_RETALIATE_OUTER, new AIGuardRetaliateOuterState(this), AI_GUARD_RETALIATE_GET_CRATE, AI_GUARD_RETALIATE_GET_CRATE)
     this.defineState(AI_GUARD_RETALIATE_GET_CRATE, new AIGuardRetaliatePickUpCrateState(this), AI_GUARD_RETALIATE_RETURN, AI_GUARD_RETALIATE_RETURN)
   }
-
-  isIdle(): boolean { return this.getCurrentStateID() === AIStateType.AI_IDLE }
 
   getPositionToGuard(): Coord3D { return this.m_positionToGuard }
   setTargetPositionToGuard(pos: Coord3D | null): void { this.m_positionToGuard.set(pos!) }
@@ -467,24 +464,17 @@ export class AIGuardRetaliateReturnState extends AIInternalMoveToState {
   }
 }
 
-/** Pick up a crate from an enemy we killed. */
-export class AIGuardRetaliatePickUpCrateState extends AIPickUpCrateState {
+/** Would pick up a crate from an enemy we killed: AIUpdateInterface.checkForCrateToPickup. */
+export class AIGuardRetaliatePickUpCrateState extends State {
+  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
   override onEnter(): StateReturnType {
-    const owner = this.getMachineOwner()!
-    const ai = owner.getAIUpdateInterface()!
-
-    // Check to see if we have created a crate we need to pick up.
-    const crate = ai.checkForCrateToPickup()
-    if (crate) {
-      this.getMachine()!.setGoalObject(crate)
-      return super.onEnter()
-    }
-
-    return STATE_SUCCESS // no crate, so we're done.
+    this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
+    return STATE_SUCCESS
   }
-
-  /** The C++ does not call the base either. */
-  override onExit(status: StateExitType): void {}
+  override update(): StateReturnType { return STATE_SUCCESS }
+  override crc(_xfer: Xfer): void {}
+  override xfer(_xfer: Xfer): void {}
+  override loadPostProcess(): void {}
 }
 
 /** Attack something that attacked me (that I can attack). */

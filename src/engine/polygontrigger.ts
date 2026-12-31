@@ -40,7 +40,6 @@ export class PolygonTrigger extends Snapshot {
   readonly m_waterHandle = new WaterHandle() // handle to use this polygon as a water table
   m_points: ICoord3D[] | null = null // Points that are the polygon.
   m_numPoints = 0 // Num points in m_points.
-  m_sizePoints = 0 // Space allocated for m_points.
   readonly m_bounds = new IRegion2D() // 2D bounding box for quick checks.
   m_radius = 0
   m_riverStart = 0 // Identifies the start point of the river.
@@ -55,7 +54,6 @@ export class PolygonTrigger extends Snapshot {
     super()
     if (initialAllocation < 2) initialAllocation = 2
     this.m_points = newPoints(initialAllocation)
-    this.m_sizePoints = initialAllocation
     this.m_triggerID = PolygonTrigger.s_currentID++
 
     this.m_waterHandle.m_polygon = this
@@ -75,18 +73,6 @@ export class PolygonTrigger extends Snapshot {
       }
     }
     super.destroy()
-  }
-
-  /** increases the size of the points list. */
-  reallocate(): void {
-    if (this.m_numPoints === this.m_sizePoints) {
-      if (this.m_sizePoints > toInt(0x7fffffff / 2)) return
-      // Reallocate.
-      this.m_sizePoints += this.m_sizePoints
-      const newPts = newPoints(this.m_sizePoints)
-      for (let i = 0; i < this.m_numPoints; i++) newPts[i]!.set(this.m_points![i]!)
-      this.m_points = newPts
-    }
   }
 
   /** Find the polygon trigger with the matching ID */
@@ -201,7 +187,6 @@ export class PolygonTrigger extends Snapshot {
 
   /** adds a point at the end of the polygon. */
   addPoint(point: ICoord3D): void {
-    if (this.m_numPoints === this.m_sizePoints) this.reallocate()
     this.m_points![this.m_numPoints]!.set(point)
     this.m_numPoints++
     this.m_boundsNeedsUpdate = true
@@ -209,12 +194,6 @@ export class PolygonTrigger extends Snapshot {
 
   /** sets the point at index ndx. */
   setPoint(point: ICoord3D, ndx: number): void {
-    if (ndx < 0) return
-    if (ndx === this.m_numPoints) { // we are setting first available unused point
-      this.addPoint(point)
-      return
-    }
-    if (ndx > this.m_numPoints) return // Can't skip points.
     this.m_points![ndx]!.set(point)
     this.m_boundsNeedsUpdate = true
   }
@@ -263,12 +242,6 @@ export class PolygonTrigger extends Snapshot {
     if (this.isWaterArea()) return this.m_waterHandle
 
     return null // this polygon trigger is not a water area
-  }
-
-  isValid(): boolean {
-    if (this.m_numPoints === 0) return false
-
-    return true
   }
 
   override crc(_xfer: Xfer): void {}
