@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, absentPlayers } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -795,7 +795,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         // get block name
         blockName.value = blockInfo.blockName
         if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '')) continue
-        if (blockName.value === TAKE_OVER_BLOCK_STRING && absentPlayers().length === 0) continue
+        if (blockName.value === TAKE_OVER_BLOCK_STRING && !wasTakenOver()) continue
 
         //
         // for mission save files, we only save the game state block and campaign manager

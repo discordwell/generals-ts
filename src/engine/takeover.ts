@@ -1,8 +1,8 @@
 // Ours and not translated: a computer player takes the place of somebody who has gone in the middle of a game, and hands it back. docs/multiplayer.md says what it does.
 
 import {
-  AISkirmishPlayer, BuildListInfo, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameMessage_Type, KEYNAME, KindOfType, LOGICFRAMES_PER_SECOND, MAX_GENERIC_SCRIPTS, NAMEKEY,
-  type Object, ObjectID, ObjectStatusTypes, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, RebuildHoleBehavior, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
+  AISkirmishPlayer, BuildListInfo, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameMessage_Type, KEYNAME, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
+  type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
   ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
   TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, CommandSourceType,
@@ -15,6 +15,7 @@ const T = GameMessage_Type
 export const MSG_TAKE_OVER = 1800 as GameMessage_Type
 export const MSG_HAND_BACK = 1801 as GameMessage_Type
 
+const STAYS = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_DOZER, KindOfType.KINDOF_HARVESTER, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_IGNORED_IN_GUI)
 const key_pilotFindVehicle = new StaticNameKey('PilotFindVehicleUpdate')
 
 /** A computer player in the place of somebody who has gone. He knows what is there already and counts it as built when his scripts ask for it. */
@@ -29,9 +30,66 @@ export class StandInPlayer extends AISkirmishPlayer {
   /** The clock of the scripts stands at 0 when they begin. In the second round it is put where a computer would have it that has played from the start. */
   m_rounds = 0
 
+  /** The frames in which those whom no team wants may be sent again: to help, and against the enemy. */
+  m_nextHelp = 0
+  m_nextStrike = 0
+
   override update(): void {
     if (this.m_rounds < 2 && ++this.m_rounds === 2) windClock(this)
     super.update()
+    if (G.TheGameLogic!.getFrame() % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()) this.leadRest()
+  }
+
+  /**
+   * The teams of the scripts take what a computer of this side would have made. A player has others too, and more of them. So whoever stands about helps where a building of his own or of his allies is shot at, and from time to
+   * time all of them together go for the nearest building of the enemy, when they are enough.
+   */
+  private leadRest(): void {
+    const frame = G.TheGameLogic!.getFrame(), rest: Object[] = [], middle = new Coord3D()
+    let strength = 0
+    for (let obj = this.m_player.getDefaultTeam()!.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
+      const ai = obj.getAI()
+      if (!ai || obj.isAnyKindOf(STAYS) || obj.getContainedBy() || !obj.isMobile() || obj.isEffectivelyDead() || !ai.isIdle()) continue
+      ai.setIsRecruitable(true) // He is back from where leadRest has sent him.
+      if (ai.getHackInternetAIInterface()) ai.aiHackInternet(CommandSourceType.CMD_FROM_AI)
+      else if (obj.isAbleToAttack()) {
+        rest.push(obj)
+        strength += obj.getTemplate()!.calcCostToBuild(this.m_player)
+        middle.x = Math.fround(middle.x + obj.getPosition()!.x)
+        middle.y = Math.fround(middle.y + obj.getPosition()!.y)
+      }
+    }
+    if (rest.length === 0) return
+    middle.x = Math.fround(middle.x / rest.length)
+    middle.y = Math.fround(middle.y / rest.length)
+
+    const enemy = this.getAiEnemy()
+    let against = 0, target: Object | null = null, attacker: Object | null = null, isOwn = false
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      const owner = obj.getControllingPlayer()
+      if (obj.isEffectivelyDead()) continue
+      if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+        if (owner === enemy) {
+          if (obj.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY) && (!target || near(obj.getPosition()!, middle) < near(target.getPosition()!, middle))) target = obj
+        } else if (!isOwn && (owner === this.m_player || this.m_player.getRelationship(obj.getTeam()) === Relationship.ALLIES)) {
+          const body = obj.getBodyModule(), last = body?.getLastDamageTimestamp() ?? 0
+          const by = last <= frame && last + 3 * LOGICFRAMES_PER_SECOND > frame ? G.TheGameLogic!.findObjectByID(body!.getLastDamageInfo()?.in.m_sourceID ?? INVALID_ID) : null
+          if (!by || this.m_player.getRelationship(by.getTeam()) !== Relationship.ENEMIES) continue
+          attacker = by
+          isOwn = owner === this.m_player
+        }
+      } else if (owner === enemy && obj.isAbleToAttack()) against += obj.getTemplate()!.calcCostToBuild(enemy)
+    }
+    if (attacker) {
+      if (frame < this.m_nextHelp) return
+      this.m_nextHelp = frame + 10 * LOGICFRAMES_PER_SECOND
+      const at = attacker.getPosition()!
+      send(rest.filter(obj => near(obj.getPosition()!, at) > 200 * 200), at)
+    } else if (target && frame >= this.m_nextStrike && strength >= Math.max(1500, against / 2)) {
+      this.m_nextStrike = frame + [240, 120, 60][this.getAIDifficulty()]! * LOGICFRAMES_PER_SECOND
+      send(rest, target.getPosition()!)
+      for (const obj of rest) obj.getAI()!.setIsRecruitable(false)
+    }
   }
 
   /** One more of these is there than the scripts have asked for. */
@@ -55,6 +113,8 @@ export class StandInPlayer extends AISkirmishPlayer {
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildUnits'))
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildBase'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_rounds'))
+    xfer.xferInt(refTo(this as StandInPlayer, 'm_nextHelp'))
+    xfer.xferInt(refTo(this as StandInPlayer, 'm_nextStrike'))
   }
 }
 
@@ -71,8 +131,20 @@ export function takeOver(player: Player, level: GameDifficulty): void {
   if (player.getPlayerType() !== PlayerType.PLAYER_HUMAN || !player.isPlayerActive()) return
   if (level < GameDifficulty.DIFFICULTY_EASY || level > GameDifficulty.DIFFICULTY_HARD) level = GameDifficulty.DIFFICULTY_NORMAL
   const ai = install(player, level)
+  ai.m_nextStrike = G.TheGameLogic!.getFrame() + 60 * LOGICFRAMES_PER_SECOND
   learnBase(ai)
   learnUnits(ai)
+}
+
+/** All in one group, so that the slow ones are not left behind. Aircraft look for something themselves. */
+function send(who: Object[], to: Coord3D): void {
+  const group = G.TheAI!.createGroup()!
+  for (const obj of who) {
+    if (obj.isKindOf(KindOfType.KINDOF_AIRCRAFT)) obj.getAI()!.aiHunt(CommandSourceType.CMD_FROM_SCRIPT)
+    else group.add(obj)
+  }
+  if (group.isEmpty()) G.TheAI!.destroyGroup(group)
+  else group.groupAttackMoveToPosition(to, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_SCRIPT)
 }
 
 /** The player is his own master again. His units keep the order that they have. */
@@ -94,7 +166,8 @@ export function handBack(player: Player): void {
   }
   for (const obj of objectsOf(player)) {
     G.TheScriptEngine!.removeAllSequentialScripts(obj)
-    obj.getAIUpdateInterface()?.setAttackInfo(null)
+    obj.getAI()?.setAttackInfo(null)
+    obj.getAI()?.setIsRecruitable(true)
   }
   removeScripts(player, ai)
   if (player.isLocalPlayer()) G.TheControlBar?.markUIDirty()
@@ -141,6 +214,7 @@ function install(player: Player, level: GameDifficulty): StandInPlayer {
     ai.m_prototypes.push(G.TheTeamFactory!.findTeamPrototype(name + qualifier)!)
   }
   for (const script of scriptsOf(ai)) prepare(script)
+  addAreasFor(ai)
   return ai
 }
 
@@ -158,6 +232,44 @@ function qualified(dict: Dict, qualifier: string): Dict {
     if (exists.value && script !== '') own.setAsciiString(key, script + qualifier)
   }
   return own
+}
+
+/** What the scripts look for on a map, where a map lacks it: it was made for people only. Around each place where a player begins lie two squares as large as they are on the game's own maps, and any other area is the whole map. */
+class AddedArea extends PolygonTrigger {}
+const HALF_OF_SIDE: Record<string, number> = { [INNER_PERIMETER]: 500, [OUTER_PERIMETER]: 700 }
+
+function addArea(name: string): void {
+  if (G.TheTerrainLogic!.getTriggerAreaByName(name)) return
+  const [, kind, place] = /^(\D+)(\d+)$/.exec(name) ?? [], half = HALF_OF_SIDE[kind ?? ''] ?? Infinity
+  const middle = half === Infinity ? new Coord3D() : startOf(Number(place))
+  if (!middle) return
+  const map = new Region3D(), corner = new ICoord3D(), area = new AddedArea(5)
+  G.TheTerrainLogic!.getExtent(map)
+  area.setTriggerName(name)
+  for (const [right, up] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    corner.x = Math.trunc(Math.min(Math.max(middle.x + right * half, map.lo.x), map.hi.x))
+    corner.y = Math.trunc(Math.min(Math.max(middle.y + up * half, map.lo.y), map.hi.y))
+    area.addPoint(corner)
+  }
+  PolygonTrigger.addPolygonTrigger(area)
+}
+const startOf = (place: number): Coord3D | null => G.TheTerrainLogic!.getWaypointByName(`Player_${place}_Start`)?.getLocation() ?? null
+
+function addAreasFor(ai: StandInPlayer): void {
+  for (let i = 1; i <= MAX_SLOTS; i++) for (const kind in HALF_OF_SIDE) addArea(`${kind}${i}`)
+  for (const script of scriptsOf(ai)) for (const parameter of parametersOf(script)) if (parameter.getParameterType() === Parameter_ParameterType.TRIGGER_AREA && !parameter.getString().startsWith('[')) addArea(parameter.getString())
+}
+function addedAreas(): string[] {
+  const names: string[] = []
+  for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) if (area instanceof AddedArea) names.unshift(area.getTriggerName())
+  return names
+}
+
+function* parametersOf(script: Script): Generator<Parameter> {
+  for (let either = script.getOrCondition(); either; either = either.getNextOrCondition()) {
+    for (let condition = either.getFirstAndCondition(); condition; condition = condition.getNext()) for (let i = 0; i < condition.getNumParameters(); i++) yield condition.getParameter(i)!
+  }
+  for (const first of [script.getAction(), script.getFalseAction()]) for (let action = first; action; action = action.getNext()) for (let i = 0; i < action.getNumParameters(); i++) yield action.getParameter(i)!
 }
 
 function prepare(script: Script): void {
@@ -243,7 +355,7 @@ function homeOf(player: Player, structures: Object[]): Coord3D {
   const home = new Coord3D()
   const center = structures.find(obj => obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER))
   if (center) return home.set(center.getPosition()!)
-  const start = G.TheTerrainLogic!.getWaypointByName(`Player_${player.getMpStartIndex() + 1}_Start`)?.getLocation()
+  const start = startOf(player.getMpStartIndex() + 1)
   if (start && (structures.length === 0 || structures.some(obj => near(obj.getPosition()!, start) < BASE * BASE))) return home.set(start)
   for (const obj of structures) {
     home.x = Math.fround(home.x + Math.fround(obj.getPosition()!.x / structures.length))
@@ -347,6 +459,13 @@ export class TakeOverSnapshot extends Snapshot {
   xfer(xfer: Xfer): void {
     xfer.xferVersion(ref(1), 1)
     const isLoad = xfer.getXferMode() === XferMode.XFER_LOAD
+    const areas = isLoad ? [] : addedAreas(), areaCount = ref(areas.length)
+    xfer.xferInt(areaCount)
+    for (let i = 0; i < areaCount.value; i++) {
+      const name = ref(areas[i] ?? '')
+      xfer.xferAsciiString(name)
+      if (isLoad) addArea(name.value)
+    }
     const standIns = isLoad ? [] : absentPlayers()
     const count = ref(standIns.length)
     xfer.xferInt(count)
@@ -367,6 +486,8 @@ export class TakeOverSnapshot extends Snapshot {
   }
   loadPostProcess(): void {}
 }
-export function absentPlayers(): Player[] {
+/** Whether a saved game needs it. */
+export const wasTakenOver = (): boolean => absentPlayers().length > 0 || addedAreas().length > 0
+function absentPlayers(): Player[] {
   return Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).filter(isStandIn)
 }

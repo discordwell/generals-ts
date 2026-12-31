@@ -1,41 +1,48 @@
 /**
  * Whole games in which a computer takes somebody's place (src/engine/takeover.ts), to see whether it plays on as a computer would that has played from the start.
  *
- *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,person] [--level M] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
+ *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,person] [--level M] [--against M] [--money 10000] [--pace 0.5] [--after 1-20] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
  *
  * A game is a number: map, sides, places and seed follow from it. Two play against each other, or four in two teams in each fourth game. The second is always a computer, and the first is
  *   computer   one from the start, for comparison
  *   first      a player who never came: taken over in the first frame
  *   again      the same, and each 1 to 8 minutes he is back for 5 to 40 seconds and does nothing
- *   person     somebody whose orders follow from the seed, taken over after 1 to 20 minutes for good
+ *   person     somebody whose orders follow from the seed, --pace so many in a frame, taken over after 1 to 20 minutes for good
  *   back       the same, and he comes back again and again
- * --minutes writes how they stand each minute. The folder can be a world of judge/world.ts.
+ *   calm       somebody who only builds, trains and learns, so that there is an odd base and an army when he is taken over
+ * --level is his strength and that of his allies, --against that of the others. --minutes writes how they stand each minute. --bare takes the areas and paths of computer players off the map. The folder can be a world of judge/world.ts. --keep <folder> writes the recording of each game there, its dump for judge/compare.ts, and a saved game half a minute behind each change.
  */
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  G, GameDifficulty, GameMessage, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, setStringInRegistry, mountFolder, playGenerals, Version,
+  G, GameDifficulty, GameMessage, GameMessage_Type, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
-import { nodeFolder } from './disk.ts'
+import { nodeFolder, textFile } from './disk.ts'
+import { XferJudge } from './dump.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 import { start } from './start.ts'
-import { resolve } from 'node:path'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     games: { type: 'string', default: '0-19' }, kinds: { type: 'string', default: 'computer,first,again,person' }, level: { type: 'string', default: 'M' }, last: { type: 'string', default: '72000' }, jobs: { type: 'string', default: '4' },
-    large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, pace: { type: 'string', default: '0.5' },
+    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.5' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
   },
 })
 const [folder] = positionals
 if (!folder) throw new Error('usage: node judge/takeover.ts <folder of Zero Hour> [--games 0-19] [--kinds computer,first,again,person,back]')
 const MINUTE = 60 * LOGICFRAMES_PER_SECOND
+const CALM = new Set<GameMessage_Type>([
+  GameMessage_Type.MSG_CREATE_SELECTED_GROUP, GameMessage_Type.MSG_CREATE_SELECTED_GROUP_NO_SOUND, GameMessage_Type.MSG_DOZER_CONSTRUCT, GameMessage_Type.MSG_QUEUE_UNIT_CREATE, GameMessage_Type.MSG_QUEUE_UPGRADE,
+  GameMessage_Type.MSG_PURCHASE_SCIENCE, GameMessage_Type.MSG_SET_RALLY_POINT, GameMessage_Type.MSG_CREATE_TEAM0, GameMessage_Type.MSG_CREATE_TEAM1, GameMessage_Type.MSG_DOCK,
+])
+const [earliest, latest] = values.after.split('-').map(Number)
 
-/** How a player stands: buildings, soldiers and vehicles, what the army costs, money that he has and has had, own losses and what he has destroyed. */
-interface Standing { buildings: number; units: number; army: number; money: number; earned: number; lost: number; destroyed: number }
+/** How a player stands: buildings, soldiers and vehicles, how many of them stand about in no team, what the army costs, money that he has and has had, own losses and what he has destroyed. */
+interface Standing { buildings: number; units: number; loose: number; army: number; money: number; earned: number; lost: number; destroyed: number }
 interface Result { game: number; kind: string; map: string; sides: string[]; players: number; takes: number[]; end: number; winner: 'first' | 'second' | null; standings: Standing[][]; error?: string }
 
 if (values.one) {
@@ -75,7 +82,7 @@ async function playAll(): Promise<void> {
 function say({ game, kind, map, sides, takes, end, winner, standings, error }: Result): string {
   if (error) return `${game} ${kind}: ERROR ${error}`
   const at = (frame: number): string => (frame / MINUTE).toFixed(1)
-  const one = (s: Standing | undefined): string => (s ? `${s.buildings}b ${s.units}u ${s.army}$ ${s.money}m ${s.earned}e -${s.lost} +${s.destroyed}` : '')
+  const one = (s: Standing | undefined): string => (s ? `${s.buildings}b ${s.units}u(${s.loose}) ${s.army}$ ${s.money}m ${s.earned}e -${s.lost} +${s.destroyed}` : '')
   const line = `${game} ${kind} (${map}, ${sides.join(' ')}): ${winner ? `${winner} wins` : 'open'} after ${at(end)} min, taken over at ${takes.slice(0, 12).map(at).join(' ')}: ${standings.at(-1)!.map(one).join(' | ')}`
   return values.minutes ? [line, ...standings.map((s, i) => `   ${String(i).padStart(3)} min  ${s.map(x => one(x).padEnd(52)).join('| ')}`)].join('\n') : line
 }
@@ -99,18 +106,22 @@ async function play(number: number, kind: string): Promise<Result> {
   const turned = dice.below(count)
   const slot = (i: number): string => {
     const rest = `${i},${own[i]! + 2},${(i + turned) % count},${count > 2 ? i % 2 : -1}`
-    return i === 0 && kind !== 'computer' ? `HA,0,0,TT,${rest},1` : `C${values.level},${rest}`
+    return i === 0 && kind !== 'computer' ? `HA,0,0,TT,${rest},1` : `C${(i % 2 ? values.against : undefined) ?? values.level},${rest}`
   }
   const slots = Array.from({ length: 8 }, (_, i) => (i < count ? slot(i) : kind === 'computer' && i === count ? 'HW,0,0,TT,0,1,-1,-1,1' : 'X')) // Without a person nobody would see the game.
   if (kind === 'computer') slots.unshift(slots.splice(count, 1)[0]!)
-  start(`skirmish ${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${100 + number};C=100;${values.generals ? '' : 'SR=0;SC=10000;O=N;'}S=${slots.join(':')}:${values.large ? 'R1:' : ''};`)
+  start(`skirmish ${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${100 + number};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${slots.join(':')}:${values.large ? 'R1:' : ''};`)
   const shift = kind === 'computer' ? 1 : 0
   const level = ({ E: GameDifficulty.DIFFICULTY_EASY, M: GameDifficulty.DIFFICULTY_NORMAL, H: GameDifficulty.DIFFICULTY_HARD } as Record<string, GameDifficulty>)[values.level]!
 
   const result: Result = { game: number, kind, map, sides: [], players: count, takes: [], end: 0, winner: null, standings: [] }
   const logic = G.TheGameLogic!, last = Number(values.last)
   let players: Player[] = [], person: Person | null = null
-  let next = kind === 'first' || kind === 'again' ? 2 : kind === 'person' || kind === 'back' ? Math.floor(dice.between(1, 20) * MINUTE) : Infinity
+  const hasPerson = kind === 'person' || kind === 'back' || kind === 'calm'
+  let next = kind === 'first' || kind === 'again' ? 2 : hasPerson ? Math.floor(dice.between(earliest!, latest!) * MINUTE) : Infinity
+  if (values.keep) mkdirSync(values.keep, { recursive: true })
+  const kept = join(values.keep ?? '', `${number}-${kind}`), dump = values.keep ? new XferJudge(textFile(`${kept}.txt`), undefined, 30) : null
+  let changed = Infinity
   while (logic.getFrame() <= last) {
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
@@ -119,14 +130,25 @@ async function play(number: number, kind: string): Promise<Result> {
       if (!players.length) {
         players = Array.from({ length: count }, (_, i) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i + shift}`))!)
         result.sides = players.map(p => p.getSide())
-        if (kind === 'person' || kind === 'back') person = new Person(players[0]!, new Dice(number), { pace: Number(values.pace), wild: 0.05, leaves: Infinity }, (player, type, args) => G.TheCommandList!.appendMessage(messageOf(player, type, args)))
+        if (values.bare) strip()
+        if (hasPerson) {
+          person = new Person(players[0]!, new Dice(number), { pace: Number(values.pace), wild: kind === 'calm' ? 0 : 0.05, leaves: Infinity }, (player, type, args) => {
+            if (kind !== 'calm' || CALM.has(type)) G.TheCommandList!.appendMessage(messageOf(player, type, args))
+          })
+        }
       }
       const me = players[0]!
       const say = (msg: GameMessage): void => {
         msg.friend_setPlayerIndex(me.getPlayerIndex())
         G.TheCommandList!.appendMessage(msg)
       }
+      if (dump && frame === changed + MINUTE / 2) {
+        const name = `${number}-${kind}-${frame}.sav`
+        if (G.TheGameState!.saveGame(name, name, SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error(`frame ${frame} cannot be saved`)
+        writeFileSync(join(values.keep!, name), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory(name))!)
+      }
       if (frame === next) {
+        changed = frame
         if (me.getPlayerType() === PlayerType.PLAYER_HUMAN) {
           const msg = new GameMessage(MSG_TAKE_OVER)
           msg.appendIntegerArgument(level)
@@ -148,17 +170,35 @@ async function play(number: number, kind: string): Promise<Result> {
       }
     }
     logic.UPDATE()
+    dump?.frame()
     if (frame > 10 && !logic.isInGame()) break
   }
   result.end = logic.getFrame()
+  if (dump) {
+    dump.finish()
+    const recorder = G.TheRecorder!
+    recorder.stopRecording()
+    writeFileSync(`${kept}.rep`, XferDisk.files.get(`${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`)!)
+  }
   result.standings.push(standingsOf(players))
   return result
+}
+
+/** The map as somebody makes one who does not think of computer players. */
+function strip(): void {
+  let last: PolygonTrigger | null = null
+  for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
+    if (area.isWaterArea()) last = area
+    else if (last) last.setNextPoly(area.getNext())
+    else PolygonTrigger.ThePolygonTriggerListPtr = area.getNext()
+  }
+  for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) way.m_pathLabel1 = way.m_pathLabel2 = way.m_pathLabel3 = ''
 }
 
 function standingsOf(players: Player[]): Standing[] {
   const all: Standing[] = players.map(p => {
     const score = p.getScoreKeeper()
-    return { buildings: 0, units: 0, army: 0, money: p.getMoney().countMoney(), earned: score.getTotalMoneyEarned(), lost: score.getTotalUnitsLost() + score.getTotalBuildingsLost(), destroyed: score.getTotalUnitsDestroyed() + score.getTotalBuildingsDestroyed() }
+    return { buildings: 0, units: 0, loose: 0, army: 0, money: p.getMoney().countMoney(), earned: score.getTotalMoneyEarned(), lost: score.getTotalUnitsLost() + score.getTotalBuildingsLost(), destroyed: score.getTotalUnitsDestroyed() + score.getTotalBuildingsDestroyed() }
   })
   for (let obj: GameObject | null = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
     const standing = all[players.indexOf(obj.getControllingPlayer()!)]
@@ -167,7 +207,8 @@ function standingsOf(players: Player[]): Standing[] {
       if (obj.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)) standing.buildings++
     } else if ((obj.isKindOf(KindOfType.KINDOF_INFANTRY) || obj.isKindOf(KindOfType.KINDOF_VEHICLE)) && !obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isKindOf(KindOfType.KINDOF_HARVESTER)) {
       standing.units++
-      standing.army += obj.getTemplate()!.calcCostToBuild(null)
+      if (obj.getTeam() === obj.getControllingPlayer()!.getDefaultTeam() && obj.getAI()?.isIdle()) standing.loose++
+      standing.army += obj.getTemplate()!.calcCostToBuild(obj.getControllingPlayer())
     }
   }
   return all
