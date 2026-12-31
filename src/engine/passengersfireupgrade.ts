@@ -16,18 +16,48 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/PassengersFireUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: PassengersFireUpgrade.cpp and PassengersFireUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import {
+  type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, type Xfer, ref,
+} from './all.ts'
 
+const nk = new StaticNameKey('PassengersFireUpgrade')
+
+/** Sets the contain module's flag that passengers are allowed to fire. */
 export class PassengersFireUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('PassengersFireUpgrade::PassengersFireUpgrade') }
-  override destroy(): void { return untranslated('PassengersFireUpgrade::~PassengersFireUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('PassengersFireUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('PassengersFireUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('PassengersFireUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('PassengersFireUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('PassengersFireUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('PassengersFireUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('PassengersFireUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PassengersFireUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override upgradeImplementation(): void {
+    // Just need to flag the containmodule having the passengersallowedtofire true.
+    const obj = this.getObject()!
+    const contain = obj.getContain()
+    if (contain) contain.setPassengerAllowedToFire(true)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

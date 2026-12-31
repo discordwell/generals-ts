@@ -16,27 +16,97 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SubObjectsUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SubObjectsUpgrade.cpp and SubObjectsUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, UpgradeMaskType, UpgradeModule, UpgradeModuleData, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('SubObjectsUpgrade')
+
+const dataFieldParse: readonly FieldParse<SubObjectsUpgradeModuleData>[] = [
+  ['ShowSubObjects', INI.parseAsciiStringVectorAppend, null, 'm_showSubObjectNames'],
+  ['HideSubObjects', INI.parseAsciiStringVectorAppend, null, 'm_hideSubObjectNames'],
+  [null, null, null, 0],
+]
 
 export class SubObjectsUpgradeModuleData extends UpgradeModuleData {
-  m_showSubObjectNames: (string)[] = []
-  m_hideSubObjectNames: (string)[] = []
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SubObjectsUpgradeModuleData::buildFieldParse') }
+  m_showSubObjectNames: string[] = []
+  m_hideSubObjectNames: string[] = []
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Shows or hides a list of subobjects based on upgrade statii. It will override any animation subobjects states. */
 export class SubObjectsUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('SubObjectsUpgrade::SubObjectsUpgrade') }
-  override destroy(): void { return untranslated('SubObjectsUpgrade::~SubObjectsUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SubObjectsUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SubObjectsUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SubObjectsUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SubObjectsUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('SubObjectsUpgrade::loadPostProcess') }
-  getSubObjectsUpgradeModuleData(): SubObjectsUpgradeModuleData | null { return untranslated('SubObjectsUpgrade::getSubObjectsUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SubObjectsUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('SubObjectsUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('SubObjectsUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SubObjectsUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSubObjectsUpgradeModuleData(): SubObjectsUpgradeModuleData { return this.getModuleData() as SubObjectsUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SubObjectsUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SubObjectsUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override isSubObjectsUpgrade(): boolean { return true }
+
+  override upgradeImplementation(): void {
+    const data = this.getSubObjectsUpgradeModuleData()
+
+    const activation = new UpgradeMaskType()
+    const conflicting = new UpgradeMaskType()
+    this.getUpgradeActivationMasks(activation, conflicting)
+
+    // First make sure we have the right combination of upgrades
+    // If it has ANY of the conflicting OBJECT upgrades, then don't do it!
+    if (this.getObject()!.getObjectCompletedUpgradeMask().testForAny(conflicting)) return
+    // If it has ANY of the conflicting PLAYER upgrades, then don't do it!
+    if (this.getObject()!.getControllingPlayer()!.getCompletedUpgradeMask().testForAny(conflicting)) return
+
+    const obj = this.getObject()!
+    const draw = obj.getDrawable()
+    if (draw) {
+      let updateSubObjects = false
+
+      // Show these subobjects
+      for (const subObjectName of data.m_showSubObjectNames) {
+        draw.showSubObject(subObjectName, true)
+        updateSubObjects = true
+      }
+
+      // Hide these subobjects
+      for (const subObjectName of data.m_hideSubObjectNames) {
+        draw.showSubObject(subObjectName, false)
+        updateSubObjects = true
+      }
+
+      if (updateSubObjects) draw.updateSubObjects()
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

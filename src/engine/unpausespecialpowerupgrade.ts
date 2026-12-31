@@ -16,26 +16,71 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/UnpauseSpecialPowerUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: UnpauseSpecialPowerUpgrade.cpp and UnpauseSpecialPowerUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, SpecialPowerTemplate, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type SpecialPowerTemplate, StaticNameKey, type Thing, UpgradeModule, UpgradeModuleData, type Xfer,
+  ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('UnpauseSpecialPowerUpgrade')
+
+const dataFieldParse: readonly FieldParse<UnpauseSpecialPowerUpgradeModuleData>[] = [
+  ['SpecialPowerTemplate', INI.parseSpecialPowerTemplate, null, 'm_specialPower'],
+  [null, null, null, 0],
+]
 
 export class UnpauseSpecialPowerUpgradeModuleData extends UpgradeModuleData {
   m_specialPower: SpecialPowerTemplate | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('UnpauseSpecialPowerUpgradeModuleData::buildFieldParse') }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** An upgrade that starts the timer on a Special Power module, so you can have them dependent on upgrades on the logic side, like NEED_UPGRADE does on the client side by disabling the button. */
 export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('UnpauseSpecialPowerUpgrade::UnpauseSpecialPowerUpgrade') }
-  override destroy(): void { return untranslated('UnpauseSpecialPowerUpgrade::~UnpauseSpecialPowerUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('UnpauseSpecialPowerUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('UnpauseSpecialPowerUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('UnpauseSpecialPowerUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('UnpauseSpecialPowerUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('UnpauseSpecialPowerUpgrade::loadPostProcess') }
-  getUnpauseSpecialPowerUpgradeModuleData(): UnpauseSpecialPowerUpgradeModuleData | null { return untranslated('UnpauseSpecialPowerUpgrade::getUnpauseSpecialPowerUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('UnpauseSpecialPowerUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('UnpauseSpecialPowerUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('UnpauseSpecialPowerUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new UnpauseSpecialPowerUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getUnpauseSpecialPowerUpgradeModuleData(): UnpauseSpecialPowerUpgradeModuleData { return this.getModuleData() as UnpauseSpecialPowerUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new UnpauseSpecialPowerUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, UnpauseSpecialPowerUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override upgradeImplementation(): void {
+    for (const m of this.getObject()!.getBehaviorModules()) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+
+      if (sp.getSpecialPowerTemplate() === this.getUnpauseSpecialPowerUpgradeModuleData().m_specialPower) sp.pauseCountdown(false)
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

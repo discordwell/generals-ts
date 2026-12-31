@@ -16,18 +16,53 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/StealthUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: StealthUpgrade.cpp and StealthUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import {
+  KindOfType, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpgradeModule, type Xfer, ref,
+} from './all.ts'
 
+const nk = new StaticNameKey('StealthUpgrade')
+
+/** An upgrade that sets the owner's OBJECT_STATUS_CAN_STEALTH status */
 export class StealthUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('StealthUpgrade::StealthUpgrade') }
-  override destroy(): void { return untranslated('StealthUpgrade::~StealthUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('StealthUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('StealthUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('StealthUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('StealthUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('StealthUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('StealthUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('StealthUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StealthUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override upgradeImplementation(): void {
+    // The logic that does the stealthupdate will notice this and start stealthing
+    const me = this.getObject()!
+    me.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH))
+
+    // Grant stealth to spawns if applicable.
+    if (me.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+      const sbInterface = me.getSpawnBehaviorInterface()
+      if (sbInterface) sbInterface.giveSlavesStealthUpgrade(true)
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,27 +16,69 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/StatusBitsUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: StatusBitsUpgrade.cpp and StatusBitsUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, ObjectStatusMaskType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectStatusMaskType, StaticNameKey, type Thing, UpgradeModule, UpgradeModuleData, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('StatusBitsUpgrade')
+
+const dataFieldParse: readonly FieldParse<StatusBitsUpgradeModuleData>[] = [
+  ['StatusToSet', ObjectStatusMaskType.parseFromINI, null, 'm_statusToSet'],
+  ['StatusToClear', ObjectStatusMaskType.parseFromINI, null, 'm_statusToClear'],
+  [null, null, null, 0],
+]
 
 export class StatusBitsUpgradeModuleData extends UpgradeModuleData {
-  m_statusToSet: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_statusToClear: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('StatusBitsUpgradeModuleData::buildFieldParse') }
+  m_statusToSet = new ObjectStatusMaskType()
+  m_statusToClear = new ObjectStatusMaskType()
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Sets and clears status bits of the object. */
 export class StatusBitsUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('StatusBitsUpgrade::StatusBitsUpgrade') }
-  override destroy(): void { return untranslated('StatusBitsUpgrade::~StatusBitsUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('StatusBitsUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('StatusBitsUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('StatusBitsUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('StatusBitsUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('StatusBitsUpgrade::loadPostProcess') }
-  getStatusBitsUpgradeModuleData(): StatusBitsUpgradeModuleData | null { return untranslated('StatusBitsUpgrade::getStatusBitsUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('StatusBitsUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('StatusBitsUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('StatusBitsUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StatusBitsUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getStatusBitsUpgradeModuleData(): StatusBitsUpgradeModuleData { return this.getModuleData() as StatusBitsUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new StatusBitsUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, StatusBitsUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override upgradeImplementation(): void {
+    const obj = this.getObject()!
+    obj.setStatus(this.getStatusBitsUpgradeModuleData().m_statusToSet)
+    obj.clearStatus(this.getStatusBitsUpgradeModuleData().m_statusToClear)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
