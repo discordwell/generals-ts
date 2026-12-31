@@ -1,0 +1,49 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: Weapon.h: what a weapon in somebody's hands has. What it does is in the crate `weapons`.
+
+use crate::*;
+use enums::*;
+use fields::fields;
+
+fields! {
+    #[derive(Clone)]
+    pub struct Weapon, version 3 {
+        m_template: WeaponTemplateRef, save(since 2);
+        m_wslot: WeaponSlotType, save;
+        m_status: WeaponStatus = WeaponStatus::OUT_OF_AMMO, save;
+        m_ammoInClip: u32, save;
+        m_whenWeCanFireAgain: u32, save;
+        m_whenPreAttackFinished: u32, save;
+        m_whenLastReloadStarted: u32, save;
+        m_lastFireFrame: u32, save;
+        /// this affects client only
+        m_suspendFXFrame: u32, save(since 3);
+        m_projectileStreamID: ObjectID, save;
+        /// Of a laser that no weapon has any more: it only stands in the file.
+        m_bogusID: ObjectID, save;
+        m_maxShotCount: i32 = 0x7fffffff, save;
+        m_curBarrel: i32, save;
+        m_numShotsForCurBarrel: i32, save;
+        m_scatterTargetsUnused: Vec<i32>, save(with xfer::counted::<u16, _>);
+        m_pitchLimited: bool, save;
+        m_leechWeaponRangeActive: bool, save;
+    }
+}
+class!(Weapon = classes::WEAPON, shared);

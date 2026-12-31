@@ -57,8 +57,9 @@ impl<T> Idx<T> {
         const { assert!(H::FINAL, "a class with others below it: ask `w.is::<Class>(it)`") }
         (self.class() == H::NUMBER).then_some(Idx(self.0, PhantomData))
     }
+    #[doc(hidden)]
     #[inline(always)]
-    pub(crate) fn cast<H>(self) -> Idx<H> {
+    pub fn cast<H>(self) -> Idx<H> {
         Idx(self.0, PhantomData)
     }
 }
@@ -137,6 +138,28 @@ impl<T> fmt::Debug for Mine<T> {
 impl<T> Default for Idx<T> {
     fn default() -> Self {
         Idx(NonZeroU32::MAX, PhantomData)
+    }
+}
+/// A class whose rows have a number of their own in a saved game.
+pub trait Pointed {
+    const POINTED: xfer::Pointed;
+}
+impl<T: Pointed> xfer::Pointer for Idx<T> {
+    const POINTED: xfer::Pointed = T::POINTED;
+    fn number(self) -> u32 {
+        self.bits()
+    }
+    fn ofNumber(number: u32) -> Option<Self> {
+        Self::of_bits(number)
+    }
+}
+/// One that is never NULL
+impl<T: Pointed> xfer::Saved for Idx<T> {
+    fn xfer(&mut self, xfer: &mut dyn xfer::Xfer) -> xfer::Result<()> {
+        let mut at = Some(*self);
+        xfer::Saved::xfer(&mut at, xfer)?;
+        *self = at.ok_or(xfer::Error("XFER_POINTER"))?;
+        Ok(())
     }
 }
 impl<T> State for Idx<T> {

@@ -57,8 +57,15 @@ fn friction(own: Real, extra: Real, least: Real) -> Real {
 
 #[members]
 impl PhysicsBehavior {
-    const MODULE: ModuleClass =
-        ModuleClass { update: Some(|w, this| PhysicsBehavior::update(w, this.cast())), phase: PHASE_PHYSICS, ..ModuleClass::of::<PhysicsBehavior>() };
+    const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            let data = data(w, this);
+            w[own::<PhysicsBehavior>(this)].construct(data)
+        }),
+        update: Some(|w, this| PhysicsBehavior::update(w, this.cast())),
+        phase: Some(PHASE_PHYSICS),
+        ..ModuleClass::of::<PhysicsBehavior>()
+    };
 
     pub fn getMass(w: &W, this: Mine<PhysicsBehavior>) -> Real {
         // What it carries is added when somebody can be carried: that sum belongs to the container, since here nobody looks at others.

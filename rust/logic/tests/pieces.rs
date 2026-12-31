@@ -90,7 +90,7 @@ impl Scene {
         let garrison: Idx<contain::GarrisonContain> = self.w[house].m_contain.and_then(|it| it.down()).unwrap();
         for i in 0..MAX_GARRISON_POINTS {
             let a = i as Real;
-            self.w[garrison].m_garrisonPoint[i] = Coord3D { x: 20.0 * math::trig::Cos(a), y: 20.0 * math::trig::Sin(a), z: 5.0 }
+            self.w[garrison].m_garrisonPoint[0][i] = Coord3D { x: 20.0 * math::trig::Cos(a), y: 20.0 * math::trig::Sin(a), z: 5.0 }
         }
         (house, garrison)
     }
@@ -106,7 +106,7 @@ impl Scene {
         })
     }
     fn health(&self, it: Obj) -> Real {
-        self.w[self.w[it].m_body.unwrap()].m_currentHealth
+        self.w[self.w.down::<_, ActiveBody>(self.w[it].m_body.unwrap()).unwrap()].m_currentHealth
     }
     fn isDead(&self, it: Obj) -> bool {
         self.w[it].isEffectivelyDead()

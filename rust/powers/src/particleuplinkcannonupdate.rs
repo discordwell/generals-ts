@@ -1,0 +1,102 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: of ParticleUplinkCannonUpdate.cpp and ParticleUplinkCannonUpdate.h what a module has and what the original saves of it.
+
+use bitflags::DisabledMaskType;
+use enums::*;
+use fields::fields;
+use math::basetype::Coord3D;
+use math::matrix3d::Matrix3D;
+use object::*;
+
+pub const MAX_OUTER_NODES: usize = 16;
+
+fields! {
+    /// Of LaserUpdate.h: how wide a beam is.
+    #[derive(Clone)]
+    pub struct LaserRadiusUpdate, state {
+        m_widening: bool, state;
+        m_decaying: bool, state;
+        m_widenStartFrame: u32, state;
+        m_widenFinishFrame: u32, state;
+        m_currentWidthScalar: Real = 1.0, state;
+        m_decayStartFrame: u32, state;
+        m_decayFinishFrame: u32, state;
+    }
+}
+fields! {
+    #[derive(Clone)]
+    pub struct ParticleUplinkCannonUpdate : SpecialPowerUpdateModule, state {
+        m_status: PUCStatus = PUCStatus::STATUS_IDLE, state;
+        m_laserStatus: LaserStatus = LaserStatus::LASERSTATUS_NONE, state;
+        m_frames: u32, state;
+        m_outerSystemIDs: [ParticleSystemID; MAX_OUTER_NODES], state;
+        m_laserBeamIDs: [DrawableID; MAX_OUTER_NODES], state;
+        m_groundToOrbitBeamID: DrawableID = DrawableID::INVALID_DRAWABLE_ID, state;
+        m_orbitToTargetBeamID: DrawableID = DrawableID::INVALID_DRAWABLE_ID, state;
+        m_connectorSystemID: ParticleSystemID = ParticleSystemID::INVALID_PARTICLE_SYSTEM_ID, state;
+        m_laserBaseSystemID: ParticleSystemID = ParticleSystemID::INVALID_PARTICLE_SYSTEM_ID, state;
+        m_connectorNodePosition: Coord3D, state;
+        m_laserOriginPosition: Coord3D, state;
+        m_overrideTargetDestination: Coord3D, state;
+        m_upBonesCached: bool, state;
+        m_defaultInfoCached: bool, state;
+        m_invalidSettings: bool, state;
+        m_initialTargetPosition: Coord3D, state;
+        m_currentTargetPosition: Coord3D, state;
+        m_scorchMarksMade: u32, state;
+        m_nextScorchMarkFrame: u32, state;
+        m_nextLaunchFXFrame: u32, state;
+        m_damagePulsesMade: u32, state;
+        m_nextDamagePulseFrame: u32, state;
+        m_startAttackFrame: u32, state;
+        m_startDecayFrame: u32, state;
+        m_lastDrivingClickFrame: u32, state;
+        m_2ndLastDrivingClickFrame: u32, state;
+        m_manualTargetMode: bool, state;
+        m_scriptedWaypointMode: bool, state;
+        m_nextDestWaypointID: u32, state;
+        m_specialPowerModule: Option<Idx<SpecialPowerModule>>, state;
+        m_outerNodeOrientations: [Matrix3D; MAX_OUTER_NODES], state;
+        m_outerNodePositions: [Coord3D; MAX_OUTER_NODES], state;
+        ///  How wide the beam is, as in GeneralsX. Electronic Arts' code asks the drawable's LaserUpdate, which the client brings up to date before each frame of the logic. This gives the same numbers, whenever the client draws.
+
+        m_orbitToTargetLaserRadius: LaserRadiusUpdate, state;
+        m_clientShroudedLastFrame: bool, state;
+    }
+}
+class!(ParticleUplinkCannonUpdate = classes::PARTICLE_UPLINK_CANNON_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
+// XFER 3
+
+impl ParticleUplinkCannonUpdate {
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|_, _| later("ParticleUplinkCannonUpdate.update")),
+        disabledTypesToProcess: Some(|_, _| {
+            DisabledMaskType::of([
+                DisabledType::DISABLED_SUBDUED,
+                DisabledType::DISABLED_UNDERPOWERED,
+                DisabledType::DISABLED_EMP,
+                DisabledType::DISABLED_HACKED,
+            ])
+        }),
+        onObjectCreated: Some(|_, _| notYet("ParticleUplinkCannonUpdate.onObjectCreated")),
+        loadPostProcess: Some(|_, _| notYet("ParticleUplinkCannonUpdate.loadPostProcess")),
+        ..ModuleClass::unsaved::<Self>()
+    };
+}

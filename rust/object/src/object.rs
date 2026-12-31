@@ -57,7 +57,7 @@ fields! {
         m_cacheFlags: i32, state;
     }
 }
-fn identity() -> Matrix3D {
+pub fn identity() -> Matrix3D {
     let mut m = Matrix3D::default();
     m.Make_Identity();
     m
@@ -109,7 +109,7 @@ fields! {
         /// All modules, in the order of the INI file
         m_behaviors: Vec<Idx<BehaviorModule>>, state;
         m_contain: Option<Idx<OpenContain>>, state;
-        m_body: Option<Idx<ActiveBody>>, state;
+        m_body: Option<Idx<BodyModule>>, state;
         m_ai: Option<Idx<AIUpdateInterface>>, state;
         m_physics: Option<Idx<PhysicsBehavior>>, state;
         m_experienceTracker: ExperienceTracker, state;
@@ -129,6 +129,12 @@ fields! {
     }
 }
 pub type Obj = Idx<Object>;
+impl world::Pointed for Object {
+    const POINTED: xfer::Pointed = xfer::Pointed::Object;
+}
+impl world::Pointed for Team {
+    const POINTED: xfer::Pointed = xfer::Pointed::Team;
+}
 
 const EFFECTIVELY_DEAD: i32 = 1;
 
@@ -160,6 +166,10 @@ impl Object {
 
     // ---- questions that need more than the row
 
+    /// Its body, if it is one that can be hurt.
+    pub fn getActiveBody(w: &W, this: Obj) -> Option<Idx<ActiveBody>> {
+        w[this].m_body.and_then(|body| w.down(body))
+    }
     pub fn getTemplate<'a>(w: &W<'a>, this: Obj) -> &'a ThingTemplate {
         &rules(w).TheThingFactory[w[this].m_template]
     }

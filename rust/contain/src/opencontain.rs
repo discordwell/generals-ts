@@ -32,8 +32,8 @@ impl OpenContain {
             }
         }),
         contain: Some(&Self::CONTAIN),
-        disabledTypesToProcess: DisabledMaskType::ALL,
-        ..ModuleClass::nothing(<OpenContain as world::Class>::INFO)
+        disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
+        ..ModuleClass::of::<OpenContain>()
     };
     const CONTAIN: ContainModuleInterface = ContainModuleInterface {
         isGarrisonable: |_, _| false,
@@ -143,7 +143,7 @@ impl OpenContain {
         // The death of one may take others out of the list, and the original walks through freed memory then. As in the reference all who were in here get their share.
         for object in w[this].m_containList.clone() {
             // Calculate the damage to be inflicted on each unit.
-            let Some(body) = w[object].m_body else { continue };
+            let Some(body) = Object::getActiveBody(w, object) else { continue };
             let m_deathType = if d.m_isBurnedDeathToUnits { DeathType::DEATH_BURNED } else { DeathType::DEATH_NORMAL };
             let mut damageInfo = DamageInfo {
                 in_: DamageInfoInput {

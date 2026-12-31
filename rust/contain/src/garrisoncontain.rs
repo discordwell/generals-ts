@@ -23,9 +23,10 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
-use xfer::{State, Xfer};
+use xfer::{Saved, Xfer};
 
-pub const MAX_GARRISON_POINTS: usize = 40;
+pub const MAX_GARRISON_POINTS: usize = GarrisonContain_MAX_GARRISON_POINTS as usize;
+pub const MAX_GARRISON_POINT_CONDITIONS: usize = 3;
 const HUGE_FRAME_IN_FUTURE: u32 = 0x00ff_ffff;
 
 fields! {
@@ -50,38 +51,64 @@ fields! {
         targetID: ObjectID, state;
         /// frame we were placed at this garrison point
         placeFrame: u32, state;
+        /// last frame we fired our effects on
+        lastEffectFrame: u32, state;
+        /// The drawable with the muzzle flash: the picture's
+        effectID: DrawableID, state;
+    }
+}
+xfer::saved_fields!(GarrisonPointData { object targetID placeFrame lastEffectFrame effectID });
+fields! {
+    #[derive(Clone)]
+    pub struct GarrisonContain_StationPointData, state {
+        occupantID: ObjectID, state;
+        position: Coord3D, state;
     }
 }
 fields! {
-    /// Saved games: `xfer` below, since a list of places with their IDs stands in the middle.
     #[derive(Clone)]
-    pub struct GarrisonContain : OpenContain, state {
+    pub struct GarrisonContain : OpenContain, version 1 {
         /// our original team before we were garrisoned
-        m_originalTeam: Option<Idx<Team>>, state;
+        m_originalTeam: Option<Idx<Team>>, save;
         /// if T, don't appear to be garrisoned (all stealthy)
-        m_hideGarrisonedStateFromNonallies: bool, state;
-        m_garrisonPointData: [GarrisonPointData; MAX_GARRISON_POINTS] = std::array::from_fn(|_| GarrisonPointData::default()), state;
-        m_garrisonPointsInUse: i32, state;
-        /// the garrison point positions (in world coords). The original has them for three states of the building, from the bones of its model.
-        m_garrisonPoint: [Coord3D; MAX_GARRISON_POINTS] = [Coord3D::default(); MAX_GARRISON_POINTS], state;
+        m_hideGarrisonedStateFromNonallies: bool, save;
+        m_garrisonPointData: [GarrisonPointData; MAX_GARRISON_POINTS] = std::array::from_fn(|_| GarrisonPointData::default()), save(with xferPointData);
+        m_garrisonPointsInUse: i32, save;
+        /// the garrison point positions (in world coords) for pristine, damaged, and really damaged, from the bones of its model
+        m_garrisonPoint: [[Coord3D; MAX_GARRISON_POINTS]; MAX_GARRISON_POINT_CONDITIONS] = [[Coord3D::default(); MAX_GARRISON_POINTS]; MAX_GARRISON_POINT_CONDITIONS], save(with xferPoints);
+        /// TRUE once we have loaded the garrison point positions from the art
+        m_garrisonPointsInitialized: bool, save;
+        /// TRUE when m_exitRallyPoint is valid
+        m_rallyValid: bool, save;
+        /// Point to rally at when exiting structure (if possible)
+        m_exitRallyPoint: Coord3D, save;
+        m_stationPointList: Vec<GarrisonContain_StationPointData>, state;
+        /// The original does not save it, so the points come from the art once more after loading.
+        m_stationGarrisonPointsInitialized: bool, state;
+        m_evacDisposition: EvacDisposition = EvacDisposition::EVAC_BURST_FROM_CENTER, state;
     }
 }
 class!(GarrisonContain = classes::GARRISON_CONTAIN, shared, is OpenContain UpdateModule BehaviorModule);
+
+fn xferPointData(all: &mut [GarrisonPointData; MAX_GARRISON_POINTS], xfer: &mut dyn Xfer) -> xfer::Result<()> {
+    let mut pointDataCount = MAX_GARRISON_POINTS as u16;
+    pointDataCount.xfer(xfer)?;
+    for i in 0..pointDataCount as usize {
+        // More than there is room for are read and dropped.
+        all.get_mut(i).unwrap_or(&mut GarrisonPointData::default()).xfer(xfer)?
+    }
+    Ok(())
+}
+fn xferPoints(all: &mut [[Coord3D; MAX_GARRISON_POINTS]; MAX_GARRISON_POINT_CONDITIONS], xfer: &mut dyn Xfer) -> xfer::Result<()> {
+    xfer::pieceOf(all.as_flattened_mut(), xfer)
+}
 
 /// WEAPONBONUSCONDITION_GARRISONED
 const GARRISONED: u32 = 1 << WeaponBonusConditionType::WEAPONBONUSCONDITION_GARRISONED.0;
 
 impl GarrisonContain {
-    pub const MODULE: ModuleClass = ModuleClass {
-        class: <GarrisonContain as world::Class>::INFO,
-        update: Some(|w, this| Self::update(w, this.cast())),
-        xfer: |w, this, xfer| match this.down() {
-            Some(this) => Self::xfer(w, this, xfer),
-            None => Err(xfer::Error("MODULE_CLASS")),
-        },
-        contain: Some(&Self::CONTAIN),
-        ..OpenContain::MODULE
-    };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..ModuleClass::of::<Self>() };
     const CONTAIN: ContainModuleInterface = ContainModuleInterface {
         isGarrisonable: |_, _| true,
         isEnclosingContainerFor: |w, this, _| data::<GarrisonContainModuleData>(w, this).m_isEnclosingContainer,
@@ -106,7 +133,7 @@ impl GarrisonContain {
 
     fn isValidContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj, checkCapacity: bool) -> bool {
         // zero-health buildings are not garrisonable. ReallyDamaged buildings are not garrisonable as well.
-        let Some(body) = w.owner(this).and_then(|me: Obj| w[me].m_body) else { return false };
+        let Some(body) = w.owner(this).and_then(|me: Obj| Object::getActiveBody(w, me)) else { return false };
         let isBroken = w[body].m_currentHealth <= 0.0 || w[body].m_curDamageState == BodyDamageType::BODY_REALLYDAMAGED;
         !isBroken && !Object::isKindOf(w, rider, KindOfType::KINDOF_NO_GARRISON) && OpenContain::isValidContainerFor(w, this, rider, checkCapacity)
     }
@@ -149,7 +176,7 @@ impl GarrisonContain {
     }
     fn healObjects(w: &mut Now, this: Idx<GarrisonContain>, framesForFullHeal: Real) {
         for obj in w[this].m_containList.clone() {
-            let Some(body) = w[obj].m_body else { continue };
+            let Some(body) = Object::getActiveBody(w, obj) else { continue };
             // if we've been in here long enough ... set our health to max. Else, given the *whole* time it would take to heal this object, lets pretend that the object is at zero health ...
             // and give it a sliver of health as if it were at 0 health and would be fully healed at 'framesForFullHeal'
             let (most, inside) = (w[body].m_maxHealth, w.getFrame() - w[obj].m_containedByFrame);
@@ -168,11 +195,20 @@ impl GarrisonContain {
     pub fn getObjectGarrisonPointIndex(&self, obj: Obj) -> Option<usize> {
         self.m_garrisonPointData.iter().position(|it| it.object == Some(obj))
     }
+    /// Based on the damage state, the index that we should use for the garrison points
+    fn findConditionIndex(w: &W, this: Idx<GarrisonContain>) -> usize {
+        let body = w.owner(this).and_then(|me: Obj| Object::getActiveBody(w, me));
+        match body.map(|body| w[body].m_curDamageState) {
+            Some(BodyDamageType::BODY_DAMAGED) => GarrisonContain_GARRISON_POINT_DAMAGED as usize,
+            Some(BodyDamageType::BODY_REALLYDAMAGED | BodyDamageType::BODY_RUBBLE) => GarrisonContain_GARRISON_POINT_REALLY_DAMAGED as usize,
+            _ => GarrisonContain_GARRISON_POINT_PRISTINE as usize,
+        }
+    }
     /// Given the target position, find the garrison point that is closest to it. only consider free garrison points
-    fn findClosestFreeGarrisonPointIndex(&self, targetPos: &Coord3D) -> Option<usize> {
+    fn findClosestFreeGarrisonPointIndex(&self, conditionIndex: usize, targetPos: &Coord3D) -> Option<usize> {
         let mut closest: Option<(usize, Real)> = None;
         for (i, it) in self.m_garrisonPointData.iter().enumerate() {
-            let distSq = (*targetPos - self.m_garrisonPoint[i]).lengthSqr();
+            let distSq = (*targetPos - self.m_garrisonPoint[conditionIndex][i]).lengthSqr();
             if it.object.is_none() && closest.is_none_or(|(_, best)| distSq < best) {
                 closest = Some((i, distSq))
             }
@@ -186,12 +222,13 @@ impl GarrisonContain {
             return;
         }
         let targetPos = *w[target].getPosition();
-        let Some(index) = w[this].findClosestFreeGarrisonPointIndex(&targetPos) else { return };
+        let conditionIndex = Self::findConditionIndex(w, this);
+        let Some(index) = w[this].findClosestFreeGarrisonPointIndex(conditionIndex, &targetPos) else { return };
         let (targetID, placeFrame) = (w.getID(target), w.getFrame());
         let garrison = &mut w[this];
-        garrison.m_garrisonPointData[index] = GarrisonPointData { object: Some(obj), targetID, placeFrame };
+        garrison.m_garrisonPointData[index] = GarrisonPointData { object: Some(obj), targetID, placeFrame, ..Default::default() };
         garrison.m_garrisonPointsInUse += 1;
-        let pos = garrison.m_garrisonPoint[index];
+        let pos = garrison.m_garrisonPoint[conditionIndex][index];
         setPosition(&mut w.be(obj), &pos)
     }
     /// Remove the object from the garrison point position and replace at the center of the building
@@ -290,16 +327,5 @@ impl GarrisonContain {
                 w[this].m_hideGarrisonedStateFromNonallies = false
             }
         }
-    }
-
-    /// Version 1: Initial version. Those who stand at a window are there by their IDs, and are looked up when all is loaded. Until OpenContain::xfer is written it is the state as bytes.
-    fn xfer(w: &mut Now, this: Idx<GarrisonContain>, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        xfer::xferVersion(xfer, 1)?;
-        let mut bytes = Vec::new();
-        w[this].put(&mut bytes);
-        let count = bytes.len();
-        xfer.xferImplementation(&mut bytes)?;
-        let mut from = &bytes[..count];
-        w[this].take(&mut from)
     }
 }

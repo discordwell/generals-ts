@@ -19,23 +19,19 @@
 //! Translated to Rust and changed: of GameLogic.cpp and ThingFactory.cpp how somebody comes and goes and who has his turn. This crate knows all others: it has the list of the classes of modules, and puts the functions of
 //! the areas into the slots of those who call them.
 
-use ai::AIUpdateInterfaceMembers;
+mod modules;
+use modules::MODULES;
+
 use bitflags::ObjectStatusMaskType;
-use contain::{GarrisonContain, OpenContainMembers};
-use damage::ActiveBodyMembers;
 use enums::*;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
-use moving::PhysicsBehaviorMembers;
 use object::*;
 use std::sync::{Arc, Once};
 use threads::Threads;
 use weapons::{HistoricDamage, WeaponMembers};
 use world::{Class, One, Order, Sees, World};
 use xfer::State;
-
-/// Every class of modules that there is. A new one is a line here.
-const MODULES: &[ModuleClass] = &[PhysicsBehavior::MODULE, ActiveBody::MODULE, OpenContain::MODULE, GarrisonContain::MODULE, AIUpdateInterface::MODULE];
 
 fn fill() {
     static ONCE: Once = Once::new();
@@ -112,47 +108,38 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
 
 /// ThingFactory::newObject: the object with its modules, in the order of the INI file. Then those that sleep and wake have their turns: GameLogic::registerObject.
 fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>>) -> Obj {
-    let (rules, template) = (rules(w), &rules(w).TheThingFactory[m_template]);
+    let template = &rules(w).TheThingFactory[m_template];
     let me = w.begin(Object { m_team, base: Thing { m_template, ..Default::default() }, ..Default::default() });
     for info in &template.m_behaviorModuleInfo {
-        let base = || BehaviorModule { m_moduleData: info.data, ..Default::default() };
-        let update = || UpdateModule { base: base(), ..Default::default() };
-        let datas = &rules.moduleDatas;
-        // Each class has its constructor; ModuleFactory's list of them comes with the piece that makes it whole.
-        let module: Idx<BehaviorModule> = match info.class {
-            PhysicsBehavior::NUMBER => {
-                let physics = w.add(PhysicsBehavior { base: update(), ..PhysicsBehavior::new(datas.get(info.data)) }, me);
-                w[me].m_physics = Some(physics);
-                physics.up()
-            }
-            ActiveBody::NUMBER => {
-                let body = w.add(ActiveBody { base: base(), ..ActiveBody::new(datas.get(info.data)) }, me);
-                w[me].m_body = Some(body);
-                body.up()
-            }
-            GarrisonContain::NUMBER => {
-                let contain = w.add(GarrisonContain { base: OpenContain { base: update(), ..Default::default() }, ..Default::default() }, me);
-                w[me].m_contain = Some(contain.up());
-                contain.up()
-            }
-            AIUpdateInterface::NUMBER => {
-                let attack = w.add(AIAttackState::default(), me);
-                let ai = w.add(AIUpdateInterface { base: update(), m_attackState: Some(attack), m_canTurnInPlace: true, ..Default::default() }, me);
-                w[me].m_ai = Some(ai);
-                ai.up()
-            }
-            class => panic!("no module has the class {class}"),
-        };
-        w[me].m_behaviors.push(module)
+        addBehavior(w, me, info.class, info.data);
     }
     w.the_mut::<GameLogic>().objects.push(me);
     for module in w[me].m_behaviors.clone() {
         let class = moduleClass(w, module);
         if class.update.is_some() {
-            w.enterModule(module, class.phase, 0)
+            w.enterModule(module, class.phase.unwrap_or(world::PHASE_NORMAL), 0)
         }
     }
     me
+}
+/// ModuleFactory::newModule and Object::addBehavior: a module of any class, by its number.
+fn addBehavior(w: &mut Now, me: Obj, class: u16, data: u32) -> Idx<BehaviorModule> {
+    let class = *w.the::<ModuleClasses>().get(class);
+    let module = (class.new)(w, me);
+    w[module].m_moduleData = data;
+    w[me].m_behaviors.push(module);
+    if let Some(constructor) = class.constructor {
+        constructor(w, module)
+    }
+    // getBody, getContain, getAIUpdateInterface ...: what it is one of
+    let (body, contain, ai) = (w.down(module), w.down(module), w.down(module));
+    let object = &mut w[me];
+    object.m_body = body.or(object.m_body);
+    object.m_contain = contain.or(object.m_contain);
+    object.m_ai = ai.or(object.m_ai);
+    // Only of its own class: a train has no m_physics.
+    object.m_physics = module.down().or(object.m_physics);
+    module
 }
 /// WeaponSet::updateWeaponSet, for one weapon
 pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
@@ -173,7 +160,9 @@ fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     let class = moduleClass(w, module.idx().up());
     let disabled = w[w.me()].m_disabledMask;
     match class.update {
-        Some(update) if !disabled.any() || disabled.testForAny(class.disabledTypesToProcess) => update(w, module),
+        Some(update) if !disabled.any() || class.disabledTypesToProcess.is_some_and(|types| disabled.testForAny(types(w, module.idx().up()))) => {
+            update(w, module)
+        }
         Some(_) => UPDATE_SLEEP_NONE, // default, if it is disabled.
         None => UPDATE_SLEEP_FOREVER,
     }
@@ -186,8 +175,11 @@ pub fn update(w: &mut World) {
     for object in w.take_gone::<Object>() {
         let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weapons);
         w.leaveModules(object, &modules);
-        let attack = w[object].m_ai.and_then(|ai| w[ai].m_attackState);
-        attack.into_iter().for_each(|attack| w.give_back(attack));
+        for module in &modules {
+            if let Some(destructor) = w.the::<ModuleClasses>().get(module.class()).destructor {
+                destructor(w, *module)
+            }
+        }
         weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
         modules.into_iter().for_each(|module| w.give_back(module));
         w.end(object)

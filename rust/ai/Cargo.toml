@@ -17,3 +17,5 @@ object = { path = "../object" }
 rules = { path = "../rules" }
 world = { path = "../world" }
 weapons = { path = "../weapons" }
+text = { path = "../text" }
+xfer = { path = "../xfer" }

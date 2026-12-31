@@ -18,21 +18,14 @@
 
 //! Translated to Rust and changed: BehaviorModule.h, UpdateModule.h, DieModule.h, DamageModule.h, CollideModule.h and ContainModule.h: what a module can be asked, whatever class it is of.
 //!
-//! What the C++ has as virtual functions are pointers to functions in a table of the class, and a class takes over those of the class above it that it does not have itself, as in the C++:
-//!
-//! ```text
-//! impl GarrisonContain {
-//!     pub const MODULE: ModuleClass = ModuleClass { contain: Some(&Self::CONTAIN), ..OpenContain::MODULE };
-//!     pub const CONTAIN: ContainModuleInterface = ContainModuleInterface { onContaining: |w, this, rider| Self::onContaining(w, this.cast(), rider), ..OpenContain::CONTAIN };
-//! }
-//! ```
-//! Called they are like any other function: `ContainModuleInterface::onContaining(w, contain, rider)`.
+//! What the C++ has as virtual functions are pointers to functions in a table of the class. In [`ModuleClass`] a class says only what it has itself, and takes over the rest from the class above it when the list
+//! is made. An interface written with [`virtuals!`] says so itself, `..OpenContain::CONTAIN`, and is called like any other function: `ContainModuleInterface::onContaining(w, contain, rider)`.
 
 use crate::*;
 use bitflags::DisabledMaskType;
 use enums::*;
 use math::basetype::Coord3D;
-use world::{ClassInfo, Is, One, PHASE_NORMAL};
+use world::{ClassInfo, Is, One, World, notYet};
 use xfer::{State, Xfer};
 
 /// Makes the table of an interface, with a function for each entry that looks up the class of the module and calls the function of that class. `by` finds the table for a row.
@@ -56,57 +49,106 @@ macro_rules! virtuals {
     };
 }
 
-/// A class of modules. A function that a class has nothing to say to is `None`: then nobody is asked.
+/// A class of modules. A function that a class does not have itself is `None`: then it is that of the class above it, and if none has it, nobody is asked.
+///
+/// ```text
+/// impl TunnelContain {
+///     pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|w, this, info| Self::onDie(w, cast(this), info)), ..ModuleClass::of::<Self>() };
+/// }
+/// ```
 #[derive(Clone, Copy)]
 pub struct ModuleClass {
     pub class: &'static ClassInfo,
+    /// A new row with what `fields!` says. `constructor` does the rest.
+    pub new: fn(&mut Now, Obj) -> Idx<BehaviorModule>,
+    /// What the C++'s constructor does with its data. It calls that of the class above it itself, if that one has one.
+    pub constructor: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    pub xfer: fn(&mut Now, Idx<BehaviorModule>, &mut dyn Xfer) -> xfer::Result<()>,
+    /// When all of a saved game is there.
+    pub loadPostProcess: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    /// The rows that it has beside its own go back: what a destructor deletes.
+    pub destructor: Option<fn(&mut World, Idx<BehaviorModule>)>,
+
     /// UpdateModule::update: for how many frames it sleeps then.
     pub update: Option<fn(&mut W, Mine<UpdateModule>) -> SleepTime>,
-    /// getUpdatePhase
-    pub phase: u8,
+    /// getUpdatePhase: PHASE_NORMAL if nobody says something else
+    pub phase: Option<u8>,
     /// getDisabledTypesToProcess: it has its turn although its object is disabled in one of these ways.
-    pub disabledTypesToProcess: DisabledMaskType,
-    /// getInterfaceMask
-    pub interfaces: i32,
-    pub xfer: fn(&mut Now, Idx<BehaviorModule>, &mut dyn Xfer) -> xfer::Result<()>,
+    pub disabledTypesToProcess: Option<fn(&W, Idx<BehaviorModule>) -> DisabledMaskType>,
+
     pub onObjectCreated: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    pub onDelete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    /// Who owned it, and who owns it now
+    pub onCapture: Option<fn(&mut Now, Idx<BehaviorModule>, u8, u8)>,
+    /// CreateModuleInterface
+    pub onCreate: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    pub onBuildComplete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub onDie: Option<fn(&mut Now, Idx<BehaviorModule>, &DamageInfo)>,
     pub onDamage: Option<fn(&mut Now, Idx<BehaviorModule>, &mut DamageInfo)>,
     pub onHealing: Option<fn(&mut Now, Idx<BehaviorModule>, &mut DamageInfo)>,
     pub onBodyDamageStateChange: Option<fn(&mut Now, Idx<BehaviorModule>, &DamageInfo, BodyDamageType, BodyDamageType)>,
     /// With `None` for the ground
     pub onCollide: Option<fn(&mut W, Mine<BehaviorModule>, Option<Obj>, &Coord3D, &Coord3D)>,
+    /// UpgradeMux
+    pub upgradeImplementation: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub contain: Option<&'static ContainModuleInterface>,
 }
 impl ModuleClass {
-    /// Of a class that only saves what `fields!` says.
+    /// Of a class that saves what `fields!` says.
     pub const fn of<T: world::Class + Is<BehaviorModule> + xfer::Snapshot>() -> ModuleClass {
+        // The row is out of the world meanwhile: what it points to may be asked there.
         ModuleClass {
-            xfer: |w, this, xfer| match this.down::<T>() {
-                Some(this) => w[this].xfer(xfer),
-                None => Err(xfer::Error("MODULE_CLASS")),
+            xfer: |w, this, xfer| {
+                let mut row = std::mem::take(&mut w[own::<T>(this)]);
+                let result = row.xfer(xfer);
+                w[own::<T>(this)] = row;
+                result
             },
-            ..Self::nothing(T::INFO)
+            ..Self::unsaved::<T>()
         }
     }
-    /// Of one that has nothing to say to any question yet.
-    pub const fn nothing(class: &'static ClassInfo) -> ModuleClass {
+    /// Of one that nobody can save yet.
+    pub const fn unsaved<T: world::Class + Is<BehaviorModule>>() -> ModuleClass {
         ModuleClass {
-            class,
+            class: T::INFO,
+            new: |w, owner| w.add(T::default(), owner).up(),
+            constructor: None,
+            xfer: |_, _, _| Err(xfer::Error(T::NAME)),
+            loadPostProcess: None,
+            destructor: None,
             update: None,
-            phase: PHASE_NORMAL,
-            disabledTypesToProcess: DisabledMaskType::NONE,
-            interfaces: 0,
-            xfer: |_, _, _| Err(xfer::Error("a module without xfer")),
+            phase: None,
+            disabledTypesToProcess: None,
             onObjectCreated: None,
+            onDelete: None,
+            onCapture: None,
+            onCreate: None,
+            onBuildComplete: None,
             onDie: None,
             onDamage: None,
             onHealing: None,
             onBodyDamageStateChange: None,
             onCollide: None,
+            upgradeImplementation: None,
             contain: None,
         }
     }
+    /// What it does not have itself it takes over from the class above it.
+    fn inherit(&mut self, above: &ModuleClass) {
+        macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
+        take!(self constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
+    }
+}
+/// `this` as a row of a class of which the table says that it is one.
+#[inline(always)]
+pub fn own<T: world::Class + Is<BehaviorModule>>(this: Idx<BehaviorModule>) -> Idx<T> {
+    debug_assert!(!T::FINAL || this.class() == T::NUMBER);
+    this.cast()
+}
+/// Stands for an `update` that nobody has written yet: the module has no turn any more.
+pub fn later(what: &'static str) -> SleepTime {
+    notYet(what);
+    UPDATE_SLEEP_FOREVER
 }
 
 /// All classes of modules by the numbers of their rows: the crate `logic` has the list.
@@ -115,11 +157,24 @@ pub struct ModuleClasses(Vec<Option<ModuleClass>>);
 impl ModuleClasses {
     pub fn new(all: &[ModuleClass]) -> Self {
         let mut classes = vec![None; all.iter().map(|it| it.class.number as usize + 1).max().unwrap_or(0)];
-        all.iter().for_each(|it| classes[it.class.number as usize] = Some(*it));
+        for it in all {
+            let mut class = *it;
+            for above in it.class.bases {
+                all.iter().filter(|it| it.class.number == *above).for_each(|above| class.inherit(above))
+            }
+            assert!(classes[it.class.number as usize].replace(class).is_none(), "{} has the number of somebody else", it.class.name)
+        }
         ModuleClasses(classes)
     }
     pub fn all(&self) -> impl Iterator<Item = &ModuleClass> {
         self.0.iter().flatten()
+    }
+    #[inline]
+    pub fn get(&self, class: u16) -> &ModuleClass {
+        match self.0.get(class as usize) {
+            Some(Some(class)) => class,
+            _ => panic!("class {class} is not in the list of modules"),
+        }
     }
 }
 impl One for ModuleClasses {
@@ -134,10 +189,7 @@ impl State for ModuleClasses {
 /// The class of a module.
 #[inline]
 pub fn moduleClass(w: &W, module: Idx<BehaviorModule>) -> ModuleClass {
-    match w.the::<ModuleClasses>().0.get(module.class() as usize) {
-        Some(Some(class)) => *class,
-        _ => panic!("{module:?} is of no class in the list of modules"),
-    }
+    *w.the::<ModuleClasses>().get(module.class())
 }
 
 fn containClass(w: &W, contain: Idx<OpenContain>) -> &'static ContainModuleInterface {

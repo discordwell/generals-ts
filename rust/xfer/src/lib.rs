@@ -22,9 +22,11 @@
 //! value has in the memory of the C++, low byte first. The type of a field in Rust says which ([`Saved`]); the macro `fields!` writes the function.
 
 mod kinds;
+mod pointer;
 mod saved;
 mod state;
 pub use kinds::*;
+pub use pointer::*;
 pub use saved::*;
 pub use state::*;
 
@@ -62,6 +64,11 @@ pub trait Xfer {
     fn xferDrawableID(&mut self, id: &mut i32) -> Result<()>;
     /// With a version, but not for the judge. Where the C++ has `xferUser` the matrix goes without one: `save(with xfer::raw)`.
     fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()>;
+
+    /// What is a pointer in memory: `at` is its number there, or none. A file has a name or a number of its own for it, and only who knows the whole world knows which.
+    fn xferPointer(&mut self, _to: Pointed, _at: &mut Option<u32>) -> Result<()> {
+        Err(Error("XFER_POINTER"))
+    }
 
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}

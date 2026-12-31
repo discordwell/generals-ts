@@ -22,6 +22,7 @@
 
 mod armor;
 mod locomotor;
+mod names;
 mod physicsupdate;
 mod science;
 mod store;
@@ -29,6 +30,7 @@ mod thingtemplate;
 mod weapon;
 pub use armor::*;
 pub use locomotor::*;
+pub use names::*;
 pub use physicsupdate::*;
 pub use science::*;
 pub use store::*;

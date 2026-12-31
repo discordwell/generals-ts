@@ -361,12 +361,30 @@ impl AIAttackState {
 #[members]
 impl AIUpdateInterface {
     const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| AIUpdateInterface::constructor(w, own(this))),
+        destructor: Some(|w, this| AIUpdateInterface::destructor(w, own(this))),
         update: Some(|w, this| AIUpdateInterface::update(w, this.cast())),
-        phase: world::PHASE_INITIAL,
+        phase: Some(world::PHASE_INITIAL),
         // who is held in a building goes on
-        disabledTypesToProcess: bitflags::DisabledMaskType::bit(DisabledType::DISABLED_HELD.0),
-        ..ModuleClass::nothing(<AIUpdateInterface as world::Class>::INFO)
+        disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
+        ..ModuleClass::unsaved::<AIUpdateInterface>()
     };
+
+    /// The rows that belong to it: a machine for an attack, its way and its locomotors.
+    fn constructor(w: &mut Now, this: Idx<AIUpdateInterface>) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let (attack, path, set) = (w.add(AIAttackState::default(), me), w.add(Path::default(), me), w.add(LocomotorSet::default(), me));
+        let ai = &mut w[this];
+        (ai.m_attackState, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(path), Some(set), true)
+    }
+    fn destructor(w: &mut world::World, this: Idx<AIUpdateInterface>) {
+        let ai = &mut w[this];
+        let rows = (ai.m_attackState.take(), ai.m_path.take(), ai.m_locomotorSet.take(), std::mem::take(&mut ai.m_turretAI));
+        rows.0.into_iter().for_each(|row| w.give_back(row));
+        rows.1.into_iter().for_each(|row| w.give_back(row));
+        rows.2.into_iter().for_each(|row| w.give_back(row));
+        rows.3.into_iter().flatten().for_each(|row| w.give_back(row))
+    }
 
     /// Of `update` so far: whoever attacks goes on with it, and turns to where he is told to.
     pub fn update(w: &mut W, this: Mine<AIUpdateInterface>) -> SleepTime {

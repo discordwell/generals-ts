@@ -37,7 +37,7 @@ In Chromium a frame takes about a quarter longer than natively on the same worke
 math text enums bitflags ini xfer fields files formats rules     numbers, files, what the INI files say
 world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
-moving damage weapons contain ai ...                             an area each: what its classes do
+thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
 logic                                                            knows them all: the list of module classes, who comes and goes, the frame
 fight                                                            a small fight of our own: the example, the test of both orders, what is measured
 ```
@@ -109,17 +109,20 @@ A builder begins with `then` for everything that is not himself. Where a measure
 
 ### Modules and virtual functions
 
-What the C++ has as virtual functions stands in a table of the class, and a class takes over from the one above it what it does not have itself:
+All classes of modules are there with their fields, a file for each file of the original, in the crate of their area. What the C++ has as virtual functions stands in a table of the class. A class says only what it has itself; what is not there it takes over from the class above it, as in the C++:
 
 ```rust
 impl GarrisonContain {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..OpenContain::MODULE };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..ModuleClass::of::<Self>() };
     const CONTAIN: ContainModuleInterface = ContainModuleInterface { isGarrisonable: |_, _| true, ..OpenContain::CONTAIN };
 }
 ContainModuleInterface::onContaining(w, contain, rider)         // calls the function of whatever class it is
 ```
 
-An interface is written with `virtuals!` (`object/src/modules.rs`). A new class of modules is a file in its area and one line in the list of `logic`.
+`constructor` is what the C++'s constructor does with the data of the module, `destructor` gives back rows that belong to it. A function that the original's class has and nobody has written yet stands in its table as `notYet("TunnelContain.onDie")`: it says its name once, and a module without its `update` has no turn. Whoever writes it puts
+it there.
+
+An interface is written with `virtuals!` (`object/src/modules.rs`). A new class of modules is a file in its area and one line in the list of `logic` (`modules.rs`).
 
 ### States
 
@@ -287,6 +290,7 @@ All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and 
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
 | `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
+| `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |

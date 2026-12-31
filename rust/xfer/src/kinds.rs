@@ -289,6 +289,16 @@ pub fn raw(mtx: &mut Matrix3D, xfer: &mut dyn Xfer) -> Result<()> {
     piece(mtx.Row.as_flattened_mut(), xfer)
 }
 
+/// Many of them, all in one piece.
+pub fn rawAll<const N: usize>(all: &mut [Matrix3D; N], xfer: &mut dyn Xfer) -> Result<()> {
+    let mut numbers: Vec<f32> = all.iter().flat_map(|mtx| mtx.Row.as_flattened().to_vec()).collect();
+    piece(&mut numbers, xfer)?;
+    if xfer.getXferMode() == XferMode::XFER_LOAD {
+        all.iter_mut().zip(numbers.chunks(12)).for_each(|(mtx, numbers)| mtx.Row.as_flattened_mut().copy_from_slice(numbers))
+    }
+    Ok(())
+}
+
 fn wide(text: &UnicodeString) -> Vec<u8> {
     text.iter().flat_map(|c| c.to_le_bytes()).collect()
 }

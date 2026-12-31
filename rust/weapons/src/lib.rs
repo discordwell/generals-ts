@@ -1,4 +1,30 @@
 //! Weapons: whether they reach, when they may shoot, and whom a shot hits.
 
+mod assistedtargetingupdate;
+mod bunkerbusterbehavior;
+mod countermeasuresbehavior;
+mod demotrapupdate;
+mod dumbprojectilebehavior;
+mod empupdate;
+mod firingtracker;
+mod missileaiupdate;
+mod missilelauncherbuildingupdate;
+mod neutronmissileupdate;
+mod pointdefenselaserupdate;
+mod projectilestreamupdate;
+mod smartbombtargethomingupdate;
 mod weapon;
+pub use assistedtargetingupdate::*;
+pub use bunkerbusterbehavior::*;
+pub use countermeasuresbehavior::*;
+pub use demotrapupdate::*;
+pub use dumbprojectilebehavior::*;
+pub use empupdate::*;
+pub use firingtracker::*;
+pub use missileaiupdate::*;
+pub use missilelauncherbuildingupdate::*;
+pub use neutronmissileupdate::*;
+pub use pointdefenselaserupdate::*;
+pub use projectilestreamupdate::*;
+pub use smartbombtargethomingupdate::*;
 pub use weapon::*;

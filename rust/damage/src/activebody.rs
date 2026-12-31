@@ -27,7 +27,16 @@ const YELLOW_DAMAGE_PERCENT: Real = 0.25;
 
 #[members]
 impl ActiveBody {
-    const MODULE: ModuleClass = ModuleClass::nothing(<ActiveBody as world::Class>::INFO);
+    const MODULE: ModuleClass = ModuleClass { constructor: Some(|w, this| ActiveBody::constructor(w, own(this))), ..ModuleClass::of::<ActiveBody>() };
+
+    fn constructor(w: &mut Now, this: Idx<ActiveBody>) {
+        let data = data::<ActiveBodyModuleData>(w, this);
+        let body = &mut w[this];
+        body.m_currentHealth = data.m_initialHealth;
+        body.m_prevHealth = data.m_initialHealth;
+        body.m_maxHealth = data.m_maxHealth;
+        body.m_initialHealth = data.m_initialHealth
+    }
 
     fn calcDamageState(w: &W, health: Real, maxHealth: Real) -> BodyDamageType {
         let ratio = health / maxHealth;

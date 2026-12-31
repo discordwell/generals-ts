@@ -1,6 +1,32 @@
 //! Being inside of something: houses so far, then transports, tunnels, caves.
 
+mod autofindhealingupdate;
+mod cavecontain;
 mod garrisoncontain;
+mod healcontain;
+mod helixcontain;
+mod internethackcontain;
+mod mobnexuscontain;
 mod opencontain;
+mod overlordcontain;
+mod parachutecontain;
+mod railedtransportaiupdate;
+mod railedtransportcontain;
+mod riderchangecontain;
+mod transportcontain;
+mod tunnelcontain;
+pub use autofindhealingupdate::*;
+pub use cavecontain::*;
 pub use garrisoncontain::*;
+pub use healcontain::*;
+pub use helixcontain::*;
+pub use internethackcontain::*;
+pub use mobnexuscontain::*;
 pub use opencontain::*;
+pub use overlordcontain::*;
+pub use parachutecontain::*;
+pub use railedtransportaiupdate::*;
+pub use railedtransportcontain::*;
+pub use riderchangecontain::*;
+pub use transportcontain::*;
+pub use tunnelcontain::*;

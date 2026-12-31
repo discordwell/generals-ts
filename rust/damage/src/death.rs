@@ -41,7 +41,7 @@ impl Object {
     }
 
     pub fn attemptDamage(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
-        if let Some(body) = w[this].m_body {
+        if let Some(body) = Object::getActiveBody(w, this) {
             ActiveBody::attemptDamage(w, this, body, damageInfo)
         }
 
@@ -77,7 +77,7 @@ impl Object {
 
     pub fn kill(w: &mut Now, this: Obj) {
         // Do unmodifiable damage equal to their max health to kill.
-        let Some(body) = w[this].m_body else { return };
+        let Some(body) = Object::getActiveBody(w, this) else { return };
         let mut damageInfo = DamageInfo {
             in_: DamageInfoInput {
                 m_damageType: DamageType::DAMAGE_UNRESISTABLE,
@@ -141,7 +141,7 @@ impl Object {
         }
         tracker.m_currentLevel = VeterancyLevel(levelIndex as i32);
         if tracker.m_currentLevel != oldLevel
-            && let Some(body) = w[this].m_body
+            && let Some(body) = Object::getActiveBody(w, this)
         {
             ActiveBody::onVeterancyLevelChanged(w, this, body, HEALTH_BONUS[levelIndex])
         }

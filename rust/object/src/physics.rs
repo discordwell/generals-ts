@@ -18,12 +18,13 @@
 
 //! Translated to Rust and changed: PhysicsUpdate.h: what a PhysicsBehavior knows of itself. What it does is in the crate `moving`.
 
+use crate::classes;
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use math::trig::Sqrt;
 use rules::{PhysicsBehaviorModuleData, Real};
-use world::UpdateModule;
+use world::{BehaviorModule, UpdateModule, class};
 
 fields! {
     /// Simple rigid body physics update module. In the order of the saved game.
@@ -71,11 +72,10 @@ fields! {
 pub const INVALID_VEL_MAG: Real = -1.0;
 
 impl PhysicsBehavior {
-    pub fn new(data: &PhysicsBehaviorModuleData) -> Self {
-        let mut this = PhysicsBehavior { m_mass: data.m_mass, ..Default::default() };
-        this.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_BOUNCE, data.m_allowBouncing);
-        this.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_COLLIDE_FORCE, data.m_allowCollideForce);
-        this
+    pub fn construct(&mut self, data: &PhysicsBehaviorModuleData) {
+        self.m_mass = data.m_mass;
+        self.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_BOUNCE, data.m_allowBouncing);
+        self.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_COLLIDE_FORCE, data.m_allowCollideForce)
     }
     pub fn setFlag(&mut self, f: PhysicsBehavior_PhysicsFlagsType, set: bool) {
         if set { self.m_flags |= f.0 } else { self.m_flags &= !f.0 }
@@ -106,3 +106,4 @@ impl PhysicsBehavior {
         self.m_velMag
     }
 }
+class!(PhysicsBehavior = classes::PHYSICS_BEHAVIOR, shared, is UpdateModule BehaviorModule);

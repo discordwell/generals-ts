@@ -8,6 +8,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+air = { path = "../air" }
+economy = { path = "../economy" }
+powers = { path = "../powers" }
+small = { path = "../small" }
+thing = { path = "../thing" }
 ai = { path = "../ai" }
 bitflags = { path = "../bitflags" }
 contain = { path = "../contain" }

@@ -92,6 +92,16 @@ impl<T: Plain, const N: usize> Saved for [T; N] {
     }
 }
 
+/// Many coordinates in one piece.
+pub fn pieceOf(all: &mut [Coord3D], xfer: &mut dyn Xfer) -> Result<()> {
+    let mut numbers: Vec<f32> = all.iter().flat_map(|c| [c.x, c.y, c.z]).collect();
+    piece(&mut numbers, xfer)?;
+    if xfer.getXferMode() == XferMode::XFER_LOAD {
+        all.iter_mut().zip(numbers.chunks(3)).for_each(|(c, n)| *c = Coord3D { x: n[0], y: n[1], z: n[2] })
+    }
+    Ok(())
+}
+
 /// Coordinates and colours: their numbers one after the other.
 macro_rules! coordinates {
     ($($name:ty as $numbers:ty),*) => {$(
