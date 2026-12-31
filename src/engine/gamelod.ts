@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/GameLOD.h. Take this line away when the file is translated.
 
-import { ChipsetType, CpuType, DynamicGameLODLevel, type FieldParse, ParticlePriorityType, StaticGameLODLevel, blank, untranslated } from './all.ts'
+import { ChipsetType, CpuType, DynamicGameLODLevel, type FieldParse, INI, ParticlePriorityType, type Ref, StaticGameLODLevel, StaticGameLODNames, blank, untranslated } from './all.ts'
 
 export class StaticGameLODInfo {
   m_minFPS: number = 0
@@ -135,4 +135,9 @@ export class GameLODManager {
   applyStaticLODLevel(level: StaticGameLODLevel): void { return untranslated('GameLODManager::applyStaticLODLevel') }
   applyDynamicLODLevel(level: DynamicGameLODLevel): void { return untranslated('GameLODManager::applyDynamicLODLevel') }
   refreshCustomStaticLODLevel(): void { return untranslated('GameLODManager::refreshCustomStaticLODLevel') }
+}
+
+/** INI::parseStaticGameLODLevel */
+export function parseStaticGameLODLevel(ini: INI, instance: unknown, store: Ref<StaticGameLODLevel>): void {
+  store.value = INI.scanIndexList(ini.getNextToken(), StaticGameLODNames) as StaticGameLODLevel
 }

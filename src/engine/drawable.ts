@@ -179,7 +179,7 @@ export class Drawable extends Thing implements Snapshot {
   getClientUpdateModules(): ClientUpdateModule[] | null { return untranslated('Drawable::getClientUpdateModules') }
   findClientUpdateModule(key: NameKeyType): ClientUpdateModule | null { return untranslated('Drawable::findClientUpdateModule') }
   getDrawModulesNonDirty(): DrawModule | null { return untranslated('Drawable::getDrawModulesNonDirty') }
-  getDrawModules(): DrawModule | null { return untranslated('Drawable::getDrawModules') }
+  getDrawModules(): DrawModule[] { return untranslated('Drawable::getDrawModules') }
   setDrawableStatus(bit: DrawableStatus): void { return untranslated('Drawable::setDrawableStatus') }
   clearDrawableStatus(bit: DrawableStatus): void { return untranslated('Drawable::clearDrawableStatus') }
   testDrawableStatus(bit: DrawableStatus): boolean { return untranslated('Drawable::testDrawableStatus') }

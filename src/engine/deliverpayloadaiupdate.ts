@@ -136,7 +136,36 @@ export class DeliverPayloadData {
   m_deliveryDecalTemplate: RadiusDecalTemplate = blank(() => new RadiusDecalTemplate())
   m_deliveryDecalRadius: number = 0
   constructor() {  }
-  static getFieldParse(): FieldParse | null { return untranslated('DeliverPayloadData::getFieldParse') }
+  /** The compiler of the C++ writes these two. */
+  set(that: DeliverPayloadData): this {
+    this.m_visibleDropBoneName = that.m_visibleDropBoneName
+    this.m_visibleSubObjectName = that.m_visibleSubObjectName
+    this.m_visiblePayloadTemplateName = that.m_visiblePayloadTemplateName
+    this.m_distToTarget = that.m_distToTarget
+    this.m_preOpenDistance = that.m_preOpenDistance
+    this.m_maxAttempts = that.m_maxAttempts
+    this.m_dropOffset.set(that.m_dropOffset)
+    this.m_dropVariance.set(that.m_dropVariance)
+    this.m_dropDelay = that.m_dropDelay
+    this.m_fireWeapon = that.m_fireWeapon
+    this.m_selfDestructObject = that.m_selfDestructObject
+    this.m_visibleNumBones = that.m_visibleNumBones
+    this.m_diveStartDistance = that.m_diveStartDistance
+    this.m_diveEndDistance = that.m_diveEndDistance
+    this.m_strafingWeaponSlot = that.m_strafingWeaponSlot
+    this.m_visibleItemsDroppedPerInterval = that.m_visibleItemsDroppedPerInterval
+    this.m_inheritTransportVelocity = that.m_inheritTransportVelocity
+    this.m_isParachuteDirectly = that.m_isParachuteDirectly
+    this.m_exitPitchRate = that.m_exitPitchRate
+    this.m_strafeFX = that.m_strafeFX
+    this.m_strafeLength = that.m_strafeLength
+    this.m_visiblePayloadWeaponTemplate = that.m_visiblePayloadWeaponTemplate
+    this.m_deliveryDecalTemplate.set(that.m_deliveryDecalTemplate)
+    this.m_deliveryDecalRadius = that.m_deliveryDecalRadius
+    return this
+  }
+  clone(): DeliverPayloadData { return new DeliverPayloadData().set(this) }
+  static getFieldParse(): readonly FieldParse<DeliverPayloadData>[] { return untranslated('DeliverPayloadData::getFieldParse') }
 }
 
 export class DeliverPayloadAIUpdate extends AIUpdateInterface {

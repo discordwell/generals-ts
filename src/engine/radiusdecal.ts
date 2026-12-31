@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/RadiusDecal.h. Take this line away when the file is translated.
 
-import { Coord3D, INI, Player, Shadow, ShadowType, Xfer, untranslated } from './all.ts'
+import { Coord3D, INI, Player, type Ref, Shadow, ShadowType, Xfer, untranslated } from './all.ts'
 
 export class RadiusDecal {
   m_template: RadiusDecalTemplate | null = null
@@ -45,8 +45,20 @@ export class RadiusDecalTemplate {
   m_color: number = 0
   m_onlyVisibleToOwningPlayer: boolean = false
   constructor() {  }
+  /** The compiler of the C++ writes these two. */
+  set(that: RadiusDecalTemplate): this {
+    this.m_name = that.m_name
+    this.m_shadowType = that.m_shadowType
+    this.m_minOpacity = that.m_minOpacity
+    this.m_maxOpacity = that.m_maxOpacity
+    this.m_opacityThrobTime = that.m_opacityThrobTime
+    this.m_color = that.m_color
+    this.m_onlyVisibleToOwningPlayer = that.m_onlyVisibleToOwningPlayer
+    return this
+  }
+  clone(): RadiusDecalTemplate { return new RadiusDecalTemplate().set(this) }
   valid(): boolean { return untranslated('RadiusDecalTemplate::valid') }
   xferRadiusDecalTemplate(xfer: Xfer | null): void { return untranslated('RadiusDecalTemplate::xferRadiusDecalTemplate') }
   createRadiusDecal(pos: Coord3D, radius: number, owningPlayer: Player | null, result: RadiusDecal): void { return untranslated('RadiusDecalTemplate::createRadiusDecal') }
-  static parseRadiusDecalTemplate(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('RadiusDecalTemplate::parseRadiusDecalTemplate') }
+  static parseRadiusDecalTemplate(ini: INI, instance: unknown, store: Ref<RadiusDecalTemplate>, userData: unknown): void { return untranslated('RadiusDecalTemplate::parseRadiusDecalTemplate') }
 }
