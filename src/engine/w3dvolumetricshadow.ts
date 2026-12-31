@@ -419,7 +419,7 @@ function constructVolume(geomMesh: W3DShadowGeometryMesh, lightPosObject: Vector
   shadowVolume.m_numActivePolygon = 0
   shadowVolume.m_numActiveVertex = 0
   const numEdges = numSilhouetteIndices >> 1
-  if (!numEdges) return // nothing to draw. Both originals return before the counts are 0, and the old volume goes on turning with a door that no longer throws a shadow.
+  if (!numEdges) return // nothing to draw. A repair: both originals return before the counts are 0, and the old volume goes on turning with a door that no longer throws a shadow.
 
   builtMesh = geomMesh
   lightX = lightPosObject.X

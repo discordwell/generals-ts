@@ -35,6 +35,7 @@ Everything else is as in the original, its faults too: a comment says where one 
 - A temporary state that is replaced during its own update is not ended in the place of the new one (`AIStateMachine.updateStateMachine`).
 - After loading a game: units know again whom a mission's script told them to attack first (`AIUpdateInterface.loadPostProcess`); a power plant that is switched off gives no power (`Object.xfer`, `PowerPlantUpgrade`,
   `OverchargeBehavior`); who has reached his place at a dock has reached it (`DockUpdate`); the last carriage of a train does not take its own locomotive (`RailroadBehavior.pulls`).
+- The shadow of a part that no longer throws one is gone (`constructVolume` of `w3dvolumetricshadow.ts`). Both originals go on drawing the old one, turned with the part: a dark band on a bomber whose bay has opened.
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 
 ## Numbers
