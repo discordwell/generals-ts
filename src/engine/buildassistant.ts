@@ -385,7 +385,7 @@ export class BuildAssistant extends SubsystemInterface {
   }
 
   /** Check for objects preventing building at this location. */
-  isLocationClearOfObjects(worldPos: Coord3D | null, build: ThingTemplate | null, angle: number, builderObject: Object | null, options: number, thePlayer: Player | null): LegalBuildCode {
+  isLocationClearOfObjects(worldPos: Coord3D, build: ThingTemplate | null, angle: number, builderObject: Object | null, options: number, thePlayer: Player | null): LegalBuildCode {
     const onlyCheckEnemies = options === NO_ENEMY_OBJECT_OVERLAP
     const iter = G.ThePartitionManager!.iteratePotentialCollisions(worldPos, build!.getTemplateGeometryInfo(), angle)!
     for (let them = iter.first(); them; them = iter.next()) {
@@ -499,7 +499,7 @@ export class BuildAssistant extends SubsystemInterface {
     }
     myGeom.setMajorRadius(fround(myFactoryExitWidth / 2))
     if (myFactoryExitWidth > 0) {
-      myExitPos.set(worldPos!)
+      myExitPos.set(worldPos)
       checkMyExit = true
       const c = WWMath.Cos(angle)
       const s = WWMath.Sin(angle)
@@ -553,7 +553,7 @@ export class BuildAssistant extends SubsystemInterface {
         hisExitPos.x = fround(hisExitPos.x + fround(c * offset))
         hisExitPos.y = fround(hisExitPos.y + fround(s * offset))
       }
-      if (G.ThePartitionManager!.geomCollidesWithGeom(them.getPosition(), hisBounds, them.getOrientation(), worldPos, myBounds, angle)) {
+      if (G.ThePartitionManager!.geomCollidesWithGeom(them.getPosition()!, hisBounds, them.getOrientation(), worldPos, myBounds, angle)) {
         G.TheTerrainVisual!.addFactionBib(them, true)
         return LBC_OBJECTS_IN_THE_WAY
       }
@@ -564,7 +564,7 @@ export class BuildAssistant extends SubsystemInterface {
       // an immobile object will obstruct our building no matter what team it's on
       if (them.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
         // Check for overlap of my exit rectangle to his geom info.
-        if (checkMyExit && G.ThePartitionManager!.geomCollidesWithGeom(them.getPosition(), hisBounds, them.getOrientation(), myExitPos, myGeom, angle)) {
+        if (checkMyExit && G.ThePartitionManager!.geomCollidesWithGeom(them.getPosition()!, hisBounds, them.getOrientation(), myExitPos, myGeom, angle)) {
           G.TheTerrainVisual!.addFactionBib(them, true)
           return LBC_OBJECTS_IN_THE_WAY
         }
@@ -584,17 +584,17 @@ export class BuildAssistant extends SubsystemInterface {
   }
 
   /** Query if we can build at this location.  'builderObject' is used for queries that require a pathfind check and should be null if not required */
-  isLocationLegalToBuild(worldPos: Coord3D | null, build: ThingTemplate | null, angle: number, options: number, builderObject: Object | null, player: Player | null): LegalBuildCode {
+  isLocationLegalToBuild(worldPos: Coord3D, build: ThingTemplate | null, angle: number, options: number, builderObject: Object | null, player: Player | null): LegalBuildCode {
     // You just can't never build off the map, regardless of options.  jba.
     G.TheTerrainLogic!.getMaximumPathfindExtent(mapExtent)
-    if (!mapExtent.isInRegionNoZ(worldPos!)) {
+    if (!mapExtent.isInRegionNoZ(worldPos)) {
       return LBC_RESTRICTED_TERRAIN
     }
 
     // check shroud level
     // This should be the first check, since returning other errors for shrouded areas could be used to game the system
     if (BitTest(options, SHROUD_REVEALED)) {
-      G.ThePartitionManager!.worldToCell(worldPos!.x, worldPos!.y, cellRefX, cellRefY)
+      G.ThePartitionManager!.worldToCell(worldPos.x, worldPos.y, cellRefX, cellRefY)
       let playerIndex = -1
       if (builderObject && builderObject.getControllingPlayer()) playerIndex = builderObject.getControllingPlayer()!.getPlayerIndex()
       if (G.ThePartitionManager!.getShroudStatusForPlayer(playerIndex, cellRefX.value, cellRefY.value) !== CellShroudStatus.CELLSHROUD_CLEAR) {
@@ -630,7 +630,7 @@ export class BuildAssistant extends SubsystemInterface {
       if (tooClose !== null) {
         const tooCloseGeom = tooClose.getGeometryInfo().clone()
         tooCloseGeom.expandFootprint(G.TheWritableGlobalData!.m_SupplyBuildBorder)
-        if (G.ThePartitionManager!.geomCollidesWithGeom(worldPos, build!.getTemplateGeometryInfo(), angle, tooClose.getPosition(), tooCloseGeom, tooClose.getOrientation())) {
+        if (G.ThePartitionManager!.geomCollidesWithGeom(worldPos, build!.getTemplateGeometryInfo(), angle, tooClose.getPosition()!, tooCloseGeom, tooClose.getOrientation())) {
           G.TheTerrainVisual!.addFactionBib(tooClose, true, G.TheWritableGlobalData!.m_SupplyBuildBorder)
           return LBC_TOO_CLOSE_TO_SUPPLIES
         }
