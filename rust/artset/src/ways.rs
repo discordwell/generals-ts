@@ -5,32 +5,41 @@ use crate::list::Row;
 pub struct Way {
     /// Changes with whatever changes its pictures.
     pub name: &'static str,
-    /// Nets and how much each counts
+    /// Nets of the crate `nets` and how much each counts
     pub nets: &'static [(&'static str, f32)],
+    /// How much counts beside them what the small net of the crate `enlarge` makes: scratches and grain, too much of it by itself
+    pub grain: f32,
+    /// How much of the finest is laid upon it once more: the mean of several nets is a little soft.
+    pub crisp: f32,
 }
 
-/// Metal, walls, roofs, concrete: their grain stays.
-const HARD: Way = Way { name: "hard-1", nets: &[("textures", 1.0)] };
-/// Grass, rock, leaves, cloth, faces and letters
-const SOFT: Way = Way { name: "soft-1", nets: &[("general", 1.0)] };
-/// What is both: a building with its signs, a vehicle with its number
-const MIXED: Way = Way { name: "mixed-1", nets: &[("textures", 0.6), ("general", 0.4)] };
+/// What belongs to a side, plants and roads: one net takes the squares of the packing away and keeps the grain, the other draws straight edges and clean letters. Where both see a line it stays sharp, and what only one invents
+/// goes under.
+const THINGS: Way = Way { name: "things-3", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.25, crisp: 0.4 };
+/// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
+const TOWNS: Way = Way { name: "towns-1", nets: &[("general", 1.0)], grain: 0.3, crisp: 0.3 };
+/// Ground, water, sky, windows with their small pictures, puffs
+const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
 
-pub const ALL: [&Way; 3] = [&HARD, &SOFT, &MIXED];
+pub const ALL: [&Way; 3] = [&THINGS, &TOWNS, &REST];
+/// The net that makes the outlines of holes larger
+pub const FOR_COVER: &str = "general";
 
-/// Words in the names of the ground's kinds that say what it is: these belong to no net that knows only metal and stone.
-fn grows(row: &Row) -> bool {
-    row.is("W3DTree") || row.sides.contains("shrubbery")
+/// Sides begin with a capital letter, and beside them stand the kinds of objects.
+fn belongs_to_a_side(row: &Row) -> bool {
+    row.sides.iter().any(|side| side.starts_with(|first: char| first.is_ascii_uppercase()) && side != "Civilian")
+        || row.sides.contains("infantry")
+        || row.sides.contains("vehicle")
 }
 
 /// The way and how many times as large
 pub fn of(row: &Row) -> (&'static Way, usize) {
-    let way = if row.is("TerrainType") || grows(row) || row.is("Image") || row.is("MapPreview") || row.sides.contains("infantry") {
-        &SOFT
+    let way = if row.is("W3DTree") || row.is("TerrainRoadType") || row.is("RoadType") || row.is("model") && belongs_to_a_side(row) {
+        &THINGS
     } else if row.is("model") {
-        &MIXED
+        &TOWNS
     } else {
-        &HARD
+        &REST
     };
     // What has as many points as the finest screen shows of it needs no more, but its blocks go.
     let scale = match row.density {
@@ -40,9 +49,8 @@ pub fn of(row: &Row) -> (&'static Way, usize) {
     (way, if row.width.max(row.height) * scale > 4096 { 2 } else { scale })
 }
 
-/// By which way a picture was made. The number goes up with whatever else changes such pictures.
+/// By which way a picture was made.
 pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
-    let around = if row.cover == "solid" { 2 } else { 3 };
-    format!("{} {scale} {around}", way.name)
+    format!("{} {scale}", way.name)
 }

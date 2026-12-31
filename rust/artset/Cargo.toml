@@ -14,3 +14,4 @@ draw = { path = "../draw" }
 enlarge = { path = "../enlarge" }
 files = { path = "../files" }
 formats = { path = "../formats" }
+nets = { path = "../nets" }
