@@ -2870,7 +2870,7 @@ export class Object extends Thing implements Snapshot {
     // This will only be called if we were NOT disabled before coming into this function.
     if (edgeCase) this.onDisabledEdge(true)
   }
-  isDisabledByType(type: DisabledType): boolean { return TEST_DISABLEDMASK(this.m_disabledMask, type) }
+  isDisabledByType(type: DisabledType): boolean { return this.m_isDisabled && TEST_DISABLEDMASK(this.m_disabledMask, type) }
   pauseAllSpecialPowers(disabling: boolean): void {
     for (const m of this.m_behaviors) {
       const sp = m.getSpecialPower()
