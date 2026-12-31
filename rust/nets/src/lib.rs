@@ -9,6 +9,7 @@
 mod kinds;
 mod larger;
 mod ops;
+mod quick;
 mod relief;
 mod weights;
 

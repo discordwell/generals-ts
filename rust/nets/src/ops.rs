@@ -1,5 +1,6 @@
 //! What the nets are made of. A picture inside a net: for each point a list of numbers, point beside point, row below row.
 
+use crate::quick::Quick;
 use std::cell::Cell;
 
 #[cfg(target_feature = "avx512f")]
@@ -185,11 +186,20 @@ pub struct Dense {
     pub outputs: usize,
     weights: Vec<f32>,
     more: Vec<f32>,
+    /// Where it is worth it: then it has the weights.
+    quick: Option<Quick>,
 }
 
 impl Dense {
     /// PyTorch's order: outputs, inputs, rows, columns
     pub fn new(weights: &[f32], more: Option<&[f32]>, inputs: usize, outputs: usize, side: usize) -> Dense {
+        if side == 3 && inputs >= 8 && outputs > W {
+            let quick = Some(Quick::new(weights, more, inputs, outputs));
+            return Dense { block: O, side, inputs, outputs, weights: Vec::new(), more: Vec::new(), quick };
+        }
+        Dense::plain(weights, more, inputs, outputs, side)
+    }
+    pub fn plain(weights: &[f32], more: Option<&[f32]>, inputs: usize, outputs: usize, side: usize) -> Dense {
         assert_eq!(weights.len(), inputs * outputs * side * side);
         let block = if outputs <= W { W } else { O };
         let blocks = outputs.div_ceil(block);
@@ -205,7 +215,7 @@ impl Dense {
         if let Some(more) = more {
             bias[..outputs].copy_from_slice(more);
         }
-        Dense { block, side, inputs, outputs, weights: packed, more: bias }
+        Dense { block, side, inputs, outputs, weights: packed, more: bias, quick: None }
     }
 
     /// From the first `inputs` of the numbers of each point
@@ -221,6 +231,9 @@ impl Dense {
     }
     /// From the numbers behind the first `skip` of each point
     pub fn run_from(&self, from: &T, skip: usize, to: &mut T, at: usize) {
+        if let Some(quick) = &self.quick {
+            return quick.run(from, skip, to, at);
+        }
         let (w, h, i, r) = (from.w, from.h, self.inputs, self.side / 2);
         let padded;
         let (source, step) = if r == 0 {
