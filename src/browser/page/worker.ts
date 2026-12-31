@@ -178,7 +178,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   startMiles(link)
 
   if (rooms) openLines(rooms)
-  // What stands before the menu is not for somebody who comes to a room.
+  // Without the map behind the menu, which somebody who comes to a room does not see.
   if (rooms?.code) words = [...words, '-quickstart']
 
   // WinMain
@@ -199,12 +199,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     starting.update() // The menu comes first, and goes when the game begins.
     startSkirmish(skirmish)
   }
-  if (rooms?.code) {
-    G.TheWritableGlobalData!.m_playIntro = false
-    G.TheWritableGlobalData!.m_afterIntro = true
-    starting.update()
-    enterRoom(rooms.code)
-  }
+  if (rooms?.code) enterRoom(rooms.code)
   WinMainFile.IsIconic = held ?? false
   if (DEVELOPMENT) {
     measure(G.TheGameLogic!, 'UPDATE', times.logic)

@@ -10,10 +10,11 @@
 
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { connect, createServer, type Server, type Socket } from 'node:net'
+import { createServer, type Server, type Socket } from 'node:net'
 import { availableParallelism, homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Door, tell } from './relay/door.ts'
 
 /** What a process says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
 export interface Count {
@@ -38,9 +39,10 @@ export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const place = join(root, 'build/relay')
-const DOOR = join(place, 'door')
 const LOG = join(place, 'log')
 const LOG_SIZE = 1 << 20
+/** What runs in this process itself, of the version in that folder. */
+const programOf = (folder: string): string => ['tools/relay.ts', 'tools/relay/door.ts'].map(file => join(folder, file)).map(file => (existsSync(file) ? readFileSync(file, 'utf8') : '')).join()
 /** Those of src/net/relay.ts. */
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'
 const HOUR = 3_600_000
@@ -190,7 +192,7 @@ class Front {
   private newest: { commit: string; workers: Worker[] } | null = null
   /** The versions before it, the oldest first. */
   private readonly older: { commit: string; workers: Worker[]; since: number }[] = []
-  private readonly program = readFileSync(import.meta.filename)
+  private readonly program = programOf(root)
   private isOutdated = false
   /** Seconds until a process that has broken off is started again. */
   private patience: number = 1
@@ -317,7 +319,7 @@ class Front {
       log(`rooms ${rooms} (most ${this.hour.rooms}), players ${players}, watchers ${watchers}, processor ${processor} %, memory ${memory} MB, up ${up} MB, down ${down} MB, versions ${Object.keys(this.versions).length}`)
       this.hour = { at: now, rooms, before: new Map(workers.map(worker => [worker, worker.count])), gone: { processor: 0, up: 0, down: 0 } }
     }
-    if (this.isOutdated && this.sum('rooms') === 0 && !readFileSync(import.meta.filename).equals(this.program)) {
+    if (this.isOutdated && this.sum('rooms') === 0 && programOf(root) !== this.program) {
       log('starts again, since this process itself has a new version')
       process.exit()
     }
@@ -326,10 +328,10 @@ class Front {
   /** Another version is to be handed out from now on. It is made already. */
   async update(commit: string): Promise<string> {
     if (commit !== this.newest?.commit) await this.start(commit)
-    if (readFileSync(join(folderOf(commit), 'tools/relay.ts')).equals(this.program)) return 'New rooms are on it now.'
+    if (programOf(folderOf(commit)) === this.program) return 'New rooms are on it now.'
     // Only systemd starts it again.
     this.isOutdated = process.env.INVOCATION_ID !== undefined
-    return `New rooms are on it now. tools/relay.ts itself has changed too: it ${this.isOutdated ? 'starts again when there is no room' : 'has to be started again'}.`
+    return `New rooms are on it now. What runs it has changed too: it ${this.isOutdated ? 'starts again when there is no room' : 'has to be started again'}.`
   }
 }
 
@@ -341,25 +343,19 @@ function answer(socket: Socket, status: string, type: string, body: string): voi
 const listen = (server: Server, ...where: [string] | [number, string?]): Promise<void> =>
   new Promise((resolve, reject) => server.once('error', reject).listen(...(where as [number]), resolve))
 /** Tells the running relay to take this version, and says what it says. Fails when it cannot. */
-const knock = (commit: string): Promise<string> =>
-  new Promise((resolve, reject) => {
-    let said = ''
-    connect(DOOR).on('data', piece => (said += piece)).on('error', () => resolve('No relay runs here.')).end(commit)
-      .on('end', () => said.startsWith(FAILED) ? reject(new Error(said)) : resolve(said))
-  })
+async function knock(commit: string): Promise<string> {
+  const said = (await tell(root, commit)) ?? 'No relay runs here.'
+  if (said.startsWith(FAILED)) throw new Error(said)
+  return said
+}
 const FAILED = 'It stays as it was: '
 
 async function serve(port: number, isProxied: boolean): Promise<void> {
   const front = new Front(isProxied)
+  await new Door(root, commit => front.update(commit).catch(error => FAILED + reason(error))).open()
   const server = createServer(socket => front.receive(socket))
   server.maxConnections = 1000
   await listen(server, port, ...(isProxied ? ['127.0.0.1'] : []) as [string?])
-  // A second one would not have got the port, so this door is an old one.
-  mkdirSync(place, { recursive: true })
-  rmSync(DOOR, { force: true })
-  await listen(createServer({ allowHalfOpen: true }, socket => {
-    socket.on('error', () => {}).once('data', commit => void front.update(commit.toString()).catch(error => FAILED + reason(error)).then(said => socket.end(said)))
-  }), DOOR)
   log(`starts on port ${port}`)
   // Whatever goes wrong with one of them, the games of the others go on.
   process.on('uncaughtException', error => log(`a fault: ${reason(error)}`))

@@ -75,9 +75,21 @@ export function sayWhyClosed(): void {
   if (reason !== '') MessageBoxOk(G.TheGameText!.fetch('LAN:JoinFailed'), G.TheGameText!.fetch(reason), null)
 }
 
-/** Goes into a room, and shows it when the relay has answered. */
+/** The films before the main menu are not for somebody who comes to a room. */
+function endIntro(): void {
+  const TheGlobalData = G.TheWritableGlobalData!
+  if (!TheGlobalData.m_playIntro && !TheGlobalData.m_afterIntro) return
+  Object.assign(TheGlobalData, { m_playIntro: false, m_playSizzle: false, m_afterIntro: true })
+  if (G.TheDisplay!.isMoviePlaying()) G.TheDisplay!.stopMovie()
+}
+
+/** Whether the main menu has come. The room would stand below a film, where no button hears anything, and there would be nothing to go back to. */
+const isMenuThere = (): boolean => !G.TheWritableGlobalData!.m_playIntro && !G.TheWritableGlobalData!.m_afterIntro && G.TheShell!.top() !== null
+
+/** Goes into a room, at any moment, and shows it when the relay has answered and the main menu is there. */
 export function enterRoom(code: string): void {
   if (!LANRoomFile.enter) return
+  endIntro()
   G.TheLAN?.destroy()
   G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()))
 }
@@ -87,7 +99,8 @@ export class LANRoom {
   readonly m_lobby: Lobby
   readonly m_currentGame = new LANGameInfo()
   private m_room: Room | null = null
-  private readonly m_begunAt = Clock.timeGetTime()
+  /** Since when only the relay is waited for, or 0. */
+  private m_waitsSince = 0
   private m_isShown = false
   /** The map is there now. */
   private m_isStale = false
@@ -129,10 +142,12 @@ export class LANRoom {
   /** Each round of the engine, as LANAPI in the original. */
   update(): void {
     this.m_lobby.step()
+    if (!this.m_isShown && !isMenuThere()) return
+    this.m_waitsSince ||= Clock.timeGetTime()
     const { closed, room } = this.m_lobby
     if (closed) return this.OnClosed()
     if (!room) {
-      if (Clock.timeGetTime() - this.m_begunAt > NO_ANSWER) this.OnClosed('LAN:ErrorTimeout')
+      if (Clock.timeGetTime() - this.m_waitsSince > NO_ANSWER) this.OnClosed('LAN:ErrorTimeout')
       return
     }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { G, LANRoom, Money, sumOfMap } from '../src/engine/all.ts'
+import { G, LANRoom, LANRoomFile, Money, enterRoom, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { type Room, type Seat, type UpLetter } from '../src/net/protocol.ts'
 
@@ -16,7 +16,7 @@ beforeEach(() => {
     TheGameText: { fetch: (label: string) => label },
     TheMapCache: { findMap: (map: string) => maps.get(map) ?? null, updateCache() {}, getUserMapDir: () => 'mine' },
     TheGameState: { portableMapPathToRealMapPath: (map: string) => map },
-    ThePlayerTemplateStore: { getPlayerTemplateCount: () => 3 },
+    ThePlayerTemplateStore: { getPlayerTemplateCount: () => 3, getNthPlayerTemplate: () => null },
     TheMultiplayerSettings: { getNumColors: () => 8 },
     TheFileSystem: {
       openFile(name: string) {
@@ -63,4 +63,32 @@ test('the same map with other rules beside it is another one', () => {
   files.set('maps\\hill\\map.ini', new TextEncoder().encode('Object'))
   assert.notEqual(sumOfMap('maps\\hill\\hill.map'), alone)
   assert.equal(sumOfMap('maps\\other\\other.map'), '')
+})
+
+test('a room that is entered during the films ends them, and is shown when the main menu is there', t => {
+  const windows: string[] = []
+  let isFilm = true
+  const { room: { m_lobby } } = roomOf(0, player(0, 'A'))
+  Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_playSizzle: true, m_afterIntro: true, getPath_UserData: () => '' })
+  Object.assign(G, {
+    TheDisplay: { isMoviePlaying: () => isFilm, stopMovie: () => void (isFilm = false) },
+    TheShell: { top: () => windows.at(-1) ?? null, push: (name: string) => void windows.push(name) },
+  })
+  LANRoomFile.enter = () => m_lobby
+  t.after(() => {
+    LANRoomFile.enter = G.TheLAN = null
+  })
+  enterRoom('')
+  assert.equal(isFilm, false)
+  assert.equal(G.TheWritableGlobalData!.m_playSizzle, false, 'nor does the next one come')
+  G.TheLAN!.update()
+  assert.equal(windows.length, 0)
+  // What the client does when the films are over.
+  G.TheWritableGlobalData!.m_afterIntro = false
+  G.TheLAN!.update()
+  assert.equal(windows.length, 0, 'the map behind the menu is still to be loaded')
+  windows.push('menu')
+  G.TheLAN!.update()
+  G.TheLAN!.update()
+  assert.deepEqual(windows, ['menu', 'Menus/LanGameOptionsMenu.wnd'])
 })
