@@ -795,6 +795,7 @@ function setStencil(stencilRef: number, mask: number, writeMask: number, func: n
 
 const xpos = ref(0)
 const ypos = ref(0)
+const oldColorWriteEnable = ref(0)
 /** Four corners: x, y, z, rhw and a colour. */
 const TRANSLITVERTEX_SIZE = 20
 let corners: D3DPOINTER | null = null
@@ -833,6 +834,7 @@ function renderStenciledPlayerColor(color: number, stencilRef: number, clear = f
     const occludedMask = G.TheW3DShadowManager!.getStencilShadowMask()
     setStencil(0x80808080, occludedMask, 0xffffffff, D3DCMP_LESS, D3DSTENCILOP_REPLACE, D3DSTENCILOP_ZERO, D3DSTENCILOP_REPLACE)
     DX8Wrapper.Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_NEVER) // fail all access to the frame buffer to improve memory bandwidth
+    m_pDev.GetRenderState(D3DRS_COLORWRITEENABLE, oldColorWriteEnable)
     DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, 0)
   } else {
     setStencil(stencilRef, 0xffffffff, 0xffffffff, D3DCMP_EQUAL, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP)
@@ -850,7 +852,7 @@ function renderStenciledPlayerColor(color: number, stencilRef: number, clear = f
   DX8Wrapper.Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE)
   DX8Wrapper.Set_DX8_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO)
   DX8Wrapper.Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_ALWAYS)
-  if (clear) DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RGB)
+  if (clear) DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, oldColorWriteEnable.value)
 }
 
 /** What lies flat on the screen: a circle of one colour. */
