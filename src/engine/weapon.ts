@@ -1205,33 +1205,6 @@ export class Weapon extends Snapshot {
     this.m_suspendFXFrame = (G.TheGameLogic!.getFrame() + this.m_template.getSuspendFXDelay()) >>> 0
   }
 
-  clone(): Weapon {
-    const that = new Weapon(this.m_template, this.m_wslot)
-    that.m_suspendFXFrame = this.getSuspendFXFrame()
-    return that
-  }
-
-  set(that: Weapon): this {
-    if (this !== that) {
-      this.m_template = that.m_template
-      this.m_wslot = that.m_wslot
-      this.m_status = WeaponStatus.OUT_OF_AMMO
-      this.m_ammoInClip = 0
-      this.m_whenPreAttackFinished = 0
-      this.m_whenLastReloadStarted = 0
-      this.m_whenWeCanFireAgain = 0
-      this.m_leechWeaponRangeActive = false
-      this.m_pitchLimited = this.m_template.getMinTargetPitch() > -PI || this.m_template.getMaxTargetPitch() < PI
-      this.m_maxShotCount = NO_MAX_SHOTS_LIMIT
-      this.m_curBarrel = 0
-      this.m_lastFireFrame = 0
-      this.m_suspendFXFrame = that.getSuspendFXFrame()
-      this.m_numShotsForCurBarrel = this.m_template.getShotsPerBarrel()
-      this.m_projectileStreamID = ObjectID.INVALID_ID
-    }
-    return this
-  }
-
   override crc(xfer: Xfer): void {
     xfer.xferAsciiString(ref(this.m_template.getName()))
     xfer.xferUser_Ref(refTo(this, 'm_wslot'), XferType.Enum)

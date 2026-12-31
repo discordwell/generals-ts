@@ -22,8 +22,6 @@ import { INI, INILoadType, type Xfer } from './all.ts'
 
 /** The base of all parts of the engine. TheSubsystemList knows them only where times are measured (DUMP_PERF_STATS), which a release does not do. */
 export abstract class SubsystemInterface {
-  m_name: string = ''
-
   destroy(): void {}
 
   /** Assign any default values to data required for the class */
@@ -38,9 +36,6 @@ export abstract class SubsystemInterface {
 
   UPDATE(): void { this.update() }
   DRAW(): void { this.draw() }
-
-  getName(): string { return this.m_name }
-  setName(name: string): void { this.m_name = name }
 }
 
 export class SubsystemInterfaceList {
@@ -51,10 +46,9 @@ export class SubsystemInterfaceList {
   }
 
   /** A part that this machine does not have is null: the reference passes over it. */
-  initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null, name = ''): void {
+  initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null): void {
     if (sys === null) return
 
-    sys.setName(name)
     sys.init()
 
     const ini = new INI()

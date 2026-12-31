@@ -174,7 +174,6 @@ export class TTriggerInfo {
   entered: number = 0
   exited: number = 0
   isInside: number = 0
-  padding: number = 0
 }
 
 const key_RadarUpgrade = new StaticNameKey('RadarUpgrade')

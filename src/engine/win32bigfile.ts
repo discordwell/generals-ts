@@ -21,9 +21,6 @@
 import { ArchiveFile, type File, type FileInfo, File_access, G, RAMFile, StreamingArchiveFile } from './all.ts'
 
 export class Win32BIGFile extends ArchiveFile {
-  /** BIG file name. Nobody sets it, nor the path. */
-  m_name: string = ''
-
   /** Open the specified file within the BIG file */
   openFile(filename: string | null, access: number = 0): File | null {
     const fileInfo = this.getArchivedFileInfo(filename ?? '')
@@ -49,11 +46,6 @@ export class Win32BIGFile extends ArchiveFile {
     ramFile.close()
 
     return localFile
-  }
-
-  /** Returns the name of the BIG file */
-  getName(): string {
-    return this.m_name
   }
 
   /** fill in the fileInfo struct with info about the requested file. */

@@ -1827,7 +1827,7 @@ export const Object_MAX_TRIGGER_AREA_INFOS = 5
 
 // GameEngine/Include/GameLogic/ObjectIter.h
 export const IterOrderType = {
-  ITER_FASTEST: 0, ITER_SORTED_NEAR_TO_FAR: 1, ITER_SORTED_FAR_TO_NEAR: 2, ITER_SORTED_CHEAP_TO_EXPENSIVE: 3, ITER_SORTED_EXPENSIVE_TO_CHEAP: 4,
+  ITER_FASTEST: 0, ITER_SORTED_NEAR_TO_FAR: 1, ITER_SORTED_FAR_TO_NEAR: 2, ITER_SORTED_EXPENSIVE_TO_CHEAP: 3,
 } as const
 export type IterOrderType = (typeof IterOrderType)[keyof typeof IterOrderType]
 

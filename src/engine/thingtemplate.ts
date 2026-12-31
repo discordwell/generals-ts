@@ -51,10 +51,6 @@ export class AudioArray {
     for (let i = 0; i < AUDIO_PLACES; ++i) this.m_audio[i]?.destroy()
   }
 
-  clone(): AudioArray {
-    return new AudioArray().set(this)
-  }
-
   /** operator= */
   set(that: AudioArray): this {
     if (this !== that) {

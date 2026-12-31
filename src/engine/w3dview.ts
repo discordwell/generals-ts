@@ -616,7 +616,6 @@ export class W3DView extends View implements SubsystemInterface {
   override init(): void {
     // extend View functionality
     super.init()
-    this.setName('W3DView')
     // set default camera "lookat" point
     this.setPosition(new Coord3D(87 * MAP_XY_FACTOR, 77 * MAP_XY_FACTOR, 0))
 

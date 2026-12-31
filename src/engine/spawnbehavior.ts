@@ -33,7 +33,6 @@ const { ATTACKRESULT_POSSIBLE, ATTACKRESULT_POSSIBLE_AFTER_MOVING, ATTACKRESULT_
 
 /** 0xffffffff, in an Int. */
 const NONE_SPAWNED_YET = -1
-const BIG_DISTANCE = fround(99999999.9)
 
 const CAN_STEALTH = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH)
 const MASKED = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_MASKED)
@@ -111,28 +110,6 @@ function forEachSpawn(spawnIDs: readonly ObjectID[], func: (spawn: Object) => vo
     if (spawn) func(spawn)
     if (spawnIDs[i] === id) ++i
     else i = spawnIDs.indexOf(id) + 1 || i
-  }
-}
-
-class OrphanData {
-  m_matchTemplate: ThingTemplate | null = null
-  m_source: Object | null = null
-  m_closest: Object | null = null
-  m_closestDistSq = BIG_DISTANCE
-}
-
-function findClosestOrphan(obj: Object, orphanData: OrphanData): void {
-  // if template doesn't match do nothing
-  if (!obj.getTemplate()!.isEquivalentTo(orphanData.m_matchTemplate)) return
-
-  // this object must be orphaned
-  if (obj.getProducerID() !== ObjectID.INVALID_ID) return
-
-  // is this the closest one so far
-  const distSq = G.ThePartitionManager!.getDistanceSquared(orphanData.m_source, obj, FROM_CENTER_2D)
-  if (distSq < orphanData.m_closestDistSq) {
-    orphanData.m_closest = obj
-    orphanData.m_closestDistSq = distSq
   }
 }
 
@@ -365,28 +342,6 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
     return false
   }
 
-  reclaimOrphanSpawn(): Object | null {
-    const player = this.getObject()!.getControllingPlayer()!
-    const md = this.getSpawnBehaviorModuleData()
-
-    // iterate all the objects my controlling player has and look for any orphaned things
-    // that we would normally spawn, if found we'll just make it our own
-    const orphanData = new OrphanData()
-    let prevName = ''
-    for (const tempName of md.m_spawnTemplateNameData) {
-      // Meant to skip a name that stands there twice. compare() gives 0 for equal names, so it skips all others, and no orphan is ever found.
-      if (prevName !== tempName) continue
-      orphanData.m_matchTemplate = G.TheThingFactory!.findTemplate(tempName)
-      orphanData.m_source = this.getObject()
-      orphanData.m_closest = null
-      orphanData.m_closestDistSq = BIG_DISTANCE
-      player.iterateObjects(findClosestOrphan, orphanData)
-      prevName = tempName
-    }
-
-    return orphanData.m_closest
-  }
-
   createSpawn(): boolean {
     const parent = this.getObject()!
     const md = this.getSpawnBehaviorModuleData()
@@ -397,28 +352,16 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
     const exitDoor = exitInterface.reserveDoorForExit(null, null)
     if (exitDoor === ExitDoorType.DOOR_NONE_AVAILABLE) return false
 
-    let newSpawn: Object | null = null
+    // CanReclaimOrphans does nothing: Electronic Arts' search for spawns without a parent passes over every name but an empty one, in both games.
+    this.m_spawnTemplate = G.TheThingFactory!.findTemplate(md.m_spawnTemplateNameData[this.m_templateNameIterator]!)
 
-    // try to reclaim orphaned objects if possible
-    let reclaimedOrphan = false
-    if (md.m_canReclaimOrphans && !md.m_isOneShotData) {
-      newSpawn = this.reclaimOrphanSpawn()
-      if (newSpawn) reclaimedOrphan = true
-    }
+    const newSpawn = G.TheThingFactory!.newObject(this.m_spawnTemplate, parent.getTeam())! // just a little worried about this...
 
-    // This assures that an orphan has not just been reclaimed,
-    // and that we really want a new spawn, here.
-    if (newSpawn === null) {
-      this.m_spawnTemplate = G.TheThingFactory!.findTemplate(md.m_spawnTemplateNameData[this.m_templateNameIterator]!)
+    // Count this unit towards our score.
+    newSpawn.getControllingPlayer()!.onUnitCreated(parent, newSpawn)
 
-      newSpawn = G.TheThingFactory!.newObject(this.m_spawnTemplate, parent.getTeam())! // just a little worried about this...
-
-      // Count this unit towards our score.
-      newSpawn.getControllingPlayer()!.onUnitCreated(parent, newSpawn)
-
-      ++this.m_templateNameIterator
-      if (this.m_templateNameIterator === md.m_spawnTemplateNameData.length) this.m_templateNameIterator = 0
-    }
+    ++this.m_templateNameIterator
+    if (this.m_templateNameIterator === md.m_spawnTemplateNameData.length) this.m_templateNameIterator = 0
 
     newSpawn.setProducer(parent)
 
@@ -433,47 +376,45 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
 
     this.m_spawnIDs.push(newSpawn.getID())
 
-    if (!reclaimedOrphan) {
-      if (md.m_exitByBudding) {
-        let barracksExitSuccess = false
+    if (md.m_exitByBudding) {
+      let barracksExitSuccess = false
 
-        if (this.m_initialBurstCountdown > 0) {
-          const barracks = G.TheGameLogic!.findObjectByID(parent.getProducerID())
-          if (barracks && barracks.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
-            const barracksExitInterface = barracks.getObjectExitInterface()
-            if (barracksExitInterface) {
-              const barracksDoor = barracksExitInterface.reserveDoorForExit(null, null)
-              barracksExitInterface.exitObjectViaDoor(newSpawn, barracksDoor)
-              newSpawn.setProducer(parent) // let parents producer exit him, but he thinks it was me
-              --this.m_initialBurstCountdown
-              barracksExitSuccess = true
-            }
+      if (this.m_initialBurstCountdown > 0) {
+        const barracks = G.TheGameLogic!.findObjectByID(parent.getProducerID())
+        if (barracks && barracks.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+          const barracksExitInterface = barracks.getObjectExitInterface()
+          if (barracksExitInterface) {
+            const barracksDoor = barracksExitInterface.reserveDoorForExit(null, null)
+            barracksExitInterface.exitObjectViaDoor(newSpawn, barracksDoor)
+            newSpawn.setProducer(parent) // let parents producer exit him, but he thinks it was me
+            --this.m_initialBurstCountdown
+            barracksExitSuccess = true
           }
         }
-
-        if (!barracksExitSuccess) {
-          // find the closest spawn to the nexus...
-          // there is probably a more elegant way to choose the budHost, but oh well
-          let budHost: Object | null = null
-          let closest = fround(999999.9) // 1000 * 1000
-          for (const id of this.m_spawnIDs) {
-            const curSpawn = G.TheGameLogic!.findObjectByID(id)
-            if (curSpawn) {
-              if (curSpawn === newSpawn) continue
-
-              const tapeMeasure = G.ThePartitionManager!.getDistanceSquared(curSpawn, parent, FROM_CENTER_2D)
-              if (tapeMeasure < closest) {
-                closest = tapeMeasure
-                budHost = curSpawn
-              }
-            }
-          }
-          exitInterface.exitObjectByBudding(newSpawn, budHost) // also handles the NULL pointer okay
-        }
-      } else {
-        exitInterface.exitObjectViaDoor(newSpawn, exitDoor)
       }
-    } else exitInterface.unreserveDoorForExit(exitDoor)
+
+      if (!barracksExitSuccess) {
+        // find the closest spawn to the nexus...
+        // there is probably a more elegant way to choose the budHost, but oh well
+        let budHost: Object | null = null
+        let closest = fround(999999.9) // 1000 * 1000
+        for (const id of this.m_spawnIDs) {
+          const curSpawn = G.TheGameLogic!.findObjectByID(id)
+          if (curSpawn) {
+            if (curSpawn === newSpawn) continue
+
+            const tapeMeasure = G.ThePartitionManager!.getDistanceSquared(curSpawn, parent, FROM_CENTER_2D)
+            if (tapeMeasure < closest) {
+              closest = tapeMeasure
+              budHost = curSpawn
+            }
+          }
+        }
+        exitInterface.exitObjectByBudding(newSpawn, budHost) // also handles the NULL pointer okay
+      }
+    } else {
+      exitInterface.exitObjectViaDoor(newSpawn, exitDoor)
+    }
 
     if (md.m_isOneShotData) this.m_oneShotCountdown--
 

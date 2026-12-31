@@ -37,7 +37,7 @@ type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface
 /** The C++ hands over the variable and its name. Here the name is enough. */
 function initSubsystem<K extends keyof Subsystems>(name: K, sys: Subsystems[K], pXfer: Xfer | null, path1: string | null = null, path2: string | null = null, dirpath: string | null = null): void {
   ;(G as Subsystems)[name] = sys
-  G.TheSubsystemList!.initSubsystem(sys, path1, path2, dirpath, pXfer, name)
+  G.TheSubsystemList!.initSubsystem(sys, path1, path2, dirpath, pXfer)
 }
 
 /** The reference resets GameLogic first, so that all objects are gone before the teams, players and other things that they point to. */

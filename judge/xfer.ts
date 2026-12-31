@@ -101,26 +101,25 @@ if (values.fault) {
 const ROW = Array.from({ length: 12 }, (_, i) => `Row.${i}`).join(' ')
 /** The fields of a struct in their order: f float, i int, u unsigned. */
 const PLAIN: Record<string, string> = {
-  xferByte: 'b', xferUnsignedByte: 'B', xferShort: 's', xferUnsignedShort: 'S', xferInt: 'i', xferUnsignedInt: 'u', xferInt64: 'l', xferReal: 'f', xferColor: 'i', xferObjectID: 'i',
-  xferDrawableID: 'i', xferScienceType: 'i', xferKindOf: 'i', xferUserEnum: 'i', xferCoord3D: 'x y z:f', xferICoord3D: 'x y z:i', xferRegion3D: 'lo.x lo.y lo.z hi.x hi.y hi.z:f',
-  xferIRegion3D: 'lo.x lo.y lo.z hi.x hi.y hi.z:i', xferCoord2D: 'x y:f', xferICoord2D: 'x y:i', xferRegion2D: 'lo.x lo.y hi.x hi.y:f', xferIRegion2D: 'lo.x lo.y hi.x hi.y:i',
-  xferRealRange: 'lo hi:f', xferRGBColor: 'red green blue:f', xferRGBAColorReal: 'red green blue alpha:f', xferRGBAColorInt: 'red green blue alpha:u',
+  xferByte: 'b', xferUnsignedByte: 'B', xferShort: 's', xferUnsignedShort: 'S', xferInt: 'i', xferUnsignedInt: 'u', xferReal: 'f', xferColor: 'i', xferObjectID: 'i',
+  xferDrawableID: 'i', xferScienceType: 'i', xferUserEnum: 'i', xferCoord3D: 'x y z:f', xferICoord3D: 'x y z:i',
+  xferCoord2D: 'x y:f', xferICoord2D: 'x y:i', xferIRegion2D: 'lo.x lo.y hi.x hi.y:i',
+  xferRGBColor: 'red green blue:f', xferRGBAColorInt: 'red green blue alpha:u',
   xferMatrix3D: `${ROW}:f`, xferUserMatrix3D: `${ROW}:f`,
 }
 const LISTS = ['xferSTLObjectIDVector', 'xferSTLObjectIDList', 'xferSTLIntList', 'xferScienceVec']
-const SIZE: Record<string, number> = { b: 1, B: 1, s: 2, S: 2, i: 4, u: 4, f: 4, l: 8 }
+const SIZE: Record<string, number> = { b: 1, B: 1, s: 2, S: 2, i: 4, u: 4, f: 4 }
 function getNumber(d: DataView, at: number, kind: string): any {
-  const get: Record<string, () => number | bigint> = {
+  const get: Record<string, () => number> = {
     b: () => d.getInt8(at), B: () => d.getUint8(at), s: () => d.getInt16(at, true), S: () => d.getUint16(at, true), i: () => d.getInt32(at, true), u: () => d.getUint32(at, true),
-    f: () => d.getFloat32(at, true), l: () => d.getBigInt64(at, true),
+    f: () => d.getFloat32(at, true),
   }
   return get[kind]!()
 }
 /** The bytes of a number. A whole number that its type cannot hold is named, since -1 and 65535 have the same bytes in a Short. */
 function numberHex(v: any, kind: string): string {
   const d = new DataView(new ArrayBuffer(8))
-  if (kind === 'l') d.setBigInt64(0, v, true)
-  else if (kind === 'f') v === v ? d.setFloat32(0, v, true) : d.setUint32(0, 0xffc00000, true)
+  if (kind === 'f') v === v ? d.setFloat32(0, v, true) : d.setUint32(0, 0xffc00000, true)
   else d.setInt32(0, v, true)
   if (kind !== 'f' && getNumber(d, 0, kind) !== v) return `${v} is no ${kind}`
   return hex(new Uint8Array(d.buffer, 0, SIZE[kind]))
@@ -235,7 +234,7 @@ function data(longest: number, unicode: boolean, reference: boolean): string {
   const op = pick([...Object.keys(PLAIN), ...LISTS, 'xferBool', 'xferVersion', 'xferUpgradeMask', 'xferUser', 'xferMarkerLabel', 'xferAsciiString', 'xferMapName', ...(unicode ? ['xferUnicodeString'] : []),
     'snapshot', 'xferSTLIntListNull', 'xferAsciiString'])
   const length = pick([0, 1, 2, 3, 4, random(30), random(longest), 127, 128, 255, 256, longest - 1, longest])
-  if (op === 'xferScienceType' || op === 'xferKindOf') return `${op} ${small(reference)}`
+  if (op === 'xferScienceType') return `${op} ${small(reference)}`
   if (PLAIN[op]) {
     const [names, kind = names] = PLAIN[op].split(':') as [string, string | undefined]
     return `${op} ${Array.from({ length: names.split(' ').length }, () => (kind === 'f' ? real() : junk(SIZE[kind!]!))).join('')}`

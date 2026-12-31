@@ -36,7 +36,6 @@ export class SimpleObjectIterator extends ObjectIterator {
     null, // "fastest" gets no proc
     SimpleObjectIterator.sortNearToFar,
     SimpleObjectIterator.sortFarToNear,
-    SimpleObjectIterator.sortCheapToExpensive,
     SimpleObjectIterator.sortExpensiveToCheap,
   ]
 
@@ -187,10 +186,6 @@ export class SimpleObjectIterator extends ObjectIterator {
 
   static sortFarToNear(a: SimpleObjectIterator_Clump, b: SimpleObjectIterator_Clump): number {
     return fround(b.m_numeric - a.m_numeric)
-  }
-
-  static sortCheapToExpensive(a: SimpleObjectIterator_Clump, b: SimpleObjectIterator_Clump): number {
-    return fround(a.m_obj!.getTemplate()!.friend_getBuildCost() - b.m_obj!.getTemplate()!.friend_getBuildCost())
   }
 
   static sortExpensiveToCheap(a: SimpleObjectIterator_Clump, b: SimpleObjectIterator_Clump): number {

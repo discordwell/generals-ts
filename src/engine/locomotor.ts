@@ -434,18 +434,9 @@ export class Locomotor extends Snapshot {
   /** Frame time to keep units from doing the donut. jba. */
   m_donutTimer: number = 0
 
-  /** The second is the copy constructor. It leaves m_maintainPos and m_donutTimer at 0. */
-  constructor(tmpl: LocomotorTemplate | null)
-  constructor(that: Locomotor)
-  constructor(from: LocomotorTemplate | Locomotor | null) {
+  constructor(tmpl: LocomotorTemplate | null) {
     super()
-    if (from instanceof Locomotor) {
-      this.set(from)
-      this.m_angleOffset = from.m_angleOffset
-      this.m_offsetIncrement = from.m_offsetIncrement
-      return
-    }
-    this.m_template = from
+    this.m_template = tmpl
     this.m_brakingFactor = 1
     this.m_maxLift = BIGNUM
     this.m_maxSpeed = BIGNUM
@@ -466,24 +457,6 @@ export class Locomotor extends Snapshot {
 
   get finalTemplate(): LocomotorTemplate {
     return this.m_template!.getFinalOverride()
-  }
-
-  /** As in the C++, it leaves out m_maintainPos, m_angleOffset, m_offsetIncrement and m_donutTimer. */
-  set(that: Locomotor): this {
-    if (this !== that) {
-      this.m_template = that.m_template
-      this.m_brakingFactor = that.m_brakingFactor
-      this.m_maxLift = that.m_maxLift
-      this.m_maxSpeed = that.m_maxSpeed
-      this.m_maxAccel = that.m_maxAccel
-      this.m_maxBraking = that.m_maxBraking
-      this.m_maxTurnRate = that.m_maxTurnRate
-      this.m_flags = that.m_flags
-      this.m_closeEnoughDist = that.m_closeEnoughDist
-      this.m_preferredHeight = that.m_preferredHeight
-      this.m_preferredHeightDamping = that.m_preferredHeightDamping
-    }
-    return this
   }
 
   getPreferredHeight(): number { return this.m_preferredHeight }

@@ -203,12 +203,6 @@ export class DataChunkTableOfContents {
     return null
   }
 
-  /** convert name to integer identifier */
-  getID(name: string): number {
-    const m = this.findMapping(name)
-    return m ? m.id : 0
-  }
-
   /** convert integer identifier to name */
   getName(id: number): string {
     for (let m = this.m_list; m; m = m.next) if (m.id === id) return m.name

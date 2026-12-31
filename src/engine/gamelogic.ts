@@ -551,7 +551,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // create the partition manager
     G.ThePartitionManager = new PartitionManager()
     G.ThePartitionManager.init()
-    G.ThePartitionManager.setName('ThePartitionManager')
 
     // Create system for holding deleted objects that are
     // still in the partition manager because player has a fogged
@@ -561,14 +560,12 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // create the terrain logic
     G.TheTerrainLogic = this.createTerrainLogic()
     G.TheTerrainLogic.init()
-    G.TheTerrainLogic.setName('TheTerrainLogic')
 
     // Create script engine system.
     G.TheScriptActions = new ScriptActions() // Basically, a subsystem of TheScriptEngine.
     G.TheScriptConditions = new ScriptConditions() // Basically, a subsystem of TheScriptEngine.
     G.TheScriptEngine = new ScriptEngine()
     G.TheScriptEngine.init()
-    G.TheScriptEngine.setName('TheScriptEngine')
 
     this.m_CRC = 0
     this.m_gamePaused = false

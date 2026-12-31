@@ -25,15 +25,6 @@ export class LocomotorSet extends Snapshot {
   m_validLocomotorSurfaces: number = 0
   m_downhillOnly: boolean = false
 
-  /** The copy constructor and the operator = are not implemented in the C++ either: the first makes an empty set, the second does nothing. */
-  constructor(_that?: LocomotorSet) {
-    super()
-  }
-
-  set(_that: LocomotorSet): this {
-    return this
-  }
-
   override destroy(): void {
     this.clear()
     super.destroy()

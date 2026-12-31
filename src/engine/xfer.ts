@@ -74,7 +74,6 @@ export const XferType = {
   UnsignedShort: layout<number>(2, v => memory.setUint16(0, v, true), () => memory.getUint16(0, true)),
   Int,
   UnsignedInt: layout<number>(4, v => memory.setUint32(0, v, true), () => memory.getUint32(0, true)),
-  Int64: layout<bigint>(8, v => memory.setBigInt64(0, v, true), () => memory.getBigInt64(0, true)),
   Real: layout<number>(4, v => (v === v ? memory.setFloat32(0, v, true) : memory.setUint32(0, NAN_BITS, true)), () => memory.getFloat32(0, true)),
   /** Also each kind of ID that is an enum. Visual C++ makes every enum an int. */
   Enum: Int,
@@ -166,9 +165,6 @@ export abstract class Xfer {
   xferInt(intData: Ref<number>): void {
     this.xferValue(intData, XferType.Int)
   }
-  xferInt64(int64Data: Ref<bigint>): void {
-    this.xferValue(int64Data, XferType.Int64)
-  }
   xferUnsignedInt(unsignedIntData: Ref<number>): void {
     this.xferValue(unsignedIntData, XferType.UnsignedInt)
   }
@@ -210,14 +206,6 @@ export abstract class Xfer {
     this.xferInt(refTo(iCoord3D, 'y'))
     this.xferInt(refTo(iCoord3D, 'z'))
   }
-  xferRegion3D(region3D: { lo: Coord3D, hi: Coord3D }): void {
-    this.xferCoord3D(region3D.lo)
-    this.xferCoord3D(region3D.hi)
-  }
-  xferIRegion3D(iRegion3D: { lo: Coord3D, hi: Coord3D }): void {
-    this.xferICoord3D(iRegion3D.lo)
-    this.xferICoord3D(iRegion3D.hi)
-  }
   xferCoord2D(coord2D: Coord2D): void {
     this.xferReal(refTo(coord2D, 'x'))
     this.xferReal(refTo(coord2D, 'y'))
@@ -226,17 +214,9 @@ export abstract class Xfer {
     this.xferInt(refTo(iCoord2D, 'x'))
     this.xferInt(refTo(iCoord2D, 'y'))
   }
-  xferRegion2D(region2D: { lo: Coord2D, hi: Coord2D }): void {
-    this.xferCoord2D(region2D.lo)
-    this.xferCoord2D(region2D.hi)
-  }
   xferIRegion2D(iRegion2D: { lo: Coord2D, hi: Coord2D }): void {
     this.xferICoord2D(iRegion2D.lo)
     this.xferICoord2D(iRegion2D.hi)
-  }
-  xferRealRange(realRange: { lo: number, hi: number }): void {
-    this.xferReal(refTo(realRange, 'lo'))
-    this.xferReal(refTo(realRange, 'hi'))
   }
   /** `Color` is an int. */
   xferColor(color: Ref<number>): void {
@@ -246,12 +226,6 @@ export abstract class Xfer {
     this.xferReal(refTo(rgbColor, 'red'))
     this.xferReal(refTo(rgbColor, 'green'))
     this.xferReal(refTo(rgbColor, 'blue'))
-  }
-  xferRGBAColorReal(rgbaColorReal: RGBAColor): void {
-    this.xferReal(refTo(rgbaColorReal, 'red'))
-    this.xferReal(refTo(rgbaColorReal, 'green'))
-    this.xferReal(refTo(rgbaColorReal, 'blue'))
-    this.xferReal(refTo(rgbaColorReal, 'alpha'))
   }
   xferRGBAColorInt(rgbaColorInt: RGBAColor): void {
     this.xferUnsignedInt(refTo(rgbaColorInt, 'red'))
@@ -342,26 +316,6 @@ export abstract class Xfer {
         science.value = it
         this.xferValue(science, XferType.Enum)
       }
-    } else throw new Error('XFER_MODE_UNKNOWN')
-  }
-
-  /** Saved as a name, so that the numbers may change. A name that is not known leaves the value as it was. */
-  xferKindOf(kindOfData: Ref<number>): void {
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    this.xferVersion(version, currentVersion)
-
-    if (this.getXferMode() === XferMode.XFER_SAVE) {
-      const kindOfName = ref(G.KindOfMaskType!.getNameFromSingleBit(kindOfData.value) ?? '')
-      this.xferAsciiString(kindOfName)
-    } else if (this.getXferMode() === XferMode.XFER_LOAD) {
-      const kindOfName = ref('')
-      this.xferAsciiString(kindOfName)
-
-      const bit = G.KindOfMaskType!.getSingleBitFromName(kindOfName.value)
-      if (bit !== -1) kindOfData.value = bit
-    } else if (this.getXferMode() === XferMode.XFER_CRC) {
-      this.xferValue(kindOfData, XferType.Enum)
     } else throw new Error('XFER_MODE_UNKNOWN')
   }
 

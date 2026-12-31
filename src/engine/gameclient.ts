@@ -237,14 +237,12 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheDisplayStringManager = headless ? new DisplayStringManagerDummy() : this.createDisplayStringManager()
     if (G.TheDisplayStringManager) {
       G.TheDisplayStringManager.init()
-      G.TheDisplayStringManager.setName('TheDisplayStringManager')
     }
 
     // create the keyboard
     if (!headless) {
       G.TheKeyboard = this.createKeyboard()
       G.TheKeyboard!.init()
-      G.TheKeyboard!.setName('TheKeyboard')
     }
 
     // allocate and load image collection for the GUI and just load the 256x256 ones for now
@@ -254,7 +252,6 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     // now that we have all the images loaded ... load any animation definitions from those images
     G.TheAnim2DCollection = new Anim2DCollection()
     G.TheAnim2DCollection.init()
-    G.TheAnim2DCollection.setName('TheAnim2DCollection')
 
     // register message translators
     const stream = G.TheMessageStream
@@ -292,13 +289,11 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheMouse = headless ? new MouseDummy() : this.createMouse()
     G.TheMouse!.parseIni()
     G.TheMouse!.initCursorResources()
-    G.TheMouse!.setName('TheMouse')
 
     // instantiate the display
     G.TheDisplay = this.createGameDisplay()
     if (G.TheDisplay) {
       G.TheDisplay.init()
-      G.TheDisplay.setName('TheDisplay')
     }
 
     G.TheHeaderTemplateManager = new HeaderTemplateManager()
@@ -308,26 +303,22 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheWindowManager = headless ? new GameWindowManagerDummy() : this.createWindowManager()
     if (G.TheWindowManager) {
       G.TheWindowManager.init()
-      G.TheWindowManager.setName('TheWindowManager')
     }
 
     // create the IME manager
     G.TheIMEManager = CreateIMEManagerInterface()
     if (G.TheIMEManager) {
       G.TheIMEManager.init()
-      G.TheIMEManager.setName('TheIMEManager')
     }
 
     // create the shell
     G.TheShell = new Shell()
     G.TheShell.init()
-    G.TheShell.setName('TheShell')
 
     // instantiate the in-game user interface
     G.TheInGameUI = this.createInGameUI()
     if (G.TheInGameUI) {
       G.TheInGameUI.init()
-      G.TheInGameUI.setName('TheInGameUI')
     }
 
     G.TheChallengeGenerals = RTS.GENERALS ? null : createChallengeGenerals()
@@ -337,19 +328,16 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
     G.TheHotKeyManager = new HotKeyManager()
     G.TheHotKeyManager.init()
-    G.TheHotKeyManager.setName('TheHotKeyManager')
 
     // instantiate the terrain visual display
     G.TheTerrainVisual = this.createTerrainVisual()
     if (G.TheTerrainVisual) {
       G.TheTerrainVisual.init()
-      G.TheTerrainVisual.setName('TheTerrainVisual')
     }
 
     // allocate the ray effects manager
     G.TheRayEffects = new RayEffectSystem()
     G.TheRayEffects.init()
-    G.TheRayEffects.setName('TheRayEffects')
 
     G.TheMouse!.init() // finish initializing the mouse.
 
@@ -357,21 +345,18 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     if (G.TheMouse) {
       G.TheMouse.setPosition(0, 0)
       G.TheMouse.setMouseLimits()
-      G.TheMouse.setName('TheMouse')
     }
 
     // create the video player
     G.TheVideoPlayer = this.createVideoPlayer()
     if (G.TheVideoPlayer) {
       G.TheVideoPlayer.init()
-      G.TheVideoPlayer.setName('TheVideoPlayer')
     }
 
     // create the language filter.
     G.TheLanguageFilter = createLanguageFilter()
     if (G.TheLanguageFilter) {
       G.TheLanguageFilter.init()
-      G.TheLanguageFilter.setName('TheLanguageFilter')
     }
 
     G.TheCampaignManager = new CampaignManager()
@@ -379,14 +364,12 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
     G.TheEva = new Eva()
     G.TheEva.init()
-    G.TheEva.setName('TheEva')
 
     G.TheDisplayStringManager!.postProcessLoad()
 
     G.TheSnowManager = this.createSnowManager()
     if (G.TheSnowManager) {
       G.TheSnowManager.init()
-      G.TheSnowManager.setName('TheSnowManager')
     }
   }
 

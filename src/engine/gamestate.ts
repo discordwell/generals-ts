@@ -22,7 +22,6 @@ import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_P
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
-const ZERO_NAME_ONLY = '00000000'
 const MAX_SAVE_FILE_NUMBER = 99999999
 
 const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data with game info data
@@ -127,27 +126,6 @@ export function getUnicodeDateBuffer(timeVal: SYSTEMTIME): string {
 export function getUnicodeTimeBuffer(timeVal: SYSTEMTIME): string {
   // The narrow space that Intl puts before AM and PM is in none of the game's fonts.
   return new Date(UTC(timeVal)).toLocaleTimeString(undefined, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).replace('\u202f', ' ')
-}
-
-/** Given the filename of a save file, find the highest filename number */
-function findHighFileNumber(filename: string, highFileNumber: Ref<number>): void {
-  // sanity
-  if (filename === '') return
-
-  // sanity check for ".sav" at the end of the filename
-  if (!endsWithNoCase(filename, SAVE_GAME_EXTENSION)) return
-
-  // strip off the extension at the end of the filename
-  const nameOnly = filename.slice(0, -SAVE_GAME_EXTENSION.length)
-
-  // convert filename (which is only numbers) to a number
-  const fileNumber = parseInt(nameOnly, 10) | 0
-
-  // 0 also stands for what is no number, unless the filename is literally "00000000.sav"
-  if (fileNumber === 0 && nameOnly !== ZERO_NAME_ONLY) return
-
-  // compare against the file number we're keeping tally of in the user data parameter
-  if (fileNumber >= highFileNumber.value) highFileNumber.value = fileNumber
 }
 
 /** Create game info and add to available list */
@@ -345,49 +323,11 @@ export class GameState extends SubsystemInterface implements Snapshot {
 
   /** Given the save files on disk, find the "next" filename to use when saving a game */
   findNextSaveFilename(_desc: string): string {
-    //
-    // This method has code to support two modes of finding the next filename, one of
-    // them starts with a filename of 00000000.sav and counts up the number looking for
-    // a file that doesn't exist and therefore a filename we can use (LOWEST_NUMBER).
-    // The other method iterates all save files and returns a filename that is one larger
-    // than the largest filename number encountered (HIGHEST_NUMBER)
-    //
-    const LOWEST_NUMBER = 0
-    const HIGHEST_NUMBER = 1
-    const searchType: number = LOWEST_NUMBER
-
-    if (searchType === HIGHEST_NUMBER) {
-      // iterate all the save files in the directory and find the highest file number
-      const highFileNumber = ref(-1)
-      this.iterateSaveFiles(findHighFileNumber, highFileNumber)
-
-      // check for a filename that is too big (this is unlikely but theoretically possible)
-      if (highFileNumber.value + 1 > MAX_SAVE_FILE_NUMBER) return ''
-
-      // construct filename with a number higher than the highest one we found
-      return format('%08d%s', highFileNumber.value + 1, SAVE_GAME_EXTENSION)
-    } else if (searchType === LOWEST_NUMBER) {
-      let i = 0
-
-      while (true) {
-        // construct filename (########.sav)
-        const filename = format('%08d%s', i, SAVE_GAME_EXTENSION)
-
-        // construct full path to file given the filename
-        const fullPath = this.getFilePathInSaveDirectory(filename)
-
-        // if file does not exist we're all good
-        if (!XferDisk.files.has(fullPath)) return filename
-
-        // test the text filename
-        i++
-
-        // check for at the max limit (this is highly unlikely but possible)
-        if (i > MAX_SAVE_FILE_NUMBER) return ''
-      }
+    // The lowest number that no file has. (The C++ can also take the one above the highest, but nothing asks for that.)
+    for (let i = 0; i <= MAX_SAVE_FILE_NUMBER; i++) {
+      const filename = format('%08d%s', i, SAVE_GAME_EXTENSION)
+      if (!XferDisk.files.has(this.getFilePathInSaveDirectory(filename))) return filename
     }
-
-    // no appropriate filename could be found, return the empty string
     return ''
   }
 
