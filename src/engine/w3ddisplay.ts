@@ -25,13 +25,13 @@
 // Left out: what only a debug build or its command line shows (W3DDebugDisplay, gatherDebugStats, drawDebugStats, drawFPSStats, drawFramerateBar, dumpModelAssets,
 // dumpAssetUsage), the browser window of DX8WebBrowser, and Reset_D3D_Device, since a browser takes no device away when another window comes to the front.
 //
-// Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3.
+// Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3, with films that keep their proportions there.
 
 import {
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
   ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
-  type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
+  type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
   WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
@@ -370,12 +370,11 @@ export class W3DDisplay extends Display {
   }
 
   /**
-   * Calculates an adequately speedy terrain Level Of Detail. Only for a player whose settings say AUTOMATIC. The C++ draws up to two hundred pictures and measures them, which says nothing where the
-   * graphics card works beside the program. Its debug build goes straight to one level, and so does this.
+   * Calculates an adequately speedy terrain Level Of Detail. Only for a player whose settings say AUTOMATIC. The C++ draws twenty pictures with each level, the best one first, and keeps the first one that
+   * is fast enough. That says nothing where the graphics card works beside the program, and every machine of today keeps the best one.
    */
   calculateTerrainLOD(): void {
-    // just go to TERRAIN_LOD_NO_WATER, mirror off.
-    G.TheWritableGlobalData!.m_terrainLOD = TerrainLOD.TERRAIN_LOD_NO_WATER
+    G.TheWritableGlobalData!.m_terrainLOD = TerrainLOD.TERRAIN_LOD_MAX
     W3DDisplay.m_3DScene!.drawTerrainOnly(false)
     G.TheTerrainRenderObject!.adjustTerrainLOD(0)
   }
@@ -516,7 +515,7 @@ export class W3DDisplay extends Display {
     // draw the mouse
     if (G.TheMouse) G.TheMouse.DRAW()
 
-    if (this.m_videoStream && this.m_videoBuffer) this.drawVideoBuffer(this.m_videoBuffer, 0, 0, this.getWidth(), this.getHeight())
+    if (this.m_videoStream && this.m_videoBuffer) this.drawScaledVideoBuffer(this.m_videoBuffer, this.m_videoStream)
     if (this.m_copyrightDisplayString) {
       this.m_copyrightDisplayString.getSize(sizeX, sizeY)
       const x = toInt(this.getWidth() / 2) - toInt(sizeX.value / 2)
@@ -1045,6 +1044,17 @@ export class W3DDisplay extends Display {
     const uv = vbuffer.Rect(0, 0, 1, 1)
     m_2DRender.Add_Quad_RectClass_RectClass_unsignedlong(rect.Set(startX, startY, endX, endY), uv_rect.Set(uv.Left, uv.Top, uv.Right, uv.Bottom))
     m_2DRender.Render()
+  }
+
+  /** Of the reference: a film over the whole screen keeps its proportions, and what is left beside it or above and below it is black. */
+  private drawScaledVideoBuffer(buffer: VideoBuffer, stream: VideoStreamInterface): void {
+    const width = this.getWidth()
+    const height = this.getHeight()
+    const scale = Math.min(width / stream.width(), height / stream.height())
+    const startX = toInt((width - stream.width() * scale) / 2)
+    const startY = toInt((height - stream.height() * scale) / 2)
+    if (startX > 0 || startY > 0) this.drawFillRect(0, 0, width, height, GameMakeColor(0, 0, 0, 255))
+    this.drawVideoBuffer(buffer, startX, startY, width - startX, height - startY)
   }
 
   /** Set the clipping region for images. */

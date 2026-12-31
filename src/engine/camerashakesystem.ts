@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: camerashakesystem.h and camerashakesystem.cpp. The list of the shakers is an array.
+// Translated to TypeScript and changed: camerashakesystem.h and camerashakesystem.cpp. The list of the shakers is an array, the newest last. The C++ walks it from the newest.
 
 import { DEG_TO_RADF, PI, Vector3, WWMath } from './all.ts'
 
@@ -28,8 +28,6 @@ const END_OMEGA = DEG_TO_RADF(360)
 const MIN_PHI = DEG_TO_RADF(0)
 const MAX_PHI = DEG_TO_RADF(360)
 const AXIS_ROTATION = new Vector3(DEG_TO_RADF(7.5), DEG_TO_RADF(15), DEG_TO_RADF(5))
-
-const angles = new Vector3()
 
 /** The current state of a camera shaker. */
 export class CameraShakeSystemClass_CameraShakerClass {
@@ -123,12 +121,9 @@ export class CameraShakeSystemClass {
   }
 
   Update_Camera_Shaker(camera_position: Vector3, shaker_angles: Vector3): void {
-    // Accumulate the effects of any active camera shakers
-    angles.Set(0, 0, 0)
-    for (let i = 0; i < this.CameraShakerList.length; i++) this.CameraShakerList[i]!.Compute_Rotations(camera_position, angles)
-
-    // Clamp the result
-    for (let i = 0; i < 3; i++) shaker_angles.setAt(i, WWMath.Clamp(angles.at(i), -AXIS_ROTATION.at(i), AXIS_ROTATION.at(i)))
+    // Accumulate the effects of any active camera shakers. The C++ also asks for them between plus and minus AXIS_ROTATION, and does not use the answer.
+    shaker_angles.Set(0, 0, 0)
+    for (let i = this.CameraShakerList.length - 1; i >= 0; i--) this.CameraShakerList[i]!.Compute_Rotations(camera_position, shaker_angles)
   }
 }
 

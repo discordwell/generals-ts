@@ -135,14 +135,23 @@ export class TRotateCameraInfo {
   /** Number of frames to hold the camera before finishing the movement */
   numHoldFrames: number = 0
   readonly ease = new ParabolicEase()
-  /** Are we tracking an object or just rotating? The C++ has target and angle in one place of its memory. */
+  /** Are we tracking an object or just rotating? */
   trackObject: boolean = false
   readonly target = {
     targetObjectID: ObjectID.INVALID_ID as ObjectID,
     /** Target's position (so we can stay looking at that spot if he dies) */
     targetObjectPos: new Coord3D(),
   }
-  readonly angle = { startAngle: 0, endAngle: 0 }
+  /** A union with target in the C++: a camera that shall look at an object, and is frozen before it has looked for it, turns to the place that is made of the last angle. */
+  readonly angle = new TRotateCameraInfo_Angle(this.target.targetObjectPos)
+}
+
+class TRotateCameraInfo_Angle {
+  startAngle: number = 0
+  private readonly targetObjectPos: Coord3D
+  constructor(targetObjectPos: Coord3D) { this.targetObjectPos = targetObjectPos }
+  get endAngle(): number { return this.targetObjectPos.x }
+  set endAngle(angle: number) { this.targetObjectPos.x = angle }
 }
 
 export class TPitchCameraInfo {
