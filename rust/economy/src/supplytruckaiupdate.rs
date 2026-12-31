@@ -58,7 +58,7 @@ impl SupplyTruckAIUpdate {
             w[own::<Self>(this)].m_supplyTruckStateMachine.m_defaultStateID = ST_BUSY as u32;
             notYet("StateMachine.initDefaultState")
         }),
-        update: Some(|_, _| later("SupplyTruckAIUpdate.update")),
+        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "SupplyTruckAIUpdate.update")),
         ..ModuleClass::of::<Self>()
     };
 }

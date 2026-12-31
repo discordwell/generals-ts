@@ -125,7 +125,7 @@ impl WorkerAIUpdate {
             this.m_workerMachine.m_defaultStateID = 0;
             notYet("StateMachine.initDefaultState")
         }),
-        update: Some(|_, _| later("WorkerAIUpdate.update")),
+        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "WorkerAIUpdate.update")),
         onDelete: Some(|_, _| notYet("WorkerAIUpdate.onDelete")),
         ..ModuleClass::of::<Self>()
     };

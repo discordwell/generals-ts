@@ -172,7 +172,7 @@ impl Object {
             }
         });
         // A stand-in: DestroyDie, SlowDeathBehavior and the like are not there yet, and whoever has none of them that says when he goes would lie there for ever.
-        if !isSettled && !w.the::<FromPage>().geometry.is_empty() {
+        if !isSettled && rules(w).isLoaded {
             world::notYet("ways to die");
             TheGameLogic_destroyObject(w, this)
         }

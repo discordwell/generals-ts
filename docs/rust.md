@@ -214,7 +214,7 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 `?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's (`&draw=new` works beside it). `&threads=4` says on how many threads. What this game has asked
 for and nobody has written yet stands in the upper left corner of the page.
 
-- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over what stands there (`rust/engine/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
+- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over a saved game of this moment, and beside it the little that no crate reads yet (`rust/engine/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
 - **Its objects are twins from then on:** the control bar and the pointer ask them, but none of them has a turn. In each frame the orders of the players go over (`rust/orders` is GameLogicDispatch.cpp), and what comes back is set on the twins.
 - **Whoever writes to a row is seen without doing anything for it.** `rust/engine/src/twins.rs` looks at all things behind each frame and hands over what is another than before: who is new, who has gone, place, speed, health, status, model conditions, owner, level. A field that windows or pictures
   need and that is not among them gets a line there and one in `src/rust/logic.ts`.

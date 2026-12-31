@@ -78,7 +78,7 @@ fn words(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
 }
 
-pub fn bodyOf(w: &World, object: Obj) -> Option<Idx<ActiveBody>> {
+fn bodyOf(w: &World, object: Obj) -> Option<Idx<ActiveBody>> {
     w[object].m_body.and_then(|body| w.down(body))
 }
 fn look(w: &World, object: Obj) -> Told {
@@ -127,10 +127,15 @@ impl Twins {
         }
     }
 
-    /// The names of the weapons, by which `Seen` calls them.
+    /// The names by which the page finds what is a number here: of all things with the number that orders call them by, and of the weapons.
     pub fn names(&self, w: &World) -> Vec<u32> {
-        let weapons = &w.rules::<Rules>().TheWeaponStore;
-        let mut to = vec![weapons.iter().count() as u32];
+        let (things, weapons) = (&w.rules::<Rules>().TheThingFactory, &w.rules::<Rules>().TheWeaponStore);
+        let mut to = vec![things.iter().count() as u32];
+        for (_, thing) in things.iter() {
+            to.push(thing.m_templateID as u32);
+            text(&mut to, &thing.m_nameString)
+        }
+        to.push(weapons.iter().count() as u32);
         weapons.iter().for_each(|(_, weapon)| text(&mut to, &weapon.m_name));
         to
     }

@@ -197,7 +197,7 @@ try {
   }
   const found = await game.ask(() => (self as unknown as { found: string[] }).found)
   check(found.length === 0, `in every frame the twins are as Rust has them${found.length ? `\n${found.join('\n')}` : ''}`)
-  console.log(`not there yet: ${await game.page.locator('#missing').textContent()}`)
+  console.log(`not there yet: ${await game.page.locator('#missing').getAttribute('data-all')}`)
   console.log(await game.times())
 } finally {
   await game.close()

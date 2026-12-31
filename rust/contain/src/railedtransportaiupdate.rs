@@ -65,5 +65,6 @@ impl Snapshot for RailedTransportAIUpdate {
 class!(RailedTransportAIUpdate = classes::RAILED_TRANSPORT_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
 impl RailedTransportAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("RailedTransportAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "RailedTransportAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

@@ -64,7 +64,7 @@ class!(JetAIUpdate = classes::JET_AI_UPDATE, shared, is AIUpdateInterface Update
 
 impl JetAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        update: Some(|_, _| later("JetAIUpdate.update")),
+        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "JetAIUpdate.update")),
         onObjectCreated: Some(|_, _| notYet("JetAIUpdate.onObjectCreated")),
         onDelete: Some(|_, _| notYet("JetAIUpdate.onDelete")),
         loadPostProcess: Some(|_, _| notYet("JetAIUpdate.loadPostProcess")),

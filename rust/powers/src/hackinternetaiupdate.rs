@@ -40,5 +40,6 @@ impl Snapshot for HackInternetAIUpdate {
 class!(HackInternetAIUpdate = classes::HACK_INTERNET_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
 impl HackInternetAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("HackInternetAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "HackInternetAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

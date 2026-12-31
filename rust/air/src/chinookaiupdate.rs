@@ -52,5 +52,6 @@ impl Snapshot for ChinookAIUpdate {
 class!(ChinookAIUpdate = classes::CHINOOK_AI_UPDATE, shared, is SupplyTruckAIUpdate AIUpdateInterface UpdateModule BehaviorModule);
 
 impl ChinookAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ChinookAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "ChinookAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

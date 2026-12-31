@@ -126,7 +126,13 @@ impl Rules {
     }
     /// The rules of a map on top: until `reset`.
     pub fn loadMap(&mut self, files: &FileSystem, name: &[u8]) -> Result<()> {
-        self.loadFile(files, name, INILoadType::INI_LOAD_CREATE_OVERRIDES)?;
+        let Some(bytes) = files.readFile(name) else { return error("INI_CANT_OPEN_FILE", text::shown(name)) };
+        self.loadMapText(name, bytes)
+    }
+    /// The same for who has the text and not the file.
+    pub fn loadMapText(&mut self, name: &[u8], mut bytes: Vec<u8>) -> Result<()> {
+        INI::ready(&mut bytes);
+        INI::new(&bytes, name, INILoadType::INI_LOAD_CREATE_OVERRIDES, None).load(self, theTypeTable)?;
         ObjectCreationListStore::postProcessLoad(self);
         Ok(())
     }

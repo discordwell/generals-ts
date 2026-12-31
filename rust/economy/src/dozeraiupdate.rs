@@ -151,7 +151,7 @@ impl DozerAIUpdate {
             this.m_dozerMachine.m_defaultStateID = dozerPrimary::IDLE;
             notYet("StateMachine.initDefaultState")
         }),
-        update: Some(|_, _| later("DozerAIUpdate.update")),
+        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "DozerAIUpdate.update")),
         onDelete: Some(|_, _| notYet("DozerAIUpdate.onDelete")),
         ..ModuleClass::of::<Self>()
     };

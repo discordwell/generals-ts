@@ -43,5 +43,6 @@ impl Snapshot for DeployStyleAIUpdate {
 class!(DeployStyleAIUpdate = classes::DEPLOY_STYLE_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
 impl DeployStyleAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("DeployStyleAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "DeployStyleAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

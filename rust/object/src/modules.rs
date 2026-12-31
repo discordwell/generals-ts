@@ -165,6 +165,13 @@ pub fn later(what: &'static str) -> SleepTime {
     UPDATE_SLEEP_FOREVER
 }
 
+/// The same where the class above, H, does the larger part of it: a dozer whose own `update` is not there yet drives like any other unit.
+pub fn laterThan<H: world::Class>(w: &mut W, this: Mine<UpdateModule>, what: &'static str) -> SleepTime {
+    notYet(what);
+    let above = w.the::<ModuleClasses>().get(H::NUMBER).update;
+    above.map_or(UPDATE_SLEEP_FOREVER, |update| update(w, this))
+}
+
 /// All classes of modules by the numbers of their rows: the crate `logic` has the list.
 #[derive(Default)]
 pub struct ModuleClasses(Vec<Option<Whole>>);

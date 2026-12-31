@@ -30,5 +30,6 @@ fields! {
 class!(WanderAIUpdate = classes::WANDER_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
 impl WanderAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("WanderAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "WanderAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

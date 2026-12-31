@@ -120,7 +120,6 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         destroyed: vec![0; players],
     });
     w.put(Shown::default());
-    w.put(FromPage::default());
     w.put(Ground(Box::new(|_, _| 0.0)));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());

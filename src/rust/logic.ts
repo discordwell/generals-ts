@@ -6,8 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, ActiveBodyModuleData, type ArmorTemplate, type BitFlags, Coord3D, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, LocomotorSetType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, type Team,
-  type EvaMessage, type ExitDoorType, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, type ThingTemplate, VeterancyLevel, WWMath, WeaponSetFlags, type WeaponSlotType, type WeaponTemplate,
+  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, SaveFileType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
@@ -208,6 +208,11 @@ export class RustLogic {
   private begin(logic: GameLogic): void {
     this.put(this.handedOver(logic))
     const names = this.call(() => this.exports.play_begin(this.threads))
+    this.templates = Array.from({ length: names.int }, () => {
+      const id = names.int, name = names.text, template = G.TheThingFactory!.findTemplate(name)
+      if (template?.getTemplateID() !== id) console.warn(`${name} has the number ${id} in Rust and ${template?.getTemplateID()} here`)
+      return template?.getFinalOverride() as ThingTemplate
+    })
     this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
     this.frame = logic.getFrame()
     this.isDecided = false
@@ -217,31 +222,29 @@ export class RustLogic {
 
   /** As rust/engine/src/handed.rs reads it. */
   private handedOver(logic: GameLogic): Uint8Array {
+    // Who goes at the end of the next frame would still be in the file.
+    logic.processDestroyList()
     const to = new Bytes()
-    to.int(G.TheGameInfo?.getSeed() ?? 0, logic.getFrame(), logic.getObjectIDCounter())
-    const map = G.TheTerrainVisual!.getLogicHeightMap()!
-    to.int(map.getXExtent(), map.getYExtent(), map.getBorderSize(), map.getXExtent() * map.getYExtent())
-    to.bytes(map.getDataPtr()!.subarray(0, map.getXExtent() * map.getYExtent()))
-    const all = G.TheWritableGlobalData!
-    to.real(all.m_groundStiffness, all.m_unitDamagedThresh, all.m_unitReallyDamagedThresh)
-    to.int(all.m_historicDamageLimit)
-
-    this.templates = []
-    for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) this.templates.push(it.getFinalOverride() as ThingTemplate)
-    this.templates.reverse() // Now in the order in which they were made.
-    const armors = new Map([...G.TheArmorStore!.m_armorTemplates].map(([key, armor]) => [armor as ArmorTemplate | null, G.TheNameKeyGenerator!.keyToName(key)]))
-    to.list(this.templates, it => handTemplate(to, it, armors))
+    to.int(G.TheGameInfo?.getSeed() ?? 0)
+    const game = savedGame()
+    to.int(game.length)
+    to.bytes(game)
+    const map = G.TheWritableGlobalData!.m_mapName, folder = (G.TheGameState!.isInSaveDirectory(map) ? G.TheGameState!.getSaveGameInfo()!.pristineMapName : map).replace(/[\\/][^\\/]*$/, '')
+    to.list([`${folder}\\map.ini`, `${folder}\\solo.ini`].filter(name => G.TheFileSystem!.doesFileExist(name)), name => {
+      const file = G.TheFileSystem!.openFile(name)!, text = file.readEntireAndClose()
+      to.int(text.length)
+      to.bytes(text)
+    })
+    const heights = G.TheTerrainVisual!.getLogicHeightMap()!
+    to.int(heights.getXExtent(), heights.getYExtent(), heights.getBorderSize(), heights.getXExtent() * heights.getYExtent())
+    to.bytes(heights.getDataPtr()!.subarray(0, heights.getXExtent() * heights.getYExtent()))
 
     const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
     to.list(players, player => to.list(players, that => to.int(player.getRelationship(that.getDefaultTeam()))))
-
-    const things = logic.m_objVector.filter((it): it is Thing => it !== null && !it.isDestroyed())
     const teams = new Set<Team>()
     for (const player of players) teams.add(player.getDefaultTeam()!)
-    for (const thing of things) if (thing.getTeam()) teams.add(thing.getTeam()!)
+    for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) if (thing.getTeam()) teams.add(thing.getTeam()!)
     to.list([...teams], team => to.int(team.getID(), team.getControllingPlayer()!.getPlayerIndex()))
-    const numbers = new Map(this.templates.map((it, at) => [it.getName(), at]))
-    to.list(things, thing => handThing(to, thing, numbers.get(thing.getTemplate()!.getName())!))
     return to.done()
   }
 
@@ -445,42 +448,25 @@ export class RustLogic {
   }
 }
 
-const noFlags = new WeaponSetFlags()
-const nothing = new ModelConditionFlags()
+/** What Rust reads of a saved game. The others are the picture, the windows and the map's own file. */
+const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
 
-function handTemplate(to: Bytes, it: ThingTemplate, armors: ReadonlyMap<ArmorTemplate | null, string>): void {
-  to.ascii(it.getName())
-  to.int(it.getTemplateID())
-  to.bits(it.m_kindof)
-  handGeometry(to, it.getTemplateGeometryInfo())
-  const infos = it.getBehaviorModuleInfo(), datas = Array.from({ length: infos.getCount() }, (_, at) => infos.getNthData(at))
-  const body = datas.find(data => data instanceof ActiveBodyModuleData)
-  to.boolean(body !== undefined)
-  to.real(body?.m_maxHealth ?? 0, body?.m_initialHealth ?? 0)
-  to.ascii(armors.get(it.m_armorTemplateSets[0]?.m_template ?? null) ?? '')
-  const weapons = it.findWeaponTemplateSet(noFlags)
-  for (let slot = 0; slot < 3; slot++) to.ascii(weapons?.m_template[slot]?.getName() ?? '')
-  const ai = it.friend_getAIModuleInfo()
-  to.boolean(ai !== null)
-  to.ascii(ai?.findLocomotorTemplateVector(LocomotorSetType.LOCOMOTORSET_NORMAL)?.[0]?.m_name ?? '')
-  to.boolean(it.isTrainable())
-  for (let level = 0; level < 4; level++) to.int(it.getExperienceValue(level))
-  for (let level = 0; level < 4; level++) to.int(it.getExperienceRequired(level))
-  to.int(it.getOcclusionDelay())
-}
-function handGeometry(to: Bytes, { m_type, m_isSmall, m_height, m_majorRadius, m_minorRadius, m_boundingCircleRadius, m_boundingSphereRadius }: ReturnType<Thing['getGeometryInfo']>): void {
-  to.int(m_type)
-  to.boolean(m_isSmall)
-  to.real(m_height, m_majorRadius, m_minorRadius, m_boundingCircleRadius, m_boundingSphereRadius)
-}
-function handThing(to: Bytes, thing: Thing, template: number): void {
-  to.int(thing.getID(), template, thing.getTeam()?.getID() ?? 0, thing.getProducerID())
-  to.real(...thing.getTransformMatrix().Row)
-  handGeometry(to, thing.getGeometryInfo())
-  to.bits(thing.getStatusBits())
-  to.bits(thing.getDisabledFlags())
-  to.bits(thing.getDrawable()?.getModelConditionFlags() ?? nothing)
-  to.real(thing.getBodyModule()?.getMaxHealth() ?? 0, thing.getBodyModule()?.getHealth() ?? 0)
+/** The game as it stands, as GameState::xferSaveData writes it into a file, but kept nowhere. */
+function savedGame(): Uint8Array {
+  const { files } = XferDisk, state = G.TheGameState!, blocks = state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD]!
+  const file = new XferSave()
+  try {
+    XferDisk.files = new StoredFiles()
+    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = blocks.filter(({ blockName }) => BLOCKS.has(blockName))
+    file.open('handed over')
+    state.getSaveGameInfo().saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
+    state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD)
+    return file.m_fileFP!.data.slice(0, file.m_fileFP!.length)
+  } finally {
+    file.destroy()
+    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = blocks
+    XferDisk.files = files
+  }
 }
 
 /** What WeaponTemplate::fireWeaponTemplate has for the eye and the ear. */

@@ -254,8 +254,12 @@ function play(more: Partial<Start> = {}): void {
   missing.id = 'missing'
   element('stage').append(missing)
   ended.signal.addEventListener('abort', () => missing.remove())
+  let known: string[] = []
   link.on<string[]>('missing', names => {
-    missing.textContent = names.length === 0 ? '' : `Not there yet: ${names.join(', ')}`
+    known = [...names.filter(name => !known.includes(name)), ...known.filter(name => names.includes(name))] // The newest first
+    const SHOWN = 5
+    missing.textContent = known.length === 0 ? '' : `Not there yet: ${known.slice(0, SHOWN).join(', ')}${known.length > SHOWN ? ` and ${known.length - SHOWN} more` : ''}`
+    missing.dataset.all = known.join(', ')
   })
   link.on('quit', () => end(null))
   link.on<Failure>('failed', ({ message, stack, file }) => end({ message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))

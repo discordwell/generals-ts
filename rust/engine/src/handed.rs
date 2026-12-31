@@ -1,66 +1,23 @@
-//! What the page hands over of a map that the engine in TypeScript has started, as the bytes of `xfer::State`: src/rust/logic.ts writes them in the same order. It shrinks as the crates learn to read it themselves, and goes when this
-//! engine starts a map or loads a saved game.
+//! What the page hands over of a map that the engine in TypeScript has started, as the bytes of `xfer::State`: src/rust/logic.ts writes them in the same order. The world itself is a saved game of this moment. What stands beside it
+//! goes as the crates learn to read it, and all of it when this engine starts a map by itself.
 
-use bitflags::*;
-use enums::*;
 use fields::fields;
-use math::matrix3d::Matrix3D;
-use object::*;
 use xfer::State;
 
 fields! {
     pub struct Handed, state {
         seed: u32, state;
-        frame: u32, state;
-        nextObjectID: u32, state;
+        /// A saved game of the original's form. What only the picture needs is not in it.
+        game: Vec<u8>, state;
+        /// The map's own rules, map.ini and solo.ini, as far as it has them
+        rulesOfMap: Vec<Vec<u8>>, state;
         /// The height map that the logic goes by: columns, rows, border, and a byte for each point
         size: [i32; 3], state;
         heights: Vec<u8>, state;
-        groundStiffness: Real, state;
-        unitDamagedThresh: Real, state;
-        unitReallyDamagedThresh: Real, state;
-        historicDamageLimit: u32, state;
-        templates: Vec<HandedTemplate>, state;
         /// For each player what he thinks of each: Relationship
         relationships: Vec<Vec<i32>>, state;
         /// Their numbers, and whose they are
         teams: Vec<(u32, u32)>, state;
-        objects: Vec<HandedObject>, state;
-    }
-}
-fields! {
-    pub struct HandedTemplate, state {
-        name: AsciiString, state;
-        id: u32, state;
-        kindof: KindOfMaskType, state;
-        geometry: GeometryInfo, state;
-        hasBody: bool, state;
-        maxHealth: Real, state;
-        initialHealth: Real, state;
-        armor: AsciiString, state;
-        weapons: [AsciiString; 3], state;
-        hasAI: bool, state;
-        locomotor: AsciiString, state;
-        isTrainable: bool, state;
-        experienceValues: [i32; 4], state;
-        experienceRequired: [i32; 4], state;
-        occlusionDelay: u32, state;
-    }
-}
-fields! {
-    pub struct HandedObject, state {
-        id: u32, state;
-        /// In the list above
-        template: u32, state;
-        team: u32, state;
-        producer: ObjectID, state;
-        transform: Matrix3D, state;
-        geometry: GeometryInfo, state;
-        status: ObjectStatusMaskType, state;
-        disabled: DisabledMaskType, state;
-        condition: ModelConditionFlags, state;
-        maxHealth: Real, state;
-        health: Real, state;
     }
 }
 impl Handed {

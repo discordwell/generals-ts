@@ -10,13 +10,11 @@ workspace = true
 
 [dependencies]
 assets = { path = "../assets" }
-bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }
 files = { path = "../files" }
-ini = { path = "../ini" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }
@@ -24,6 +22,7 @@ orders = { path = "../orders" }
 page = { path = "../page" }
 partition = { path = "../partition" }
 rules = { path = "../rules" }
+saves = { path = "../saves" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }

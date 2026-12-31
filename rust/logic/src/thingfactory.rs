@@ -21,7 +21,6 @@
 use bitflags::{KindOfMaskType, ObjectStatusMaskType};
 use enums::*;
 use object::*;
-use weapons::ObjectWeapons;
 
 use crate::GameLogic;
 
@@ -32,12 +31,6 @@ pub fn newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
 /// The same with status bits that are set prior to the onCreate() calls: in the case of constructing.
 pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>, statusBits: ObjectStatusMaskType) -> Obj {
     let me = construct(w, template, team, statusBits);
-    // What the page hands over until the rules have it
-    let (handed, at) = (w.the::<FromPage>(), w[me].m_template.index());
-    let handed = handed.geometry.get(at).cloned().zip(handed.weapons.get(at).copied());
-    if let Some((geometry, _)) = &handed {
-        w[me].m_geometryInfo = geometry.clone()
-    }
     let modules = w[me].m_behaviors.clone();
     // allow for inter-Module resolution
     for module in modules.iter() {
@@ -65,9 +58,6 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
     }
     PartitionManager_registerObject(w, me);
     initObject(w, me);
-    if let Some((_, weapons)) = handed {
-        Object::makeWeapons(w, me, &weapons)
-    }
     me
 }
 /// Object::initObject

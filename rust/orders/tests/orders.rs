@@ -36,8 +36,10 @@ fn scene(threads: usize) -> (World, Vec<Obj>) {
     let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
     let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
     let treads = key(&mut rules, b"Treads");
-    let locomotors = vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![rules.TheLocomotorStore.find(treads)])];
-    let ai = rules.moduleDatas.add(AIUpdateModuleData { m_locomotorTemplates: locomotors, ..Default::default() });
+    let treads = rules.TheLocomotorStore.find(treads);
+    let ai = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![treads])], ..Default::default() };
+    let ai = rules.moduleDatas.add(ai);
+    let gun = [rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
     let physics = rules.moduleDatas.add(PhysicsBehaviorModuleData::default());
     let template = ThingTemplate {
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
@@ -46,16 +48,13 @@ fn scene(threads: usize) -> (World, Vec<Obj>) {
             ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai, ..Default::default() },
             ModuleInfo { class: PhysicsBehavior::NUMBER, data: physics, ..Default::default() },
         ],
+        m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: gun, ..Default::default() }],
         ..Default::default()
     };
     let tank = key(&mut rules, b"Tank");
     let tank = rules.TheThingFactory.put(tank, template, false);
-    let page = FromPage {
-        geometry: vec![GeometryInfo::default()],
-        weapons: vec![[rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE]],
-    };
+    rules.isLoaded = true;
     let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
-    w.put(page);
     w.put(Selections::new(2));
     let teams = [0, 1].map(|m_player| w.add_free(Team { m_player, ..Default::default() }));
     let tanks = [(0, 0.0), (0, 20.0), (1, 200.0)].map(|(player, y)| {
