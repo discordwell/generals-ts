@@ -11,7 +11,19 @@ How the simulation is written. It is binding for all crates: whoever knows one o
 Three layouts were built side by side in a day, each with the same small fight in both orders and the same four pieces of the engine: every field in a column of its own, all of a thing in one row with its modules behind it, and the original's classes as structs in pools. All three
 gave the reference's checksums. What was taken is **the original's classes as structs in pools**, with parts of the two others. Speed did not decide: what is fast are the searches, and they run over small columns in all three. What decided was how a hundred such modules are written.
 
-NUMBERS
+Milliseconds for the middle frame, in brackets for the slow one (95 of 100), all four in the same minutes on one busy worker, natively. The last column is the same fight in TypeScript in Node, on a calmer one:
+
+| | This shape | Pools | Rows | Columns | TypeScript |
+|---|---:|---:|---:|---:|---:|
+| 1,000 against 1,000, fast order, one thread | 0.65 (0.86) | 0.53 (0.73) | 0.54 (0.74) | 0.64 (0.84) | 6.2 (8.5) |
+| the same, 4 threads | 0.27 (0.36) | 0.21 (0.31) | 0.23 (0.31) | 0.25 (0.32) | |
+| the same, the original's order | 0.90 (1.23) | 0.79 (0.97) | 0.99 (1.28) | 1.03 (1.28) | 7.5 (10.0) |
+| 4,000 against 4,000, fast order, one thread | 2.16 (2.45) | 1.71 (1.84) | 1.58 (1.74) | 2.14 (2.32) | |
+| the same, 2 threads | 1.17 (1.31) | 1.05 (1.24) | 1.00 (1.11) | 1.39 (1.78) | |
+| the same, 4 threads | 0.64 (0.83) | 0.77 (0.84) | 0.67 (0.73) | 0.88 (0.94) | |
+| Millions of instructions of the first thread there, with 1 thread and with 8 | 31 and 3.7 | 25 and 7.9 | 24 and 5.9 | 30 | |
+
+On one thread this shape does a third more work than the rows, since its batches are made for any class of modules. It makes up for that with threads: hardly anything is left that only one of them can do. With eight the times on workers as full as ours jump too much to be put down here.
 
 - **From the pools:** structs and names as in the C++, references that are numbers, a deed that has the whole world and reads like the original, and a translator from the TypeScript (it writes 94 of 100 statements).
 - **From the rows:** what somebody is told he does himself, side by side with others, and the cells are filled by all threads. With eight threads the first one then has 12 to 19 of 100 of the work, where with the pools alone it had 31 to 51.
