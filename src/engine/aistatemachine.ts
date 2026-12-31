@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameLogic/AIStateMachine.h and GameLogic/AI/AIStates.cpp.
 
-import { AIAttackAreaState_ENEMY_SCAN_RATE, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE, AIIdleState_AIIdleTargetingType, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, Coord2D, Coord3D, DisabledType, DistanceCalculationType, ExitDoorType, G, GameDifficulty, GameLogicRandomValue, GeometryType, GuardTargetType, HUGE_DIST, KindOfType, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PartitionFilterAcceptOnSquad, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindLayerEnum, Relationship, Squad, State, StateExitType, StateMachine, StateReturnType, Team, Waypoint, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, blank, ref, refTo, sqr, untranslated } from './all.ts'
+import { AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT, AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE, AIIdleState_AIIdleTargetingType, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, Coord2D, Coord3D, DisabledType, DistanceCalculationType, ExitDoorType, FAST_AS_POSSIBLE, FormationID, G, GameDifficulty, GameLogicRandomValue, GeometryType, GuardTargetType, HUGE_DIST, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PartitionFilterAcceptOnSquad, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, Region3D, Relationship, Squad, State, StateExitType, StateMachine, StateReturnType, Team, Waypoint, WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, blank, ref, refTo, sqr, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -179,208 +179,1881 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
   constructor(machine: StateMachine | null, follow: boolean, attackingObject: boolean, forceAttacking: boolean) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIAttackApproachTargetState::AIAttackApproachTargetState') }
   override destroy(): void { return untranslated('AIAttackApproachTargetState::~AIAttackApproachTargetState') }
   override isAttack(): boolean { return untranslated('AIAttackApproachTargetState::isAttack') }
-  override onEnter(): StateReturnType { return untranslated('AIAttackApproachTargetState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIAttackApproachTargetState::onExit') }
-  override update(): StateReturnType { return untranslated('AIAttackApproachTargetState::update') }
+  override onEnter(): StateReturnType {
+    // contained by AIAttackState, so no separate timer
+    // urg. hacky. if we are a projectile, turn on precise z-pos.
+    const source = this.getMachineOwner()!
+    const ai = source.getAI()!
+    if (source.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+      if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(true)
+    }
+
+    if (this.getMachine()!.isGoalObjectDestroyed()) {
+      return StateReturnType.STATE_SUCCESS // Already killed victim.
+    }
+
+    this.m_prevVictimPos.x = 0
+    this.m_prevVictimPos.y = 0
+    this.m_prevVictimPos.z = 0
+
+    this.m_approachTimestamp = -AIAttackApproachTargetState_MIN_RECOMPUTE_TIME >>> 0
+
+    // See if we're close enough.
+    const victim = this.getMachineGoalObject()
+    if (victim) {
+      const weapon = source.getCurrentWeapon()
+      if (!weapon) {
+        return StateReturnType.STATE_FAILURE
+      }
+      if (weapon.isWithinAttackRange(source, victim)) {
+        let viewBlocked = false
+        if (ai.isDoingGroundMovement() && !victim.isSignificantlyAboveTerrain()) {
+          viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, victim, victim.getPosition()!)
+        }
+        if (!viewBlocked) {
+          return StateReturnType.STATE_SUCCESS
+        }
+      }
+
+      // Check here:  If we are a player, and we got to this state via an ai command (ie we auto-acquired),
+      // we don't want to chase the unit. isAllowedToChase is set when we are in a deploy and attack state (troop crawler).
+      // Kris (July 2003): If we are retaliating... don't fail out!
+      if (ai.getCurrentStateID() !== AIStateType.AI_GUARD_RETALIATE) {
+        if (source.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_HUMAN) {
+          if (ai.getLastCommandSource() === CommandSourceType.CMD_FROM_AI && !ai.isAllowedToChase()) {
+            if (!weapon.isContactWeapon()) {
+              return StateReturnType.STATE_FAILURE
+            }
+          }
+        } else {
+          // Computer player.  Don't chase aircraft, unless we're hunting. jba [8/27/2003]
+          const hunt = ai.getCurrentStateID() === AIStateType.AI_HUNT
+          if (!hunt && victim.isKindOf(KindOfType.KINDOF_AIRCRAFT) && victim.isAirborneTarget()) {
+            return StateReturnType.STATE_FAILURE
+          }
+        }
+      }
+      if (canPursue(source, weapon, victim)) {
+        return StateReturnType.STATE_SUCCESS // break out, and do the pursuit state.
+      }
+    } else {
+      // Attacking a position.  For a varitey of reasons, we need to destroy any existing path or we spin. jba. [8/25/2003]
+      ai.destroyPath()
+    }
+    // If we have a turret, start aiming.
+    const tur = ai.getWhichTurretForCurWeapon()
+    if (tur !== WhichTurretType.TURRET_INVALID) {
+      if (this.m_isAttackingObject) {
+        ai.setTurretTargetObject(tur, victim, this.m_isForceAttacking)
+      } else {
+        ai.setTurretTargetPosition(tur, this.getMachineGoalPosition())
+      }
+    }
+
+    // find a good spot to shoot from
+    if (this.computePath() === false) return StateReturnType.STATE_FAILURE
+
+    this.setAdjustsDestination(false)
+    const ret = super.onEnter()
+    this.setAdjustsDestination(true)
+    return ret
+  }
+  override onExit(status: StateExitType): void {
+    // contained by AIAttackState, so no separate timer
+    super.onExit(status)
+
+    const ai = this.getMachineOwner()!.getAI()
+    const obj = this.getMachineOwner()!
+    if (ai) {
+      ai.ignoreObstacle(null)
+
+      // Per JohnA, this state should not be calling ai->destroyPath, because we can have spastic users
+      // that click the target repeadedly. This will prevent the unit from stuttering for said spastic
+      // users.
+      // urg. hacky. if we are a projectile, reset precise z-pos.
+      if (this.getMachineOwner()!.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+        if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(false)
+      }
+      if (ai.isDoingGroundMovement()) {
+        const dx = fround(this.m_goalPosition.x - obj.getPosition()!.x)
+        const dy = fround(this.m_goalPosition.y - obj.getPosition()!.y)
+        if (fround(fround(dx * dx) + fround(dy * dy)) < fround(PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F) * 0.125) {
+          // We are doing accurate ground movement, so make sure we end exactly at the goal.
+          obj.setPosition(this.m_goalPosition)
+        }
+      }
+    }
+
+    this.m_isInitialApproach = false // We only want to allow turreted things to fire at enemies during their first approach
+  }
+  override update(): StateReturnType {
+    // contained by AIAttackState, so no separate timer
+
+    let code = this.updateInternal()
+    const source = this.getMachineOwner()!
+    const ai = source.getAI()!
+
+    if (this.m_follow && this.m_isAttackingObject) {
+      // Basically, if the object is alive, we continue, in case the target moves.
+      const victim = this.getMachineGoalObject()
+      if (victim && source.isMobile() && !victim.getTemplate()!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+        if (code !== StateReturnType.STATE_CONTINUE) {
+          this.m_isInitialApproach = false
+        }
+        // Object is still alive (and so are we)
+        // It could move (and so can we), so just continue & keep checking.
+        code = StateReturnType.STATE_CONTINUE
+      }
+    }
+
+    if (this.m_isInitialApproach) {
+      const tur = ai.getWhichTurretForCurWeapon()
+      if (tur !== WhichTurretType.TURRET_INVALID) {
+        const temporaryTarget = ai.getNextMoodTarget(true, false)
+        if (temporaryTarget) {
+          ai.setTurretTargetObject(tur, temporaryTarget, this.m_isForceAttacking)
+        }
+      }
+    }
+
+    return code
+  }
   override computePath(): boolean { return untranslated('AIAttackApproachTargetState::computePath') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIAttackApproachTargetState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIAttackApproachTargetState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIAttackApproachTargetState::loadPostProcess') }
-  updateInternal(): StateReturnType { return untranslated('AIAttackApproachTargetState::updateInternal') }
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferCoord3D(this.m_prevVictimPos)
+    xfer.xferUnsignedInt(refTo(this, 'm_approachTimestamp'))
+    xfer.xferBool(refTo(this, 'm_follow'))
+    xfer.xferBool(refTo(this, 'm_isAttackingObject'))
+    xfer.xferBool(refTo(this, 'm_stopIfInRange'))
+    xfer.xferBool(refTo(this, 'm_isInitialApproach'))
+  }
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
+  updateInternal(): StateReturnType {
+    const ai = this.getMachineOwner()!.getAI()!
+    if (this.getMachine()!.isGoalObjectDestroyed()) {
+      ai.notifyVictimIsDead()
+      ai.setCurrentVictim(null)
+      return StateReturnType.STATE_FAILURE
+    }
+    this.m_stopIfInRange = !ai.isAttackPath()
+
+    let code: StateReturnType = StateReturnType.STATE_FAILURE
+    const source = this.getMachineOwner()!
+    const weapon = source.getCurrentWeapon()
+    const victim = this.getMachineGoalObject()
+    if (victim) {
+      if (source.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+        const hunt = ai.getCurrentStateID() === AIStateType.AI_HUNT
+        // Computer player.  Don't chase aircraft unless hunting. jba [8/27/2003]
+        if (!hunt && victim.isKindOf(KindOfType.KINDOF_AIRCRAFT) && victim.isAirborneTarget()) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+      if (
+        victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) &&
+        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) &&
+        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+      ) {
+        return StateReturnType.STATE_FAILURE // If obj is stealthed, can no longer approach.
+      }
+      ai.setCurrentVictim(victim)
+      // Attacking an object.
+      if (weapon && weapon.isContactWeapon() && weapon.isWithinAttackRange(source, victim)) {
+        return StateReturnType.STATE_SUCCESS
+      }
+      if (this.m_stopIfInRange && weapon && weapon.isWithinAttackRange(source, victim)) {
+        let viewBlocked = false
+        if (ai.isDoingGroundMovement() && !victim.isSignificantlyAboveTerrain()) {
+          viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, victim, victim.getPosition()!)
+        }
+        if (!viewBlocked) {
+          return StateReturnType.STATE_SUCCESS
+        }
+      }
+      // find a good spot to shoot from
+      if (this.computePath() === false) return StateReturnType.STATE_SUCCESS
+      code = super.update()
+
+      if (code !== StateReturnType.STATE_CONTINUE) {
+        return StateReturnType.STATE_SUCCESS // Always return state success, as state failure exits the attack.
+        // we may need to aim & do another approach if the target moved.  jba.
+      }
+    } else {
+      // Attacking a position.
+      // find a good spot to shoot from
+      if (this.m_stopIfInRange && weapon && weapon.isWithinAttackRange_Object_Coord3D(source, this.m_goalPosition)) {
+        let viewBlocked = false
+        if (ai.isDoingGroundMovement()) {
+          viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, null, this.m_goalPosition)
+        }
+        if (!viewBlocked) {
+          return StateReturnType.STATE_SUCCESS
+        }
+      }
+      if (this.computePath() === false) return StateReturnType.STATE_FAILURE
+      code = super.update()
+    }
+    return code
+  }
 }
+
+// These three belong to part 1 of AIStates.cpp: take the declarations out when both parts are joined.
+declare function canPursue(source: Object, weapon: Weapon, victim: Object): boolean
+declare function isSamePosition(ourPos: Coord3D, prevTargetPos: Coord3D, curTargetPos: Coord3D): boolean
+declare class AIAttackMoveStateMachine extends StateMachine {}
 
 export class AIAttackPursueTargetState extends AIInternalMoveToState {
-  m_prevVictimPos: Coord3D = blank(() => new Coord3D())
-  m_approachTimestamp: number = 0
-  m_follow: boolean = false
-  m_isAttackingObject: boolean = false
-  m_stopIfInRange: boolean = false
-  m_isInitialApproach: boolean = false
-  m_isForceAttacking: boolean = false
-  constructor(machine: StateMachine | null, follow: boolean, attackingObject: boolean, forceAttacking: boolean) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIAttackPursueTargetState::AIAttackPursueTargetState') }
-  override destroy(): void { return untranslated('AIAttackPursueTargetState::~AIAttackPursueTargetState') }
-  override isAttack(): boolean { return untranslated('AIAttackPursueTargetState::isAttack') }
-  override onEnter(): StateReturnType { return untranslated('AIAttackPursueTargetState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIAttackPursueTargetState::onExit') }
-  override update(): StateReturnType { return untranslated('AIAttackPursueTargetState::update') }
-  override computePath(): boolean { return untranslated('AIAttackPursueTargetState::computePath') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIAttackPursueTargetState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIAttackPursueTargetState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIAttackPursueTargetState::loadPostProcess') }
-  updateInternal(): StateReturnType { return untranslated('AIAttackPursueTargetState::updateInternal') }
+  readonly m_prevVictimPos = new Coord3D() // Where we think our victim is
+  m_approachTimestamp = 0 // When we last computed an approach goal
+  m_follow: boolean // If true, follow object until it dies
+  m_isAttackingObject: boolean // If false, attacking position
+  m_stopIfInRange = false // If true, we check and stop as soon we can fire.  Used when we have to path to the object instead of to a firing position.
+  m_isInitialApproach = true // If true, we can attack other units along the way.
+  m_isForceAttacking: boolean
+
+  constructor(machine: StateMachine | null, follow: boolean, attackingObject: boolean, forceAttacking: boolean) {
+    super(machine, 'AIAttackPursueTargetState')
+    this.m_follow = follow
+    this.m_isAttackingObject = attackingObject
+    this.m_isForceAttacking = forceAttacking
+  }
+
+  override isAttack(): boolean { return true }
+
+  override onEnter(): StateReturnType {
+    // contained by AIAttackState, so no separate timer
+    // If we return STATE_SUCCESS or STATE_FAILURE, we proceed to AIAttackApproachTargetState.
+    const source = this.getMachineOwner()!
+    const ai = source.getAI()!
+
+    if (source.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+      return StateReturnType.STATE_SUCCESS // Projectiles go directly to AIAttackApproachTargetState.
+    }
+
+    if (this.getMachine()!.isGoalObjectDestroyed()) {
+      return StateReturnType.STATE_SUCCESS // Already killed victim.
+    }
+    if (!this.m_isAttackingObject) {
+      return StateReturnType.STATE_SUCCESS // only pursue objects - positions don't move.
+    }
+
+    this.setAdjustsDestination(false)
+
+    // Check here:  If we are a player, and we got to this state via an ai command (ie we auto-acquired),
+    // we don't want to chase the unit.
+    // Kris (July 2003): If we are retaliating... don't succeed out!
+    if (ai.getCurrentStateID() !== AIStateType.AI_GUARD_RETALIATE) {
+      if (source.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_HUMAN) {
+        if (ai.getLastCommandSource() === CommandSourceType.CMD_FROM_AI) {
+          return StateReturnType.STATE_SUCCESS
+        }
+      }
+    }
+
+    this.m_prevVictimPos.x = 0
+    this.m_prevVictimPos.y = 0
+    this.m_prevVictimPos.z = 0
+
+    this.m_approachTimestamp = -AIAttackPursueTargetState_MIN_RECOMPUTE_TIME >>> 0
+
+    // See if we're close enough.
+    const victim = this.getMachineGoalObject()
+    if (victim) {
+      const weapon = source.getCurrentWeapon()
+      if (!weapon) {
+        return StateReturnType.STATE_FAILURE
+      }
+      if (!canPursue(source, weapon, victim)) {
+        return StateReturnType.STATE_SUCCESS
+      }
+    } else {
+      return StateReturnType.STATE_SUCCESS // gotta have a victim.
+    }
+    // If we have a turret, start aiming.
+    const tur = ai.getWhichTurretForCurWeapon()
+    if (tur !== WhichTurretType.TURRET_INVALID) {
+      ai.setTurretTargetObject(tur, victim, this.m_isForceAttacking)
+    } else {
+      return StateReturnType.STATE_SUCCESS // we only pursue with turrets, as non-turreted weapons can't fire on the run.
+    }
+
+    // find a good spot to shoot from
+    if (this.computePath() === false) return StateReturnType.STATE_SUCCESS
+
+    return super.onEnter()
+  }
+
+  override onExit(status: StateExitType): void {
+    // contained by AIAttackState, so no separate timer
+    super.onExit(status)
+
+    this.m_isInitialApproach = false // We only want to allow turreted things to fire at enemies during their first approach
+  }
+
+  override update(): StateReturnType {
+    // contained by AIAttackState, so no separate timer
+
+    const code = this.updateInternal()
+    const source = this.getMachineOwner()!
+    const ai = source.getAI()!
+
+    if (this.m_isInitialApproach) {
+      const tur = ai.getWhichTurretForCurWeapon()
+      if (tur !== WhichTurretType.TURRET_INVALID) {
+        const temporaryTarget = ai.getNextMoodTarget(true, false)
+        if (temporaryTarget) {
+          ai.setTurretTargetObject(tur, temporaryTarget, this.m_isForceAttacking)
+        }
+      }
+    }
+
+    return code
+  }
+
+  /**
+   * Compute a valid spot to fire our weapon from.
+   * Result in m_goalPosition.
+   * Return false if can't find a good spot.
+   */
+  override computePath(): boolean {
+    let forceRepath = false
+
+    // if we're immobile we can't possibly approach the target
+    if (this.getMachineOwner()!.isMobile() === false) return false
+
+    const ai = this.getMachineOwner()!.getAI()!
+
+    if (ai.isBlockedAndStuck()) {
+      return false
+    }
+    if (this.m_waitingForPath) return true
+
+    if (!forceRepath && ai.getPath() === null && !ai.isWaitingForPath()) {
+      forceRepath = true
+    }
+
+    // force minimum time between recomputation
+    if (!forceRepath && (G.TheGameLogic!.getFrame() - this.m_approachTimestamp) >>> 0 < AIAttackPursueTargetState_MIN_RECOMPUTE_TIME) {
+      return true
+    }
+
+    this.m_approachTimestamp = G.TheGameLogic!.getFrame()
+
+    // if we have a goal object, move to it, otherwise fail & continue to AIAttackApproachTargetState
+    if (this.getMachineGoalObject()) {
+      const source = this.getMachineOwner()!
+      // if our victim's position hasn't changed, don't re-path
+      if (!forceRepath && isSamePosition(source.getPosition()!, this.m_prevVictimPos, this.getMachineGoalObject()!.getPosition()!)) return true
+
+      const weapon = source.getCurrentWeapon()
+      if (!weapon) {
+        return false
+      }
+      if (!canPursue(source, weapon, this.getMachineGoalObject()!)) {
+        return false
+      }
+
+      // remember where we think our victim is, so if it moves, we can re-path
+      const victim = this.getMachineGoalObject()!
+      this.m_prevVictimPos.set(victim.getPosition()!)
+
+      this.setAdjustsDestination(true)
+
+      this.m_goalPosition.set(this.m_prevVictimPos)
+      this.m_waitingForPath = true
+      ai.requestPath(this.m_goalPosition, false)
+      this.m_stopIfInRange = false // we have calculated a position to shoot from, so go there.
+      return true
+    }
+
+    return false
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferCoord3D(this.m_prevVictimPos)
+    xfer.xferUnsignedInt(refTo(this, 'm_approachTimestamp'))
+    xfer.xferBool(refTo(this, 'm_follow'))
+    xfer.xferBool(refTo(this, 'm_isAttackingObject'))
+    xfer.xferBool(refTo(this, 'm_stopIfInRange'))
+    xfer.xferBool(refTo(this, 'm_isInitialApproach'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
+
+  updateInternal(): StateReturnType {
+    const ai = this.getMachineOwner()!.getAI()!
+    if (this.getMachine()!.isGoalObjectDestroyed()) {
+      ai.notifyVictimIsDead()
+      ai.setCurrentVictim(null)
+      return StateReturnType.STATE_FAILURE
+    }
+    this.m_stopIfInRange = false
+
+    const source = this.getMachineOwner()!
+    let code: StateReturnType = StateReturnType.STATE_FAILURE
+    const victim = this.getMachineGoalObject()
+    if (victim) {
+      if (
+        victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) &&
+        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) &&
+        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+      ) {
+        return StateReturnType.STATE_FAILURE // If obj is stealthed, can no longer pursue.
+      }
+      ai.setCurrentVictim(victim)
+      // Attacking an object.
+      // find a good spot to shoot from
+      if (this.computePath() === false) return StateReturnType.STATE_FAILURE
+      code = super.update()
+      if (code !== StateReturnType.STATE_CONTINUE) {
+        return StateReturnType.STATE_SUCCESS // Always return state success, as state failure exits the attack.
+        // we may need to aim & do another approach if the target moved.  jba.
+      }
+      const weapon = source.getCurrentWeapon()
+      if (!weapon) return StateReturnType.STATE_FAILURE
+      // If we have a turret, start aiming.
+      const tur = ai.getWhichTurretForCurWeapon()
+      if (tur === WhichTurretType.TURRET_INVALID) {
+        return StateReturnType.STATE_SUCCESS // We currently only pursue with a turret weapon.
+      }
+
+      let viewBlocked = false
+      if (ai.isDoingGroundMovement() && !victim.isSignificantlyAboveTerrain()) {
+        viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, victim, victim.getPosition()!)
+      }
+      if (!viewBlocked && victim.getPhysics() && weapon.isWithinAttackRange(source, victim)) {
+        // If we have a turret, start aiming.
+        ai.setTurretTargetObject(tur, victim, this.m_isForceAttacking)
+        //  match speeds;
+        this.m_isInitialApproach = false
+        let victimSpeed = victim.getPhysics()!.getForwardSpeed2D()
+        if (weapon.isGoalPosWithinAttackRange(source, source.getPosition(), victim, victim.getPosition())) {
+          victimSpeed = fround(victimSpeed * fround(0.95))
+        }
+        if (source.canCrushOrSquish(victim)) {
+          victimSpeed = FAST_AS_POSSIBLE
+        }
+        ai.setDesiredSpeed(victimSpeed)
+      } else {
+        ai.setDesiredSpeed(FAST_AS_POSSIBLE)
+      }
+    }
+    return code
+  }
 }
 
+/** Pick up an upgrade crate after a kill. */
 export class AIPickUpCrateState extends AIInternalMoveToState {
-  m_delayCounter: number = 0
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIPickUpCrateState::AIPickUpCrateState') }
-  override destroy(): void { return untranslated('AIPickUpCrateState::~AIPickUpCrateState') }
-  override onEnter(): StateReturnType { return untranslated('AIPickUpCrateState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIPickUpCrateState::onExit') }
-  override update(): StateReturnType { return untranslated('AIPickUpCrateState::update') }
-  override computePath(): boolean { return untranslated('AIPickUpCrateState::computePath') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIPickUpCrateState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIPickUpCrateState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIPickUpCrateState::loadPostProcess') }
+  m_delayCounter = 0
+
+  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
+
+  override onEnter(): StateReturnType {
+    const goalObj = this.getMachineGoalObject()
+    if (!goalObj) {
+      return StateReturnType.STATE_FAILURE
+    }
+    this.setAdjustsDestination(true)
+    this.m_goalPosition.set(goalObj.getPosition()!)
+    this.m_delayCounter = 3
+    return StateReturnType.STATE_CONTINUE
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    if (this.m_delayCounter) {
+      this.m_delayCounter--
+      if (this.m_delayCounter === 0) {
+        return super.onEnter()
+      }
+      return StateReturnType.STATE_CONTINUE
+    }
+    // do movement
+    const status = super.update()
+
+    return status
+  }
+
+  override computePath(): boolean {
+    return super.computePath()
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_delayCounter'))
+    xfer.xferCoord3D(this.m_goalPosition)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Execute an Attack-Move */
 export class AIAttackMoveToState extends AIMoveToState {
-  m_commandSrc: CommandSourceType = 0 as CommandSourceType
+  m_commandSrc: CommandSourceType = 0 // Original command source.  We switch to CMD_FROM_AI when auto-acquiring.
   m_attackMoveMachine: StateMachine | null = null
-  m_frameToSleepUntil: number = 0
-  m_retryCount: number = 0
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIMoveToState>)); untranslated('AIAttackMoveToState::AIAttackMoveToState') }
-  override destroy(): void { return untranslated('AIAttackMoveToState::~AIAttackMoveToState') }
-  override isAttack(): boolean { return untranslated('AIAttackMoveToState::isAttack') }
-  override onEnter(): StateReturnType { return untranslated('AIAttackMoveToState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIAttackMoveToState::onExit') }
-  override update(): StateReturnType { return untranslated('AIAttackMoveToState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIAttackMoveToState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIAttackMoveToState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIAttackMoveToState::loadPostProcess') }
+  m_frameToSleepUntil = 0
+  m_retryCount = 0
+
+  constructor(machine: StateMachine | null) {
+    super(machine)
+    this.m_isMoveTo = false
+    this.m_frameToSleepUntil = 0
+    this.m_retryCount = AIAttackMoveToState_ATTACK_RETRY_COUNT
+    this.m_attackMoveMachine = new AIAttackMoveStateMachine(this.getMachineOwner(), 'AIAttackMoveMachine')
+    this.m_attackMoveMachine.initDefaultState()
+  }
+
+  override destroy(): void {
+    this.m_attackMoveMachine?.Release_Ref()
+    super.destroy()
+  }
+
+  override isAttack(): boolean { return this.m_attackMoveMachine ? this.m_attackMoveMachine.isInAttackState() : false }
+
+  override onEnter(): StateReturnType {
+    const owner = this.getMachineOwner()!
+    const ai = owner.getAI()!
+    this.m_attackMoveMachine!.clear()
+    this.m_attackMoveMachine!.setState(AIStateType.AI_IDLE)
+    this.m_commandSrc = ai.getLastCommandSource()
+    this.m_retryCount = AIAttackMoveToState_ATTACK_RETRY_COUNT
+    this.m_frameToSleepUntil = 0
+
+    return super.onEnter()
+  }
+
+  override onExit(status: StateExitType): void {
+    this.m_attackMoveMachine!.setState(AIStateType.AI_IDLE)
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    const owner = this.getMachineOwner()!
+    const ai = owner.getAI()!
+    const attackMoveMachine = this.m_attackMoveMachine!
+
+    let forceRetargetThisFrame = false
+    let shouldRepathThisFrame = false
+
+    const jetAI = ai.getJetAIUpdate()
+    if (jetAI && jetAI.isOutOfSpecialReloadAmmo()) {
+      //We need to return to base to reload!
+      return StateReturnType.STATE_SUCCESS
+    }
+
+    if (!attackMoveMachine.isInIdleState()) {
+      ai.setLocomotorGoalNone()
+      owner.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_MOVING)
+      attackMoveMachine.updateStateMachine()
+
+      // if the machine is now idling, then we need to attempt to get a new target
+      if (attackMoveMachine.isInIdleState()) {
+        forceRetargetThisFrame = true
+        shouldRepathThisFrame = true
+        ai.friend_setLastCommandSource(this.m_commandSrc)
+      } else {
+        return StateReturnType.STATE_CONTINUE
+      }
+    }
+
+    if (attackMoveMachine.isInIdleState()) {
+      // Check to see if we have created a crate we need to pick up.
+      const crate = ai.checkForCrateToPickup()
+      if (crate) {
+        attackMoveMachine.setGoalObject(crate)
+        attackMoveMachine.setState(AIStateType.AI_PICK_UP_CRATE)
+        return StateReturnType.STATE_CONTINUE
+      }
+
+      const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
+      if (nextObjectToAttack !== null) {
+        ai.friend_endingMove()
+        attackMoveMachine.setGoalObject(nextObjectToAttack)
+        attackMoveMachine.setState(AIStateType.AI_ATTACK_OBJECT)
+        // Note that we picked up this command from the ai.
+        ai.friend_setLastCommandSource(CommandSourceType.CMD_FROM_AI)
+        // we don't want an update to take place 'till next frame.
+        return StateReturnType.STATE_CONTINUE
+      }
+    }
+
+    if (this.m_frameToSleepUntil > G.TheGameLogic!.getFrame()) {
+      return StateReturnType.STATE_CONTINUE
+    } else if (this.m_frameToSleepUntil === G.TheGameLogic!.getFrame()) {
+      shouldRepathThisFrame = true
+    }
+
+    if (shouldRepathThisFrame) {
+      super.onEnter()
+      this.forceRepath()
+    }
+
+    let ret = super.update()
+    if (ret !== StateReturnType.STATE_CONTINUE) {
+      if (this.m_retryCount < 1) return ret
+      /* check for close enough. */
+      const distSqr = fround(sqr(fround(owner.getPosition()!.x - this.m_pathGoalPosition.x)) + sqr(fround(owner.getPosition()!.y - this.m_pathGoalPosition.y)))
+      if (distSqr < sqr(fround(AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS * PATHFIND_CELL_SIZE_F))) {
+        return ret
+      }
+
+      ret = StateReturnType.STATE_CONTINUE
+      this.m_retryCount--
+      // Sleep 3 seconds.  We can attack during these frames, just not move.
+      this.m_frameToSleepUntil = (G.TheGameLogic!.getFrame() + 3 * LOGICFRAMES_PER_SECOND) >>> 0
+    }
+    return ret
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 2
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    if (version.value >= 2) {
+      xfer.xferUnsignedInt(refTo(this, 'm_frameToSleepUntil'))
+      xfer.xferInt(refTo(this, 'm_retryCount'))
+    }
+    xfer.xferSnapshot(this.m_attackMoveMachine)
+  }
+
+  override loadPostProcess(): void {}
 }
 
+// Scratch objects of the functions that follow a path. None of these functions is entered again while it uses one.
+const groupCenter = new Coord3D()
+const pathDelta = new Coord2D()
+const pathfindExtent = new Region3D()
+const waypointDest = new Coord3D()
+
+/** Follow a waypoint path */
 export class AIFollowWaypointPathState extends AIInternalMoveToState {
-  m_groupOffset: Coord2D = blank(() => new Coord2D())
-  m_angle: number = 0
-  m_framesSleeping: number = 0
+  readonly m_groupOffset = new Coord2D()
+  m_angle = 0
+  m_framesSleeping = 0
   m_currentWaypoint: Waypoint | null = null
   m_priorWaypoint: Waypoint | null = null
-  m_appendGoalPosition: boolean = false
-  m_moveAsGroup: boolean = false
-  m_isFollowWaypointPathState: boolean = false
-  /** The C++ has others: (StateMachine *, Bool, Bool) */
-  constructor(machine: StateMachine | null, asGroup: boolean) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIFollowWaypointPathState::AIFollowWaypointPathState') }
-  override destroy(): void { return untranslated('AIFollowWaypointPathState::~AIFollowWaypointPathState') }
-  override onEnter(): StateReturnType { return untranslated('AIFollowWaypointPathState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIFollowWaypointPathState::onExit') }
-  override update(): StateReturnType { return untranslated('AIFollowWaypointPathState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIFollowWaypointPathState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIFollowWaypointPathState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIFollowWaypointPathState::loadPostProcess') }
-  computeGoal(useGroupOffsets: boolean): void { return untranslated('AIFollowWaypointPathState::computeGoal') }
-  calcExtraPathDistance(): number { return untranslated('AIFollowWaypointPathState::calcExtraPathDistance') }
-  getNextWaypoint(): Waypoint | null { return untranslated('AIFollowWaypointPathState::getNextWaypoint') }
-  hasNextWaypoint(): boolean { return untranslated('AIFollowWaypointPathState::hasNextWaypoint') }
+  m_appendGoalPosition = false
+  readonly m_moveAsGroup: boolean
+  // this is necessary because we derive from FollowWaypointPathState, but we do not want to incur the
+  // expense of checking RTTI to determine whether we are actually a FollowWaypointPathState or not
+  readonly m_isFollowWaypointPathState: boolean // derived classes should set this false.
+
+  constructor(machine: StateMachine | null, asGroup: boolean, isFollow = true) {
+    super(machine, 'AIFollowWaypointPathState')
+    this.m_isFollowWaypointPathState = isFollow
+    this.m_moveAsGroup = asGroup
+  }
+
+  override onEnter(): StateReturnType {
+    this.m_appendGoalPosition = false // not moving off the map at this point.
+    this.m_priorWaypoint = null
+    this.m_currentWaypoint = (this.getMachine() as AIStateMachine).getGoalWaypoint()
+    const ai = this.getMachineOwner()!.getAI()!
+
+    if (this.m_currentWaypoint === null && !this.m_moveAsGroup) return StateReturnType.STATE_FAILURE
+
+    this.getMachine()!.setGoalPosition(this.m_currentWaypoint!.getLocation())
+
+    this.m_framesSleeping = 0
+    this.m_groupOffset.x = this.m_groupOffset.y = 0
+
+    const obj = this.getMachineOwner()!
+
+    let speed: number = FAST_AS_POSSIBLE
+    if (this.m_moveAsGroup && this.m_currentWaypoint) {
+      obj.getTeam()!.setCurrentWaypoint(this.m_currentWaypoint)
+      const group = ai.getGroup()
+      if (group) {
+        speed = group.getSpeed()
+        group.getCenter(groupCenter)
+        this.m_groupOffset.x = fround(obj.getPosition()!.x - groupCenter.x)
+        this.m_groupOffset.y = fround(obj.getPosition()!.y - groupCenter.y)
+      }
+    }
+    if (this.m_currentWaypoint === null && this.m_moveAsGroup) {
+      this.m_currentWaypoint = obj.getTeam()!.getCurrentWaypoint()
+    }
+    // set initial movement goal
+    this.computeGoal(this.m_moveAsGroup)
+    const ret = super.onEnter()
+
+    ai.setDesiredSpeed(speed)
+
+    // Update the extra path distance.   AIInternalMoveToState::onEnter resets it.
+    ai.setPathExtraDistance(this.calcExtraPathDistance())
+    if (this.hasNextWaypoint()) {
+      // We are in the middle of a path, so don't set the final goal location yet.
+      this.setAdjustsDestination(false)
+    } else {
+      this.setAdjustsDestination(ai.isDoingGroundMovement())
+      if (this.getAdjustsDestination()) {
+        if (!G.TheAI!.pathfinder()!.adjustDestination(this.getMachineOwner(), ai.getLocomotorSet(), this.m_goalPosition)) {
+          return StateReturnType.STATE_FAILURE
+        }
+        G.TheAI!.pathfinder()!.updateGoal(this.getMachineOwner(), this.m_goalPosition, this.m_goalLayer)
+      }
+      // urg. hacky. if we are a projectile on the last segment, turn on precise z-pos.
+      if (obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+        if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(true)
+      }
+    }
+    return ret
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+
+    // turn off precision-z-pos when we exit, just in case.
+    const ai = this.getMachineOwner()!.getAI()
+    if (ai && ai.getCurLocomotor()) {
+      ai.getCurLocomotor()!.setUsePreciseZPos(false)
+      ai.getCurLocomotor()!.setUltraAccurate(false)
+    }
+  }
+
+  override update(): StateReturnType {
+    if (this.m_framesSleeping > 0) {
+      this.m_framesSleeping--
+      return StateReturnType.STATE_CONTINUE
+    }
+    const obj = this.getMachineOwner()!
+    const ai = obj.getAI()!
+
+    this.getMachine()!.setGoalPosition(this.m_currentWaypoint!.getLocation())
+
+    const adjustment = ai.getMoodMatrixActionAdjustment(MoodMatrixAction.MM_Action_Move)
+    if (this.m_isFollowWaypointPathState && adjustment & MoodActionAdjustment.MAA_Action_To_AttackMove) {
+      if (this.m_moveAsGroup) {
+        ai.aiAttackFollowWaypointPathAsTeam(this.m_currentWaypoint, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_AI)
+      } else {
+        ai.aiAttackFollowWaypointPath(this.m_currentWaypoint, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_AI)
+      }
+    }
+
+    if (this.m_appendGoalPosition) {
+      const thePath = ai.getPath()
+      if (!ai.isWaitingForPath() && ai.getPath()) {
+        thePath!.appendNode(this.m_goalPosition, PathfindLayerEnum.LAYER_GROUND) // waypoints are always on the ground.
+        this.m_appendGoalPosition = false // just did it.
+      }
+    }
+    if (this.m_moveAsGroup && this.m_currentWaypoint !== obj.getTeam()!.getCurrentWaypoint()) {
+      this.m_priorWaypoint = this.m_currentWaypoint
+      this.m_currentWaypoint = obj.getTeam()!.getCurrentWaypoint()
+      if (this.m_currentWaypoint === null) {
+        return StateReturnType.STATE_SUCCESS
+      }
+      this.computeGoal(false)
+      if (this.getAdjustsDestination() && ai.isDoingGroundMovement()) {
+        if (!G.TheAI!.pathfinder()!.adjustDestination(obj, ai.getLocomotorSet(), this.m_goalPosition)) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+      ai.friend_startingMove()
+      this.computePath()
+      if (this.getAdjustsDestination()) {
+        G.TheAI!.pathfinder()!.updateGoal(obj, this.m_goalPosition, this.m_goalLayer)
+      }
+    }
+
+    // do movement
+    let status = super.update()
+
+    // We may want to allow ourselves to bail out of this one early. In order to do this, we check and
+    // see if we're moving as a group, and then if our team is owned by an AI Skirmish player.
+    // If it is, then we compute the group centroid, and see if it is within some distance of the
+    if (this.m_moveAsGroup) {
+      if (obj.getControllingPlayer()!.isSkirmishAIPlayer()) {
+        const team = obj.getTeam()!
+        const group = G.TheAI!.createGroup()!
+        team.getTeamAsAIGroup(group)
+
+        const pos = groupCenter
+        group.getCenter(pos)
+
+        pos.x = fround(pos.x - this.m_goalPosition.x)
+        pos.y = fround(pos.y - this.m_goalPosition.y)
+        pos.z = 0
+
+        const numInGroup = group.getCount()
+        if (pos.length() <= fround(numInGroup * G.TheAI!.getAiData()!.m_skirmishGroupFudgeValue)) {
+          // Consider ourselves close enough.
+          status = StateReturnType.STATE_SUCCESS
+        }
+      }
+    }
+
+    // if move to has finished, move to next point on waypoint path
+    if (status !== StateReturnType.STATE_CONTINUE) {
+      this.m_currentWaypoint = this.getNextWaypoint()
+
+      if (this.m_priorWaypoint) ai.setPriorWaypointID(this.m_priorWaypoint.getID())
+      if (this.m_currentWaypoint) ai.setCurrentWaypointID(this.m_currentWaypoint.getID())
+
+      // if there are no links from this waypoint, we're done
+      if (this.m_currentWaypoint === null) {
+        /// Trigger "end of waypoint path" scripts (jba)
+        ai.setCompletedWaypoint(this.m_priorWaypoint)
+        return StateReturnType.STATE_SUCCESS
+      }
+      if (this.m_moveAsGroup) {
+        obj.getTeam()!.setCurrentWaypoint(this.m_currentWaypoint)
+      }
+
+      this.computeGoal(false)
+      if (this.getAdjustsDestination() && ai.isDoingGroundMovement()) {
+        if (!G.TheAI!.pathfinder()!.adjustDestination(obj, ai.getLocomotorSet(), this.m_goalPosition)) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+      ai.friend_startingMove()
+      this.computePath()
+      if (this.getAdjustsDestination()) {
+        G.TheAI!.pathfinder()!.updateGoal(obj, this.m_goalPosition, this.m_goalLayer)
+      }
+
+      return StateReturnType.STATE_CONTINUE
+    }
+    return status
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferCoord2D(this.m_groupOffset)
+    xfer.xferReal(refTo(this, 'm_angle'))
+    xfer.xferInt(refTo(this, 'm_framesSleeping'))
+
+    const id = ref<number>(WaypointID.INVALID_WAYPOINT_ID)
+    if (this.m_currentWaypoint) {
+      id.value = this.m_currentWaypoint.getID()
+    }
+    xfer.xferUnsignedInt(id)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      this.m_currentWaypoint = G.TheTerrainLogic!.getWaypointByID(id.value)
+    }
+    id.value = WaypointID.INVALID_WAYPOINT_ID
+    if (this.m_priorWaypoint) {
+      id.value = this.m_priorWaypoint.getID()
+    }
+    xfer.xferUnsignedInt(id)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      this.m_priorWaypoint = G.TheTerrainLogic!.getWaypointByID(id.value)
+    }
+
+    xfer.xferBool(refTo(this, 'm_appendGoalPosition'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
+
+  computeGoal(_useGroupOffsets: boolean): void {
+    if (this.m_currentWaypoint === null) return
+
+    const obj = this.getMachineOwner()!
+    const ai = obj.getAI()!
+    waypointDest.set(this.m_currentWaypoint.getLocation()!)
+
+    this.m_goalLayer = PathfindLayerEnum.LAYER_GROUND // waypoints are always on the ground.
+
+    if (G.TheAI!.pathfinder()!.isPointOnWall(waypointDest)) {
+      // except when they're on the wall.  jba.
+      waypointDest.z = G.TheAI!.pathfinder()!.getWallHeight()
+      this.m_goalLayer = PathfindLayerEnum.LAYER_WALL
+    }
+
+    ai.setPathExtraDistance(this.calcExtraPathDistance())
+    if (this.hasNextWaypoint()) {
+      // We are in the middle of a path, so don't set the final goal location yet.
+      this.setAdjustsDestination(false)
+    } else {
+      this.setAdjustsDestination(true)
+      // urg. hacky. if we are a projectile on the last segment, turn on precise z-pos.
+      if (obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+        if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(true)
+      }
+    }
+
+    this.m_goalPosition.set(waypointDest)
+    this.m_goalPosition.x = fround(this.m_goalPosition.x + this.m_groupOffset.x)
+    this.m_goalPosition.y = fround(this.m_goalPosition.y + this.m_groupOffset.y)
+    if (this.m_goalLayer === PathfindLayerEnum.LAYER_WALL) {
+      if (!G.TheAI!.pathfinder()!.isPointOnWall(this.m_goalPosition)) {
+        this.m_goalPosition.set(waypointDest)
+      }
+    } else {
+      this.m_goalPosition.z = G.TheTerrainLogic!.getGroundHeight(this.m_goalPosition.x, this.m_goalPosition.y)
+    }
+    G.TheTerrainLogic!.getMaximumPathfindExtent(pathfindExtent)
+
+    if (pathfindExtent.isInRegionNoZ(waypointDest)) {
+      // The waypoint is on the map.  Check & see if the adjusted position is off map [8/28/2003]
+      if (!pathfindExtent.isInRegionNoZ(this.m_goalPosition)) {
+        // clamp to in region. [8/28/2003]
+        if (this.m_goalPosition.x < fround(pathfindExtent.lo.x + PATHFIND_CELL_SIZE_F)) {
+          this.m_goalPosition.x = fround(pathfindExtent.lo.x + PATHFIND_CELL_SIZE_F)
+        }
+        if (this.m_goalPosition.y < fround(pathfindExtent.lo.y + PATHFIND_CELL_SIZE_F)) {
+          this.m_goalPosition.y = fround(pathfindExtent.lo.y + PATHFIND_CELL_SIZE_F)
+        }
+        if (this.m_goalPosition.x > fround(pathfindExtent.hi.x - PATHFIND_CELL_SIZE_F)) {
+          this.m_goalPosition.x = fround(pathfindExtent.hi.x - PATHFIND_CELL_SIZE_F)
+        }
+        if (this.m_goalPosition.y > fround(pathfindExtent.hi.y - PATHFIND_CELL_SIZE_F)) {
+          this.m_goalPosition.y = fround(pathfindExtent.hi.y - PATHFIND_CELL_SIZE_F)
+        }
+      }
+    }
+
+    if (!pathfindExtent.isInRegionNoZ(this.m_goalPosition)) {
+      this.setAdjustsDestination(false) // moving off the map.
+      ai.getCurLocomotor()!.setAllowInvalidPosition(true) // allow it to move off the map.
+      this.m_appendGoalPosition = true // Moving off the map.
+    }
+  }
+
+  calcExtraPathDistance(): number {
+    let extra = fround(PATHFIND_CELL_SIZE_F / 10)
+    let curWay = this.m_currentWaypoint
+    let limit = 5 // just look ahead 5, in case of circular paths.  jba
+    while (curWay && limit > 0) {
+      limit--
+      const linkCount = curWay.getNumLinks()
+      if (linkCount === 0) return extra
+      const which = 0
+      const nextWay: Waypoint = curWay.getLink(which)!
+      pathDelta.x = fround(nextWay.getLocation()!.x - curWay.getLocation()!.x)
+      pathDelta.y = fround(nextWay.getLocation()!.y - curWay.getLocation()!.y)
+      extra = fround(extra + pathDelta.length())
+      curWay = nextWay
+    }
+    return extra
+  }
+
+  getNextWaypoint(): Waypoint | null {
+    const linkCount = this.m_currentWaypoint!.getNumLinks()
+    const which = GameLogicRandomValue(0, linkCount - 1)
+    const nextWay = this.m_currentWaypoint!.getLink(which)
+    this.m_priorWaypoint = this.m_currentWaypoint
+
+    this.getMachine()!.setGoalPosition(this.m_currentWaypoint!.getLocation()) // THANKS, JOHN
+    return nextWay
+  }
+
+  hasNextWaypoint(): boolean {
+    return this.m_currentWaypoint!.getNumLinks() > 0
+  }
 }
 
+/** Follow a waypoint path exactly */
 export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
   m_lastWaypoint: Waypoint | null = null
-  m_moveAsGroup: boolean = false
-  constructor(machine: StateMachine | null, asGroup: boolean) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIFollowWaypointPathExactState::AIFollowWaypointPathExactState') }
-  override destroy(): void { return untranslated('AIFollowWaypointPathExactState::~AIFollowWaypointPathExactState') }
-  override onEnter(): StateReturnType { return untranslated('AIFollowWaypointPathExactState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIFollowWaypointPathExactState::onExit') }
-  override update(): StateReturnType { return untranslated('AIFollowWaypointPathExactState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIFollowWaypointPathExactState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIFollowWaypointPathExactState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIFollowWaypointPathExactState::loadPostProcess') }
+  readonly m_moveAsGroup: boolean
+
+  constructor(machine: StateMachine | null, asGroup: boolean) {
+    super(machine, 'AIFollowWaypointPathExactState')
+    this.m_moveAsGroup = asGroup
+  }
+
+  override onEnter(): StateReturnType {
+    const currentWaypoint = (this.getMachine() as AIStateMachine).getGoalWaypoint()
+    const ai = this.getMachineOwner()!.getAI()!
+
+    if (currentWaypoint === null) return StateReturnType.STATE_FAILURE
+
+    this.getMachine()!.setGoalPosition(currentWaypoint.getLocation())
+
+    const groupOffset = new Coord2D()
+
+    const obj = this.getMachineOwner()!
+
+    let speed: number = FAST_AS_POSSIBLE
+    if (this.m_moveAsGroup) {
+      const group = ai.getGroup()
+      if (group) {
+        speed = group.getSpeed()
+        group.getCenter(groupCenter)
+        groupOffset.x = fround(obj.getPosition()!.x - groupCenter.x)
+        groupOffset.y = fround(obj.getPosition()!.y - groupCenter.y)
+      }
+    }
+    ai.setCanPathThroughUnits(true)
+    this.setAdjustsDestination(false)
+    // set initial movement goal
+    const ret = super.onEnter()
+    ai.setPathFromWaypoint(currentWaypoint, groupOffset)
+    this.m_lastWaypoint = currentWaypoint
+    ai.getCurLocomotor()!.setAllowInvalidPosition(true) // allow it to move off the map.
+
+    ai.setDesiredSpeed(speed)
+
+    return ret
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+
+    // turn off precision-z-pos when we exit, just in case.
+    const ai = this.getMachineOwner()!.getAI()
+    if (ai) {
+      ai.setCompletedWaypoint(this.m_lastWaypoint)
+      ai.setCanPathThroughUnits(false)
+      ai.getCurLocomotor()!.setAllowInvalidPosition(false) // turn off allow it to move off the map.
+    }
+  }
+
+  override update(): StateReturnType {
+    const ai = this.getMachineOwner()!.getAI()
+    if (ai) ai.setCanPathThroughUnits(true)
+    // do movement
+    const status = super.update()
+
+    return status
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+    const id = ref<number>(WaypointID.INVALID_WAYPOINT_ID)
+    if (this.m_lastWaypoint) {
+      id.value = this.m_lastWaypoint.getID()
+    }
+    xfer.xferUnsignedInt(id)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      this.m_lastWaypoint = G.TheTerrainLogic!.getWaypointByID(id.value)
+    }
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Follow a waypoint path, attacking targets encountered along the way */
 export class AIAttackFollowWaypointPathState extends AIFollowWaypointPathState {
+  // We can (and want to) use the attack-move-to logic for when to attack and when to do a normal attack.
   m_attackFollowMachine: StateMachine | null = null
-  constructor(machine: StateMachine | null, asGroup: boolean) { super(...([] as unknown as ConstructorParameters<typeof AIFollowWaypointPathState>)); untranslated('AIAttackFollowWaypointPathState::AIAttackFollowWaypointPathState') }
-  override destroy(): void { return untranslated('AIAttackFollowWaypointPathState::~AIAttackFollowWaypointPathState') }
-  override isAttack(): boolean { return untranslated('AIAttackFollowWaypointPathState::isAttack') }
-  override onEnter(): StateReturnType { return untranslated('AIAttackFollowWaypointPathState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIAttackFollowWaypointPathState::onExit') }
-  override update(): StateReturnType { return untranslated('AIAttackFollowWaypointPathState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIAttackFollowWaypointPathState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIAttackFollowWaypointPathState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIAttackFollowWaypointPathState::loadPostProcess') }
+
+  constructor(machine: StateMachine | null, asGroup: boolean) {
+    super(machine, asGroup, false)
+    this.m_attackFollowMachine = new AIAttackMoveStateMachine(this.getMachineOwner(), 'AIAttackFollowMachine')
+    this.m_attackFollowMachine.initDefaultState()
+  }
+
+  override destroy(): void {
+    this.m_attackFollowMachine?.Release_Ref()
+    super.destroy()
+  }
+
+  override isAttack(): boolean { return this.m_attackFollowMachine ? this.m_attackFollowMachine.isInAttackState() : false }
+
+  override onEnter(): StateReturnType {
+    this.m_attackFollowMachine!.clear()
+    this.m_attackFollowMachine!.setState(AIStateType.AI_IDLE)
+    return super.onEnter()
+  }
+
+  override onExit(status: StateExitType): void {
+    this.m_attackFollowMachine!.setState(AIStateType.AI_IDLE)
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    const owner = this.getMachineOwner()!
+    const ai = owner.getAI()!
+    const attackFollowMachine = this.m_attackFollowMachine!
+
+    let forceRetargetThisFrame = false
+    let shouldRepathThisFrame = false
+    if (!attackFollowMachine.isInIdleState()) {
+      ai.setLocomotorGoalNone()
+      owner.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_MOVING)
+      attackFollowMachine.updateStateMachine()
+
+      // if the machine is now idling, then we need to attempt to get a new target
+      if (attackFollowMachine.isInIdleState()) {
+        forceRetargetThisFrame = true
+        shouldRepathThisFrame = true
+      } else {
+        return StateReturnType.STATE_CONTINUE
+      }
+    }
+
+    if (attackFollowMachine.isInIdleState()) {
+      // Check to see if we have created a crate we need to pick up.
+      const crate = ai.checkForCrateToPickup()
+      if (crate) {
+        attackFollowMachine.setGoalObject(crate)
+        attackFollowMachine.setState(AIStateType.AI_PICK_UP_CRATE)
+        return StateReturnType.STATE_CONTINUE
+      }
+
+      const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
+      if (nextObjectToAttack !== null) {
+        attackFollowMachine.setGoalObject(nextObjectToAttack)
+        attackFollowMachine.setState(AIStateType.AI_ATTACK_OBJECT)
+
+        // we don't want an update to take place 'till next frame.
+        return StateReturnType.STATE_CONTINUE
+      }
+    }
+
+    if (shouldRepathThisFrame) {
+      // Update the goal waypoint if we've moved along the path.
+      this.computeGoal(this.m_moveAsGroup)
+      this.computePath()
+    }
+
+    return super.update()
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferSnapshot(this.m_attackFollowMachine)
+  }
+
+  override loadPostProcess(): void {}
 }
 
+/** Wanders around following a waypoint path. onEnter and update call those of AIInternalMoveToState and leave out the base's in between. */
 export class AIWanderState extends AIFollowWaypointPathState {
-  m_waitFrames: number = 0
-  m_timer: number = 0
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIFollowWaypointPathState>)); untranslated('AIWanderState::AIWanderState') }
-  override destroy(): void { return untranslated('AIWanderState::~AIWanderState') }
-  override onEnter(): StateReturnType { return untranslated('AIWanderState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIWanderState::onExit') }
-  override update(): StateReturnType { return untranslated('AIWanderState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIWanderState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIWanderState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIWanderState::loadPostProcess') }
+  m_waitFrames = 0
+  m_timer = 0
+
+  constructor(machine: StateMachine | null) { super(machine, false) }
+
+  override onEnter(): StateReturnType {
+    this.m_currentWaypoint = (this.getMachine() as AIStateMachine).getGoalWaypoint()
+
+    const ai = this.getMachineOwner()!.getAI()
+    this.m_priorWaypoint = null
+    if (this.m_currentWaypoint === null || ai === null) return StateReturnType.STATE_FAILURE
+    this.m_groupOffset.x = this.m_groupOffset.y = 0
+    const curLoco = ai.getCurLocomotor()
+    if (curLoco && curLoco.getWanderWidthFactor() > 0) {
+      let delta = REAL_TO_INT_FLOOR(fround(curLoco.getWanderWidthFactor() + 0.5))
+      if (delta < 1) delta = 1
+      this.m_groupOffset.x = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      this.m_groupOffset.y = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+    }
+    this.m_timer = 0
+    this.m_waitFrames = 10 + (this.getMachineOwner()!.getID() & 0x7)
+    // set initial movement goal
+    this.computeGoal(false)
+    const ret = AIInternalMoveToState.prototype.onEnter.call(this)
+    ai.setPathExtraDistance(this.calcExtraPathDistance())
+    return ret
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    // do movement
+    const obj = this.getMachineOwner()!
+    const status = AIInternalMoveToState.prototype.update.call(this)
+    if (obj.isKindOf(KindOfType.KINDOF_CAN_BE_REPULSED)) {
+      this.m_timer--
+      if (this.m_timer < 0) {
+        this.m_timer = this.m_waitFrames
+        const enemy = G.TheAI!.findClosestRepulsor(this.getMachineOwner(), obj.getVisionRange())
+        if (enemy) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+    }
+    // if move to has finished, move to next point on waypoint path
+    if (status !== StateReturnType.STATE_CONTINUE) {
+      const ai = obj.getAI()!
+
+      this.m_currentWaypoint = this.getNextWaypoint()
+      // if there are no links from this waypoint, we're done
+      if (this.m_currentWaypoint === null) {
+        /// Trigger "end of waypoint path" scripts (jba)
+        ai.setCompletedWaypoint(this.m_priorWaypoint)
+
+        return StateReturnType.STATE_SUCCESS
+      }
+
+      const curLoco = ai.getCurLocomotor()
+      if (curLoco && curLoco.getWanderWidthFactor() > 0) {
+        let delta = REAL_TO_INT_FLOOR(fround(curLoco.getWanderWidthFactor() + 0.5))
+        if (delta < 1) delta = 1
+        this.m_groupOffset.x = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+        this.m_groupOffset.y = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      }
+      this.computeGoal(false)
+      this.computePath()
+      return StateReturnType.STATE_CONTINUE
+    }
+    // Never leave this state until told to.
+    return StateReturnType.STATE_CONTINUE
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_waitFrames'))
+    xfer.xferInt(refTo(this, 'm_timer'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Wanders around a point. */
 export class AIWanderInPlaceState extends AIInternalMoveToState {
-  m_origin: Coord3D = blank(() => new Coord3D())
-  m_waitFrames: number = 0
-  m_timer: number = 0
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIWanderInPlaceState::AIWanderInPlaceState') }
-  override destroy(): void { return untranslated('AIWanderInPlaceState::~AIWanderInPlaceState') }
-  override onEnter(): StateReturnType { return untranslated('AIWanderInPlaceState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIWanderInPlaceState::onExit') }
-  override update(): StateReturnType { return untranslated('AIWanderInPlaceState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIWanderInPlaceState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIWanderInPlaceState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIWanderInPlaceState::loadPostProcess') }
-  computeWanderGoal(): void { return untranslated('AIWanderInPlaceState::computeWanderGoal') }
+  readonly m_origin = new Coord3D() // The point we're wandering around.
+  m_waitFrames = 0
+  m_timer = 0
+
+  constructor(machine: StateMachine | null) { super(machine, 'AIWanderInPlaceState') }
+
+  override onEnter(): StateReturnType {
+    this.m_origin.set(this.getMachineOwner()!.getPosition()!)
+
+    const ai = this.getMachineOwner()!.getAI()!
+    ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_WANDER)
+
+    let delta = 3
+    if (ai.getCurLocomotor()) {
+      delta = REAL_TO_INT_FLOOR(fround(fround(ai.getCurLocomotor()!.getWanderAboutPointRadius() / PATHFIND_CELL_SIZE_F) + 0.5))
+    }
+    const offsetX = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+    const offsetY = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+    this.m_goalPosition.set(this.m_origin)
+    this.m_goalPosition.x = fround(this.m_goalPosition.x + offsetX)
+    this.m_goalPosition.y = fround(this.m_goalPosition.y + offsetY)
+    this.m_timer = 0
+    this.m_waitFrames = 10 + (this.getMachineOwner()!.getID() & 0x7)
+    const ret = super.onEnter()
+    return ret
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    // do movement
+    const status = super.update()
+
+    const obj = this.getMachineOwner()!
+    const ai = this.getMachineOwner()!.getAI()
+    if (!ai) return StateReturnType.STATE_FAILURE
+    if (obj.isKindOf(KindOfType.KINDOF_CAN_BE_REPULSED)) {
+      this.m_timer--
+      if (this.m_timer < 0) {
+        this.m_timer = this.m_waitFrames
+        const enemy = G.TheAI!.findClosestRepulsor(this.getMachineOwner(), obj.getVisionRange())
+        if (enemy) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+    }
+    // if move to has finished, move to next point on waypoint path
+    if (status !== StateReturnType.STATE_CONTINUE) {
+      let delta = 3
+      if (ai.getCurLocomotor()) {
+        delta = REAL_TO_INT_FLOOR(fround(fround(ai.getCurLocomotor()!.getWanderAboutPointRadius() / PATHFIND_CELL_SIZE_F) + 0.5))
+      }
+      const offsetX = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      const offsetY = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      this.m_goalPosition.set(this.m_origin)
+      this.m_goalPosition.x = fround(this.m_goalPosition.x + offsetX)
+      this.m_goalPosition.y = fround(this.m_goalPosition.y + offsetY)
+      super.onEnter()
+      return StateReturnType.STATE_CONTINUE
+    }
+    // Never leave this state until told to.
+    return StateReturnType.STATE_CONTINUE
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferCoord3D(this.m_origin)
+    xfer.xferInt(refTo(this, 'm_waitFrames'))
+    xfer.xferInt(refTo(this, 'm_timer'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Runs around screaming following a waypoint path. onEnter, update and onExit call those of AIInternalMoveToState and leave out the base's in between. */
 export class AIPanicState extends AIFollowWaypointPathState {
-  m_waitFrames: number = 0
-  m_timer: number = 0
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIFollowWaypointPathState>)); untranslated('AIPanicState::AIPanicState') }
-  override destroy(): void { return untranslated('AIPanicState::~AIPanicState') }
-  override onEnter(): StateReturnType { return untranslated('AIPanicState::onEnter') }
-  override update(): StateReturnType { return untranslated('AIPanicState::update') }
-  override onExit(status: StateExitType): void { return untranslated('AIPanicState::onExit') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIPanicState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIPanicState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIPanicState::loadPostProcess') }
+  m_waitFrames = 0
+  m_timer = 0
+
+  constructor(machine: StateMachine | null) { super(machine, false) }
+
+  override onEnter(): StateReturnType {
+    this.m_currentWaypoint = (this.getMachine() as AIStateMachine).getGoalWaypoint()
+
+    const obj = this.getMachineOwner()!
+    const ai = obj.getAI()!
+    if (this.m_currentWaypoint === null) return StateReturnType.STATE_FAILURE
+    // set initial movement goal
+    const curLoco = ai.getCurLocomotor()
+    if (curLoco && curLoco.getWanderWidthFactor() > 0) {
+      let delta = REAL_TO_INT_FLOOR(fround(curLoco.getWanderWidthFactor() + 0.5))
+      if (delta < 1) delta = 1
+      this.m_groupOffset.x = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      this.m_groupOffset.y = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+    }
+    this.computeGoal(false)
+    const ret = AIInternalMoveToState.prototype.onEnter.call(this)
+
+    this.m_timer = 0
+    this.m_waitFrames = 10 + (this.getMachineOwner()!.getID() & 0x7)
+    // Update the extra path distance.   AIInternalMoveToState::onEnter resets it.
+    ai.setPathExtraDistance(this.calcExtraPathDistance())
+    obj.setModelConditionState(ModelConditionFlagType.MODELCONDITION_PANICKING)
+
+    return ret
+  }
+
+  override update(): StateReturnType {
+    // do movement
+    const status = AIInternalMoveToState.prototype.update.call(this)
+
+    const obj = this.getMachineOwner()!
+    if (obj.isKindOf(KindOfType.KINDOF_CAN_BE_REPULSED)) {
+      this.m_timer--
+      if (this.m_timer < 0) {
+        this.m_timer = this.m_waitFrames
+        const enemy = G.TheAI!.findClosestRepulsor(this.getMachineOwner(), obj.getVisionRange())
+        if (enemy) {
+          return StateReturnType.STATE_FAILURE
+        }
+      }
+    }
+
+    // if move to has finished, move to next point on waypoint path
+    if (status === StateReturnType.STATE_SUCCESS) {
+      const ai = obj.getAI()!
+
+      this.m_currentWaypoint = this.getNextWaypoint()
+      // if there are no links from this waypoint, we're done
+      if (this.m_currentWaypoint === null) {
+        /// Trigger "end of waypoint path" scripts (jba)
+        ai.setCompletedWaypoint(this.m_priorWaypoint)
+
+        return StateReturnType.STATE_SUCCESS
+      }
+      const curLoco = ai.getCurLocomotor()
+      if (curLoco && curLoco.getWanderWidthFactor() > 0) {
+        let delta = REAL_TO_INT_FLOOR(fround(curLoco.getWanderWidthFactor() + 0.5))
+        if (delta < 1) delta = 1
+        this.m_groupOffset.x = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+        this.m_groupOffset.y = fround(GameLogicRandomValue(-delta, delta) * PATHFIND_CELL_SIZE_F)
+      }
+      this.computeGoal(false)
+      this.computePath()
+      return StateReturnType.STATE_CONTINUE
+    }
+    // Never leave this state until told to.
+    return StateReturnType.STATE_CONTINUE
+  }
+
+  override onExit(status: StateExitType): void {
+    const obj = this.getMachineOwner()!
+    obj.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_PANICKING)
+    AIInternalMoveToState.prototype.onExit.call(this, status)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_waitFrames'))
+    xfer.xferInt(refTo(this, 'm_timer'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Follow simple list of points. */
 export class AIFollowPathState extends AIInternalMoveToState {
-  m_index: number = 0
-  m_adjustFinal: boolean = false
-  m_adjustFinalOverride: boolean = false
-  m_retryCount: number = 0
-  constructor(machine: StateMachine | null, name?: string) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIFollowPathState::AIFollowPathState') }
-  override destroy(): void { return untranslated('AIFollowPathState::~AIFollowPathState') }
-  override onEnter(): StateReturnType { return untranslated('AIFollowPathState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIFollowPathState::onExit') }
-  override update(): StateReturnType { return untranslated('AIFollowPathState::update') }
-  getCurPathIndex(): number { return untranslated('AIFollowPathState::getCurPathIndex') }
-  setAdjustFinalDestination(b: boolean): void { return untranslated('AIFollowPathState::setAdjustFinalDestination') }
-  setAdjustFinalDestinationEvenIfNotDoingGroundMovement(b: boolean): void { return untranslated('AIFollowPathState::setAdjustFinalDestinationEvenIfNotDoingGroundMovement') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIFollowPathState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIFollowPathState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIFollowPathState::loadPostProcess') }
+  m_index = 0 // current path index
+  m_adjustFinal = true
+  m_adjustFinalOverride = false
+  m_retryCount = 10
+
+  constructor(machine: StateMachine | null, name = 'AIFollowPathState') { super(machine, name) }
+
+  override onEnter(): StateReturnType {
+    const obj = this.getMachineOwner()!
+    const ai = obj.getAI()!
+
+    this.m_index = 0
+    const pos = ai.friend_getGoalPathPosition(this.m_index)
+
+    if (pos === null) return StateReturnType.STATE_FAILURE
+
+    // set initial movement goal
+    this.m_goalPosition.set(pos)
+    const nextPos = ai.friend_getGoalPathPosition(this.m_index + 1)
+    this.m_adjustFinal = true
+
+    //Assign this value to the AIUpdateInterface so object's can access this value while
+    //determine which waypoints to plot in the waypoint renderer.
+    ai.friend_setCurrentGoalPathIndex(this.m_index)
+
+    if (this.getID() === AIStateType.AI_FOLLOW_EXITPRODUCTION_PATH) {
+      ai.setCanPathThroughUnits(true)
+      this.setAdjustsDestination(false)
+      this.m_adjustFinal = true
+    }
+    const ret = super.onEnter()
+    if (obj.getFormationID() !== FormationID.NO_FORMATION_ID) {
+      const group = ai.getGroup()
+      if (group) {
+        const speed = group.getSpeed()
+        ai.setDesiredSpeed(speed)
+      }
+    }
+    if (nextPos) {
+      pathDelta.x = fround(nextPos.x - pos.x)
+      pathDelta.y = fround(nextPos.y - pos.y)
+      let offset = pathDelta.length()
+      const followingPos = ai.friend_getGoalPathPosition(this.m_index + 2)
+      if (followingPos) offset = fround(offset + fround(4 * PATHFIND_CELL_SIZE_F))
+      ai.setPathExtraDistance(offset)
+      // We are in the middle of a path, so don't set the final goal location yet.
+      this.setAdjustsDestination(false)
+    } else {
+      this.setAdjustsDestination(this.m_adjustFinal)
+      ai.setPathExtraDistance(0)
+
+      // urg. hacky. if we are a projectile on the last segment, turn on precise z-pos.
+      if (obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+        if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(true)
+      }
+    }
+    return ret
+  }
+
+  override onExit(status: StateExitType): void {
+    super.onExit(status)
+
+    // turn off precision-z-pos when we exit, just in case.
+    const ai = this.getMachineOwner()!.getAI()
+    if (!ai) return
+    ai.setCanPathThroughUnits(false)
+    if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(false)
+
+    //Assign this value to the AIUpdateInterface so object's can access this value while
+    //determine which waypoints to plot in the waypoint renderer.
+    ai.friend_setCurrentGoalPathIndex(-1)
+  }
+
+  override update(): StateReturnType {
+    this.getMachine()!.setGoalPosition(this.m_goalPosition)
+    // do movement
+    const status = super.update()
+    // if move to has finished, move to next point on path
+    if (status === StateReturnType.STATE_SUCCESS || status === StateReturnType.STATE_FAILURE) {
+      const obj = this.getMachineOwner()!
+      const ai = obj.getAI()!
+      if (status === StateReturnType.STATE_FAILURE && this.m_retryCount > 0) {
+        // If we failed, & haven't reached retry limit, try again.  jba.
+        this.m_retryCount--
+      } else {
+        ++this.m_index
+      }
+      let pos = ai.friend_getGoalPathPosition(this.m_index)
+
+      let tooClose = true
+      while (pos && tooClose) {
+        const dx = fround(pos.x - obj.getPosition()!.x)
+        const dy = fround(pos.y - obj.getPosition()!.y)
+        tooClose = false
+        if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F)) {
+          tooClose = true
+        }
+        if (tooClose) {
+          this.m_index++
+          pos = ai.friend_getGoalPathPosition(this.m_index)
+        }
+      }
+
+      //Assign this value to the AIUpdateInterface so object's can access this value while
+      //determine which waypoints to plot in the waypoint renderer.
+      ai.friend_setCurrentGoalPathIndex(this.m_index)
+      ai.ignoreObstacleID(ObjectID.INVALID_ID) // we have exited whatever object we are leaving, if any.  jba.
+      if (pos === null) {
+        // reached the end of the path
+        return StateReturnType.STATE_SUCCESS
+      }
+
+      ai.friend_startingMove()
+      // set next movement goal
+      this.m_goalPosition.set(pos)
+      const nextPos = ai.friend_getGoalPathPosition(this.m_index + 1)
+
+      if (nextPos) {
+        pathDelta.x = fround(nextPos.x - pos.x)
+        pathDelta.y = fround(nextPos.y - pos.y)
+        let offset = pathDelta.length()
+        const followingPos = ai.friend_getGoalPathPosition(this.m_index + 2)
+        if (followingPos) offset = fround(offset + fround(4 * PATHFIND_CELL_SIZE_F))
+        ai.setPathExtraDistance(offset)
+        // We are in the middle of a path, so don't set the final goal location yet.
+        this.setAdjustsDestination(false)
+      } else {
+        this.setAdjustsDestination(this.m_adjustFinal && (this.m_adjustFinalOverride || ai.isDoingGroundMovement()))
+        if (this.getAdjustsDestination()) {
+          if (!G.TheAI!.pathfinder()!.adjustDestination(this.getMachineOwner(), ai.getLocomotorSet(), this.m_goalPosition)) {
+            return StateReturnType.STATE_FAILURE
+          }
+          G.TheAI!.pathfinder()!.updateGoal(this.getMachineOwner(), this.m_goalPosition, G.TheTerrainLogic!.getLayerForDestination(this.m_goalPosition))
+        }
+
+        // urg. hacky. if we are a projectile on the last segment, turn on precise z-pos.
+        if (obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+          if (ai.getCurLocomotor()) ai.getCurLocomotor()!.setUsePreciseZPos(true)
+        }
+      }
+      this.computePath()
+      return StateReturnType.STATE_CONTINUE
+    }
+
+    return status
+  }
+
+  getCurPathIndex(): number { return this.m_index }
+  setAdjustFinalDestination(b: boolean): void { this.m_adjustFinal = b }
+  setAdjustFinalDestinationEvenIfNotDoingGroundMovement(b: boolean): void { this.m_adjustFinalOverride = b }
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_index'))
+    xfer.xferBool(refTo(this, 'm_adjustFinal'))
+    xfer.xferBool(refTo(this, 'm_adjustFinalOverride'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Move to and unload transport. */
 export class AIMoveAndEvacuateState extends AIInternalMoveToState {
-  m_origin: Coord3D = blank(() => new Coord3D())
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIMoveAndEvacuateState::AIMoveAndEvacuateState') }
-  override destroy(): void { return untranslated('AIMoveAndEvacuateState::~AIMoveAndEvacuateState') }
-  override onEnter(): StateReturnType { return untranslated('AIMoveAndEvacuateState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIMoveAndEvacuateState::onExit') }
-  override update(): StateReturnType { return untranslated('AIMoveAndEvacuateState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIMoveAndEvacuateState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIMoveAndEvacuateState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIMoveAndEvacuateState::loadPostProcess') }
+  readonly m_origin = new Coord3D() // current position - set as goal on exit in case we follow with MoveToAndDelete.
+
+  constructor(machine: StateMachine | null) { super(machine, 'AIMoveAndEvacuateState') }
+
+  override onEnter(): StateReturnType {
+    const obj = this.getMachineOwner()!
+
+    this.getMachine()!.lock('AIMoveAndEvacuateState::onEnter') // This state is not user interruptable.
+
+    this.m_origin.set(obj.getPosition()!)
+    this.setAdjustsDestination(true)
+
+    // if we have a goal object, move to it, otherwise move to goal position
+    if (this.getMachine()!.getGoalObject()) this.m_goalPosition.set(this.getMachine()!.getGoalObject()!.getPosition()!)
+    else this.m_goalPosition.set(this.getMachine()!.getGoalPosition()!)
+    return super.onEnter()
+  }
+
+  override onExit(status: StateExitType): void {
+    this.getMachine()!.unlock()
+    this.getMachine()!.setGoalPosition(this.m_origin) // In case we follow with a AIMoveAndDeleteState.
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    const obj = this.getMachine()!.getOwner()!
+    if (obj.isEffectivelyDead()) {
+      return StateReturnType.STATE_FAILURE
+    }
+
+    // do movement
+    const status = super.update()
+    if (status !== StateReturnType.STATE_CONTINUE) {
+      const obj = this.getMachineOwner()!
+      if (obj.isEffectivelyDead()) {
+        return StateReturnType.STATE_FAILURE
+      }
+
+      const ai = obj.getAI()!
+      ai.aiEvacuate(false, CommandSourceType.CMD_FROM_AI)
+      obj.getTeam()!.setActive()
+    }
+
+    return status
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferCoord3D(this.m_origin)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
+/** Move to and delete self.  Used for removing reinforcement transports. */
 export class AIMoveAndDeleteState extends AIInternalMoveToState {
-  m_appendGoalPosition: boolean = false
-  constructor(machine: StateMachine | null) { super(...([] as unknown as ConstructorParameters<typeof AIInternalMoveToState>)); untranslated('AIMoveAndDeleteState::AIMoveAndDeleteState') }
-  override destroy(): void { return untranslated('AIMoveAndDeleteState::~AIMoveAndDeleteState') }
-  override onEnter(): StateReturnType { return untranslated('AIMoveAndDeleteState::onEnter') }
-  override onExit(status: StateExitType): void { return untranslated('AIMoveAndDeleteState::onExit') }
-  override update(): StateReturnType { return untranslated('AIMoveAndDeleteState::update') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIMoveAndDeleteState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIMoveAndDeleteState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIMoveAndDeleteState::loadPostProcess') }
+  m_appendGoalPosition = false
+
+  constructor(machine: StateMachine | null) { super(machine, 'AIMoveAndDeleteState') }
+
+  override onEnter(): StateReturnType {
+    this.setAdjustsDestination(false)
+    this.getMachine()!.lock('AIMoveAndDeleteState::onEnter')
+    // if we have a goal object, move to it, otherwise move to goal position
+    if (this.getMachine()!.getGoalObject()) this.m_goalPosition.set(this.getMachine()!.getGoalObject()!.getPosition()!)
+    else this.m_goalPosition.set(this.getMachine()!.getGoalPosition()!)
+    this.m_appendGoalPosition = true // We may be moving off the map.
+    return super.onEnter()
+  }
+
+  override onExit(status: StateExitType): void {
+    this.getMachine()!.unlock()
+    super.onExit(status)
+  }
+
+  override update(): StateReturnType {
+    const obj = this.getMachine()!.getOwner()!
+    if (obj.isEffectivelyDead()) {
+      return StateReturnType.STATE_FAILURE
+    }
+    // do movement
+    const ai = obj.getAI()!
+    if (ai.getCurLocomotor()) {
+      ai.getCurLocomotor()!.setAllowInvalidPosition(true)
+    }
+    if (this.m_appendGoalPosition) {
+      const thePath = ai.getPath()
+      if (!ai.isWaitingForPath() && ai.getPath()) {
+        this.m_goalPosition.z = G.TheTerrainLogic!.getGroundHeight(this.m_goalPosition.x, this.m_goalPosition.y)
+        thePath!.appendNode(this.m_goalPosition, PathfindLayerEnum.LAYER_GROUND)
+        this.m_appendGoalPosition = false // just did it.
+      }
+    }
+    const status = super.update()
+    if (status !== StateReturnType.STATE_CONTINUE) {
+      const obj = this.getMachineOwner()
+      G.TheGameLogic!.destroyObject(obj)
+    }
+    return status
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferBool(refTo(this, 'm_appendGoalPosition'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
 export class AIAttackAimAtTargetState extends State {
-  m_isAttackingObject: boolean = false
-  m_canTurnInPlace: boolean = false
-  m_setLocomotor: boolean = false
-  m_isForceAttacking: boolean = false
-  constructor(machine: StateMachine | null, attackingObject: boolean, forceAttacking: boolean) { super(...([] as unknown as ConstructorParameters<typeof State>)); untranslated('AIAttackAimAtTargetState::AIAttackAimAtTargetState') }
-  override destroy(): void { return untranslated('AIAttackAimAtTargetState::~AIAttackAimAtTargetState') }
-  override isAttack(): boolean { return untranslated('AIAttackAimAtTargetState::isAttack') }
-  override onEnter(): StateReturnType { return untranslated('AIAttackAimAtTargetState::onEnter') }
+  readonly m_isAttackingObject: boolean
+  m_canTurnInPlace = false
+  m_setLocomotor = false
+  m_isForceAttacking: boolean
+  constructor(machine: StateMachine | null, attackingObject: boolean, forceAttacking: boolean) {
+    super(machine, 'AIAttackAimAtTargetState')
+    this.m_isAttackingObject = attackingObject
+    this.m_isForceAttacking = forceAttacking
+  }
+
+  override isAttack(): boolean { return true }
+
+  override onEnter(): StateReturnType {
+    // contained by AIAttackState, so no separate timer
+    const source = this.getMachineOwner()!
+    const weapon = source.getCurrentWeapon()
+    const victim = this.getMachineGoalObject()
+    const targetPos = this.getMachineGoalPosition()
+    const sourceAI = source.getAI()!
+    const victimAI = victim ? victim.getAI() : null
+
+    const curLoco = sourceAI.getCurLocomotor()
+    this.m_canTurnInPlace = curLoco ? curLoco.getMinSpeed() === 0 : false
+
+    let inFiringRange = false
+
+    //If the object is garrisoning a building, then we want to force the object
+    //to move to the best fire point, check if it's in firing range, and if not
+    //move it back so another unit with longer range can!
+    const containedBy = source.getContainedBy()
+    const contain = containedBy ? containedBy.getContain() : null
+
+    if (containedBy && weapon && contain && contain.isEnclosingContainerFor(source)) {
+      // non enclosing garrison containers do not use firepoints. Lorenzen, 6/11/03
+      if (victim) {
+        inFiringRange = contain.attemptBestFirePointPosition(source, weapon, victim)
+      } else {
+        inFiringRange = contain.attemptBestFirePointPosition_Object_Weapon_Coord3D(source, weapon, targetPos)
+      }
+    } else if (victim && weapon) inFiringRange = weapon.isWithinAttackRange(source, victim)
+    else if (weapon) inFiringRange = weapon.isWithinAttackRange_Object_Coord3D(source, targetPos) //See, I can be attacking the ground.  Perfectly valid.
+    else return StateReturnType.STATE_FAILURE // can't happen.
+
+    // add ourself as a targeter BEFORE calling isTemporarilyPreventingAimSuccess().
+    if (victimAI) victimAI.addTargeter(source.getID(), true)
+
+    if (sourceAI.areTurretsLinked()) {
+      //Order all turrets to attack.
+      for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
+        if (this.m_isAttackingObject) {
+          sourceAI.setTurretTargetObject(i as WhichTurretType, victim, this.m_isForceAttacking)
+        } else {
+          sourceAI.setTurretTargetPosition(i as WhichTurretType, this.getMachineGoalPosition())
+        }
+      }
+    } else {
+      const tur = sourceAI.getWhichTurretForCurWeapon()
+      if (tur !== WhichTurretType.TURRET_INVALID) {
+        //Order specific turret to attack.
+        if (this.m_isAttackingObject) {
+          sourceAI.setTurretTargetObject(tur, victim, this.m_isForceAttacking)
+        } else {
+          sourceAI.setTurretTargetPosition(tur, this.getMachineGoalPosition())
+        }
+      } else {
+        // GS moved contact weapon check in here, because Success can never be given to a unit in this state
+        // using a turret to attack.  Check out ::update and you will see.
+
+        const preventing = victimAI !== null && victimAI.isTemporarilyPreventingAimSuccess()
+
+        // Contact weapons don't aim.  They just go boom.  jba.
+        if (weapon.isContactWeapon() && inFiringRange && !preventing) return StateReturnType.STATE_SUCCESS
+      }
+    }
+    this.m_setLocomotor = false
+
+    source.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_IS_AIMING_WEAPON))
+    return StateReturnType.STATE_CONTINUE
+  }
+
   override onExit(status: StateExitType): void {
     // Tell the ai we are done moving, if we set the locomotor goal. Otherwise we already have an appropriate goal, and would "wiggle".
     if (this.m_canTurnInPlace) {
@@ -457,9 +2130,19 @@ export class AIAttackAimAtTargetState extends State {
 
     return StateReturnType.STATE_CONTINUE
   }
-  override crc(xfer: Xfer | null): void { return untranslated('AIAttackAimAtTargetState::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIAttackAimAtTargetState::xfer') }
-  override loadPostProcess(): void { return untranslated('AIAttackAimAtTargetState::loadPostProcess') }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    xfer.xferBool(refTo(this, 'm_canTurnInPlace'))
+    xfer.xferBool(refTo(this, 'm_setLocomotor'))
+  }
+
+  override loadPostProcess(): void {}
 }
 
 // These are only read, and handed over by value in the C++.
