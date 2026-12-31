@@ -37,8 +37,9 @@ const { APPLY_BRAKES, WAIT_AT_STATION, ACCELERATE, COAST } = RailroadBehavior_Co
 const nk = new StaticNameKey('RailroadBehavior')
 const key_DemoTrapUpdate = new StaticNameKey('DemoTrapUpdate')
 
-// The structs that the functions below keep on the stack in the C++. onCollide() with another object is called by the PartitionManager alone, and nothing that
-// updatePositionTrackDistance() and FindPosByPathDistance() call moves another train, so none of them is entered again while it still needs its own.
+// The structs that the functions below keep on the stack in the C++. onCollide() with another object comes from the PartitionManager alone, directly or
+// through a passenger (PhysicsBehavior.onCollide), and nothing that updatePositionTrackDistance() and FindPosByPathDistance() call moves another train,
+// so none of them is entered again while it still needs its own.
 const onCollide_dlt = new Coord3D()
 const onCollide_newPos = new Coord3D()
 const onCollide_delta = new Coord3D()
