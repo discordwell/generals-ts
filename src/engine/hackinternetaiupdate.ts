@@ -123,7 +123,7 @@ export class HackInternetState extends State {
               break
           }
           money.deposit(amount)
-          owner.getControllingPlayer()!.getScoreKeeper()!.addMoneyEarned(amount | 0)
+          owner.getControllingPlayer()!.getScoreKeeper().addMoneyEarned(amount | 0)
 
           // Grant the unit some experience for a successful hack.
           xp.addExperiencePoints(ai.getXpPerCashUpdate() | 0)
@@ -159,7 +159,7 @@ export class HackInternetState extends State {
             G.TheInGameUI!.addFloatingText(moneyString, pos, GameMakeColor(0, 255, 0, 255))
           }
 
-          const sound = owner.getTemplate()!.getPerUnitSound('UnitCashPing')!.clone()
+          const sound = owner.getTemplate()!.getPerUnitSound('UnitCashPing').clone()
           sound.setObjectID(owner.getID())
           G.TheAudio!.addAudioEvent(sound)
         }
@@ -206,7 +206,7 @@ export class PackingState extends State {
 
     owner.clearAndSetModelConditionFlags(FIRING_A, PACKING_MASK)
 
-    const sound = owner.getTemplate()!.getPerUnitSound('UnitPack')!.clone()
+    const sound = owner.getTemplate()!.getPerUnitSound('UnitPack').clone()
     sound.setObjectID(owner.getID())
     G.TheAudio!.addAudioEvent(sound)
 
@@ -259,7 +259,7 @@ export class UnpackingState extends State {
 
     owner.setModelConditionState(MODELCONDITION_UNPACKING)
 
-    const sound = owner.getTemplate()!.getPerUnitSound('UnitUnpack')!.clone()
+    const sound = owner.getTemplate()!.getPerUnitSound('UnitUnpack').clone()
     sound.setObjectID(owner.getID())
     G.TheAudio!.addAudioEvent(sound)
 
