@@ -263,7 +263,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         const { moment, when } = orders[next]!
         if (!isDrawing) drawnAt = frame
         const logic = G.TheGameLogic!
-        isDrawing = moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + objectOrders.ahead >= when
+        isDrawing = hasBegun || moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + objectOrders.ahead >= when
         WinMainFile.IsIconic = false
         G.TheGameEngine!.update()
         WinMainFile.IsIconic = true
