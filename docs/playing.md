@@ -51,6 +51,8 @@ The newest version, some hours or a day ahead of the download:
 2. In a copy of this repository: `pnpm install`, then `pnpm start`.
 3. Open http://localhost:8000/.
 
+With the folder of the game behind it, `pnpm start 8000 "FOLDER"` also hands out the game's files, to your own browser and to nobody else. Then open the address that it prints: only that one has the right to the files. The plain address asks for the folder.
+
 MULTIPLAYER, NETWORK there makes a room for other windows on the same machine.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out, at any path; it needs no program on the server. The page links to the source that it was built from, as the licence asks:
