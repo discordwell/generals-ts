@@ -188,10 +188,6 @@ export class AIGroup extends Snapshot {
     super.destroy()
   }
 
-  /** Return this group's unique ID */
-  getID(): number {
-    return this.m_id
-  }
 
   /** Return the group IDs for every member in this group */
   getAllIDs(): ObjectID[] {

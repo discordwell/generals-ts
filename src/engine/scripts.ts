@@ -164,7 +164,6 @@ export class ScriptGroup extends Snapshot {
     return pNew
   }
 
-  setName(name: string): void { this.m_groupName = name }
   setActive(active: boolean): void { this.m_isGroupActive = active }
   setNextGroup(pGr: ScriptGroup | null): void { this.m_nextGroup = pGr }
 
@@ -639,7 +638,6 @@ export class Script extends Snapshot {
     return pNew
   }
 
-  setName(name: string): void { this.m_scriptName = name }
   setActive(active: boolean): void { this.m_isActive = active }
   setNextScript(pScr: Script | null): void { this.m_nextScript = pScr }
   setOrCondition(pCond: OrCondition | null): void { this.m_condition = pCond }
