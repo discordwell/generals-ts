@@ -20,6 +20,7 @@
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
+//   --draw new        with ?draw=new behind the address of the page
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
@@ -36,7 +37,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
-    shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
+    draw: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (!folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
@@ -1365,7 +1366,7 @@ mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
   ...(options.generals && { isGenerals: true }),
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'],
+  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], draw: options.draw,
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)

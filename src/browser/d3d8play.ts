@@ -47,6 +47,14 @@ function multiply(a: Matrix, b: Matrix, out: Matrix): Matrix {
   return out
 }
 
+const IDENTITY = Float32Array.from({ length: 16 }, (_, i) => i % 5 === 0 ? 1 : 0)
+/** Are these two matrices the same? 0 is none, but for IDENTITY. */
+function isSame(a: Matrix, from: number, b: Matrix, to: number): boolean {
+  if (from === 0 || to === 0 && b !== IDENTITY) return false
+  for (let i = 0; i < 16; i++) if (a[from + i] !== b[to + i]) return false
+  return true
+}
+
 /** A tape with what a first look at it has found. */
 class Reel {
   readonly tape: Tape
@@ -300,6 +308,8 @@ export class Player {
   private readonly camera = new Float32Array(16)
   /** From where the newest camera sees a thing to where the one of this picture sees it. */
   private readonly correction = new Float32Array(16)
+  /** The way back: for what stands in the tape as the newest camera sees it, such as particles. */
+  private readonly backAgain = new Float32Array(16)
   private readonly material = new D3DMATERIAL8()
   private readonly light = new D3DLIGHT8()
   private readonly viewport = new D3DVIEWPORT8()
@@ -384,10 +394,16 @@ export class Player {
       if (isCameraMoving) {
         this.m.set(f.subarray(reel.view, reel.view + 16))
         multiply(inverse(this.camera, this.m2), this.m, this.correction)
+        multiply(inverse(this.m, this.m2), this.camera, this.backAgain)
       }
     }
     let isMain = false, dirtyTextures = 0, who = 0, isBeside = false, world = 0, isWorldSet = true, isMoved = false, isScreen = true
     generated.fill(0)
+    let view = 0, projection = 0
+    const setView = (): void => {
+      const isSeen = isCameraMoving && !isMain && isSame(f, view, IDENTITY, 0) && isSame(f, projection, f, reel.projection)
+      device.SetTransform(D3DTS_VIEW, isMain && isCameraMoving ? this.camera : isSeen ? this.backAgain : f.subarray(view, view + 16))
+    }
     const beforeDraw = (): boolean => {
       if (isUnseen && isScreen) return false
       counts.draws++
@@ -446,11 +462,15 @@ export class Player {
             textureAt[state - D3DTS_TEXTURE0] = at + 1
             dirtyTextures |= 1 << (state - D3DTS_TEXTURE0)
           } else if (state === D3DTS_VIEW) {
+            view = at + 1
             const wasMain: boolean = isMain
-            isMain = reel.view !== 0
-            for (let i = 0; i < 16 && isMain; i++) if (f[at + 1 + i] !== f[reel.view + i]) isMain = false
+            isMain = isSame(f, view, f, reel.view)
             if (wasMain !== isMain && isCameraMoving) for (let i = 0; i < 8; i++) if (generated[i]) dirtyTextures |= 1 << i
-            device.SetTransform(state, isMain && isCameraMoving ? this.camera : f.subarray(at + 1, at + 17))
+            setView()
+          } else if (state === D3DTS_PROJECTION) {
+            projection = at + 1
+            device.SetTransform(state, f.subarray(projection, projection + 16))
+            if (view !== 0 && isCameraMoving && !isMain) setView()
           } else device.SetTransform(state, f.subarray(at + 1, at + 17))
           break
         }

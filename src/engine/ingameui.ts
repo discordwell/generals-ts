@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: InGameUI.h and InGameUI.cpp.
 
 import {
+  D3D8, Matrix3D, RenderObjClass,
   AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
   CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, Comfort, type CommandButton, CommandOption, CommandSourceType, ControlBar,
   Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
@@ -276,7 +277,18 @@ export class NamedTimerInfo {
   destroy(): void {}
 }
 
+const standing = new Matrix3D(true)
+/** What is drawn on the screen from here on goes with this place in the world. */
+function tellPlace(what: { m_number: number }, { x, y, z }: Coord3D): void {
+  standing.Row[3] = x
+  standing.Row[7] = y
+  standing.Row[11] = z
+  D3D8.Moves!((what.m_number ||= ++RenderObjClass.Last_Number), standing.Row, -1)
+}
+
 export class FloatingTextData {
+  /** For D3D8.Moves */
+  m_number = 0
   m_color: number = 0
   m_dString: DisplayString | null = null
   m_pos3D: Coord3D = new Coord3D()
@@ -292,6 +304,8 @@ export class FloatingTextData {
 }
 
 export class WorldAnimationData {
+  /** For D3D8.Moves */
+  m_number = 0
   m_anim: Anim2D | null = null
   m_worldPos: Coord3D = new Coord3D()
   m_expireFrame: number = 0
@@ -3456,9 +3470,11 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         const dropColor = GameMakeColor(0, 0, 0, a.value)
         ftd.m_dString.getSize(width, null)
         // draw it!
+        if (D3D8.Moves) tellPlace(ftd, ftd.m_pos3D)
         ftd.m_dString.draw(screenPos.x - Math.trunc(width.value / 2), y, ftd.m_color, dropColor)
       }
     }
+    D3D8.Moves?.(0, null)
   }
 
   /** ittereate through and clear out the list of floating text */
@@ -3548,7 +3564,9 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         screen.y = (screen.y - (height >>> 1)) | 0
 
         // draw the animation
+        if (D3D8.Moves) tellPlace(wad, wad.m_worldPos)
         anim.draw_Int_Int_Int_Int(screen.x, screen.y, width, height)
+        D3D8.Moves?.(0, null)
       }
 
       // go to the next element in the list
