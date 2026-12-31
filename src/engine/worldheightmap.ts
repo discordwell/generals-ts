@@ -36,7 +36,7 @@ export const K_MIN_HEIGHT = 0
 export const K_MAX_HEIGHT = 255
 
 export const NUM_SOURCE_TILES = 1024
-export const NUM_BLEND_TILES = 16192
+export const NUM_BLEND_TILES = 32768 // 16192 in the C++, where it is the size of an array. Our own large maps have more (tools/maps)
 export const FLAG_VAL = 0x7ada0000
 export const NUM_TEXTURE_CLASSES = 256
 export const NUM_ALPHA_TILES = 12

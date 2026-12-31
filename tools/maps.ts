@@ -20,6 +20,8 @@ import { make } from './maps/finish.ts'
 import type { MapPlan } from './maps/maker.ts'
 import { writeMap } from './maps/mapfile.ts'
 import { draw, writeTga } from './maps/picture.ts'
+import { makeScape } from './maps/scape/finish.ts'
+import type { Plan } from './maps/scape/making.ts'
 
 const home = fileURLToPath(new URL('..', import.meta.url))
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { to: { type: 'string', default: join(home, 'maps') }, picture: { type: 'string' }, check: { type: 'boolean' } } })
@@ -28,9 +30,9 @@ const names = positionals.length ? positionals : readdirSync(plans).map(name => 
 
 let isGood = true
 for (const name of names) {
-  const start = performance.now(), { plan } = await import(pathToFileURL(name.endsWith('.ts') ? resolve(name) : join(plans, `${name}.ts`)).href) as { plan: MapPlan }
-  const made = make(plan)
-  console.log(`\n${plan.name}: ${plan.players} players, ${plan.size} by ${plan.size} cells`)
+  const start = performance.now(), { plan } = await import(pathToFileURL(name.endsWith('.ts') ? resolve(name) : join(plans, `${name}.ts`)).href) as { plan: MapPlan | Plan }
+  const made = 'build' in plan ? make(plan) : makeScape(plan)
+  console.log(`\n${plan.name}: ${plan.players} players, ${made.width - 2 * made.border} by ${made.height - 2 * made.border} cells`)
   isGood = check(made) && isGood
   if (values.picture) {
     mkdirSync(values.picture, { recursive: true })

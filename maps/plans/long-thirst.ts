@@ -1,0 +1,139 @@
+// The Long Thirst, for 32. Two countries of table lands face each other over a dry river bed, and the oil lies in between. Bases stand in box canyons, and rocks that can be climbed look down on the river bed.
+
+import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
+import { levels } from '../../tools/maps/scape/land.ts'
+import { day } from '../../tools/maps/scape/lights.ts'
+import type { Plan } from '../../tools/maps/scape/making.ts'
+import type { Palette } from '../../tools/maps/scape/paint.ts'
+import { tables } from '../../tools/maps/scape/rises.ts'
+import { Scene, Taken } from '../../tools/maps/scape/scene.ts'
+import { between, clamp, curve, type Place, soft } from '../../tools/maps/scape/shape.ts'
+
+const PITCH = 1680, FRONT = 2780, BACK = 4500, HIGH = 1720, BED = 24
+
+function make(): Scene {
+  const make = new Scene(23, { across: 14300, up: 11200 }, 360, 4600)
+  const { land, dice } = make
+  const small = make.layers(1, 280, 3), wide = make.layers(2, 1300, 2), nooks = make.layers(6, 520, 2), mid = make.place([0, 0])
+  land.field((x, y) => 1130 + 380 * wide(x, y) - Math.abs(y - mid[1] - 300 * wide(x + 900, 77)), () => BED, { blend: 90 })
+  const tracks: Place[][] = [], highs: { place: Place; ramp: Place[]; foot: Place }[] = [], bases: { front: Place; back: Place; canyon: number; inner: number; side: number; at: (x: number, y: number) => Place; x: number }[] = []
+  for (const side of [-1, 1]) {
+    const at = (x: number, y: number): Place => [side * x, side * y]
+    for (let c = 0; c < 8; c++) {
+      const x = (c - 3.5) * PITCH, inner = c % 2 ? -1 : 1, front = at(x, FRONT), back = at(x + inner * -60, BACK), canyon = x + inner * (PITCH / 2), team = (side > 0 ? 0 : 4) + (c >> 1)
+      bases.push({ front, back, canyon, inner, side, at, x })
+      make.floor([front], { width: 1120, level: 44, blend: 60, firm: 5 })
+      make.floor([back], { width: 1120, level: 52, blend: 60, firm: 5 })
+      const track = (points: Place[], width: number | ((way: number) => number), level: number | ((way: number) => number), isTrack = true): void => {
+        const line = curve(points, 40)
+        if (isTrack) tracks.push(line)
+        make.floor(line, { width, level, blend: 50 })
+      }
+      // The canyon that each two columns share, and the mouths of the four bases in it.
+      if (inner > 0) track([4950, 4350, 3600, 2800, 1900, 900].map((y, k) => at(canyon + (k === 0 || k === 5 ? 0 : dice.from(-90, 90)), y)), way => 270 + 60 * Math.sin(way / 260 + c), levels([0, 52], [1400, 48], [2300, 40], [3300, BED]))
+      track([front, at(canyon, FRONT + 200)], 260, levels([500, 44], [800, 42]))
+      track([back, at(canyon, BACK + 100)], 260, 52)
+      // Its own way down into the river bed.
+      track([front, at(x - inner * 60 + dice.from(-60, 60), FRONT - 700), at(x - inner * 120 + dice.from(-80, 80), 1700), at(x - inner * 60, 900)], 240, levels([480, 44], [1500, BED]))
+      make.start(front, team, [[at(x, 1200), at(x - inner * 100, 1700), front], [at(canyon, 3300), at(canyon, FRONT + 200), front], [at(canyon, 1500), at(canyon, FRONT + 200), front]])
+      make.start(back, team, [[at(canyon, 3300), at(canyon, BACK + 60), back], [at(x - inner * PITCH, BACK), back], [at(canyon, 3300), at(canyon, BACK + 60), back]])
+      // Ways to the neighbours on the other side.
+      if (inner < 0 && c < 7) {
+        track([front, at(x + PITCH / 2, FRONT + dice.from(120, 260)), at(x + PITCH, FRONT)], 210, 44)
+        track([back, at(x + PITCH / 2, BACK + dice.from(-260, -120)), at(x + PITCH, BACK)], 210, 52)
+      }
+      // The outermost ones have a canyon along the edge of the map instead, which leads around the end of the river bed too.
+      if (c === 0 || c === 7) {
+        const out = Math.sign(x) * (Math.abs(x) + 830)
+        track([back, at(out, BACK - 200), at(out, 3500), at(out + dice.from(-60, 60), 2600), at(out, 1700), at(out - Math.sign(x) * 200, 700)], 230, levels([500, 52], [1600, 44], [3600, BED]))
+      }
+      // A rock beside each front base that one can climb from the river bed.
+      const high = at(x + inner * 420, HIGH), ramp = curve([at(x + inner * 330, 980), at(x + inner * 420, 1250), high], 40)
+      highs.push({ place: high, ramp, foot: at(x + inner * 330, 900) })
+      make.floor([high], { width: 400, level: 98, blend: 30, firm: 8 })
+      make.floor(ramp, { width: 150, level: levels([60, BED], [640, 98]), blend: 30, firm: 4 })
+    }
+  }
+  // Rocks that the river has left standing.
+  const goods = bases.flatMap(({ x, inner, side }): Place[] => [[side * (x - inner * 330), side * 830], [side * (x + inner * 330), side * 560], [side * (x + inner * 330), side * 900]])
+  for (let k = 0, tries = 0; k < 9 && tries < 200; tries++) {
+    const x = 500 + k * 700 + dice.from(-260, 260), y = dice.from(240, 700) * (dice.isTrue(0.5) ? 1 : -1), long = dice.from(50, 210), up = dice.from(-110, 110)
+    if ([1, -1].some(side => goods.some(place => between(place, [side * x, side * y]) < long + 190))) continue
+    k++
+    for (const side of [-1, 1]) make.ridge(curve([[side * (x - long), side * (y - up)], [side * x, side * (y + dice.from(-40, 40))], [side * (x + long), side * (y + up)]], 40), way => 150 + 60 * Math.sin(way / 90 + k))
+  }
+  land.raise((x, y) => 34 * small(x, y) + 170 * Math.max(0, nooks(x, y) + 0.05) + 8, tables(5))
+  land.wear(dice, 160000, at => land.far[at]! > 25, 0.2)
+  // Dunes in the bed, softer than any wheel minds.
+  const dunes = make.layers(9, 380, 2)
+  land.ripple(dunes, at => (land.height[at]! < 32 ? 5 * soft(40, 200, land.room[at]!) : 1.5 * soft(40, 200, land.room[at]!)))
+
+  // Goods.
+  for (const { front, back, canyon, inner, side, at, x } of bases) {
+    const mirror = inner * -1
+    void side
+    make.base(front, at(x, 0), mirror)
+    make.base(back, at(x, 0), mirror)
+    make.dock(make.place(at(x - inner * 330, 830)), make.place(at(x, 700)))
+    make.dock(make.place(at(x - inner * 330, BACK + 300)), make.place(back))
+    make.derrick(make.place(at(x + inner * 330, 560)))
+    make.derrick(make.place(at(canyon - inner * 60, inner > 0 ? 3980 : 3560)))
+  }
+  highs.forEach(({ place }, k) => { if (k % 2) make.derrick(make.place(place)); else make.tech('TechArtilleryPlatform', make.place(place), k < 8 ? 1.57 : -1.57, 40, 40) })
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 4; k++) make.derrick(make.place([side * (900 + k * 1500), side * (120 + 60 * (k % 2))]))
+    make.tech('TechOilRefinery', make.place([side * 420, side * 330]), side > 0 ? 0 : Math.PI)
+    make.tech('TechHospital', make.place([side * 3300, side * -330]), 0.5)
+    make.tech('TechReinforcementPad', make.place([side * 5400, side * 200]), 0)
+    make.piles(make.place([side * 2100, side * -250]), 4)
+    make.piles(make.place([side * 4400, side * 330]), 4)
+  }
+
+  // The railway and the road in the river bed, tracks everywhere else.
+  const rails = curve(Array.from({ length: 17 }, (_, k): Place => [(k - 8) * 930, -30 + 90 * Math.sin((k - 8) / 2.6)]), 40), road = curve(Array.from({ length: 17 }, (_, k): Place => [(k - 8) * 930, 60 + 260 * Math.sin((k - 8) / 1.9)]), 40)
+  make.road('TrainTrack', make.line(rails), { width: 36, worn: 'sandStones', shoulder: 5 })
+  make.road('TwoLaneOld2', make.line(road), { width: 44 })
+  for (const line of tracks) make.road('DirtRoadTracks', make.line(line), { width: 50, worn: null })
+  for (const { ramp, foot } of highs) make.road('DirtRoadTracks', make.line([foot, ...ramp.slice(0, -3)]), { width: 50, worn: null, side: 40 })
+  for (const [k, name] of ['TrainCar02', 'TrainTank', 'TrainTank', 'TrainCoal', 'TrainCar03', 'TrainCar03', 'TrainTank', 'TrainCar04'].entries()) {
+    const n = 60 + k * 2, a = make.place(rails[n]!), b = make.place(rails[n + 1]!)
+    make.thing(name, a, Math.atan2(b[1] - a[1], b[0] - a[0]))
+  }
+
+  // The oil town in the middle, and mud villages further out.
+  const town = [[-620, -330], [-240, -390], [180, -330], [560, -420]] as Place[], long = make.line(curve(town, 40))
+  make.road('DirtRoad3', long, { width: 40, worn: 'yard' })
+  make.houses(long, HOUSES.dusty, { gap: [4, 14], width: 52 })
+  make.houses(make.line(road.slice(150, 200)), [...HOUSES.dusty, ...HOUSES.works], { gap: [8, 40], width: 60, empty: 0.2 })
+  for (const x of [-300, 240]) {
+    make.road('DirtRoad3', make.line([[x, -370], [x + 30, 40]]), { width: 40, worn: 'yard' })
+    make.houses(make.line([[x, -350], [x + 30, 20]]), HOUSES.dusty, { gap: [4, 14], width: 52, ends: 40 })
+  }
+  for (const side of [-1, 1]) for (const [x, y] of [[2800, 480], [5000, -420]] as const) {
+    const lane = make.line(curve([[side * (x - 330), side * y], [side * x, side * (y + 50)], [side * (x + 330), side * (y - 30)]], 40))
+    make.road('DirtRoad3', lane, { width: 40, worn: 'yard' })
+    make.houses(lane, HOUSES.mud, { gap: [3, 16], width: 50 })
+    make.houses(lane, HOUSES.mud, { gap: [6, 40], width: 150, empty: 0.3 })
+  }
+  const oasis = make.layers(31, 460, 3)
+  make.plant({ kinds: TREES.palms, apart: 44, density: (x, y) => { const at = land.index(x, y); return land.far[at] === 0 && land.height[at]! < 60 ? clamp(oasis(x, y) * 1.8 - 0.75, 0, 0.45) : 0 } })
+  make.plant({ kinds: TREES.dry, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 ? (land.far[at]! < 500 ? 0.05 : 0) : land.room[at]! < 90 ? 0.18 : 0.045 + 0.1 * Math.max(0, oasis(x, y)) } })
+  make.plant({ kinds: STONES.brown, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at] === 0 && land.room[at]! < 55 ? 0.16 : land.far[at]! > 0 && land.far[at]! < 120 ? 0.04 : 0 } }, { slope: 0.9 })
+  void Taken
+  return make
+}
+
+const DRY: Palette = {
+  ground: 'sand', bed: 'sandWet', shore: 'sandWet', bank: 'sandGrass', scree: 'sandScree', cliff: 'sandCliff', wild: 'sandTop', top: 'sandCliffPale', high: 112, worn: 'earth', yard: 'sandStones',
+  patches: [{ ground: 'sandRocky', size: 900, share: 0.4 }, { ground: 'sandPale', size: 1100, share: 0.24 }, { ground: 'sandGrass', size: 460, share: 0.16 }, { ground: 'sandStones', size: 380, share: 0.12 }],
+}
+const RIVER: Palette = { ...DRY, ground: 'sandPale', patches: [{ ground: 'sand', size: 900, share: 0.36 }, { ground: 'sandCracked', size: 620, share: 0.4 }, { ground: 'sandWaves', size: 700, share: 0.2 }, { ground: 'sandBush', size: 420, share: 0.12 }] }
+
+export const plan = {
+  name: 'The Long Thirst', players: 32, make,
+  look: ({ land }) => ({
+    order: ['sand', 'sandPale', 'sandRocky', 'sandCracked', 'sandWaves', 'sandWet', 'sandGrass', 'sandBush', 'sandStones', 'earth', 'sandScree', 'sandTop', 'sandCliff', 'sandCliffPale'],
+    palette: at => (land.height[at]! < 33 && land.far[at] === 0 ? RIVER : DRY),
+    time: 2, lights: day([1, 0.94, 0.8], [0.26, 0.24, 0.24], [-0.82, 0.3, -0.52]),
+  }),
+} satisfies Plan

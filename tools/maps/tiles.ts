@@ -20,8 +20,8 @@ export interface Tiles {
   count: number
 }
 
-/** What the original has room for. */
-const NUM_BLEND_TILES = 16192
+/** The file has 15 bits for the number of one. The original has room for 16,192. */
+const NUM_BLEND_TILES = 32767
 
 const shape = (part: Partial<Shape>): Shape => ({ horiz: 0, vert: 0, right: 0, left: 0, inverted: 0, long: 0, ...part })
 /** By the corners that the upper texture has: 1 lower left, 2 lower right, 4 upper right, 8 upper left. Two that lie across are no shape. */
@@ -70,7 +70,7 @@ export function layTiles(kinds: Uint8Array, width: number, height: number, textu
     let at = known.get(key)
     if (at === undefined) {
       at = blends.length
-      if (at >= NUM_BLEND_TILES) throw new Error('more soft edges between textures than the original has room for: take fewer or smaller textures')
+      if (at >= NUM_BLEND_TILES) throw new Error('more soft edges between textures than the file has room for: take fewer or smaller textures')
       known.set(key, at)
       const form = SHAPES[corners]!
       blends.push({ tile, shape: flip ? { ...form, inverted: form.inverted | FLIPPED_MASK } : form })
