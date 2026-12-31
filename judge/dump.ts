@@ -14,9 +14,10 @@ export class XferJudge extends Xfer {
   private readonly last: number
   private readonly every: number
   private readonly from: number
+  private readonly client: boolean
 
-  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. */
-  constructor(path: string, detail: string | undefined, every = 1, from = Infinity) {
+  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game. */
+  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
     this.file = openSync(path, 'w')
@@ -25,6 +26,7 @@ export class XferJudge extends Xfer {
     this.last = range ? Number(range[2]) : 0
     this.every = every
     this.from = from
+    this.client = client
     if (range) RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => { this.draws.push(`draw ${where()} ${kind} ${lo} ${hi} ${value}\n`) }
   }
 
@@ -94,7 +96,8 @@ export class XferJudge extends Xfer {
     this.draws = []
     if (now % this.every !== 0 && now < this.from && !this.detail) return
     for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
-      ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager]] as [string, Snapshot | null][]) {
+      ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager],
+      ...(this.client ? [['TerrainLogic', G.TheTerrainLogic], ['Radar', G.TheRadar], ['TacticalView', G.TheTacticalView], ['GameClient', G.TheGameClient], ['InGameUI', G.TheInGameUI]] : [])] as [string, Snapshot | null][]) {
       this.sum = BASIS
       this.xferSnapshot(block)
       this.end('block', name)

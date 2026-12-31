@@ -1,0 +1,88 @@
+/**
+ * Begins a game as the menus do, without a screen. `what` is one of:
+ *
+ *   replay FILE.rep                      plays the recording
+ *   skirmish SETTINGS                    a skirmish with the settings as they stand in the head of a recording: US=1;M=07maps/...;S=...
+ *   mission CAMPAIGN MISSION LEVEL RANK  a mission of a campaign or of the Generals Challenge, by the names in Campaign.ini. LEVEL is 0, 1 or 2
+ *   load FILE.sav                        a saved game
+ */
+import { readFileSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
+import {
+  AvailableGameInfo, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, GameSlot, InitRandom, LOGICFRAMES_PER_SECOND, ParseAsciiStringToGameInfo,
+  SaveCode, SkirmishGameInfo, SlotState, XferDisk, mountFolder,
+} from '../src/engine/all.ts'
+import { nodeFolder } from './disk.ts'
+
+export function start(what: string): void {
+  const [kind, ...rest] = what.split(' ')
+  const argument = rest.join(' ')
+  if (kind === 'replay') replay(argument)
+  else if (kind === 'skirmish') skirmish(argument)
+  else if (kind === 'mission') mission(rest[0]!, rest[1]!, Number(rest[2] ?? 1), Number(rest[3] ?? 0))
+  else if (kind === 'load') load(argument)
+  else throw new Error(`cannot start "${what}"`)
+}
+
+function replay(path: string): void {
+  mountFolder(G.TheRecorder!.getReplayDir(), nodeFolder(dirname(resolve(path))))
+  if (!G.TheRecorder!.playbackFile(basename(path))) throw new Error('the recording cannot be opened')
+}
+
+function freshGameInfo(): SkirmishGameInfo {
+  const info = new SkirmishGameInfo()
+  info.init()
+  info.clearSlotList()
+  info.reset()
+  info.enterGame()
+  return info
+}
+
+/** SkirmishGameOptionsMenu.cpp, reallyDoStart */
+function skirmish(settings: string): void {
+  G.TheSkirmishGameInfo?.destroy()
+  const info = G.TheSkirmishGameInfo = freshGameInfo()
+  if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
+  info.setLocalIP(info.getSlot(0)!.getIP())
+
+  G.TheWritableGlobalData!.m_mapName = info.getMap()
+  info.startGame(0)
+  InitRandom(info.getSeed()) // The menu sets the logic's generator only. The judge sets the client's too, so that both draw the same.
+  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)!
+  for (const argument of [GAME_SKIRMISH, GameDifficulty.DIFFICULTY_NORMAL, 0, LOGICFRAMES_PER_SECOND]) msg.appendIntegerArgument(argument)
+}
+
+/** ScoreScreen.cpp, startNextCampaignGame */
+function mission(campaign: string, name: string, level: number, rankPoints: number): void {
+  const manager = G.TheCampaignManager!
+  manager.setCampaignAndMission(campaign, name)
+  if (!manager.getCurrentMission()) throw new Error('there is no such mission')
+  manager.setGameDifficulty(level as GameDifficulty)
+  manager.setRankPoints(rankPoints)
+  const map = manager.getCurrentMap()
+  if (manager.getCurrentCampaign()!.isChallengeCampaign()) {
+    const general = G.TheChallengeGenerals!.getPlayerGeneralByCampaignName(manager.getCurrentCampaign()!.m_name)!
+    const templateNum = G.ThePlayerTemplateStore!.getTemplateNumByName(general.getPlayerTemplateName())
+    G.TheChallengeGenerals!.setCurrentPlayerTemplateNum(templateNum)
+    G.TheChallengeGameInfo = freshGameInfo()
+    G.TheChallengeGameInfo.setMap(map)
+    const slot = new GameSlot()
+    slot.setState(SlotState.SLOT_PLAYER, G.ThePlayerTemplateStore!.getNthPlayerTemplate(templateNum)!.getDisplayName())
+    slot.setPlayerTemplate(templateNum)
+    G.TheChallengeGameInfo.setSlot(0, slot)
+  }
+  G.TheWritableGlobalData!.m_pendingFile = map
+  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)!
+  for (const argument of [GAME_SINGLE_PLAYER, level, rankPoints]) msg.appendIntegerArgument(argument)
+  InitRandom(0)
+}
+
+function load(path: string): void {
+  const info = new AvailableGameInfo()
+  info.filename = basename(path)
+  const inside = G.TheGameState!.getFilePathInSaveDirectory(info.filename)
+  XferDisk.files.set(inside, new Uint8Array(readFileSync(path)))
+  G.TheGameState!.getSaveGameInfoFromFile(inside, info.saveGameInfo)
+  InitRandom(0) // The generator goes on from where it stands. The judge does the same.
+  if (G.TheGameState!.loadGame(info) !== SaveCode.SC_OK) throw new Error('the saved game cannot be loaded')
+}

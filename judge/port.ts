@@ -1,18 +1,25 @@
 /**
- * Plays a recording in the port, without a screen, and writes a dump as the judge does.
+ * Plays a recording in the port, or a game that nobody plays, without a screen, and writes a dump as the judge does.
  *
  *   node judge/port.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100] [--fault "77 draw"]
+ *   node judge/port.ts <folder of Zero Hour> --start "mission <campaign> <mission> <level>" ...   judge/start.ts has all that a game can begin with, also a saved one
  *   node judge/port.ts --generals <folder of Generals> <recording.rep> ...
+ *
+ * With --save 100,500 --to <folder> the game is saved at the end of these frames, as <folder>/100.sav and so on. --record <file.rep> keeps what the port has recorded. --client adds to the dump what the client puts into a saved game.
  */
-import { basename, dirname, resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry } from '../src/engine/all.ts'
+import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
+import { start as begin } from './start.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
+  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' } } })
 const [game, recording] = positionals
-if (!game || !recording) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
+const what = values.start ?? (recording ? `replay ${recording}` : '')
+if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
 
 mountFolder('', nodeFolder(resolve(game)))
 if (values.generals) playGenerals()
@@ -23,38 +30,57 @@ else {
 
 const start = performance.now()
 const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`
+// WinMain.cpp
+G.TheVersion = new Version()
+G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
 console.log(`engine ready after ${seconds()}`)
 
-mountFolder(G.TheRecorder!.getReplayDir(), nodeFolder(dirname(resolve(recording))))
-if (!G.TheRecorder!.playbackFile(basename(recording))) throw new Error('the recording cannot be opened')
+begin(what)
 // The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
 G.TheMessageStream!.propagateMessages()
-const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity)) : null
+const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client) : null
 const last = Number(values.last ?? Infinity)
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.
-const [when, what, id] = (values.fault ?? '').split(' ')
+const [when, fault, id] = (values.fault ?? '').split(' ')
 function plantFault(): void {
-  if (what === 'draw') return void GameLogicRandomValue(0, 1)
+  if (fault === 'draw') return void GameLogicRandomValue(0, 1)
   const moved = G.TheGameLogic!.findObjectByID(Number(id))
   const pos = moved?.getPosition()?.clone()
   if (!pos) return
   pos.x = Math.fround(pos.x + Math.fround(0.01))
   moved!.setPosition(pos)
 }
+const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number))
+function save(frame: number): void {
+  const name = `${frame}.sav`
+  if (G.TheGameState!.saveGame(name, `frame ${frame}`, SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error(`frame ${frame} cannot be saved`)
+  mkdirSync(values.to ?? '.', { recursive: true })
+  writeFileSync(join(values.to ?? '.', name), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory(name))!)
+}
 let frames = 0
-const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1
+const replay = what.startsWith('replay ')
+const playing = (): boolean => replay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1 : frames === 0 || G.TheGameLogic!.isInGame()
 try {
+  // A saved game begins with the state in which it was loaded.
+  if (what.startsWith('load ')) dump?.frame()
   while (playing() && G.TheGameLogic!.getFrame() <= last) {
     G.TheGameClient!.updateHeadless()
+    if (!replay) G.TheMessageStream!.propagateMessages()
     G.TheGameLogic!.UPDATE()
-    if (what && G.TheGameLogic!.getFrame() === Number(when)) plantFault()
+    const frame = G.TheGameLogic!.getFrame()
+    if (fault && frame === Number(when)) plantFault()
     dump?.frame()
     frames++
+    if (saves.delete(frame)) save(frame)
   }
 } finally {
   dump?.finish()
   console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic?.getFrame()}, after ${seconds()}`)
+}
+if (values.record) {
+  G.TheRecorder!.stopRecording()
+  writeFileSync(values.record, XferDisk.files.get(`${G.TheRecorder!.getReplayDir()}${G.TheRecorder!.getLastReplayFileName()}${G.TheRecorder!.getReplayExtention()}`)!)
 }
