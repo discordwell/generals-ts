@@ -11,6 +11,8 @@ const fround = Math.fround
 const LOOK = 12
 /** So far ahead on its path a unit looks before a corner, and goes when it was pushed aside. */
 const AHEAD = 4 * PATHFIND_CELL_SIZE_F
+/** Whoever is no farther from the line of his path is on it. */
+const ON_PATH = 0.75 * PATHFIND_CELL_SIZE_F
 
 const wayPoint = new Coord3D()
 const renewedEnd = new Coord3D()
@@ -19,18 +21,16 @@ const renewedEnd = new Coord3D()
 function lookAhead(ground: LargeGround, cell: number, pos: Coord3D, isCenter: boolean, to: Coord3D): number {
   const sheet = ground.map.sheetOf(cell)
   const half = isCenter ? 0 : PATHFIND_CELL_SIZE_F / 2
-  let dx = Math.floor((to.x + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.x + half) / PATHFIND_CELL_SIZE_F)
-  let dy = Math.floor((to.y + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.y + half) / PATHFIND_CELL_SIZE_F)
-  const length = Math.max(Math.abs(dx), Math.abs(dy))
-  if (length > LOOK) {
-    dx = Math.round(dx * LOOK / length)
-    dy = Math.round(dy * LOOK / length)
-  }
+  const dx = Math.floor((to.x + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.x + half) / PATHFIND_CELL_SIZE_F)
+  const dy = Math.floor((to.y + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.y + half) / PATHFIND_CELL_SIZE_F)
+  const part = Math.min(1, LOOK / Math.max(Math.abs(dx), Math.abs(dy)))
   const x = ((cell - sheet.firstCell) / sheet.height) | 0
   const y = cell - sheet.firstCell - x * sheet.height
-  if (x + dx < 0 || y + dy < 0 || x + dx >= sheet.width || y + dy >= sheet.height) return 2
-  if (isClear(ground, sheet.height, cell, dx, dy)) return 0
-  return isOpenBetween(ground, sheet.height, cell, dx, dy) ? 1 : 2
+  const endX = x + Math.round(dx * part)
+  const endY = y + Math.round(dy * part)
+  if (endX < 0 || endY < 0 || endX >= sheet.width || endY >= sheet.height) return 2
+  if (isClear(ground, sheet.height, cell, dx, dy, LOOK)) return 0
+  return isOpenBetween(ground, sheet.height, cell, dx, dy, LOOK) ? 1 : 2
 }
 
 /**
@@ -89,6 +89,16 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
   // It was pushed aside, or the way itself is narrow: back to the path, some steps ahead.
   const { x: dirX, y: dirY } = node.m_nextOptiDirNorm2D
   const along = Math.max(0, (pos.x - node.m_pos.x) * dirX + (pos.y - node.m_pos.y) * dirY)
+  const aside = Math.abs((pos.x - node.m_pos.x) * dirY - (pos.y - node.m_pos.y) * dirX)
+  if (straight === 2 && aside < ON_PATH) {
+    // The path is open, and the line from the cell beside it meets the wall that it passes. So first onto the path.
+    const at = Math.min(along + Math.max(AHEAD / 8, AHEAD / 2 - 5 * aside), node.m_nextOptiDist2D)
+    wayPoint.x = fround(node.m_pos.x + dirX * at)
+    wayPoint.y = fround(node.m_pos.y + dirY * at)
+    wayPoint.z = goal.z
+    out.posOnPath.set(wayPoint)
+    return
+  }
   let best = straight
   // Back to the path itself, and not ahead on it, only if there is a wall between.
   for (let ahead = AHEAD; ahead >= (straight === 2 ? 0 : AHEAD / 2); ahead -= AHEAD / 2) {

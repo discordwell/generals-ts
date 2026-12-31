@@ -2,7 +2,7 @@
 //
 // Everything here is a function of the cells of the path finder's map alone. It is made when somebody asks for the first time, and what a change of the map touches is made anew before the next answer.
 
-import { G, IRegion2D, intRef, KindOfType, LocomotorSetType, LocomotorSurfaceType, type PathfindCellBlock, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, ref } from './all.ts'
+import { G, IRegion2D, intRef, KindOfType, LocomotorSetType, LocomotorSurfaceType, type Object, type ObjectID, PATHFIND_CELL_SIZE_F, type PathfindCellBlock, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, ref } from './all.ts'
 
 export const TILE = 16
 const SHIFT = 4
@@ -14,8 +14,12 @@ export const STEP_STRAIGHT = 10
 export const STEP_DIAGONAL = 14
 /** Beside a wall a wide unit would scrape along it. It goes there only if the way around is longer than this. */
 const EXTRA_TIGHT = 20
+/** The same beside a building. There is always one beside whoever builds, unloads or comes out, and he should not go around his own base. */
+const EXTRA_AT_BUILDING = 6
 const EXTRA_PINCHED = 10
 const EXTRA_CLIFF = 20
+/** From here on a cell belongs to a building of which nothing stands yet. New ways go around it, but who is on his way already goes on, as in the original. */
+export const SITE = 121
 /** For a crowd each cell of a place that is less than NARROW cells wide is dear, the most where it is one cell wide. */
 const NARROW = 14
 const EXTRA_NARROW = 90
@@ -102,6 +106,16 @@ export class LargeMap {
   touch(tile: number): void {
     for (const ground of this.grounds) ground.touch(tile)
   }
+  /** The same for all cells below a building. */
+  touchBelow(obj: Object): void {
+    const [{ x, y, width, height, tilesY }] = this.sheets as [LargeSheet]
+    const pos = obj.getPosition()!
+    const radius = obj.getGeometryInfo().getBoundingCircleRadius()
+    const tileAt = (place: number, first: number, size: number): number => Math.min(Math.max(Math.floor(place / PATHFIND_CELL_SIZE_F) - first, 0), size - 1) >> SHIFT
+    for (let i = tileAt(pos.x - radius, x, width); i <= tileAt(pos.x + radius, x, width); i++) {
+      for (let j = tileAt(pos.y - radius, y, height); j <= tileAt(pos.y + radius, y, height); j++) this.touch(i * tilesY + j)
+    }
+  }
   sheetOf(cell: number): LargeSheet {
     let i = this.sheets.length - 1
     while (cell < this.sheets[i]!.firstCell) --i
@@ -172,6 +186,8 @@ export class LargeGround {
   /** Tiles in which cells have changed since then */
   private readonly touched: Uint8Array
   private isTouched = true
+  /** Of the buildings that readTouched has met: is it one of which nothing stands yet? */
+  private readonly sites = new Map<ObjectID, boolean>()
   // The gates of the border to the tile with the next x, and of the one with the next y: places along the border, and << 4 how many cells of it are the gate's
   private readonly gatesX: number[][] = []
   private readonly gatesY: number[][] = []
@@ -238,6 +254,7 @@ export class LargeGround {
       for (let i = Math.max(tx - 1, 0); i <= Math.min(tx + 1, tilesX - 1); i++) for (let j = Math.max(ty - 1, 0); j <= Math.min(ty + 1, tilesY - 1); j++) changed[firstTile + i * tilesY + j] = 1
     }
     this.touched.fill(0)
+    this.sites.clear()
     let isSame = true
     for (let tile = 0; tile < tileCount; tile++) {
       if (!changed[tile]) continue
@@ -318,7 +335,7 @@ export class LargeGround {
     for (let x = fromX; x < toX; x++) {
       for (let y = fromY, cell = x * height + y; y < toY; y++, cell++) {
         let cost = 1
-        if (!isOpen) cost = this.isCellOpen(sheet, cell) ? 1 + this.extraOf(sheet, x, y, cell) : 0
+        if (!isOpen) cost = !this.isCellOpen(sheet, cell) ? 0 : cells.m_type[cell] === PathfindCell_CellType.CELL_OBSTACLE && this.isSite(cells, cell) ? SITE : 1 + this.extraOf(sheet, x, y, cell)
         if (this.isInside && cost > 0 && !isInLogicalMap(this.map.pathfinder, x + sheet.x, y + sheet.y)) cost = 0
         if (this.cells[sheet.firstCell + cell] === cost) continue
         this.cells[sheet.firstCell + cell] = cost
@@ -330,20 +347,29 @@ export class LargeGround {
   private isCellOpen({ cells }: LargeSheet, cell: number): boolean {
     const type = cells.m_type[cell] as PathfindCell_CellType
     if (Pathfinder.validLocomotorSurfacesForCellType(type) & this.surfaces & ~LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return true
-    return this.isCrusher && type === PathfindCell_CellType.CELL_OBSTACLE && cells.m_cells[cell]!.isObstacleFence()
+    return type === PathfindCell_CellType.CELL_OBSTACLE && (this.isCrusher && cells.m_cells[cell]!.isObstacleFence() || this.isSite(cells, cell))
+  }
+  private isSite(cells: PathfindCellBlock, cell: number): boolean {
+    if ((this.surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) === 0) return false
+    const id = cells.m_cells[cell]!.getObstacleID()
+    let is = this.sites.get(id)
+    if (is === undefined) this.sites.set(id, is = G.TheGameLogic!.findObjectByID(id)?.getConstructionPercent() === 0)
+    return is
   }
   private extraOf(sheet: LargeSheet, x: number, y: number, cell: number): number {
     let extra = 0
     if (sheet.cells.m_type[cell] === PathfindCell_CellType.CELL_CLIFF) extra = EXTRA_CLIFF
     else if (sheet.cells.m_pinched[cell]) extra = EXTRA_PINCHED
     const { radius } = this
-    let near = radius + 1
     for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, sheet.width - 1); i++) {
       for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, sheet.height - 1); j++) {
-        if (!this.isCellOpen(sheet, i * sheet.height + j)) near = Math.min(near, Math.max(Math.abs(i - x), Math.abs(j - y)))
+        const beside = i * sheet.height + j
+        if (this.isCellOpen(sheet, beside)) continue
+        const most = sheet.cells.m_type[beside] === PathfindCell_CellType.CELL_OBSTACLE ? EXTRA_AT_BUILDING : EXTRA_TIGHT
+        extra = Math.max(extra, (radius + 1 - Math.max(Math.abs(i - x), Math.abs(j - y))) * most)
       }
     }
-    return Math.max(extra, (radius + 1 - near) * EXTRA_TIGHT)
+    return extra
   }
 
   /** Where the map's cells lead onto a bridge. Returns true if that has changed, and marks the tiles. */

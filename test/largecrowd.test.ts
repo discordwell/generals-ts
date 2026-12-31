@@ -28,3 +28,14 @@ test('a unit in a large battle sees one that is longer than a square of the grid
   const near = crowd.nearby(0, 541, 500, 0, 1, true)
   assert.equal(near.next(Infinity), 1)
 })
+
+test('nobody turns aside or slows down for somebody who stands behind the place where he stops', () => {
+  const crowd = new LargeCrowd(0, 0, 1000, 1000)
+  const driver = crowd.add(unitAt(500, 500, 1), 0)
+  crowd.add(unitAt(560, 500, 2), 0)
+  crowd.settle()
+  const ai = { getIgnoredObstacleID: () => 0, getObject: () => null } as unknown as AIUpdateInterface
+  const goal = new Coord3D(530, 500, 0)
+  assert.equal(crowd.steer(driver, ai, goal, 30, 2), 2)
+  assert.deepEqual([goal.x, goal.y], [530, 500])
+})

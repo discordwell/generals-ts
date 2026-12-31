@@ -1,6 +1,6 @@
 // This is ours and not translated: searches over the ground of src/engine/largeground.ts, from cell to cell. docs/large-battles.md has the whole.
 
-import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, TILE } from './largeground.ts'
+import { FAR, HERE, type LargeGround, SITE, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, TILE } from './largeground.ts'
 import { G, type Object, PathfindCell_CellFlags } from './all.ts'
 
 /** What it costs where no way leads */
@@ -496,8 +496,8 @@ function searchNear(ground: LargeGround, start: number, loX: number, loY: number
   return true
 }
 
-/** What the straight line between two cells of a sheet costs, or ENDLESS if it meets a closed cell or costs more than `most` */
-export function lineCost(ground: LargeGround, height: number, from: number, dx: number, dy: number, most: number): number {
+/** What the straight line between two cells of a sheet costs, or ENDLESS if it meets a closed cell or costs more than `most`. Only its first `steps` cells are looked at. */
+export function lineCost(ground: LargeGround, height: number, from: number, dx: number, dy: number, most: number, steps: number = Infinity): number {
   const { cells } = ground
   const stepX = dx < 0 ? -height : height
   const stepY = dy < 0 ? -1 : 1
@@ -511,7 +511,8 @@ export function lineCost(ground: LargeGround, height: number, from: number, dx: 
   const stepShort = dx >= dy ? stepY : stepX
   let cell = from
   let part = long >> 1
-  for (let i = 0; i < long; i++) {
+  steps = Math.min(steps, long)
+  for (let i = 0; i < steps; i++) {
     part += short
     if (part >= long) {
       part -= long
@@ -529,13 +530,13 @@ export function lineCost(ground: LargeGround, height: number, from: number, dx: 
 }
 
 /** No wall on the line, and none so near that the unit would touch it */
-export function isClear(ground: LargeGround, height: number, cell: number, dx: number, dy: number): boolean {
-  return lineCost(ground, height, cell, dx, dy, STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy))) !== ENDLESS
+export function isClear(ground: LargeGround, height: number, cell: number, dx: number, dy: number, steps: number = Infinity): boolean {
+  return lineCost(ground, height, cell, dx, dy, STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy)), steps) !== ENDLESS
 }
 
 /** Can one go straight from this cell to another of its sheet? */
-export function isOpenBetween(ground: LargeGround, height: number, cell: number, dx: number, dy: number): boolean {
-  return lineCost(ground, height, cell, dx, dy, ENDLESS - 1) !== ENDLESS
+export function isOpenBetween(ground: LargeGround, height: number, cell: number, dx: number, dy: number, steps: number = Infinity): boolean {
+  return lineCost(ground, height, cell, dx, dy, ENDLESS - 1, steps) !== ENDLESS
 }
 
 /** The cells of a straight line that lineCost has found free, into the trace */
@@ -608,7 +609,7 @@ export function nearestWhere(ground: LargeGround, cell: number, most: number, is
 
 /** The open cell nearest to this one from which a way leads to `part` (or anywhere if -1), at most `most` cells away, or -1 */
 export const nearestOpen = (ground: LargeGround, cell: number, part: number, most: number): number =>
-  nearestWhere(ground, cell, most, at => ground.cells[at]! > 0 && (part < 0 || partOf(ground, at) === part))
+  nearestWhere(ground, cell, most, at => ground.cells[at]! > 0 && ground.cells[at]! < SITE && (part < 0 || partOf(ground, at) === part))
 
 /** The same on the whole sheet, for a cell that is closed or lies in another part. Many units ask for the same one. */
 export function nearestOfAll(ground: LargeGround, cell: number, part: number): number {

@@ -1,10 +1,10 @@
 // This is ours and not translated: the places of a group in a large battle. docs/large-battles.md has the whole.
 
-import { type LargeGround, STEP_X, STEP_Y } from './largeground.ts'
+import { type LargeGround, STEP_STRAIGHT, STEP_X, STEP_Y } from './largeground.ts'
 import { endsOfWay } from './largepath.ts'
 import { Flow, findTrace, isOpenBetween, partOf, wayCost } from './largetrace.ts'
 import { cellAt, largeCellOf, largeGroundOf, placeOfCell } from './largeway.ts'
-import { Coord3D, G, type Object, ObjectID, intRef, ref, refTo, type Xfer } from './all.ts'
+import { Coord3D, G, type Object, ObjectID, PATHFIND_CELL_SIZE_F, intRef, ref, refTo, roomFor, type Xfer } from './all.ts'
 
 /** The block is so much wider than deep: WIDE to DEEP */
 const WIDE = 3
@@ -64,34 +64,41 @@ const outCenter = ref(false)
  */
 export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { unit: Object; pos: Coord3D }[] {
   const pathfinder = G.TheAI!.pathfinder()!
+  const isCrowded = units.length >= CROWDED
   // The widest ones first: the others find room around them.
   const widths = new Map<number, Object[]>()
   for (const unit of units) {
     pathfinder.getRadiusAndCenter(unit, outRadius, outCenter)
-    const width = 2 * outRadius.value + (outCenter.value ? 1 : 0)
+    // A crowd stands as close as the original's units do, so that it finds room.
+    const width = Math.max(2 * outRadius.value + (outCenter.value ? 1 : 0), isCrowded ? 0 : Math.ceil(roomFor(unit) / PATHFIND_CELL_SIZE_F))
     const same = widths.get(width)
     if (same) same.push(unit)
     else widths.set(width, [unit])
   }
   const all: { unit: Object; pos: Coord3D }[] = []
-  const flow = units.length >= CROWDED ? new Flow() : null
-  for (const width of [...widths.keys()].sort((a, b) => b - a)) {
-    const same = widths.get(width)!
-    const approach = approachOf(same, goal)
-    const places = approach ? findPlaces(same, width, approach) : []
+  const flow = isCrowded ? new Flow() : null
+  // In a small group each place is good for all, so that whoever is there first can go through to the last one.
+  const classes = [...widths.keys()].sort((a, b) => b - a)
+  for (const width of isCrowded ? classes : classes.slice(0, 1)) {
+    const same = isCrowded ? widths.get(width)! : units
+    const approach = approachOf(widths.get(width)!, goal)
+    const places = approach ? findPlaces(widths.get(width)![0]!, same.length, width, approach) : []
     const inRow = Math.max(1, Math.round(Math.sqrt(same.length * WIDE / DEEP)))
+    // Who is faster comes as from a place that is nearer.
+    const speeds = same.map(unit => Math.max(0.1, unit.getAIUpdateInterface()!.getCurLocomotorSpeed()))
+    const speed = Math.min(...speeds)
     const movers = same.map((unit, number) => {
       const pos = unit.getPosition()!
       if (!approach) return { unit, along: 0, across: 0, number }
       const { ground, isCenter, goal, outX, outY } = approach
-      return { unit, along: -wayCost(ground, cellAt(ground, unit.getLayer(), pos, isCenter), goal), across: pos.y * outX - pos.x * outY, number }
+      return { unit, along: -wayCost(ground, cellAt(ground, unit.getLayer(), pos, isCenter), goal) * speed / speeds[number]!, across: pos.y * outX - pos.x * outY, number }
     })
-    const isCrowded = units.length >= CROWDED
     const columns = Math.min(COLUMNS, same.length)
     const ranks = new Map<Object, number>()
     movers.sort((a, b) => a.across - b.across || a.number - b.number).forEach(({ unit }, i) => ranks.set(unit, columns < 2 ? 0 : Math.round(255 * Math.floor(i * columns / same.length) / (columns - 1))))
     inRows(movers, inRow)
     inRows(places, inRow)
+    if (!isCrowded) keepOrder(movers, places)
     movers.forEach(({ unit }, i) => {
       const pos = places[i]?.pos ?? goal.clone()
       const order = new LargeOrder()
@@ -183,10 +190,26 @@ function inRows(list: { along: number; across: number; number: number }[], inRow
   }
 }
 
+/** Changes two places as long as the ways get shorter by it (the sum of their squares): so a small group arrives in the order in which it stands, wherever it goes. */
+function keepOrder(units: readonly { along: number; across: number }[], places: Place[]): void {
+  for (let isBetter = true; isBetter;) {
+    isBetter = false
+    for (let i = 1; i < places.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const gain = (units[j]!.along - units[i]!.along) * (places[i]!.along - places[j]!.along) + (units[j]!.across - units[i]!.across) * (places[i]!.across - places[j]!.across)
+        if (gain <= 1) continue
+        const place = places[i]!
+        places[i] = places[j]!
+        places[j] = place
+        isBetter = true
+      }
+    }
+  }
+}
+
 /** Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free. */
-function findPlaces(units: readonly Object[], width: number, { ground, isCenter, start, goal: middle, inX: aheadX, inY: aheadY }: Approach): Place[] {
+function findPlaces(first: Object, count: number, width: number, { ground, isCenter, start, goal: middle, inX: aheadX, inY: aheadY }: Approach): Place[] {
   const pathfinder = G.TheAI!.pathfinder()!
-  const [first] = units
   const { radius } = ground
   const sheet = ground.map.sheetOf(middle)
   const { height, firstCell } = sheet
@@ -205,7 +228,7 @@ function findPlaces(units: readonly Object[], width: number, { ground, isCenter,
   const heap: Entry[] = [{ cell: middle, distance: 0, number: 0 }]
   const isBefore = (a: Entry, b: Entry): boolean => a.distance < b.distance || a.distance === b.distance && a.number < b.number
   let number = 0
-  while (heap.length > 0 && places.length < units.length) {
+  while (heap.length > 0 && places.length < count) {
     const { cell, distance } = heap[0]!
     const last = heap.pop()!
     if (heap.length > 0) {
@@ -223,9 +246,9 @@ function findPlaces(units: readonly Object[], width: number, { ground, isCenter,
     if (distance !== distances.get(cell)) continue
     const x = ((cell - firstCell) / height) | 0
     const y = cell - firstCell - x * height
-    if (ground.cells[cell]! === 1 && pathfinder.checkDestination(first!, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
+    if (ground.cells[cell]! === 1 && pathfinder.checkDestination(first, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
       const pos = placeOfCell(ground, cell, isCenter, new Coord3D())
-      places.push({ pos, along: wayCost(ground, cell, start), across: (y - middleY) * aheadX - (x - middleX) * aheadY, number: places.length })
+      places.push({ pos, along: wayCost(ground, cell, start), across: STEP_STRAIGHT * ((y - middleY) * aheadX - (x - middleX) * aheadY), number: places.length })
     }
     for (let i = 0; i < 8; i++) {
       const dx = STEP_X[i]! * width

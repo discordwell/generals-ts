@@ -1951,7 +1951,11 @@ export class Object extends Thing implements Snapshot {
     }
     return ObjectID.INVALID_ID
   }
-  setConstructionPercent(percent: number): void { this.m_constructionPercent = percent }
+  setConstructionPercent(percent: number): void {
+    const isSite = this.m_constructionPercent === 0
+    this.m_constructionPercent = percent
+    if (Large.on && isSite !== (percent === 0)) G.TheAI!.pathfinder()!.m_large?.touchBelow(this)
+  }
   getConstructionPercent(): number { return this.m_constructionPercent }
   setLayer(layer: PathfindLayerEnum): void {
     if (layer !== this.m_layer) {

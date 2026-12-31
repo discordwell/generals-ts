@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIUpdateInterface, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath } from '../src/engine/all.ts'
+import { AICommandType, AIUpdateInterface, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -126,6 +126,27 @@ test('the front of a group that attacks goes in as deep as those behind it need,
   for (const depth of [9, 15, 18, 21]) assert.ok(stops(depth) <= 310 - 10 * depth, `${depth} cells deep`)
   taken = 200
   assert.ok(stops(21) <= 220)
+})
+
+test('who comes around a corner in a large battle is sent on along his path, and not back to the corner', () => {
+  const { pathfinder, unit, locomotors, wall } = walled()
+  for (let i = 0; i < 60; i++) wall()
+  const out = new ClosestPointOnPathInfo()
+  let count = 0
+  for (let i = 0; i < 2000; i++) {
+    const [x, y, toX, toY] = [random(SIZE), random(SIZE), random(SIZE), random(SIZE)]
+    if (!isOpen(pathfinder, x, y) || !isOpen(pathfinder, toX, toY)) continue
+    const path = largeFindPath(pathfinder, unit, locomotors, new Coord3D(x * 10 + 5, y * 10 + 5, 0), new Coord3D(toX * 10 + 5, toY * 10 + 5, 0))
+    const corner = path?.getFirstNode()?.getNextOptimized(), next = corner?.getNextOptimized()
+    if (!path || !corner || !next || Math.hypot(next.getPosition().x - corner.getPosition().x, next.getPosition().y - corner.getPosition().y) < 60) continue
+    const pos = corner.getPosition().clone()
+    pos.x += random(7) - 3
+    pos.y += random(7) - 3
+    largePointOnPath(path, unit, locomotors, pos, out)
+    assert.ok(Math.hypot(out.posOnPath.x - pos.x, out.posOnPath.y - pos.y) > 4, `from ${x},${y} to ${toX},${toY} it is sent from ${pos.x},${pos.y} to ${out.posOnPath.x},${out.posOnPath.y}`)
+    count++
+  }
+  assert.ok(count > 100)
 })
 
 test('the ground of a large battle that is renewed in parts is the same as a new one', () => {

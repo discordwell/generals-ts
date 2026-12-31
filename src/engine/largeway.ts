@@ -1,6 +1,6 @@
 // This is ours and not translated: the ways that the units of a large battle ask for. docs/large-battles.md has the whole.
 
-import { type LargeGround, STEP_STRAIGHT, largeMap } from './largeground.ts'
+import { type LargeGround, SITE, STEP_STRAIGHT, largeMap } from './largeground.ts'
 import { makePath } from './largepath.ts'
 import { EXTRA_UNIT, GOAL_SHIFT, GROUP_SHIFT, NEAR, ENDLESS, apart, findTrace, forgetUnits, nearestOfAll, nearestOpen, nearestWhere, noteUnits, partOf, trace, traceNear, traceTo, wayCost } from './largetrace.ts'
 import {
@@ -44,7 +44,7 @@ export function placeOfCell(ground: LargeGround, cell: number, isCenter: boolean
 /** The cell at a place, or the open one nearest to it: of this part, or of any if -1 */
 export function largeCellOf(ground: LargeGround, layer: PathfindLayerEnum, pos: Coord3D, isCenter: boolean, part: number): number {
   const cell = cellAt(ground, layer, pos, isCenter)
-  if (ground.cells[cell] && (part < 0 || partOf(ground, cell) === part)) return cell
+  if (ground.cells[cell] && ground.cells[cell]! < SITE && (part < 0 || partOf(ground, cell) === part)) return cell
   return nearestOfAll(ground, cell, part)
 }
 /** The cell where a way from `start` to this place ends: there, or as near to it as one can get */
@@ -110,6 +110,8 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
       trace.count = best + 1
     }
   }
+  // As in Pathfinder::buildActualPath: who goes to a building stops a step before the cell that lies against it.
+  if (trace.count > 1 && isPinched(ground, trace.cells[trace.count - 1]!) && !isPinched(ground, trace.cells[trace.count - 2]!)) --trace.count
   if (!order || isStuck) {
     aroundUnits(ground, obj, true)
     aroundUnits(ground, obj, false)
@@ -117,6 +119,10 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
   const path = makePath(mine, obj, from, isCenter, order)
   path.m_groundVersion = ground.version
   return path
+}
+function isPinched(ground: LargeGround, cell: number): boolean {
+  const sheet = ground.map.sheetOf(cell)
+  return sheet.cells.m_pinched[cell - sheet.firstCell] !== 0
 }
 /** A small group stays together: the way to where the group goes, and only the last part to the unit's own place */
 function traceWithGroup(ground: LargeGround, start: number, goal: number, { groupX, groupY }: LargeOrder, isCenter: boolean): boolean {
@@ -265,7 +271,7 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   forgetUnits(ground)
   if (!isOnWay) return null
   const part = partOf(ground, start)
-  const behind = nearestWhere(ground, place, BEHIND, cell => ground.cells[cell]! > 0 && isFree(cell) && partOf(ground, cell) === part)
+  const behind = nearestWhere(ground, place, BEHIND, cell => ground.cells[cell]! > 0 && ground.cells[cell]! < SITE && isFree(cell) && partOf(ground, cell) === part)
   if (behind < 0 || ground.map.sheetOf(behind) !== ground.map.sheetOf(start) || apart(ground, behind, place) + WORTH_IT > apart(ground, start, place)) return 'stays'
   return largeFindPath(pathfinder, obj, locomotorSet, from, placeOfCell(ground, behind, isCenter, attackPos))
 }

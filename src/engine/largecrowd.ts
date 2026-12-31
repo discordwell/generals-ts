@@ -28,7 +28,7 @@ const TURN_COS = Float64Array.of(1, 0.9397, 0.9397, 0.766, 0.766, 0.5, 0.5, 0.17
 const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.866, -0.9848, 0.9848, -0.9659, 0.9659)
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
-const FIELDS = 10
+const FIELDS = 12
 /** Hundreds can die in a second, and each leaves several pieces that fly and roll. So many may come at once, and so many more in each frame. */
 const DEBRIS_AT_ONCE = 200
 const DEBRIS_IN_A_FRAME = 3
@@ -43,6 +43,16 @@ const GOES = 1
 const RETURNS = 2
 /** For who has turned to one side already and goes on */
 const SAME_SIDE = 0.15
+/** Who is on his way and has come nearer within so many frames goes on, also when he has to turn or to wait for a moment: the others follow him and do not go around him. */
+const GOING = 15
+/** So near to its goal nobody goes around somebody any more. */
+const AT_GOAL = 15
+
+/** How far the middles of two such units have to be from each other, side by side or one behind the other */
+export function roomFor(obj: Object): number {
+  const long = 2 * obj.getGeometryInfo().getMajorRadius()
+  return obj.isKindOf(KindOfType.KINDOF_INFANTRY) ? SHOULDER * long : long + 2 * MARGIN
+}
 
 function larger(old: Float64Array, size: number): Float64Array {
   const array = new Float64Array(size)
@@ -127,6 +137,11 @@ export class LargeCrowd {
 
   // Who is on his way: when he was last, how near he has come, and since when he has not come nearer
   private onWay = new Float64Array(0)
+  // Where it wants to go and how fast, and what the others think that it does: this, or if it does not get on what it has done in the last frame
+  private wishX = new Float64Array(0)
+  private wishY = new Float64Array(0)
+  private goesX = new Float64Array(0)
+  private goesY = new Float64Array(0)
   private nearest = new Float64Array(0)
   private nearestIn = new Float64Array(0)
   // Who stands and lets somebody pass: the place to which he moves aside or back again, the place where he stood, when he was asked last
@@ -199,6 +214,7 @@ export class LargeCrowd {
     this.put(i, obj)
     this.goneX[i] = this.goneY[i] = 0
     this.onWay[i] = this.askedIn[i] = -1000
+    this.goesX[i] = this.goesY[i] = 0
     this.aside[i] = STANDS
     this.aimUntil[i] = -1
     return i
@@ -219,6 +235,10 @@ export class LargeCrowd {
     this.turn = largerBytes(this.turn, size)
     this.aside = largerBytes(this.aside, size)
     this.onWay = larger(this.onWay, size)
+    this.wishX = larger(this.wishX, size)
+    this.wishY = larger(this.wishY, size)
+    this.goesX = larger(this.goesX, size)
+    this.goesY = larger(this.goesY, size)
     this.nearest = larger(this.nearest, size)
     this.nearestIn = larger(this.nearestIn, size)
     this.asideX = larger(this.asideX, size)
@@ -276,6 +296,11 @@ export class LargeCrowd {
   /** At the end of each frame, when all have said where they are. */
   settle(): void {
     for (const i of this.moversBefore) if (this.movedIn[i] !== this.frame) this.goneX[i] = this.goneY[i] = 0
+    for (let i = 0; i < this.size; i++) {
+      const goes = this.onWay[i] === this.frame && this.nearestIn[i]! > this.frame - GOING
+      this.goesX[i] = goes ? this.wishX[i]! : this.goneX[i]!
+      this.goesY[i] = goes ? this.wishY[i]! : this.goneY[i]!
+    }
     this.frame++
     this.debris = Math.min(DEBRIS_AT_ONCE, this.debris + DEBRIS_IN_A_FRAME)
     const { first, sorted, squares, objects, x, y, fromX, fromY, squaresX, squaresY, size } = this
@@ -393,8 +418,10 @@ export class LargeCrowd {
     if (distance < 0.5) return speed
     wayX /= distance
     wayY /= distance
+    this.wishX[i] = wayX * speed
+    this.wishY[i] = wayY * speed
     const all = this.look(x, y, this.reach[i]! + Math.min(LOOK_MOST, LOOK + speed * AHEAD / 2))
-    const { near, kind, player, crusher, crushable, goneX, goneY, headX, headY, long, wide, turn } = this
+    const { near, kind, player, crusher, crushable, goneX, goneY, goesX, goesY, headX, headY, long, wide, turn } = this
     const isInfantry = (kind[i]! & INFANTRY) !== 0, myLong = long[i]!, myWide = wide[i]!
     const target = ai.getIgnoredObstacleID()
     let count = 0
@@ -416,9 +443,11 @@ export class LargeCrowd {
       seen[at + 4] = size * long[j]!
       seen[at + 5] = size * wide[j]!
       seen[at + 6] = size
-      seen[at + 7] = goneX[j]!
-      seen[at + 8] = goneY[j]!
-      seen[at + 9] = this.onWay[j]! < this.frame - 1 ? 1 : 0
+      seen[at + 7] = goesX[j]!
+      seen[at + 8] = goesY[j]!
+      seen[at + 9] = goneX[j]!
+      seen[at + 10] = goneY[j]!
+      seen[at + 11] = this.onWay[j]! < this.frame - 1 ? 1 : 0
       near[count++] = j
     }
     if (count === 0) {
@@ -434,7 +463,7 @@ export class LargeCrowd {
     let best = 0, bestValue = -1, bestTime = 0
     const last = turn[i]!
     const side = last === 0 ? 0 : 2 - (last & 1)
-    for (let k = 0; k < TURN_COS.length; k++) {
+    for (let k = 0; k < (left < AT_GOAL ? 1 : TURN_COS.length); k++) {
       const cos = TURN_COS[k]!, sin = TURN_SIN[k]!
       const x1 = wayX * cos - wayY * sin, y1 = wayX * sin + wayY * cos
       const extra = k > 0 && side !== 0 && 2 - (k & 1) === side ? SAME_SIDE : 0
@@ -451,10 +480,11 @@ export class LargeCrowd {
         const closing = speed - seen[at + 7]! * x1 - seen[at + 8]! * y1
         if (closing <= 0.02) continue
         const gap = along - size * (myLong + MARGIN) - theirLong * facing - theirWide * aside
+        if (gap >= left) continue // It stops before.
         const free = gap <= 0 ? 0 : gap / closing
         if (free < time) {
           time = free
-          if (k === 0) bar = seen[at + 9]!
+          if (k === 0) bar = seen[at + 11]!
         }
         if (time === 0) break
       }
@@ -485,15 +515,16 @@ export class LargeCrowd {
       const facing = Math.abs(theirX * x1 + theirY * y1), aside = Math.abs(theirX * y1 - theirY * x1)
       if (Math.abs(dx * y1 - dy * x1) >= size * myWide + theirLong * aside + theirWide * facing) continue
       const gap = along - size * (myLong + MARGIN) - theirLong * facing - theirWide * aside
+      if (gap >= left) continue
       // Whoever is behind falls back until they no longer touch.
-      const ahead = Math.max(0, seen[at + 7]! * x1 + seen[at + 8]! * y1)
+      const ahead = Math.max(0, seen[at + 9]! * x1 + seen[at + 10]! * y1)
       const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
       if (most < speed) speed = most
     }
     this.behind[i] = bar
-    if (bestTime === 0 && speed > 0.1) speed = 0.1
+    if (bestTime === 0 && speed > 0.1 && left >= AT_GOAL) speed = 0.1
 
-    if (bestTime < 20 || best > 4 || (bar === 1 && this.nearestIn[i]! < this.frame - 30)) this.askToPass(i, count, wayX, wayY)
+    if (bestTime < 20 || best > 4 || (bar === 1 && this.nearestIn[i]! < this.frame - 30)) this.askToPass(i, count, wayX, wayY, left)
     // This holds for two frames, and for four when it stands and waits.
     this.aimSpeed[i] = speed < wanted ? speed : Infinity
     this.aimUntil[i] = this.frame + (speed === 0 ? 4 : 2) - (isNew ? i & 1 : 0) // not all in the same frame
@@ -501,16 +532,19 @@ export class LargeCrowd {
   }
 
   /** Who stands in the way of `i` and has nothing to do shall let him pass. `near` has his neighbours. */
-  private askToPass(i: number, count: number, wayX: number, wayY: number): void {
+  private askToPass(i: number, count: number, wayX: number, wayY: number, left: number): void {
     const { near, x, y, frame } = this
     for (let n = 0; n < count; n++) {
       const j = near[n]!
       if (this.player[i] !== this.player[j] || this.onWay[j]! >= frame - 1 || this.askedIn[j]! > frame - 20) continue
       const dx = x[j]! - x[i]!, dy = y[j]! - y[i]!
       const along = dx * wayX + dy * wayY
-      if (along <= 0 || along > this.reach[i]! + this.reach[j]! + 30) continue
+      if (along <= 0) continue
       const across = dy * wayX - dx * wayY
-      const need = this.wide[i]! + this.long[j]! * Math.abs(this.headX[j]! * wayY - this.headY[j]! * wayX) + this.wide[j]! * Math.abs(this.headX[j]! * wayX + this.headY[j]! * wayY) + 2 * MARGIN
+      const facing = Math.abs(this.headX[j]! * wayX + this.headY[j]! * wayY), aside = Math.abs(this.headX[j]! * wayY - this.headY[j]! * wayX)
+      // Only who really stands before the goal
+      if (along - this.long[i]! - this.long[j]! * facing - this.wide[j]! * aside > Math.min(left - 2 * MARGIN, 45)) continue
+      const need = this.wide[i]! + this.long[j]! * aside + this.wide[j]! * facing + 2 * MARGIN
       if (Math.abs(across) >= need) continue
       this.askedIn[j] = frame
       const ai = this.objects[j]!.getAIUpdateInterface()!
