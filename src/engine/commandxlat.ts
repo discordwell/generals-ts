@@ -95,8 +95,8 @@ function canObjectForceAttack(obj: Object, victim: Object | null, pos: Coord3D |
         if (spawnInterface) {
           //We found the spawn interface, now get the closest slave to the target.
           const slave = spawnInterface.getClosestSlave(pos)
-          if (slave) testObj = slave
-        } else {
+          if (slave && !RTS.GENERALS) testObj = slave
+        } else if (!RTS.GENERALS) {
           result = obj.getAbleToUseWeaponAgainstTarget(AbleToAttackType.ATTACK_NEW_TARGET, null, pos, CommandSourceType.CMD_FROM_PLAYER)
           // oh dear me. The wierd case of a garrisoncontainer being a KINDOF_SPAWNS_ARE_THE_WEAPONS...
           if (result !== ATTACKRESULT_POSSIBLE) {
@@ -209,7 +209,7 @@ export function pickAndPlayUnitVoiceResponse(list: readonly Drawable[] | null, m
         if (target && target.isKindOf(KindOfType.KINDOF_HEAL_PAD)) soundToPlayPtr = templ.getPerUnitSound('VoiceGetHealed')
         else if (target && target.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
           //Saboteurs
-          if (obj.getRelationship(target) === Relationship.ENEMIES) soundToPlayPtr = templ.getPerUnitSound('VoiceEnterHostile')
+          if (!RTS.GENERALS && obj.getRelationship(target) === Relationship.ENEMIES) soundToPlayPtr = templ.getPerUnitSound('VoiceEnterHostile')
           else soundToPlayPtr = templ.getPerUnitSound('VoiceGarrison')
         }
         // order matters: we want to know if I consider it to be an ally, not vice versa
@@ -644,7 +644,7 @@ function findNextDrawable(selectedDrawable: Drawable, isWantedAtHead: (object: O
 }
 
 const isOwnUnit = (object: Object): boolean => object.isMobile() && object.isLocallyControlled() && !object.isContained()
-const isOwnSelectableUnit = (object: Object): boolean => isOwnUnit(object) && !object.isKindOf(KindOfType.KINDOF_NO_SELECT)
+const isOwnSelectableUnit = (object: Object): boolean => isOwnUnit(object) && !object.isKindOf(RTS.GENERALS ? KindOfType.KINDOF_DRONE : KindOfType.KINDOF_NO_SELECT)
 const isOwnMobileWorker = (object: Object): boolean => isOwnUnit(object) && object.isKindOf(KindOfType.KINDOF_DOZER)
 const isOwnWorker = (object: Object): boolean => object.isLocallyControlled() && !object.isContained() && object.isKindOf(KindOfType.KINDOF_DOZER)
 
