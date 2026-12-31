@@ -58,16 +58,16 @@ const html = (script = 'page.js', { source } = origin()): string => {
     .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('src="page.js"', `src="${script}"`)
 }
 
-const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts') }
+const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), search: join(page, 'searchworker.ts') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
 const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string; larger?: string; net?: string }
+interface Names { worker?: string; picture?: string; search?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string; larger?: string; net?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
@@ -136,7 +136,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     return file
   }
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
-  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}) }
+  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), search: await write('search', ENTRIES.search, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}) }
   const rust = built('web')
   if (rust) {
     Object.assign(names, { one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })

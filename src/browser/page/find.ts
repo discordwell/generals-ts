@@ -4,13 +4,32 @@ import { button, type Say } from './fault.ts'
 import { addGames, findGames, type Game, type GameFile, GAMES, type Games, missingArchives, missingLine, NAMES, playable, replaceGames } from './folders.ts'
 import { folderOf, type Home, remember, remembered } from './remember.ts'
 import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
+import type { FromSearch } from './searchworker.ts'
+
+declare global {
+  interface FileSystemDirectoryHandle {
+    queryPermission?(options: { mode: 'read' }): Promise<PermissionState>
+    requestPermission?(options: { mode: 'read' }): Promise<PermissionState>
+  }
+  interface Window {
+    /** Only Chromium has it. */
+    showDirectoryPicker?(options: { id: string }): Promise<FileSystemDirectoryHandle>
+  }
+  interface DataTransferItem {
+    getAsFileSystemHandle?(): Promise<FileSystemFileHandle | FileSystemDirectoryHandle | null>
+  }
+}
+
+/** The name of the script of searchworker.ts. */
+declare const SEARCH: string
 
 /** What the player has chosen, and where that is if the browser gives it again at the next visit. */
 interface Choice {
-  entry: Entry
+  /** Without it `home` is looked through, by a worker. */
+  entry?: Entry
   home?: Home
 }
-const choiceOf = (handle: FileSystemHandle): Choice => ({ entry: entryOfHandle(handle), ...(handle.kind === 'directory' && { home: { chosen: handle as FileSystemDirectoryHandle, way: [] } }) })
+const choiceOf = (chosen: FileSystemDirectoryHandle): Choice => ({ home: { chosen, way: [] } })
 const NOTHING = 'No game in that folder.'
 /** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
 const REFUSED = 'generals-ts refused'
@@ -36,8 +55,8 @@ export class Finder {
   /** After each find. */
   onFound: () => void = () => {}
 
-  /** Where they lie, as far as the browser gives that again at the next visit. */
-  private readonly homes: Record<Game, Home[]> = { zeroHour: [], generals: [] }
+  /** Where they lie: below which choices, and the way from there. */
+  private readonly places: Record<Game, { choices: Choice[]; way: string[] } | null> = { zeroHour: null, generals: null }
   /** Those of the last visit, until they are read. `reading` is null as long as the browser wants a click before it gives them. */
   private last: { homes: Home[]; offers: Game[]; reading: Promise<void> | null } | null = null
   private looking: AbortController | null = null
@@ -97,18 +116,18 @@ export class Finder {
     this.say('', document.querySelector<HTMLTemplateElement>('#refused')!.content.firstElementChild!.cloneNode(true) as HTMLElement)
   }
 
+  /** It is read by the older way, which is quicker and has all folders. The newer one is for the next visit: it says no to some, and the player may see that long after the games are found. */
   async drop(items: DataTransferItem[]): Promise<void> {
-    this.end()
     this.say('')
     // Both have to be asked before the first wait, or the browser has forgotten what was dropped.
-    const dropped = items.map(item => ({ entry: item.webkitGetAsEntry(), handle: item.getAsFileSystemHandle?.().catch(() => null) }))
-    const choices: Choice[] = []
-    for (const { entry, handle } of dropped) {
-      const given = await handle
-      if (given) choices.push(choiceOf(given))
-      else if (entry) choices.push({ entry: entryOfDropped(entry) })
-    }
+    const dropped = items.map(item => ({ entry: item.webkitGetAsEntry(), handle: item.getAsFileSystemHandle?.().catch(() => null) })).filter(({ entry }) => entry !== null)
+    const choices = dropped.map(({ entry }): Choice => ({ entry: entryOfDropped(entry!) }))
     await this.find(choices)
+    for (const [i, { handle }] of dropped.entries()) {
+      const given = await handle
+      if (given?.kind === 'directory') Object.assign(choices[i]!, choiceOf(given as FileSystemDirectoryHandle))
+    }
+    await this.keep()
   }
 
   /** Of the last visit. Only Chromium gives a folder again. */
@@ -164,12 +183,12 @@ export class Finder {
   }
 
   private find(choices: Choice[], nothing?: string): Promise<void> {
-    const homesOf = (chosen: Entry | null): Home[] => choices.flatMap(({ entry, home }) => (home && (chosen === null || chosen === entry) ? [home] : []))
-    return this.look((found, signal) => search(choices.map(({ entry }) => entry), found, signal), homesOf, nothing)
+    const entries = choices.flatMap(({ entry }) => entry ?? [])
+    return this.look(entries.length > 0 ? (found, signal) => search(entries, found, signal) : (found, signal) => searchBeside(choices.map(({ home }) => home!.chosen), found, signal), choices, nothing)
   }
 
-  /** Looks until both games are whole, everything is looked through, or the player stops it. `homesOf` says where one of the choices is that `search` was given, or all of them. */
-  private async look(search: (found: Found, signal: AbortSignal) => Promise<GameFile[]>, homesOf: (chosen: Entry | null) => Home[] = () => [], nothing = NOTHING): Promise<void> {
+  /** Looks until both games are whole, everything is looked through, or the player stops it. */
+  private async look(search: (found: Found, signal: AbortSignal) => Promise<GameFile[]>, choices: Choice[] = [], nothing = NOTHING): Promise<void> {
     this.end()
     const looking = (this.looking = new AbortController())
     const { signal } = looking
@@ -189,8 +208,8 @@ export class Finder {
         const before = { ...this.games }
         addGames(best, findGames(files))
         replaceGames(this.games, best)
-        const homes = homesOf(chosen).map((home): Home => ({ chosen: home.chosen, way: [...home.way, ...way] }))
-        for (const game of GAMES) if (this.games[game] !== before[game]) this.homes[game] = homes
+        const place = { choices: chosen === null ? choices : [choices[chosen]!], way }
+        for (const game of GAMES) if (this.games[game] !== before[game]) this.places[game] = place
         this.onFound()
         if (GAMES.every(isWhole)) this.stop()
         else if (stop.isConnected) tell()
@@ -213,9 +232,27 @@ export class Finder {
     await this.keep()
   }
 
+  /** For the next visit, as far as the browser gives the folders again. */
   private async keep(): Promise<void> {
-    const homeless = (game: Game): boolean => this.homes[game].length === 0
-    const offers = playable({ zeroHour: homeless('zeroHour') ? null : this.games.zeroHour, generals: homeless('generals') ? null : this.games.generals })
-    if (offers.length > 0) await remember({ homes: [...new Set([...this.homes.generals, ...(offers.includes('zeroHour') ? this.homes.zeroHour : [])])], offers }).catch(console.warn)
+    const homesOf = (game: Game): Home[] => {
+      const place = this.places[game]
+      return place?.choices.flatMap(({ home }) => (home ? [{ chosen: home.chosen, way: [...home.way, ...place.way] }] : [])) ?? []
+    }
+    const homes = { zeroHour: homesOf('zeroHour'), generals: homesOf('generals') }
+    const offers = playable({ zeroHour: homes.zeroHour.length > 0 ? this.games.zeroHour : null, generals: homes.generals.length > 0 ? this.games.generals : null })
+    if (offers.length === 0) return
+    const isOne = this.places.zeroHour === this.places.generals
+    await remember({ homes: offers.includes('zeroHour') && !isOne ? [...homes.zeroHour, ...homes.generals] : homes.generals, offers }).catch(console.warn)
   }
+}
+
+/** Ends with `signal`, whatever the browser is doing there. */
+function searchBeside(folders: FileSystemDirectoryHandle[], found: Found, signal: AbortSignal): Promise<GameFile[]> {
+  const worker = new Worker(new URL(SEARCH, document.baseURI), { type: 'module' })
+  return new Promise<GameFile[]>((resolve, reject) => {
+    signal.addEventListener('abort', () => resolve([]))
+    worker.onerror = ({ message }) => reject(new Error(message))
+    worker.onmessage = ({ data }: MessageEvent<FromSearch>) => ('rest' in data ? resolve(data.rest) : found(data.files, data.chosen, data.way))
+    worker.postMessage(folders)
+  }).finally(() => worker.terminate())
 }

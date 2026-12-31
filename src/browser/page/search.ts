@@ -10,8 +10,8 @@ export interface Entry {
   list?(): AsyncIterable<Entry[]>
 }
 
-/** Hears all files of a folder in which a game may be, in which of the chosen ones that lies (null: they are its parts), and the way from there. */
-export type Found = (files: GameFile[], chosen: Entry | null, way: string[]) => void
+/** Hears all files of a folder in which a game may be, in which of the chosen ones that lies, by its number (null: they are its parts), and the way from there. */
+export type Found = (files: GameFile[], chosen: number | null, way: string[]) => void
 
 /** So many folders are looked into at the same time. */
 const AT_ONCE = 16
@@ -46,8 +46,8 @@ interface Place {
   /** How many folders on the way have no likely name. */
   cost: number
   within: Place | null
-  /** The one of the chosen folders in which it lies. */
-  chosen: Entry | null
+  /** The number of the chosen folder in which it lies. */
+  chosen: number | null
 }
 
 /** A timer sleeps for a second in a tab that nobody sees, and a message goes before the pictures of one that somebody sees. */
@@ -127,7 +127,7 @@ export async function search(chosen: readonly Entry[], found: Found, signal: Abo
     if (names.has('system32') || place.depth === DEEPEST) return // Windows itself.
     for (const entry of entries) {
       if (!entry.list || (place.within && !canHoldGame(entry.name))) continue
-      add({ entry, path: `${place.path}${entry.name}/`, depth: place.depth + 1, cost: place.cost + (LIKELY.test(entry.name) ? 0 : 1), within: place, chosen: place.chosen ?? entry })
+      add({ entry, path: `${place.path}${entry.name}/`, depth: place.depth + 1, cost: place.cost + (LIKELY.test(entry.name) ? 0 : 1), within: place, chosen: place.within ? place.chosen : chosen.indexOf(entry) })
     }
   }
 
@@ -157,20 +157,6 @@ export async function search(chosen: readonly Entry[], found: Found, signal: Abo
 const contentOf = (file: File): Omit<GameFile, 'path'> => ({ size: file.size, time: file.lastModified, source: file })
 const fileOf = (path: string, file: File): GameFile => ({ path, ...contentOf(file) })
 const PORTION = 256
-
-declare global {
-  interface FileSystemDirectoryHandle {
-    queryPermission?(options: { mode: 'read' }): Promise<PermissionState>
-    requestPermission?(options: { mode: 'read' }): Promise<PermissionState>
-  }
-  interface Window {
-    /** Only Chromium has it. */
-    showDirectoryPicker?(options: { id: string }): Promise<FileSystemDirectoryHandle>
-  }
-  interface DataTransferItem {
-    getAsFileSystemHandle?(): Promise<FileSystemFileHandle | FileSystemDirectoryHandle | null>
-  }
-}
 
 const isFolder = (handle: FileSystemHandle): handle is FileSystemDirectoryHandle => handle.kind === 'directory'
 
