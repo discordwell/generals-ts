@@ -861,7 +861,9 @@ export class W3DView extends View implements SubsystemInterface {
           recalcCamera = true
         }
         // How near the camera may come to the edge of the map depends on its height, and the original asks for that only when the wheel turns, before the camera moves.
-        if ((Comfort.m_wheelSteps > 0 || Comfort.m_fitWideScreens) && this.m_zoom !== this.m_constraintZoom && !didScriptedMovement) {
+        // In a film the camera may look over the horizon, and then nothing can be said of the edge.
+        const isPlayers = !didScriptedMovement && this.m_FXPitch === 1 && G.TheInGameUI.getInputEnabled()
+        if (isPlayers && (Comfort.m_wheelSteps > 0 || Comfort.m_fitWideScreens) && this.m_zoom !== this.m_constraintZoom) {
           this.m_cameraConstraintValid = false
           recalcCamera = true
         }
