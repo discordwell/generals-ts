@@ -6,7 +6,7 @@ import type { DiskFolder } from '../src/engine/disk.ts'
 export const nodeFolder = (root: string): DiskFolder => ({
   list: path => readdirSync(join(root, path)).flatMap(name => {
     const stats = statSync(join(root, path, name), { throwIfNoEntry: false })
-    return stats ? [{ name, isDirectory: stats.isDirectory(), size: stats.size, time: stats.mtimeMs }] : []
+    return stats ? [{ name, isDirectory: stats.isDirectory(), size: stats.isFile() ? stats.size : 0, time: stats.mtimeMs }] : []
   }),
   read(path, offset, buffer) {
     const file = openSync(join(root, path), 'r')

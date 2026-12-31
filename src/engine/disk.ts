@@ -12,6 +12,7 @@ import { LocalDisk, type LocalFileHandle, XferDisk, _O_RDWR, _O_TRUNC, _O_WRONLY
 export interface DiskEntry {
   name: string
   isDirectory: boolean
+  /** 0 for a folder */
   size: number
   /** The last change, in milliseconds since 1970. */
   time: number
@@ -107,9 +108,11 @@ export function findFiles(search: string): DiskEntry[] {
   const directory = pathKey(search.slice(0, search.length - pattern.length))
   const found = new Map<string, DiskEntry>()
 
-  for (const [name, node] of findNode(directory)?.children() ?? []) found.set(name, node.entry)
-  for (const [key, { name, content, time }] of XferDisk.files.entries) {
-    if (parentPath(key) === directory) found.set(leafName(key), { name: leafName(name), isDirectory: content === null, size: content?.length ?? 0, time })
+  for (const [key, node] of findNode(directory)?.children() ?? []) found.set(key, node.entry)
+  for (const [path, { name, content, time }] of XferDisk.files.entries) {
+    const key = leafName(path)
+    // A name that is there already keeps its upper and lower case.
+    if (parentPath(path) === directory) found.set(key, { name: found.get(key)?.name ?? leafName(name), isDirectory: content === null, size: content?.length ?? 0, time })
   }
 
   const matches = matcher(pattern)
