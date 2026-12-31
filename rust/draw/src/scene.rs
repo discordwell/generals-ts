@@ -524,6 +524,12 @@ impl Scene {
         gl::bind_vertex_array(0);
     }
 
+    /// Over the water that is drawn and marked: `Light::mirror`
+    pub fn mirror(&mut self, view: &View) {
+        let Weather { suns, shroud, .. } = self.weather;
+        self.light.mirror(view, [suns[0], suns[3], shroud], self.skins[&SHROUD].texture);
+    }
+
     fn draw_ground(&mut self) {
         let pictures = [TILES, CLOUDS, NOISE, SHROUD].map(|number| self.skins[&number].texture);
         let View { camera, place, time, .. } = self.view;

@@ -48,6 +48,8 @@ export interface Rows {
   turn(stage: (typeof Stage)[keyof typeof Stage]): void
   /** All volumes of shadows are in these bits of the stencil buffer (0: there are none), and the next draw darkens what is inside of them. The better light does it in its own way, and leaves that draw out. */
   darken(color: number, mask: number): void
+  /** What is drawn from here on, or until here, is the surface of water. */
+  water(isBegin: boolean): void
   /** The world of this picture is drawn. What comes now lies flat on the screen. */
   done(): void
 }

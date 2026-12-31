@@ -118,7 +118,10 @@ pub struct Trees {
     list: Vec<Tree>,
     /// Which part of the list each kind has
     runs: Vec<[u32; 2]>,
-    program: Option<Program>,
+    /// With and without `is_sampled`
+    programs: [Option<Program>; 2],
+    /// How much of a point a leaf covers goes to its samples: enhance_light.rs
+    pub is_sampled: bool,
     spot_program: Option<Program>,
 }
 
@@ -151,7 +154,8 @@ impl Default for Trees {
             seen_by: None,
             list: Vec::new(),
             runs: Vec::new(),
-            program: None,
+            programs: [None, None],
+            is_sampled: false,
             spot_program: None,
         }
     }
@@ -237,8 +241,15 @@ impl Trees {
         if self.list.is_empty() || sways.len() < 6 * SWAYS {
             return;
         }
-        let program = self.program.get_or_insert_with(|| build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), PIXEL));
+        let is_sampled = self.is_sampled;
+        let program = self.programs[is_sampled as usize].get_or_insert_with(|| {
+            let head = if is_sampled { "#define SAMPLED\n" } else { "" };
+            build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), &format!("{head}{PIXEL}"))
+        });
         gl::use_program(program.number);
+        if is_sampled {
+            gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE);
+        }
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut said = Vec::with_capacity(SAID);
         said.extend(turn.camera);
@@ -260,6 +271,9 @@ impl Trees {
             gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_BYTE, size, first * size + 84);
             gl::uniform4f(program.own, kind.emissive[0], kind.emissive[1], kind.emissive[2], 0.0);
             gl::draw_elements_instanced(gl::TRIANGLES, kind.count, gl::UNSIGNED_INT, kind.first * 4, count);
+        }
+        if is_sampled {
+            gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
         }
         gl::bind_vertex_array(0);
     }
@@ -352,7 +366,12 @@ in vec4 shine;
 out vec4 pixel;
 void main() {
   vec4 c = texture(skin, at) * shine;
+#ifdef SAMPLED
+  c.a = clamp((c.a - 96. / 255.) / max(fwidth(c.a), .004) + .5, 0., 1.);
+  if (c.a == 0.) discard;
+#else
   if (floor(c.a * 255. + .5) < 96.) discard;
+#endif
   c.rgb *= texture(shroud, under).rgb;
   pixel = c;
 }

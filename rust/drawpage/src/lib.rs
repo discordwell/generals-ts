@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use draw::enhance::Enhance;
 use draw::enhance_light::FINE;
 use draw::format::{Light, Plain, rows};
+use draw::gl;
 use draw::ground::{self, Turn};
 use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
@@ -115,6 +116,23 @@ pub extern "C" fn darken_world(color: u32, mask: u32) {
     });
 }
 
+/// What is drawn until `end_water` is the surface of water, and marks itself in the stencil buffer, which is empty now.
+#[unsafe(no_mangle)]
+pub extern "C" fn begin_water() {
+    gl::stencil_mask(255);
+    gl::clear(gl::STENCIL_BUFFER_BIT);
+}
+
+/// The block is a `View`. The water mirrors what stands around it.
+#[unsafe(no_mangle)]
+pub extern "C" fn end_water() {
+    with(|scene, block| {
+        if let Some(view) = first::<View>(block) {
+            scene.mirror(&view);
+        }
+    });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn close_world(to: u32) {
     with(|scene, _| scene.light.close(to));
@@ -184,6 +202,7 @@ pub extern "C" fn draw_ground(part: usize) {
             }
             (3, _, Some(trees)) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
+                trees.is_sampled = scene.light.is_open;
                 trees.draw(turn, sways);
             }
             (4, Some(ground), Some(trees)) => trees.draw_spots(turn, ground),

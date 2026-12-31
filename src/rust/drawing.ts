@@ -18,6 +18,8 @@ interface Exports {
   set_enhance(number: number, strength: number): void
   open_world(width: number, height: number): number
   darken_world(color: number, mask: number): void
+  begin_water(): void
+  end_water(): void
   close_world(to: number): void
   take_frame(): number
   take_effects(): number
@@ -161,6 +163,12 @@ export class Drawing {
   darkenWorld(view: Float32Array, color: number, mask: number): void {
     this.put(view)
     this.crate.darken_world(color, mask)
+  }
+  /** What is drawn until `endWater` is water, writes its depth and leaves something in the stencil buffer, which is empty now. */
+  beginWater(): void { this.crate.begin_water() }
+  endWater(view: Float32Array): void {
+    this.put(view)
+    this.crate.end_water()
   }
   /** Null is the canvas. */
   closeWorld(to: WebGLFramebuffer | null): void { this.crate.close_world(to ? this.numberOf(to) : 0) }

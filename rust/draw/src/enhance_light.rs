@@ -3,6 +3,7 @@
 //! 1. `FINE`: light for each point and not for each corner, with an unevenness that is taken from the brightness of the picture on it, and a shine for what is bright and grey, which is what metal and glass are painted like.
 //! 2. `EDGES`: four samples for each point, and shadows soft at their rims. The world is drawn into a `Plate` and comes onto the picture when it is done.
 //! 3. `TOUCH`: it is darker where things touch each other or the ground; what shines of its own has a glow and lights up what lies around it; smoke has no edge where it comes out of the ground.
+//! 4. `MIRROR`: water has ripples in which the sun glints, and mirrors what stands around it.
 
 use std::cell::Cell;
 
@@ -15,6 +16,7 @@ use crate::shader;
 pub const FINE: u32 = 1;
 pub const EDGES: u32 = 2;
 pub const TOUCH: u32 = 3;
+pub const MIRROR: u32 = 4;
 
 /// How far a shadow's rim is soft to each side, and how far around itself a point is shaded by others: in the world, where a tank is 20 long.
 const SOFT: f32 = 0.9;
@@ -143,6 +145,9 @@ struct Passes {
     gather: Pass,
     spread: Pass,
     show_glow: Pass,
+    mirror: Pass,
+    /// Of `said`
+    mirror_said: i32,
 }
 
 #[derive(Default)]
@@ -307,6 +312,51 @@ impl Light {
         end();
     }
 
+    /// Over water that is drawn, with its depth, and that has left something in the stencil buffer. `sky` is the way to the first sun, its colour, and where the shroud lies.
+    pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], shroud: u32) {
+        let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
+        plate.take(plate.world, &plate.soft, gl::COLOR_BUFFER_BIT);
+        plate.take(plate.world, &plate.deep, gl::DEPTH_BUFFER_BIT);
+        self.begin();
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        let [left, low, wide, high] = view.viewport.map(|k| k as f32);
+        gl::viewport(view.viewport[0], view.viewport[1], view.viewport[2], view.viewport[3]);
+        gl::enable(gl::STENCIL_TEST);
+        gl::stencil_func(gl::NOTEQUAL, 0, 255);
+        gl::stencil_mask(0);
+        gl::enable(gl::BLEND);
+        gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
+        see([plate.soft.texture, plate.deep.texture]);
+        for (unit, texture) in [(2, plate.facts.texture), (3, shroud)] {
+            gl::active_texture(gl::TEXTURE0 + unit);
+            gl::bind_texture(gl::TEXTURE_2D, texture);
+        }
+        let eye = Eye::of(view);
+        let [across, up, _, away] = view.camera;
+        let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
+        gl::use_program(passes.mirror.program);
+        gl::uniform4fv(
+            passes.mirror_said,
+            &[
+                across,
+                up,
+                away,
+                four(view.eye, view.time * 0.001 % 600.0),
+                four(view.right, 0.5 * eye.wide[0]),
+                four(view.up, 0.5 * eye.wide[1] * view.place[3]),
+                way,
+                colour,
+                veil,
+                [left, low, wide, high],
+                [0.0, 0.0, 0.0, view.place[3]],
+            ],
+        );
+        run(&passes.mirror, eye.depth, [if self.step > MIRROR { 1.0 } else { self.strength }, 0.0, 0.0, 0.0]);
+        gl::disable(gl::STENCIL_TEST);
+        gl::stencil_mask(255);
+        end();
+    }
+
     /// The states of a pass
     fn begin(&self) {
         gl::bind_vertex_array(self.array);
@@ -386,7 +436,7 @@ float farAt(vec2 at) { return dot(texelFetch(facts, ivec2(at), 0).zw, vec2(255. 
 
 const HEAD: &str = "#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D first, second, third;
+uniform sampler2D first, second, third, fourth;
 uniform vec4 numbers, more;
 out vec4 pixel;
 const float FAR = 4096.; // What lies beyond it is neither in a soft shadow nor close to anything.
@@ -534,11 +584,76 @@ void main() {
   pixel = vec4(mix(vec3(1.), more.rgb, fact.r) * mix(1., around, more.w), 1.);
 }";
 
+/// Water: the picture, its depth with the water, how far away all was without it, and the shroud
+const MIRRORED: &str = "
+uniform vec4 said[11];
+vec2 onPicture(vec3 place, out float distance) {
+  vec4 o = vec4(place, 1.);
+  distance = dot(o, said[2]);
+  return (.5 + .5 * vec2(dot(o, said[0]), dot(o, said[1]) * said[10].w) / distance) * said[9].zw + said[9].xy;
+}
+/// The slope of ripples of many lengths, none of which goes the way of another
+vec2 slopeAt(vec2 at, float time) {
+  vec2 slope = vec2(0.);
+  at += 2.5 * vec2(sin(at.y * .071 + time * .31), sin(at.x * .083 - time * .27));
+  float turn = .4, number = .35, speed = 1.1;
+  for (int i = 0; i < 7; i++) {
+    vec2 way = vec2(cos(turn), sin(turn));
+    slope += way * cos(dot(way, at) * number + time * speed);
+    turn += 2.399;
+    number *= 1.43;
+    speed *= 1.19;
+  }
+  return slope;
+}
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  float distance = numbers.x / (numbers.y - texelFetch(second, at, 0).r), below = far(texelFetch(third, at, 0));
+  vec2 middle = (gl_FragCoord.xy - said[9].xy) / said[9].zw * 2. - 1.;
+  vec3 forward = said[2].xyz / length(said[2].xyz), sight = forward + said[4].xyz * middle.x * said[4].w + said[5].xyz * middle.y * said[5].w;
+  vec3 place = said[3].xyz + sight * distance;
+  sight = normalize(sight);
+  // Along the shore, where it is shallow, there is less of all this.
+  float deep = clamp((below - distance) * -sight.z * .4, 0., 1.);
+  vec2 slope = slopeAt(place.xy, said[3].w) * clamp(1.3 - distance * .0015, .3, 1.);
+  vec3 n = normalize(vec3(-.022 * slope, 1.)), way = reflect(sight, n);
+  way.z = max(way.z, .02);
+  float part = 0., step = 2.5, gone = 0.;
+  vec3 seen = vec3(0.);
+  for (int i = 0; i < 26; i++) {
+    gone += step;
+    float there;
+    vec2 spot = onPicture(place + way * gone, there);
+    if (any(lessThan(spot, said[9].xy)) || any(greaterThan(spot, said[9].xy + said[9].zw))) break;
+    float behind = there - far(texelFetch(third, ivec2(spot), 0));
+    if (behind > .2 && behind < 5. + 1.5 * step) {
+      // Between the last two steps
+      float near = gone - step, most = gone;
+      for (int k = 0; k < 4; k++) {
+        float half1 = .5 * (near + most);
+        spot = onPicture(place + way * half1, there);
+        if (there > far(texelFetch(third, ivec2(spot), 0))) most = half1; else near = half1;
+      }
+      vec2 rim = min(spot - said[9].xy, said[9].xy + said[9].zw - spot) / said[9].w;
+      seen = texelFetch(first, ivec2(spot), 0).rgb;
+      part = clamp(min(rim.x, rim.y) * 12., 0., 1.) * clamp(3. - gone * .012, 0., 1.);
+      break;
+    }
+    step *= 1.13;
+  }
+  float steep = 1. - max(dot(-sight, n), 0.);
+  part *= mix(.3, .8, steep * steep) * deep * more.x;
+  vec3 fine = normalize(vec3(-.05 * slope, 1.));
+  vec3 glint = said[7].rgb * pow(max(dot(fine, normalize(normalize(said[6].xyz + vec3(0., 0., 1e-4)) - sight)), 0.), 180.) * deep * more.x;
+  glint *= texture(fourth, (place.xy - said[8].xy) * said[8].zw).rgb;
+  pixel = vec4(seen * part + .8 * glint, part);
+}";
+
 fn passes() -> Passes {
     let pass = |parts: &[&str]| {
         let program = gl::program(&format!("#version 300 es\n{WHOLE}"), &format!("{HEAD}{}", parts.concat()));
         gl::use_program(program);
-        for (unit, name) in ["first", "second", "third"].into_iter().enumerate() {
+        for (unit, name) in ["first", "second", "third", "fourth"].into_iter().enumerate() {
             let place = gl::uniform(program, name);
             if place >= 0 {
                 gl::uniform1i(place, unit as i32);
@@ -546,7 +661,10 @@ fn passes() -> Passes {
         }
         Pass { program, place: gl::uniform(program, "numbers"), more: gl::uniform(program, "more") }
     };
+    let mirror = pass(&[MIRRORED]);
     Passes {
+        mirror_said: gl::uniform(mirror.program, "said"),
+        mirror,
         mark: pass(&[MARK]),
         facts: pass(&[FACTS]),
         around: pass(&[AROUND_IT]),
@@ -562,7 +680,7 @@ fn passes() -> Passes {
 
 /// How deep the darkest place of a picture lies below the brightest one, in the world, and how strong the shine is.
 const DEEP: &str = "1.";
-const DEEP_GROUND: &str = "1.6";
+const DEEP_GROUND: &str = "1.3";
 const SHINE: &str = ".6";
 
 /// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.

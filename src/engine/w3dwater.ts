@@ -24,7 +24,7 @@
 // The simulation asks for the height of the grid, so that is rounded as everywhere. What is only drawn is rounded where it stands in the vertices.
 
 import {
-  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, ChipsetType, ClipPolyClass, CustomScenePassModes, D3DBLEND_DESTALPHA, D3DBLEND_INVDESTALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA,
+  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, ChipsetType, ClipPolyClass, Coord3D, Crate, CustomScenePassModes, D3DBLEND_DESTALPHA, D3DBLEND_INVDESTALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA,
   D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3DCULL_NONE, D3DFMT_INDEX16, D3DLOCK_DISCARD, D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE,
   D3DRS_CULLMODE, D3DRS_DESTBLEND, D3DRS_SRCBLEND, D3DRS_WRAP0, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, D3DTA_CURRENT, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTEXF_LINEAR,
   D3DTEXF_POINT, D3DTOP_ADD, D3DTOP_DISABLE, D3DTOP_MODULATE, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_ALPHAOP, D3DTSS_BUMPENVLOFFSET, D3DTSS_BUMPENVLSCALE, D3DTSS_BUMPENVMAT00,
@@ -34,11 +34,11 @@ import {
   D3DXMatrixMultiply, D3DXMatrixScaling, D3DXMatrixTranslation, D3DXMatrixTranspose, D3DXVECTOR4, D3D_OK, DX8IndexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, DX8_FVF_XYZDUV2,
   DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, FtoDW, G, ICoord3D, IndexBufferClass_WriteLockClass,
   MAP_XY_FACTOR, MIP_LEVELS_1, Matrix3D, Matrix4x4, PI, PolygonTrigger, REAL_TO_INT, REAL_TO_INT_FLOOR, RenderObjClass, RenderObjClass_CLASSID_MESH,
-  SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, SurfaceClass_SurfaceDescription, TextureClass,
+  SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, SphereClass, SurfaceClass_SurfaceDescription, TextureClass,
   TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TimeOfDay, Vector2, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager,
   W3DShaderManager_ShaderTypes, WW3D, WW3DAssetManager, WWMath, WaterSettings, WaterTracksRenderSystem, dynamic_fvf_type, ref, stricmp,
   type CameraClass, type HRESULT, type ID3DXBuffer, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DTexture8, type IDirect3DVertexBuffer8, type MeshClass, type RTS3DScene, type Ref,
-  type RenderInfoClass, type SceneClass, type Snapshot, type SphereClass, type W3DAssetManager, type WaterHandle, type WaterTransparencySetting, type Xfer, Clock,
+  type RenderInfoClass, type SceneClass, type Snapshot, type W3DAssetManager, type WaterHandle, type WaterTransparencySetting, type Xfer, Clock,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import { SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
@@ -211,6 +211,22 @@ function clampSkybox(skyBox: RenderObjClass | null): void {
     filter?.Set_U_Addr_Mode(TextureFilterClass_TEXTURE_ADDRESS_CLAMP)
     filter?.Set_V_Addr_Mode(TextureFilterClass_TEXTURE_ADDRESS_CLAMP)
   }
+}
+
+const areaSphere = new SphereClass()
+const areaMiddle = new Coord3D()
+/** Not in the C++: whether an area of water may be in the picture. */
+function isWaterSeen(camera: CameraClass): boolean {
+  for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
+    if (!area.isWaterArea()) continue
+    area.getCenterPoint(areaMiddle)
+    areaSphere.Center.X = areaMiddle.x
+    areaSphere.Center.Y = areaMiddle.y
+    areaSphere.Center.Z = area.getPoint(0)!.z
+    areaSphere.Radius = area.getRadius()
+    if (!camera.Cull_Sphere(areaSphere)) return true
+  }
+  return false
 }
 
 /**
@@ -798,6 +814,8 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
       return
     }
 
+    const isSeen = Crate.rows !== null && (this.m_doWaterGrid || isWaterSeen(rinfo.Camera))
+    if (isSeen) Crate.rows!.water(true)
     switch (this.m_waterType) {
       case WATER_TYPE_0_TRANSLUCENT:
       case WATER_TYPE_3_GRIDMESH:
@@ -817,6 +835,7 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
         this.renderWater()
         break
     }
+    if (isSeen) Crate.rows!.water(false)
 
     if (G.TheWritableGlobalData!.m_drawSkyBox && this.m_skyBox) {
       // center skybox around camera

@@ -121,6 +121,12 @@ export class Recorder {
     this.w[at] = color
     this.w[at + 1] = mask
   }
+  /** Water is drawn from here on, or until here: then the time of the game's clock. */
+  water(time: number | null): void {
+    const at = this.op(OP.WATER, 3)
+    this.w[at] = time === null ? 1 : 0
+    this.f[at + 1] = time ?? 0
+  }
   /** The world is drawn. */
   done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */

@@ -1361,12 +1361,27 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       gl.enable(gl.DEPTH_TEST)
       // D3DCMP_NEVER to D3DCMP_ALWAYS are 1 to 8, WebGL's are in the same order.
       gl.depthFunc(gl.NEVER + rs[D3DRS_ZFUNC]! - 1)
-      gl.depthMask(rs[D3DRS_ZWRITEENABLE] !== 0)
+      gl.depthMask(rs[D3DRS_ZWRITEENABLE] !== 0 || this.water)
     } else gl.disable(gl.DEPTH_TEST)
   }
 
+  /** What is drawn now is the surface of water: it writes its depth and marks itself in the stencil buffer, for the better light. */
+  get isWater(): boolean { return this.water }
+  set isWater(is: boolean) {
+    this.water = is
+    this.dirty |= DIRTY_DEPTH | DIRTY_STENCIL
+  }
+  private water = false
+
   private setStencil(): void {
     const { gl, rs } = this
+    if (this.water && this.hasStencil) {
+      gl.enable(gl.STENCIL_TEST)
+      gl.stencilFunc(gl.ALWAYS, 1, 255)
+      gl.stencilMask(255)
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+      return
+    }
     if (!rs[D3DRS_STENCILENABLE] || !this.hasStencil) {
       gl.disable(gl.STENCIL_TEST)
       return

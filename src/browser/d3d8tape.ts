@@ -112,6 +112,8 @@ export const OP = {
   WORLD: 61,
   /** Shadows are in the bits `mask` of the stencil buffer, and the next draw darkens them with `color`. A mask of 0: there are none, and no such draw. */
   DARKEN: 70,
+  /** 1: what is drawn from here on is the surface of water. 0: until here, f milliseconds of the game's clock. */
+  WATER: 72,
   /** The world is drawn, and what comes now lies flat on the screen. */
   DONE: 71,
 } as const

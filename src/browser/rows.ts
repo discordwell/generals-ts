@@ -127,6 +127,7 @@ export class CrateRows implements Rows {
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
   darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
+  water(isBegin: boolean): void { this.tape.water(isBegin ? null : WW3D.Get_Sync_Time()) }
   done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */
