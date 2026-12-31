@@ -33,7 +33,7 @@ export class DiscreteCircle {
   constructor(xCenter: number, yCenter: number, radius: number) { untranslated('DiscreteCircle::DiscreteCircle') }
   getEdges(): (HorzLine)[] { return untranslated('DiscreteCircle::getEdges') }
   getEdgeCount(): number { return untranslated('DiscreteCircle::getEdgeCount') }
-  drawCircle(functionToDrawWith: ((...args: any[]) => any) | null, parmToPass: void | null): void { return untranslated('DiscreteCircle::drawCircle') }
+  drawCircle(functionToDrawWith: ((...args: any[]) => any) | null, parmToPass: unknown): void { return untranslated('DiscreteCircle::drawCircle') }
   generateEdgePairs(xCenter: number, yCenter: number, radius: number): void { return untranslated('DiscreteCircle::generateEdgePairs') }
   removeDuplicates(): void { return untranslated('DiscreteCircle::removeDuplicates') }
 }

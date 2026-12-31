@@ -18,18 +18,25 @@
 
 // Translated to TypeScript and changed: GameLogic/PartitionManager.h and GameLogic/Object/PartitionManager.cpp.
 
-import { AbleToAttackType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DistanceCalculationType, FindPositionFlags, G, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, type Int, IterOrderType, KindOfMaskType, KindOfType, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectID, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, PartitionData_DirtyStatus, Player, PolygonTrigger, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, type Real, type Ref, Region3D, Relationship, ShroudLevel, SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, Team, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, blank, ref, sqr, untranslated } from './all.ts'
+import { ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType, DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL, type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectID, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PointInsideArea2D_Coord3D_Coord3D_Int, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel, SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, Team, ThingTemplate, type UnsignedInt, ValueOrThreat, Vector3, WWMath, Xfer, XferMode, XferType, blank, ref, refTo, sqr, sum3 } from './all.ts'
 
 export class FindPositionOptions {
-  flags: FindPositionFlags = 0 as FindPositionFlags
+  /** flags for finding the legal position */
+  flags: number = FindPositionFlags.FPF_NONE
+  /** min radius to search around */
   minRadius: number = 0
+  /** max radius to search around */
   maxRadius: number = 0
-  startAngle: number = 0
-  maxZDelta: number = 0
+  /** use this angle to start the search at */
+  startAngle: number = RANDOM_START_ANGLE
+  /** maximum delta-z we will allow. This is any z delta. */
+  maxZDelta: number = fround(1e10)
+  /** ignore this object in legal position checks */
   ignoreObject: Object | null = null
+  /** object that must be able to path to the position chosen */
   sourceToPathToDest: Object | null = null
+  /** object to use for relationship tests */
   relationshipObject: Object | null = null
-  constructor() {  }
 }
 
 export class CollideLocAndNormal {
@@ -689,18 +696,49 @@ export class CellAndObjectIntersection {
   }
 }
 
+/** One area interaction with PartitionCells. The user decides what to do with it. */
 export class SightingInfo extends Snapshot {
-  m_where: Coord3D = blank(() => new Coord3D())
+  m_where: Coord3D = new Coord3D()
   m_howFar: number = 0
+  /** ask not for whom the sighting is masked; it masks for thee */
   m_forWhom: number = 0
+  /** Threat and value use as the value.  Sighting uses it for a Timestamp */
   m_data: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('SightingInfo::~SightingInfo') }
-  reset(): void { return untranslated('SightingInfo::reset') }
-  isInvalid(): boolean { return untranslated('SightingInfo::isInvalid') }
-  override crc(xfer: Xfer | null): void { return untranslated('SightingInfo::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SightingInfo::xfer') }
-  override loadPostProcess(): void { return untranslated('SightingInfo::loadPostProcess') }
+
+  reset(): void {
+    this.m_where.zero()
+    this.m_howFar = 0
+    this.m_forWhom = 0
+    this.m_data = 0
+  }
+
+  isInvalid(): boolean {
+    return this.m_howFar === 0
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  /** 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // where
+    xfer.xferCoord3D(this.m_where)
+
+    // how far
+    xfer.xferReal(refTo(this, 'm_howFar'))
+
+    // for whom
+    xfer.xferUser_Ref(refTo(this, 'm_forWhom'), XferType.UnsignedShort)
+
+    // how much
+    xfer.xferUnsignedInt(refTo(this, 'm_data'))
+  }
+
+  override loadPostProcess(): void {}
 }
 
 export class ShroudStatusStoreRestore {
@@ -1398,229 +1436,747 @@ export class PartitionData {
   }
 }
 
-export class PartitionFilter {
-  allow(objOther: Object | null): boolean { return untranslated('PartitionFilter::allow = 0') }
+/** A search asks this number of each object that it meets, so that it takes none twice. */
+export const getClosestObjects_statics = { theIterFlag: 1 }
+
+// Used again and again, so that no garbage arises. Each is read before a function is called that could write to it.
+const refX: Ref<number> = ref(0)
+const refY: Ref<number> = ref(0)
+const distSqr: Ref<number> = ref(0)
+const distVec = new Coord3D()
+const closestVec = new Coord3D()
+const angleVec = new Coord3D()
+const behindDir = new Vector3()
+const behindVec = new Coord3D()
+const lineOfSightFrom = new Coord3D()
+const lineOfSightTo = new Coord3D()
+const iPos = new ICoord3D()
+const threatValueParms: ThreatValueParms = { playerIndex: 0, xCenter: 0, yCenter: 0, radius: 0, threatOrValue: 0 }
+const centerPos = [new Coord3D(), new Coord3D(), new Coord3D(), new Coord3D()]
+const otherPos = [new Coord3D(), new Coord3D(), new Coord3D(), new Coord3D()]
+
+/** how fast we expand our concentric ring search for the find position methods */
+const ringSpacing = 5
+
+/**
+ * An abstract class: a search asks each of its filters about each object, and one false is enough to leave the object out.
+ * The filters keep the masks that they are given and do not copy them, since no caller changes one afterwards.
+ */
+export abstract class PartitionFilter {
+  /** The object is never null. */
+  abstract allow(objOther: Object): boolean
 }
 
+/** Reject any objects that aren't currently flying. */
 export class PartitionFilterIsFlying extends PartitionFilter {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>));  }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterIsFlying::allow') }
+  override allow(objOther: Object): boolean {
+    return objOther.isUsingAirborneLocomotor()
+  }
 }
 
 export class PartitionFilterWouldCollide extends PartitionFilter {
-  m_position: Coord3D = blank(() => new Coord3D())
-  m_geom: GeometryInfo = null as unknown as GeometryInfo
-  m_angle: number = 0
-  m_desiredCollisionResult: boolean = false
-  constructor(pos: Coord3D, geom: GeometryInfo, angle: number, desired: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterWouldCollide::PartitionFilterWouldCollide') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterWouldCollide::allow') }
+  m_position: Coord3D
+  /** Not copied as in the C++: a filter lives as long as one search. */
+  m_geom: GeometryInfo
+  m_angle: number
+  /** collision must match this for allow to return true */
+  m_desiredCollisionResult: boolean
+
+  constructor(pos: Coord3D, geom: GeometryInfo, angle: number, desired: boolean) {
+    super()
+    this.m_position = pos.clone()
+    this.m_geom = geom
+    this.m_angle = angle
+    this.m_desiredCollisionResult = desired
+  }
+
+  override allow(objOther: Object): boolean {
+    thisInfo.set(this.m_position, this.m_geom, this.m_angle)
+    thatInfo.set(objOther.getPosition()!, objOther.getGeometryInfo(), objOther.getOrientation())
+
+    let doesCollide: boolean
+
+    // invariant for all geometries: first do z collision check.
+    if (
+      fround(thisInfo.position.z + thisInfo.geom.getMaxHeightAbovePosition()) >= thatInfo.position.z &&
+      thisInfo.position.z <= fround(thatInfo.position.z + thatInfo.geom.getMaxHeightAbovePosition())
+    ) {
+      const thisGeom = this.m_geom.getGeomType()
+      const thatGeom = objOther.getGeometryInfo().getGeomType()
+
+      //
+      // NOTE: This assumes geometry enumerations that start at GEOMETRY_FIRST AND depends on the
+      // order in which they appear in the enum list
+      //
+      const collideProc = theCollideTestProcs[(thisGeom - GeometryType.GEOMETRY_FIRST) * GeometryType.GEOMETRY_NUM_TYPES + (thatGeom - GeometryType.GEOMETRY_FIRST)]!
+      doesCollide = collideProc(thisInfo, thatInfo, geomInfo)
+    } else {
+      // no z-intersection -> no collision.
+      doesCollide = false
+    }
+
+    return doesCollide === this.m_desiredCollisionResult
+  }
 }
 
+/** Reject any objects that aren't controlled by the same player. */
 export class PartitionFilterSamePlayer extends PartitionFilter {
-  m_player: Player | null = null
-  constructor(player: Player | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterSamePlayer::PartitionFilterSamePlayer') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterSamePlayer::allow') }
+  m_player: Player | null
+
+  constructor(player: Player | null) {
+    super()
+    this.m_player = player
+  }
+
+  override allow(objOther: Object): boolean {
+    return this.m_player === objOther.getControllingPlayer()
+  }
 }
 
+/** Reject any objects that don't match the alliance affiliations compared with 'm_obj'. */
 export class PartitionFilterRelationship extends PartitionFilter {
-  m_obj: Object | null = null
-  m_flags: number = 0
-  constructor(obj: Object | null, flags: number) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRelationship::PartitionFilterRelationship') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterRelationship::allow') }
+  m_obj: Object | null
+  /** PartitionFilterRelationship_RelationshipAllowTypes */
+  m_flags: number
+
+  constructor(obj: Object | null, flags: number) {
+    super()
+    this.m_obj = obj
+    this.m_flags = flags
+  }
+
+  override allow(objOther: Object): boolean {
+    const r = this.m_obj!.getRelationship(objOther)
+
+    return (this.m_flags & (1 << r)) !== 0
+  }
 }
 
+/** Reject any objects that aren't on the specific team. */
 export class PartitionFilterAcceptOnTeam extends PartitionFilter {
-  m_team: Team | null = null
-  constructor(team: Team | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterAcceptOnTeam::PartitionFilterAcceptOnTeam') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterAcceptOnTeam::allow') }
+  m_team: Team | null
+
+  constructor(team: Team | null) {
+    super()
+    this.m_team = team
+  }
+
+  override allow(objOther: Object): boolean {
+    return objOther.getTeam() === this.m_team
+  }
 }
 
+/** Reject any objects that aren't on the specific squad. */
 export class PartitionFilterAcceptOnSquad extends PartitionFilter {
-  m_squad: Squad | null = null
-  constructor(squad: Squad | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterAcceptOnSquad::PartitionFilterAcceptOnSquad') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterAcceptOnSquad::allow') }
+  m_squad: Squad | null
+
+  constructor(squad: Squad | null) {
+    super()
+    this.m_squad = squad
+  }
+
+  override allow(objOther: Object): boolean {
+    return this.m_squad !== null && this.m_squad.isOnSquad(objOther) && !objOther.isEffectivelyDead()
+  }
 }
 
+/** Reject any objects that are not within clear line-of-sight of a given object: no hills and no obstacle between them. */
 export class PartitionFilterLineOfSight extends PartitionFilter {
-  m_obj: Object | null = null
-  constructor(obj: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterLineOfSight::PartitionFilterLineOfSight') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterLineOfSight::allow') }
+  m_obj: Object | null
+
+  constructor(obj: Object | null) {
+    super()
+    this.m_obj = obj
+  }
+
+  override allow(objOther: Object): boolean {
+    if (!G.ThePartitionManager!.isClearLineOfSightTerrain(this.m_obj, this.m_obj!.getPosition()!, objOther, objOther.getPosition()!)) return false
+
+    if (G.TheAI && G.TheAI.pathfinder()!.isViewBlockedByObstacle(this.m_obj, objOther)) return false
+
+    return true
+  }
 }
 
+/** Only objects that Can Possibly be attacked by the given object */
 export class PartitionFilterPossibleToAttack extends PartitionFilter {
-  m_obj: Object | null = null
-  m_commandSource: CommandSourceType = 0 as CommandSourceType
-  m_attackType: AbleToAttackType = 0 as AbleToAttackType
-  constructor(t: AbleToAttackType, obj: Object | null, commandSource: CommandSourceType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPossibleToAttack::PartitionFilterPossibleToAttack') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterPossibleToAttack::allow') }
+  m_obj: Object | null
+  m_commandSource: CommandSourceType
+  m_attackType: AbleToAttackType
+
+  constructor(t: AbleToAttackType, obj: Object | null, commandSource: CommandSourceType) {
+    super()
+    this.m_obj = obj
+    this.m_commandSource = commandSource
+    this.m_attackType = t
+  }
+
+  override allow(objOther: Object): boolean {
+    // we should have already filtered out isAbleToAttack!
+    const result = this.m_obj!.getAbleToAttackSpecificObject(this.m_attackType, objOther, this.m_commandSource)
+    return result === CanAttackResult.ATTACKRESULT_POSSIBLE || result === CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING
+  }
 }
 
+/** Only objects that Can Possibly be entered by the given object */
 export class PartitionFilterPossibleToEnter extends PartitionFilter {
-  m_obj: Object | null = null
-  m_commandSource: CommandSourceType = 0 as CommandSourceType
-  constructor(obj: Object | null, commandSource: CommandSourceType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPossibleToEnter::PartitionFilterPossibleToEnter') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterPossibleToEnter::allow') }
+  m_obj: Object | null
+  m_commandSource: CommandSourceType
+
+  constructor(obj: Object | null, commandSource: CommandSourceType) {
+    super()
+    this.m_obj = obj
+    this.m_commandSource = commandSource
+  }
+
+  override allow(objOther: Object | null): boolean {
+    if (!objOther || !this.m_obj) return false
+
+    return G.TheActionManager!.canEnterObject(this.m_obj, objOther, this.m_commandSource, CanEnterType.DONT_CHECK_CAPACITY)
+  }
 }
 
+/** Only objects that Can Possibly be hijacked by the given object */
 export class PartitionFilterPossibleToHijack extends PartitionFilter {
-  m_obj: Object | null = null
-  m_commandSource: CommandSourceType = 0 as CommandSourceType
-  constructor(obj: Object | null, commandSource: CommandSourceType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPossibleToHijack::PartitionFilterPossibleToHijack') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterPossibleToHijack::allow') }
+  m_obj: Object | null
+  m_commandSource: CommandSourceType
+
+  constructor(obj: Object | null, commandSource: CommandSourceType) {
+    super()
+    this.m_obj = obj
+    this.m_commandSource = commandSource
+  }
+
+  override allow(objOther: Object | null): boolean {
+    if (!objOther || !this.m_obj) return false
+
+    return G.TheActionManager!.canHijackVehicle(this.m_obj, objOther, this.m_commandSource)
+  }
 }
 
+/** Accept only the last object who attacked me. Very fast. */
 export class PartitionFilterLastAttackedBy extends PartitionFilter {
-  m_lastAttackedBy: ObjectID = 0 as ObjectID
-  constructor(obj: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterLastAttackedBy::PartitionFilterLastAttackedBy') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterLastAttackedBy::allow') }
+  m_lastAttackedBy: ObjectID
+
+  constructor(obj: Object | null) {
+    super()
+    if (obj && obj.getBodyModule()) {
+      this.m_lastAttackedBy = obj.getBodyModule()!.getLastDamageInfo()!.in.m_sourceID
+    } else {
+      this.m_lastAttackedBy = ObjectID.INVALID_ID
+    }
+  }
+
+  override allow(other: Object): boolean {
+    return other.getID() === this.m_lastAttackedBy
+  }
 }
 
+/** Only objects that match the given masks are accepted. */
 export class PartitionFilterAcceptByObjectStatus extends PartitionFilter {
-  m_mustBeSet: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_mustBeClear: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterAcceptByObjectStatus::PartitionFilterAcceptByObjectStatus') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterAcceptByObjectStatus::allow') }
+  m_mustBeSet: ObjectStatusMaskType
+  m_mustBeClear: ObjectStatusMaskType
+
+  constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) {
+    super()
+    this.m_mustBeSet = mustBeSet
+    this.m_mustBeClear = mustBeClear
+  }
+
+  override allow(objOther: Object): boolean {
+    const status = objOther.getStatusBits()
+    return status.testForAll(this.m_mustBeSet) && status.testForNone(this.m_mustBeClear)
+  }
 }
 
+/** Just like PartitionFilterAcceptByObjectStatus, except that objects that match the given masks are REJECTED. */
 export class PartitionFilterRejectByObjectStatus extends PartitionFilter {
-  m_mustBeSet: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_mustBeClear: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRejectByObjectStatus::PartitionFilterRejectByObjectStatus') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterRejectByObjectStatus::allow') }
+  m_mustBeSet: ObjectStatusMaskType
+  m_mustBeClear: ObjectStatusMaskType
+
+  constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) {
+    super()
+    this.m_mustBeSet = mustBeSet
+    this.m_mustBeClear = mustBeClear
+  }
+
+  override allow(objOther: Object): boolean {
+    const status = objOther.getStatusBits()
+
+    return !(status.testForAll(this.m_mustBeSet) && status.testForNone(this.m_mustBeClear))
+  }
 }
 
+/** Objects that are stealthed and not detected or disguised are accepted or rejected based on allow bool. */
 export class PartitionFilterStealthedAndUndetected extends PartitionFilter {
-  m_obj: Object | null = null
-  m_allow: boolean = false
-  constructor(obj: Object | null, allow: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterStealthedAndUndetected::PartitionFilterStealthedAndUndetected') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterStealthedAndUndetected::allow') }
+  m_obj: Object | null
+  m_allow: boolean
+
+  constructor(obj: Object | null, allow: boolean) {
+    super()
+    this.m_obj = obj
+    this.m_allow = allow
+  }
+
+  override allow(objOther: Object): boolean {
+    const stealthed = objOther.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)
+    const detected = objOther.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED)
+    const disguised = objOther.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+
+    if (stealthed && !detected) {
+      if (!objOther.isKindOf(KindOfType.KINDOF_DISGUISER)) {
+        //We have a stealthed & undetected object.
+        return this.m_allow
+      } else if (disguised) {
+        //Exception case -- bomb trucks can't be considered stealthed units when they are disguised as the enemy.
+
+        const update = objOther.getStealth()
+
+        if (update && update.isDisguised()) {
+          const ourPlayer = this.m_obj!.getControllingPlayer()
+          const otherPlayer = G.ThePlayerList!.getNthPlayer(update.getDisguisedPlayerIndex())
+          if (ourPlayer && otherPlayer) {
+            if (ourPlayer.getRelationship(otherPlayer.getDefaultTeam()) === Relationship.ENEMIES) {
+              //Our stealthed & undetected object is disguised as a unit perceived to be our enemy,
+              //therefore it's not considered to be stealthed!
+              return !this.m_allow
+            }
+            //Our object is disguised as a "friendly" object, therefore it's considered to be stealthed.
+            return this.m_allow
+          }
+        }
+        //Our bomb truck is not disguised therefore it's not stealthed.
+        return !this.m_allow
+      }
+    } else {
+      //This handles neutral containers that hold stealth units. This specifically fixes a bug where hunt scripts would ignore
+      //this case -- units would acquire the building Jarmen Kell occupied even though it was not stealth detected.
+      const contain = objOther.getContain()
+      // The original does not ask whether the list is empty and reads its first element. The reference does.
+      if (contain && contain.getContainedItemsList()!.length !== 0) {
+        const victimApparentController = contain.getApparentControllingPlayer(this.m_obj!.getControllingPlayer())
+        //Check if it's stealthed!
+        if (contain.getStealthUnitsContained() === contain.getContainCount()) {
+          //Check if the first object inside is detected (if one is detected, all are detected).
+          const member = contain.getContainedItemsList()![0]
+          if (member && !member.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DETECTED)) {
+            //Finally check the relationship!
+            if (victimApparentController && this.m_obj!.getTeam()!.getRelationship(victimApparentController.getDefaultTeam()) === Relationship.ENEMIES) {
+              //Our object is a neutral building garrisoned by enemy units we can't see, therefore it is stealthed.
+              return this.m_allow
+            }
+          }
+        }
+      }
+    }
+
+    //The unit is not stealthed!
+    return !this.m_allow
+  }
 }
 
+/** Only objects that match the given masks are accepted. */
 export class PartitionFilterAcceptByKindOf extends PartitionFilter {
-  m_mustBeSet: KindOfMaskType = null as unknown as KindOfMaskType
-  m_mustBeClear: KindOfMaskType = null as unknown as KindOfMaskType
-  constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterAcceptByKindOf::PartitionFilterAcceptByKindOf') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterAcceptByKindOf::allow') }
+  m_mustBeSet: KindOfMaskType
+  m_mustBeClear: KindOfMaskType
+
+  constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) {
+    super()
+    this.m_mustBeSet = mustBeSet
+    this.m_mustBeClear = mustBeClear
+  }
+
+  override allow(objOther: Object): boolean {
+    return objOther.isKindOfMulti(this.m_mustBeSet, this.m_mustBeClear)
+  }
 }
 
+/** Just like PartitionFilterAcceptByKindOf, except that objects that match the given masks are REJECTED. */
 export class PartitionFilterRejectByKindOf extends PartitionFilter {
-  m_mustBeSet: KindOfMaskType = null as unknown as KindOfMaskType
-  m_mustBeClear: KindOfMaskType = null as unknown as KindOfMaskType
-  constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRejectByKindOf::PartitionFilterRejectByKindOf') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterRejectByKindOf::allow') }
+  m_mustBeSet: KindOfMaskType
+  m_mustBeClear: KindOfMaskType
+
+  constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) {
+    super()
+    this.m_mustBeSet = mustBeSet
+    this.m_mustBeClear = mustBeClear
+  }
+
+  override allow(objOther: Object): boolean {
+    return !objOther.isKindOfMulti(this.m_mustBeSet, this.m_mustBeClear)
+  }
 }
 
+/** Reject any objects "behind" the given object. This is a 3D check. */
 export class PartitionFilterRejectBehind extends PartitionFilter {
-  m_obj: Object | null = null
-  constructor(obj: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRejectBehind::PartitionFilterRejectBehind') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterRejectBehind::allow') }
+  m_obj: Object | null
+
+  constructor(obj: Object | null) {
+    super()
+    this.m_obj = obj
+  }
+
+  override allow(other: Object): boolean {
+    const dir = this.m_obj!.getTransformMatrix()!.Get_X_Vector(behindDir)
+    dir.Normalize()
+
+    const v = behindVec
+    G.ThePartitionManager!.getVectorTo(this.m_obj, other, DistanceCalculationType.FROM_CENTER_3D, v)
+
+    const dot = sum3(dir.X, v.x, dir.Y, v.y, dir.Z, v.z)
+
+    return dot > 0
+  }
 }
 
+/** Allow only living victims */
 export class PartitionFilterAlive extends PartitionFilter {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>));  }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterAlive::allow') }
+  override allow(objOther: Object): boolean {
+    return !objOther.isEffectivelyDead()
+  }
 }
 
+/** If obj is on the map, reject all off-map objects. If obj is off the map, reject all on-map objects. */
 export class PartitionFilterSameMapStatus extends PartitionFilter {
-  m_obj: Object | null = null
-  constructor(obj: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterSameMapStatus::PartitionFilterSameMapStatus') }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterSameMapStatus::allow') }
+  m_obj: Object | null
+
+  constructor(obj: Object | null) {
+    super()
+    this.m_obj = obj
+  }
+
+  override allow(objOther: Object): boolean {
+    return objOther.isOffMap() === this.m_obj!.isOffMap()
+  }
 }
 
+/** If obj is on the map, accept it. */
 export class PartitionFilterOnMap extends PartitionFilter {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>));  }
-  override allow(objOther: Object | null): boolean { return untranslated('PartitionFilterOnMap::allow') }
+  override allow(objOther: Object): boolean {
+    return !objOther.isOffMap()
+  }
 }
 
+/** Reject buildings, unless they can attack, or we are the computer-controlled AI and the building is owned by the enemy. */
 export class PartitionFilterRejectBuildings extends PartitionFilter {
-  m_self: Object | null = null
-  m_acquireEnemies: boolean = false
-  constructor(o: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRejectBuildings::PartitionFilterRejectBuildings') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterRejectBuildings::allow') }
+  m_self: Object | null
+  m_acquireEnemies: boolean
+
+  constructor(o: Object | null) {
+    super()
+    this.m_self = o
+    this.m_acquireEnemies = false
+    // if I am a computer-controlled opponent, auto-aquire enemy buildings
+    if (this.m_self!.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      this.m_acquireEnemies = true
+    }
+  }
+
+  override allow(other: Object): boolean {
+    // this filter allows all non-buildings
+    // um, no, it clearly doesn't any more.
+    // didn't the person adding the code below read the comment?
+    if (!other.isKindOf(KindOfType.KINDOF_STRUCTURE)) return true
+
+    const myPlayer = this.m_self!.getControllingPlayer()
+    if (!myPlayer) return false
+
+    // Get the controlling team of other.
+    const contain = other.getContain()
+    let otherPlayer = contain ? contain.getApparentControllingPlayer(myPlayer) : null
+
+    if (!otherPlayer) otherPlayer = other.getControllingPlayer()
+
+    if (!otherPlayer) return false
+
+    const relationship = myPlayer.getRelationship(otherPlayer.getDefaultTeam())
+    if (relationship !== Relationship.ENEMIES) return false
+
+    // if I am a computer-controlled opponent, auto-aquire enemy buildings (if we can see them!)
+    if (this.m_acquireEnemies) return true
+
+    if (other.isKindOf(KindOfType.KINDOF_FS_BASE_DEFENSE)) {
+      // Don't reject base defenses.
+      return true
+    }
+
+    if (other.getContain() !== null && other.isAbleToAttack()) {
+      // Don't reject garrisoned buildings that can attack
+      return true
+    }
+
+    return false
+  }
 }
 
+/** Accept/Reject Insignificant buildings */
 export class PartitionFilterInsignificantBuildings extends PartitionFilter {
-  m_allowNonBuildings: boolean = false
-  m_allowInsignificant: boolean = false
-  constructor(allowNonBuildings: boolean, allowInsignificant: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterInsignificantBuildings::PartitionFilterInsignificantBuildings') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterInsignificantBuildings::allow') }
+  m_allowNonBuildings: boolean
+  m_allowInsignificant: boolean
+
+  constructor(allowNonBuildings: boolean, allowInsignificant: boolean) {
+    super()
+    this.m_allowNonBuildings = allowNonBuildings
+    this.m_allowInsignificant = allowInsignificant
+  }
+
+  override allow(other: Object): boolean {
+    if (other.isStructure()) {
+      if (other.isNonFactionStructure() && !this.m_allowInsignificant) {
+        const cmi = other.getContain()
+        if (cmi) {
+          if (!cmi.isGarrisonable() || cmi.getContainCount() === 0) {
+            return false
+          }
+        }
+      }
+      return true
+    } else {
+      if (this.m_allowNonBuildings) {
+        return true
+      }
+    }
+
+    return false
+  }
 }
 
+/** Accept if they are clear, not fogged or shrouded */
 export class PartitionFilterFreeOfFog extends PartitionFilter {
-  m_comparisonIndex: number = 0
-  constructor(toWhom: number) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterFreeOfFog::PartitionFilterFreeOfFog') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterFreeOfFog::allow') }
+  m_comparisonIndex: number
+
+  constructor(toWhom: number) {
+    super()
+    this.m_comparisonIndex = toWhom
+  }
+
+  override allow(other: Object): boolean {
+    return other.getShroudedStatus(this.m_comparisonIndex) === ObjectShroudStatus.OBJECTSHROUD_CLEAR
+  }
 }
 
+/** Accept repulsor (enemies, or flagged as repulsor). */
 export class PartitionFilterRepulsor extends PartitionFilter {
-  m_self: Object | null = null
-  constructor(o: Object | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterRepulsor::PartitionFilterRepulsor') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterRepulsor::allow') }
+  m_self: Object | null
+
+  constructor(o: Object | null) {
+    super()
+    this.m_self = o
+  }
+
+  override allow(other: Object): boolean {
+    if (other === this.m_self) {
+      // don't repulse yourself. :)
+      return false
+    }
+
+    // If it's flagged, it's a repulsor.
+    if (other.testStatus(ObjectStatusTypes.OBJECT_STATUS_REPULSOR)) {
+      return true
+    }
+
+    if (other.isEffectivelyDead()) return false // no dead enemies.
+
+    const r = this.m_self!.getRelationship(other)
+    if (r !== Relationship.ENEMIES) {
+      return false // only enemies auto repulse.
+    }
+
+    if (other.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+      // always pay attention to buildings that can attack
+      return other.isAbleToAttack()
+    }
+
+    if (other.isKindOf(KindOfType.KINDOF_INERT)) return false
+
+    return other.isAbleToAttack()
+  }
 }
 
+/**
+ * Reject all objects outside of the irregularly shaped area defined by the set of points
+ * passed in at creation. This is done using the even-odd rule against the points, assuming
+ * that the area is closed.
+ */
 export class PartitionFilterIrregularArea extends PartitionFilter {
-  m_area: Coord3D | null = null
-  m_numPointsInArea: number = 0
-  constructor(area: Coord3D | null, numPointsInArea: number) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterIrregularArea::PartitionFilterIrregularArea') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterIrregularArea::allow') }
+  m_area: Coord3D[] | null
+  m_numPointsInArea: number
+
+  constructor(area: Coord3D[] | null, numPointsInArea: number) {
+    super()
+    this.m_area = area
+    this.m_numPointsInArea = numPointsInArea
+  }
+
+  override allow(other: Object): boolean {
+    return PointInsideArea2D_Coord3D_Coord3D_Int(other.getPosition(), this.m_area, this.m_numPointsInArea)
+  }
 }
 
+/** Reject all objects outside of the trigger area. */
 export class PartitionFilterPolygonTrigger extends PartitionFilter {
-  m_trigger: PolygonTrigger | null = null
-  constructor(trigger: PolygonTrigger | null) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPolygonTrigger::PartitionFilterPolygonTrigger') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterPolygonTrigger::allow') }
+  m_trigger: PolygonTrigger | null
+
+  constructor(trigger: PolygonTrigger | null) {
+    super()
+    this.m_trigger = trigger
+  }
+
+  override allow(other: Object): boolean {
+    const pos = other.getPosition()!
+    iPos.x = REAL_TO_INT(pos.x)
+    iPos.y = REAL_TO_INT(pos.y)
+    iPos.z = 0 // Trigger areas compare on xy only.
+    return this.m_trigger!.pointInTrigger(iPos)
+  }
 }
 
+/** Reject all objects that aren't (or are) the player passed in at creation. */
 export class PartitionFilterPlayer extends PartitionFilter {
-  m_player: Player | null = null
-  m_match: boolean = false
-  constructor(player: Player | null, match: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPlayer::PartitionFilterPlayer') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterPlayer::allow') }
+  m_player: Player | null
+  m_match: boolean
+
+  constructor(player: Player | null, match: boolean) {
+    super()
+    this.m_player = player
+    this.m_match = match
+  }
+
+  override allow(other: Object): boolean {
+    return (this.m_player === other.getControllingPlayer()) === this.m_match
+  }
 }
 
+/** Allow or reject (based on match) all Objects whose affiliation matches one of those specified by AllowPlayerRelationship. */
 export class PartitionFilterPlayerAffiliation extends PartitionFilter {
-  m_player: Player | null = null
-  m_match: boolean = false
-  m_affiliation: number = 0
-  constructor(player: Player | null, whichAffiliation: number, match: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterPlayerAffiliation::PartitionFilterPlayerAffiliation') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterPlayerAffiliation::allow') }
+  m_player: Player | null
+  m_match: boolean
+  m_affiliation: number
+
+  constructor(player: Player | null, whichAffiliation: number, match: boolean) {
+    super()
+    this.m_player = player
+    this.m_match = match
+    this.m_affiliation = whichAffiliation
+  }
+
+  override allow(other: Object): boolean {
+    const rel = this.m_player!.getRelationship(other.getTeam())
+    switch (rel) {
+      case Relationship.ENEMIES:
+        if (this.m_affiliation & AllowPlayerRelationship.ALLOW_ENEMIES) {
+          return this.m_match
+        }
+        break
+
+      case Relationship.NEUTRAL:
+        if (this.m_affiliation & AllowPlayerRelationship.ALLOW_NEUTRAL) {
+          return this.m_match
+        }
+        break
+
+      case Relationship.ALLIES:
+        if (this.m_affiliation & AllowPlayerRelationship.ALLOW_ALLIES) {
+          return this.m_match
+        }
+        break
+    }
+
+    if (other.getControllingPlayer() === this.m_player) {
+      return this.m_match
+    }
+
+    return !this.m_match
+  }
 }
 
+/** Accept all objects that aren't (or are) the thing passed in at creation. */
 export class PartitionFilterThing extends PartitionFilter {
-  m_tThing: ThingTemplate | null = null
-  m_match: boolean = false
-  constructor(thing: ThingTemplate | null, match: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterThing::PartitionFilterThing') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterThing::allow') }
+  m_tThing: ThingTemplate | null
+  m_match: boolean
+
+  constructor(thing: ThingTemplate | null, match: boolean) {
+    super()
+    this.m_tThing = thing
+    this.m_match = match
+  }
+
+  override allow(other: Object): boolean {
+    return this.m_tThing!.isEquivalentTo(other.getTemplate()) === this.m_match
+  }
 }
 
+/** Accept all objects that can/cannot be garrisoned by anyone. */
 export class PartitionFilterGarrisonable extends PartitionFilter {
-  m_player: Player | null = null
-  m_match: boolean = false
-  constructor(match: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterGarrisonable::PartitionFilterGarrisonable') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterGarrisonable::allow') }
+  m_player: Player | null
+  m_match: boolean
+
+  constructor(match: boolean) {
+    super()
+    this.m_match = match
+    this.m_player = null
+  }
+
+  override allow(other: Object): boolean {
+    const cmi = other.getContain()
+    if (!cmi) {
+      return !this.m_match
+    }
+
+    return cmi.isGarrisonable() === this.m_match
+  }
 }
 
+/** Accept all objects that can/cannot be garrisoned by source *Player*. */
 export class PartitionFilterGarrisonableByPlayer extends PartitionFilter {
-  m_player: Player | null = null
-  m_match: boolean = false
-  m_commandSource: CommandSourceType = 0 as CommandSourceType
-  constructor(player: Player | null, match: boolean, commandSource: CommandSourceType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterGarrisonableByPlayer::PartitionFilterGarrisonableByPlayer') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterGarrisonableByPlayer::allow') }
+  m_player: Player | null
+  m_match: boolean
+  m_commandSource: CommandSourceType
+
+  constructor(player: Player | null, match: boolean, commandSource: CommandSourceType) {
+    super()
+    this.m_player = player
+    this.m_match = match
+    this.m_commandSource = commandSource
+  }
+
+  override allow(other: Object): boolean {
+    return G.TheActionManager!.canPlayerGarrison(this.m_player, other, this.m_commandSource) === this.m_match
+  }
 }
 
+/** Accept all objects that are/n't unmanned. */
 export class PartitionFilterUnmannedObject extends PartitionFilter {
-  m_match: boolean = false
-  constructor(match: boolean) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterUnmannedObject::PartitionFilterUnmannedObject') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterUnmannedObject::allow') }
+  m_match: boolean
+
+  constructor(match: boolean) {
+    super()
+    this.m_match = match
+  }
+
+  override allow(other: Object): boolean {
+    return other.isDisabledByType(DisabledType.DISABLED_UNMANNED) === this.m_match
+  }
 }
 
+/** Accept all objects that can/cannot have object X perform a command ability on them */
 export class PartitionFilterValidCommandButtonTarget extends PartitionFilter {
-  m_source: Object | null = null
-  m_commandButton: CommandButton | null = null
-  m_match: boolean = false
-  m_commandSource: CommandSourceType = 0 as CommandSourceType
-  constructor(source: Object | null, commandButton: CommandButton | null, match: boolean, commandSource: CommandSourceType) { super(...([] as unknown as ConstructorParameters<typeof PartitionFilter>)); untranslated('PartitionFilterValidCommandButtonTarget::PartitionFilterValidCommandButtonTarget') }
-  override allow(other: Object | null): boolean { return untranslated('PartitionFilterValidCommandButtonTarget::allow') }
+  m_source: Object | null
+  m_commandButton: CommandButton | null
+  m_match: boolean
+  m_commandSource: CommandSourceType
+
+  constructor(source: Object | null, commandButton: CommandButton | null, match: boolean, commandSource: CommandSourceType) {
+    super()
+    this.m_source = source
+    this.m_commandButton = commandButton
+    this.m_match = match
+    this.m_commandSource = commandSource
+  }
+
+  override allow(other: Object): boolean {
+    return this.m_commandButton!.isValidToUseOn(this.m_source, other, null, this.m_commandSource) === this.m_match
+  }
 }
 
 export class PartitionManager extends SubsystemInterface implements Snapshot {
@@ -1643,7 +2199,101 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_maxGcoRadius: number = 0
   m_radiusVec: ICoord2D[][] = []
 
-  getClosestObjects(obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null, iter: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null): Object | null { return untranslated('PartitionManager::getClosestObjects') }
+  /** With `iterArg` ALL satisfactory objects go into the iterator, and not just the single closest is returned. No filter may start another search. */
+  getClosestObjects(
+    obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null,
+    iterArg: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null,
+  ): Object | null {
+    const distProc = theDistCalcProcs[dc]!
+
+    let objPos: Coord3D
+    let objToUse: Object | null
+    if (pos) {
+      objPos = pos
+      objToUse = null
+    } else {
+      objPos = obj!.getPosition()!
+      objToUse = obj
+    }
+    this.worldToCell(objPos.x, objPos.y, refX, refY)
+    const cellCenterX = refX.value
+    const cellCenterY = refY.value
+
+    let closestObj: Object | null = null
+    let closestDistSqr = fround(maxDist * maxDist) // if it's not closer than this, we shouldn't consider it anyway...
+    closestVec.zero()
+
+    let maxRadius = this.m_maxGcoRadius
+    if (maxDist < HUGE_DIST) {
+      // don't go outwards any farther than necessary.
+      maxRadius = Math.min(this.m_maxGcoRadius, this.worldToCellDist(maxDist))
+    }
+    let maxRadiusLimit = maxRadius
+
+    let foundAny = false
+
+    const statics = getClosestObjects_statics
+    statics.theIterFlag = (statics.theIterFlag + 1) | 0
+
+    /*
+      m_radiusVec[curRadius] contains a list of the cells (foo) that could
+      contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
+    */
+    for (let curRadius = 0; curRadius <= maxRadiusLimit; ++curRadius) {
+      const offsets = this.m_radiusVec[curRadius]!
+      for (let it = 0; it < offsets.length; ++it) {
+        const offset = offsets[it]!
+        const thisCell = this.getCellAt(cellCenterX + offset.x, cellCenterY + offset.y)
+        if (thisCell === null) continue
+
+        for (let thisCoi = thisCell.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
+          const thisMod = thisCoi.getModule()!
+          const thisObj = thisMod.getObject()
+
+          // never compare against ourself.
+          if (thisObj === obj || thisObj === null) continue
+
+          // since an object can exist in multiple COIs, we use this to avoid processing
+          // the same one more than once.
+          if (thisMod.friend_getDoneFlag() === statics.theIterFlag) continue
+          thisMod.friend_setDoneFlag(statics.theIterFlag)
+
+          if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, distVec, closestDistSqr)) continue
+          const thisDistSqr = distSqr.value
+
+          if (!filtersAllow(filters, thisObj)) continue
+
+          // ok, this is within the range, and the filters allow it.
+          // add it to the iter, if we have one....
+          if (iterArg) {
+            iterArg.insert(thisObj, thisDistSqr)
+          } else {
+            // hey, this is the new closest object! cool.
+            // (note that we can't break out now 'cuz we have to finish examining the
+            // rest of curRadius)
+            closestObj = thisObj
+            closestDistSqr = thisDistSqr
+            closestVec.set(distVec)
+
+            if (!foundAny) {
+              // if not adding to iterArg, we want to stop once we have the closest object.
+              maxRadiusLimit = curRadius
+            }
+            foundAny = true
+          }
+        } // next coi
+      } // next cell in this radius
+    } // next radius
+
+    if (closestVecArg) {
+      closestVecArg.set(closestVec)
+    }
+    if (closestDistArg) {
+      closestDistArg.value = WWMath.Sqrtf(closestDistSqr)
+    }
+
+    return closestObj // might be null...
+  }
   shutdown(): void {
     this.m_updatedSinceLastReset = false
     this.removeAllDirtyModules()
@@ -1661,13 +2311,343 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     this.m_worldExtents.lo.zero()
     this.m_worldExtents.hi.zero()
   }
-  tryPosition(center: Coord3D | null, dist: number, angle: number, options: FindPositionOptions | null, result: Coord3D | null): boolean { return untranslated('PartitionManager::tryPosition') }
-  iterateCellsAlongLine(pos: Coord3D, posOther: Coord3D, proc: ((...args: any[]) => any) | null, userData: void | null): number { return untranslated('PartitionManager::iterateCellsAlongLine') }
-  iterateCellsBreadthFirst(pos: Coord3D | null, proc: ((...args: any[]) => any) | null, userData: void | null): number { return untranslated('PartitionManager::iterateCellsBreadthFirst') }
-  calcMinRadius(cur: ICoord2D): number { return untranslated('PartitionManager::calcMinRadius') }
-  calcRadiusVec(): void { return untranslated('PartitionManager::calcRadiusVec') }
-  processPendingUndoShroudRevealQueue(considerTimestamp?: boolean): void { return untranslated('PartitionManager::processPendingUndoShroudRevealQueue') }
-  resetPendingUndoShroudRevealQueue(): void { return untranslated('PartitionManager::resetPendingUndoShroudRevealQueue') }
+  /** used to validate the positions for findPositionAround family of methods */
+  tryPosition(center: Coord3D, dist: number, angle: number, options: FindPositionOptions, result: Coord3D): boolean {
+    // compute the spot on the terrain we've picked
+    const pos = new Coord3D()
+    pos.x = fround(fround(dist * Cos(angle)) + center.x)
+    pos.y = fround(fround(dist * Sin(angle)) + center.y)
+
+    let layer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
+    if ((options.flags & FindPositionFlags.FPF_USE_HIGHEST_LAYER) !== 0) {
+      pos.z = 99999
+      layer = G.TheTerrainLogic!.getHighestLayerForDestination(pos)
+      pos.z = G.TheTerrainLogic!.getLayerHeight(pos.x, pos.y, layer)
+      // ensure we are slightly above the bridge, to account for fudge & sloppy art
+      if (layer !== PathfindLayerEnum.LAYER_GROUND) pos.z = fround(pos.z + 1)
+    } else {
+      pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+    }
+
+    if (Math.abs(fround(pos.z - center.z)) > options.maxZDelta) return false
+
+    //
+    // we don't usually find positions on cliffs.
+    // someday, add bit options for this, like for water.
+    //
+    if (G.TheTerrainLogic!.isCliffCell(pos.x, pos.y) && layer === PathfindLayerEnum.LAYER_GROUND) return false
+
+    //
+    // srj sez:
+    // we don't usually find positions on impassable areas.
+    // someday, add bit options for this, like for water.
+    //
+    {
+      const cellX = REAL_TO_INT_FLOOR(fround(pos.x / PATHFIND_CELL_SIZE))
+      const cellY = REAL_TO_INT_FLOOR(fround(pos.y / PATHFIND_CELL_SIZE))
+      const cell = G.TheAI!.pathfinder()!.getCell(layer, cellX, cellY)
+      if (!cell || cell.getType() === PathfindCell_CellType.CELL_IMPASSABLE) {
+        return false
+      }
+      if ((options.flags & FindPositionFlags.FPF_CLEAR_CELLS_ONLY) !== 0 && cell.getType() !== PathfindCell_CellType.CELL_CLEAR) return false
+    }
+
+    //
+    // we don't usually find positions in the water unless we explicitly say that's OK,
+    // or if the option is set we can only pick position underwater
+    //
+    if ((options.flags & FindPositionFlags.FPF_IGNORE_WATER) === 0) {
+      const isUnderwater = G.TheTerrainLogic!.isUnderwater(pos.x, pos.y)
+
+      //
+      // if we want water spots only and this is underwater it's no good, otherwise we want
+      // the default behavior where underwater spots are invalid
+      //
+      if ((options.flags & FindPositionFlags.FPF_WATER_ONLY) !== 0 && (!isUnderwater || layer !== PathfindLayerEnum.LAYER_GROUND)) return false
+      else if (isUnderwater && layer === PathfindLayerEnum.LAYER_GROUND) return false
+    }
+
+    // object checks
+    if ((options.flags & FindPositionFlags.FPF_IGNORE_ALL_OBJECTS) === 0) {
+      //
+      // iterate the potential collisions at this location using a
+      // very small sphere geometry around the point
+      //
+      const geometry = new GeometryInfo(GeometryType.GEOMETRY_SPHERE, true, 5, 5, 5)
+      const iter = this.iteratePotentialCollisions(pos, geometry, angle, true)
+      let overlap = false
+
+      for (let them = iter.first(); them; them = iter.next()) {
+        // if this is the ignore object, ignore it
+        if (them === options.ignoreObject) continue // continue in the object iterator for loop
+
+        // relationship checks
+        if (options.relationshipObject) {
+          // if this is an ally/neutral unit and we ignore those, do so
+          if (
+            (options.flags & FindPositionFlags.FPF_IGNORE_ALLY_OR_NEUTRAL_UNITS) !== 0 &&
+            options.relationshipObject.getRelationship(them) !== Relationship.ENEMIES &&
+            (them.isKindOf(KindOfType.KINDOF_INFANTRY) || them.isKindOf(KindOfType.KINDOF_VEHICLE))
+          ) continue
+
+          // if this is an ally/neutral structure and we ignore those, do so
+          if (
+            (options.flags & FindPositionFlags.FPF_IGNORE_ALLY_OR_NEUTRAL_STRUCTURES) !== 0 &&
+            options.relationshipObject.getRelationship(them) !== Relationship.ENEMIES &&
+            them.isKindOf(KindOfType.KINDOF_STRUCTURE)
+          ) continue
+
+          // if this is an enemy unit and we ignore those, do so
+          if (
+            (options.flags & FindPositionFlags.FPF_IGNORE_ENEMY_UNITS) !== 0 &&
+            options.relationshipObject.getRelationship(them) === Relationship.ENEMIES &&
+            (them.isKindOf(KindOfType.KINDOF_INFANTRY) || them.isKindOf(KindOfType.KINDOF_VEHICLE))
+          ) continue
+
+          // if this is an enemy structure and we ignore those, do so
+          if (
+            (options.flags & FindPositionFlags.FPF_IGNORE_ENEMY_STRUCTURES) !== 0 &&
+            options.relationshipObject.getRelationship(them) === Relationship.ENEMIES &&
+            them.isKindOf(KindOfType.KINDOF_STRUCTURE)
+          ) continue
+        }
+
+        //
+        // if we have a source that must path to the destination we will ignore that too
+        // NOTE: If needed, we can reorganize the meaning of this method to be
+        // more explicit on when to pay attention to any 'source' objects and when not too
+        // but for now we're keeping the API very simple for the kinds of queries
+        // that we're likely to do for an RTS (CBD)
+        //
+        if (them === options.sourceToPathToDest) continue // continue in the object iterator for loop
+
+        // oops, we have overlapped something
+        overlap = true
+        break
+      }
+
+      iter.destroy()
+      if (overlap) return false
+    }
+
+    //
+    // finally ... if sourceToPathDest is valid ... the source object must be able to
+    // find a path the the position we have selected.  We want to do this last because
+    // a pathfind can sometimes be an relatively expensive operation
+    //
+    if (options.sourceToPathToDest) {
+      const ai = options.sourceToPathToDest.getAIUpdateInterface()
+
+      // check for path existence
+      if (ai && !G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(ai.getLocomotorSet(), options.sourceToPathToDest.getPosition(), pos)) return false
+    }
+
+    // save result and return TRUE for position found
+    result.set(pos)
+    return true
+  }
+  /** Uses Bresenham line algorithm from www.gamedev.net. */
+  iterateCellsAlongLine<T>(pos: Coord3D, posOther: Coord3D, proc: (cell: PartitionCell, userData: T) => number, userData: T): number {
+    this.worldToCell(pos.x, pos.y, refX, refY)
+    const startX = refX.value
+    const startY = refY.value
+    this.worldToCell(posOther.x, posOther.y, refX, refY)
+    const endX = refX.value
+    const endY = refY.value
+
+    const deltaX = Math.abs(endX - startX) // The difference between the x's
+    const deltaY = Math.abs(endY - startY) // The difference between the y's
+    let x = startX // Start x off at the first pixel
+    let y = startY // Start y off at the first pixel
+
+    let xinc1 = endX >= startX ? 1 : -1
+    let xinc2 = xinc1
+    let yinc1 = endY >= startY ? 1 : -1
+    let yinc2 = yinc1
+    let den: number
+    let num: number
+    let numadd: number
+    let numpixels: number
+    if (deltaX >= deltaY) {
+      // There is at least one x-value for every y-value
+      xinc1 = 0 // Don't change the x when numerator >= denominator
+      yinc2 = 0 // Don't change the y for every iteration
+      den = deltaX
+      num = deltaX >> 1
+      numadd = deltaY
+      numpixels = deltaX // There are more x-values than y-values
+    } else {
+      // There is at least one y-value for every x-value
+      xinc2 = 0 // Don't change the x for every iteration
+      yinc1 = 0 // Don't change the y when numerator >= denominator
+      den = deltaY
+      num = deltaY >> 1
+      numadd = deltaX
+      numpixels = deltaY // There are more y-values than x-values
+    }
+
+    for (let curpixel = 0; curpixel <= numpixels; curpixel++) {
+      const cell = this.getCellAt(x, y) // might be null if off the edge
+      if (cell) {
+        const ret = proc(cell, userData)
+        if (ret !== 0) return ret // bail early
+      }
+
+      num += numadd // Increase the numerator by the top of the fraction
+      if (num >= den) {
+        // Check if numerator >= denominator
+        num -= den // Calculate the new numerator value
+        x += xinc1 // Change the x as appropriate
+        y += yinc1 // Change the y as appropriate
+      }
+      x += xinc2 // Change the x as appropriate
+      y += yinc2 // Change the y as appropriate
+    }
+
+    return 0
+  }
+  /** Returns the index of the cell for which `proc` returned non-zero, or -1. */
+  iterateCellsBreadthFirst<T>(pos: Coord3D, proc: (cell: PartitionCell, userData: T) => number, userData: T): number {
+    // starting at pos, iterate the cells in the following manner:
+    // left, up, right, down
+    // using Breadth-first search.
+    this.worldToCell(pos.x, pos.y, refX, refY)
+
+    const { m_cells, m_cellCountX, m_cellCountY } = this
+    // 0 means not done, 1 means done.
+    const bitField = new Uint8Array(m_cellCountX * m_cellCountY)
+    const cellQ: PartitionCell[] = []
+
+    const add = (index: number): void => {
+      // A fault of the C++: below the last row it reads the memory behind the cells, where each program has something else. Here nothing is there.
+      if (index < 0 || index >= bitField.length) return
+      if (!bitField[index]) {
+        bitField[index] = 1
+        cellQ.push(m_cells[index]!)
+      }
+    }
+
+    let curX = refX.value
+    let curY = refY.value
+
+    // mark the starting cell done
+    add(curY * m_cellCountX + curX)
+
+    for (let front = 0; front < cellQ.length; ++front) {
+      // first, add the neighbors
+      // left
+      if (curX - 1 >= 0) add(curY * m_cellCountX + curX - 1)
+
+      // top
+      if (curY - 1 >= 0) add((curY - 1) * m_cellCountX + curX)
+
+      // right
+      if (curX + 1 < m_cellCountX) add(curY * m_cellCountX + curX + 1)
+
+      // bottom
+      if (curY + 1 > 0) add((curY + 1) * m_cellCountX + curX)
+
+      // now process the current top.
+      const curCell = cellQ[front]!
+      curX = curCell.getCellX()
+      curY = curCell.getCellY()
+
+      if (proc(curCell, userData) !== 0) return curCell.getCellY() * m_cellCountX + curCell.getCellX()
+    }
+
+    return -1
+  }
+  calcMinRadius(cur: ICoord2D): number {
+    /*
+      ok, so if obj "A" is in cell (0,0), and obj "B"
+      is in cell (cur.x, cur.y), calc the smallest distance they could be
+      from each other, in integral multiples of cellSize. Note that
+      each object can be anywhere within a given cell (not just in the center!)
+      so even objects in the same cell can still be cellSize*1.414 apart,
+      and objects in adjacent cells can be nearly-zero distance apart!
+    */
+    const halfCell = fround(this.m_cellSize * 0.5)
+    centerPos[0]!.set_Real_Real_Real(-halfCell, -halfCell, 0)
+    centerPos[1]!.set_Real_Real_Real(halfCell, -halfCell, 0)
+    centerPos[2]!.set_Real_Real_Real(-halfCell, halfCell, 0)
+    centerPos[3]!.set_Real_Real_Real(halfCell, halfCell, 0)
+
+    const x = fround(cur.x * this.m_cellSize)
+    const y = fround(cur.y * this.m_cellSize)
+    otherPos[0]!.set_Real_Real_Real(fround(x - halfCell), fround(y - halfCell), 0)
+    otherPos[1]!.set_Real_Real_Real(fround(x + halfCell), fround(y - halfCell), 0)
+    otherPos[2]!.set_Real_Real_Real(fround(x - halfCell), fround(y + halfCell), 0)
+    otherPos[3]!.set_Real_Real_Real(fround(x + halfCell), fround(y + halfCell), 0)
+
+    let minDistSqr = 1e12 // double, not real
+    for (let i = 0; i < 4; ++i) {
+      for (let j = 0; j < 4; ++j) {
+        // double, not real
+        const dx = fround(centerPos[i]!.x - otherPos[j]!.x)
+        const dy = fround(centerPos[i]!.y - otherPos[j]!.y)
+        const curDistSqr = dx * dx + dy * dy
+        if (minDistSqr > curDistSqr) minDistSqr = curDistSqr
+      }
+    }
+
+    // double, not real
+    const dist = WWMath.Sqrtf(fround(minDistSqr))
+    const minRadius = REAL_TO_INT_CEIL(fround(dist / this.m_cellSize))
+
+    return minRadius
+  }
+  calcRadiusVec(): void {
+    const cellSize = this.getCellSize()
+    const cx = this.getCellCountX()
+    const cy = this.getCellCountY()
+
+    // double, not real
+    const dx = cx * cellSize
+    const dy = cy * cellSize
+    const maxPossibleDist = WWMath.Sqrt_double(dx * dx + dy * dy)
+
+    this.m_maxGcoRadius = REAL_TO_INT_CEIL(fround(maxPossibleDist / cellSize))
+
+    this.m_radiusVec = Array.from({ length: this.m_maxGcoRadius + 1 }, () => [])
+
+    const cur = new ICoord2D()
+    for (cur.y = -cy + 1; cur.y < cy; ++cur.y) {
+      for (cur.x = -cx + 1; cur.x < cx; ++cur.x) {
+        /*
+          m_radiusVec[curRadius] contains a list of the cells (foo) that could
+          contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
+        */
+        const curRadius = this.calcMinRadius(cur)
+        if (curRadius <= this.m_maxGcoRadius) this.m_radiusVec[curRadius]!.push(cur.clone())
+      }
+    }
+  }
+  /** keep popping and processing until you get to one that is in the future */
+  processPendingUndoShroudRevealQueue(considerTimestamp: boolean = true): void {
+    //Keep going until the front one is in the future.  UndoShroudReveal on each one you process.
+    //Again, you know these are in order, because we control the adding of the Constant in-the-queue time.
+    let compareTime: number
+    if (considerTimestamp) compareTime = G.TheGameLogic!.getFrame()
+    else compareTime = 0xffffffff
+
+    const queue = this.m_pendingUndoShroudReveals
+    while (queue.length !== 0 && queue[0]!.m_data < compareTime) {
+      const thisInfo = queue[0]!
+
+      this.undoShroudReveal(thisInfo.m_where.x, thisInfo.m_where.y, thisInfo.m_howFar, thisInfo.m_forWhom)
+
+      thisInfo.destroy()
+      queue.shift()
+    }
+  }
+  /** Just delete everything in the queue without doing anything with them */
+  resetPendingUndoShroudRevealQueue(): void {
+    const queue = this.m_pendingUndoShroudReveals
+    while (queue.length !== 0) {
+      queue[0]!.destroy()
+      queue.shift()
+    }
+  }
   override destroy(): void {
     this.shutdown()
     super.destroy()
@@ -1743,9 +2723,78 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     ctList.resetContactList()
   }
-  crc(xfer: Xfer | null): void { return untranslated('PartitionManager::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('PartitionManager::xfer') }
-  loadPostProcess(): void { return untranslated('PartitionManager::loadPostProcess') }
+  crc(xfer: Xfer): void {
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      this.m_cells[i]!.crc(xfer)
+    }
+  }
+  /**
+   * 1: Initial version
+   * 2: m_pendingUndoShroudReveals stores Unlooks waiting to happen.
+   */
+  xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 2
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // cell size information
+    const cellSize = ref(this.m_cellSize)
+    xfer.xferReal(cellSize)
+
+    //
+    // cell size should match what we have allocated in the partition manager, if it doesn't
+    // we need to increment the version here and edit this code to be able to load
+    // the old cell size if changed after we release
+    //
+    if (cellSize.value !== this.m_cellSize) throw new Error('SC_INVALID_DATA')
+
+    // cell count
+    const totalCellCount = ref(this.m_totalCellCount)
+    xfer.xferInt(totalCellCount)
+
+    // total cell count better match what we have allocated for cells in the partition manager
+    if (totalCellCount.value !== this.m_totalCellCount) throw new Error('SC_INVALID_DATA')
+
+    // xfer each cell information
+    for (let i = 0; i < totalCellCount.value; ++i) {
+      xfer.xferSnapshot(this.m_cells[i]!)
+    }
+
+    // when loading tell the partition manager to rethink and refresh all shroud information
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      // tell partition manager to re-evaluate shroud things when next asked
+      this.m_updatedSinceLastReset = false
+
+      // refresh the shroud for the local player which will update the radar and everything
+      this.refreshShroudForLocalPlayer()
+    }
+
+    if (version.value >= 2) {
+      const queue = this.m_pendingUndoShroudReveals
+      const queueSize = ref(queue.length)
+      xfer.xferInt(queueSize)
+      // This xfer thing is still cool.  On save, I just wrote the number of elements.  On load, the first line
+      // above was a decoy, and the second found out the size.
+
+      if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+        // During load there is a setTeam call for each guy on a sub-team, and that results
+        // in a queued unlook, so we actually have stuff in here at the start.
+        for (let infoIndex = 0; infoIndex < queueSize.value; infoIndex++) {
+          const newInfo = new SightingInfo()
+          xfer.xferSnapshot(newInfo)
+          queue.push(newInfo)
+        }
+      } else {
+        for (let infoIndex = 0; infoIndex < queueSize.value; infoIndex++) {
+          xfer.xferSnapshot(queue[infoIndex]!)
+        }
+      }
+    } else {
+      // Version 1 save games will just not have any SightingInfos in the queue to be undone.
+    }
+  }
+  loadPostProcess(): void {}
   getUpdatedSinceLastReset(): boolean { return this.m_updatedSinceLastReset }
   registerObject(object: Object | null): void {
     // sanity
@@ -1799,45 +2848,286 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     // delete module
     mod.destroy()
   }
-  registerGhostObject(object: GhostObject | null): void { return untranslated('PartitionManager::registerGhostObject') }
-  unRegisterGhostObject(object: GhostObject | null): void { return untranslated('PartitionManager::unRegisterGhostObject') }
-  processEntirePendingUndoShroudRevealQueue(): void { return untranslated('PartitionManager::processEntirePendingUndoShroudRevealQueue') }
+  /** recreate partition data needed to hold object (only used to restore after PM reset). */
+  registerGhostObject(object: GhostObject | null): void {
+    // sanity
+    if (object === null) return
+
+    // if object is already part of this system get out of here
+    if (object.friend_getPartitionData() !== null) return
+
+    // allocate a new module of partition data
+    const mod = new PartitionData()
+
+    // link the module to the list in the partition manager
+    mod.setPrev(null)
+    mod.setNext(this.m_moduleList)
+    if (this.m_moduleList) this.m_moduleList.setPrev(mod)
+    this.m_moduleList = mod
+
+    // add module to object
+    mod.attachToGhostObject(object)
+  }
+  /** release partition data held for ghost object. */
+  unRegisterGhostObject(object: GhostObject | null): void {
+    // sanity
+    if (object === null) return
+
+    // get the partition module
+    const mod = object.friend_getPartitionData()
+    if (mod === null) return
+
+    // detach the module from the object
+    mod.detachFromGhostObject()
+
+    // remove module from master list
+    const next = mod.getNext()
+    const prev = mod.getPrev()
+    if (next) next.setPrev(prev)
+    if (prev) prev.setNext(next)
+    else this.m_moduleList = next
+
+    // delete module
+    mod.destroy()
+  }
+  /** process every pending one regardless of timestamp */
+  processEntirePendingUndoShroudRevealQueue(): void {
+    // Something major is about to happen, so we need to rush through our queue and get everything in order.
+    // Examples are map resize, full map undo-reveal, stuff like that.
+
+    // Don't like duplicating code, so route to original function.
+    this.processPendingUndoShroudRevealQueue(false)
+  }
   getCellCountX(): number { return this.m_cellCountX }
   getCellCountY(): number { return this.m_cellCountY }
   getCellAt(x: number, y: number): PartitionCell | null {
     return x < 0 || y < 0 || x >= this.m_cellCountX || y >= this.m_cellCountY ? null : this.m_cells[y * this.m_cellCountX + x]!
   }
-  doShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void { return untranslated('PartitionManager::doShroudReveal') }
-  undoShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void { return untranslated('PartitionManager::undoShroudReveal') }
-  queueUndoShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void { return untranslated('PartitionManager::queueUndoShroudReveal') }
-  doShroudCover(centerX: number, centerY: number, radius: number, playerMask: number): void { return untranslated('PartitionManager::doShroudCover') }
-  undoShroudCover(centerX: number, centerY: number, radius: number, playerMask: number): void { return untranslated('PartitionManager::undoShroudCover') }
-  doThreatAffect(centerX: number, centerY: number, radius: number, threatVal: number, playerMask: number): void { return untranslated('PartitionManager::doThreatAffect') }
-  undoThreatAffect(centerX: number, centerY: number, radius: number, threatVal: number, playerMask: number): void { return untranslated('PartitionManager::undoThreatAffect') }
-  doValueAffect(centerX: number, centerY: number, radius: number, valueVal: number, playerMask: number): void { return untranslated('PartitionManager::doValueAffect') }
-  undoValueAffect(centerX: number, centerY: number, radius: number, valueVal: number, playerMask: number): void { return untranslated('PartitionManager::undoValueAffect') }
-  getCellCenterPos(x: number, y: number, xx: Ref<number>, yy: Ref<number>): void { return untranslated('PartitionManager::getCellCenterPos') }
+  /**
+   * This is the main accessor of the shroud system.  At this level, allies are taken
+   * into consideration as specified by the caller.  Look/Unlook are the ones sending Ally info, as that
+   * is in Object where Allies make sense.  AddLooker literally just adds a looker for the player you specify.
+   * This way, Full map reveals and Observer mode active look will not carry over to all
+   * allies.  They'll use the RevealWholeDamnMap series, which call addLooker directly.
+   */
+  doShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void {
+    affectShroud(this, centerX, centerY, radius, playerMask, hLineAddLooker)
+  }
+  undoShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void {
+    affectShroud(this, centerX, centerY, radius, playerMask, hLineRemoveLooker)
+  }
+  /** Queueing does not give you control of the timestamp to enforce the queue.  I own the delay, you don't. */
+  queueUndoShroudReveal(centerX: number, centerY: number, radius: number, playerMask: number): void {
+    const now = G.TheGameLogic!.getFrame()
+    const newInfo = new SightingInfo()
+
+    newInfo.m_where.x = centerX
+    newInfo.m_where.y = centerY
+    newInfo.m_howFar = radius
+    newInfo.m_forWhom = playerMask
+    newInfo.m_data = (now + G.TheWritableGlobalData!.m_unlookPersistDuration) >>> 0
+
+    this.m_pendingUndoShroudReveals.push(newInfo)
+  }
+  doShroudCover(centerX: number, centerY: number, radius: number, playerMask: number): void {
+    affectShroud(this, centerX, centerY, radius, playerMask, hLineAddShrouder)
+  }
+  undoShroudCover(centerX: number, centerY: number, radius: number, playerMask: number): void {
+    affectShroud(this, centerX, centerY, radius, playerMask, hLineRemoveShrouder)
+  }
+  doThreatAffect(centerX: number, centerY: number, radius: number, threatVal: number, playerMask: number): void {
+    affectThreatOrValue(this, centerX, centerY, radius, threatVal, playerMask, hLineAddThreat)
+  }
+  undoThreatAffect(centerX: number, centerY: number, radius: number, threatVal: number, playerMask: number): void {
+    affectThreatOrValue(this, centerX, centerY, radius, threatVal, playerMask, hLineRemoveThreat)
+  }
+  doValueAffect(centerX: number, centerY: number, radius: number, valueVal: number, playerMask: number): void {
+    affectThreatOrValue(this, centerX, centerY, radius, valueVal, playerMask, hLineAddValue)
+  }
+  undoValueAffect(centerX: number, centerY: number, radius: number, valueVal: number, playerMask: number): void {
+    affectThreatOrValue(this, centerX, centerY, radius, valueVal, playerMask, hLineRemoveValue)
+  }
+  getCellCenterPos(x: number, y: number, xx: Ref<number>, yy: Ref<number>): void {
+    const half = fround(this.m_cellSize * 0.5)
+    xx.value = fround(fround(this.m_worldExtents.lo.x + fround(x * this.m_cellSize)) + half)
+    yy.value = fround(fround(this.m_worldExtents.lo.y + fround(y * this.m_cellSize)) + half)
+  }
   worldToCell(wx: number, wy: number, cx: Ref<number>, cy: Ref<number>): void {
     cx.value = REAL_TO_INT_FLOOR(fround(fround(wx - this.m_worldExtents.lo.x) * this.m_cellSizeInv))
     cy.value = REAL_TO_INT_FLOOR(fround(fround(wy - this.m_worldExtents.lo.y) * this.m_cellSizeInv))
   }
   worldToCellDist(w: number): number { return REAL_TO_INT_CEIL(fround(w * this.m_cellSizeInv)) }
-  getClosestObject(obj: Object | null, maxDist: number, dc: DistanceCalculationType, filters?: (PartitionFilter | null)[] | null, closestDist?: Ref<number> | null, closestDistVec?: Coord3D | null): Object | null { return untranslated('PartitionManager::getClosestObject') }
-  getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters?: (PartitionFilter | null)[] | null, closestDist?: Ref<number> | null, closestDistVec?: Coord3D | null): Object | null { return untranslated('PartitionManager::getClosestObject(const Coord3D *, Real, DistanceCalculationType, PartitionFilter **, Real *, Coord3D *)') }
-  getRelativeAngle2D(obj: Object | null, otherObj: Object | null): number { return untranslated('PartitionManager::getRelativeAngle2D') }
-  getRelativeAngle2D_Object_Coord3D(obj: Object | null, pos: Coord3D | null): number { return untranslated('PartitionManager::getRelativeAngle2D(const Object *, const Coord3D *)') }
-  getVectorTo(obj: Object | null, otherObj: Object | null, dc: DistanceCalculationType, vec: Coord3D): void { return untranslated('PartitionManager::getVectorTo') }
-  getVectorTo_Object_Coord3D_DistanceCalculationType_Coord3D(obj: Object | null, pos: Coord3D | null, dc: DistanceCalculationType, vec: Coord3D): void { return untranslated('PartitionManager::getVectorTo(const Object *, const Coord3D *, DistanceCalculationType, Coord3D &)') }
-  getDistanceSquared(obj: Object | null, otherObj: Object | null, dc: DistanceCalculationType, vec?: Coord3D | null): number { return untranslated('PartitionManager::getDistanceSquared') }
-  getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(obj: Object | null, pos: Coord3D | null, dc: DistanceCalculationType, vec?: Coord3D | null): number { return untranslated('PartitionManager::getDistanceSquared(const Object *, const Coord3D *, DistanceCalculationType, Coord3D *)') }
-  getGoalDistanceSquared(obj: Object | null, goalPos: Coord3D | null, otherObj: Object | null, dc: DistanceCalculationType, vec?: Coord3D | null): number { return untranslated('PartitionManager::getGoalDistanceSquared') }
-  getGoalDistanceSquared_Object_Coord3D_Coord3D_DistanceCalculationType_Coord3D(obj: Object | null, goalPos: Coord3D | null, otherPos: Coord3D | null, dc: DistanceCalculationType, vec?: Coord3D | null): number { return untranslated('PartitionManager::getGoalDistanceSquared(const Object *, const Coord3D *, const Coord3D *, DistanceCalculationType, Coord3D *)') }
-  estimateTerrainExtremesAlongLine(startWorld: Coord3D, endWorld: Coord3D, minZ: Ref<number> | null, maxZ: Ref<number> | null, minZPos: Coord2D | null, maxZPos: Coord2D | null): boolean { return untranslated('PartitionManager::estimateTerrainExtremesAlongLine') }
-  iterateObjectsInRange(obj: Object | null, maxDist: number, dc: DistanceCalculationType, filters?: (PartitionFilter | null)[] | null, order?: IterOrderType): SimpleObjectIterator | null { return untranslated('PartitionManager::iterateObjectsInRange') }
-  iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters?: (PartitionFilter | null)[] | null, order?: IterOrderType): SimpleObjectIterator | null { return untranslated('PartitionManager::iterateObjectsInRange(const Coord3D *, Real, DistanceCalculationType, PartitionFilter **, IterOrderType)') }
-  iterateAllObjects(filters?: (PartitionFilter | null)[] | null): SimpleObjectIterator | null { return untranslated('PartitionManager::iterateAllObjects') }
-  iteratePotentialCollisions(pos: Coord3D | null, geom: GeometryInfo, angle: number, use2D?: boolean): SimpleObjectIterator | null { return untranslated('PartitionManager::iteratePotentialCollisions') }
-  isColliding(a: Object | null, b: Object | null): boolean { return untranslated('PartitionManager::isColliding') }
+  getClosestObject(
+    obj: Object | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null = null,
+    closestDist: Ref<number> | null = null, closestDistVec: Coord3D | null = null,
+  ): Object | null {
+    return this.getClosestObjects(obj, null, maxDist, dc, filters, null, closestDist, closestDistVec)
+  }
+  getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
+    pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null = null,
+    closestDist: Ref<number> | null = null, closestDistVec: Coord3D | null = null,
+  ): Object | null {
+    return this.getClosestObjects(null, pos, maxDist, dc, filters, null, closestDist, closestDistVec)
+  }
+  getRelativeAngle2D(obj: Object | null, otherObj: Object | null): number {
+    return this.getRelativeAngle2D_Object_Coord3D(obj, otherObj!.getPosition())
+  }
+  getRelativeAngle2D_Object_Coord3D(obj: Object | null, pos: Coord3D | null): number {
+    const v = angleVec
+
+    // compute vector to given position
+    const objPos = obj!.getPosition()!
+    v.x = fround(pos!.x - objPos.x)
+    v.y = fround(pos!.y - objPos.y)
+    v.z = 0
+
+    const dist = WWMath.Sqrtf(fround(sqr(v.x) + sqr(v.y)))
+
+    // normalize
+    if (dist === 0) return 0
+
+    const dir = obj!.getUnitDirectionVector2D()!
+
+    const distInv = fround(1 / dist)
+    v.x = fround(v.x * distInv)
+    v.y = fround(v.y * distInv)
+    v.z = fround(v.z * distInv)
+
+    // dot of two unit vectors is cos of angle
+    let c = fround(fround(dir.x * v.x) + fround(dir.y * v.y)) // + dir->z*v.z;
+
+    // bound it in case of numerical error
+    if (c < -1) c = -1
+    else if (c > 1) c = 1
+
+    let value = ACos(c)
+
+    // Determine sign by checking Z component of dir cross v
+    // Note this is assumes 2D, and is identical to dotting the perpendicular of v with dir
+    const perpZ = fround(fround(dir.x * v.y) - fround(dir.y * v.x))
+    if (perpZ < 0) value = -value
+
+    // note: to make this 3D, 'dir' and 'v' can be normalized and dotted just as they are
+    // to test sign, compute N = dir X v, then P = N x dir, then S = P . v, where sign of
+    // S is sign of angle - MSB
+
+    return value
+  }
+  getVectorTo(obj: Object | null, otherObj: Object | null, dc: DistanceCalculationType, vec: Coord3D): void {
+    theDistCalcProcs[dc]!(obj!.getPosition()!, obj, otherObj!.getPosition()!, otherObj, distSqr, vec, HUGE_DIST_SQR)
+  }
+  getVectorTo_Object_Coord3D_DistanceCalculationType_Coord3D(obj: Object | null, pos: Coord3D | null, dc: DistanceCalculationType, vec: Coord3D): void {
+    theDistCalcProcs[dc]!(obj!.getPosition()!, obj, pos!, null, distSqr, vec, HUGE_DIST_SQR)
+  }
+  /** The square of the distance, meaning we save a sqrt() call if you don't need it. */
+  getDistanceSquared(obj: Object | null, otherObj: Object | null, dc: DistanceCalculationType, vec: Coord3D | null = null): number {
+    theDistCalcProcs[dc]!(obj!.getPosition()!, obj, otherObj!.getPosition()!, otherObj, distSqr, distVec, HUGE_DIST_SQR)
+    if (vec) vec.set(distVec)
+    return distSqr.value
+  }
+  getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(obj: Object | null, pos: Coord3D | null, dc: DistanceCalculationType, vec: Coord3D | null = null): number {
+    theDistCalcProcs[dc]!(obj!.getPosition()!, obj, pos!, null, distSqr, distVec, HUGE_DIST_SQR)
+    if (vec) vec.set(distVec)
+    return distSqr.value
+  }
+  /** Gets the distance if obj were at goalPos.  Used to calculate attack position paths. */
+  getGoalDistanceSquared(obj: Object | null, goalPos: Coord3D | null, otherObj: Object | null, dc: DistanceCalculationType, vec: Coord3D | null = null): number {
+    theDistCalcProcs[dc]!(goalPos!, obj, otherObj!.getPosition()!, otherObj, distSqr, distVec, HUGE_DIST_SQR)
+    if (vec) vec.set(distVec)
+    return distSqr.value
+  }
+  getGoalDistanceSquared_Object_Coord3D_Coord3D_DistanceCalculationType_Coord3D(
+    obj: Object | null, goalPos: Coord3D | null, otherPos: Coord3D | null, dc: DistanceCalculationType, vec: Coord3D | null = null,
+  ): number {
+    theDistCalcProcs[dc]!(goalPos!, obj, otherPos!, null, distSqr, distVec, HUGE_DIST_SQR)
+    if (vec) vec.set(distVec)
+    return distSqr.value
+  }
+  /**
+   * note that the 2d positions aren't guaranteed to be the actual spot within the cell where the terrain
+   * is lowest or highest.... just the center of the relevant cell. this function is used for rough-n-quick
+   * estimates only.
+   */
+  estimateTerrainExtremesAlongLine(
+    pos: Coord3D, posOther: Coord3D, minZ: Ref<number> | null, maxZ: Ref<number> | null, minZPos: Coord2D | null, maxZPos: Coord2D | null,
+  ): boolean {
+    const data: TerrainExtremeData = { minZ, maxZ, minZPos, maxZPos, isValid: false }
+    if (minZ) minZ.value = HUGE_DIST
+    if (maxZ) maxZ.value = -HUGE_DIST
+    this.iterateCellsAlongLine(pos, posOther, checkTerrainExtreme, data)
+    return data.isValid
+  }
+  iterateObjectsInRange(
+    obj: Object | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null = null,
+    order: IterOrderType = IterOrderType.ITER_FASTEST,
+  ): SimpleObjectIterator {
+    const iter = new SimpleObjectIterator()
+
+    this.getClosestObjects(obj, null, maxDist, dc, filters, iter, null, null)
+
+    iter.sort(order)
+    return iter
+  }
+  iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
+    pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null = null,
+    order: IterOrderType = IterOrderType.ITER_FASTEST,
+  ): SimpleObjectIterator {
+    const iter = new SimpleObjectIterator()
+
+    this.getClosestObjects(null, pos, maxDist, dc, filters, iter, null, null)
+
+    iter.sort(order)
+    return iter
+  }
+  iterateAllObjects(filters: (PartitionFilter | null)[] | null = null): SimpleObjectIterator {
+    const iter = new SimpleObjectIterator()
+
+    // no distance constraints; we're gonna have to process 'em all anyway,
+    // so go thru in the fastest way we know how.
+    let nextMod: PartitionData | null
+    for (let mod = this.m_moduleList; mod; mod = nextMod) {
+      nextMod = mod.getNext()
+      const obj = mod.getObject()
+      if (obj && filtersAllow(filters, obj)) {
+        iter.insert(obj)
+      }
+    }
+
+    return iter
+  }
+  /** return the Objects that would (or would not) collide with the given geometry. */
+  iteratePotentialCollisions(pos: Coord3D | null, geom: GeometryInfo, angle: number, use2D: boolean = false): SimpleObjectIterator {
+    let maxDist = geom.getBoundingSphereRadius()
+    maxDist = fround(maxDist * fround(1.1)) // just a little slop
+
+    const iter = new SimpleObjectIterator()
+
+    const filter = new PartitionFilterWouldCollide(pos!, geom, angle, true)
+
+    this.getClosestObjects(
+      null, pos, maxDist, use2D ? DistanceCalculationType.FROM_BOUNDINGSPHERE_2D : DistanceCalculationType.FROM_BOUNDINGSPHERE_3D, [filter], iter, null, null,
+    )
+
+    return iter
+  }
+  isColliding(a: Object | null, b: Object | null): boolean {
+    //Make sure we have objects
+    if (!a || !b) {
+      return false
+    }
+
+    //Get both object's partition data
+    const ad = a.friend_getConstPartitionData()
+    const bd = b.friend_getConstPartitionData()
+
+    //Make sure we got it
+    if (!ad || !bd) {
+      return false
+    }
+
+    //See if the partition data collides.
+    return ad.friend_collidesWith(bd, null)
+  }
   geomCollidesWithGeom(pos1: Coord3D, geom1: GeometryInfo, angle1: number, pos2: Coord3D, geom2: GeometryInfo, angle2: number): boolean {
     thisInfo.set(pos1, geom1, angle1)
     thatInfo.set(pos2, geom2, angle2)
@@ -1854,10 +3144,98 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       return false
     }
   }
-  findPositionAround(center: Coord3D | null, options: FindPositionOptions | null, result: Coord3D | null): boolean { return untranslated('PartitionManager::findPositionAround') }
+  /**
+   * This method will attempt to find a legal postion from the center position specified,
+   * at least minRadis away from it, but no more than maxRadius away.
+   *
+   * Return TRUE if position is found and that position is returned in 'result'
+   * return FALSE no legal position exists or invalid params
+   */
+  findPositionAround(center: Coord3D | null, options: FindPositionOptions | null, result: Coord3D | null): boolean {
+    // sanity
+    if (center === null || result === null || options === null) return false
+
+    const extent = new Region3D()
+    G.TheTerrainLogic!.getMaximumPathfindExtent(extent)
+    // If the goal is off the map, it is a scripted setup, so just
+    // use the center.
+    if (!extent.isInRegionNoZ(center)) {
+      result.set(center)
+      return true
+    }
+
+    // pick a random angle from the center location to start at
+    let startAngle: number
+    if (options.startAngle === RANDOM_START_ANGLE) startAngle = GameLogicRandomValueReal(0, TWO_PI)
+    else startAngle = options.startAngle
+
+    // start the search at the most inner ring (minRadius) and expand to outer most ring (maxRadius)
+    for (let dist = options.minRadius; dist <= options.maxRadius; dist = fround(dist + ringSpacing)) {
+      //
+      // given the spacing that we've been using for the angles on the 'idea' inner circle,
+      // we will need more points on larger circles to cover more ground
+      //
+      let angleSpacing: number
+      if (dist === options.minRadius) angleSpacing = TWO_PI
+      else angleSpacing = fround(fround(ringSpacing / fround(dist + 1)) * fround(TWO_PI / 6)) // larger float = more samples
+
+      //
+      // on this "ring", try all the angles available to us in a circle ... we'll start at
+      // the 'startAngle', then try 'angleSpacing' to the left, then 'angleSpacing' to the
+      // right, then '2 angleSpacings' to the left etc., ping ponging around the start angle
+      // until we've done them all the way around the circle
+      //
+
+      // how many samples will we test
+      const samples = REAL_TO_INT_CEIL(fround(fround(TWO_PI / angleSpacing) / 2))
+      for (let i = 0; i < samples; ++i) {
+        // try one "side"
+        if (this.tryPosition(center, dist, fround(startAngle + fround(angleSpacing * i)), options, result)) return true
+
+        //
+        // try the other "side" ... note for the first point at minRadius this position is
+        // the same so we won't test it again in that case
+        //
+        if (i !== 0)
+          if (this.tryPosition(center, dist, fround(startAngle - fround(angleSpacing * i)), options, result)) return true
+      }
+    }
+
+    // no position was able to be found
+    return false
+  }
   getCellSize(): number { return this.m_cellSize }
   getCellSizeInv(): number { return this.m_cellSizeInv }
-  isClearLineOfSightTerrain(obj: Object | null, objPos: Coord3D, other: Object | null, otherPos: Coord3D): boolean { return untranslated('PartitionManager::isClearLineOfSightTerrain') }
+  /**
+   * return true iff there is clear line-of-sight between the two positions.
+   * this only takes terrain into account; it does not consider objects, units,
+   * trees, buildings, etc.
+   */
+  isClearLineOfSightTerrain(obj: Object | null, objPos: Coord3D, other: Object | null, otherPos: Coord3D): boolean {
+    const pos = lineOfSightFrom
+    const posOther = lineOfSightTo
+
+    if (obj) {
+      pos.set(obj.getPosition()!)
+      // note that we want to measure from the top of the collision
+      // shape, not the bottom! (most objects have eyes a lot closer
+      // to their head than their feet. if we have really odd critters
+      // with eye-feet, we'll need to change this assumption.)
+      pos.z = fround(pos.z + obj.getGeometryInfo().getMaxHeightAbovePosition())
+    } else {
+      pos.set(objPos)
+    }
+
+    if (other) {
+      posOther.set(other.getPosition()!)
+      // as above
+      posOther.z = fround(posOther.z + other.getGeometryInfo().getMaxHeightAbovePosition())
+    } else {
+      posOther.set(otherPos)
+    }
+
+    return G.TheTerrainLogic!.isClearLineOfSight(pos, posOther)
+  }
   isInListDirtyModules(o: PartitionData): boolean { return o.isInListDirtyModules(this.m_dirtyModules) }
   prependToDirtyModules(o: PartitionData): void {
     dirtyListHead.value = this.m_dirtyModules
@@ -1875,17 +3253,489 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.removeFromDirtyModules(tmp)
     }
   }
-  revealMapForPlayer(playerIndex: number): void { return untranslated('PartitionManager::revealMapForPlayer') }
-  revealMapForPlayerPermanently(playerIndex: number): void { return untranslated('PartitionManager::revealMapForPlayerPermanently') }
-  undoRevealMapForPlayerPermanently(playerIndex: number): void { return untranslated('PartitionManager::undoRevealMapForPlayerPermanently') }
-  shroudMapForPlayer(playerIndex: number): void { return untranslated('PartitionManager::shroudMapForPlayer') }
-  refreshShroudForLocalPlayer(): void { return untranslated('PartitionManager::refreshShroudForLocalPlayer') }
-  getShroudStatusForPlayer(playerIndex: number, x: number, y: number): CellShroudStatus { return untranslated('PartitionManager::getShroudStatusForPlayer') }
-  getShroudStatusForPlayer_Int_Coord3D(playerIndex: number, loc: Coord3D | null): CellShroudStatus { return untranslated('PartitionManager::getShroudStatusForPlayer(Int, const Coord3D *)') }
-  getPropShroudStatusForPlayer(playerIndex: number, loc: Coord3D | null): ObjectShroudStatus { return untranslated('PartitionManager::getPropShroudStatusForPlayer') }
-  getGroundOrStructureHeight(posx: number, posy: number): number { return untranslated('PartitionManager::getGroundOrStructureHeight') }
-  getMostValuableLocation(playerIndex: number, whichPlayerTypes: number, valType: ValueOrThreat, outLocation: Coord3D | null): void { return untranslated('PartitionManager::getMostValuableLocation') }
-  getNearestGroupWithValue(playerIndex: number, whichPlayerTypes: number, valType: ValueOrThreat, sourceLocation: Coord3D | null, valueRequired: number, greaterThan: boolean, outLocation: Coord3D | null): void { return untranslated('PartitionManager::getNearestGroupWithValue') }
-  storeFoggedCells(outPartitionStore: ShroudStatusStoreRestore, storeToFog: boolean): void { return untranslated('PartitionManager::storeFoggedCells') }
-  restoreFoggedCells(inPartitionStore: ShroudStatusStoreRestore, restoreToFog: boolean): void { return untranslated('PartitionManager::restoreFoggedCells') }
+  /** Reveals the map for the given player, but does not override Shroud generation.  (Script) */
+  revealMapForPlayer(playerIndex: number): void {
+    // By looking and then stopping on every cell, I clear all Passive Shroud
+    // By adding a looker directly I don't hit the Ally logic of the normal look/doShroudReveal
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      this.m_cells[i]!.addLooker(playerIndex)
+      this.m_cells[i]!.removeLooker(playerIndex)
+    }
+  }
+  /** Reveals the map for the given player, AND permanently disables all Shroud generation (Observer Mode). */
+  revealMapForPlayerPermanently(playerIndex: number): void {
+    // By skipping the removeLooker, I consider myself as actively looking at everything,
+    // so Shroud generation will no longer function
+    // By adding a looker directly I don't hit the Ally logic of the normal look/doShroudReveal
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      this.m_cells[i]!.addLooker(playerIndex)
+    }
+  }
+  /** Adds a layer of permanent blindness.  Used solely to undo the permanent reveal for debugging */
+  undoRevealMapForPlayerPermanently(playerIndex: number): void {
+    //First make sure no lingering looks will leave holes when they aren't wanted.
+    this.processEntirePendingUndoShroudRevealQueue()
+
+    // This will have amusing consequences if done without a preceding revealMapForPlayerPermanently.
+    // Everything you own can become shrouded.
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      this.m_cells[i]!.removeLooker(playerIndex)
+    }
+  }
+  /** Resets the shroud for the given player with passive shroud (can re-explore). */
+  shroudMapForPlayer(playerIndex: number): void {
+    //First make sure no lingering looks will leave holes when they aren't wanted.
+    this.processEntirePendingUndoShroudRevealQueue()
+
+    // By pulsing a blast of shroud like this, we will set everything not actively looked at as Passive Shroud
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      this.m_cells[i]!.addShrouder(playerIndex)
+      this.m_cells[i]!.removeShrouder(playerIndex)
+    }
+  }
+  /**
+   * this doesn't change the actual shroud values in logic, just pushes them
+   * back out to the display... this should generally only be used when the local
+   * player changes.
+   */
+  refreshShroudForLocalPlayer(): void {
+    // This is a drawing refresh only, and so is allowed to use the Local Player.
+    G.TheDisplay!.clearShroud()
+    G.TheRadar!.clearShroud()
+
+    // The original asks for the player also without cells.
+    if (this.m_totalCellCount === 0) return
+
+    const playerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+    for (let i = 0; i < this.m_totalCellCount; ++i) {
+      const cell = this.m_cells[i]!
+      const x = cell.getCellX()
+      const y = cell.getCellY()
+      const status = cell.getShroudStatusForPlayer(playerIndex)
+      G.TheDisplay!.setShroudLevel(x, y, status)
+      G.TheRadar!.setShroudLevel(x, y, status)
+      cell.invalidateShroudedStatusForAllCois(playerIndex)
+    }
+  }
+  /** Shrouded has no absolute meaning.  It only makes sense to say "Shrouded for him". */
+  getShroudStatusForPlayer(playerIndex: number, x: number, y: number): CellShroudStatus {
+    if (playerIndex < 0) return CellShroudStatus.CELLSHROUD_SHROUDED // Safety.  There are no Negative players, but PlayerIndex is typedef'd to Int, not UnsignedInt
+
+    const cell = this.getCellAt(x, y)
+    return cell ? cell.getShroudStatusForPlayer(playerIndex) : CellShroudStatus.CELLSHROUD_SHROUDED
+  }
+  getShroudStatusForPlayer_Int_Coord3D(playerIndex: number, loc: Coord3D | null): CellShroudStatus {
+    this.worldToCell(loc!.x, loc!.y, refX, refY)
+
+    return this.getShroudStatusForPlayer(playerIndex, refX.value, refY.value)
+  }
+  getPropShroudStatusForPlayer(playerIndex: number, loc: Coord3D | null): ObjectShroudStatus {
+    this.worldToCell(fround(loc!.x - fround(this.m_cellSize * 0.5)), fround(loc!.y - fround(this.m_cellSize * 0.5)), refX, refY)
+    const x = refX.value
+    const y = refY.value
+
+    const cellStat = this.getShroudStatusForPlayer(playerIndex, x, y)
+    if (cellStat !== this.getShroudStatusForPlayer(playerIndex, x + 1, y)) {
+      return ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
+    }
+    if (cellStat !== this.getShroudStatusForPlayer(playerIndex, x + 1, y + 1)) {
+      return ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
+    }
+    if (cellStat !== this.getShroudStatusForPlayer(playerIndex, x, y + 1)) {
+      return ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
+    }
+    if (cellStat === CellShroudStatus.CELLSHROUD_SHROUDED) {
+      return ObjectShroudStatus.OBJECTSHROUD_SHROUDED
+    }
+    if (cellStat === CellShroudStatus.CELLSHROUD_CLEAR) {
+      return ObjectShroudStatus.OBJECTSHROUD_CLEAR
+    }
+    return ObjectShroudStatus.OBJECTSHROUD_FOGGED
+  }
+  getGroundOrStructureHeight(posx: number, posy: number): number {
+    // get the terrain height
+    const terrainHeightHere = G.TheTerrainLogic!.getGroundHeight(posx, posy)
+
+    // scan all objects in the radius of our extent and find the tallest height among them
+    const filter1 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
+    const pos = new Coord3D(posx, posy, terrainHeightHere)
+    const RANGE = 1
+    const iter = this.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
+      pos, RANGE, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [filter1],
+    )
+
+    let tallestHeight = 0
+    for (let obj = iter.first(); obj; obj = iter.next()) {
+      // store the height of the tallest object under us
+      const thisHeight = obj.getGeometryInfo().getMaxHeightAbovePosition()
+      if (thisHeight > tallestHeight) tallestHeight = thisHeight
+    }
+
+    iter.destroy()
+    return fround(terrainHeightHere + tallestHeight)
+  }
+  getMostValuableLocation(playerIndex: number, whichPlayerTypes: number, valType: ValueOrThreat, outLocation: Coord3D | null): void {
+    if (!outLocation) return
+
+    const playerMask = G.ThePlayerList!.getPlayersWithRelationship(playerIndex, whichPlayerTypes)
+    if (playerMask === 0) return
+
+    const cellCount = this.m_cellCountX * this.m_cellCountY
+
+    const allPlayerMasks = getAllPlayerMasks()
+
+    let greatestValueCell = -1
+    let maxCellValue = -1
+    for (let i = 0; i < cellCount; ++i) {
+      let cellValue = 0
+
+      for (let player = 0; player < MAX_PLAYER_COUNT; ++player) {
+        if ((allPlayerMasks[player]! & playerMask) !== 0) {
+          if (valType === ValueOrThreat.VOT_CashValue) {
+            cellValue = (cellValue + this.m_cells[i]!.getCashValue(player)) | 0
+          } else {
+            cellValue = (cellValue + this.m_cells[i]!.getThreatValue(player)) | 0
+          }
+        }
+      }
+
+      if (cellValue > maxCellValue) {
+        maxCellValue = cellValue
+        greatestValueCell = i
+      }
+    }
+
+    if (greatestValueCell === -1 || maxCellValue === -1) return
+
+    outLocation.set_Real_Real_Real(
+      fround(this.m_cells[greatestValueCell]!.getCellX() * G.TheWritableGlobalData!.m_partitionCellSize),
+      fround(this.m_cells[greatestValueCell]!.getCellY() * G.TheWritableGlobalData!.m_partitionCellSize),
+      0,
+    )
+  }
+  getNearestGroupWithValue(
+    playerIndex: number, whichPlayerTypes: number, valType: ValueOrThreat, sourceLocation: Coord3D | null, valueRequired: number, _greaterThan: boolean,
+    outLocation: Coord3D | null,
+  ): void {
+    if (!(sourceLocation && outLocation)) return
+
+    const playerMask = G.ThePlayerList!.getPlayersWithRelationship(playerIndex, whichPlayerTypes)
+    if (playerMask === 0) return
+
+    const parms: CellValueProcParms = {
+      valueRequired,
+      greaterThan: valueRequired !== 0, // a fault of the C++, which means the parameter greaterThan
+      valueType: valType,
+      allowedPlayersMasks: playerMask,
+      allPlayersMask: getAllPlayerMasks(),
+    }
+
+    const nearestGreat = this.iterateCellsBreadthFirst(sourceLocation, cellValueProc, parms)
+    if (nearestGreat !== -1) {
+      outLocation.x = fround(this.m_cells[nearestGreat]!.getCellX() * G.TheWritableGlobalData!.m_partitionCellSize)
+      outLocation.y = fround(this.m_cells[nearestGreat]!.getCellY() * G.TheWritableGlobalData!.m_partitionCellSize)
+      outLocation.z = 0
+    }
+
+    // all done
+  }
+  /**
+   * If storeToFog is true, then we are writing STORE_FOG.
+   * If storeToFog is false, then we are writing STORE_PERMANENTLY_REVEALED
+   */
+  storeFoggedCells(outPartitionStore: ShroudStatusStoreRestore, storeToFog: boolean): void {
+    if (storeToFog) {
+      // This is the first pass
+      outPartitionStore.m_cellsWide = this.m_cellCountX
+
+      // Resize all of our arrays.
+      for (let p = 0; p < MAX_PLAYER_COUNT; ++p) {
+        outPartitionStore.m_foggedOrRevealed[p] = new Array<number>(this.m_totalCellCount).fill(STORE_DONTTOUCH)
+      }
+    }
+
+    for (let p = 0; p < MAX_PLAYER_COUNT; ++p) {
+      const store = outPartitionStore.m_foggedOrRevealed[p]!
+      if (store.length !== this.m_totalCellCount) continue
+
+      for (let j = 0; j < this.m_cellCountY; ++j) {
+        for (let i = 0; i < this.m_cellCountX; ++i) {
+          const cell = j * this.m_cellCountX + i
+
+          if (storeToFog && this.m_cells[cell]!.getShroudStatusForPlayer(p) === CellShroudStatus.CELLSHROUD_FOGGED) {
+            store[cell] = STORE_FOG
+          }
+
+          if (!storeToFog && this.m_cells[cell]!.getShroudStatusForPlayer(p) === CellShroudStatus.CELLSHROUD_CLEAR) {
+            store[cell] = STORE_PERMANENTLY_REVEALED
+          }
+        }
+      }
+    }
+  }
+  restoreFoggedCells(inPartitionStore: ShroudStatusStoreRestore, restoreToFog: boolean): void {
+    const storeWidth = inPartitionStore.m_cellsWide
+    const storeHeight = Math.trunc(inPartitionStore.m_foggedOrRevealed[0]!.length / storeWidth)
+
+    for (let p = 0; p < MAX_PLAYER_COUNT; ++p) {
+      for (let j = 0; j < storeHeight; ++j) {
+        if (j >= this.m_cellCountY) {
+          // A fault of the C++: this ends it for the players that follow too.
+          return
+        }
+
+        for (let i = 0; i < storeWidth; ++i) {
+          if (i >= this.m_cellCountX) {
+            // Skip to the next line. This info will be thrown away.
+            break
+          }
+
+          const byteToRestore = inPartitionStore.m_foggedOrRevealed[p]![j * storeWidth + i]
+          if (byteToRestore === STORE_DONTTOUCH) {
+            continue
+          }
+
+          const cell = this.m_cells[j * this.m_cellCountX + i]!
+          if (byteToRestore === STORE_FOG && restoreToFog) {
+            // restore the fog status of this cell
+            cell.addLooker(p)
+            cell.removeLooker(p)
+          }
+
+          if (byteToRestore === STORE_PERMANENTLY_REVEALED && !restoreToFog) {
+            // Add an extra looker.
+            cell.addLooker(p)
+          }
+        }
+      }
+    }
+  }
+}
+
+interface ThreatValueParms {
+  playerIndex: number
+  xCenter: number
+  yCenter: number
+  radius: number
+  threatOrValue: number
+}
+
+interface CellValueProcParms {
+  valueRequired: number
+  greaterThan: boolean
+  valueType: ValueOrThreat
+  allPlayersMask: number[]
+  allowedPlayersMasks: number
+}
+
+interface TerrainExtremeData {
+  minZ: Ref<number> | null
+  maxZ: Ref<number> | null
+  minZPos: Coord2D | null
+  maxZPos: Coord2D | null
+  isValid: boolean
+}
+
+function getAllPlayerMasks(): number[] {
+  const allPlayerMasks = new Array<number>(MAX_PLAYER_COUNT).fill(0)
+  const totalPlayerCount = G.ThePlayerList!.getPlayerCount()
+
+  for (let i = 0; i < totalPlayerCount; ++i) {
+    const player = G.ThePlayerList!.getNthPlayer(i)
+    if (!player) {
+      continue
+    }
+
+    allPlayerMasks[i] = player.getPlayerMask()
+  }
+  return allPlayerMasks
+}
+
+/** What the four functions for the shroud share: they differ only in the line that is drawn for each player of the mask. */
+function affectShroud(
+  manager: PartitionManager, centerX: number, centerY: number, radius: number, playerMask: number,
+  hLine: (x1: number, x2: number, y: number, playerIndex: number) => void,
+): void {
+  manager.worldToCell(centerX, centerY, refX, refY)
+
+  let cellRadius = manager.worldToCellDist(radius)
+  if (cellRadius < 1) cellRadius = 1
+
+  const circle = new DiscreteCircle(refX.value, refY.value, cellRadius)
+
+  for (let currentIndex = G.ThePlayerList!.getPlayerCount() - 1; currentIndex >= 0; currentIndex--) {
+    // Object's Look is the one who knows about allies.  Anyone can pask a player mask to me and all
+    // of those players will have an active looker applied to a bunch of cells
+    const currentPlayer = G.ThePlayerList!.getNthPlayer(currentIndex)!
+    if ((playerMask & currentPlayer.getPlayerMask()) !== 0) {
+      circle.drawCircle(hLine, currentIndex)
+    }
+  }
+}
+
+/** And the four for threat and value. */
+function affectThreatOrValue(
+  manager: PartitionManager, centerX: number, centerY: number, radius: number, threatOrValue: number, playerMask: number,
+  hLine: (x1: number, x2: number, y: number, parms: ThreatValueParms) => void,
+): void {
+  manager.worldToCell(centerX, centerY, refX, refY)
+  const fCellCenterX = INT_TO_REAL(refX.value)
+  const fCellCenterY = INT_TO_REAL(refY.value)
+
+  let cellRadius = manager.worldToCellDist(radius)
+  if (cellRadius < 1) cellRadius = 1
+
+  const fCellRadius = INT_TO_REAL(cellRadius + 1)
+
+  const circle = new DiscreteCircle(refX.value, refY.value, cellRadius)
+
+  threatValueParms.radius = fCellRadius
+  threatValueParms.threatOrValue = threatOrValue
+  threatValueParms.xCenter = fCellCenterX
+  threatValueParms.yCenter = fCellCenterY
+
+  for (let currentIndex = G.ThePlayerList!.getPlayerCount() - 1; currentIndex >= 0; currentIndex--) {
+    const currentPlayer = G.ThePlayerList!.getNthPlayer(currentIndex)!
+    if ((playerMask & currentPlayer.getPlayerMask()) !== 0) {
+      threatValueParms.playerIndex = currentIndex
+      circle.drawCircle(hLine, threatValueParms)
+    }
+  }
+}
+
+function checkTerrainExtreme(cell: PartitionCell, data: TerrainExtremeData): number {
+  data.isValid = true
+
+  if (data.minZ) {
+    const tmp = cell.getLoTerrain()
+    if (tmp < data.minZ.value) {
+      data.minZ.value = tmp
+      if (data.minZPos) {
+        cell.getCellCenterPos(refTo(data.minZPos, 'x'), refTo(data.minZPos, 'y'))
+      }
+    }
+  }
+
+  if (data.maxZ) {
+    const tmp = cell.getHiTerrain()
+    if (tmp > data.maxZ.value) {
+      data.maxZ.value = tmp
+      if (data.maxZPos) {
+        cell.getCellCenterPos(refTo(data.maxZPos, 'x'), refTo(data.maxZPos, 'y'))
+      }
+    }
+  }
+
+  return 0 // zero to continue
+}
+
+function cellValueProc(cell: PartitionCell, parms: CellValueProcParms): number {
+  let val = 0
+  for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+    if ((parms.allowedPlayersMasks & parms.allPlayersMask[i]!) !== 0) {
+      if (parms.valueType === ValueOrThreat.VOT_CashValue) {
+        val = (val + cell.getCashValue(i)) >>> 0
+      } else {
+        val = (val + cell.getThreatValue(i)) >>> 0
+      }
+    }
+  }
+
+  // compared without a sign, as in the C++
+  const valueRequired = parms.valueRequired >>> 0
+  if ((val > valueRequired && parms.greaterThan) || (val < valueRequired && !parms.greaterThan)) {
+    return 1
+  }
+
+  return 0
+}
+
+function hLineAddLooker(x1: number, x2: number, y: number, playerIndex: number): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.addLooker(playerIndex)
+  }
+}
+
+function hLineRemoveLooker(x1: number, x2: number, y: number, playerIndex: number): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.removeLooker(playerIndex)
+  }
+}
+
+function hLineAddShrouder(x1: number, x2: number, y: number, playerIndex: number): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.addShrouder(playerIndex)
+  }
+}
+
+function hLineRemoveShrouder(x1: number, x2: number, y: number, playerIndex: number): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.removeShrouder(playerIndex)
+  }
+}
+
+/** Threat and value grow weaker towards the edge of the circle. The four functions below have this in their loops. */
+function threatOrValueAt(x: number, y: number, parms: ThreatValueParms): number {
+  const distance = fround(WWMath.Sqrt_double(WWMath.Pow(fround(x - parms.xCenter), 2) + WWMath.Pow(fround(y - parms.yCenter), 2)))
+  let mulVal = fround(1 - fround(distance / parms.radius))
+  if (mulVal < 0) mulVal = 0
+  else if (mulVal > 1) mulVal = 1
+
+  return REAL_TO_UNSIGNEDINT(fround(fround(parms.threatOrValue) * mulVal))
+}
+
+function hLineAddThreat(x1: number, x2: number, y: number, parms: ThreatValueParms): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.addThreatValue(parms.playerIndex, threatOrValueAt(x, y, parms))
+  }
+}
+
+function hLineRemoveThreat(x1: number, x2: number, y: number, parms: ThreatValueParms): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.removeThreatValue(parms.playerIndex, threatOrValueAt(x, y, parms))
+  }
+}
+
+function hLineAddValue(x1: number, x2: number, y: number, parms: ThreatValueParms): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.addCashValue(parms.playerIndex, threatOrValueAt(x, y, parms))
+  }
+}
+
+function hLineRemoveValue(x1: number, x2: number, y: number, parms: ThreatValueParms): void {
+  const { m_cells, m_cellCountX, m_cellCountY } = G.ThePartitionManager!
+  if (y < 0 || y >= m_cellCountY || x1 >= m_cellCountX || x2 < 0) return
+
+  for (let x = x1, cell = y * m_cellCountX + x1; x <= x2; ++x, ++cell) {
+    if (x < 0 || x >= m_cellCountX) continue
+    m_cells[cell]!.removeCashValue(parms.playerIndex, threatOrValueAt(x, y, parms))
+  }
 }

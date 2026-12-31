@@ -34,6 +34,6 @@ export function PointInsideRect3D(bl: Coord3D | null, tl: Coord3D | null, br: Co
 
 export function PointInsideArea2D(ptToTest: Coord2D | null, area: Coord2D | null, numPointsInArea: number): boolean { return untranslated('PointInsideArea2D') }
 
-export function PointInsideArea2D_Coord3D_Coord3D_Int(ptToTest: Coord3D | null, area: Coord3D | null, numPointsInArea: number): boolean { return untranslated('PointInsideArea2D_Coord3D_Coord3D_Int') }
+export function PointInsideArea2D_Coord3D_Coord3D_Int(ptToTest: Coord3D | null, area: readonly Coord3D[] | null, numPointsInArea: number): boolean { return untranslated('PointInsideArea2D_Coord3D_Coord3D_Int') }
 
 export function ShortestDistancePointToSegment2D(a: Coord2D | null, b: Coord2D | null, pt: Coord2D | null, outDistance: Ref<number> | null, outPosition: Coord2D | null, outU: Ref<number> | null): void { return untranslated('ShortestDistancePointToSegment2D') }
