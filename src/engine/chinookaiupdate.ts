@@ -869,7 +869,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     }
 
     // Just a handy spot to handle that groovy client effect of the rotor wash
-    if (this.getObject()!.getShroudedStatus(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) === ObjectShroudStatus.OBJECTSHROUD_CLEAR) {
+    if (!RTS.GENERALS && this.getObject()!.getShroudedStatus(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) === ObjectShroudStatus.OBJECTSHROUD_CLEAR) {
       if (this.m_flightStatus === CHINOOK_LANDING || this.m_flightStatus === CHINOOK_TAKING_OFF || this.m_flightStatus === CHINOOK_LANDED) {
         const pos = washPos.set(this.getObject()!.getPosition()!)
         let chopperElevation = pos.z
