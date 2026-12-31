@@ -37,6 +37,8 @@ const moved = new Matrix3D()
 export class FramePacer {
   /** Are there pictures between the frames of the logic? */
   m_between = false
+  /** Is the picture that is drawn now one of them? What a picture uses up is left for the next whole one then. */
+  m_drawsBetween = false
   /** Seconds since the picture before, for what moves by the picture. */
   private m_updateTime = 0
   /** Frames of the logic that are due, with the part of the next one that has passed. */

@@ -488,7 +488,9 @@ export class W3DDisplay extends Display {
     const primaryW3DView = this.getFirstView() as W3DView
     primaryW3DView.updateBetween()
     if (G.TheWaterRenderObj && G.TheWritableGlobalData!.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!)
+    G.TheFramePacer!.m_drawsBetween = true
     this.renderFrame(Clock.timeGetTime())
+    G.TheFramePacer!.m_drawsBetween = false
     G.TheFramePacer!.moveBack()
   }
 
@@ -544,7 +546,7 @@ export class W3DDisplay extends Display {
       const width = displayString.getWidth() > this.getWidth() ? 20 : toInt((this.getWidth() - displayString.getWidth()) / 2)
       displayString.draw(width, height, color, backColor)
 
-      this.m_cinematicTextFrames--
+      if (!G.TheFramePacer?.m_drawsBetween) this.m_cinematicTextFrames--
     }
 
     if (this.m_debugDisplayCallback) {
