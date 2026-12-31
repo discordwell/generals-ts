@@ -28,9 +28,9 @@ const fround = Math.fround
 
 const nk = new StaticNameKey('SlavedUpdate')
 
-/** Multiplier from stating distance from tunnel, to max distance from */
+/** How many times the guarding range a slave may be away from its master, whatever it is doing */
 const STRAY_MULTIPLIER = 2
-/** Our moveTo commands and pathfinding can't handle people in the way, so quit trying to hump someone on your spot */
+/** Our moveTo commands and pathfinding can't handle people in the way, so quit trying when someone is on your spot */
 const CLOSE_ENOUGH = 15
 const CLOSE_ENOUGH_SQR = CLOSE_ENOUGH * CLOSE_ENOUGH
 
@@ -176,7 +176,6 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     if (ai) ai.aiGoProne(info, CommandSourceType.CMD_FROM_AI)
   }
 
-  /** Deciding whether or not to make new guys */
   override update(): UpdateSleepTime {
     if (this.m_framesToWait > 0) this.m_framesToWait--
     if (this.m_repairState === RepairStates.REPAIRSTATE_NONE) {
@@ -607,6 +606,7 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     // the wander range radius of the pinned position, and we'll go there.
     if (data.m_repairRange) {
       // Allow me to wander away from the pinnedPosition.
+      // A fault of the C++: this leaves a place on the map where update wants an offset, so the first order to guard after a repair leads far away.
       const randomDirection = randomRadians()
       this.m_guardPointOffset.set(master.getPosition()!)
       this.m_guardPointOffset.x = fround(this.m_guardPointOffset.x + fround(data.m_repairRange * Cos(randomDirection)))
