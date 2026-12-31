@@ -106,7 +106,6 @@ const terrainZ = ref(0)
 
 export interface Radar extends SubsystemInterface {}
 export abstract class Radar extends Snapshot implements SubsystemInterface {
-  m_name = ''
   /** true when radar is not visible */
   m_radarHidden = false
   /** true when radar is forced to be on */

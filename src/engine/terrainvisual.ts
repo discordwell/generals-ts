@@ -27,8 +27,6 @@ import {
 /** Device independent implementation for visual terrain */
 export interface TerrainVisual extends SubsystemInterface {}
 export abstract class TerrainVisual extends Snapshot implements SubsystemInterface {
-  m_name = ''
-
   init(): void {}
 
   reset(): void {}

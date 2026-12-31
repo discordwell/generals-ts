@@ -245,7 +245,6 @@ export interface W3DView extends SubsystemInterface {}
  * W3DView implementation of the game view class.  This allows us to create a "window" into the game world that can be sized and contains controls for manipulating the camera
  */
 export class W3DView extends View implements SubsystemInterface {
-  m_name: string = ''
   /** camera representation for 3D scene */
   m_3DCamera: CameraClass | null = null
   /** camera for UI overlayed on top of 3D scene */

@@ -92,7 +92,6 @@ const getLocalPlayerIndex = (): number => (G.ThePlayerList ? G.ThePlayerList.get
 /** The world: the ground, all models, their lights and what lies between the player and them. */
 export interface RTS3DScene extends SubsystemInterface {}
 export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
-  m_name = 'RTS3DScene'
   /** In the order of the C++'s list: a new one comes to the front. */
   protected readonly m_dynamicLightList: W3DDynamicLight[] = []
   protected m_drawTerrainOnly = false
@@ -873,7 +872,6 @@ function renderStenciledPlayerColor(color: number, stencilRef: number, clear = f
 /** What lies flat on the screen: a circle of one colour. */
 export interface RTS2DScene extends SubsystemInterface {}
 export class RTS2DScene extends SimpleSceneClass implements SubsystemInterface {
-  m_name = 'RTS2DScene'
   protected readonly m_status = new W3DStatusCircle()
   protected m_camera: CameraClass | null = null
 

@@ -708,7 +708,6 @@ const meshZ: Ref<number> = { value: 0 }
 /** Logical terrain representation for the game logic side: what does not depend on the device. */
 export interface TerrainLogic extends SubsystemInterface {}
 export class TerrainLogic extends Snapshot implements SubsystemInterface {
-  m_name = ''
   /** width of map samples */
   m_mapDX = 0
   /** height of map samples */
