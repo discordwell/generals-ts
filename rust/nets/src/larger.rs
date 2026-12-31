@@ -12,6 +12,8 @@ pub struct Small<'a> {
     pub goes: [bool; 2],
     /// It was packed in blocks (DXT). What is narrower than their noise is not held to it.
     pub is_packed: bool,
+    /// It was sharpened until a point had nothing of the one beside it, as the ground of these games is. Nets take that for lines and draw worms: they see it softer, and what they drew gets its contrast back.
+    pub is_sharpened: bool,
     /// Its cover says where the player's colour goes, and hides nothing.
     pub is_mask: bool,
 }
@@ -32,11 +34,15 @@ pub fn larger(small: &Small, shares: &[(&Net, f32)], for_cover: &Net) -> Vec<[u8
         fill_edges(&mut colours, small);
     }
     let cover = part(1, 3);
+    let softer = small.is_sharpened.then(|| blur(&colours, 0.6, goes));
     let mut mixed = T::new(4 * w, 4 * h, 3);
     for (net, share) in shares {
-        mixed.v.iter_mut().zip(&run(net, &colours, goes).v).for_each(|(to, from)| *to += share * from);
+        mixed.v.iter_mut().zip(&run(net, softer.as_ref().unwrap_or(&colours), goes).v).for_each(|(to, from)| *to += share * from);
     }
-    let large = held(mixed, &colours, if small.is_packed { 1.2 } else { 0.7 }, goes);
+    let mut large = held(mixed, &colours, if small.is_packed || small.is_sharpened { 1.2 } else { 0.7 }, goes);
+    if small.is_sharpened {
+        strengthen(&mut large, &colours, goes);
+    }
     let is_solid = small.points.iter().all(|p| p[3] == 255);
     let cover = if is_solid { vec![1.0; 16 * w * h] } else { larger_cover(for_cover, &cover, goes) };
     let byte = |number: f32| (number * 255.0 + 0.5) as u8;
@@ -168,6 +174,25 @@ fn bicubic(t: &T, by: usize, goes: [bool; 2]) -> T {
 fn beyond_flat(at: i32, size: usize, goes: bool) -> usize {
     if goes { at.rem_euclid(size as i32) as usize } else { at.clamp(0, size as i32 - 1) as usize }
 }
+/// What is fine is made stronger, place by place, until it has the contrast of the small one. Of that a quarter is left out: from afar nobody saw the step from point to point.
+fn strengthen(large: &mut T, small: &T, goes: [bool; 2]) {
+    let now = smaller(large, 4);
+    let power = |t: &T| {
+        let mut fine = blur(t, 2.0, goes);
+        fine.v.as_chunks_mut::<3>().0.iter_mut().zip(t.v.as_chunks::<3>().0).for_each(|(wide, p)| {
+            *wide = [(0..3).map(|c| (p[c] - wide[c]).powi(2)).sum(); 3];
+        });
+        blur(&fine, 4.0, goes)
+    };
+    let mut gain = power(small);
+    gain.v.iter_mut().zip(&power(&now).v).for_each(|(was, is)| *was = (0.75 * *was / (is + 1e-6)).sqrt().clamp(1.0, 1.4));
+    let gain = bicubic(&gain, 4, goes);
+    let wide = bicubic(&blur(&now, 2.0, goes), 4, goes);
+    for ((x, wide), gain) in large.v.iter_mut().zip(&wide.v).zip(&gain.v) {
+        *x = (wide + (*x - wide) * gain).clamp(0.0, 1.0);
+    }
+}
+
 /// Each point the mean of those around it, by a bell
 fn blur(t: &T, wide: f32, goes: [bool; 2]) -> T {
     let reach = (2.5 * wide).ceil() as i32;
