@@ -1,0 +1,81 @@
+//! What the crate math gives for many numbers, for judge/rust-math.ts, which holds it against the original's C and C++.
+//!
+//!   mathjudge                       the names of the tests
+//!   mathjudge FROM TO NAME...       a line for each test: its name and one checksum for each block from FROM up to TO, on THREADS threads
+//!   mathjudge where                 where this program lies, to be started without `rust/x`
+//!   mathjudge detail NAME BLOCK     each word of that block with the line of the test that gave it
+#![allow(non_snake_case)]
+#![allow(clippy::disallowed_methods, clippy::eq_op)] // a NaN is found by x != x
+
+mod judge;
+mod numbers;
+mod random;
+mod wwmath;
+
+use judge::Judge;
+use threads::Threads;
+
+/** The tests in one row. `every:` goes over all floats there are. */
+fn tests() -> Vec<String> {
+    let numbers = numbers::FUNCTIONS.iter().map(|(name, _)| name.to_string());
+    let every = numbers::FUNCTIONS.iter().filter(|(_, f)| matches!(f, numbers::Function::F1(_))).map(|(name, _)| format!("every:{name}"));
+    let wwmath = wwmath::TESTS.iter().map(|(name, _)| name.to_string());
+    numbers.chain(every).chain(wwmath).chain(["random:original".to_string(), "random:reference".to_string()]).collect()
+}
+
+fn run(name: &str, block: u32, log: bool) -> Judge {
+    let mut j = Judge::new(block);
+    if log {
+        j.log = Some(Vec::new());
+    }
+    let function = |name: &str| numbers::FUNCTIONS.iter().find(|(n, _)| *n == name).map(|(_, f)| f);
+    if let Some(name) = name.strip_prefix("every:") {
+        numbers::every(function(name).expect(name), block, &mut j);
+    } else if let Some(function) = function(name) {
+        numbers::block(function, &mut j);
+    } else if let Some((name, test)) = wwmath::TESTS.iter().find(|(n, _)| *n == name) {
+        wwmath::block(name, *test, &mut j);
+    } else if name.starts_with("random:") {
+        random::run(&mut j, name == "random:reference");
+    } else {
+        panic!("no test {name}");
+    }
+    j
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words[..] {
+        [] => println!("{}", tests().join("\n")),
+        ["where"] => println!("{}", std::env::current_exe().unwrap().display()),
+        ["detail", name, block] => {
+            for (line, word) in run(name, block.parse().unwrap(), true).log.unwrap() {
+                println!("{line} {word:08x}");
+            }
+        }
+        [from, to, ref names @ ..] => {
+            let (from, to): (u32, u32) = (from.parse().unwrap(), to.parse().unwrap());
+            let threads = Threads::from_environment();
+            for name in names {
+                let mut hashes = vec![0; (to - from) as usize];
+                // One test after the other: which game runs is the same for all threads.
+                threads.each(&mut hashes[..], 1, |i, hash| hash[0] = run(name, from + i as u32, false).hash);
+                println!("{name} {}", hashes.iter().map(|h| format!("{h:08x}")).collect::<Vec<_>>().join(" "));
+            }
+        }
+        _ => panic!("see the head of mathjudge/src/main.rs"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /** The first block of each test, as the original's C and C++ give it: judge/rust-math.ts has compared far more of them. */
+    #[test]
+    fn first_blocks_are_the_original_s() {
+        for line in include_str!("known.txt").lines() {
+            let (name, hash) = line.split_once(' ').unwrap();
+            assert_eq!(format!("{:08x}", super::run(name, 0, false).hash), hash, "{name}");
+        }
+    }
+}

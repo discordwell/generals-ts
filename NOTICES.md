@@ -7,7 +7,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 |---|---|---|
 | [GeneralsX](https://github.com/fbraz3/GeneralsX) and [TheSuperHackers](https://github.com/TheSuperHackers/GeneralsGameCode) | Repairs of crashes, and some of what a player of today expects | `framepacer.ts`, `comfort.ts`, `headlessgameengine.ts` and `nullaudiomanager.ts` in `src/engine`, the places there whose comment speaks of the reference or of GeneralsX, and the patches in `tools/original` |
 | [FFmpeg](https://ffmpeg.org) | The decoder of the films | `src/formats/bink.ts`, `src/formats/binkdata.ts` |
-| [GameMath](https://github.com/TheSuperHackers/GameMath), after FreeBSD's msun and Sun's FDLIBM | Sines, powers, logarithms | `src/engine/gamemath.ts` |
+| [GameMath](https://github.com/TheSuperHackers/GameMath), after FreeBSD's msun and Sun's FDLIBM | Sines, powers, logarithms | `src/engine/gamemath.ts`, `rust/math/src/gamemath.rs` |
 | Makoto Matsumoto and Takuji Nishimura | The Mersenne twister, by way of Electronic Arts' `random.cpp` | `src/engine/mapper.ts` |
 | Mark Adler, `puff.c` of [zlib](https://zlib.net) | How a deflated file is unpacked | `src/formats/inflate.ts` |
 | [Wine](https://www.winehq.org) | Names and numbers of Direct3D 8, out of its headers | `src/engine/d3d8types.ts` |
@@ -23,7 +23,7 @@ Copyright (c) 2007-2011 Peter Ross, Copyright (c) 2009 Konstantin Shishkov, Copy
 
 ## GameMath
 
-Translated to TypeScript and changed.
+Translated to TypeScript and to Rust, and changed.
 
 ```
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.

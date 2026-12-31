@@ -66,7 +66,7 @@ Not repaired, though pictures of the reference show it otherwise: the round mark
 - Sine, cosine, tangent, their inverses, powers and logarithms come from `src/engine/gamemath.ts` and never from `Math`. Exact by definition, and therefore allowed: `Math.sqrt` (rounded for a float), `Math.abs`, `Math.floor`, `Math.ceil`.
 - `WWMath::Pow`, `Atan` and `Atan2` on doubles go through the float functions in the reference. Keep that.
 
-`src/engine/gamemath.ts` is written by `tools/gamemath.ts` from the C. `node judge/numbers.ts <folder of GameMath> 128` compares all of it with the compiled C, bit by bit.
+`src/engine/gamemath.ts` is written by `tools/gamemath.ts` from the C (`tools/gamemathtree.ts` reads it). `node judge/numbers.ts <folder of GameMath> 128` compares all of it with the compiled C, bit by bit.
 
 `node tools/rounding.ts <folder of the reference> <translated .ts files>` compares the type of each operation with what clang says of the C++, and names forgotten and superfluous roundings with file and line.
 Run it on each file of the game that you translate. It judges one operation at a time, so it can report what a later step makes right again; read each line. Its head says what it does not see.

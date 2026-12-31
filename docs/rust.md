@@ -43,6 +43,20 @@ program for one thread runs, with the same results. SIMD is of the fixed kind, w
 `rust/x check` refuses what gives another result on another machine: sines and powers of the standard library, `min` and `max` of floats, a fused multiply-add, the chance order of `HashMap`. `rust/clippy.toml` has the list and says what
 stands there instead. A crate in which that does no harm allows it at its top. A result must not hang on the number of threads either: the crate `threads` cuts the work into the same parts however many there are.
 
+## Arithmetic
+
+The crate `math` has what `src/engine` keeps in `gamemath.ts`, `wwmath.ts`, `matrix3d.ts`, `quat.ts`, `basetype.ts` and so on, a file for each, with the same names and endings (`Rotate_Z_float_float`). What is Rust's way here:
+
+- The structs are plain numbers side by side, `Copy` and `repr(C)`. `a = b` copies. The C++'s operators are Rust's: `a + b`, `a * k`, `m * v`, `m[i][j]` for `Row[i][j]`, `v[i]`.
+- What the C++ writes into a parameter comes back as the result: `Vector3::Cross_Product(&a, &b)`. So it never reads what it has just written. The constructors with other parameters are functions `of_...`: `Matrix3D::of_Quaternion_Vector3(&q, &p)`.
+- A float becomes an int by `toInt` (`REAL_TO_INT`), or by one of the other rules of `basetype.rs`, never by `as`: `as` gives another number for what does not fit.
+- Whoever looks at the bits of a float (a checksum, a file) asks `realBits` and not `to_bits`: which NaN an operation gives depends on the machine.
+- `gamemath.rs` is written by `tools/gamemath-rust.ts` from the C, by way of clang's syntax tree, as `gamemath.ts` is by `tools/gamemath.ts`.
+- A rule asks for a random number through the trait `RandomStream`. In the exact order `Seed` stands behind it, the original's generator.
+
+`node judge/rust-math.ts <GeneralsX> <GameMath> <GameEngine> --ways native,node,chromium,firefox,webkit` holds all of it against the compiled C and C++, over the inputs of `judge/numbers.ts`, `judge/wwmath.ts` and `judge/random.ts`.
+With `--every 4096` the functions of one float are compared for every float there is. `rust/x test mathjudge` does the first block of each, without the C.
+
 ## The rules, saved games and the judge: one declaration
 
 A class is declared once, with the macro `fields!` of the crate `fields`, whose head has all of its forms:
@@ -68,6 +82,8 @@ The first is what a block of an INI file is read into, the second what a saved g
 
 | crate | |
 |---|---|
+| `math` | Sines, vectors, matrices, coordinates, float to int, random numbers, checksum |
+| `mathjudge` | The same over many inputs, for `judge/rust-math.ts` |
 | `text` | `AsciiString`, `UnicodeString`, and names as numbers |
 | `enums` | The enums and lists of names of `src/engine/enums.ts`, written by `tools/rustenums.ts` |
 | `ini` | Lines, tokens and numbers of an INI file, and the parse functions of `INI.cpp` |

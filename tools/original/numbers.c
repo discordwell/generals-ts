@@ -42,7 +42,15 @@ static void put_wide(double d) { uint64_t w; if (d != d) w = 0x7ff8000000000000u
 #define TWO(n) RUN(n, { float a = number(); float c = number(); put(gm_##n(a, c)); })
 #define WIDE(n) RUN(n, put_wide(gm_##n(wide())))
 
+/* numbers every NAME FROM TO: all floats there are, in 4096 parts of 2^20. */
+#define EVERY(n) if (!strcmp(argv[2], #n)) for (uint32_t part = from; part < to; part++) { \
+    hash = 2166136261u; \
+    for (uint32_t i = 0; i < 1u << 20; i++) { uint32_t bits = part << 20 | i; float f; memcpy(&f, &bits, 4); put(gm_##n(f)); } \
+    printf("every:%s %u %08x\n", #n, part, hash); \
+  }
+
 int main(int argc, char **argv) {
+  if (argc > 4 && !strcmp(argv[1], "every")) { uint32_t from = atoi(argv[3]), to = atoi(argv[4]); F1(EVERY) return 0; }
   long blocks = argc > 1 ? atol(argv[1]) : 16;
   const char *only = argc > 2 ? argv[2] : 0;
   F1(ONE) F2(TWO) D1(WIDE)
