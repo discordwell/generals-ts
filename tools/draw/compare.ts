@@ -135,7 +135,13 @@ function compare(data: CompareOrder): Compared[] {
     drawing.takeFrame(writer.end(1))
     drawing.gl.clearColor(...BACKGROUND, 1)
     drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)
-    const units = drawing.draw(view(width, height, 1, WW3D.Get_Sync_Time()))
+    const seen = view(width, height, 1, WW3D.Get_Sync_Time())
+    if (data.enhance) {
+      // What takes long to make comes picture by picture.
+      for (let i = 0; i < 30; i++) drawing.draw(seen)
+      drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)
+    }
+    const units = drawing.draw(seen)
     const error = drawing.gl.getError()
     if (error) throw new Error(`WebGL says ${error}`)
     answers.push({ width, height, engine, crate: pixels(drawing.gl, width, height), units })

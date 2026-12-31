@@ -14,8 +14,10 @@ pub const DETAIL_ADD: u32 = 4;
 pub const CONTROLLED: u32 = 8;
 /// The whole unit can be seen through. The colours come multiplied by their opacity.
 pub const VEILED: u32 = 16;
-const NAMES: [(u32, &str); 5] =
-    [(ALPHA_TEST, "ALPHA_TEST"), (DETAIL_SCALE, "DETAIL_SCALE"), (DETAIL_ADD, "DETAIL_ADD"), (CONTROLLED, "CONTROLLED"), (VEILED, "VEILED")];
+/// Vertices of a skin that go with two bones: enhance_curves.rs
+pub const SOFT: u32 = 256;
+const NAMES: [(u32, &str); 6] =
+    [(SOFT, "SOFT"), (ALPHA_TEST, "ALPHA_TEST"), (DETAIL_SCALE, "DETAIL_SCALE"), (DETAIL_ADD, "DETAIL_ADD"), (CONTROLLED, "CONTROLLED"), (VEILED, "VEILED")];
 
 pub const LIGHTS: usize = 64;
 pub const HOUSES: usize = 16;
@@ -91,16 +93,14 @@ Bone boneAt(uint at) {
 #endif
 }
 
-/// Turns a point of the model and a direction into those of the world. False if nobody sees the mesh.
-bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
-  uint before = unit.y & 0x7fffffffu;
-  uvec4 now0 = row(unit.x, 0u), now1 = row(unit.x, 1u), old0 = row(before, 0u), old1 = row(before, 1u);
+/// Takes a point that hangs on a bone and a direction to where they are in the model. False if nobody sees what hangs there.
+bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
   float phase = eye.w;
 #ifdef CONTROLLED
   Bone a = boneAt(unit.w + bone), b = boneAt(unit.z + bone);
   float part = phase;
 #else
-  float frames = float(unit.w >> 16), last = uintBitsToFloat(before == unit.y ? old0.w : now0.w), step = uintBitsToFloat(now0.w) - last;
+  float frames = float(unit.w >> 16), last = uintBitsToFloat((unit.y >> 31) == 0u ? old0.w : now0.w), step = uintBitsToFloat(now0.w) - last;
   step -= frames * round(step / frames); // The first frame follows the last one.
   float at = last + step * phase;
   at -= frames * floor(at / frames);
@@ -108,11 +108,37 @@ bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
   uint stride = unit.w & 65535u, next = part == 0. ? uint(whole) : uint(whole) + 1u;
   Bone a = boneAt(unit.z + uint(whole) * stride + bone), b = boneAt(unit.z + (float(next) >= frames ? 0u : next) * stride + bone);
 #endif
-  if ((part < 1. ? a.place.w : b.place.w) == 0. || (mesh < 32u && ((now1.w >> mesh) & 1u) != 0u)) return false;
-  vec4 boneTurn = between(a.turn, b.turn, part), turn = between(turnOf(old1.xy), turnOf(now1.xy), phase);
-  spot = rotate(boneTurn, spot) + mix(a.place.xyz, b.place.xyz, part);
-  spot = rotate(turn, spot) * uintBitsToFloat(row(unit.x, 3u).w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), phase);
-  normal = rotate(turn, rotate(boneTurn, normal));
+  vec4 turn = between(a.turn, b.turn, part);
+  spot = rotate(turn, spot) + mix(a.place.xyz, b.place.xyz, part);
+  normal = rotate(turn, normal);
+  return (part < 1. ? a.place.w : b.place.w) != 0.;
+}
+
+#ifdef SOFT
+layout(location=10) in vec3 placeThere; // as the second bone has it, whose number is above that of the first one
+layout(location=11) in uint normalThere; // and how much it holds the point
+#endif
+
+/// Turns a point of the model and a direction into those of the world. False if nobody sees the mesh.
+bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
+  uint before = unit.y & 0x7fffffffu;
+  uvec4 now0 = row(unit.x, 0u), now1 = row(unit.x, 1u), old0 = row(before, 0u), old1 = row(before, 1u);
+#ifdef SOFT
+  bool isSeen = hang(bone & 255u, now0, old0, spot, normal);
+  if ((normalThere >> 24) != 0u) {
+    vec3 other = placeThere, up = vec3(ivec3(normalThere << 24, normalThere << 16, normalThere << 8) >> 24);
+    hang(bone >> 8, now0, old0, other, up);
+    float part = float(normalThere >> 24) / 255.;
+    spot = mix(spot, other, part);
+    normal = normalize(mix(normal, normalize(up), part));
+  }
+#else
+  bool isSeen = hang(bone, now0, old0, spot, normal);
+#endif
+  if (!isSeen || (mesh < 32u && ((now1.w >> mesh) & 1u) != 0u)) return false;
+  vec4 turn = between(turnOf(old1.xy), turnOf(now1.xy), eye.w);
+  spot = rotate(turn, spot) * uintBitsToFloat(row(unit.x, 3u).w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), eye.w);
+  normal = rotate(turn, normal);
   return true;
 }
 ";

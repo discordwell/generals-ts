@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 
 use crate::effects::Effects;
 use crate::enhance::Enhance;
+use crate::enhance_curves::Bent;
+use crate::enhance_shapes::{LEVELS, Shapes};
 use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex, Words};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
-use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, Traits, VEILED};
+use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, SOFT, Traits, VEILED};
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
@@ -95,6 +97,21 @@ struct Run {
     count: u32,
 }
 
+/// Units of a kind in the list of instances, by the level of their shape: enhance_shapes.rs
+#[derive(Clone, Copy, Default)]
+struct Runs {
+    first: u32,
+    counts: [u32; LEVELS],
+}
+impl Runs {
+    fn all(&self) -> Run {
+        Run { first: self.first, count: self.counts.iter().sum() }
+    }
+    fn of(&self, level: usize) -> Run {
+        Run { first: self.first + self.counts[..level].iter().sum::<u32>(), count: self.counts[level] }
+    }
+}
+
 /// Something that has to be drawn after what stands behind it.
 #[derive(Clone, Copy)]
 struct Item {
@@ -102,6 +119,7 @@ struct Item {
     place: [f32; 3],
     depth: f32,
     turn: u32,
+    level: u32,
     is_veiled: bool,
     /// How many others have to be there before: `layers`
     layer: u32,
@@ -140,6 +158,8 @@ fn layers(items: &mut [Item], board: &mut Vec<(u32, u32)>) {
 /// What WebGL is set to. Only what differs is said again.
 #[derive(Default)]
 struct State {
+    /// Whether the array of the rounder shapes is bound
+    is_round: Option<bool>,
     blend: Option<(u32, u32)>,
     writes_depth: Option<bool>,
     two_sided: Option<bool>,
@@ -157,6 +177,7 @@ pub struct Scene {
     pub shadows: Shadows,
     pub enhance: Enhance,
     pub effects: Effects,
+    shapes: Shapes,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -181,10 +202,14 @@ pub struct Scene {
     last_turns: Vec<Vec<u32>>,
     // Of one picture
     instances: Vec<Instance>,
-    runs: Vec<[Run; 2]>,
+    runs: Vec<[Runs; 2]>,
+    /// Whether anyone in the picture has this level
+    has_level: [bool; LEVELS],
     items: Vec<Item>,
     board: Vec<(u32, u32)>,
-    casters: Vec<Run>,
+    casters: Vec<Runs>,
+    /// Room for `choose`: the instances of the higher levels, until those of the lower ones are all there
+    later: [Vec<Instance>; LEVELS - 1],
     pub visible: usize,
     view: View,
     planes: [[f32; 4]; 6],
@@ -232,6 +257,7 @@ impl Scene {
             shadows: Shadows::None,
             enhance: Enhance::default(),
             effects: Effects::default(),
+            shapes: Shapes::default(),
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
@@ -252,9 +278,11 @@ impl Scene {
             last_turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
+            has_level: [false; LEVELS],
             items: Vec::new(),
             board: Vec::new(),
             casters: Vec::new(),
+            later: Default::default(),
             visible: 0,
             view: View::default(),
             planes: [[0.0; 4]; 6],
@@ -339,33 +367,9 @@ impl Scene {
         }
         let Geometry { vertices, indices, rims } = &self.geometry;
         fill(self.array, self.buffers, vertices, indices);
-        let size = size_of::<Vertex>() as u32;
-        let floats = [
-            (0, 3, gl::FLOAT, 0),
-            (1, 3, gl::SHORT, 12),
-            (3, 4, gl::FLOAT, 20),
-            (4, 4, gl::UNSIGNED_BYTE, 36),
-            (5, 3, gl::UNSIGNED_BYTE, 40),
-            (6, 3, gl::UNSIGNED_BYTE, 44),
-        ];
-        for (index, count, kind, offset) in floats {
-            gl::enable_vertex_attrib_array(index);
-            gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, offset);
-        }
-        // The number of the mesh and the marks lie apart, each behind a colour of three bytes.
-        for (index, kind, offset) in [(2, gl::UNSIGNED_SHORT, 18), (7, gl::UNSIGNED_INT, 40), (9, gl::UNSIGNED_INT, 44)] {
-            gl::enable_vertex_attrib_array(index);
-            gl::vertex_attrib_i_pointer(index, 1, kind, size, offset);
-        }
-
+        lay_vertices(size_of::<Vertex>());
         fill(self.rim_array, self.rim_buffers, &rims.0, &rims.1);
-        let size = size_of::<Rim>() as u32;
-        for (index, count, offset) in [(0, 3, 0), (1, 3, 12), (3, 1, 28)] {
-            gl::enable_vertex_attrib_array(index);
-            gl::vertex_attrib_pointer(index, count, gl::FLOAT, 0, size, offset);
-        }
-        gl::enable_vertex_attrib_array(2);
-        gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
+        lay_rims();
 
         let count = self.baked.len();
         round_up(&mut self.baked, POSES_A_ROW);
@@ -391,6 +395,7 @@ impl Scene {
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
     pub fn begin(&mut self, view: &View) {
         self.send_new();
+        self.shapes.work(&self.models, &self.geometry, lay_round);
         self.view = *view;
         self.planes = planes(&view.camera);
         self.choose();
@@ -418,7 +423,7 @@ impl Scene {
                 self.draw_spots();
                 self.draw_stages(&[Stage::Solid, Stage::Edges]);
             }
-            Part::Shadows if self.casters.iter().any(|run| run.count > 0) => {
+            Part::Shadows if self.casters.iter().any(|runs| runs.all().count > 0) => {
                 let cover = self.cover.take().unwrap_or_else(shadow::cover);
                 shadow::count_volumes(kept, &cover, || self.draw_casters());
                 self.cover = Some(cover);
@@ -466,20 +471,26 @@ impl Scene {
 
     /// The walls of all shadows, one call for each kind
     fn draw_casters(&mut self) {
-        gl::bind_vertex_array(self.rim_array);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        for number in 0..self.casters.len() {
-            let run = self.casters[number];
-            let model = &self.models[self.frames.groups[number].model];
-            let (first, count) = model.walls;
-            if run.count == 0 || count == 0 {
-                continue;
+        for level in 0..LEVELS {
+            let mut is_bound = false;
+            for number in 0..self.casters.len() {
+                let run = self.casters[number].of(level);
+                let kind = self.frames.groups[number].model;
+                let model = &self.models[kind];
+                let (first, count) = if level == 0 { model.walls } else { self.shapes.walls(kind, level) };
+                if run.count == 0 || count == 0 {
+                    continue;
+                }
+                if !std::mem::replace(&mut is_bound, true) {
+                    gl::bind_vertex_array(if level == 0 { self.rim_array } else { self.shapes.rim_array });
+                    gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+                }
+                let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
+                let program = self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
+                gl::use_program(program.number);
+                self.point_to(run);
+                gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
             }
-            let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
-            let program = self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
-            gl::use_program(program.number);
-            self.point_to(run);
-            gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
         }
     }
 
@@ -503,27 +514,23 @@ impl Scene {
                 gl::blend_func(gl::ZERO, gl::SRC_COLOR);
             }
             gl::uniform4f(program.spot, 1.0 / size[0], 1.0 / size[1], 0.5 - offset[0] / size[0], 0.5 + offset[1] / size[1]);
-            let [whole, veiled] = self.runs[number];
+            let [whole, veiled] = self.runs[number].map(|runs| runs.all());
             self.point_to(whole);
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * shader::SPOT_ACROSS * shader::SPOT_ACROSS, whole.count + veiled.count);
         }
     }
 
-    fn begin_units(&self) {
-        gl::bind_vertex_array(self.array);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-    }
-
     fn draw_stages(&mut self, stages: &[Stage]) {
-        self.begin_units();
         let group_of = self.group_of();
         let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
         for &stage in stages {
-            for at in 0..self.turns.len() {
-                let Turn { look, model, batch } = self.turns[at];
-                let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
-                self.draw_run(&mut state, &look, model, batch, false, runs[group][0]);
+            for (level, _) in self.has_level.into_iter().enumerate().filter(|&(_, has)| has) {
+                for at in 0..self.turns.len() {
+                    let Turn { look, model, batch } = self.turns[at];
+                    let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
+                    self.draw_run(&mut state, &look, model, batch, level, false, runs[group][0].of(level));
+                }
             }
         }
         self.runs = runs;
@@ -531,26 +538,26 @@ impl Scene {
 
     /// Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
     fn draw_veiled(&mut self) {
-        self.begin_units();
         let group_of = self.group_of();
         let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
         for at in 0..self.turns.len() {
             let Turn { look, model, batch } = self.turns[at];
             let Some(group) = group_of[model].filter(|_| look.stage < Stage::Sorted) else { continue };
-            self.draw_run(&mut state, &look, model, batch, true, runs[group][1]);
+            for level in 0..LEVELS {
+                self.draw_run(&mut state, &look, model, batch, level, true, runs[group][1].of(level));
+            }
         }
         self.runs = runs;
     }
 
     fn draw_sorted(&mut self) {
-        self.begin_units();
         let mut state = State::default();
         let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
-        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.is_veiled) == (b.layer, b.turn, b.is_veiled)) {
+        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.is_veiled, a.level) == (b.layer, b.turn, b.is_veiled, b.level)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
-            self.draw_run(&mut state, &look, model, batch, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
+            self.draw_run(&mut state, &look, model, batch, same[0].level as usize, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
         }
         self.items = items;
@@ -574,6 +581,16 @@ impl Scene {
         // How much larger something is in the picture than its size over its distance
         let wide =
             view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
+        // How many points of the picture a step of the world is at a distance of 1
+        let points = wide * view.viewport[2] as f32 * 0.5;
+        let shapes = &mut self.shapes;
+        let step = self.enhance.shapes;
+        let forward = view.camera[3];
+        let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
+            let depth = dot([forward[0], forward[1], forward[2]], [ball[0], ball[1], ball[2]]) + forward[3];
+            shapes.level(model, ball[3] / scale, points * scale / if depth > 1.0 { depth } else { 1.0 }, step)
+        };
+        self.has_level = [true, false, false];
         for &Group { model, first, veiled, end } in &self.frames.groups {
             let sorted = &self.last_turns[model];
             let run = [(first..veiled, false), (veiled..end, true)].map(|(range, is_veiled)| {
@@ -584,8 +601,13 @@ impl Scene {
                         continue;
                     }
                     let instance = self.frames.instances[at];
-                    self.instances.push(instance);
                     let unit = self.frames.unit(at);
+                    let level = level_of(model, &sphere, unit.scale);
+                    if level == 0 {
+                        self.instances.push(instance)
+                    } else {
+                        self.later[level - 1].push(instance)
+                    }
                     for &turn in sorted {
                         let Batch { meshes, ball, .. } = models[model].batches[self.turns[turn as usize].batch];
                         if meshes != 0 && unit.hidden & meshes == meshes {
@@ -597,17 +619,19 @@ impl Scene {
                         );
                         let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
                         let radius = ball[3] * unit.scale * wide / depth;
-                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, is_veiled, layer: 0, instance });
+                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, is_veiled, layer: 0, instance });
                     }
                 }
-                Run { first: first as u32, count: (self.instances.len() - first) as u32 }
+                let runs = in_levels(first, &mut self.instances, &mut self.later);
+                (0..LEVELS).for_each(|level| self.has_level[level] |= runs.counts[level] > 0);
+                runs
             });
             self.runs.push(run);
         }
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
-        self.items.sort_by_key(|item| (item.layer, item.turn, item.is_veiled));
+        self.items.sort_by_key(|item| (item.layer, item.turn, item.is_veiled, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();
@@ -621,10 +645,11 @@ impl Scene {
                 let end = shadow::end_of(&ball, shadow::own_sun([x, y, z], unit.sun), ball[2] - unit.reach);
                 let is_near = |plane: &[f32; 4], place: Vector| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -ball[3];
                 if planes.iter().all(|plane| is_near(plane, [ball[0], ball[1], ball[2]]) || is_near(plane, end)) {
-                    self.instances.push(self.frames.instances[at]);
+                    let level = level_of(model, &ball, self.frames.unit(at).scale);
+                    if level == 0 { &mut self.instances } else { &mut self.later[level - 1] }.push(self.frames.instances[at]);
                 }
             }
-            self.casters.push(Run { first: start as u32, count: (self.instances.len() - start) as u32 });
+            self.casters.push(in_levels(start, &mut self.instances, &mut self.later));
         }
     }
 
@@ -656,9 +681,16 @@ impl Scene {
         gl::bind_buffer_base(gl::UNIFORM_BUFFER, 0, self.block);
     }
 
-    fn draw_run(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, is_veiled: bool, run: Run) {
-        if run.count == 0 {
+    fn draw_run(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, level: usize, is_veiled: bool, run: Run) {
+        let Batch { first, count, .. } = self.models[model].batches[batch];
+        let (first, count) = if level == 0 { (first, count) } else { self.shapes.span(model, batch, level) };
+        if run.count == 0 || count == 0 {
             return;
+        }
+        if state.is_round != Some(level > 0) {
+            state.is_round = Some(level > 0);
+            gl::bind_vertex_array(if level > 0 { self.shapes.array } else { self.array });
+            gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
         let mut traits = 0;
         for (is_so, bit) in [
@@ -667,6 +699,7 @@ impl Scene {
             (look.detail_kind == 4, DETAIL_ADD),
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && look.blend != Blend::Add, VEILED),
+            (level > 0 && self.shapes.is_soft(model), SOFT),
         ] {
             traits |= if is_so { bit } else { 0 };
         }
@@ -716,7 +749,6 @@ impl Scene {
             state.scroll = Some(scroll);
             gl::uniform4f(scroll_place, scroll[0], scroll[1], scroll[2], scroll[3]);
         }
-        let Batch { first, count, .. } = self.models[model].batches[batch];
         self.point_to(run);
         gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
     }
@@ -728,6 +760,54 @@ impl Default for Scene {
     }
 }
 
+/// Puts those of the higher levels behind the others, which begin at `first`.
+fn in_levels(first: usize, instances: &mut Vec<Instance>, later: &mut [Vec<Instance>; LEVELS - 1]) -> Runs {
+    let mut runs = Runs { first: first as u32, counts: [0; LEVELS] };
+    runs.counts[0] = (instances.len() - first) as u32;
+    for (count, later) in runs.counts[1..].iter_mut().zip(later) {
+        *count = later.len() as u32;
+        instances.append(later);
+    }
+    runs
+}
+
+/// What lies where in a vertex of the buffer that is bound, for the array that is
+fn lay_vertices(size: usize) {
+    let size = size as u32;
+    let floats = [
+        (0, 3, gl::FLOAT, 0),
+        (1, 3, gl::SHORT, 12),
+        (3, 4, gl::FLOAT, 20),
+        (4, 4, gl::UNSIGNED_BYTE, 36),
+        (5, 3, gl::UNSIGNED_BYTE, 40),
+        (6, 3, gl::UNSIGNED_BYTE, 44),
+    ];
+    for (index, count, kind, offset) in floats {
+        gl::enable_vertex_attrib_array(index);
+        gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, offset);
+    }
+    // The number of the mesh and the marks lie apart, each behind a colour of three bytes.
+    for (index, kind, offset) in [(2, gl::UNSIGNED_SHORT, 18), (7, gl::UNSIGNED_INT, 40), (9, gl::UNSIGNED_INT, 44)] {
+        gl::enable_vertex_attrib_array(index);
+        gl::vertex_attrib_i_pointer(index, 1, kind, size, offset);
+    }
+}
+
+fn lay_rims() {
+    let size = size_of::<Rim>() as u32;
+    for (index, count, offset) in [(0, 3, 0), (1, 3, 12), (3, 1, 28)] {
+        gl::enable_vertex_attrib_array(index);
+        gl::vertex_attrib_pointer(index, count, gl::FLOAT, 0, size, offset);
+    }
+    gl::enable_vertex_attrib_array(2);
+    gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
+}
+
+fn lay_instances() {
+    gl::enable_vertex_attrib_array(8);
+    gl::vertex_attrib_divisor(8, 1);
+}
+
 /// Vertices and triangles that stay, and one attribute that goes on with each unit and not with each vertex: `Instance`.
 fn fill<V: Copy>(array: u32, buffers: [u32; 2], vertices: &[V], indices: &[u32]) {
     gl::bind_vertex_array(array);
@@ -737,8 +817,22 @@ fn fill<V: Copy>(array: u32, buffers: [u32; 2], vertices: &[V], indices: &[u32])
     gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, buffers[1]);
     gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(indices) as u32, gl::STATIC_DRAW);
     gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, indices);
-    gl::enable_vertex_attrib_array(8);
-    gl::vertex_attrib_divisor(8, 1);
+    lay_instances();
+}
+
+/// The same for the rounder shapes, whose vertices have more
+fn lay_round(shapes: &Shapes) {
+    shapes.bind(false);
+    let size = size_of::<Bent>();
+    lay_vertices(size);
+    gl::enable_vertex_attrib_array(10);
+    gl::vertex_attrib_pointer(10, 3, gl::FLOAT, 0, size as u32, 48);
+    gl::enable_vertex_attrib_array(11);
+    gl::vertex_attrib_i_pointer(11, 1, gl::UNSIGNED_INT, size as u32, 60);
+    lay_instances();
+    shapes.bind(true);
+    lay_rims();
+    lay_instances();
 }
 
 fn between(sphere: &[[f32; 4]; 2], phase: f32) -> [f32; 4] {

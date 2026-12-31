@@ -3,6 +3,8 @@
 
 pub mod effects;
 pub mod enhance;
+pub mod enhance_curves;
+pub mod enhance_shapes;
 pub mod format;
 pub mod frame;
 pub mod gl;
