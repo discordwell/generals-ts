@@ -230,6 +230,7 @@ export class SuperweaponInfo {
 
     this.setFont(superweaponNormalFont, superweaponNormalPointSize, superweaponNormalBold)
   }
+
   destroy(): void {
     if (this.m_nameDisplayString) G.TheDisplayStringManager!.freeDisplayString(this.m_nameDisplayString)
     this.m_nameDisplayString = null
@@ -237,15 +238,19 @@ export class SuperweaponInfo {
     if (this.m_timeDisplayString) G.TheDisplayStringManager!.freeDisplayString(this.m_timeDisplayString)
     this.m_timeDisplayString = null
   }
+
   getSpecialPowerTemplate(): SpecialPowerTemplate | null { return this.m_powerTemplate }
+
   setFont(superweaponNormalFont: string, superweaponNormalPointSize: number, superweaponNormalBold: boolean): void {
     this.m_nameDisplayString!.setFont(getFont(superweaponNormalFont, superweaponNormalPointSize, superweaponNormalBold))
     this.m_timeDisplayString!.setFont(getFont(superweaponNormalFont, superweaponNormalPointSize, superweaponNormalBold))
   }
+
   setText(name: string, time: string): void {
     this.m_nameDisplayString!.setText(name)
     this.m_timeDisplayString!.setText(time)
   }
+
   drawName(x: number, y: number, color: number, dropColor: number): void { return untranslated('SuperweaponInfo::drawName') }
   drawTime(x: number, y: number, color: number, dropColor: number): void { return untranslated('SuperweaponInfo::drawTime') }
   getHeight(): number { return fround(this.m_nameDisplayString!.getFont()!.height) }
@@ -282,6 +287,7 @@ export class FloatingTextData {
   m_frameCount: number = 0
 
   constructor() { this.m_dString = G.TheDisplayStringManager!.newDisplayString() }
+
   destroy(): void {
     if (this.m_dString) G.TheDisplayStringManager!.freeDisplayString(this.m_dString)
     this.m_dString = null
@@ -503,6 +509,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     InGameUIFile.m_replayWindow = null
   }
+
   override destroy(): void {
     G.TheControlBar?.destroy()
     G.TheControlBar = null
@@ -533,6 +540,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.m_curRadiusCursor.destroy()
     super.destroy()
   }
+
   /** Initialize the in game user interface */
   override init(): void {
     const ini = new INI()
@@ -619,6 +627,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.m_soloNexusSelectedDrawableID = DrawableID.INVALID_DRAWABLE_ID
   }
+
   /** Update the in game user interface */
   override update(): void {
     /// @todo make sure this code gets called even when the UI is not being drawn
@@ -800,6 +809,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     //Keyboard zoom out
     if (this.m_cameraZoomingOut && !this.m_cameraZoomingIn) view.zoomOut()
   }
+
   /** Reset the in game user interface */
   override reset(): void {
     this.m_isQuitMenuVisible = false
@@ -866,10 +876,12 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     UpdateDiplomacyBriefingText('', true)
   }
+
   /** If we want to use the default text color, then we call this function */
   popupMessage(message: string, x: number, y: number, width: number, pause: boolean, pauseMusic: boolean): void {
     this.popupMessage_AsciiString_Int_Int_Int_Color_Bool_Bool(message, x, y, width, this.m_popupMessageColor, pause, pauseMusic)
   }
+
   /** initialize, and popup a message box to the user */
   popupMessage_AsciiString_Int_Int_Int_Color_Bool_Bool(identifier: string, x: number, y: number, width: number, textColor: number, pause: boolean, pauseMusic: boolean): void {
     if (this.m_popupMessageData) this.clearPopupMessageData()
@@ -901,7 +913,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.m_popupMessageData.layout = G.TheWindowManager!.winCreateLayout('InGamePopupMessage.wnd')
     this.m_popupMessageData.layout!.runInit()
   }
+
   getPopupMessageData(): PopupMessageData | null { return this.m_popupMessageData }
+
   /** take care of the logic of clearing the popupMessageData */
   clearPopupMessageData(): void {
     if (!this.m_popupMessageData) return
@@ -914,14 +928,17 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.m_popupMessageData.destroy()
     this.m_popupMessageData = null
   }
+
   /** Interface for display text messages to the user. `text` is the C++'s `format`. */
   messageColor(rgbColor: RGBColor | null, text: string, ...args: FormatArgument[]): void {
     this.addMessageText(format(text, ...args), rgbColor)
   }
+
   /** Interface for display text messages to the user. `text` is the C++'s `format`: a % in it begins a conversion. */
   message(text: string, ...args: FormatArgument[]): void {
     this.addMessageText(format(text, ...args))
   }
+
   /**
    * Same as the unicode message method, but this takes an ascii string which is assumed
    * to me a string manager label
@@ -933,9 +950,11 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // construct the final text after formatting, and add it to the ui
     this.addMessageText(format(stringManagerString, ...args))
   }
+
   /** toggle messages on/off */
   toggleMessages(): void { this.m_messagesOn = !this.m_messagesOn }
   isMessagesOn(): boolean { return this.m_messagesOn }
+
   /** Free any resources we used for our messages */
   freeMessageResources(): void {
     // release display strings and set text to empty
@@ -951,7 +970,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       message.timestamp = 0
     }
   }
+
   getMessageColor(altColor: boolean): number { return altColor ? this.m_messageColor2 : this.m_messageColor1 }
+
   /** interface for military style messages. `duration` in milliseconds */
   militarySubtitle(label: string, duration: number): void {
     // make sure we don't already have a subtitle up there
@@ -998,6 +1019,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_militaryCaptionColor.red & 0xff, this.m_militaryCaptionColor.green & 0xff, this.m_militaryCaptionColor.blue & 0xff, this.m_militaryCaptionColor.alpha & 0xff,
     )
   }
+
   removeMilitarySubtitle(): void {
     // sanity (is there really such a thing in this world?)
     if (!this.m_militarySubtitle) return
@@ -1013,6 +1035,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     //delete it man!
     this.m_militarySubtitle = null
   }
+
   /** display message to use as to why they can't build here */
   displayCantBuildMessage(lbc: LegalBuildCode): void {
     switch (lbc) {
@@ -1046,13 +1069,16 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
         break
     }
   }
+
   /** An area selection is occurring, start graphical "hint". */
   beginAreaSelectHint(msg: GameMessage): void {
     this.m_isDragSelecting = true
     this.m_dragSelectRegion.set(msg.getArgument(0).pixelRegion)
   }
+
   /** An area selection has occurred, finish graphical "hint". */
   endAreaSelectHint(msg: GameMessage): void { this.m_isDragSelecting = false }
+
   /** A move command has occurred, start graphical "hint". */
   createMoveHint(msg: GameMessage): void {
     // first, remove any existing move hint for this source if present
@@ -1076,10 +1102,13 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // wrap around
     if (this.m_nextMoveHint === InGameUI_MAX_MOVE_HINTS) this.m_nextMoveHint = 0
   }
+
   /** An attack command has occurred, start graphical "hint". Empty in the C++ too. */
   createAttackHint(msg: GameMessage): void {}
+
   /** A force attack command has occurred, start graphical "hint". Empty in the C++ too. */
   createForceAttackHint(msg: GameMessage): void {}
+
   /**
    * Details of what is mouse hovered over right now are in this message.  Terrain might result
    * in just a tooltip.  An object might get a tooltip and show its hit points.
@@ -1233,6 +1262,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.setMouseCursor(this.m_mouseModeCursor as Mouse_MouseCursor)
     }
   }
+
   /**
    * A command would be given if a click were to happen, so give a preview hint of what it would be.
    * Changing the mouse cursor is an example
@@ -1430,11 +1460,13 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
         break
     }
   }
+
   /** An garrison command has occurred, start graphical "hint". */
   createGarrisonHint(msg: GameMessage): void {
     const draw = G.TheGameClient!.findDrawableByID(msg.getArgument(0).drawableID)
     if (draw) draw.onSelected()
   }
+
   /** `m_superweapons[playerIndex][powerName].push_back(info)` */
   private pushSuperweapon(playerIndex: number, powerName: string, info: SuperweaponInfo): void {
     const swList = this.m_superweapons[playerIndex]!.get(powerName)
@@ -1470,6 +1502,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.pushSuperweapon(playerIndex, powerName, info)
   }
+
   removeSuperweapon(playerIndex: number, powerName: string, id: ObjectID, powerTemplate: SpecialPowerTemplate | null): boolean {
     const swList = this.m_superweapons[playerIndex]!.get(powerName)
     if (swList !== undefined) {
@@ -1486,6 +1519,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     return false
   }
+
   /** notification for superweapons, etc */
   objectChangedTeam(obj: Object | null, oldPlayerIndex: number, newPlayerIndex: number): void {
     // if we already had it listed, remove and re-add it
@@ -1510,18 +1544,23 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   /** Set the superweapon display enabled or disabled */
   setSuperweaponDisplayEnabledByScript(enable: boolean): void { this.m_superweaponHiddenByScript = !enable }
+
   /** A fault of the C++: it says whether the display is hidden. Nobody asks. */
   getSuperweaponDisplayEnabledByScript(): boolean { return this.m_superweaponHiddenByScript }
+
   hideObjectSuperweaponDisplayByScript(obj: Object | null): void {
     const objID = obj!.getID()
     for (const superweapons of this.m_superweapons) for (const swList of superweapons.values()) for (const info of swList) if (info.m_id === objID) info.m_hiddenByScript = true
   }
+
   showObjectSuperweaponDisplayByScript(obj: Object | null): void {
     const objID = obj!.getID()
     for (const superweapons of this.m_superweapons) for (const swList of superweapons.values()) for (const info of swList) if (info.m_id === objID) info.m_hiddenByScript = false
   }
+
   addNamedTimer(timerName: string, text: string, isCountdown: boolean): void {
     const info = new NamedTimerInfo()
     info.m_timerName = timerName
@@ -1537,6 +1576,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.removeNamedTimer(timerName)
     insert(this.m_namedTimers, timerName, info)
   }
+
   removeNamedTimer(timerName: string): void {
     const info = this.m_namedTimers.get(timerName)
     if (info !== undefined) {
@@ -1545,7 +1585,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_namedTimers.delete(timerName)
     }
   }
+
   showNamedTimerDisplay(show: boolean): void { this.m_showNamedTimers = show }
+
   /** set right-click scroll mode */
   setScrolling(isScrolling: boolean): void {
     if (this.m_isScrolling === isScrolling) return
@@ -1564,17 +1606,22 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.m_isScrolling = isScrolling
   }
+
   isScrolling(): boolean { return this.m_isScrolling }
+
   /** set drag select mode */
   setSelecting(isSelecting: boolean): void {
     if (this.m_isSelecting === isSelecting) return
 
     this.m_isSelecting = isSelecting
   }
+
   isSelecting(): boolean { return this.m_isSelecting }
   setScrollAmount(amt: Coord2D): void { this.m_scrollAmt.set(amt) }
+
   /** Not a copy as in the C++: whoever keeps or changes it copies it. */
   getScrollAmount(): Coord2D { return this.m_scrollAmt }
+
   /**
    * Like the building "placement" mode, clicking on some buttons in the UI require us to
    * provide additional data by clicking on a target object/location in the world.  This
@@ -1614,8 +1661,10 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.m_mouseModeCursor = G.TheMouse!.getMouseCursor()
   }
+
   /** Get the pending gui command */
   getGUICommand(): CommandButton | null { return this.m_pendingGUICommand }
+
   /**
    * User has clicked on a built item that requires placement in the world.  We will
    * record what that thing is so that the we can catch the next click in the world
@@ -1709,11 +1758,13 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   /** Return the thing we're attempting to place */
   getPendingPlaceType(): ThingTemplate | null { return this.m_pendingPlaceType }
   getPendingPlaceSourceObjectID(): ObjectID { return this.m_pendingPlaceSourceObjectID }
   getPreventLeftClickDeselectionInAlternateMouseModeForOneClick(): boolean { return this.m_preventLeftClickDeselectionInAlternateMouseModeForOneClick }
   setPreventLeftClickDeselectionInAlternateMouseModeForOneClick(set: boolean): void { this.m_preventLeftClickDeselectionInAlternateMouseModeForOneClick = set }
+
   /** Start the angle selection interface for selecting building angles when placing them */
   setPlacementStart(start: ICoord2D | null): void {
     // if we have a start point we turn "on" the interface, otherwise we turn it "off"
@@ -1723,23 +1774,28 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_placeAnchorInProgress = true
     } else this.m_placeAnchorInProgress = false
   }
+
   /** Set the end anchor for the angle build interface */
   setPlacementEnd(end: ICoord2D | null): void {
     if (end) this.m_placeAnchorEnd.set(end)
   }
+
   /** Is the angle selection interface for placing building at angles up? */
   isPlacementAnchored(): boolean { return this.m_placeAnchorInProgress }
+
   /** Get the start and end anchor points for the building angle selection interface */
   getPlacementPoints(start: ICoord2D | null, end: ICoord2D | null): void {
     if (start) start.set(this.m_placeAnchorStart)
     if (end) end.set(this.m_placeAnchorEnd)
   }
+
   /** Return the angle of the drawable at the cursor if any */
   getPlacementAngle(): number {
     if (this.m_placeIcon[0]) return this.m_placeIcon[0].getOrientation()
 
     return 0
   }
+
   /** Mark given Drawable as "selected". */
   selectDrawable(draw: Drawable | null): void {
     if (draw!.isSelected() === false) {
@@ -1760,6 +1816,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       G.TheControlBar!.onDrawableSelected(draw)
     }
   }
+
   /** Clear "selected" status of Drawable. */
   deselectDrawable(draw: Drawable | null): void {
     if (draw!.isSelected()) {
@@ -1783,6 +1840,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       G.TheControlBar!.onDrawableDeselected(draw)
     }
   }
+
   /** Clear all drawables' "select" status */
   deselectAllDrawables(postMsg = true): void {
     // loop through all the selected drawables. The list loses each as we deselect it, so we go through a copy.
@@ -1806,17 +1864,21 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       groupMsg.appendBooleanArgument(true)
     }
   }
+
   getSelectCount(): number { return this.m_selectCount }
   getMaxSelectCount(): number { return this.m_maxSelectCount }
   getFrameSelectionChanged(): number { return this.m_frameSelectionChanged }
+
   /** Return the list of all the currently selected Drawable pointers: the list itself. Whoever selects or deselects while he walks it takes a copy. */
   getAllSelectedDrawables(): Drawable[] { return this.m_selectedDrawables }
+
   /** Return the list of all the currently selected Drawable pointers owned by the current player. */
   getAllSelectedLocalDrawables(): Drawable[] {
     this.m_selectedLocalDrawables.length = 0
     for (const draw of this.m_selectedDrawables) if (draw && draw.getObject() && draw.getObject()!.isLocallyControlled()) this.m_selectedLocalDrawables.push(draw)
     return this.m_selectedLocalDrawables
   }
+
   /** Return poiner to the first selected drawable, if any */
   getFirstSelectedDrawable(): Drawable | null {
     // sanity
@@ -1824,26 +1886,31 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     return this.m_selectedDrawables[0]!
   }
+
   /** Return the one drawable of the nexus if only 1 angry mob is selected */
   getSoloNexusSelectedDrawableID(): DrawableID { return this.m_soloNexusSelectedDrawableID }
+
   /** Return true if the selected ID is in the drawable list */
   isDrawableSelected(idToCheck: DrawableID): boolean {
     for (const it of this.m_selectedDrawables) if (it.getID() === idToCheck) return true
 
     return false
   }
+
   /** is any selected object a kind of */
   isAnySelectedKindOf(kindOf: KindOfType): boolean {
     for (const draw of this.m_selectedDrawables) if (draw && draw.isKindOf(kindOf)) return true
 
     return false // no selected objects are of the kind of type
   }
+
   /** are all selected objects a kind of */
   isAllSelectedKindOf(kindOf: KindOfType): boolean {
     for (const draw of this.m_selectedDrawables) if (draw && draw.isKindOf(kindOf) === false) return false // not all objects are of the kind of type
 
     return true // all objects have this kindof bit set in them
   }
+
   setRadiusCursor(cursorType: RadiusCursorType, specPowTempl: SpecialPowerTemplate | null, weaponSlot: WeaponSlotType): void {
     if (cursorType === this.m_curRcType) return
 
@@ -1904,7 +1971,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.handleRadiusCursor()
   }
+
   setRadiusCursorNone(): void { this.setRadiusCursor(RadiusCursorType.RADIUSCURSOR_NONE, null, WeaponSlotType.PRIMARY_WEAPON) }
+
   /** Set the input enabled/disabled */
   setInputEnabled(enable: boolean): void {
     if (!enable) this.setSelecting(false)
@@ -1932,12 +2001,15 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.setCameraZoomOut(false) // KP2
     }
   }
+
   getInputEnabled(): boolean { return this.m_inputEnabled }
+
   /** Drawable is being destroyed, clean up any UI elements associated with it. */
   disregardDrawable(draw: Drawable | null): void {
     // make sure drawable is no longer selected
     this.deselectDrawable(draw)
   }
+
   /** Pre-draw phase of the in game ui */
   preDraw(): void {
     // handle any "icons" for the act of building things and placing them in the world
@@ -1952,8 +2024,10 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // draw world animations
     this.updateAndDrawWorldAnimations()
   }
+
   /** Pure in the C++, as is createView: W3DInGameUI has them. */
   override draw(): void { return untranslated('InGameUI::draw = 0') }
+
   /** This is called after the UI has been drawn. */
   postDraw(): void {
     // render our display strings for the messages if on
@@ -2187,6 +2261,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     //draw superweapon ready multipliers
     G.TheControlBar!.drawSpecialPowerShortcutMultiplierText()
   }
+
   playMovie(movieName: string): void {
     // As in the reference: nobody sees it.
     if (G.TheWritableGlobalData!.m_headless) return
@@ -2202,6 +2277,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     if (this.m_videoBuffer === null || !this.m_videoBuffer.allocate(this.m_videoStream.width(), this.m_videoStream.height())) this.stopMovie()
   }
+
   stopMovie(): void {
     if (this.m_videoBuffer) this.m_videoBuffer.destroy()
     this.m_videoBuffer = null
@@ -2213,7 +2289,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.m_currentlyPlayingMovie = ''
   }
+
   videoBuffer(): VideoBuffer | null { return this.m_videoBuffer }
+
   playCameoMovie(movieName: string): void {
     // As in the reference: nobody sees it.
     if (G.TheWritableGlobalData!.m_headless) return
@@ -2233,6 +2311,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     const window = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:RightHUD'))!
     window.winGetInstanceData()!.setVideoBuffer(this.m_cameoVideoBuffer)
   }
+
   stopCameoMovie(): void {
     const window = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:RightHUD'))!
     window.winGetInstanceData()!.setVideoBuffer(null)
@@ -2245,13 +2324,17 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_cameoVideoStream = null
     }
   }
+
   cameoVideoBuffer(): VideoBuffer | null { return this.m_cameoVideoBuffer }
+
   /** Get drawable ID under cursor */
   getMousedOverDrawableID(): DrawableID { return this.m_mousedOverDrawableID }
+
   /** Set the ingame flag as to if we have the Quit menu up or not */
   setQuitMenuVisible(t: boolean): void { this.m_isQuitMenuVisible = t }
   isQuitMenuVisible(): boolean { return this.m_isQuitMenuVisible }
   getFieldParse(): readonly FieldParse<InGameUI>[] { return InGameUI.s_fieldParseTable }
+
   /** Provides a global way to determine whether or not we can issue orders to what we have selected. */
   areSelectedObjectsControllable(): boolean {
     // All selected objects will have the same local controller, so
@@ -2261,6 +2344,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // Nothing selected...
     return false
   }
+
   /**
    * Wrapper function that includes any non-attack canSelectedObjectsXXX checks. This is currently used by the selection
    * translator to determine whether to do something to an object or select it instead based on the context of what is currently
@@ -2274,6 +2358,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     }
     return false
   }
+
   getCanSelectedObjectsAttack(action: InGameUI_ActionType, objectToInteractWith: Object | null, rule: InGameUI_SelectionRules, additionalChecking = false): CanAttackResult {
     if (
       (!objectToInteractWith && action !== InGameUI_ActionType.ACTIONTYPE_SET_RALLY_POINT) || //No object to interact with (and not rally point mode)
@@ -2320,6 +2405,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // no can do!
     return CanAttackResult.ATTACKRESULT_NOT_POSSIBLE
   }
+
   /** Wrapper function that checks a specific action. */
   canSelectedObjectsDoAction(action: InGameUI_ActionType, objectToInteractWith: Object | null, rule: InGameUI_SelectionRules, additionalChecking = false): boolean {
     if (
@@ -2434,6 +2520,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // no can do!
     return false
   }
+
   canSelectedObjectsDoSpecialPower(
     command: CommandButton | null, objectToInteractWith: Object | null, position: Coord3D | null, rule: InGameUI_SelectionRules, commandOptions: number, ignoreSelObj: Object | null,
   ): boolean {
@@ -2484,6 +2571,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (rule === InGameUI_SelectionRules.SELECTION_ALL && count > 0 && qualify === count) return true
     return false
   }
+
   canSelectedObjectsEffectivelyUseWeapon(command: CommandButton | null, objectToInteractWith: Object | null, position: Coord3D | null, rule: InGameUI_SelectionRules): boolean {
     //Get the special power template.
     const slot = command!.getWeaponSlot()
@@ -2522,6 +2610,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (rule === InGameUI_SelectionRules.SELECTION_ALL && count > 0 && qualify === count) return true
     return false
   }
+
   canSelectedObjectsOverrideSpecialPowerDestination(loc: Coord3D | null, rule: InGameUI_SelectionRules, spType: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID): boolean {
     // set up counters for rule checking
     let count = 0
@@ -2539,6 +2628,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (rule === InGameUI_SelectionRules.SELECTION_ALL && count > 0 && qualify === count) return true
     return false
   }
+
   /**
    * Selects matching units, either on screen or across map.  When called by pressing 'T',
    * their is not a way to tell if the game is supposed to select across the screen, or
@@ -2552,6 +2642,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (numSelected === 0) return this.selectMatchingAcrossMap()
     return numSelected
   }
+
   /** What the two functions for the screen begin with. */
   private regionOfScreen(): IRegion2D {
     const region = new IRegion2D()
@@ -2587,12 +2678,14 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.messageAcrossScreen(numSelected)
     return numSelected
   }
+
   /** Selects matching units across map */
   selectMatchingAcrossMap(): number {
     const numSelected = this.selectMatchingAcrossRegion(null)
     this.messageAcrossMap(numSelected)
     return numSelected
   }
+
   /** Selects maching units on the screen. -1 = no locally-owned selection, 0+ = # of units selected */
   selectMatchingAcrossRegion(region: IRegion2D | null): number {
     /* loop through all the selected drawables and create a set of all the objects,
@@ -2644,6 +2737,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     return newSelectionCount
   }
+
   selectAllUnitsByType(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): number {
     /// When implementing this, obey TheInGameUI->getMaxSelectCount() if it is > 0
     const numSelected = this.selectAllUnitsByTypeAcrossScreen(mustBeSet, mustBeClear)
@@ -2652,16 +2746,19 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (numSelected === 0) return this.selectAllUnitsByTypeAcrossMap(mustBeSet, mustBeClear)
     return numSelected
   }
+
   selectAllUnitsByTypeAcrossScreen(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): number {
     const numSelected = this.selectAllUnitsByTypeAcrossRegion(this.regionOfScreen(), mustBeSet, mustBeClear)
     this.messageAcrossScreen(numSelected)
     return numSelected
   }
+
   selectAllUnitsByTypeAcrossMap(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): number {
     const numSelected = this.selectAllUnitsByTypeAcrossRegion(null, mustBeSet, mustBeClear)
     this.messageAcrossMap(numSelected)
     return numSelected
   }
+
   selectAllUnitsByTypeAcrossRegion(region: IRegion2D | null, mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): number {
     const data: KindOfSelectionData = { m_mustbeSet: mustBeSet, m_mustbeClear: mustBeClear, newlySelectedDrawables: [] }
     let newSelectionCount = 0
@@ -2693,6 +2790,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     return newSelectionCount
   }
+
   /**
    * Given an "anchor" point and the current mouse position (dest),
    * construct a valid 2D bounding region.
@@ -2715,8 +2813,10 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       region.hi.y = anchor.y
     }
   }
+
   getDisplayedMaxWarning(): boolean { return this.m_displayedMaxWarning }
   setDisplayedMaxWarning(selected: boolean): void { this.m_displayedMaxWarning = selected }
+
   /** Add a new floating text to our list */
   addFloatingText(text: string, pos: Coord3D | null, color: number): void {
     if (G.TheGameLogic!.getDrawIconUI()) {
@@ -2733,6 +2833,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_floatingTextList.unshift(newFTD) // add to the list
     }
   }
+
   // Drawable caption stuff
   getDrawableCaptionFontName(): string { return this.m_drawableCaptionFont }
   getDrawableCaptionPointSize(): number { return this.m_drawableCaptionPointSize }
@@ -2762,12 +2863,14 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   isCameraZoomingIn(): boolean { return this.m_cameraZoomingIn }
   isCameraZoomingOut(): boolean { return this.m_cameraZoomingOut }
   isCameraTrackingDrawable(): boolean { return this.m_cameraTrackingDrawable }
+
   /** Resets the camera to default zoom and orientation. */
   resetCamera(): void {
     const currentView = new ViewLocation()
     G.TheTacticalView!.getLocation(currentView)
     G.TheTacticalView!.resetCamera(currentView.getPosition(), 1, 0, 0)
   }
+
   addIdleWorker(obj: Object | null): void {
     if (!obj) return
 
@@ -2776,6 +2879,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     const index = obj.getControllingPlayer()!.getPlayerIndex()
     this.m_idleWorkers[index]!.push(obj)
   }
+
   removeIdleWorker(obj: Object | null, playerNumber: number): void {
     if (!obj) return
     // we're leaving the game, so this is all screwed
@@ -2785,6 +2889,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     const it = idleWorkers.indexOf(obj)
     if (it >= 0) idleWorkers.splice(it, 1)
   }
+
   selectNextIdleWorker(): void {
     const index = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     const idleWorkers = this.m_idleWorkers[index]!
@@ -2820,6 +2925,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       G.TheTacticalView!.lookAt(selectThisObject.getPosition())
     }
   }
+
   recreateControlBar(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd'))
     if (win) win.destroy()
@@ -2834,25 +2940,30 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       G.TheControlBar.init()
     }
   }
+
   disableTooltipsUntil(frameNum: number): void {
     if (frameNum > this.m_tooltipsDisabledUntil) this.m_tooltipsDisabledUntil = frameNum
   }
+
   clearTooltipsDisabled(): void { this.m_tooltipsDisabledUntil = 0 }
   areTooltipsDisabled(): boolean { return G.TheGameLogic!.getFrame() < this.m_tooltipsDisabledUntil }
   getDrawRMBScrollAnchor(): boolean { return this.m_drawRMBScrollAnchor }
   getMoveRMBScrollAnchor(): boolean { return this.m_moveRMBScrollAnchor }
   setDrawRMBScrollAnchor(b: boolean): void { this.m_drawRMBScrollAnchor = b }
   setMoveRMBScrollAnchor(b: boolean): void { this.m_moveRMBScrollAnchor = b }
+
   getIdleWorkerCount(): number {
     const index = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     return this.m_idleWorkers[index]!.length
   }
+
   findIdleWorker(obj: Object | null): Object | null {
     if (!obj) return null
 
     const index = obj.getControllingPlayer()!.getPlayerIndex()
     return this.m_idleWorkers[index]!.includes(obj) ? obj : null
   }
+
   showIdleWorkerLayout(): void {
     if (!this.m_idleWorkerWin) {
       this.m_idleWorkerWin = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ButtonIdleWorker'))
@@ -2863,12 +2974,14 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     this.m_currentIdleWorkerDisplay = this.getIdleWorkerCount()
   }
+
   hideIdleWorkerLayout(): void {
     if (!this.m_idleWorkerWin) return
     GadgetButtonSetText(this.m_idleWorkerWin, '')
     this.m_idleWorkerWin.winEnable(false)
     this.m_currentIdleWorkerDisplay = -1
   }
+
   updateIdleWorker(): void {
     const idleCount = this.getIdleWorkerCount()
 
@@ -2876,26 +2989,31 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     if ((idleCount <= 0 && this.m_idleWorkerWin) || !this.getInputEnabled()) this.hideIdleWorkerLayout()
   }
+
   resetIdleWorker(): void {
     if (this.m_idleWorkerWin) GadgetButtonSetText(this.m_idleWorkerWin, '')
     this.m_currentIdleWorkerDisplay = -1
     for (const idleWorkers of this.m_idleWorkers) idleWorkers.length = 0
   }
+
   /** register a layout for updates */
   registerWindowLayout(layout: WindowLayout): void {
     this.unregisterWindowLayout(layout) // sanity
     this.m_windowLayouts.push(layout)
   }
+
   /** stop updates for this layout */
   unregisterWindowLayout(layout: WindowLayout): void {
     const it = this.m_windowLayouts.indexOf(layout)
     if (it >= 0) this.m_windowLayouts.splice(it, 1)
   }
+
   triggerDoubleClickAttackMoveGuardHint(): void {
     this.m_duringDoubleClickAttackMoveGuardHintTimer = 11
     const mouseIO = G.TheMouse!.getMouseStatus()!
     G.TheTacticalView!.screenToTerrain(mouseIO.pos, this.m_duringDoubleClickAttackMoveGuardHintStashedPosition)
   }
+
   /** Add a 2D animation at a spot in the world */
   addWorldAnimation(animTemplate: Anim2DTemplate | null, pos: Coord3D | null, options: WorldAnimationOptions, durationInSeconds: number, zRisePerSecond: number): void {
     // sanity
@@ -2918,7 +3036,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     // add to list
     this.m_worldAnimationList.unshift(wad)
   }
+
   crc(xfer: Xfer): void {}
+
   /**
    * Xfer method
    * Version Info:
@@ -3054,7 +3174,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   loadPostProcess(): void {}
+
   /** Destroy any drawables we have in our placement icon array and set to NULL */
   destroyPlacementIcons(): void {
     for (let i = 0; i < G.TheWritableGlobalData!.m_maxLineBuildObjects; ++i) {
@@ -3067,6 +3189,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     }
     G.TheTerrainVisual!.removeAllBibs()
   }
+
   /**
    * Handle the placement "icons" that appear at the cursor when we're putting down a
    * structure to build.  Note that this has additional logic to also show a line
@@ -3221,6 +3344,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   /** handle updating of "radius cursors" that follow the mouse pos */
   handleRadiusCursor(): void {
     if (!this.m_curRadiusCursor.isEmpty()) {
@@ -3248,10 +3372,13 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   incrementSelectCount(): void { ++this.m_selectCount }
   decrementSelectCount(): void { --this.m_selectCount }
+
   /** Factory for Views. `dummy` is of the reference: true in a run without a screen, which gets a view that shows nothing. */
   createView(dummy = false): View | null { return untranslated('InGameUI::createView = 0') }
+
   evaluateSoloNexus(newlyAddedDrawable: Drawable | null = null): void {
     this.m_soloNexusSelectedDrawableID = DrawableID.INVALID_DRAWABLE_ID //failsafe...
 
@@ -3284,6 +3411,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       }
     }
   }
+
   /** Expire a hint of the specified type with the corresponding hint index */
   expireHint(type: InGameUI_HintType, hintIndex: number): void {
     if (type === InGameUI_HintType.MOVE_HINT) {
@@ -3294,13 +3422,16 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_moveHint[hintIndex]!.frame = 0
     }
   }
+
   /** Create the control user interface GUI */
   createControlBar(): void {
     G.TheWindowManager!.winCreateFromScript('ControlBar.wnd')
     HideControlBar()
   }
+
   /** Create the replay control GUI */
   createReplayControl(): void { InGameUIFile.m_replayWindow = G.TheWindowManager!.winCreateFromScript('ReplayControl.wnd') }
+
   setMouseCursor(c: Mouse_MouseCursor): void {
     if (!G.TheMouse) return
 
@@ -3308,6 +3439,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
     if (this.m_mouseMode === InGameUI_MouseMode.MOUSEMODE_GUI_COMMAND && c !== Mouse_MouseCursor.ARROW && c !== Mouse_MouseCursor.SCROLL) this.m_mouseModeCursor = c
   }
+
   /** internal workhorse for adding plain text for messages */
   addMessageText(formattedMessage: string, rgbColor: RGBColor | null = null): void {
     let color1 = this.m_messageColor1
@@ -3347,6 +3479,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     if (this.m_uiMessages[1]!.displayString === null || this.m_uiMessages[1]!.color === color2) first.color = color1
     else first.color = color2
   }
+
   /** Remove the message on screen at index i */
   removeMessageAtIndex(i: number): void {
     const message = this.m_uiMessages[i]!
@@ -3355,6 +3488,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     message.displayString = null
     message.timestamp = 0
   }
+
   /** modify the position of our floating text */
   updateFloatingText(): void {
     const currLogicFrame = G.TheGameLogic!.getFrame() // the current logic frame
@@ -3391,12 +3525,15 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       ++it
     }
   }
+
   drawFloatingText(): void { return untranslated('InGameUI::drawFloatingText') }
+
   /** ittereate through and clear out the list of floating text */
   clearFloatingText(): void {
     for (const ftd of this.m_floatingTextList) ftd.destroy()
     this.m_floatingTextList.length = 0
   }
+
   /** Delete all world animations */
   clearWorldAnimations(): void {
     // iterate through all entries and delete the animation data
@@ -3409,6 +3546,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     }
     this.m_worldAnimationList.length = 0
   }
+
   /** Update all world animations and draw the visible ones */
   updateAndDrawWorldAnimations(): void {
     const frame = G.TheGameLogic!.getFrame()
@@ -3484,6 +3622,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
       ++it
     }
   }
+
   findSWInfo(playerIndex: number, powerName: string, id: ObjectID, powerTemplate: SpecialPowerTemplate | null): SuperweaponInfo | null {
     const swList = this.m_superweapons[playerIndex]!.get(powerName)
     if (swList !== undefined) for (const info of swList) if (info.m_id === id) return info

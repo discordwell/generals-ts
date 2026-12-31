@@ -141,6 +141,7 @@ export class CommandButton extends Overridable {
     ['UnitSpecificSound', INI.parseAudioEventRTS, null, 'm_unitSpecificSound'],
     [null, null, null, 0],
   ]
+
   m_name: string = ''
   m_command: GUICommandType = GUICommandType.GUI_COMMAND_NONE
   m_next: CommandButton | null = null
@@ -164,6 +165,7 @@ export class CommandButton extends Overridable {
   m_unitSpecificSound: AudioEventRTS = new AudioEventRTS()
   m_buttonImage: Image | null = null
   m_flashCount: number = 0
+
   /** operator=, which copies m_nextOverride and m_isOverride too */
   set(that: CommandButton): this {
     this.m_nextOverride = that.m_nextOverride
@@ -195,12 +197,15 @@ export class CommandButton extends Overridable {
   }
 
   getFieldParse(): readonly FieldParse<CommandButton>[] { return CommandButton.s_commandButtonFieldParseTable }
+
   /** parse command definition */
   static parseCommand(ini: INI, instance: unknown, store: Ref<GUICommandType>, userData: unknown): void {
     store.value = INI.scanIndexList(ini.getNextToken(), TheGuiCommandNames) as GUICommandType
   }
+
   /** determines if this is a context sensitive command. */
   isContextCommand(): boolean { return (this.m_options & CommandOption.CONTEXTMODE_COMMAND) !== 0 }
+
   isValidRelationshipTarget(r: Relationship): boolean {
     let mask = 0
     if (r === Relationship.ENEMIES) mask |= CommandOption.NEED_TARGET_ENEMY_OBJECT
@@ -209,6 +214,7 @@ export class CommandButton extends Overridable {
 
     return (this.m_options & mask) !== 0
   }
+
   isValidObjectTarget(sourcePlayer: Player | null, targetObj: Object | null): boolean {
     if (!sourcePlayer || !targetObj) return false
 
@@ -216,6 +222,7 @@ export class CommandButton extends Overridable {
 
     return this.isValidRelationshipTarget(r)
   }
+
   isValidObjectTarget_Object_Object(sourceObj: Object | null, targetObj: Object | null): boolean {
     if (!sourceObj || !targetObj) return false
 
@@ -223,9 +230,11 @@ export class CommandButton extends Overridable {
 
     return this.isValidRelationshipTarget(r)
   }
+
   isValidObjectTarget_Drawable_Drawable(source: Drawable | null, target: Drawable | null): boolean {
     return this.isValidObjectTarget_Object_Object(source ? source.getObject() : null, target ? target.getObject() : null)
   }
+
   // Note: It is perfectly valid for either (or both!) of targetObj and targetLocation to be NULL.
   // This is a convenience function to make several calls to other functions.
   isValidToUseOn(sourceObj: Object | null, targetObj: Object | null, targetLocation: Coord3D | null, commandSource: CommandSourceType): boolean {
@@ -263,6 +272,7 @@ export class CommandButton extends Overridable {
 
     return G.TheActionManager!.canDoSpecialPower(sourceObj, this.m_specialPower, commandSource, this.m_options, false)
   }
+
   isReady(sourceObj: Object | null): boolean {
     const mod = sourceObj!.getSpecialPowerModule(this.m_specialPower)
     if (mod && mod.getPercentReady() === 1) return true
@@ -271,6 +281,7 @@ export class CommandButton extends Overridable {
 
     return false
   }
+
   getName(): string { return this.m_name }
   getCursorName(): string { return this.m_cursorName }
   getInvalidCursorName(): string { return this.m_invalidCursorName }
@@ -290,6 +301,7 @@ export class CommandButton extends Overridable {
   getScienceVec(): ScienceType[] { return this.m_science }
   getCommandButtonMappedBorderType(): CommandButtonMappedBorderType { return this.m_commandButtonBorder }
   getButtonImage(): Image | null { return this.m_buttonImage }
+
   cacheButtonImage(): void {
     if (!G.TheMappedImageCollection) return
     if (this.m_buttonImageName !== '') {
@@ -297,11 +309,13 @@ export class CommandButton extends Overridable {
       this.m_buttonImageName = '' // we're done with this, so nuke it
     }
   }
+
   getWindow(): GameWindow | null { return this.m_window }
   getFlashCount(): number { return this.m_flashCount }
   getNext(): CommandButton | null { return this.m_next }
   setName(n: string): void { this.m_name = n }
   setButtonImage(image: Image | null): void { this.m_buttonImage = image }
+
   copyImagesFrom(button: CommandButton, markUIDirtyIfChanged: boolean): void {
     if (this.m_buttonImage !== button.getButtonImage()) {
       this.m_buttonImage = button.getButtonImage()
@@ -309,6 +323,7 @@ export class CommandButton extends Overridable {
       if (markUIDirtyIfChanged) G.TheControlBar!.markUIDirty()
     }
   }
+
   copyButtonTextFrom(button: CommandButton, shortcutButton: boolean, markUIDirtyIfChanged: boolean): void {
     //This function was added to change the strings when you upgrade from a DaisyCutter to a MOAB. All other special
     //powers are the same.
@@ -332,12 +347,15 @@ export class CommandButton extends Overridable {
     }
     if (markUIDirtyIfChanged && change) G.TheControlBar!.markUIDirty()
   }
+
   setFlashCount(c: number): void { this.m_flashCount = c }
+
   // only for ControlBar!
   friend_addToList(list: Ref<CommandButton | null>): void {
     this.m_next = list.value
     list.value = this
   }
+
   friend_getNext(): CommandButton | null { return this.m_next }
 }
 
@@ -364,13 +382,16 @@ export class CommandSet extends Overridable {
     ['18', CommandSet.parseCommandButton, 17, 'm_command'],
     [null, null, null, 0],
   ]
+
   m_name: string = ''
   m_command: (CommandButton | null)[] = Array.from({ length: MAX_COMMANDS_PER_SET }, () => null)
   m_next: CommandSet | null = null
+
   constructor(name: string) {
     super()
     this.m_name = name
   }
+
   /** operator=, which copies m_nextOverride and m_isOverride too */
   set(that: CommandSet): this {
     this.m_nextOverride = that.m_nextOverride
@@ -382,18 +403,22 @@ export class CommandSet extends Overridable {
   }
 
   getName(): string { return this.m_name }
+
   getCommandButton(i: number): CommandButton | null {
     // Check for TheGameLogic == null, cause it is in Worldbuilder, and wb gets command bar info. jba.
     if (G.TheGameLogic && G.TheGameLogic.findControlBarOverride(this.m_name, i, overrideButton)) return overrideButton.value
 
     return this.m_command[i]!
   }
+
   friend_getNext(): CommandSet | null { return this.m_next }
   friend_getFieldParse(): readonly FieldParse<CommandSet>[] { return CommandSet.m_commandSetFieldParseTable }
+
   friend_addToList(listHead: Ref<CommandSet | null>): void {
     this.m_next = listHead.value
     listHead.value = this
   }
+
   /** Parse a single command button definition */
   static parseCommandButton(ini: INI, instance: unknown, store: Ref<(CommandButton | null)[]>, userData: number): void {
     const token = ini.getNextToken()
@@ -512,6 +537,7 @@ export class ControlBar extends SubsystemInterface {
   m_specialPowerShortcutParent: GameWindow | null = null
   m_commandWindows: (GameWindow | null)[] = Array.from({ length: 18 }, () => null)
   m_commonCommands: (CommandButton | null)[] = Array.from({ length: 18 }, () => null)
+
   /** inventory buttons integrated into the regular command set for buildings/transports */
   static m_containData: ControlBar_ContainEntry[] = Array.from({ length: MAX_COMMANDS_PER_SET }, () => new ControlBar_ContainEntry())
   m_queueData: ControlBar_QueueEntry[] = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, () => new ControlBar_QueueEntry())
@@ -555,12 +581,14 @@ export class ControlBar extends SubsystemInterface {
   m_radarAttackGlowOn: boolean = false
   m_remainingRadarAttackGlowFrames: number = 0
   m_radarAttackGlowWindow: GameWindow | null = null
+
   constructor() {
     super()
     this.resetBuildQueueData()
     this.resetContainData()
     this.updateCommanBarBorderColors(GAME_COLOR_UNDEFINED, GAME_COLOR_UNDEFINED, GAME_COLOR_UNDEFINED, GAME_COLOR_UNDEFINED)
   }
+
   override destroy(): void {
     if (this.m_scienceLayout) {
       this.m_scienceLayout.destroyWindows()
@@ -613,6 +641,7 @@ export class ControlBar extends SubsystemInterface {
 
     super.destroy()
   }
+
   /** Initialzie the control bar, this is our interface to the context sinsitive GUI */
   override init(): void {
     const ini = new INI()
@@ -738,6 +767,7 @@ export class ControlBar extends SubsystemInterface {
       this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, null)
     }
   }
+
   /** Reset the context sensitive control bar GUI */
   override reset(): void {
     this.hideSpecialPowerShortcut()
@@ -802,13 +832,16 @@ export class ControlBar extends SubsystemInterface {
     this.m_lastFlashedAtPointValue = -1
     this.m_genStarFlash = true
   }
+
   override update(): void {
     // As in the reference: without a screen there is nothing to do.
     if (G.TheWritableGlobalData!.m_headless) return
     untranslated('ControlBar::update')
   }
+
   /** mark the UI as dirty so the context of everything is re-evaluated */
   markUIDirty(): void { this.m_UIDirty = true }
+
   onDrawableSelected(draw: Drawable | null): void {
     // set a dirty flag so next time we update we can reconstruct the UI
     this.markUIDirty()
@@ -816,6 +849,7 @@ export class ControlBar extends SubsystemInterface {
     // cancel any pending GUI commands
     G.TheInGameUI!.setGUICommand(null)
   }
+
   onDrawableDeselected(draw: Drawable | null): void {
     // set a dirty flag so next time we update we can reconstruct the UI
     this.markUIDirty()
@@ -830,6 +864,7 @@ export class ControlBar extends SubsystemInterface {
     //
     G.TheInGameUI!.placeBuildAvailable(null, null)
   }
+
   onPlayerRankChanged(p: Player): void {
     if (!p.isLocalPlayer()) return
 
@@ -840,6 +875,7 @@ export class ControlBar extends SubsystemInterface {
     /// @todo implement me
     this.markUIDirty()
   }
+
   onPlayerSciencePurchasePointsChanged(p: Player): void {
     if (!p.isLocalPlayer()) return
     if (!(this.m_lastFlashedAtPointValue > G.ThePlayerList!.getLocalPlayer()!.getSciencePurchasePoints())) {
@@ -849,21 +885,27 @@ export class ControlBar extends SubsystemInterface {
     /// @todo implement me
     this.markUIDirty()
   }
+
   processContextSensitiveButtonClick(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processContextSensitiveButtonClick') }
   processContextSensitiveButtonTransition(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processContextSensitiveButtonTransition') }
+
   /** is the drawable the currently selected drawable for the context sensitive UI? */
   isDrivingContextUI(draw: Drawable | null): boolean { return draw === this.m_currentSelectedDrawable }
+
   /** find existing command button if present */
   findCommandButton(name: string): CommandButton | null {
     const btn = this.findNonConstCommandButton(name)
     return btn && btn.friend_getFinalOverride()
   }
+
   /** Find existing command set by name */
   findCommandSet(name: string): CommandSet | null {
     const set = this.findNonConstCommandSet(name)
     return set && set.friend_getFinalOverride()
   }
+
   showPurchaseScience(): void { return untranslated('ControlBar::showPurchaseScience') }
+
   /** The second half of the two functions for the scheme of a player, which the C++ has twice. */
   private showBarOf(isObserver: () => boolean): void {
     const id0 = buttonPlaceBeaconID.key()
@@ -901,25 +943,31 @@ export class ControlBar extends SubsystemInterface {
 
     this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winHide(true)
   }
+
   togglePurchaseScience(): void { return untranslated('ControlBar::togglePurchaseScience') }
   showSpecialPowerShortcut(): void { return untranslated('ControlBar::showSpecialPowerShortcut') }
+
   hideSpecialPowerShortcut(): void {
     if (!this.m_specialPowerShortcutParent) return
 
     this.m_specialPowerShortcutParent.winHide(true)
   }
+
   animateSpecialPowerShortcut(isOn: boolean): void { return untranslated('ControlBar::animateSpecialPowerShortcut') }
   getControlBarSchemeManager(): ControlBarSchemeManager | null { return this.m_controlBarSchemeManager }
+
   /** set the control bar to the proper scheme based off a player template that's passed in */
   setControlBarSchemeByPlayer(p: Player | null): void {
     if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.setControlBarSchemeByPlayer(p)
 
     this.showBarOf(() => !p!.isPlayerActive())
   }
+
   setControlBarSchemeByName(name: string): void {
     if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.setControlBarScheme(name)
     this.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
   }
+
   setControlBarSchemeByPlayerTemplate(pt: PlayerTemplate | null): void {
     if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.setControlBarSchemeByPlayerTemplate(pt)
 
@@ -927,6 +975,7 @@ export class ControlBar extends SubsystemInterface {
 
     this.hidePurchaseScience()
   }
+
   updateBuildQueueDisabledImages(image: Image | null): void {
     if (!image) return
     // We have to do this because the build queue data might have been reset
@@ -940,12 +989,15 @@ export class ControlBar extends SubsystemInterface {
       GadgetButtonSetDisabledImage(this.m_queueData[i]!.control, image)
     }
   }
+
   updateRightHUDImage(image: Image | null): void {
     if (!this.m_rightHUDWindow || !image) return
     this.m_rightHUDWindow.winSetEnabledImage(0, image)
   }
+
   /** Empty in the C++ too: the markers were taken out. */
   updateCommandMarkerImage(image: Image | null): void {}
+
   /** The button images are overridden by a faction specific icon. */
   updateSlotExitImage(image: Image | null): void {
     //Hardcoding values here Not a good thing but there's no other way right now.
@@ -956,6 +1008,7 @@ export class ControlBar extends SubsystemInterface {
       if (cmdButton) cmdButton.setButtonImage(image)
     }
   }
+
   updateUpDownImages(
     toggleButtonUpIn: Image | null, toggleButtonUpOn: Image | null, toggleButtonUpPushed: Image | null, toggleButtonDownIn: Image | null, toggleButtonDownOn: Image | null,
     toggleButtonDownPushed: Image | null, generalButtonEnable: Image | null, generalButtonHighlight: Image | null,
@@ -972,12 +1025,16 @@ export class ControlBar extends SubsystemInterface {
 
     this.setUpDownImages()
   }
+
   preloadAssets(timeOfDay: TimeOfDay): void {
     if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.preloadAssets(timeOfDay)
   }
+
   updateBuildUpClockColor(color: number): void { this.m_buildUpClockColor = color }
+
   /** Empty in the C++ too. */
   updatePurchaseScience(): void {}
+
   /** Initialize the Observer controls Must be called after we've already loaded the window. Translated from ControlBarObserver.cpp. */
   initObserverControls(): void {
     const manager = G.TheWindowManager!
@@ -1002,9 +1059,11 @@ export class ControlBar extends SubsystemInterface {
 
     file.buttonCancelID = NAMEKEY('ControlBar.wnd:ButtonCancel')
   }
+
   setObserverLookAtPlayer(p: Player | null): void { this.m_observerLookAtPlayer = p }
   getObserverLookAtPlayer(): Player | null { return this.m_observerLookAtPlayer }
   populateObserverInfoWindow(): void { return untranslated('ControlBar::populateObserverInfoWindow') }
+
   /** Translated from ControlBarObserver.cpp. */
   populateObserverList(): void {
     const { buttonPlayer, staticTextPlayer } = ControlBarObserverFile
@@ -1065,7 +1124,9 @@ export class ControlBar extends SubsystemInterface {
       staticTextPlayer[currentButton]!.winHide(true)
     }
   }
+
   isObserverControlBarOn(): boolean { return this.m_isObserverCommandBar }
+
   // Functions for repositioning/resizing the control bar
   switchControlBarStage(stage: ControlBarStages): void {
     if (stage < ControlBarStages.CONTROL_BAR_STAGE_DEFAULT || stage >= ControlBarStages.MAX_CONTROL_BAR_STAGES) return
@@ -1082,13 +1143,16 @@ export class ControlBar extends SubsystemInterface {
         break
     }
   }
+
   toggleControlBarStage(): void {
     if (this.m_currentControlBarStage === ControlBarStages.CONTROL_BAR_STAGE_DEFAULT) this.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_LOW)
     else this.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
   }
+
   getStarImage(): Image | null { return untranslated('ControlBar::getStarImage') }
   getBorderColor(): number { return this.m_commandBarBorderColor }
   updateBorderColor(color: number): void { this.m_commandBarBorderColor = color }
+
   /** Set the command data into the control */
   setControlCommand(button: GameWindow, commandButton: CommandButton | null): void {
     // the window must be a gadget button
@@ -1130,14 +1194,17 @@ export class ControlBar extends SubsystemInterface {
     }
     GadgetButtonSetAltSound(button, 'GUICommandBarClick')
   }
+
   getForegroundMarkerPos(x: Ref<number>, y: Ref<number>): void {
     x.value = this.m_controlBarForegroundMarkerPos.x
     y.value = this.m_controlBarForegroundMarkerPos.y
   }
+
   getBackgroundMarkerPos(x: Ref<number>, y: Ref<number>): void {
     x.value = this.m_controlBarBackgroundMarkerPos.x
     y.value = this.m_controlBarBackgroundMarkerPos.y
   }
+
   /** Parse a command set */
   static parseCommandSetDefinition(ini: INI): void {
     // read the name
@@ -1162,6 +1229,7 @@ export class ControlBar extends SubsystemInterface {
     // parse the ini definition
     ini.initFromINI(commandSet, commandSet!.friend_getFieldParse())
   }
+
   /** Parse a command button. Translated from INICommandButton.cpp. */
   static parseCommandButtonDefinition(ini: INI): void {
     // read the name
@@ -1184,10 +1252,12 @@ export class ControlBar extends SubsystemInterface {
 
     // What comes next in the C++ only warns the maker of a file whose button has a special power without NEED_SPECIAL_POWER_SCIENCE, or the other way round.
   }
+
   /** Empty in the C++ too. */
   drawTransitionHandler(): void {}
   getArrowImage(): Image | null { return this.m_genArrow }
   setArrowImage(arrowImage: Image | null): void { this.m_genArrow = arrowImage }
+
   initSpecialPowershortcutBar(player: Player | null): void {
     for (let i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i) {
       this.m_specialPowerShortcutButtonParents[i] = null
@@ -1224,14 +1294,17 @@ export class ControlBar extends SubsystemInterface {
       this.m_specialPowerShortcutButtonParents[i] = G.TheWindowManager!.winGetWindowFromId(this.m_specialPowerShortcutParent, NAMEKEY(format(parentName, i + 1)))
     }
   }
+
   triggerRadarAttackGlow(): void {
     if (!this.m_radarAttackGlowWindow) return
     this.m_radarAttackGlowOn = true
     this.m_remainingRadarAttackGlowFrames = RADAR_ATTACK_GLOW_FRAMES
     if ((this.m_radarAttackGlowWindow.winGetStatus() & WIN_STATUS_ENABLED) !== 0) this.m_radarAttackGlowWindow.winEnable(false)
   }
+
   drawSpecialPowerShortcutMultiplierText(): void { return untranslated('ControlBar::drawSpecialPowerShortcutMultiplierText') }
   hasAnyShortcutSelection(): boolean { return untranslated('ControlBar::hasAnyShortcutSelection') }
+
   updateRadarAttackGlow(): void {
     if (!this.m_radarAttackGlowOn || !this.m_radarAttackGlowWindow) return
     this.m_remainingRadarAttackGlowFrames--
@@ -1245,6 +1318,7 @@ export class ControlBar extends SubsystemInterface {
       this.m_radarAttackGlowWindow.winEnable((this.m_radarAttackGlowWindow.winGetStatus() & WIN_STATUS_ENABLED) === 0)
     }
   }
+
   setDefaultControlBarConfig(): void {
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_DEFAULT
     G.TheTacticalView!.setHeight(REAL_TO_INT(fround(fround(G.TheDisplay!.getHeight()) * fround(0.8))))
@@ -1253,6 +1327,7 @@ export class ControlBar extends SubsystemInterface {
     this.repopulateBuildTooltipLayout()
     this.setUpDownImages()
   }
+
   setSquishedControlBarConfig(): void {
     if (this.m_currentControlBarStage === ControlBarStages.CONTROL_BAR_STAGE_SQUISHED) return
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_SQUISHED
@@ -1262,6 +1337,7 @@ export class ControlBar extends SubsystemInterface {
     G.TheTacticalView!.setHeight(G.TheDisplay!.getHeight())
     this.m_controlBarSchemeManager!.setControlBarSchemeByPlayerTemplate(G.ThePlayerList!.getLocalPlayer()!.getPlayerTemplate(), true)
   }
+
   setLowControlBarConfig(): void {
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_LOW
     const x = this.m_defaultControlBarPosition.x
@@ -1271,16 +1347,19 @@ export class ControlBar extends SubsystemInterface {
     this.m_contextParent[ContextParent.CP_MASTER]!.winHide(false)
     this.setUpDownImages()
   }
+
   setHiddenControlBar(): void {
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_HIDDEN
     this.m_contextParent[ContextParent.CP_MASTER]!.winHide(true)
   }
+
   /** Find a command button of the given name if present */
   findNonConstCommandButton(name: string): CommandButton | null {
     for (let command = this.m_commandButtons; command; command = command.getNext()) if (command.getName() === name) return command.getFinalOverride()
 
     return null // not found
   }
+
   /** Allocate a new command button, assign name, and tie to list */
   newCommandButton(name: string): CommandButton {
     // allocate new button
@@ -1295,6 +1374,7 @@ export class ControlBar extends SubsystemInterface {
     // return the new button
     return newButton
   }
+
   newCommandButtonOverride(buttonToOverride: CommandButton | null): CommandButton | null {
     if (!buttonToOverride) return null
 
@@ -1308,6 +1388,7 @@ export class ControlBar extends SubsystemInterface {
 
     return newOverride
   }
+
   /** Allocate a new command set, link to list, initialize to default, and return it */
   newCommandSet(name: string): CommandSet {
     // allocate a new set
@@ -1317,6 +1398,7 @@ export class ControlBar extends SubsystemInterface {
     // return the newly created set
     return set
   }
+
   /** Create an overridden command set. */
   newCommandSetOverride(setToOverride: CommandSet | null): CommandSet | null {
     if (!setToOverride) return null
@@ -1333,8 +1415,10 @@ export class ControlBar extends SubsystemInterface {
 
     return set
   }
+
   evaluateContextUI(): void { return untranslated('ControlBar::evaluateContextUI') }
   addCommonCommands(draw: Drawable | null, firstDrawable: boolean): void { return untranslated('ControlBar::addCommonCommands') }
+
   /** hide/un-hide the windows of the contexts: all are hidden but the one given */
   private showOnly(shown: ContextParent | null): void {
     for (const parent of parentsOfContexts) this.m_contextParent[parent]!.winHide(parent !== shown)
@@ -1453,6 +1537,7 @@ export class ControlBar extends SubsystemInterface {
     // save our context
     this.m_currContext = context
   }
+
   /**
    * set the command for the button identified by the window name
    * NOTE that parent may be NULL, it only helps to speed up the search for a particular
@@ -1467,6 +1552,7 @@ export class ControlBar extends SubsystemInterface {
     // call the workhorse
     this.setControlCommand(win, commandButton)
   }
+
   /** show/hide the portrait window image */
   setPortraitByImage(image: Image | null): void {
     if (image) {
@@ -1482,6 +1568,7 @@ export class ControlBar extends SubsystemInterface {
       for (let i = 0; i < MAX_UPGRADE_CAMEO_UPGRADES; ++i) this.m_rightHUDUpgradeCameos[i]!.winHide(true)
     }
   }
+
   /**
    * show/hide the portrait image by object.  We like to use this method as opposed to the
    * plain image one above so that we can build more intelligence into what portrait to
@@ -1559,6 +1646,7 @@ export class ControlBar extends SubsystemInterface {
       GadgetButtonDrawOverlayImage(this.m_rightHUDCameoWindow, null)
     }
   }
+
   /**
    * Show a rally point marker at the world location specified.  If no location is specified
    * any marker that we might have visible is hidden
@@ -1593,11 +1681,14 @@ export class ControlBar extends SubsystemInterface {
       else marker!.setIndicatorColor(player.getPlayerColor())
     }
   }
+
   /** post process step, after all commands and command sets are loaded */
   postProcessCommands(): void {
     for (let button = this.m_commandButtons; button; button = button.friend_getNext()) button.cacheButtonImage()
   }
+
   resetCommonCommandData(): void { return untranslated('ControlBar::resetCommonCommandData') }
+
   /** reset transport data. Translated from ControlBarCommand.cpp. */
   resetContainData(): void {
     for (const entry of ControlBar.m_containData) {
@@ -1605,6 +1696,7 @@ export class ControlBar extends SubsystemInterface {
       entry.objectID = ObjectID.INVALID_ID
     }
   }
+
   /** reset the build queue data we use to die queue entires to control. Translated from ControlBarCommand.cpp. */
   resetBuildQueueData(): void {
     for (const entry of this.m_queueData) {
@@ -1614,6 +1706,7 @@ export class ControlBar extends SubsystemInterface {
       entry.upgradeToResearch = null
     }
   }
+
   static populateButtonProc(obj: Object | null, userData: void | null): void { return untranslated('ControlBar::populateButtonProc') }
   populatePurchaseScience(player: Player | null): void { return untranslated('ControlBar::populatePurchaseScience') }
   populateCommand(obj: Object | null): void { return untranslated('ControlBar::populateCommand') }
@@ -1636,6 +1729,7 @@ export class ControlBar extends SubsystemInterface {
   populateSpecialPowerShortcut(player: Player | null): void { return untranslated('ControlBar::populateSpecialPowerShortcut') }
   updateSpecialPowerShortcut(): void { return untranslated('ControlBar::updateSpecialPowerShortcut') }
   static calculateVeterancyOverlayForThing(thingTemplate: ThingTemplate | null): Image | null { return untranslated('ControlBar::calculateVeterancyOverlayForThing') }
+
   /** Translated from ControlBarCommand.cpp. */
   static calculateVeterancyOverlayForObject(obj: Object | null): Image | null {
     if (!obj) return null
@@ -1652,10 +1746,12 @@ export class ControlBar extends SubsystemInterface {
     }
     return null
   }
+
   processCommandUI(control: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processCommandUI') }
   processCommandTransitionUI(control: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processCommandTransitionUI') }
   updateConstructionTextDisplay(obj: Object | null): void { return untranslated('ControlBar::updateConstructionTextDisplay') }
   updateOCLTimerTextDisplay(totalSeconds: number, percent: number): void { return untranslated('ControlBar::updateOCLTimerTextDisplay') }
+
   setUpDownImages(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ButtonLarge'))
     if (!win) return
@@ -1671,15 +1767,20 @@ export class ControlBar extends SubsystemInterface {
     GadgetButtonSetHiliteImage(win, this.m_toggleButtonDownIn)
     GadgetButtonSetHiliteSelectedImage(win, this.m_toggleButtonDownPushed)
   }
+
   setFlash(b: boolean): void { this.m_flash = b }
+
   /** get method for list of commandbuttons */
   getCommandButtons(): CommandButton | null { return this.m_commandButtons }
+
   /** hides the communicator button */
   hideCommunicator(b: boolean): void {
     //sanity
     if (this.m_communicatorButton !== null) this.m_communicatorButton.winHide(b)
   }
+
   showBuildTooltipLayout(cmdButton: GameWindow | null): void { return untranslated('ControlBar::showBuildTooltipLayout') }
+
   /** Translated from ControlBarPopupDescription.cpp, as are deleteBuildTooltipLayout and repopulateBuildTooltipLayout. */
   hideBuildTooltipLayout(): void {
     const file = ControlBarPopupDescriptionFile
@@ -1687,6 +1788,7 @@ export class ControlBar extends SubsystemInterface {
     if (file.useAnimation && file.theAnimateWindowManager && G.TheWritableGlobalData!.m_animateWindows) file.theAnimateWindowManager.reverseAnimateWindow()
     else this.deleteBuildTooltipLayout()
   }
+
   deleteBuildTooltipLayout(): void {
     this.m_showBuildToolTipLayout = false
     ControlBarPopupDescriptionFile.prevWindow = null
@@ -1694,8 +1796,10 @@ export class ControlBar extends SubsystemInterface {
     if (ControlBarPopupDescriptionFile.theAnimateWindowManager) ControlBarPopupDescriptionFile.theAnimateWindowManager.destroy()
     ControlBarPopupDescriptionFile.theAnimateWindowManager = null
   }
+
   getShowBuildTooltipLayout(): boolean { return this.m_showBuildToolTipLayout }
   populateBuildTooltipLayout(commandButton: CommandButton | null, tooltipWin?: GameWindow | null): void { return untranslated('ControlBar::populateBuildTooltipLayout') }
+
   repopulateBuildTooltipLayout(): void {
     const prevWindow = ControlBarPopupDescriptionFile.prevWindow
     if (!prevWindow || !this.m_buildToolTipLayout) return
@@ -1703,6 +1807,7 @@ export class ControlBar extends SubsystemInterface {
     const commandButton = GadgetButtonGetData(prevWindow) as CommandButton | null
     this.populateBuildTooltipLayout(commandButton)
   }
+
   setCommandBarBorder(button: GameWindow | null, type: CommandButtonMappedBorderType): void {
     if (!button) return
 
@@ -1723,12 +1828,14 @@ export class ControlBar extends SubsystemInterface {
         GadgetButtonSetBorder(button, GAME_COLOR_UNDEFINED, false)
     }
   }
+
   updateCommanBarBorderColors(build: number, action: number, upgrade: number, system: number): void {
     this.m_commandButtonBorderBuildColor = build
     this.m_commandButtonBorderActionColor = action
     this.m_commandButtonBorderUpgradeColor = upgrade
     this.m_commandButtonBorderSystemColor = system
   }
+
   /** Find existing command set by name */
   findNonConstCommandSet(name: string): CommandSet | null {
     for (let set = this.m_commandSets; set !== null; set = set.friend_getNext()) if (set.getName() === name) return set
@@ -1740,6 +1847,7 @@ export class ControlBar extends SubsystemInterface {
 export class ControlBar_QueueEntry {
   control: GameWindow | null = null
   type: ProductionType = ProductionType.PRODUCTION_INVALID
+
   /** A union in the C++: `type` says which of the two holds. */
   productionID: ProductionID = ProductionID.PRODUCTIONID_INVALID
   upgradeToResearch: UpgradeTemplate | null = null
