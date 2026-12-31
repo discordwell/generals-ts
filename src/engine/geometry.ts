@@ -67,6 +67,8 @@ function calcPointToLineDistSquared(pt: Coord3D, lineStart: Coord3D, lineEnd: Co
   return calcDistSquared(pt, closest)
 }
 
+const sqr_double = (x: number): number => x * x
+
 const isWithin = (a: Real, b: Real, c: Real): boolean => a <= b && b <= c
 
 /** The operator `=` is `assign`, since `set` is another function. */
@@ -442,9 +444,8 @@ export class GeometryInfo extends Snapshot {
 
       case GeometryType.GEOMETRY_BOX: {
         this.m_boundingCircleRadius = WWMath.Sqrt(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)))
-        // The half height is a double, and with it the last sum and the root.
-        const halfHeight = this.m_height * 0.5
-        this.m_boundingSphereRadius = fround(WWMath.Sqrt_double(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + halfHeight * halfHeight))
+        // 0.5 is a double, and with it the last sum and the root.
+        this.m_boundingSphereRadius = fround(WWMath.Sqrt_double(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + sqr_double(this.m_height * 0.5)))
         break
       }
     }
