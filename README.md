@@ -37,7 +37,7 @@ Two of the maps for 64. Each red square is a place to start.
 
 ## What is new
 
-- **[Large battles](docs/large-battles.md):** rules and path finding for thousands of units. Untick one box and you have the original's.
+- **Two ways to play.** Optimized: [thousands of units](docs/large-battles.md), and the [known faults](docs/repairs.md) of the game repaired. Original: the game of 2003 to the bit.
 - **[Large maps](docs/maps.md):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
 - **[Pro rules](docs/pro-rules.md):** no superweapons, no aircraft, a truce at the start. You agree before the game, and the game sees to it.
 - **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.

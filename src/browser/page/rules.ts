@@ -1,10 +1,11 @@
-// The rules of a game are chosen where the rest of it is, in the menu of a skirmish or in a room. The game's own window has no place for them, so the page has them beside it: large battles or not, and one of the ready sets of
+// The rules of a game are chosen where the rest of it is, in the menu of a skirmish or in a room. The game's own window has no place for them, so the page has them beside it: "Optimized" or "Original", and one of the ready sets of
 // src/engine/prorules.ts, with a dialog behind it that has each rule. Who may not choose sees the same.
 
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../engine/large.ts'
 import { PRO_RULES, type ProRule, proSetsOf, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import type { More } from './more.ts'
 
 /** What the worker says of the menu that is open: the rules of its game, and whether this player may choose them. */
 export interface RulesNow {
@@ -42,7 +43,7 @@ function openRules({ proRules, isGenerals }: RulesNow, canChange: boolean, choos
   for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
   dialog.addEventListener('close', () => dialog.remove())
   const title = document.createElement('h2')
-  title.textContent = 'Rules'
+  title.textContent = 'Pro rules'
   const rows = document.createElement('div')
   const controls = new Map<ProRule, HTMLInputElement | HTMLSelectElement>()
   const show = (): void => {
@@ -85,18 +86,22 @@ function openRules({ proRules, isGenerals }: RulesNow, canChange: boolean, choos
   return dialog
 }
 
-export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement): void {
-  const box = document.createElement('input')
-  box.type = 'checkbox'
-  const label = document.createElement('label')
-  label.append(box, 'Large battles')
+export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More): void {
+  // The owner's words, asked for on 2026-12-31: "Rules: Optimized / Original", in this order.
+  const ways = document.createElement('select')
+  ways.append(new Option('Optimized', String(RULES_LARGE_BATTLES)), new Option('Original', String(RULES_ORIGINAL)))
+  ways.ariaLabel = 'Rules'
+  const way = document.createElement('label')
+  way.append('Rules', ways)
   const sets = document.createElement('select')
-  const set = document.createElement('label')
-  set.append('Rules', sets)
+  sets.ariaLabel = 'Pro rules'
+  const set = document.createElement('div')
+  const name = document.createElement('label')
+  name.append('Pro rules', sets)
   let now: RulesNow | null = null
   let dialog: HTMLDialogElement | null = null
   const canChange = (): boolean => now !== null && now.isMine && now.isFixed !== true
-  const send = (proRules: string): void => link.send('rules', { rules: box.checked ? RULES_LARGE_BATTLES : RULES_ORIGINAL, proRules })
+  const send = (proRules: string): void => link.send('rules', { rules: Number(ways.value), proRules })
   const more = button('', () => {
     dialog = openRules(now!, canChange(), send)
     dialog.addEventListener('close', () => canvas.focus())
@@ -110,9 +115,11 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement)
   })
   lock.className = 'lock'
   lock.innerHTML = LOCK
-  label.hidden = set.hidden = more.hidden = lock.hidden = true
-  corner.append(label, set, more, lock)
-  box.addEventListener('change', () => {
+  way.hidden = set.hidden = lock.hidden = true
+  set.append(name, more)
+  corner.prepend(way, lock)
+  plate.prepend(set)
+  ways.addEventListener('change', () => {
     send(now!.proRules)
     canvas.focus()
   })
@@ -124,15 +131,16 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement)
     // Somebody else has the choice now, or the game has begun.
     if (dialog?.open && (told === null || told.isMine !== now?.isMine || told.isFixed !== now.isFixed || (!told.isMine && told.proRules !== now.proRules))) dialog.close()
     now = told
-    label.hidden = set.hidden = more.hidden = now === null
+    way.hidden = set.hidden = now === null
     // Whoever cannot turn it sees it only when it is shut.
     lock.hidden = !now?.isFixed && !(now?.isMine && now.isFixed === false)
     if (now === null) return
-    box.checked = now.rules === RULES_LARGE_BATTLES
-    box.disabled = sets.disabled = !canChange()
+    ways.value = String(now.rules)
+    ways.disabled = sets.disabled = !canChange()
     const known = proSetsOf(now.isGenerals)
     if (!known.has(now.proRules)) known.set(now.proRules, 'Own')
     sets.replaceChildren(...[...known].map(([text, name]) => new Option(name, text, false, text === now!.proRules)))
+    say('pro rules', now.proRules === '' ? '' : `Pro rules ${known.get(now.proRules)}`)
     lock.disabled = now.isFixed === true
     lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'
   })

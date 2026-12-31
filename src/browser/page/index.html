@@ -63,7 +63,9 @@
   .slow { display: flex; gap: 0 .8rem; white-space: pre }
   .beside details { position: relative }
   .beside summary { cursor: pointer; list-style: none }
-  .beside details > div { position: absolute; top: calc(100% + .4rem); right: 0; display: grid; gap: .4rem; padding: .6rem .8rem; background: #131310cc }
+  .fold:not(:has(> div > :not([hidden]))) { display: none }
+  .fold > div > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .7rem }
+  .beside details > div { position: absolute; top: calc(100% + .4rem); right: 0; display: grid; gap: .4rem; width: max-content; max-width: calc(100vw - 2rem); padding: .6rem .8rem; background: #131310cc }
   .beside .lock { width: .8rem; height: 1rem; align-self: center; fill: currentcolor; background: none }
   .beside .lock:disabled { cursor: default }
   .beside .lock svg { display: block; overflow: visible }

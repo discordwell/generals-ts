@@ -1,6 +1,6 @@
 # Large battles
 
-The second set of rules, beside the original's: thousands of units. None of this is translated. `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs.
+What "Rules: Optimized" means in a skirmish and in a room, beside the known faults that are repaired ([repairs.md](repairs.md)): thousands of units. "Original" is the game of 2003 bit for bit, with its limits and its faults. None of this is translated. `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs.
 
 ## How a game says it
 
@@ -10,8 +10,8 @@ is taken down under its own rules. A mission is always the original's.
 - **Settings of a game**, as they are sent, kept and written at the head of a recording: `R1:` behind the eighth slot (`S=...:X:X:R1:;`). The original reads eight slots and passes over what follows.
 - **Saved games**: a block `CHUNK_Rules` before the map. The original passes over a block that it does not know.
 - A game by the original's rules says nothing in either place: its files are the same byte for byte.
-- **They are the default** in a skirmish and in a room. The box of the page beside the game's window (`src/browser/page/rules.ts`) takes them away, and `Rules` in `Skirmish.ini` or `Network.ini` remembers that.
-- In a room the host chooses and all see it. With the lock beside the box he fixes the rules for all games of the room, whoever is the host then: `fixed` in `src/net/protocol.ts`.
+- **They are the default** in a skirmish and in a room, as "Optimized". Beside the game's window stands the choice of the page (`src/browser/page/rules.ts`), and `Rules` in `Skirmish.ini` or `Network.ini` remembers it.
+- In a room the host chooses and all see it. With the lock beside the choice he fixes the rules for all games of the room, whoever is the host then: `fixed` in `src/net/protocol.ts`.
 
 To try it: `node judge/many.ts <folder> --scene block --count 2000 --large` without a screen, or `node tools/play.ts <folder> --map <name> --large "many block 2000" "wait 60" look times` in a page.
 `tools/many.ts` has the scenes. `node judge/netplay.ts <folder> <map> --large` plays one such game in several engines and compares their states.

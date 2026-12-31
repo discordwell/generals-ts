@@ -23,7 +23,7 @@
 import {
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
-  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules, REPAIRS, newGames,
+  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules, REPAIRS, repairsOf,
 } from './all.ts'
 
 // Network.cpp
@@ -353,7 +353,7 @@ export class GameInfo {
   m_rules: number = RULES_ORIGINAL
   /** Not in the C++: writeProRules */
   m_proRules: string = ''
-  /** Not in the C++: the number of the repairs (prorules.ts), or null for a game that has not begun: it gets those of new games */
+  /** Not in the C++: the number of the repairs (prorules.ts), or null for a game that has not begun: it gets those that belong to its rules */
   m_repairs: number | null = null
 
   constructor() {
@@ -651,7 +651,7 @@ export class GameInfo {
   getProRules(): string { return this.m_proRules }
   setProRules(proRules: string): void { this.m_proRules = proRules }
 
-  getRepairs(): number { return this.m_repairs ?? newGames.repairs }
+  getRepairs(): number { return this.m_repairs ?? repairsOf(this.m_rules) }
   setRepairs(repairs: number | null): void { this.m_repairs = repairs }
 }
 

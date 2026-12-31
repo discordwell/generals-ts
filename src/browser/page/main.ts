@@ -18,6 +18,7 @@ import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
+import { foldAway } from './more.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
@@ -171,8 +172,9 @@ function play(more: Partial<Start> = {}): void {
   corner.className = 'beside'
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
-  watchRules(link, canvas, corner)
-  const room = watchRoom(link, canvas, corner, start.isGenerals ?? false)
+  const fold = foldAway(corner)
+  watchRules(link, canvas, corner, fold)
+  const room = watchRoom(link, canvas, corner, fold, start.isGenerals ?? false)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null

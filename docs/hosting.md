@@ -69,7 +69,7 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 ## A tournament
 
 - **Who is where** stands in the window, and N makes a room for each match. A number goes into it, and there the host can watch as well as play.
-- **How much later watchers see the game** is chosen in the room, by its host, before the game: "Watch live", 1 or 3 minutes late, or off.
+- **How much later watchers see the game** is chosen by the host in the room, under "More", before the game: live, 1 or 3 minutes late, or off.
 - **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names, whoever has won first. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
   one by "Saves", "Add" on the start page, and then LOAD REPLAY in the game.
 

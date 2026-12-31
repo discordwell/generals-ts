@@ -1,13 +1,14 @@
 // Ours and not translated: what a game forbids or limits beside its rules, as people who play against each other agree on it, and whether the known faults of the original are repaired in it.
 // GameInfo carries both, GameLogic::startNewGame puts them into force. docs/pro-rules.md says of each rule exactly what it does, and docs/repairs.md of each repair.
 
+import { RULES_ORIGINAL } from './large.ts'
+
 /**
- * The number of the repairs, and what a game has that began with them. Every new game that people play has the newest, without a choice and without a word on the screen. Without them, 0, are recordings
- * and saved games from before, and what is held against the original. A later repair makes the number one higher and asks for `Pro.repairs >= 2`, so that an older game goes on as it was.
+ * The number of the repairs. A game by the rules "Optimized" has the newest from its start, and one by those of the original has none (0), as have recordings and saved games from before. A later repair makes
+ * the number one higher and asks for `Pro.repairs >= 2`, so that an older game goes on as it was.
  */
 export const REPAIRS = 1
-/** What a game gets that begins here and says nothing of it. The page sets it to REPAIRS, a comparison leaves it. */
-export const newGames = { repairs: 0 }
+export const repairsOf = (rules: number): number => rules === RULES_ORIGINAL ? 0 : REPAIRS
 
 /**
  * All rules by the name that a game says them with. The number is the highest that the rule can have: 1 is a rule that is there or not. Recordings hold these names, so they stay, and each keeps its meaning.

@@ -115,7 +115,7 @@ function settings(): string {
     kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
   while (list.length < 8) list.push('X')
   // The first game knows neither a limit of superweapons nor another cash than that of its rules.
-  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''}${values.pro ? `P${values.pro}:` : ''}F${REPAIRS}:;`
+  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? `R1:F${REPAIRS}:` : ''}${values.pro ? `P${values.pro}:` : ''};`
 }
 
 function gameOf(settings: string): SkirmishGameInfo {

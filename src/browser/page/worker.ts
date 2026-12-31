@@ -4,7 +4,7 @@ import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
-  setStringInRegistry, setUnsignedIntInRegistry, newGames, REPAIRS,
+  setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -233,9 +233,6 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (rooms) openLines(rooms)
   // Without the map behind the menu, which somebody who comes to a room does not see.
   if (rooms?.code) words = [...words, '-quickstart']
-
-  // Whoever plays has the known faults of the original repaired.
-  newGames.repairs = REPAIRS
 
   // WinMain
   G.TheVersion = new Version()

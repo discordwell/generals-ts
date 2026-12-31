@@ -1,9 +1,9 @@
 # Known faults of the original that are repaired
 
-In every new game that people play, in both games and by any rules, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. No window says so and nobody has to choose it.
+In a game by the rules "Optimized", in both games, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. By the rules "Original" all of them are there, as in 2003.
 
-A game says the number of its repairs at its head: `F1` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for recordings and saved games from before,
-and for the comparison with the original, which needs the faults. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
+A game says the number of its repairs at its head: `F1` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
+and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
 is in use makes it one higher and asks for `Pro.repairs >= 2` there, so that recordings go on as they were.
 
 TheSuperHackers have repaired some of these in the C++, under the same licence. After theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that

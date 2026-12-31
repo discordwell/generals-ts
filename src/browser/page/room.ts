@@ -1,6 +1,7 @@
 // What the page has to do with a room at the relay: its link, and who this player is there. The room itself is the engine's (src/engine/room.ts), and its line runs in the worker.
 
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
+import type { More } from './more.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 
@@ -106,16 +107,15 @@ const spanOf = (seconds: number): string => (seconds < 60 || seconds % 60 ? `${s
 
 type Option = [text: string, value: string]
 
-/** What holds, for all to see, and below it two sets that are ready and the three values, which the host can change. */
+/** Two sets that are ready and the three values, for all to see. The host can change them. */
 function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElement; show(wait: Waiting, players: number, isHost: boolean): void } {
-  const element = document.createElement('details')
-  const summary = document.createElement('summary')
-  const plate = document.createElement('div')
+  const element = document.createElement('div')
+  element.append('Waiting')
   const choice = (title: string, ...options: Option[]): HTMLSelectElement => {
     const select = document.createElement('select')
     select.title = select.ariaLabel = title
     select.append(...options.map(([text, value]) => new Option(text, value)))
-    plate.append(select)
+    element.append(select)
     return select
   }
   const spans = (...seconds: number[]): Option[] => seconds.map(count => [spanOf(count), String(count)])
@@ -126,7 +126,6 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   sets.lastElementChild!.toggleAttribute('hidden', true)
   let usual = usualWaiting(0)
   const show = (wait: Waiting): void => {
-    summary.textContent = `Wait ${spanOf(wait.each)}: ${THEN_WORDS[wait.then]}`
     sets.value = isSameWaiting(wait, usual) ? 'usual' : isSameWaiting(wait, TOURNAMENT) ? 'tournament' : 'own'
     each.value = String(wait.each)
     inAll.value = String(wait.inAll)
@@ -139,7 +138,6 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   }
   sets.addEventListener('change', () => choose(sets.value === 'tournament' ? TOURNAMENT : usual))
   for (const select of [each, inAll, then]) select.addEventListener('change', () => choose({ each: Number(each.value), inAll: Number(inAll.value), then: THEN[then.selectedIndex]! }))
-  element.append(summary, plate)
   return {
     element,
     show(wait, players, isHost) {
@@ -170,7 +168,7 @@ export async function copyText(coming: string | Promise<string>): Promise<void> 
 }
 
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
-export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, isGenerals: boolean): { readonly delay: number | null; end(): void } {
+export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
     await copyText(linkForOthers())
     copy.textContent = 'Copied'
@@ -178,11 +176,13 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   const watch = document.createElement('select')
-  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Watch live' : `Watch ${seconds / 60} min late`, String(seconds))), new Option('Watch off', OFF))
+  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))), new Option('Off', OFF))
   watch.addEventListener('change', () => {
     link.send('watch', watch.value === OFF ? null : Number(watch.value))
     canvas.focus()
   })
+  const watching = document.createElement('div')
+  watching.append('Watching', watch)
   const box = document.createElement('input')
   box.type = 'checkbox'
   const online = document.createElement('label')
@@ -200,8 +200,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('wait', chosen)
     canvas.focus()
   })
-  copy.hidden = distance.hidden = bar.hidden = watch.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = true
-  corner.append(wait.element, watch, online, distance, copy, slow, without)
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = true
+  plate.append(wait.element, watching)
+  corner.lastElementChild!.before(online, distance, copy, slow, without)
   canvas.after(bar)
 
   let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, slow: [], without: '' }
@@ -221,11 +222,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     without.hidden = said.without === ''
     without.textContent = said.without
     now = said
-    copy.hidden = distance.hidden = watch.hidden = wait.element.hidden = now.code === '' || now.isPlaying
+    copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = now.code === '' || now.isPlaying
     online.hidden = copy.hidden || now.isListed === null
     box.checked = now.isListed === true
     box.disabled = !now.isHost
-    if (now.wait) wait.show(now.wait, now.players, now.isHost)
+    if (now.wait) {
+      wait.show(now.wait, now.players, now.isHost)
+      say('waiting', isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
+    } else say('waiting', '')
     watch.value = String(now.watch ?? OFF)
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`

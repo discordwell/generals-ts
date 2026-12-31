@@ -1,4 +1,4 @@
-// The known faults of the original that every new game has repaired. docs/repairs.md says what each one is. With the repairs the fault is gone, and without them the original's behaviour stays, which the comparison with the original needs.
+// The known faults of the original that a game by the rules "Optimized" has repaired. docs/repairs.md says what each one is. With the repairs the fault is gone, and without them the original's behaviour stays, which the comparison with the original needs.
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
