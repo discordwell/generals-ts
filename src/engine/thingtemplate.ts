@@ -767,17 +767,17 @@ export class ThingTemplate extends Overridable {
   isBuildableItem(): boolean { return this.getBuildCost() !== 0 }
 
   /** calculate how long (in logic frames) it will take the given player to build this unit */
-  calcTimeToBuild(player: Player): number {
+  calcTimeToBuild(player: Player | null): number {
     const globalData = G.TheWritableGlobalData!
     let buildTime = toInt(fround(this.getBuildTime() * LOGICFRAMES_PER_SECOND))
-    buildTime = toInt(fround(fround(buildTime) * player.getHandicap()!.getHandicap(Handicap_HandicapType.BUILDTIME, this)))
+    buildTime = toInt(fround(fround(buildTime) * player!.getHandicap()!.getHandicap(Handicap_HandicapType.BUILDTIME, this)))
 
-    const factionModifier = fround(1 + player.getProductionTimeChangePercent(this.getName()))
+    const factionModifier = fround(1 + player!.getProductionTimeChangePercent(this.getName()))
     buildTime = toInt(fround(fround(buildTime) * factionModifier))
 
     // Adjust build time based on energy supply.
 
-    let EnergyPercent = player.getEnergy()!.getEnergySupplyRatio() // I'm at 80% Energy
+    let EnergyPercent = player!.getEnergy()!.getEnergySupplyRatio() // I'm at 80% Energy
     if (EnergyPercent > 1) EnergyPercent = 1 // getEnergySupplyRatio() returns a true ratio, but we don't care about excess.
     let EnergyShort = fround(1 - EnergyPercent) // so I am 20% short
     EnergyShort = fround(EnergyShort * globalData.m_LowEnergyPenaltyModifier) // which is a 40% penalty, or a 10% penalty
@@ -798,7 +798,7 @@ export class ThingTemplate extends Overridable {
       if (tmpl) {
         theTemplate[0] = tmpl
         theCount[0] = 0
-        player.countObjectsByThingTemplate(1, theTemplate, false, theCount)
+        player!.countObjectsByThingTemplate(1, theTemplate, false, theCount)
         const count = theCount[0]
         const factoryMult = globalData.m_MultipleFactory
         if (factoryMult > 0) {
