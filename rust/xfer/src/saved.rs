@@ -1,4 +1,6 @@
 use crate::*;
+use math::basetype::*;
+use math::matrix3d::Matrix3D;
 
 /// A value of a field, as it goes into a saved game.
 pub trait Saved {
@@ -87,6 +89,41 @@ pub fn piece<T: Plain>(values: &mut [T], xfer: &mut dyn Xfer) -> Result<()> {
 impl<T: Plain, const N: usize> Saved for [T; N] {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
         piece(self, xfer)
+    }
+}
+
+/// Coordinates and colours: their numbers one after the other.
+macro_rules! coordinates {
+    ($($name:ty as $numbers:ty),*) => {$(
+        impl Saved for $name {
+            fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+                let mut numbers = <$numbers>::from(*self);
+                piece(&mut numbers, xfer)?;
+                if xfer.getXferMode() == XferMode::XFER_LOAD {
+                    *self = numbers.into()
+                }
+                Ok(())
+            }
+        }
+    )*};
+}
+coordinates!(Coord2D as [f32; 2], Coord3D as [f32; 3], ICoord2D as [i32; 2], ICoord3D as [i32; 3], RGBColor as [f32; 3], RGBAColorInt as [u32; 4]);
+
+macro_rules! regions {
+    ($($name:ty),*) => {$(
+        impl Saved for $name {
+            fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+                self.lo.xfer(xfer)?;
+                self.hi.xfer(xfer)
+            }
+        }
+    )*};
+}
+regions!(Region2D, Region3D, IRegion2D, IRegion3D);
+
+impl Saved for Matrix3D {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        xfer.xferMatrix3D(self)
     }
 }
 

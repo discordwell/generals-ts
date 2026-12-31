@@ -22,6 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use ini::{ConvertDurationFromMsecsToFrames, Seps};
+use math::basetype::Coord2D;
 use text::equalNoCase;
 
 const PI: Real = 3.14159265359;
@@ -70,7 +71,7 @@ fields! {
         m_aimDelta: Real, "AcceptableAimDelta": INI::parseAngleReal;
         m_scatterRadius: Real, "ScatterRadius": INI::parseReal;
         m_scatterTargetScalar: Real, "ScatterTargetScalar": INI::parseReal;
-        m_scatterTargets: Vec<[Real; 2]>;
+        m_scatterTargets: Vec<Coord2D>;
         m_damageType: DamageType = DamageType::DAMAGE_EXPLOSION, "DamageType": INI::parseIndexList(DamageTypeFlags_s_bitNameList);
         m_deathType: DeathType = DeathType::DEATH_NORMAL, "DeathType": INI::parseIndexList(TheDeathNames);
         /// effectively instant

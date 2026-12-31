@@ -232,6 +232,18 @@ macro_rules! coordinates {
             }
         }
 
+        /** In the order of its fields, as an INI file and a saved game have it. */
+        impl From<[$number; [$(stringify!($c)),+].len()]> for $name {
+            fn from([$($c),+]: [$number; [$(stringify!($c)),+].len()]) -> $name {
+                $name { $($c),+ }
+            }
+        }
+        impl From<$name> for [$number; [$(stringify!($c)),+].len()] {
+            fn from(of: $name) -> Self {
+                [$(of.$c),+]
+            }
+        }
+
         impl Add for $name {
             type Output = $name;
             #[inline(always)]
@@ -541,6 +553,27 @@ pub struct RGBColor {
     pub red: Real,
     pub green: Real,
     pub blue: Real,
+}
+
+impl From<[Real; 3]> for RGBColor {
+    fn from([red, green, blue]: [Real; 3]) -> RGBColor {
+        RGBColor { red, green, blue }
+    }
+}
+impl From<RGBColor> for [Real; 3] {
+    fn from(of: RGBColor) -> Self {
+        [of.red, of.green, of.blue]
+    }
+}
+impl From<[UnsignedInt; 4]> for RGBAColorInt {
+    fn from([red, green, blue, alpha]: [UnsignedInt; 4]) -> RGBAColorInt {
+        RGBAColorInt { red, green, blue, alpha }
+    }
+}
+impl From<RGBAColorInt> for [UnsignedInt; 4] {
+    fn from(of: RGBAColorInt) -> Self {
+        [of.red, of.green, of.blue, of.alpha]
+    }
 }
 
 impl RGBColor {

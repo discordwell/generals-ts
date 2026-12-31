@@ -12,5 +12,6 @@ enums = { path = "../enums" }
 fields = { path = "../fields" }
 formats = { path = "../formats" }
 ini = { path = "../ini" }
+math = { path = "../math" }
 text = { path = "../text" }
 xfer = { path = "../xfer" }

@@ -4,10 +4,13 @@
 //!     judge-files list <Zero Hour> [<Generals>]            a line for each file: kind, sum, name
 //!     judge-files show <name> <Zero Hour> [<Generals>]     all numbers of one file with their names
 //!     judge-files time <Zero Hour> [<Generals>]            how long it takes by kinds, without the reading from the disk
+//!     judge-files wagon | numbers                          what judge/ini.ts hands over, read by the crate `ini`
+//!     judge-files saved                                    a PhysicsBehavior that judge/rustrules.ts has saved
 //!     judge-files rules <Zero Hour> [<Generals>]           the templates that rust/rules has, for judge/rustrules.ts
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
 
 mod templates;
+mod wagon;
 
 use files::{FileSystem, Folder};
 use formats::canon::{Canon, Sink};
@@ -51,6 +54,9 @@ fn main() {
             print!("{}", sink.text());
         }
         Some("time") => time(&open(&words[1..])),
+        Some("wagon") => wagon::files(),
+        Some("numbers") => wagon::numbers(),
+        Some("saved") => templates::saved(),
         Some("rules") => templates::rules(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }

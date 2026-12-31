@@ -151,3 +151,21 @@ pub fn rules(files: &FileSystem) {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
     }
 }
+
+/// Loads a PhysicsBehavior from the input and writes down its fields, the same thing saved again, its checksum, and its sum as the judge has it.
+pub fn saved() {
+    use xfer::{Snapshot, XferCRC, XferJudge, XferLoad, XferSave};
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes).unwrap();
+    let mut load = XferLoad::new(&bytes);
+    while load.position() < bytes.len() {
+        let mut physics = PhysicsBehavior::default();
+        let (mut save, mut crc, mut judge) = (XferSave::default(), XferCRC::deep(), XferJudge::new(false));
+        physics.xfer(&mut load).unwrap();
+        physics.xfer(&mut save).unwrap();
+        physics.xfer(&mut crc).unwrap();
+        physics.xfer(&mut judge).unwrap();
+        let hex: String = save.data.iter().map(|b| format!("{b:02x}")).collect();
+        println!("{hex}\t{:08x}\t{:08x}\t{physics:?}", crc.getCRC(), judge.sum);
+    }
+}

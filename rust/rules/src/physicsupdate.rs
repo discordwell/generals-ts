@@ -21,6 +21,7 @@
 use crate::*;
 use enums::PhysicsTurningType;
 use fields::fields;
+use math::basetype::Coord3D;
 
 fields! {
     /// The bases ModuleData and BehaviorModuleData have nothing that is read.
@@ -120,13 +121,13 @@ fields! {
         /// rate or rotation around side vector
         m_pitchRate: Real, save;
         /// current acceleration
-        m_accel: [Real; 3], save;
+        m_accel: Coord3D, save;
         /// last frame's acceleration
-        m_prevAccel: [Real; 3], save;
+        m_prevAccel: Coord3D, save;
         /// current velocity
-        m_vel: [Real; 3], save;
+        m_vel: Coord3D, save;
         /// A place that nobody asks for any more.
-        m_prevPos: [Real; 3], save(until 2);
+        m_prevPos: Coord3D, save(until 2);
         m_turning: i32 = PhysicsTurningType::TURN_NONE.0, save;
         m_ignoreCollisionsWith: ObjectID, save;
         m_flags: i32, save;

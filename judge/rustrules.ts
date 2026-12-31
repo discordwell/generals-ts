@@ -3,14 +3,18 @@
  *
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
  *
+ * Then a module, PhysicsBehavior, with 1000 states by chance: what this engine saves the Rust engine loads and saves again, byte for byte, with the same checksum and the same sum for the judge.
+ *
  * rust/judge-files writes down what the crate `rules` has. A new kind of template there gets a line in src/templates.rs and one in `ours` below. It also says how long this engine takes for all of its INI files.
  */
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import {
-  type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, KEYNAME, mountFolder, MultiIniFieldParse, PhysicsBehaviorModuleData, setStringInRegistry, Version, WeaponTemplate,
+  Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, KEYNAME, mountFolder, MultiIniFieldParse, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, Version, WeaponTemplate,
+  XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
+import { XferJudge } from './dump.ts'
 
 const folder = process.argv[2]
 if (!folder) throw new Error('usage: node judge/rustrules.ts <folder of Zero Hour>')
@@ -104,7 +108,7 @@ function parse(text: string): Value {
       at++
       return fields
     }
-    return name === 'true' ? true : name === 'false' ? false : name === 'None' ? null : name
+    return name === 'true' ? true : name === 'false' ? false : name === 'None' ? null : name !== 'NaN' && /^[A-Z]/.test(name) ? {} : name // A class without fields has only its name.
   }
   return value()
 }
@@ -175,5 +179,48 @@ for (const [name, table] of Object.entries(tables)) {
   for (const row of theirs) wrong.push(`table of ${name}: only in Rust: ${row}`)
   console.log(`table of ${name}: ${size} tokens`)
 }
+
+// ---- a module that this engine saves and the other one loads
+
+const random = (below: number): number => Math.floor(Math.random() * below)
+const finite = (): number => Math.fround((Math.random() - 0.5) * 10 ** (random(12) - 5))
+const real = (): number => (random(20) ? finite() : NaN)
+/** Never NaN: the judge's dump in TypeScript has another one there than in a single number. */
+const place = (): object => Object.assign(new Coord3D(), { x: finite(), y: finite(), z: finite() })
+const states = Array.from({ length: 1000 }, (): Template => {
+  const m_wake = random(2 ** 32)
+  return Object.assign(Object.create(PhysicsBehavior.prototype) as Template, {
+    m_sleepy: { friend_getPriority: () => m_wake }, m_nextCallFrameAndPhase: m_wake, m_yawRate: real(), m_rollRate: real(), m_pitchRate: real(), m_accel: place(), m_prevAccel: place(), m_vel: place(),
+    m_turning: random(3) - 1, m_ignoreCollisionsWith: random(9000), m_flags: random(4096), m_mass: real(), m_currentOverlap: random(9000), m_previousOverlap: random(9000), m_motiveForceExpires: random(2 ** 32),
+    m_extraBounciness: real(), m_extraFriction: real(), m_velMag: real(),
+  })
+})
+/** The bytes, the checksum and the judge's sum. */
+const ways = states.map(state => {
+  const physics = state as unknown as PhysicsBehavior
+  const save = new XferSave()
+  save.open('one')
+  physics.xfer(save)
+  save.close()
+  const crc = new XferDeepCRC(false)
+  crc.open('')
+  physics.xfer(crc)
+  const judge = new XferJudge(() => {}, undefined)
+  physics.xfer(judge)
+  const sum = (judge as unknown as { sum: number }).sum
+  return [Buffer.from(XferDisk.files.get('one')!), crc.getCRC(), sum].map(it => (typeof it === 'number' ? (it >>> 0).toString(16).padStart(8, '0') : it)) as [Buffer, string, string]
+})
+const back = execFileSync('rust/x', ['run', 'judge-files', 'saved'], { input: Buffer.concat(ways.map(way => way[0])), encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t'))
+let loaded = 0
+ways.forEach(([bytes, crc, sum], i) => {
+  const [theirBytes, theirCRC, theirSum, text] = back[i] as [string, string, string, string]
+  const fields = parse(text) as { [field: string]: Value }
+  for (const left of ['m_prevPos', 'm_lastCollidee', 'm_originalAllowBounce']) delete fields[left] // Not saved.
+  const how = theirBytes !== bytes.toString('hex') ? `saved as ${theirBytes}, here ${bytes.toString('hex')}` : theirCRC !== crc ? `checksum ${theirCRC}, here ${crc}` : theirSum !== sum ? `sum ${theirSum}, here ${sum}` : difference(fields, states[i], '')
+  if (how) wrong.push(`PhysicsBehavior ${i}: ${how}`)
+  else loaded++
+})
+console.log(`PhysicsBehavior, saved here and loaded and saved again in Rust: ${loaded} of ${states.length} are the same, ${ways[0]![0].length} bytes each`)
+
 console.log(wrong.slice(0, 40).join('\n'))
 process.exitCode = wrong.length > 0 ? 1 : 0

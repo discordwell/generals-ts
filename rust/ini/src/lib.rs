@@ -86,6 +86,7 @@ pub struct INI<'a> {
     m_buffer: &'a [u8],
     /// What strtok has not yet looked at.
     rest: &'a [u8],
+    fieldName: &'a [u8],
     m_endOfFile: bool,
     sum: Option<LineSum<'a>>,
 }
@@ -112,6 +113,7 @@ impl<'a> INI<'a> {
             m_lineNum: 0,
             m_buffer: &[],
             rest: &[],
+            fieldName: &[],
             m_endOfFile: false,
             sum,
         }
@@ -129,6 +131,10 @@ impl<'a> INI<'a> {
     /// The line up to its comment.
     pub fn getLine(&self) -> &'a [u8] {
         self.m_buffer
+    }
+    /// The first word of the line of a block, for whoever takes any name: `Fields::field` gets one that is not UTF-8 as an empty one.
+    pub fn getFieldName(&self) -> &'a [u8] {
+        self.fieldName
     }
     pub fn isEOF(&self) -> bool {
         self.m_endOfFile
@@ -184,7 +190,7 @@ impl<'a> INI<'a> {
                 if equalNoCase(field, END) {
                     return Ok(());
                 }
-                // What is not UTF-8 is no name of a field.
+                self.fieldName = field;
                 let name = std::str::from_utf8(field).unwrap_or("");
                 match what.field(name, self, cx) {
                     Ok(true) => {}

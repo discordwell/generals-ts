@@ -1,10 +1,10 @@
 /**
  * Holds the port's INI reader against the C++ of Electronic Arts and against that of the reference, field by field and bit by bit.
  *
- *   node judge/ini.ts <folder of Electronic Arts' source> <folder of GeneralsX> [files] [numbers] [seed]
+ *   node judge/ini.ts <folder of Electronic Arts' source> <folder of GeneralsX> [files] [numbers] [seed] [--rust]
  *
  * It compiles INI.cpp of both, writes many small files with invented names and all kinds of mistakes in them, and lets all three read them.
- * Then it does the same with single numbers, where sscanf, strtof and the port have to give the same float.
+ * Then it does the same with single numbers, where sscanf, strtof and the port have to give the same float. With --rust the reader of the Rust engine (rust/ini) gets the same files and numbers and has to say the same.
  */
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,7 +16,8 @@ import { INILoadType } from '../src/engine/enums.ts'
 import { G } from '../src/engine/globals.ts'
 import { standIn } from './stand-in.ts'
 
-const [ea, reference, fileCount = '60000', numberCount = '1500000', seed = '1'] = process.argv.slice(2)
+const withRust = process.argv.includes('--rust')
+const [ea, reference, fileCount = '60000', numberCount = '1500000', seed = '1'] = process.argv.slice(2).filter(word => word !== '--rust')
 if (!ea || !reference) throw new Error("usage: node judge/ini.ts <folder of Electronic Arts' source> <folder of GeneralsX> [files] [numbers] [seed]")
 const eaEngine = join(ea, 'GeneralsMD/Code/GameEngine')
 const core = join(reference, 'Core/GameEngine')
@@ -366,6 +367,10 @@ const inFolder = ['b.ini', 'A.ini', 'a.ini', 'sub/c.ini', '_z.ini', 'Z.ini', 'Su
 const packed = Buffer.concat(files.flatMap(({ text }) => [Buffer.from(new Uint32Array([text.length]).buffer), Buffer.from(text, 'latin1')]))
 const [fromEA, fromReference] = programs.map(program => pieces(run(program, ['files', ...inFolder], packed))) as [string[], string[]]
 
+const rust = (what: string, input: Buffer): Buffer => execFileSync('rust/x', ['run', 'judge-files', what], { input, maxBuffer: 2 ** 31, stdio: ['pipe', 'pipe', 'inherit'] })
+const piece = (text: string): Buffer => Buffer.concat([Buffer.from(new Uint32Array([text.length]).buffer), Buffer.from(text, 'latin1')])
+const fromRust = withRust ? pieces(rust('wagon', Buffer.concat([piece(others.map(([token, parse]) => `${token} ${parse}`).join('\n')), packed]))) : null
+
 const opened: string[] = []
 G.TheFileSystem = standIn<typeof G.TheFileSystem>({
   openFile(name) {
@@ -416,6 +421,9 @@ files.forEach(({ text, only }, i) => {
   compared[0]! += +compare[0]!
   compared[1]! += +compare[1]!
   if (compare[0] && last + rest + dump(wagon) !== ofEA) wrong(`file ${i}, Electronic Arts\n${text}`, last + rest + dump(wagon), ofEA)
+  // Where a coordinate, a list of sciences or a number that is not above 0 ends the reading, a part of it is in the field already. In Rust a field gets its value when it is right.
+  const begun = /field '(Coord3|I?Coord2|Positive|Sciences)'/.test(first)
+  if (fromRust && (begun ? !fromRust[i]!.startsWith(last + rest) : last + rest + dump(wagon) !== fromRust[i])) wrong(`file ${i}, Rust\n${text}`, last + rest + dump(wagon), fromRust[i])
   // It counts the bits for the kinds of death from 0 and not from -1.
   const deaths = wagon.m_deathTypes
   wagon.m_deathTypes = ((deaths << 1) | (deaths >>> 31)) >>> 0
@@ -423,7 +431,7 @@ files.forEach(({ text, only }, i) => {
 })
 ini.loadDirectory('some\\folder', true, INILoadType.INI_LOAD_OVERWRITE, null)
 for (const list of [fromEA, fromReference]) if (opened.map(name => `${name}\n`).join('') !== list.at(-1)) wrong('order of the files in a folder', opened, list.at(-1))
-console.log(`${files.length} files: the same as Electronic Arts' INI.cpp in ${compared[0]}, as the reference's in ${compared[1]}. What ended them otherwise than well:`, Object.fromEntries(ends))
+console.log(`${files.length} files: the same as Electronic Arts' INI.cpp in ${compared[0]}, as the reference's in ${compared[1]}${fromRust ? `, as the Rust engine's in all ${fromRust.length}` : ''}. What ended them otherwise than well:`, Object.fromEntries(ends))
 
 // ---- numbers
 
@@ -432,6 +440,15 @@ const results = programs.map(program => {
   const output = run(program, ['numbers'], Buffer.from(numbers.join('\n')))
   return new Uint32Array(output.buffer.slice(output.byteOffset, output.byteOffset + output.length))
 })
+if (withRust) {
+  const output = rust('numbers', Buffer.from(numbers.join('\n')))
+  const bits = new Uint32Array(output.buffer.slice(output.byteOffset, output.byteOffset + output.length))
+  numbers.forEach((text, i) => {
+    F32[0] = INI.scanReal(text)
+    if (U32[0] !== bits[i]) wrong(`${text}, Rust`, hex(U32[0]!), hex(bits[i]!))
+  })
+  console.log(`${numbers.length} numbers: the Rust engine gives the same floats`)
+}
 let twice = 0
 numbers.forEach((text, i) => {
   F32[0] = INI.scanReal(text)

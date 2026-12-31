@@ -197,12 +197,15 @@ impl INI<'_> {
         }
         Ok(flags)
     }
-    pub fn parseVeterancyLevelFlags(TheVeterancyNames: &'static [&'static str]) -> impl Fn(&mut INI) -> Result<u32> {
-        move |ini| INI::flags(ini, TheVeterancyNames, |level| 1 << level)
+    /// The bit of the first level or kind of death is number -1: the processor takes 31 for it.
+    fn before(index: i32) -> u32 {
+        1u32.wrapping_shl(index.wrapping_sub(1) as u32)
     }
-    /// The bit of the first kind of death is number -1: the processor takes 31 for it.
+    pub fn parseVeterancyLevelFlags(TheVeterancyNames: &'static [&'static str]) -> impl Fn(&mut INI) -> Result<u32> {
+        move |ini| INI::flags(ini, TheVeterancyNames, INI::before)
+    }
     pub fn parseDeathTypeFlags(TheDeathNames: &'static [&'static str]) -> impl Fn(&mut INI) -> Result<u32> {
-        move |ini| INI::flags(ini, TheDeathNames, |death| 1u32.wrapping_shl(death.wrapping_sub(1) as u32))
+        move |ini| INI::flags(ini, TheDeathNames, INI::before)
     }
     /// Like the two above, for sets of any size: each change goes to `change`, all or none of them as `None` with the state.
     pub fn parseFlags(ini: &mut INI, names: &[&str], mut change: impl FnMut(Option<i32>, bool)) -> Result<()> {

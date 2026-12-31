@@ -26,6 +26,7 @@ mod saved;
 pub use kinds::*;
 pub use saved::*;
 
+use math::matrix3d::Matrix3D;
 use text::{AsciiString, UnicodeString};
 
 pub use enums::XferMode;
@@ -57,6 +58,8 @@ pub trait Xfer {
     fn xferUnicodeString(&mut self, text: &mut UnicodeString) -> Result<()>;
     /// The judge leaves it out.
     fn xferDrawableID(&mut self, id: &mut i32) -> Result<()>;
+    /// With a version, but not for the judge. Where the C++ has `xferUser` the matrix goes without one: `save(with xfer::raw)`.
+    fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()>;
 
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}

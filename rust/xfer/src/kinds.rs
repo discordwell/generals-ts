@@ -19,6 +19,7 @@
 //! XferSave.cpp, XferLoad.cpp, XferCRC.cpp and judge/dump.ts.
 
 use crate::*;
+use math::matrix3d::Matrix3D;
 use std::fmt::Write;
 
 /// Writes a saved game.
@@ -87,6 +88,10 @@ impl Xfer for XferSave {
     fn xferDrawableID(&mut self, id: &mut i32) -> Result<()> {
         id.xfer(self)
     }
+    fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()> {
+        xferVersion(self, 1)?;
+        raw(mtx, self)
+    }
 }
 
 /// Reads one.
@@ -149,6 +154,10 @@ impl Xfer for XferLoad<'_> {
     }
     fn xferDrawableID(&mut self, id: &mut i32) -> Result<()> {
         id.xfer(self)
+    }
+    fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()> {
+        xferVersion(self, 1)?;
+        raw(mtx, self)
     }
 }
 
@@ -223,6 +232,10 @@ impl Xfer for XferCRC {
     fn xferDrawableID(&mut self, id: &mut i32) -> Result<()> {
         id.xfer(self)
     }
+    fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()> {
+        xferVersion(self, 1)?;
+        raw(mtx, self)
+    }
 }
 
 /// The sum of the judge over a block or an object, and with `detail` each piece with the name of its field. It takes the mode for saving.
@@ -263,9 +276,17 @@ impl Xfer for XferJudge {
     fn xferDrawableID(&mut self, _: &mut i32) -> Result<()> {
         Ok(())
     }
+    fn xferMatrix3D(&mut self, mtx: &mut Matrix3D) -> Result<()> {
+        raw(mtx, self)
+    }
     fn at(&mut self, class: &'static str, field: &'static str) {
         self.place = (class, field)
     }
+}
+
+/// The twelve numbers of a matrix in one piece.
+pub fn raw(mtx: &mut Matrix3D, xfer: &mut dyn Xfer) -> Result<()> {
+    piece(mtx.Row.as_flattened_mut(), xfer)
 }
 
 fn wide(text: &UnicodeString) -> Vec<u8> {
