@@ -23,7 +23,7 @@ import {
   LOGICFRAMES_PER_SECOND, MAKE_MODELCONDITION_MASK, Matrix3D, ModelConditionFlagType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, ObjectCreationList, PI, PLAYERMASK_ALL,
   SECONDS_PER_LOGICFRAME_REAL, type SlavedUpdate, SlowDeathBehaviorModuleData_HAS_FX, SlowDeathBehaviorModuleData_HAS_NON_LOD_EFFECTS, SlowDeathBehaviorModuleData_HAS_OCL, SlowDeathBehaviorModuleData_HAS_WEAPON,
   SlowDeathBehavior_BOUNCED, SlowDeathBehavior_FLUNG_INTO_AIR, SlowDeathBehavior_MIDPOINT_EXECUTED, SlowDeathBehavior_SLOW_DEATH_ACTIVATED, SlowDeathPhaseType, StaticNameKey, type Thing, TheSlowDeathPhaseNames,
-  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, WWMath, type WeaponTemplate, type Xfer, ref, refTo, toInt,
+  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, WWMath, type WeaponTemplate, type Xfer, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -181,10 +181,10 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
     // Calculating how far past dead we were allows us to pick more spectacular deaths when
     // severly killed, and more sedate ones when only slightly killed.
     // eg ( 200 hp max, had 10 left, took 50 damage, 40 overkill, (40/200) * 100 = 20 overkill %)
-    const overkillDamage = toInt(fround(damageInfo!.out.m_actualDamageDealt - damageInfo!.out.m_actualDamageClipped))
+    const overkillDamage = fround(damageInfo!.out.m_actualDamageDealt - damageInfo!.out.m_actualDamageClipped) | 0
     const overkillPercent = fround(fround(overkillDamage) / this.getObject()!.getBodyModule()!.getMaxHealth())
-    // Debris has no health, and what is no number becomes the smallest one.
-    const overkillModifier = toInt(fround(overkillPercent * this.getSlowDeathBehaviorModuleData().m_modifierBonusPerOverkillPercent))
+    // Debris has no health: 0 / 0, of which the original's _ftol makes 0 and not the smallest int.
+    const overkillModifier = fround(overkillPercent * this.getSlowDeathBehaviorModuleData().m_modifierBonusPerOverkillPercent) | 0
 
     return Math.max((this.getSlowDeathBehaviorModuleData().m_probabilityModifier + overkillModifier) | 0, 1)
   }
