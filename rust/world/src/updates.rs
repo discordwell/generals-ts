@@ -393,6 +393,10 @@ impl W<'_> {
     fn module_mut(&mut self, module: Mine<UpdateModule>) -> &mut UpdateModule {
         &mut self[module]
     }
+    /// The module whose `update` runs now, if one does.
+    pub fn turnOf(&self) -> Option<Idx<UpdateModule>> {
+        Some(self.current()).filter(|current| *current != NOT_THERE).and_then(Idx::of_bits)
+    }
     fn set_next(&mut self, number: u32, priority: u32) {
         if self.isExact() {
             return self.world_mut().updates.heap.change(number, priority);

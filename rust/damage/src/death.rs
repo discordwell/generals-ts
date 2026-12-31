@@ -77,6 +77,7 @@ impl Object {
         }
     }
     pub fn attemptDamage(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
+        deed!(w, Object.attemptDamage, this, damageInfo.in_.m_sourceID, damageInfo.in_.m_damageType.0, damageInfo.in_.m_amount);
         Self::attemptDamageOfBody(w, this, damageInfo);
 
         // Process any shockwave forces that might affect this object due to the incurred damage
@@ -110,6 +111,7 @@ impl Object {
     }
 
     pub fn attemptHealing(w: &mut Now, this: Obj, amount: Real, source: Option<Obj>) {
+        deed!(w, Object.attemptHealing, this, amount, source);
         if let Some(body) = Object::getActiveBody(w, this) {
             let in_ = DamageInfoInput {
                 m_damageType: DamageType::DAMAGE_HEALING,
@@ -123,6 +125,7 @@ impl Object {
     }
     /// for the non-stacking healers like ambulance and propaganda. Either it is ok to accept healing from any who offer or this is my guy, calling again
     pub fn attemptHealingFromSoleBenefactor(w: &mut Now, this: Obj, amount: Real, source: Obj, duration: u32) -> bool {
+        deed!(w, Object.attemptHealingFromSoleBenefactor, this, amount, source, duration);
         let (now, id) = (w.getFrame(), w.getID(source));
         if now <= w[this].m_soleHealingBenefactorExpirationFrame && w[this].m_soleHealingBenefactorID != id {
             return false;
@@ -144,6 +147,7 @@ impl Object {
     }
 
     pub fn kill(w: &mut Now, this: Obj) {
+        deed!(w, Object.kill, this);
         Self::killBy(w, this, DamageType::DAMAGE_UNRESISTABLE, DeathType::DEATH_NORMAL)
     }
     /// Do unmodifiable damage equal to their max health to kill.
@@ -188,6 +192,7 @@ impl Object {
     }
 
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {
+        deed!(w, Object.scoreTheKill, this, victim);
         // Do stuff that has nothing to do with experience points here, like tell our Player we killed something: his score, money and the like
         if !Player_scoreTheKill(w, this, victim) {
             return;

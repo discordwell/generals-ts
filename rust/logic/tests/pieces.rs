@@ -276,3 +276,25 @@ fn another_world_goes_on_from_the_state() {
         assert!(one.w.the::<PlayerList>().lost.iter().sum::<u32>() > 5)
     }
 }
+
+/// A frame with holes: only the modules that are named have turns, and a deed that is a hole is written down and not done.
+#[test]
+fn a_frame_with_holes_leaves_out_what_it_is_told_to() {
+    let mut s = scene(Order::Exact, |_| {});
+    let (a, b) = (s.soldier(0, 0.0, 0.0), s.soldier(1, 50.0, 0.0));
+    let holes = |turns: &str, holes: &str, w: &World| Holes::new(w.the::<ModuleClasses>(), turns, "", holes).unwrap();
+    s.attack(a, b);
+    let ai = holes("PhysicsBehavior", "", &s.w);
+    s.w.put(ai);
+    (0..30).for_each(|_| logic::update(&mut s.w));
+    assert_eq!(s.health(b), 100.0, "nobody thinks");
+    let ai = holes("AIUpdateInterface", "Object.attemptDamage", &s.w);
+    s.w.put(ai);
+    swallowed();
+    (0..30).for_each(|_| logic::update(&mut s.w));
+    assert_eq!(s.health(b), 100.0, "the shots are only written down");
+    let (first, victim) = (swallowed(), s.w.number(b));
+    let words: Vec<&str> = first.lines().next().unwrap().split(' ').skip(1).collect();
+    assert_eq!(words[..3], [&*format!("AIUpdateInterface#{}", s.w.number(a)), "Object.attemptDamage", &*format!("#{victim}")]);
+    assert!(Holes::new(s.w.the::<ModuleClasses>(), "Nobody", "", "").is_err())
+}

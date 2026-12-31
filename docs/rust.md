@@ -152,7 +152,7 @@ Counters for a player and a cell exist only in the squares of the map where some
 ### Held against the judge
 
 - **Today:** `rust/x test fight` holds both orders against `judge/fight.ts`, the same rules in TypeScript written apart: the example of a checksum for each frame.
-- **An area from its first day:** same calls, same answers (paths, searches, bones, rules), and frames with holes: both engines load the same saved game and run it with only some modules having turns and some deeds only written down (at the end of this page).
+- **An area from its first day:** same calls, same answers (paths, searches, bones, rules), and frames with holes: both engines load the same saved game and run it with only some modules having turns and some deeds only written down (at the end of this page). Here `World::put(Holes::new(..))` says which, and a function of the list of deeds begins with `deed!(w, Object.attemptDamage, victim, ..)` (`object/src/holes.rs`).
 - **The whole:** the exact order is compared with the original by the judge's dump, over the recording, the battles and the missions. The fast order runs through the same functions, and is compared with the TypeScript engine's fast order.
 - **What is a must and what an aim:** all machines in a room come to the same, with any number of threads. To be the original bit for bit is an aim, and the best way to find mistakes: where it costs speed, or holds up a game that can be played, the engine may differ, and this page says where.
 - **While one works:** debug assertions stop at a row that is nobody's, at a `Mine` of somebody else, and at a look at others in the batch in which all move.

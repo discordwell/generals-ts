@@ -2,8 +2,10 @@
 //!
 //! A block that no crate knows yet goes from the file that was loaded into the next one as it was, so a game can be loaded and saved before all of it is there.
 
+mod dump;
 mod gamelogic;
 mod gamestate;
 mod names;
+pub use dump::*;
 pub use gamestate::*;
 pub use names::*;

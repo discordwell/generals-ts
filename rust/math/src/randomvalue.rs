@@ -127,11 +127,7 @@ impl RandomValue {
 
     /** Get the seed (used for CRCs) */
     pub fn GetGameLogicRandomSeedCRC(&self) -> u32 {
-        let mut c = CRC::new();
-        for word in self.theGameLogicSeed.words {
-            c.computeCRC(&word.to_le_bytes());
-        }
-        c.get()
+        crcOf(&self.theGameLogicSeed)
     }
 
     /** The C++ has a second one, called once when the program starts: this one with time(NULL) as the seed. */
@@ -224,4 +220,12 @@ impl RandomVariable {
             _ => 0.0,
         }
     }
+}
+/** The checksum of a generator, as GetGameLogicRandomSeedCRC gives that of the logic's. */
+pub fn crcOf(seed: &Seed) -> u32 {
+    let mut c = CRC::new();
+    for word in seed.words {
+        c.computeCRC(&word.to_le_bytes());
+    }
+    c.get()
 }

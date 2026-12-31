@@ -19,10 +19,8 @@
 //! Translated to Rust and changed: of GameLogic.cpp and ThingFactory.cpp how somebody comes and goes and who has his turn. This crate knows all others: it has the list of the classes of modules, and puts the functions of
 //! the areas into the slots of those who call them.
 
-mod holes;
 mod modules;
 mod thingfactory;
-pub use holes::*;
 pub use modules::MODULES;
 pub use thingfactory::*;
 
@@ -150,6 +148,7 @@ pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
 }
 
 fn destroyObject(w: &mut Now, object: Obj) {
+    deed!(w, GameLogic.destroyObject, "-", object);
     if !w[object].isDestroyed() {
         w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
         w.be(object).go()
