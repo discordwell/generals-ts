@@ -168,7 +168,7 @@ export class Object extends Thing implements Snapshot {
   onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void { return untranslated('Object::onCollide') }
   getCarrierDeckHeight(): number { return untranslated('Object::getCarrierDeckHeight') }
   areModulesReady(): boolean { return untranslated('Object::areModulesReady') }
-  getBehaviorModules(): BehaviorModule | null { return untranslated('Object::getBehaviorModules') }
+  getBehaviorModules(): (BehaviorModule | null)[] { return untranslated('Object::getBehaviorModules') }
   getBodyModule(): BodyModuleInterface | null { return untranslated('Object::getBodyModule') }
   getContain(): ContainModuleInterface | null { return untranslated('Object::getContain') }
   getStealth(): StealthUpdate | null { return untranslated('Object::getStealth') }
