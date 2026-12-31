@@ -19,15 +19,15 @@ const root = fileURLToPath(new URL('../..', import.meta.url))
 interface Kind {
   branch: string
   files: readonly string[]
-  /** What settles the number, below rust/. */
-  source: readonly string[]
+  /** What settles the number, below rust/. Null: all that the crate is made of. */
+  source: readonly string[] | null
   /** So many builds are on the branch. */
   most: number
   without: string
 }
 export const CRATES = {
-  /** All of it, so nobody has to think of which of its files the page depends on. */
-  drawpage: { branch: 'drawpage-built', files: ['drawpage.wasm'], source: ['draw', 'drawpage'], most: 20, without: 'the crate that draws: with ?draw=new all is drawn by the old code' },
+  /** Nobody has to think of which of its files the page depends on. */
+  drawpage: { branch: 'drawpage-built', files: ['drawpage.wasm'], source: null, most: 20, without: 'the crate that draws: with ?draw=new all is drawn by the old code' },
   /** For one thread, and for several. The rules of the game change with every other commit, and the page does not see them: these are what it calls, what calls it, and the letters. */
   web: { branch: 'engine-built', files: ['web.wasm', 'web-threads.wasm'], source: ['web', 'page', 'engine', 'threads', 'draw/src/gl.rs'], most: 4, without: 'the engine in Rust: the page has the one in TypeScript alone, also with ?rust' },
 } as const satisfies Record<string, Kind>
@@ -44,12 +44,18 @@ const must = (words: string[], input?: Uint8Array | string): string => {
   return said.toString().trim()
 }
 
+/** The crate, those it uses, and those that these use. */
+function sourceOf(crate: Crate, read: (path: string) => string): readonly string[] {
+  const all: string[] = [crate]
+  for (const each of all) for (const [, used] of read(`${each}/Cargo.toml`).matchAll(/path = "\.\.\/([^"]+)"/g)) if (!all.includes(used!)) all.push(used!)
+  return CRATES[crate].source ?? all
+}
 /** Of files with git's own checksums. */
 const numberOf = (files: [path: string, checksum: string][]): string =>
   createHash('sha256').update(files.filter(([path]) => /(^|\/)(Cargo\.toml|src\/.+)$/.test(path)).map(file => file.join(' ')).sort().join('\n')).digest('hex').slice(0, 12)
 
 export function numberIn(crate: Crate, folder = join(root, 'rust')): string {
-  const files = CRATES[crate].source.flatMap(path => {
+  const files = sourceOf(crate, path => readFileSync(join(folder, path), 'utf8')).flatMap(path => {
     const place = join(folder, path)
     return statSync(place).isFile() ? [place] : readdirSync(place, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => join(file.parentPath, file.name))
   })
@@ -59,7 +65,7 @@ export function numberIn(crate: Crate, folder = join(root, 'rust')): string {
   }))
 }
 const numberAt = (crate: Crate, commit: string): string =>
-  numberOf(must(['ls-tree', '-r', '--full-tree', commit, ...CRATES[crate].source.map(path => `rust/${path}`)]).split('\n').map(line => {
+  numberOf(must(['ls-tree', '-r', '--full-tree', commit, ...sourceOf(crate, path => must(['show', `${commit}:rust/${path}`])).map(path => `rust/${path}`)]).split('\n').map(line => {
     const [, checksum, path] = /^\d+ blob (\w+)\trust\/(.*)$/.exec(line)!
     return [path!, checksum!]
   }))

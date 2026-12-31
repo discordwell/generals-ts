@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -8,14 +8,6 @@ import { pathToFileURL } from 'node:url'
 import { built, type Crate, CRATES } from '../tools/rust/built.ts'
 
 for (const crate of Object.keys(CRATES) as Crate[]) test(`a build of ${crate} fits the source`, () => assert.ok(built(crate), 'the line above says what to do'))
-
-test('the number of drawpage knows all that it is made of', () => {
-  const { source } = CRATES.drawpage
-  for (const crate of source) {
-    const uses = [...readFileSync(`rust/${crate}/Cargo.toml`, 'utf8').matchAll(/path = "\.\.\/([^"]+)"/g)].map(([, name]) => name!)
-    for (const name of uses) assert.ok((source as readonly string[]).includes(name), `${crate} uses ${name}: it belongs into source of tools/rust/built.ts`)
-  }
-})
 
 test('each commit gets the build that fits it, and none lands without one', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'built-')), here = join(folder, 'here'), there = join(folder, 'there')
@@ -44,17 +36,20 @@ test('each commit gets the build that fits it, and none lands without one', asyn
     write('package.json', JSON.stringify({ type: 'module', repository: there }))
     write('.gitignore', 'build/\n')
     for (const name of ['LICENSE.md', 'NOTICES.md']) write(name, name)
-    for (const { source } of Object.values(CRATES)) for (const path of source) if (!path.endsWith('.rs')) write(`rust/${path}/src/lib.rs`, path)
+    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '' })) {
+      write(`rust/${name}/Cargo.toml`, uses && `[dependencies]\n${uses} = { path = "../${uses}" }\n`)
+      write(`rust/${name}/src/lib.rs`, name)
+    }
     write('rust/draw/src/gl.rs', 'gl')
     // In place of cargo: a build that says from what it is.
-    write('rust/x', `set -e\nmkdir -p build/rust\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/draw/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
+    write('rust/x', `set -e\nmkdir -p build/rust\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
     chmodSync(join(here, 'rust/x'), 0o755)
     git('add', '.')
     git('commit', '--quiet', '-m', 'one')
     land()
-    assert.match(take('web')!, /^web of draw\n,web-threads of draw\n$/)
+    assert.match(take('web')!, /^web of below\n,web-threads of below\n$/)
 
-    write('rust/draw/src/lib.rs', 'other letters')
+    write('rust/below/src/lib.rs', 'other letters')
     assert.equal(take('drawpage'), undefined, 'a build of an older source was taken')
     git('commit', '--quiet', '-am', 'two')
     writeFileSync(join(here, 'broken'), '')
@@ -66,10 +61,10 @@ test('each commit gets the build that fits it, and none lands without one', asyn
     rmSync(join(here, 'build'), { recursive: true })
     assert.equal(take('drawpage'), 'drawpage of other letters\n')
     git('checkout', '--quiet', 'HEAD~1')
-    assert.equal(take('drawpage'), 'drawpage of draw\n')
+    assert.equal(take('drawpage'), 'drawpage of below\n')
     git('update-ref', '-d', 'refs/remotes/origin/drawpage-built')
-    assert.equal(take('drawpage'), 'drawpage of draw\n', 'a copy with main alone fetches the branch')
-    appendFileSync(join(here, 'rust/draw/src/lib.rs'), '!')
+    assert.equal(take('drawpage'), 'drawpage of below\n', 'a copy with main alone fetches the branch')
+    appendFileSync(join(here, 'rust/below/src/lib.rs'), '!')
     assert.equal(take('drawpage'), undefined)
 
     assert.equal(git('rev-list', '--count', 'origin/drawpage-built'), '1', 'the branch has a past')
