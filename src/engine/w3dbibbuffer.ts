@@ -163,12 +163,15 @@ export class W3DBibBuffer {
     lockIdxBuffer.destroy()
   }
 
-  /** Frees the index and vertex buffers. */
+  /** Frees the index and vertex buffers, before the device is reset. */
   freeBibBuffers(): void {
     this.m_vertexBib?.Release_Ref()
     this.m_vertexBib = null
     this.m_indexBib?.Release_Ref()
     this.m_indexBib = null
+    // The asset manager does not know the textures, so nobody else has them loaded again after the graphics card has lost them.
+    this.m_bibTexture.Invalidate()
+    this.m_highlightBibTexture.Invalidate()
   }
 
   /** Allocates the index and vertex buffers. */

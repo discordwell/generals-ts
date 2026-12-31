@@ -128,7 +128,11 @@ export abstract class TextureBaseClass extends RefCountClass {
   static Invalidate_Old_Unused_Textures(_inactive_time_override: number): void {}
 
   Peek_D3D_Base_Texture(): IDirect3DBaseTexture8 | null { return this.D3DTexture }
-  Peek_D3D_Texture(): IDirect3DTexture8 | null { return this.D3DTexture as IDirect3DTexture8 | null }
+  /** Loads the pictures if Invalidate has let them go: some hand this to Direct3D themselves, without Apply. */
+  Peek_D3D_Texture(): IDirect3DTexture8 | null {
+    if (!this.Initialized) this.Init()
+    return this.D3DTexture as IDirect3DTexture8 | null
+  }
   /** Handles ref counts properly. */
   Set_D3D_Base_Texture(tex: IDirect3DBaseTexture8 | null): void {
     this.D3DTexture?.Release()
@@ -147,7 +151,7 @@ export abstract class TextureBaseClass extends RefCountClass {
     return d3d_surface.value
   }
   Get_Texture_Memory_Usage(): number {
-    const texture = this.Peek_D3D_Texture()
+    const texture = this.D3DTexture as IDirect3DTexture8 | null
     if (!texture) return 0
     let size = 0
     for (let i = 0; i < texture.GetLevelCount(); ++i) {

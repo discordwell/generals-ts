@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: rinfo.h and rinfo.cpp. SpecialRenderInfoClass, for a renderer of visibility in the makers' own tools, has only its fields.
 
-import { type CameraClass, type LightEnvironmentClass, type MaterialPassClass, type TexProjectClass } from './all.ts'
+import { type CameraClass, type LightEnvironmentClass, type MaterialPassClass } from './all.ts'
 
 const MAX_ADDITIONAL_MATERIAL_PASSES = 32
 const MAX_OVERRIDE_FLAG_LEVEL = 32
@@ -51,7 +51,6 @@ export class RenderInfoClass {
   /** added for 'Generals' to allow variable emissive on additional render passes. -MW */
   materialPassEmissiveOverride = 1
   light_environment: LightEnvironmentClass | null = null
-  Texture_Projector: TexProjectClass | null = null
   protected readonly AdditionalMaterialPassArray: (MaterialPassClass | null)[] = []
   protected AdditionalMaterialPassCount = 0
   protected RejectedMaterialPasses = 0

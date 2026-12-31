@@ -258,7 +258,6 @@ export class VertexMaterialClass extends RefCountClass {
     this.CRCDirty = true
     this.UniqueID = VertexMaterialFile.unique++
   }
-  Get_Unique_ID(): number { return this.UniqueID }
 
   /** Used to build a list of the unique materials. The name does not count. The numbers are others than in the C++, which only compares them, too. */
   Get_CRC(): number {

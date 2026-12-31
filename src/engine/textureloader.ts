@@ -213,11 +213,14 @@ class TextureLoadTaskClass {
     let mip_level_count = Math.max((this.MipLevelCount === MIP_LEVELS_ALL ? orig_mip_count : Math.min(this.MipLevelCount, orig_mip_count)) - this.Reduction, 1)
 
     // Once more, verify that the mip level count is correct (in case it was changed here it might not match the size...well actually it doesn't have to match but it can't be bigger than the size)
+    // The reference's repair: the original counts from the size before the reduction, and has a last level then that nobody fills.
+    const reducedWidth = this.Width >> this.Reduction
+    const reducedHeight = this.Height >> this.Reduction
     let max_mip_level_count = 1
-    for (let w = 4, h = 4; w < this.Width && h < this.Height; w += w, h += h) max_mip_level_count++
+    for (let w = 4, h = 4; w < reducedWidth && h < reducedHeight; w += w, h += h) max_mip_level_count++
     mip_level_count = Math.min(mip_level_count, max_mip_level_count)
 
-    this.D3DTexture = DX8Wrapper._Create_DX8_Texture(this.Width >> this.Reduction, this.Height >> this.Reduction, this.Format, mip_level_count, D3DPOOL_MANAGED)
+    this.D3DTexture = DX8Wrapper._Create_DX8_Texture(reducedWidth, reducedHeight, this.Format, mip_level_count, D3DPOOL_MANAGED)
     return true
   }
 
