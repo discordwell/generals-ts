@@ -653,8 +653,9 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   const mapName = G.TheGameState!.realMapPathToPortableMapPath(game.getMap())
   const newMapName = directoryOfMap(mapName)
 
-  let optionsString = format('US=%d;M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;SR=%u;SC=%u;O=%c;', game.getUseStats(), game.getMapContentsMask(), newMapName,
-    game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval(), game.getSuperweaponRestriction(),
+  const map = format('M=%2.2x%s;MC=%X;MS=%d;SD=%d;C=%d;', game.getMapContentsMask(), newMapName, game.getMapCRC(), game.getMapSize(), game.getSeed(), game.getCRCInterval())
+  // Generals refuses a string with a key that it does not know.
+  let optionsString = RTS.GENERALS ? map : format('US=%d;%sSR=%u;SC=%u;O=%c;', game.getUseStats(), map, game.getSuperweaponRestriction(),
     game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N')
 
   // add player info for each slot

@@ -61,7 +61,9 @@ What stands in the way of thousands, what happens when it is reached, and what a
 |---|---|---|---|
 | Units that wait for a path | 511 (`PATHFIND_QUEUE_LEN`) | The unit is forgotten, in silence: `queueForPath` says no, and nobody looks at that. It stands until it gets another order. GeneralsX does the same | Grows |
 | Cells that the path finder looks at in a frame | 5,000 | The others wait | Does not count: ways are read off |
-| Infos of cells, for all that stands and for the search that runs | 30,000 (`CELL_INFOS_TO_ALLOCATE`); some 2,000 tanks hold them all | Searches break off without a path, and new units stand on no cell | None: ways are read off, and who stands where lies in arrays |
+| Cells of one search for a place to shoot from, for safety, or around whoever stands in the way | 2,500, 2,000 and 2,000 | There is no such way | Ways are read off; only the search for safety keeps its 2,000 |
+| Cells around a goal that is taken, in which a free place is looked for | 400, some 20 by 20 | The unit heads for the taken place, or its order fails when it follows several points | 40,000, and a group has a place for each. Landing and closing in on a target keep the 400 |
+| Infos of cells, for all that stands and for the search that runs | 30,000 (`CELL_INFOS_TO_ALLOCATE`); some 2,000 tanks hold them all. GeneralsX has 60,000 where it does not keep to the original's rules | Searches break off without a path, and new units stand on no cell | None: ways are read off, and who stands where lies in arrays |
 | Things in one order | 255: a byte counts them (`GameMessage`) | It begins at 0 again. Of 300 units that are chosen at once the logic hears of 44, of 255 of none | As many as are chosen |
 | Things of one kind in an order of a recording | 255: a byte | As above | Written as several rows, which the original's reader knows |
 | Taking units out of what is chosen | For each one a new group of all others | 2,000 out of 4,000 take most of a second | All at once |
@@ -74,7 +76,7 @@ These are far enough away, or change only what is seen, and stay in a large batt
 - Room to build and to load: the queue of a factory, the places in a transport and in a tunnel come from the game's files and are rules.
 - The way over several points: 16 for each unit (`MAX_WAYPOINTS`).
 - The control bar shows the commands that all chosen units have in common, 18 at most (`MAX_COMMANDS_PER_SET`).
-- Seen only: particles (the least important go first, and the player's options set how many), 512 silhouettes behind buildings, 500 scorch marks, 256 marks where an order goes, and the tracks of vehicles, whose number comes from
+- Seen only: particles (the least important go first, and the player's options set how many), 512 silhouettes behind buildings, 500 scorch marks, 20 lights at once on the ground, 1,000 paved places of buildings, 256 marks where an order goes, and the tracks of vehicles, whose number comes from
   the game's files: who comes too late leaves none.
 - Heard only: so many sounds at once as the game's files say, and those of lower priority are not heard.
 - The radar has no limit but for its 64 events. Meshes, shadows and lines are drawn in as many batches as they need.

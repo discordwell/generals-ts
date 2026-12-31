@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   Dict, G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, Object as GameObject, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
-  populateMapListboxNoReset,
+  GameInfoToAsciiString, Money, ParseAsciiStringToGameInfo, RULES_LARGE_BATTLES, SkirmishGameInfo, populateMapListboxNoReset,
 } from '../src/engine/all.ts'
 
 RTS.GENERALS = true
@@ -85,4 +85,20 @@ test('a sound that plays once, of an object that stands on the map, is not switc
   G.TheNameKeyGenerator = quiet({ nameToKey: () => 1 })
   GameObject.prototype.updateObjValuesFromMapProperties.call(quiet({ getDrawable: () => drawable, setTimeAndWeather: () => {} }), new Dict())
   assert.equal(switched, 0)
+})
+
+test('the settings of a game have only the keys that the first game reads, and the rules behind the eighth slot', () => {
+  Object.assign(G, {
+    TheGameState: { realMapPathToPortableMapPath: (path: string) => path, portableMapPathToRealMapPath: (path: string) => path },
+    TheWritableGlobalData: { m_defaultStartingCash: new Money() }, TheMapCache: { getMapExtension: () => 'map', findMap: () => null },
+  })
+  const game = new SkirmishGameInfo()
+  game.setMap('maps\\small\\small.map')
+  game.setRules(RULES_LARGE_BATTLES)
+  const settings = GameInfoToAsciiString(game)
+  assert.deepEqual(settings.split(';').map(part => part.split('=')[0]), ['M', 'MC', 'MS', 'SD', 'C', 'S', ''])
+  assert.equal(settings.split('S=').at(-1)!.split(':')[8], 'R1')
+  const read = new SkirmishGameInfo()
+  assert.ok(ParseAsciiStringToGameInfo(read, settings))
+  assert.equal(read.getRules(), RULES_LARGE_BATTLES)
 })
