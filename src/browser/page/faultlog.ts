@@ -1,8 +1,9 @@
 // Writes down each game while it runs, so that it can be played again without its player: faultfile.ts says what. The page's thread keeps it, since the worker may stop or never answer again.
 
-import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
+import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
-import { type Answer, type Beginning, type Details, listen, type Order, type Place, seedSum, type Standing, type Sum, toBase64 } from './faultfile.ts'
+import { type Answer, type Beginning, type Details, listen, type Order, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, toBase64 } from './faultfile.ts'
+import { behindReset, Trail } from './faulttrail.ts'
 
 /** What the page gets every few seconds. */
 export interface Piece {
@@ -32,6 +33,10 @@ export interface FaultLog {
   /** The engine has stopped. */
   failed(): void
 }
+
+const seedsNow = (): Seeds => ({
+  client: [...RandomValue.theGameClientSeed], audio: [...RandomValue.theGameAudioSeed], logic: [...RandomValue.theGameLogicSeed], base: RandomValue.theGameLogicBaseSeed,
+})
 
 export function keepFaultLog(link: Link, times: number[], canvas: () => OffscreenCanvas | undefined): FaultLog {
   let orders: Order[] = []
@@ -75,18 +80,20 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     link.send('fault begin', {
       kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile,
       skirmish: G.TheSkirmishGameInfo && GameInfoToAsciiString(G.TheSkirmishGameInfo), challenge: G.TheChallengeGameInfo && GameInfoToAsciiString(G.TheChallengeGameInfo),
+      settings: Object.fromEntries(GlobalSettings.map(name => [name, G.TheWritableGlobalData![name]])),
       campaign: {
         name: campaigns.getCurrentCampaign()?.m_name ?? '', mission: campaigns.getCurrentMission()?.m_name ?? '', difficulty: campaigns.getGameDifficulty(), rankPoints: campaigns.getRankPoints(),
         playerTemplate: G.TheChallengeGenerals?.getCurrentPlayerTemplateNum() ?? 0,
       },
-      seeds: { client: [...RandomValue.theGameClientSeed], audio: [...RandomValue.theGameAudioSeed], logic: [...RandomValue.theGameLogicSeed], base: RandomValue.theGameLogicBaseSeed },
+      seeds: seedsNow(),
       ...(content && { file: { name: file.name, content: toBase64(content) } }),
     } satisfies Beginning)
   }
 
   /** What of the command list the logic will act upon. Its own checksum comes to it by the same way, and in each frame where the camera is, which only somebody who watches a recording needs. */
   function takeOrders(): void {
-    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
+    // While a script holds the time the orders stay in the list, for the round in which it goes on.
+    for (let msg = kept ? kept.next() : G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       const type = msg.getType()
       if (type === GameMessage_Type.MSG_LOGIC_CRC || type === GameMessage_Type.MSG_SET_REPLAY_CAMERA) continue
       if (type === GameMessage_Type.MSG_NEW_GAME) {
@@ -102,17 +109,23 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     if (orders.length > 0) send()
   }
 
+  /** The last message that was in the list behind the round before. */
+  let kept: GameMessage | null = null
+
   function watchRounds(): void {
     const logic = G.TheGameLogic!
     const update = logic.update.bind(logic)
+    const trail = new Trail(false)
     logic.update = () => {
       takeOrders()
+      trail.clear()
       const frame = logic.getFrame()
       isInRound = isBroken = true
       update()
       isInRound = isBroken = false
+      kept = G.TheCommandList!.m_lastMessage
       if (rounds < 0) return
-      if (logic.getFrame() !== frame && frame % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, frame, logic.m_CRC >>> 0])
+      if (logic.getFrame() !== frame && frame % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, frame, logic.m_CRC >>> 0, toBase64(trail.bytes)])
       rounds++
       seeds[waiting++] = seedSum()
       if (waiting === AT_ONCE) send()
@@ -121,6 +134,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     const loadGame = state.loadGame.bind(state)
     state.loadGame = info => {
       begin('load', GAME_NONE, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
+      behindReset(() => link.send('fault seeds', seedsNow()))
       return loadGame(info)
     }
   }
@@ -156,6 +170,9 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     }
     for (const name of ['isTimeFrozen', 'isCameraMovementFinished']) watch(G.TheTacticalView!, name, (is: boolean) => note(name, is))
     watch(G.TheDisplay!, 'isMoviePlaying', (is: boolean) => note('isMoviePlaying', is))
+    watch(G.TheGameLODManager!, 'getStaticLODLevel', (level: number) => note('getStaticLODLevel', level))
+    watch(G.TheGameLODManager!, 'getSlowDeathScale', (scale: number) => note('getSlowDeathScale', scale))
+    watch(G.TheGameLODManager!, 'isDebrisSkipped', (is: boolean) => note('isDebrisSkipped', is))
     watch(G.TheInGameUI!, 'getFrameSelectionChanged', (frame: number) => {
       const last = asked.get('getFrameSelectionChanged')?.answer
       note('getFrameSelectionChanged', frame)
@@ -172,7 +189,6 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       crc: isInGame && !isBroken ? G.TheGameLogic!.getCRC(CRC_RECALC) >>> 0 : null,
       selected: isInGame ? G.TheInGameUI!.getAllSelectedDrawables().map(drawable => ({ id: drawable.getObject()?.getID() ?? 0, name: drawable.getTemplate()!.getName() })) : [],
       times: times.slice(-300).map(time => Math.round(time * 10) / 10),
-      memory: (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null,
       graphics: graphicsOf(canvas()), options: options === undefined ? '' : new TextDecoder().decode(XferDisk.files.get(options)),
       width: G.TheDisplay?.getWidth() ?? 0, height: G.TheDisplay?.getHeight() ?? 0,
     }
@@ -188,6 +204,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     watch() {
       watchRounds()
       watchQuestions()
+      link.send('fault details', details()) // Without a game yet, for the case that it never answers.
     },
     round() {
       const isOpen = G.TheInGameUI!.isQuitMenuVisible()

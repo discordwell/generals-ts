@@ -17,11 +17,11 @@ import { parseArgs, promisify } from 'node:util'
 import { startSkirmish } from '../src/browser/page/skirmish.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
 import {
-  BuildableStatus, Clock, CommandSourceType, Coord3D, G, type HFONT, KindOfType, NO_MAX_SHOTS_LIMIT, Region3D, type SIZE, type TEXTMETRIC, type ThingTemplate, Version, Win32GameEngine, WinGdi, WinMainFile,
-  mountFolder, setStringInRegistry, type Ref,
+  BuildableStatus, Clock, CommandSourceType, Coord3D, G, KindOfType, NO_MAX_SHOTS_LIMIT, Region3D, type ThingTemplate, Version, Win32GameEngine, WinMainFile,
+  mountFolder, setStringInRegistry,
 } from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
-import { IdleCard, type PictureCounts } from './idlecard.ts'
+import { IdleCard, idleFonts, type PictureCounts } from './idlecard.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { map: { type: 'string' }, slots: { type: 'string', default: 'CE,0,2,0,-1:CE,1,3,1,-1' }, seed: { type: 'string', default: '1' },
   cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' },
@@ -38,37 +38,6 @@ if (values.sums === 'both') {
   process.exit(first < 0 ? 0 : 1)
 }
 const [width, height] = values.size.split('x').map(Number) as [number, number]
-
-/** Letters without a picture, half as wide as high. */
-function idleFonts(): void {
-  interface Font { height: number }
-  let font: Font = { height: 12 }
-  WinGdi.gdi32 = {
-    CreateFont: (cHeight: number): HFONT => ({ height: Math.abs(cHeight) }),
-    CreateCompatibleDC: () => ({}),
-    CreateDIBSection(_hdc: object, wide: number, high: number, bits: Ref<Uint8Array | null>) {
-      bits.value = new Uint8Array(wide * high * 4)
-      return {}
-    },
-    SelectObject(_hdc: object, chosen: object) {
-      if ('height' in chosen) font = chosen as Font
-    },
-    SetBkColor() {},
-    SetTextColor() {},
-    GetTextMetrics(_hdc: object, metrics: TEXTMETRIC) {
-      metrics.tmHeight = font.height
-      metrics.tmAscent = Math.round(font.height * 0.8)
-      metrics.tmDescent = font.height - metrics.tmAscent
-    },
-    ExtTextOutW() {},
-    GetTextExtentPoint32W(_hdc: object, text: string, size: SIZE) {
-      size.cx = Math.ceil(font.height / 2) * text.length
-      size.cy = font.height
-    },
-    AddFontResource: () => 1,
-    RemoveFontResource: () => true,
-  }
-}
 
 const card = new IdleCard()
 const canvas = { width, height, getContext: () => card.gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas

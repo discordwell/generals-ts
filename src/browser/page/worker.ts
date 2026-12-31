@@ -18,6 +18,7 @@ import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { applyComfort } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
+import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
@@ -58,7 +59,7 @@ declare const DEVELOPMENT: boolean
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-if (DEVELOPMENT) Object.assign(self, { Engine, times })
+if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null

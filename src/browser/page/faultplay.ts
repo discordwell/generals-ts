@@ -4,7 +4,9 @@
 import {
   AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SkirmishGameInfo, XferDisk,
 } from '../../engine/all.ts'
-import { type Answer, type Beginning, fromBase64, type Log, type Order, seedSum } from './faultfile.ts'
+import { type Answer, type Beginning, fromBase64, type Log, type Order, seedSum, GlobalSettings, type Sum } from './faultfile.ts'
+import { States } from './faultstate.ts'
+import { behindReset, Trail } from './faulttrail.ts'
 
 /** Where the game that is played again leaves the one that was written down. */
 export interface Parting {
@@ -12,6 +14,14 @@ export interface Parting {
   frame: number
   what: string
 }
+
+/** A random number of the simulation, and the functions that asked for it, the nearest first. */
+export interface Draw {
+  text: string
+  from: string
+}
+/** The rounds from the first to the last are kept as faultstate.ts does it. */
+export type Watched = readonly [first: number, last: number]
 
 function gameInfoOf(settings: string | null): GameInfo | null {
   if (settings === null) return null
@@ -27,7 +37,7 @@ function gameInfoOf(settings: string | null): GameInfo | null {
 }
 
 /** What the menus had done when the game began. */
-function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, campaign, seeds, file }: Beginning): void {
+function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings, campaign, seeds, file }: Beginning): void {
   G.TheSkirmishGameInfo?.destroy()
   G.TheSkirmishGameInfo = gameInfoOf(skirmish) as typeof G.TheSkirmishGameInfo
   G.TheChallengeGameInfo = gameInfoOf(challenge) as typeof G.TheChallengeGameInfo
@@ -41,12 +51,16 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, campaign,
     XferDisk.files.set(G.TheRecorder!.getReplayDir() + file.name, fromBase64(file.content))
     if (!G.TheRecorder!.playbackFile(file.name)) throw new Error('the recording cannot be opened')
   }
+  for (const name of GlobalSettings) G.TheWritableGlobalData![name] = settings[name]!
   G.TheWritableGlobalData!.m_mapName = mapName
   G.TheWritableGlobalData!.m_pendingFile = pendingFile
-  RandomValue.theGameClientSeed.set(seeds.client)
-  RandomValue.theGameAudioSeed.set(seeds.audio)
-  RandomValue.theGameLogicSeed.set(seeds.logic)
-  RandomValue.theGameLogicBaseSeed = seeds.base
+  const setSeeds = (): void => {
+    RandomValue.theGameClientSeed.set(seeds.client)
+    RandomValue.theGameAudioSeed.set(seeds.audio)
+    RandomValue.theGameLogicSeed.set(seeds.logic)
+    RandomValue.theGameLogicBaseSeed = seeds.base
+  }
+  setSeeds()
   if (kind === 'load') {
     if (!file) throw new Error('the saved game is missing')
     const info = new AvailableGameInfo()
@@ -54,13 +68,14 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, campaign,
     const path = G.TheGameState!.getFilePathInSaveDirectory(file.name)
     XferDisk.files.set(path, fromBase64(file.content))
     G.TheGameState!.getSaveGameInfoFromFile(path, info.saveGameInfo)
+    behindReset(setSeeds)
     if (G.TheGameState!.loadGame(info) !== SaveCode.SC_OK) throw new Error('the saved game cannot be loaded')
   }
 }
 
-/** Orders of anybody else, also those that the client gives by itself: the ones that it gave then are written down. */
-function clearOrders(): void {
-  for (let msg = G.TheCommandList!.getFirstMessage(), next; msg; msg = next) {
+/** Behind `kept`, the last message of the round before, everything is new. Orders of anybody else go, also those that the client gives by itself: the ones that it gave then are written down. */
+function clearOrders(kept: GameMessage | null): void {
+  for (let msg = kept ? kept.next() : G.TheCommandList!.getFirstMessage(), next; msg; msg = next) {
     next = msg.next()
     const type = msg.getType()
     const isOrder = type > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && type < GameMessage_Type.MSG_END_NETWORK_MESSAGES && type !== GameMessage_Type.MSG_LOGIC_CRC
@@ -84,17 +99,23 @@ export class Replay {
   /** Rounds that are done. */
   rounds = 0
   parting: Parting | null = null
+  readonly states = new States()
+  readonly #watched: Watched
   readonly #seeds: Uint32Array
-  readonly #sums: Map<number, number>
+  readonly #sums: Map<number, Sum>
+  readonly #trail = new Trail(true)
   readonly #questions = new Map<string, { answers: Answer[]; at: number; round: number; count: number }>()
   #order = 0
+  #kept: GameMessage | null = null
+  #draws: { text: string; from: { stack?: string } }[] = []
   #isInRound = false
 
   /** To be made when the engine is ready. From then on each call of GameLogic::update is the next round. */
-  constructor(log: Log) {
+  constructor(log: Log, watched: Watched = [Infinity, 0]) {
     this.log = log
+    this.#watched = watched
     this.#seeds = new Uint32Array(fromBase64(log.seeds).buffer)
-    this.#sums = new Map(log.sums.map(([round, , crc]) => [round, crc]))
+    this.#sums = new Map(log.sums.map(sum => [sum[0], sum]))
     for (const answer of log.answers) {
       const known = this.#questions.get(answer[2])
       if (known) known.answers.push(answer)
@@ -103,10 +124,22 @@ export class Replay {
     this.#answer(G.TheTacticalView!, 'isTimeFrozen')
     this.#answer(G.TheTacticalView!, 'isCameraMovementFinished')
     this.#answer(G.TheDisplay!, 'isMoviePlaying')
+    this.#answer(G.TheGameLODManager!, 'getStaticLODLevel')
+    this.#answer(G.TheGameLODManager!, 'getSlowDeathScale')
+    this.#answer(G.TheGameLODManager!, 'isDebrisSkipped')
     this.#answer(G.TheInGameUI!, 'getFrameSelectionChanged')
     this.#answer(G.TheInGameUI!, 'getAllSelectedDrawables')
     this.#answer(G.TheAudio!, 'getAudioLengthMS', event => ` ${(event as { getEventName(): string }).getEventName()}`)
     this.#answer(G.TheAudio!, 'hasMusicTrackCompleted', (track, times) => ` ${track} ${times}`)
+
+    // V8 writes a stack out only when somebody reads it.
+    Error.stackTraceLimit = 20
+    RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => {
+      if (kind.startsWith('client')) return
+      const from = {}
+      ;(Error as { captureStackTrace?(target: object): void }).captureStackTrace?.(from)
+      this.#draws.push({ text: `${kind} ${lo} ${hi} ${value}`, from })
+    }
 
     beginAgain(log.begin)
     const logic = G.TheGameLogic!
@@ -133,19 +166,28 @@ export class Replay {
   }
 
   #round(update: () => void): void {
-    clearOrders()
+    clearOrders(this.#kept)
     for (let order; (order = this.log.orders[this.#order]) && order[0] <= this.rounds; this.#order++) give(order)
     const frame = G.TheGameLogic!.getFrame()
+    this.#trail.clear()
     this.#isInRound = true
+    this.#draws.length = 0
     try {
       update()
     } finally {
       this.#isInRound = false
     }
-    const crc = this.#sums.get(this.rounds)
-    if (crc !== undefined && crc !== G.TheGameLogic!.m_CRC >>> 0) this.#part(frame, 'the checksum')
-    if (this.rounds < this.#seeds.length && this.#seeds[this.rounds] !== seedSum()) this.#part(frame, 'the random numbers')
+    this.#kept = G.TheCommandList!.m_lastMessage
+    if (this.rounds >= this.#watched[0] && this.rounds <= this.#watched[1]) this.states.take(this.rounds, this.#watched[0] === this.#watched[1])
+    const sum = this.#sums.get(this.rounds)
+    if (sum && sum[2] !== G.TheGameLogic!.m_CRC >>> 0) this.#part(frame, `the checksum is another one, first by ${this.#trail.firstOther(fromBase64(sum[3]))}`)
+    if (this.rounds < this.#seeds.length && this.#seeds[this.rounds] !== seedSum()) this.#part(frame, 'the random numbers are others')
     this.rounds++
+  }
+
+  /** The random numbers that the simulation took in the last round, and who asked for them. */
+  draws(): Draw[] {
+    return this.#draws.map(({ text, from }) => ({ text, from: (from.stack ?? '').split("\n").slice(3).map(line => /^ *at (\S+(?: \[.*?\])?)/.exec(line)?.[1]).join(' < ') }))
   }
 
   #part(frame: number, what: string): void {

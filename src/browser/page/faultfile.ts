@@ -7,6 +7,17 @@ import type { Settings } from './settings.ts'
 /** So the names of these files end. .gitignore has it, since they hold a picture and texts of the game. */
 export const ENDING = '.fault'
 
+/** The three generators of random numbers, and the seed of the logic's. Loading begins with those that are there when the game before has been cleared away. */
+export interface Seeds {
+  client: number[]
+  audio: number[]
+  logic: number[]
+  base: number
+}
+
+/** Settings of the player that the simulation looks at. */
+export const GlobalSettings = ['m_useTrees', 'm_useShadowVolumes', 'm_useAlternateMouse'] as const
+
 /** What the game begins with: the menus have set it, and MSG_NEW_GAME or GameState::loadGame starts from it. */
 export interface Beginning {
   kind: 'new' | 'load'
@@ -17,9 +28,10 @@ export interface Beginning {
   /** As in the head of a recording. */
   skirmish: string | null
   challenge: string | null
+  /** Of the global data, by the names there. */
+  settings: Record<string, boolean>
   campaign: { name: string; mission: string; difficulty: number; rankPoints: number; playerTemplate: number }
-  /** The three generators of random numbers, and the seed of the logic's. */
-  seeds: { client: number[]; audio: number[]; logic: number[]; base: number }
+  seeds: Seeds
   /** The saved game that is loaded, or the recording that is played. */
   file?: { name: string; content: string }
 }
@@ -28,13 +40,13 @@ export interface Beginning {
 export type Order = [round: number, type: number, player: number, ...args: number[][]]
 
 /**
- * What the simulation asks the client: whether the camera has arrived, how long a speech is. It is written down when it changes: round, how often this had been asked in that round before, the
+ * What the simulation asks the client: whether the camera has arrived, how long a speech is, how much detail this computer can show, for less is destroyed slowly on a slow one. It is written down when it changes: round, how often this had been asked in that round before, the
  * question, the answer.
  */
 export type Answer = [round: number, before: number, question: string, answer: boolean | number | number[]]
 
-/** The checksum of the original, which the logic takes each 100 frames. */
-export type Sum = [round: number, frame: number, crc: number]
+/** The checksum of the original, which the logic takes each 100 frames, and the bytes of faulttrail.ts. */
+export type Sum = [round: number, frame: number, crc: number, trail: string]
 
 export interface Place {
   x: number
@@ -59,7 +71,6 @@ export interface Details {
   selected: { id: number; name: string }[]
   /** Milliseconds of the last frames. */
   times: number[]
-  memory: number | null
   graphics: string
   options: string
   width: number
@@ -87,7 +98,8 @@ export interface FaultFile {
   error: { message: string; details: string } | null
   /** Errors and warnings of the page and the worker. */
   said: string[]
-  browser: { name: string; language: string; processors: number; memory: number | null; ratio: number; settings: Settings }
+  /** `memory` is what the computer has, in GB, and `heap` what the page's own thread takes, in bytes: no browser says it of a worker. */
+  browser: { name: string; language: string; processors: number; memory: number | null; heap: number | null; ratio: number; settings: Settings }
   /** They say which version the player has. */
   archives: { name: string; size: number; time: string }[]
   details: Details | null
