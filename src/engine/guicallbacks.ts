@@ -152,49 +152,9 @@ export function KeyboardOptionsMenuSystem(window: GameWindow | null, msg: number
 
 export function KeyboardOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuInput') }
 
-export function LanLobbyMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanLobbyMenuInit') }
-
-export function LanLobbyMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanLobbyMenuUpdate') }
-
-export function LanLobbyMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanLobbyMenuShutdown') }
-
-export function LanLobbyMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanLobbyMenuSystem') }
-
-export function LanLobbyMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanLobbyMenuInput') }
-
-export function LanGameOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanGameOptionsMenuInit') }
-
-export function LanGameOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanGameOptionsMenuUpdate') }
-
-export function LanGameOptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanGameOptionsMenuShutdown') }
-
-export function LanGameOptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanGameOptionsMenuSystem') }
-
-export function LanGameOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanGameOptionsMenuInput') }
-
-export function LanMapSelectMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanMapSelectMenuInit') }
-
-export function LanMapSelectMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanMapSelectMenuUpdate') }
-
-export function LanMapSelectMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('LanMapSelectMenuShutdown') }
-
-export function LanMapSelectMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanMapSelectMenuSystem') }
-
-export function LanMapSelectMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LanMapSelectMenuInput') }
-
 export function GameInfoWindowInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameInfoWindowInit') }
 
 export function GameInfoWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameInfoWindowSystem') }
-
-export function DownloadMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('DownloadMenuInit') }
-
-export function DownloadMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('DownloadMenuUpdate') }
-
-export function DownloadMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('DownloadMenuShutdown') }
-
-export function DownloadMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DownloadMenuSystem') }
-
-export function DownloadMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DownloadMenuInput') }
 
 export function DifficultySelectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('DifficultySelectInit') }
 
@@ -202,179 +162,11 @@ export function DifficultySelectSystem(window: GameWindow | null, msg: number, m
 
 export function DifficultySelectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DifficultySelectInput') }
 
-export function WOLLadderScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLadderScreenInit') }
-
-export function WOLLadderScreenUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLadderScreenUpdate') }
-
-export function WOLLadderScreenShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLadderScreenShutdown') }
-
-export function WOLLadderScreenSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLadderScreenSystem') }
-
-export function WOLLadderScreenInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLadderScreenInput') }
-
-export function WOLLoginMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLoginMenuInit') }
-
-export function WOLLoginMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLoginMenuUpdate') }
-
-export function WOLLoginMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLoginMenuShutdown') }
-
-export function WOLLoginMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLoginMenuSystem') }
-
-export function WOLLoginMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLoginMenuInput') }
-
-export function WOLLocaleSelectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLocaleSelectInit') }
-
-export function WOLLocaleSelectUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLocaleSelectUpdate') }
-
-export function WOLLocaleSelectShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLocaleSelectShutdown') }
-
-export function WOLLocaleSelectSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLocaleSelectSystem') }
-
-export function WOLLocaleSelectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLocaleSelectInput') }
-
-export function WOLMessageWindowInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMessageWindowInit') }
-
-export function WOLMessageWindowUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMessageWindowUpdate') }
-
-export function WOLMessageWindowShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMessageWindowShutdown') }
-
-export function WOLMessageWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLMessageWindowSystem') }
-
-export function WOLMessageWindowInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLMessageWindowInput') }
-
-export function WOLQuickMatchMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQuickMatchMenuInit') }
-
-export function WOLQuickMatchMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQuickMatchMenuUpdate') }
-
-export function WOLQuickMatchMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQuickMatchMenuShutdown') }
-
-export function WOLQuickMatchMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLQuickMatchMenuSystem') }
-
-export function WOLQuickMatchMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLQuickMatchMenuInput') }
-
-export function WOLWelcomeMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLWelcomeMenuInit') }
-
-export function WOLWelcomeMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLWelcomeMenuUpdate') }
-
-export function WOLWelcomeMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLWelcomeMenuShutdown') }
-
-export function WOLWelcomeMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLWelcomeMenuSystem') }
-
-export function WOLWelcomeMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLWelcomeMenuInput') }
-
-export function WOLStatusMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLStatusMenuInit') }
-
-export function WOLStatusMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLStatusMenuUpdate') }
-
-export function WOLStatusMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLStatusMenuShutdown') }
-
-export function WOLStatusMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLStatusMenuSystem') }
-
-export function WOLStatusMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLStatusMenuInput') }
-
-export function WOLQMScoreScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQMScoreScreenInit') }
-
-export function WOLQMScoreScreenUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQMScoreScreenUpdate') }
-
-export function WOLQMScoreScreenShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLQMScoreScreenShutdown') }
-
-export function WOLQMScoreScreenSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLQMScoreScreenSystem') }
-
-export function WOLQMScoreScreenInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLQMScoreScreenInput') }
-
-export function WOLLobbyMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLobbyMenuInit') }
-
-export function WOLLobbyMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLobbyMenuUpdate') }
-
-export function WOLLobbyMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLLobbyMenuShutdown') }
-
-export function WOLLobbyMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLobbyMenuSystem') }
-
-export function WOLLobbyMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLLobbyMenuInput') }
-
-export function WOLGameSetupMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLGameSetupMenuInit') }
-
-export function WOLGameSetupMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLGameSetupMenuUpdate') }
-
-export function WOLGameSetupMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLGameSetupMenuShutdown') }
-
-export function WOLGameSetupMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLGameSetupMenuSystem') }
-
-export function WOLGameSetupMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLGameSetupMenuInput') }
-
-export function WOLCustomScoreScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLCustomScoreScreenInit') }
-
-export function WOLCustomScoreScreenUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLCustomScoreScreenUpdate') }
-
-export function WOLCustomScoreScreenShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLCustomScoreScreenShutdown') }
-
-export function WOLCustomScoreScreenSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLCustomScoreScreenSystem') }
-
-export function WOLCustomScoreScreenInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLCustomScoreScreenInput') }
-
-export function WOLMapSelectMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMapSelectMenuInit') }
-
-export function WOLMapSelectMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMapSelectMenuUpdate') }
-
-export function WOLMapSelectMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLMapSelectMenuShutdown') }
-
-export function WOLMapSelectMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLMapSelectMenuSystem') }
-
-export function WOLMapSelectMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLMapSelectMenuInput') }
-
-export function WOLBuddyOverlayInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLBuddyOverlayInit') }
-
-export function WOLBuddyOverlayUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLBuddyOverlayUpdate') }
-
-export function WOLBuddyOverlayShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLBuddyOverlayShutdown') }
-
-export function WOLBuddyOverlaySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLBuddyOverlaySystem') }
-
-export function WOLBuddyOverlayInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLBuddyOverlayInput') }
-
-export function WOLBuddyOverlayRCMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('WOLBuddyOverlayRCMenuInit') }
-
-export function WOLBuddyOverlayRCMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('WOLBuddyOverlayRCMenuSystem') }
-
-export function GameSpyPlayerInfoOverlayInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameSpyPlayerInfoOverlayInit') }
-
-export function GameSpyPlayerInfoOverlayUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameSpyPlayerInfoOverlayUpdate') }
-
-export function GameSpyPlayerInfoOverlayShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameSpyPlayerInfoOverlayShutdown') }
-
-export function GameSpyPlayerInfoOverlaySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameSpyPlayerInfoOverlaySystem') }
-
-export function GameSpyPlayerInfoOverlayInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameSpyPlayerInfoOverlayInput') }
-
-export function PopupHostGameInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupHostGameInit') }
-
-export function PopupHostGameUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupHostGameUpdate') }
-
-export function PopupHostGameSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupHostGameSystem') }
-
-export function PopupHostGameInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupHostGameInput') }
-
 export function InGamePopupMessageInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('InGamePopupMessageInit') }
 
 export function InGamePopupMessageSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGamePopupMessageSystem') }
 
 export function InGamePopupMessageInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGamePopupMessageInput') }
-
-export function PopupJoinGameInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupJoinGameInit') }
-
-export function PopupJoinGameSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupJoinGameSystem') }
-
-export function PopupJoinGameInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupJoinGameInput') }
-
-export function NetworkDirectConnectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('NetworkDirectConnectInit') }
-
-export function NetworkDirectConnectUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('NetworkDirectConnectUpdate') }
-
-export function NetworkDirectConnectShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('NetworkDirectConnectShutdown') }
-
-export function NetworkDirectConnectSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('NetworkDirectConnectSystem') }
-
-export function NetworkDirectConnectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('NetworkDirectConnectInput') }
 
 export function IMECandidateWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('IMECandidateWindowSystem') }
 
@@ -398,17 +190,9 @@ export function ShowDisconnectWindow(): void { return untranslated('ShowDisconne
 
 export function HideDisconnectWindow(): void { return untranslated('HideDisconnectWindow') }
 
-export function DisconnectControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DisconnectControlSystem') }
-
-export function DisconnectControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DisconnectControlInput') }
-
 export function ShowEstablishConnectionsWindow(): void { return untranslated('ShowEstablishConnectionsWindow') }
 
 export function HideEstablishConnectionsWindow(): void { return untranslated('HideEstablishConnectionsWindow') }
-
-export function EstablishConnectionsControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('EstablishConnectionsControlSystem') }
-
-export function EstablishConnectionsControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('EstablishConnectionsControlInput') }
 
 export function destroyQuitMenu(): void { return untranslated('destroyQuitMenu') }
 
@@ -425,18 +209,6 @@ export function MessageBoxSystem(window: GameWindow | null, msg: number, mData1:
 export function QuitMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMessageBoxSystem') }
 
 // Declared in FunctionLexicon.cpp and in no header. They stand in PopupLadderSelect.cpp, WOLBuddyOverlay.cpp, ControlBarBeacon.cpp, PopupReplay.cpp and ExtendedMessageBox.cpp.
-
-export function PopupLadderSelectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupLadderSelectInit') }
-
-export function PopupLadderSelectSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupLadderSelectSystem') }
-
-export function PopupLadderSelectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupLadderSelectInput') }
-
-export function PopupBuddyNotificationSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupBuddyNotificationSystem') }
-
-export function RCGameDetailsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('RCGameDetailsMenuInit') }
-
-export function RCGameDetailsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('RCGameDetailsMenuSystem') }
 
 export function BeaconWindowInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('BeaconWindowInput') }
 
