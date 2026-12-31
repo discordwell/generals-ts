@@ -19,7 +19,7 @@
 // Translated to TypeScript from GameLogic/Map/PolygonTrigger.cpp and GameLogic/PolygonTrigger.h, and changed.
 
 import {
-  Coord3D, type DataChunkInfo, type DataChunkInput, type DataChunkOutput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
+  type Coord3D, type DataChunkInfo, type DataChunkInput, type DataChunkOutput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
   MAP_XY_FACTOR, Snapshot, type Xfer, ref, refTo, toInt,
 } from './all.ts'
 
@@ -151,7 +151,7 @@ export class PolygonTrigger extends Snapshot {
       // before water areas existed, so create a default one.
       const pTrig = new PolygonTrigger(4)
       pTrig.setWaterArea(true)
-      pTrig.m_triggerID = maxTriggerId++ // the ID of another trigger, as in the original
+      pTrig.m_triggerID = maxTriggerId++ // the last trigger has this ID too, as in the original
       loc.x = toInt(fround(-30 * MAP_XY_FACTOR))
       loc.y = toInt(fround(-30 * MAP_XY_FACTOR))
       loc.z = 7 // The old water position.
