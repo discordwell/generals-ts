@@ -14,6 +14,8 @@ export interface ComfortSettings {
   /** Where the mouse at the edge of the picture scrolls. */
   edge: 'always' | 'full' | 'never'
   moreKeys: boolean
+  /** Zero Hour shows some hundred textures of the first game at half their size, unless the larger ones of that game are taken. */
+  textures: 'original' | 'sharp'
   /** The sound goes on while another window has the keys. */
   soundBehind: boolean
 }

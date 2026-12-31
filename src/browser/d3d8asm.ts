@@ -263,8 +263,10 @@ export function pixelShader(code: Uint32Array): PixelShader {
       const word = (stage: number, which: number): number => key[KEY.STAGE + 3 * stage + which]!
       const type = (stage: number): number => (word(stage, KEY.COLOR) >> 23) & 3 || 1
       let head = `uniform vec4 Q[${Math.max(1, used)}];`, matrices = false, bias = false
-      let body = 'void main(){vec4 r0=vec4(0.),r1=vec4(0.),x0=vec4(0.),x1=vec4(0.),x2=vec4(0.),x3=vec4(0.),r;vec3 u=vec3(0.);\n'
-      for (let i = 0; i < 4; i++) {
+      let body = 'void main(){vec4 r0=vec4(0.),r1=vec4(0.),r;vec3 u=vec3(0.);\n'
+      // Four are allowed in these versions, and the graphics card has more: the river takes a fifth.
+      for (let i = 0; i < STAGES; i++) {
+        if (i < 4 || textures & (1 << i)) body += `vec4 x${i}=vec4(0.);`
         if (textures & (1 << i)) head += `uniform highp ${SAMPLER[type(i)]} s${i};`
         if (textures & (1 << i) && word(i, KEY.COORD) & 512) bias = true
       }

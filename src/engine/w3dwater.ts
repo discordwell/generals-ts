@@ -113,16 +113,20 @@ const { WATER_TYPE_0_TRANSLUCENT, WATER_TYPE_1_FB_REFLECTION, WATER_TYPE_2_PVSHA
 const AT_REST = 0x00
 const IN_MOTION = 0x01
 
+// The shroud in a fifth texture is not in the C++, whose cards had four. It draws the river once more under the shroud, and with it the ground that one sees through its banks and that has its shroud
+// already: they are dark and have a sharp edge there.
 const RIVER_WATER_PIXEL_SHADER = `ps.1.1
   tex t0
   tex t1
   tex t2
   tex t3
+  tex t4 ; shroud
   mul r0,v0,t0 ; blend vertex color into t0.
   mul r1, t1, t2 ; mul
   add r0.rgb, r0, t3
   +mul r0.a, r0, t3
   add r0.rgb, r0, r1
+  mul r0.rgb, r0, t4
 `
 const TRAPEZOID_WATER_PIXEL_SHADER = `ps.1.1
   tex t0 ;get water texture
@@ -1443,8 +1447,8 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     // restore blend mode to what W3D expects.
     if (m_additiveBlend) DX8Wrapper.Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE)
 
-    // do second pass to apply the shroud on water plane
-    this.drawShroud(rectangleCount)
+    if (this.m_riverWaterPixelShader.value) this.endShroud(4)
+    else this.drawShroud(rectangleCount) // do second pass to apply the shroud on water plane
     m_pDev.SetRenderState(D3DRS_CULLMODE, cull)
 
     ib_access.destroy()
@@ -1523,6 +1527,7 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
 
   setupJbaWaterShader(): void {
     this.setWaterState()
+    if (this.m_riverWaterPixelShader.value) this.beginShroud(4)
 
     const m_riverAlphaEdge = this.m_riverAlphaEdge!
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_ADD)
@@ -1538,28 +1543,35 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     this.finishWaterShader(4, this.m_riverWaterPixelShader.value)
   }
 
+  /** Setup shroud to render in same pass as water */
+  private beginShroud(stage: number): void {
+    const shroud = G.TheTerrainRenderObject!.getShroud()
+    if (shroud) {
+      W3DShaderManager.setTexture(0, shroud.getShroudTexture())
+      W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE, stage)
+      // Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
+      // write to the zbuffer.  Change to LESSEQUAL.
+      this.m_pDev!.SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
+    } else {
+      // Assume no shroud, so the stage will be "NULL" texture but using actual white because
+      // pixel shader on GF4 generates random colors with SetTexture(3,NULL).
+      const m_whiteTexture = this.m_whiteTexture!
+      if (!m_whiteTexture.Is_Initialized()) this.initWhiteTexture()
+      this.m_pDev!.SetTexture(stage, m_whiteTexture.Peek_D3D_Texture())
+    }
+  }
+  private endShroud(stage: number): void {
+    if (!G.TheTerrainRenderObject!.getShroud()) return
+    // resetShader leaves ZFUNC at LESSEQUAL. Electronic Arts' code sets EQUAL behind the back of DX8Wrapper after it, which the sky box and the grid would meet; repaired as in the reference.
+    W3DShaderManager.resetShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE)
+    this.m_pDev!.SetTexture(stage, null) // free possible reference to shroud texture
+  }
+
   setupFlatWaterShader(): void {
     DX8Wrapper.Set_Texture(0, this.m_riverTexture)
     this.setWaterState()
 
-    // Setup shroud to render in same pass as water
-    if (this.m_trapezoidWaterPixelShader.value) {
-      const shroud = G.TheTerrainRenderObject!.getShroud()
-      if (shroud) {
-        W3DShaderManager.setTexture(0, shroud.getShroudTexture())
-        // Use stage 3 to apply the shroud
-        W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE, 3)
-        // Shroud shader uses z-compare of EQUAL which wouldn't work on water because it doesn't
-        // write to the zbuffer.  Change to LESSEQUAL.
-        this.m_pDev!.SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
-      } else {
-        // Assume no shroud, so stage 3 will be "NULL" texture but using actual white because
-        // pixel shader on GF4 generates random colors with SetTexture(3,NULL).
-        const m_whiteTexture = this.m_whiteTexture!
-        if (!m_whiteTexture.Is_Initialized()) this.initWhiteTexture()
-        this.m_pDev!.SetTexture(3, m_whiteTexture.Peek_D3D_Texture())
-      }
-    }
+    if (this.m_trapezoidWaterPixelShader.value) this.beginShroud(3)
 
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_ADD)
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0)
@@ -1672,14 +1684,8 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     DX8Wrapper.Set_DX8_Render_State(D3DRS_SRCBLEND, transparency.m_additiveBlend ? D3DBLEND_ONE : D3DBLEND_SRCALPHA)
     DX8Wrapper.Set_DX8_Render_State(D3DRS_DESTBLEND, transparency.m_additiveBlend ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA)
 
-    if (this.m_trapezoidWaterPixelShader.value) {
-      if (G.TheTerrainRenderObject!.getShroud()) {
-        // shroud was applied in stage3 of main pass so just need to restore state here.
-        // resetShader leaves ZFUNC at LESSEQUAL. Electronic Arts' code sets EQUAL behind the back of DX8Wrapper after it, which the sky box and the grid would meet; repaired as in the reference.
-        W3DShaderManager.resetShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE)
-        m_pDev.SetTexture(3, null) // free possible reference to shroud texture
-      }
-    } else this.drawShroud(rectangleCount) // do second pass to apply the shroud on water plane for cards that can't do it in main pass.
+    if (this.m_trapezoidWaterPixelShader.value) this.endShroud(3) // shroud was applied in stage3 of main pass so just need to restore state here.
+    else this.drawShroud(rectangleCount) // do second pass to apply the shroud on water plane for cards that can't do it in main pass.
     m_pDev.SetRenderState(D3DRS_CULLMODE, cull)
 
     ib_access.destroy()

@@ -958,8 +958,8 @@ export class W3DDisplay extends Display {
       else if (caps.Support_Texture_Format(WW3DFormat.WW3D_FORMAT_X1R5G5B5)) format = VideoBuffer_Type.TYPE_X1R5G5B5
       else return null // card does not support any of the formats we need
     }
-    // on low mem machines, render every video in 16bit except for the EA Logo movie
-    if (!G.TheWritableGlobalData!.m_playIntro) format = VideoBuffer_Type.TYPE_R5G6B5
+    // on low mem machines, render every video in 16bit. The original does so on all of them, except for the EA Logo movie.
+    if (G.TheGameLODManager && !G.TheGameLODManager.didMemPass()) format = VideoBuffer_Type.TYPE_R5G6B5
 
     return new W3DVideoBuffer(format)
   }

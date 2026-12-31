@@ -42,6 +42,8 @@ export const Comfort = {
   m_largeText: false,
   /** On a screen that is wider than 16:9 menus and the control bar stand in its middle, 16:9 wide. The original makes them as wide as the screen. */
   m_centerWindows: false,
+  /** Of two textures that show the same the larger one is taken, whichever archive has it. Only before the archives are opened. */
+  m_sharpTextures: false,
   /** What stands in the list of CUSTOM MISSION when it is empty. In the original nothing does, and START GAME can be pressed all the same. */
   m_noMissions: '',
   /** Faults of the original that are only heard are gone. docs/holes.md lists them. */

@@ -18,7 +18,8 @@
 
 // Translated to TypeScript and changed: ArchiveFileSystem.h and ArchiveFileSystem.cpp.
 
-import { type ArchiveFile, type File, type FileInfo, G, SubsystemInterface, nextToken, ref, toLower } from './all.ts'
+import { type ArchiveFile, Comfort, type File, FileInfo, File_access, File_seekMode, G, SubsystemInterface, nextToken, ref, toLower } from './all.ts'
+import { knownFormat, formatInfo, unpackDXT } from './d3dformat.ts'
 
 /** The values of a std::map, which is walked in the order of its keys. */
 export const valuesInOrder = <T>(map: Map<string, T>): T[] => Array.from([...map.keys()].sort(), key => map.get(key)!)
@@ -54,10 +55,37 @@ export class ArchivedFileInfo {
   }
 }
 
+const keyOf = (path: string): string => toLower(path).replaceAll('/', '\\')
+
+function sizeIn(archive: ArchiveFile, path: string): number {
+  const info = new FileInfo()
+  return archive.getFileInfo(path, info) ? info.sizeLow : 0
+}
+
+const HEADER = 128, FOUR_CC = 84, LEVELS = 3
+/** Of a .dds file in blocks: which kind, and the first pixel of each of its smallest levels, whose blocks are the last three. */
+function smallestLevels(file: File): { format: number; pixels: Uint8Array } | null {
+  const header = new Uint8Array(HEADER)
+  if (file.read(header, HEADER) !== HEADER) return null
+  const format = new DataView(header.buffer).getUint32(FOUR_CC, true)
+  if (!knownFormat(format) || !formatInfo(format).block) return null
+  const { bytes } = formatInfo(format), blocks = new Uint8Array(LEVELS * bytes), pixels = new Uint8Array(LEVELS * 4)
+  file.seek(-blocks.length, File_seekMode.END)
+  if (file.read(blocks, blocks.length) !== blocks.length) return null
+  for (let i = 0; i < LEVELS; i++) unpackDXT(format, blocks, i * bytes, 1, 1, pixels, i * 4)
+  return { format, pixels }
+}
+function isSamePicture(a: File, b: File): boolean {
+  const p = smallestLevels(a), q = smallestLevels(b)
+  return p !== null && q !== null && p.format === q.format && p.pixels.every((value, i) => Math.abs(value - q.pixels[i]!) < 64)
+}
+
 /** Creates and manages ArchiveFile interfaces. openFile() searches all archive files for the specified sub file. */
 export abstract class ArchiveFileSystem extends SubsystemInterface {
   m_archiveFileMap: Map<string, ArchiveFile> = new Map()
   m_rootDirectory: ArchivedDirectoryInfo = new ArchivedDirectoryInfo()
+  /** Textures that a later archive has too, and larger, by keyOf their path, until somebody opens them. */
+  private readonly m_larger: Map<string, { files: Map<string, string>; name: string; archive: string }> = new Map()
 
   abstract override init(): void
   abstract override update(): void
@@ -95,8 +123,27 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
       }
 
       // token is the filename, and dirInfo is the directory that this file is in.
-      if (!dirInfo.m_files.has(token.value) || overwrite) dirInfo.m_files.set(token.value, archiveFilename)
+      const known = dirInfo.m_files.get(token.value)
+      if (known === undefined || overwrite) dirInfo.m_files.set(token.value, archiveFilename)
+      else if (Comfort.m_sharpTextures && token.value.endsWith('.dds') && sizeIn(archiveFile, it) > sizeIn(this.m_archiveFileMap.get(known)!, it)) {
+        this.m_larger.set(keyOf(it), { files: dirInfo.m_files, name: token.value, archive: archiveFilename })
+      }
     }
+  }
+
+  /**
+   * Not in the C++. Zero Hour brings some hundred textures of the first game along once more, with half the width and height, and finds these first. The larger one is taken where it shows the same:
+   * the smallest levels of both, whose blocks are the last of the file, have the same colours. A few are other pictures, or have another meaning of alpha.
+   */
+  private lookForLarger(filename: string): void {
+    const key = keyOf(filename), larger = this.m_larger.get(key)
+    if (larger === undefined) return
+    this.m_larger.delete(key)
+    const small = this.m_archiveFileMap.get(larger.files.get(larger.name)!)!.openFile(filename, File_access.STREAMING)
+    const large = this.m_archiveFileMap.get(larger.archive)!.openFile(filename, File_access.STREAMING)
+    if (small && large && isSamePicture(small, large)) larger.files.set(larger.name, larger.archive)
+    small?.close()
+    large?.close()
   }
 
   loadMods(): void {
@@ -135,6 +182,7 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
 
   /** Search Archive files for specified file name and open it if found */
   openFile(filename: string | null, access: number = 0): File | null {
+    if (this.m_larger.size > 0) this.lookForLarger(filename ?? '')
     const archiveFilename = this.getArchiveFilenameForFile(filename ?? '')
 
     if (archiveFilename.length === 0) return null
