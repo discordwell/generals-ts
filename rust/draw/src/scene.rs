@@ -171,6 +171,8 @@ pub struct Scene {
     /// Without vertices
     spot_array: u32,
     turns: Vec<Turn>,
+    /// Of each model those of `Stage::Sorted`
+    last_turns: Vec<Vec<u32>>,
     // Of one picture
     instances: Vec<Instance>,
     runs: Vec<[Run; 2]>,
@@ -222,6 +224,7 @@ impl Scene {
             spot_program: None,
             spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
+            last_turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
             items: Vec::new(),
@@ -242,6 +245,10 @@ impl Scene {
         self.models.push(model);
         let place = |look: &Look| (look.stage, u8::MAX - look.level, look.blend, look.alpha_test, look.detail_kind, look.two_sided, look.texture, look.detail);
         self.turns.sort_by_key(|turn| (place(&turn.look), turn.model, turn.batch));
+        self.last_turns = vec![Vec::new(); self.models.len()];
+        for (at, turn) in self.turns.iter().enumerate().filter(|(_, turn)| turn.look.stage == Stage::Sorted) {
+            self.last_turns[turn.model].push(at as u32);
+        }
         self.is_new = true;
         number as u32
     }
@@ -272,7 +279,9 @@ impl Scene {
     }
 
     pub fn add_skin(&mut self, number: u32, head: &SkinHead, bytes: &[u8]) {
-        self.skins.insert(number, Skin::new(head, bytes));
+        if let Some(old) = self.skins.insert(number, Skin::new(head, bytes)) {
+            gl::delete_texture(old.texture);
+        }
     }
 
     /// None if the words break off.
@@ -479,8 +488,7 @@ impl Scene {
         let wide =
             view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
         for &Group { model, first, veiled, end } in &self.frames.groups {
-            let sorted: Vec<u32> =
-                (0..self.turns.len()).filter(|&at| self.turns[at].model == model && self.turns[at].look.stage == Stage::Sorted).map(|at| at as u32).collect();
+            let sorted = &self.last_turns[model];
             let run = [(first..veiled, false), (veiled..end, true)].map(|(range, is_veiled)| {
                 let first = self.instances.len();
                 for at in range {
@@ -491,7 +499,7 @@ impl Scene {
                     let instance = self.frames.instances[at];
                     self.instances.push(instance);
                     let unit = self.frames.unit(at);
-                    for &turn in &sorted {
+                    for &turn in sorted {
                         let Batch { meshes, ball, .. } = models[model].batches[self.turns[turn as usize].batch];
                         if meshes != 0 && unit.hidden & meshes == meshes {
                             continue;
