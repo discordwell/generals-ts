@@ -27,10 +27,11 @@ const BEHIND = 4 * FRAMES_PER_SECOND
 /** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
 const CLOSE = 15
 const NEAR = 45
-/** When a machine stays so many frames behind, the clock goes as slow as that machine, at least so many percent. And so many percent in a second it gets quicker again. */
+/** When a machine stays so many frames behind, the clock goes as slow as that machine, at least so many percent. And so many percent in a second it gets quicker again, more when nobody is behind at all. */
 const SLOW = 5
 const SLOWEST = 20
 const RECOVERS = 4
+const RECOVERS_FREELY = 10
 /** Below so many percent it is felt, and the others may go on without whoever is too slow. */
 const FELT = 80
 /** While it catches up it is slower still, by so many percent at most. */
@@ -210,7 +211,8 @@ export class Game {
     const held: Held | null = gone ? { reason: 'gone', slots: gone } : behind ? { reason: 'behind', slots: behind } : paused ? { reason: 'pause', slots: paused } : null
     if (held?.reason !== this.held?.reason || held?.slots !== this.held?.slots) this.isChanged = true
     this.held = held
-    let speed = Math.min(100, this.speed + RECOVERS / FRAMES_PER_SECOND)
+    const isFree = this.players.every(player => player.behind === 0 || !player.connection || player.seat.isLetGo)
+    let speed = Math.min(100, this.speed + (isFree ? RECOVERS_FREELY : RECOVERS) / FRAMES_PER_SECOND)
     let slow = 0
     for (const player of this.players) {
       if (!player.connection || player.seat.isLetGo || player.behind <= SLOW) continue

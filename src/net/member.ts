@@ -115,7 +115,7 @@ export class Member {
     return Math.min(this.behindNow, this.behindBefore)
   }
   isBehind(frames: number, now: number): void {
-    if (now - this.behindSince > 1500) {
+    if (now - this.behindSince > 750) {
       this.rate = (this.ran - this.ranBefore) * 1000 / (now - this.behindSince)
       this.ranBefore = this.ran
       this.behindBefore = this.behindNow

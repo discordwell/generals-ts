@@ -150,12 +150,13 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
 export interface Machine {
   /** Milliseconds between two pictures. */
   picture: number
-  /** Milliseconds that a frame of the game costs. */
+  /** Milliseconds that a frame of the game costs, and a picture. */
   frame: number
+  draw: number
   /** Milliseconds for loading the map. */
   load: number
 }
-export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, load: 3000 }
+export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, draw: 0, load: 3000 }
 
 const sumOf = (bytes: Uint8Array): number => bytes.reduce((sum, byte) => Math.imul(sum ^ byte, 0x01000193), 0x811C9DC5)
 
@@ -218,7 +219,9 @@ export class Robot {
       this.ranAt = now
     }
     const isHeld = client.room?.held !== null
-    const frames = client.due(now, 8)
+    // As GameEngine.updateLogic does it: a picture at least each 66 ms, unless he is far behind.
+    const due = client.due(now, 8)
+    const frames = client.progress.closed - client.progress.ran > 90 ? due : Math.min(due, Math.max(1, Math.floor((66 - machine.draw) / machine.frame)))
     for (let count = 0; count < frames; ++count) {
       const frame = this.states.length
       const entries = client.take(frame)!
@@ -254,6 +257,6 @@ export class Robot {
       this.orders.push({ at: now, sum: sumOf(bytes) })
       client.send(bytes)
     }
-    return frames * machine.frame
+    return machine.draw + frames * machine.frame
   }
 }

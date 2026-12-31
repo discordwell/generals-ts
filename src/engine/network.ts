@@ -101,8 +101,8 @@ export class Network extends SubsystemInterface {
   getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }
   /** How many frames of the logic shall run now. */
   framesDue(): number { return (this.m_due = this.m_line.due(Clock.QueryPerformanceCounter(), MANY)) }
-  /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. */
-  isCatchingUp(): boolean { return this.m_due > LOGICFRAMES_PER_SECOND }
+  /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. A machine that is only too slow is not so far behind: the relay slows the clock for it. */
+  isCatchingUp(): boolean { return this.m_due > 3 * LOGICFRAMES_PER_SECOND }
   /** For whom the clock of the game stands still, or null. */
   getHeld(): Held | null { return this.m_held }
 
