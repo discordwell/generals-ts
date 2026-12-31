@@ -81,18 +81,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    /** The first block of each test, as the original's C and C++ give it: judge/rust-math.ts has compared far more of them. */
+    /** One test and not two: which game runs is the same for all threads. */
     #[test]
-    fn first_blocks_are_the_original_s() {
+    fn the_same_as_the_original_and_four_as_one() {
+        // The first block of each test, as the original's C and C++ give it: judge/rust-math.ts has compared far more of them.
         for line in include_str!("known.txt").lines() {
             let (name, hash) = line.split_once(' ').unwrap();
             assert_eq!(format!("{:08x}", super::run(name, 0, false).hash), hash, "{name}");
         }
-    }
-
-    /** Floats around 0, 1 and 128, or random ones. */
-    #[test]
-    fn four_at_once_are_the_same() {
+        // Floats around 0, 1 and 128, or random ones.
         for (name, _) in super::same::TESTS {
             for block in [0, 1016, 1072] {
                 assert_eq!(super::run(name, block, false).hash, 0, "{name}, block {block}");
