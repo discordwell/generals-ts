@@ -38,8 +38,10 @@ const names = list.filter(name => !values.only || values.only.split(',').include
 /** The functions of GameMath come first in the list, before the first `every:`. */
 const isNumbers = (name: string): boolean => list.indexOf(name) < list.findIndex(other => other.startsWith('every:'))
 
+/** Goes over all floats there are. */
+const isEvery = (name: string): boolean => /^every:|^same:(sin|cos|acos|toInt|sqrt|atan2_1|atan2_left)$/.test(name)
 /** The blocks of a test. */
-const count = (name: string): number => (name.startsWith('random:') ? 1 : name.startsWith('every:') ? Number(values.every) : Number(values.blocks))
+const count = (name: string): number => (name.startsWith('random:') ? 1 : isEvery(name) ? Number(values.every) : Number(values.blocks))
 
 /** Does all of it, so many at once. */
 async function all<T>(list: T[], work: (of: T) => Promise<void>): Promise<void> {
@@ -49,6 +51,8 @@ async function all<T>(list: T[], work: (of: T) => Promise<void>): Promise<void> 
 
 /** What the original says: a checksum for each block. */
 async function theirs(name: string, from: number, to: number): Promise<string[]> {
+  // The functions for four numbers against those for one: so many lanes differ.
+  if (name.startsWith('same:')) return Array.from({ length: to - from }, () => '00000000')
   if (name.startsWith('random:')) {
     // judge/random.ts leaves the program for the sources that it was given last.
     const [folder, ...more] = name === 'random:reference' ? [`${reference}/Core/GameEngine`, '--reference'] : [original!]
@@ -78,7 +82,7 @@ async function ours(way: string, name: string, from: number, to: number): Promis
 
 type Part = { name: string; from: number; to: number }
 const parts: Part[] = names.flatMap(name => {
-  const step = name.startsWith('every:') ? 128 : 1 << 30
+  const step = isEvery(name) ? 128 : 1 << 30
   const list: Part[] = []
   for (let from = 0; from < count(name); from += step) list.push({ name, from, to: Math.min(from + step, count(name)) })
   return list
@@ -108,7 +112,7 @@ process.exitCode = failed || !names.length ? 1 : 0
 /** The first word of the block that differs, for the tests that say it. */
 function place(name: string, block: number): string {
   const [test, game] = name.split(':').reverse() as [string, string?]
-  if (isNumbers(name) || name.startsWith('every:') || name.startsWith('random:')) return ''
+  if (isNumbers(name) || /^(every|random|same):/.test(name)) return ''
   const wanted = execFileSync(`build/wwmath/${game ?? 'zerohour'}`, [test, String(block), 'detail'], big).toString().trim().split('\n').map(line => line.split(' '))
   const given = execFileSync(program, ['detail', name, String(block)], big).toString().trim().split('\n').map(line => line.split(' '))
   const at = wanted.findIndex((word, i) => word[2] !== given[i]?.[1])

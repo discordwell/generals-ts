@@ -18,8 +18,10 @@
 
 // Translated to Rust and changed: WWMath/matrix3d.h and matrix3d.cpp. What stands there under ALLOW_TEMPORARIES is not compiled and is left out.
 
+use crate::basetype::Coord3D;
 use crate::matrix3::{Matrix3x3, Re_Orthogonalize_Rows, Rotate_Columns, matrices, perpendicular, rows};
 use crate::quat::{Build_Matrix3, Build_Quaternion, Quaternion, Slerp};
+use crate::trig::{Cos, Sin};
 use crate::vector3::Vector3;
 use crate::wwmath::{WWMATH_EPSILON, WWMath};
 use std::ops::{Index, IndexMut, Mul};
@@ -579,6 +581,34 @@ impl Matrix3D {
     pub fn postMul(&mut self, that: &Matrix3D) {
         *self = Matrix3D::Multiply(self, that);
     }
+}
+
+/** The matrix of a unit that stands upright and looks to `angle`, as Thing::setOrientation makes it: its zeros have the signs that come out of the products there. */
+pub fn orientationMatrix(angle: f32, pos: &Vector3) -> Matrix3D {
+    let z = Vector3::new(0.0, 0.0, 1.0);
+    let y = Vector3::Cross_Product(&z, &Vector3::new(Cos(angle), Sin(angle), 0.0));
+    let x = Vector3::Cross_Product(&y, &z);
+    Matrix3D::of_Vector3_Vector3_Vector3_Vector3(&x, &y, &z, pos)
+}
+
+/** The matrix of a unit that looks to `angle` and stands on ground with this normal. From TerrainLogic.cpp. */
+pub fn makeAlignToNormalMatrix(angle: f32, pos: &Vector3, normal: &Vector3) -> Matrix3D {
+    // It is extremely important that the resulting matrix is such that the xvector points in the angle we specified; specifically,
+    // that atan2(xvec.y, xvec.x) == angle. So we must construct the matrix carefully to ensure this!
+    let z = Coord3D::from(*normal);
+    let mut x = Coord3D::new(Cos(angle), Sin(angle), 0.0);
+
+    // dot of two unit vectors is cos of angle between them; we want there to be a 90-deg angle between the x and z
+    // vectors, so calc x.z to satisfy this (ie, cos==0)
+    if z.z != 0.0 {
+        x.z = -(x.x * z.x + x.y * z.y) / z.z;
+        x.normalize();
+    }
+
+    // now computing the y vector is trivial.
+    let mut y = Coord3D::crossProduct(&z, &x);
+    y.normalize();
+    Matrix3D::of_Vector3_Vector3_Vector3_Vector3(&x.into(), &y.into(), normal, pos)
 }
 
 /** sine and cosine of the yaw ("left-right"tilt about z) */
