@@ -29,7 +29,7 @@ import {
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBibBuffer, W3DBridgeBuffer, W3DPropBuffer, W3DTreeBuffer, W3DWaypointBuffer, W3DGround, W3DRoadBuffer, W3DShroud, WWMath,
   WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref, unlitShader,
   type CameraClass, type Coord3D, type DX8_CleanupHook_StandIn, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass_StandIn,
-  type Object, type ObjectID, type RGBColor, type RTS3DScene_StandIn, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
+  type Object, type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
   type W3DAssetManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
@@ -1506,8 +1506,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     vertex.u2 = 1
     vertex.v2 = 1
 
-    const pMyScene = this.Scene as RTS3DScene_StandIn | null
-    this.doTheLight(vertex, lightRay, normalAtTexel, pMyScene ? pMyScene.getLightList() : null, 1)
+    const pMyScene = this.Scene as RTS3DScene | null
+    this.doTheLight(vertex, lightRay, normalAtTexel, pMyScene ? pMyScene.createLightsIterator() : null, 1)
     return vertex.diffuse | 0
   }
 
@@ -1806,7 +1806,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
       const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
       DX8Wrapper_StandIn.Set_Transform(D3DTS_WORLD, this.Transform)
       DX8Wrapper_StandIn.Set_Material(this.m_vertexMaterialClass)
-      this.m_treeBuffer.drawTrees(camera, (this.Scene as RTS3DScene_StandIn).getDynamicLights())
+      this.m_treeBuffer.drawTrees(camera, (this.Scene as RTS3DScene).getDynamicLights())
     }
   }
 

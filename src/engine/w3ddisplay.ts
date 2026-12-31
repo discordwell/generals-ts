@@ -29,7 +29,7 @@
 
 import {
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
-  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, type LightClass_StandIn, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
+  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
   type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
   WW3D, WW3DErrorType, WW3D_PrelitModeEnum, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
@@ -37,25 +37,6 @@ import {
 import { WW3DFormat } from '../formats/dds.ts'
 
 const fround = Math.fround
-
-export interface W3DDynamicLight_StandIn {
-  setEnabled(enabled: boolean): void
-  Set_Ambient(color: Vector3): void
-  Set_Diffuse(color: Vector3): void
-  Set_Position(pos: Vector3): void
-  Set_Far_Attenuation_Range(fStart: number, fEnd: number): void
-  /** Cause the light to fade out over a period of frames. */
-  setFrameFade(frameIncreaseTime: number, decayFrameTime: number): void
-  setDecayRange(): void
-  setDecayColor(): void
-}
-
-export interface RTS3DScene_StandIn extends SceneClass {
-  getADynamicLight(): W3DDynamicLight_StandIn | null
-  /** All lights but the dynamic ones: the C++ has createLightsIterator. */
-  getLightList(): readonly LightClass_StandIn[]
-  getDynamicLights(): readonly LightClass_StandIn[]
-}
 
 /** A straight beam (line3d.h). It keeps no Vector3 that it is given. */
 export interface Line3DClass_StandIn extends RenderObjClass {
@@ -141,7 +122,7 @@ const { DRAW_IMAGE_ALPHA, DRAW_IMAGE_GRAYSCALE, DRAW_IMAGE_ADDITIVE, DRAW_IMAGE_
 /** W3D implementation of the game display which is responsible for creating all interaction with the screen and updating the display */
 export class W3DDisplay extends Display {
   /** our 3d scene representation */
-  static m_3DScene: (RTS3DScene & RTS3DScene_StandIn) | null = null
+  static m_3DScene: RTS3DScene | null = null
   /** our 2d scene representation */
   static m_2DScene: RTS2DScene | null = null
   /** our 3d interface scene that draws last (for 3d mouse cursor, etc) */
@@ -296,7 +277,7 @@ export class W3DDisplay extends Display {
     W3DDisplay.m_2DScene.Set_Ambient_Light(new Vector3(1, 1, 1))
 
     // create our 3D scene
-    const m_3DScene = (W3DDisplay.m_3DScene = new RTS3DScene() as RTS3DScene & RTS3DScene_StandIn)
+    const m_3DScene = (W3DDisplay.m_3DScene = new RTS3DScene())
 
     for (let lindex = 0; lindex < TheGlobalData.m_numGlobalLights; lindex++) this.m_myLight[lindex] = new LightClass(LightClass_LightType.DIRECTIONAL)
 

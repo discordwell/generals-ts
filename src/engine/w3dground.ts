@@ -23,7 +23,7 @@
 // all of W3DGround null, as the reference does with -headless.
 
 import type {
-  BaseHeightMapRenderObjClass, Matrix3D, Ref, RenderObjClass, SmudgeManager, TextureClass, Vector3, W3DShaderManager_ShaderTypes, WaterRenderObjClass,
+  BaseHeightMapRenderObjClass, LightClass, Matrix3D, Ref, RenderObjClass, SmudgeManager, TextureClass, Vector3, W3DShaderManager_ShaderTypes, WaterRenderObjClass,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { SHADE_CNST } from './shader.ts'
@@ -123,17 +123,7 @@ export interface W3DShaderManager_StandIn {
   setTexture(stage: number, texture: TextureClass | null): void
 }
 
-export interface LightClass_StandIn extends RenderObjClass {
-  Get_Type(): number
-  Set_Ambient(color: Vector3): void
-  Get_Ambient(set_c: Vector3): void
-  Set_Diffuse(color: Vector3): void
-  Get_Diffuse(set_c: Vector3): void
-  /** Both are doubles. */
-  Set_Far_Attenuation_Range(fStart: number, fEnd: number): void
-  Get_Far_Attenuation_Range(fStart: Ref<number>, fEnd: Ref<number>): void
-  Get_Attenuation_Range(): number
-}
+export type LightClass_StandIn = LightClass
 
 /** W3DSnowManager, and what else only holds things of the graphics card. */
 export interface HoldsResources {
@@ -145,7 +135,6 @@ export interface HoldsResources {
 export interface W3DGroundParts {
   newWaterRenderObjClass(): WaterRenderObjClass
   newW3DSmudgeManager(): SmudgeManager
-  newLightClass(type: number): LightClass_StandIn
   /** The ground at a lower level of detail. */
   newFlatHeightMapRenderObjClass(): BaseHeightMapRenderObjClass
   /** The clouds slide over the ground. */

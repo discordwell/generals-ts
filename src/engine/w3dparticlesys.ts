@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DParticleSys.h. Take this line away when the file is translated.
 
-import { ParticleSystemManager, PointGroupClass, RenderInfoClass, StreakLineClass, untranslated } from './all.ts'
+import { G, ParticleSystemManager, PointGroupClass, RenderInfoClass, StreakLineClass, untranslated } from './all.ts'
 
 export class W3DParticleSystemManager extends ParticleSystemManager {
   m_pointGroup: PointGroupClass | null = null
@@ -34,3 +34,5 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
   override queueParticleRender(): void { return untranslated('W3DParticleSystemManager::queueParticleRender') }
   override getOnScreenParticleCount(): number { return untranslated('W3DParticleSystemManager::getOnScreenParticleCount') }
 }
+
+export function DoParticles(rinfo: RenderInfoClass): void { G.TheParticleSystemManager?.doParticles(rinfo) }

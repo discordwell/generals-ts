@@ -24,7 +24,7 @@
 
 import {
   CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
-  type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, type LightClass_StandIn, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
+  type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt,
@@ -225,7 +225,7 @@ function drawablePostDraw(draw: Drawable, _view: View): void {
 
 /** The lights that a change of the ground needs. */
 function updateTerrainCenter(camera: CameraClass): void {
-  G.TheTerrainRenderObject!.updateCenter(camera, W3DDisplay.m_3DScene!.createLightsIterator() as readonly LightClass_StandIn[] | null)
+  G.TheTerrainRenderObject!.updateCenter(camera, W3DDisplay.m_3DScene!.createLightsIterator())
 }
 
 export interface W3DView extends SubsystemInterface {}
@@ -962,7 +962,7 @@ export class W3DView extends View implements SubsystemInterface {
         // Apply the camera and viewport (including depth range)
         camera.Apply()
         TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
-        m_3DScene.renderSpecificDrawables(rinfo, 1, [followed] as never)
+        m_3DScene.renderSpecificDrawables(rinfo, 1, [followed])
         WW3D.Flush(rinfo)
         rinfo.destroy()
       }

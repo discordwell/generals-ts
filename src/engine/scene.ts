@@ -139,7 +139,8 @@ export class SimpleSceneClass extends SceneClass {
   protected Visibility_Checked = false
   protected readonly RenderList = new RefRenderObjListClass()
   protected readonly UpdateList = new RefRenderObjListClass()
-  protected readonly LightList = new RefRenderObjListClass()
+  /** An array, so that whoever draws with these lights can walk it easily. */
+  protected readonly LightList: LightClass[] = []
   protected readonly ReleaseList = new RefRenderObjListClass()
 
   override destroy(): void {
@@ -160,14 +161,34 @@ export class SimpleSceneClass extends SceneClass {
     for (let obj = this.RenderList.Remove_Head(); obj !== null; obj = this.RenderList.Remove_Head()) super.Remove_Render_Object(obj)
   }
 
-  private listFor(for_what: SceneClass_RegType): RefRenderObjListClass {
-    return for_what === SceneClass_RegType.ON_FRAME_UPDATE ? this.UpdateList : for_what === SceneClass_RegType.LIGHT ? this.LightList : this.ReleaseList
-  }
   override Register(obj: RenderObjClass, for_what: SceneClass_RegType): void {
-    if (for_what === SceneClass_RegType.LIGHT) this.LightList.Add_Tail(obj)
-    else this.listFor(for_what).Add(obj)
+    switch (for_what) {
+      case SceneClass_RegType.ON_FRAME_UPDATE:
+        this.UpdateList.Add(obj)
+        break
+      case SceneClass_RegType.LIGHT:
+        if (!this.LightList.includes(obj as LightClass)) this.LightList.push(obj as LightClass)
+        break
+      case SceneClass_RegType.RELEASE:
+        this.ReleaseList.Add(obj)
+        break
+    }
   }
-  override Unregister(obj: RenderObjClass, for_what: SceneClass_RegType): void { this.listFor(for_what).Remove(obj) }
+  override Unregister(obj: RenderObjClass, for_what: SceneClass_RegType): void {
+    switch (for_what) {
+      case SceneClass_RegType.ON_FRAME_UPDATE:
+        this.UpdateList.Remove(obj)
+        break
+      case SceneClass_RegType.LIGHT: {
+        const i = this.LightList.indexOf(obj as LightClass)
+        if (i >= 0) this.LightList.splice(i, 1)
+        break
+      }
+      case SceneClass_RegType.RELEASE:
+        this.ReleaseList.Remove(obj)
+        break
+    }
+  }
 
   override Create_Iterator(_onlyvisible = false): SceneIterator { return new SimpleSceneIterator(this.RenderList) }
   override Destroy_Iterator(it: SceneIterator): void { it.destroy() }
@@ -209,7 +230,7 @@ export class SimpleSceneClass extends SceneClass {
     if (!rinfo.light_environment) {
       lenv ??= new LightEnvironmentClass()
       lenv.Reset(black, this.AmbientLight)
-      for (it.First(this.LightList); !it.Is_Done(); it.Next()) lenv.Add_Light(it.Peek_Obj() as LightClass)
+      for (const light of this.LightList) lenv.Add_Light(light)
       lenv.Pre_Render_Update(rinfo.Camera.Get_Transform())
       rinfo.light_environment = lenv
     }

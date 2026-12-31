@@ -22,7 +22,7 @@
 // Seismic simulations are not compiled (DO_SEISMIC_SIMULATIONS), so the ground that is drawn is the one that the logic goes by.
 
 import {
-  CachedFileInputStream, CastResultStruct, G, GeometryType, HeightMapRenderObjClass, LightClass_LightType, LineSegClass, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PI,
+  CachedFileInputStream, CastResultStruct, G, GeometryType, HeightMapRenderObjClass, LightClass, LightClass_LightType, LineSegClass, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PI,
   PickType, RGBColor, RayCollisionTestClass, REAL_TO_INT, SeismicSimulationFilterBase, SeismicSimulationFilterBase_SeismicSimStatusCode, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures,
   TheKey_lightAmbientColor, TheKey_lightDiffuseColor, TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay,
   Vector3, W3DDisplay, W3DGround, W3DShadowManager, WWMath, Weather, WorldHeightMap, XferMode, ref,
@@ -259,7 +259,7 @@ export class W3DTerrainVisual extends TerrainVisual {
         const innerRadius = d.getReal(TheKey_lightInnerRadius.key())
 
         if (m_3DScene) {
-          const lightP = W3DGround.parts!.newLightClass(LightClass_LightType.POINT)
+          const lightP = new LightClass(LightClass_LightType.POINT)
           lightP.Set_Ambient(new Vector3(ambient.red, ambient.green, ambient.blue))
           lightP.Set_Diffuse(new Vector3(diffuse.red, diffuse.green, diffuse.blue))
           lightP.Set_Position(new Vector3(loc.x, loc.y, loc.z))
@@ -270,7 +270,7 @@ export class W3DTerrainVisual extends TerrainVisual {
     }
 
     // apply the heightmap to the terrain render object
-    this.m_terrainRenderObject.initHeightData(this.m_logicHeightMap.getDrawWidth(), this.m_logicHeightMap.getDrawHeight(), this.m_logicHeightMap, m_3DScene ? m_3DScene.getLightList() : null)
+    this.m_terrainRenderObject.initHeightData(this.m_logicHeightMap.getDrawWidth(), this.m_logicHeightMap.getDrawHeight(), this.m_logicHeightMap, m_3DScene ? m_3DScene.createLightsIterator() : null)
 
     // add our terrain render object to the scene
     if (m_3DScene) m_3DScene.Add_Render_Object(this.m_terrainRenderObject)
