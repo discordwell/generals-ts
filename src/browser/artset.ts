@@ -1,0 +1,197 @@
+// Gets the enlarged pictures of the game that a battle needs, one pack after the other: from what is kept on this machine, else from the net. Nothing here ever stops the game: a picture that is missing, broken or late is null,
+// or comes later, and until then the game plays with the player's own.
+
+import { ArtIndex, type ArtPicture, checksum, INDEX, Large, nameOf, pathOf, pictureIn, type Sum } from './artform.ts'
+
+/** Why a file did not come. */
+export class LineError extends Error {
+  /** The server's answer, or 0 when there was none. */
+  readonly status: number
+  /** So many seconds the server wants to be left alone, or null. */
+  readonly rest: number | null
+  constructor(status: number, rest: number | null = null) {
+    super(`The line says ${status}.`)
+    this.status = status
+    this.rest = rest
+  }
+}
+/** The net. Throws LineError. */
+export type Line = (path: string, how: { isUrgent: boolean; isNew: boolean }) => Promise<ArrayBuffer>
+/** What is kept on this machine. It never throws. */
+export interface Store {
+  read(name: string): Promise<ArrayBuffer | null>
+  write(name: string, bytes: ArrayBuffer): void
+  /** All names, and away with one. */
+  names(): Promise<string[]>
+  remove(name: string): void
+}
+
+/** So many files are on their way at once: those that somebody waits for, and those that will be needed soon. */
+const LINES = 6, LINES_AHEAD = 2
+/** Twice, and then nobody waits for it any longer. */
+const TRIES = 2
+/** Milliseconds until the second time */
+const AGAIN = 500
+/** When so many have failed one after the other, the line is left alone for so many seconds. */
+const FAILED = 3, REST = 60
+/** Packs that lie in memory: those who are in one are asked for together. */
+const NEAR = 8
+/** Below so many bytes a second, once so many have come, a picture comes half as large. */
+const SLOW = 1e6, KNOWN = 1e6
+
+interface Job {
+  /** The pack: its checksum as a name, and how long it is. */
+  name: string
+  size: number
+  /** Whoever waits. Nobody: it will be needed soon. */
+  waiting: ((pack: ArrayBuffer | null) => void)[]
+}
+
+export class ArtSet {
+  private readonly line: Line
+  private readonly store: Store
+  private index: ArtIndex | null = null
+  private opening: Promise<void> | null = null
+  /** Without an index, not before then */
+  private opensAgain = Infinity
+  private readonly jobs = new Map<string, Job>()
+  private readonly running = new Set<Job>()
+  private readonly near = new Map<string, ArrayBuffer>()
+  /** Lie in the store, as far as anybody knows. */
+  private readonly there = new Set<string>()
+  private failed = 0
+  private restsUntil = 0
+  /** Bytes that have come over the line, and the milliseconds in which some were on their way. */
+  bytes = 0
+  private busy = 0
+  private busySince = 0
+  private lines = 0
+
+  constructor(line: Line, store: Store) {
+    this.line = line
+    this.store = store
+  }
+
+  /** Bytes a second, or null as long as too few have come. */
+  get speed(): number | null {
+    const busy = this.busy + (this.lines > 0 ? performance.now() - this.busySince : 0)
+    return this.bytes < KNOWN || busy === 0 ? null : this.bytes / busy * 1000
+  }
+
+  /** The picture for this file of the player's, or null: there is none, or it does not come now. */
+  async ask(sum: Sum, large: Large): Promise<ArtPicture | null> {
+    const pack = await this.packOf(sum, large)
+    if (!pack) return null
+    const bytes = this.near.get(pack.name) ?? await new Promise<ArrayBuffer | null>(resolve => {
+      const job = this.jobs.get(pack.name) ?? { ...pack, waiting: [] }
+      this.jobs.delete(pack.name)
+      this.jobs.set(pack.name, job) // Behind those that somebody waits for already.
+      job.waiting.push(resolve)
+      this.next()
+    })
+    return bytes && pictureIn(bytes, sum)
+  }
+
+  /** Somebody will ask for it before long. */
+  async expect(sum: Sum, large: Large): Promise<void> {
+    const pack = await this.packOf(sum, large)
+    if (!pack || this.there.has(pack.name) || this.jobs.has(pack.name)) return
+    this.jobs.set(pack.name, { ...pack, waiting: [] })
+    this.next()
+  }
+
+  private async packOf(sum: Sum, large: Large): Promise<{ name: string; size: number } | null> {
+    if (!this.index && performance.now() > this.opensAgain) this.opening = null
+    await (this.opening ??= this.open())
+    const { index, speed } = this, number = index?.find(sum, speed !== null && speed < SLOW ? Large.HALF : large) ?? null
+    if (!index || number === null) return null
+    const { sum: name, bytes } = index.pack(number)
+    return { name: nameOf(name), size: bytes }
+  }
+
+  /** With the index of the last visit it begins at once. */
+  private async open(): Promise<void> {
+    const read = (bytes: ArrayBuffer | null): ArtIndex | null => {
+      try {
+        return bytes && new ArtIndex(bytes)
+      } catch {
+        return null
+      }
+    }
+    const fresh = this.over(INDEX, { isUrgent: true, isNew: true }).then(bytes => {
+      const index = read(bytes)
+      if (!index) return
+      this.index = index
+      this.store.write(INDEX, bytes)
+      void this.tidy(index)
+    }).catch(() => {})
+    const kept = read(await this.store.read(INDEX))
+    this.index ??= kept
+    if (!this.index) await fresh
+    this.opensAgain = performance.now() + REST * 1000
+  }
+  /** What the index does not name any more goes. */
+  private async tidy(index: ArtIndex): Promise<void> {
+    const named = new Set([INDEX, ...Array.from({ length: index.packs }, (_, number) => nameOf(index.pack(number).sum))])
+    for (const name of await this.store.names()) if (!named.has(name)) this.store.remove(name)
+  }
+
+  private next(): void {
+    for (;;) {
+      const idle = [...this.jobs.values()].filter(job => !this.running.has(job))
+      const job = idle.find(({ waiting }) => waiting.length > 0) ?? idle[0]
+      if (!job || this.running.size >= (job.waiting.length > 0 ? LINES : LINES_AHEAD)) return
+      this.running.add(job)
+      void this.get(job).then(bytes => {
+        this.running.delete(job)
+        this.jobs.delete(job.name)
+        for (const resolve of job.waiting) resolve(bytes)
+        this.next()
+      })
+    }
+  }
+
+  private async get({ name, size, waiting }: Job): Promise<ArrayBuffer | null> {
+    const isWhole = (bytes: ArrayBuffer): boolean => bytes.byteLength === size && nameOf(checksum(new Uint8Array(bytes))) === name
+    const keep = (bytes: ArrayBuffer): ArrayBuffer => {
+      this.there.add(name)
+      this.near.set(name, bytes)
+      if (this.near.size > NEAR) this.near.delete(this.near.keys().next().value!)
+      return bytes
+    }
+    const kept = await this.store.read(name)
+    if (kept && isWhole(kept)) return keep(kept)
+    let isNew = false
+    for (let tried = 0; tried < TRIES && performance.now() >= this.restsUntil; tried++) {
+      if (tried > 0) await new Promise(resolve => setTimeout(resolve, AGAIN))
+      try {
+        const bytes = await this.over(pathOf(name), { isUrgent: waiting.length > 0, isNew })
+        this.failed = 0
+        if (isWhole(bytes)) {
+          this.store.write(name, bytes)
+          return keep(bytes)
+        }
+        isNew = true // Something on the way keeps a broken one.
+      } catch (error) {
+        const { status, rest } = error instanceof LineError ? error : new LineError(0)
+        if (status === 404) return null // The set is newer than the index, which the next visit has anew.
+        if (rest !== null || ++this.failed >= FAILED) {
+          this.failed = 0
+          this.restsUntil = performance.now() + 1000 * Math.max(rest ?? 0, REST)
+        }
+      }
+    }
+    return null
+  }
+
+  private async over(...[path, how]: Parameters<Line>): Promise<ArrayBuffer> {
+    if (this.lines++ === 0) this.busySince = performance.now()
+    try {
+      const bytes = await this.line(path, how)
+      this.bytes += bytes.byteLength
+      return bytes
+    } finally {
+      if (--this.lines === 0) this.busy += performance.now() - this.busySince
+    }
+  }
+}
