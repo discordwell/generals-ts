@@ -7,6 +7,8 @@ Node.js 22 or later is missing the start file fetches it from nodejs.org into th
 - **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway.
 - **Linux:** `sh host.sh`
 
+Tried on Linux without Node.js and on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, but there Windows' own `certutil`, the firewall and the warning are missing.
+
 The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
 
 | Key | |
@@ -39,7 +41,7 @@ means them for trying things out, and lets 200 connections through at once, whic
 
 - **Who is where** stands in the window, and N makes a room for each match. A number goes into it, and there the host can watch as well as play.
 - **How much later watchers see the game** is chosen in the room, by its host, before the game: "Watch live", 1 or 3 minutes late, or off.
-- **Recordings:** the player's page sends the recording of a game against others when it ends, and the longest one stays, in `recordings`, under the time and the names. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
+- **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
   one by "Saves", "Add" on the start page, and then LOAD REPLAY in the game.
 
 ## How it is made

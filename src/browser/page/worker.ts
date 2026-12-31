@@ -223,7 +223,7 @@ function openLines(rooms: Rooms): void {
   if (rooms.keepsRecordings) {
     LANRoomFile.recorded = (path, winners) => {
       const { room, setup } = G.TheLAN?.m_lobby ?? {}
-      if (room && setup) sendRecording(rooms, `${room.code}/${setup.game}`, kept.get(path)!, winners).catch(console.warn)
+      if (room && setup) sendRecording(rooms, `${room.code}/${setup.game}`, kept.soFar(path), winners).catch(console.warn)
     }
   }
   LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name, onFrames: runDue })
@@ -232,6 +232,7 @@ function openLines(rooms: Rooms): void {
 const BEHIND = 90
 let isBehind = false
 let hasToldDifference = false
+let wasDecided = false
 /** What the page has heard of it last. */
 let told = ''
 function tellRoom(): void {
@@ -244,6 +245,9 @@ function tellRoom(): void {
     slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
+  const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())
+  if (isDecided && !wasDecided) G.TheRecorder!.recordedSoFar()
+  wasDecided = isDecided
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
   hasToldDifference = G.TheNetwork?.sawCRCMismatch() ?? false
   const text = JSON.stringify(now)

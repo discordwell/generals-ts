@@ -54,6 +54,8 @@ export class KeptFiles extends StoredFiles {
   /** The last word on each file that is not in the storage yet. `null` takes it away. */
   readonly #waiting = new Map<string, Uint8Array | null>()
   readonly #growing = new Map<string, Growing>()
+  /** What was last written to a file that is still open. */
+  #latest: { name: string; content: Uint8Array } | null = null
   /** Those that somebody holds. */
   readonly #lost = new Set<string>()
   #writing: Promise<void> | null = null
@@ -107,6 +109,7 @@ export class KeptFiles extends StoredFiles {
 
   /** The recording lies in the storage up to its last second, whatever ends the game. */
   override grow(name: string, content: Uint8Array, from: number): void {
+    this.#latest = { name: pathKey(name), content }
     if (this.storage === null) return
     name = this.entries.get(pathKey(name))?.name ?? name
     this.#waiting.delete(name) // Of the game before, which this one follows at once.
@@ -129,6 +132,12 @@ export class KeptFiles extends StoredFiles {
       console.warn(`${name} is only kept at its end.`, error)
       growing.file = null
     }
+  }
+
+  /** A file, also while it is written. */
+  soFar(name: string): Uint8Array {
+    const whole = this.get(name)
+    return whole?.length ? whole : this.#latest?.name === pathKey(name) ? this.#latest.content : new Uint8Array(0)
   }
 
   #later(name: string, content: Uint8Array | null): void {

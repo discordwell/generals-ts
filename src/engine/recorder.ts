@@ -433,6 +433,14 @@ export class RecorderClass extends SubsystemInterface {
     this.m_keptGame = null
   }
 
+  /** The game is decided. Many close the page now and never come to its end. */
+  recordedSoFar(): void {
+    if (this.m_file === null || !this.m_keptGame) return
+    this.logGameEnd()
+    this.m_file.flush()
+    LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))
+  }
+
   /** Write this game message to the record file. This also writes the game message's execution frame. */
   writeToFile(msg: GameMessage): void {
     const file = this.m_file!
