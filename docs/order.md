@@ -126,7 +126,7 @@ its head), objects by ID and weapons by name (a hash map for a search).
 
 ## How the list was made, and how to make it again
 
-`tools/original/order.cpp` reads the syntax tree of clang for all 959 C++ files of Zero Hour's game (43,517 functions and variables). `tools/order.ts` puts the facts together and follows every call, virtual ones into all overrides.
+`tools/original/order.cpp` reads the syntax tree of clang for all 977 C++ files of Zero Hour's game (43,517 functions and variables). `tools/order.ts` puts the facts together and follows every call, virtual ones into all overrides.
 An expression is listed when one operand writes a field, a variable or memory that another one reads or writes, or when it calls through a pointer to a function.
 
 ```
