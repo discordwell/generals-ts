@@ -339,13 +339,13 @@ export class Team extends Snapshot {
     return this.m_dlinkhead_TeamMemberList.m_head
   }
   isInList_TeamMemberList(o: Object): boolean {
-    return o.dlink_isInList_TeamMemberList(refTo(this.m_dlinkhead_TeamMemberList, 'm_head'))
+    return o.dlink_isInList_TeamMemberList(this.m_dlinkhead_TeamMemberList)
   }
   prependTo_TeamMemberList(o: Object): void {
-    if (!this.isInList_TeamMemberList(o)) o.dlink_prependTo_TeamMemberList(refTo(this.m_dlinkhead_TeamMemberList, 'm_head'))
+    if (!this.isInList_TeamMemberList(o)) o.dlink_prependTo_TeamMemberList(this.m_dlinkhead_TeamMemberList)
   }
   removeFrom_TeamMemberList(o: Object): void {
-    if (this.isInList_TeamMemberList(o)) o.dlink_removeFrom_TeamMemberList(refTo(this.m_dlinkhead_TeamMemberList, 'm_head'))
+    if (this.isInList_TeamMemberList(o)) o.dlink_removeFrom_TeamMemberList(this.m_dlinkhead_TeamMemberList)
   }
   removeAll_TeamMemberList(p: ((o: Object) => void) | null = null): void {
     while (this.m_dlinkhead_TeamMemberList.m_head) {
@@ -1304,6 +1304,13 @@ function isInBuildVariations(ttWithVariations: ThingTemplate, b: ThingTemplate):
 
 export class Team_DLINKHEAD_TeamMemberList {
   m_head: Object | null = null
+  /** `Object **pListHead` is a Ref: the head itself. */
+  get value(): Object | null {
+    return this.m_head
+  }
+  set value(o: Object | null) {
+    this.m_head = o
+  }
 }
 
 export class Team_DLINK_TeamInstanceList {
@@ -1400,13 +1407,13 @@ export class TeamPrototype extends Snapshot {
     return this.m_dlinkhead_TeamInstanceList.m_head
   }
   isInList_TeamInstanceList(o: Team): boolean {
-    return o.dlink_isInList_TeamInstanceList(refTo(this.m_dlinkhead_TeamInstanceList, 'm_head'))
+    return o.dlink_isInList_TeamInstanceList(this.m_dlinkhead_TeamInstanceList)
   }
   prependTo_TeamInstanceList(o: Team): void {
-    if (!this.isInList_TeamInstanceList(o)) o.dlink_prependTo_TeamInstanceList(refTo(this.m_dlinkhead_TeamInstanceList, 'm_head'))
+    if (!this.isInList_TeamInstanceList(o)) o.dlink_prependTo_TeamInstanceList(this.m_dlinkhead_TeamInstanceList)
   }
   removeFrom_TeamInstanceList(o: Team): void {
-    if (this.isInList_TeamInstanceList(o)) o.dlink_removeFrom_TeamInstanceList(refTo(this.m_dlinkhead_TeamInstanceList, 'm_head'))
+    if (this.isInList_TeamInstanceList(o)) o.dlink_removeFrom_TeamInstanceList(this.m_dlinkhead_TeamInstanceList)
   }
   removeAll_TeamInstanceList(p: ((o: Team) => void) | null = null): void {
     while (this.m_dlinkhead_TeamInstanceList.m_head) {
@@ -1740,6 +1747,13 @@ export class TeamPrototype extends Snapshot {
 
 export class TeamPrototype_DLINKHEAD_TeamInstanceList {
   m_head: Team | null = null
+  /** `Team **pListHead` is a Ref: the head itself. */
+  get value(): Team | null {
+    return this.m_head
+  }
+  set value(o: Team | null) {
+    this.m_head = o
+  }
 }
 
 export class TeamFactory extends SubsystemInterface implements Snapshot {
