@@ -144,14 +144,21 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
 /** What the game may ask for beside a map. */
 const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
 
-/** Takes in what the player has chosen: saved games, recordings, maps, folders with them and ZIP archives. Says what came of it, and nothing when there was none of them. */
-export async function takeIn(chosen: readonly GameFile[]): Promise<string> {
+/** Takes in what the player has chosen: saved games, recordings, maps, folders with them and ZIP archives. `words` say what came of it, also of what could not be taken, and nothing when there was none of them. */
+export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: boolean; words: string }> {
   const files: { path: string; source: Blob }[] = []
+  const refused: string[] = []
   for (const { path, source } of chosen) {
     if (!(source instanceof File)) continue
-    if (/\.(rar|7z)$/i.test(path)) throw new Error(`${path} is an archive that a browser cannot unpack. Unpack it, and choose the folder`)
-    if (endingOf(path) !== '.zip') files.push({ path, source })
-    else for (const { name, content } of await readZip(source)) files.push({ path: name, source: new Blob([content]) })
+    if (/\.(rar|7z)$/i.test(path)) refused.push(`${path.slice(path.lastIndexOf('/') + 1)} is an archive that a browser cannot unpack: unpack it, and choose the folder`)
+    else if (endingOf(path) !== '.zip') files.push({ path, source })
+    else {
+      try {
+        for (const { name, content } of await readZip(source)) files.push({ path: name, source: new Blob([content]) })
+      } catch (error) {
+        refused.push(`${path.slice(path.lastIndexOf('/') + 1)}: ${error instanceof Error ? error.message : error}`)
+      }
+    }
   }
 
   const there = new Map((await ownFiles() ?? []).flatMap(({ parts }) => parts).map(({ path, file }) => [path.toLowerCase(), file as Blob]))
@@ -174,7 +181,10 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<string> {
       const ending = endingOf(name)
       if (ending === '.sav' || ending === '.rep') {
         const about = await describe(source, ending)
-        if (about === null) throw new Error(`${name} is no ${ending === '.sav' ? 'saved game' : 'recording'} of this game`)
+        if (about === null) {
+          refused.push(`${name} is no ${ending === '.sav' ? 'saved game' : 'recording'} of this game, or damaged`)
+          continue
+        }
         const kind: Kind = ending === '.sav' ? 'Save' : 'Replays'
         const pathOf = (leaf: string): string => `${DOCUMENTS}${about.isGenerals ? GENERALS : ZERO_HOUR}\\${kind}\\${leaf}${ending}`
         const pad = (part: number): string => String(part).padStart(2, '0')
@@ -193,10 +203,14 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<string> {
       }
     }
   }
-  if (counts.Save + counts.Replays + counts.Maps === 0) return ''
   if (placed.length > 0) await write(placed)
-  return `Taken in: ${inWords(counts)}.`
+  const taken = inWords(counts)
+  const more = refused.length - NAMED
+  const not = [...refused.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])].join('; ')
+  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`].filter(Boolean).join(' ') }
 }
+/** So many files that cannot be taken are named. */
+const NAMED = 3
 
 export const inWords = (counts: Record<Kind, number>): string =>
   ([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}${count > 1 ? 's' : ''}`).join(', ')

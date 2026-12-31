@@ -1,11 +1,14 @@
 // What the browser keeps of the game's files, whatever happens to the tab: src/browser/stored.ts and storage.ts in a real browser.
 
 import { deepEqual, match } from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { startOrSkip } from './start.ts'
 
 const { build } = await import('esbuild')
 const playwright = await import('playwright')
@@ -29,14 +32,17 @@ const worker = `
   }
   onmessage = async ({ data: [does_, ...more] }) => postMessage((await does[does_](...more)) ?? null)`
 
-for (const name of ['chromium', 'firefox'] as const) {
+for (const name of ['chromium', 'firefox', 'webkit'] as const) {
   test(`what is kept in ${name}`, { skip: !existsSync(playwright[name].executablePath()), timeout: 60_000 }, async context => {
     const { outputFiles } = await build({ stdin: { contents: worker, resolveDir: '/' }, bundle: true, format: 'esm', target: 'es2023', write: false })
     const server = createServer((request, response) =>
       void (request.url === '/' ? response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Files</title>') : response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)))
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    const browser = await playwright[name].launch()
+    // Playwright's WebKit keeps nothing in a window without a folder of its own.
+    const folder = mkdtempSync(join(tmpdir(), 'stored-'))
+    const browser = await startOrSkip(context, () => playwright[name].launchPersistentContext(folder))
     try {
+      if (!browser) return
       const page = await browser.newPage()
       const address = `http://localhost:${(server.address() as AddressInfo).port}/`
       await page.goto(address)
@@ -74,6 +80,13 @@ for (const name of ['chromium', 'firefox'] as const) {
         deepEqual(await ask('b', 'look', SAVE), null)
       })
 
+      await context.test('a map is kept whatever the alphabet of its name', async () => {
+        const map = `C:\\Documents\\Command and Conquer Generals Zero Hour Data\\Maps\\${'Песчаная буря'}\\${'Песчаная буря'}.map`
+        deepEqual(await ask('b', 'set', map, 'm', 100), [])
+        await ask('e', 'open')
+        deepEqual(await ask('e', 'look', map), 'm100')
+      })
+
       await context.test('a saved game for which there is no room leaves the one before', { skip: name !== 'chromium' }, async () => {
         await ask('b', 'set', SAVE, 's', 1000)
         const session = await page.context().newCDPSession(page)
@@ -85,8 +98,9 @@ for (const name of ['chromium', 'firefox'] as const) {
         deepEqual(await ask('d', 'look', SAVE), 's1000')
       })
     } finally {
-      await browser.close()
+      await browser?.close()
       server.close()
+      rmSync(folder, { recursive: true, force: true })
     }
   })
 }

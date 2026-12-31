@@ -4,16 +4,18 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { startOrSkip } from './start.ts'
 
 const { build } = await import('esbuild')
 const playwright = await import('playwright')
 
 for (const name of ['chromium', 'webkit'] as const) {
   // Firefox cannot stop an OfflineAudioContext on its way.
-  test(`nothing clicks in ${name}`, { skip: !existsSync(playwright[name].executablePath()), timeout: 60_000 }, async () => {
+  test(`nothing clicks in ${name}`, { skip: !existsSync(playwright[name].executablePath()), timeout: 60_000 }, async context => {
     const page = fileURLToPath(new URL('../../src/browser/miles-page.ts', import.meta.url))
     const { outputFiles } = await build({ stdin: { contents: `import { MilesPage } from ${JSON.stringify(page)}\nwindow.MilesPage = MilesPage`, resolveDir: '/' }, bundle: true, format: 'iife', target: 'es2022', write: false })
-    const browser = await playwright[name].launch()
+    const browser = await startOrSkip(context, () => playwright[name].launch())
+    if (!browser) return
     try {
       const tab = await browser.newPage()
       await tab.setContent('<!doctype html><title>Sound</title>')

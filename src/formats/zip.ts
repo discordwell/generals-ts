@@ -63,6 +63,7 @@ export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
 /** Throws when it is none, or one of a kind that is not read here. */
 export async function readZip(archive: Blob): Promise<ZipFile[]> {
   const bytes = new Uint8Array(await archive.arrayBuffer())
+  const damaged = new Error('this ZIP archive is damaged')
   const view = new DataView(bytes.buffer)
   let end = bytes.length - 22
   while (end >= 0 && view.getUint32(end, true) !== END) end-- // A comment may stand behind it.
@@ -70,19 +71,23 @@ export async function readZip(archive: Blob): Promise<ZipFile[]> {
   const files: ZipFile[] = []
   let at = view.getUint32(end + 16, true)
   for (let left = view.getUint16(end + 10, true); left > 0; left--) {
-    if (view.getUint32(at, true) !== CENTRAL) throw new Error('this ZIP archive is damaged')
+    if (at + 46 > end || view.getUint32(at, true) !== CENTRAL) throw damaged
     const [flags, method, hour, day] = [8, 10, 12, 14].map(offset => view.getUint16(at + offset, true)) as [number, number, number, number]
     const [nameSize, extraSize, commentSize] = [28, 30, 32].map(offset => view.getUint16(at + offset, true)) as [number, number, number]
+    const sum = view.getUint32(at + 16, true)
     const size = view.getUint32(at + 20, true)
     const local = view.getUint32(at + 42, true)
     const name = new TextDecoder(flags & UTF8 ? 'utf-8' : 'windows-1252').decode(bytes.subarray(at + 46, at + 46 + nameSize)).replaceAll('\\', '/')
     at += 46 + nameSize + extraSize + commentSize
     if (name.endsWith('/')) continue
     if (flags & 1 || (method !== 0 && method !== DEFLATED)) throw new Error('this ZIP archive is encrypted or packed in an unusual way')
+    if (local + 30 > end) throw damaged
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
     const packed = bytes.slice(start, start + size)
     const time = new Date((day >> 9) + 1980, ((day >> 5) & 15) - 1, day & 31, hour >> 11, (hour >> 5) & 63, (hour & 31) * 2)
-    files.push({ name, content: method === 0 ? packed : await through(packed, new DecompressionStream('deflate-raw')), time })
+    const content = method === 0 ? packed : await through(packed, new DecompressionStream('deflate-raw')).catch(() => null)
+    if (content === null || crc32(content) !== sum) throw damaged
+    files.push({ name, content, time })
   }
   return files
 }

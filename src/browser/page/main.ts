@@ -54,17 +54,18 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
   try {
     const added = await more()
     const games = findGames(added)
-    if (games.zeroHour === null && games.generals === null && await own.take(added)) return
+    const { isTaken, words } = games.zeroHour === null && games.generals === null ? await own.take(added) : { isTaken: false, words: '' }
+    note.textContent = added.length === 0 ? 'There were no files in it.' : words
+    if (isTaken) return
     const paths = new Set(added.map(({ path }) => path))
     files = [...files.filter(({ path }) => !paths.has(path)), ...added]
-    note.textContent = added.length === 0 ? 'There were no files in it.' : ''
   } catch (error) {
     note.textContent = `That did not work: ${error instanceof Error ? error.message : error}`
   }
   show()
 }
 
-const own = bindOwnFiles(words => void (note.textContent = words))
+const own = bindOwnFiles()
 
 async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
   await add('Reading the folder …', async () => (await Promise.all(handles.map(handle => filesOfHandle(handle)))).flat())
@@ -337,7 +338,7 @@ void (async () => {
     element<HTMLButtonElement>('ownOpen').disabled = true
     return
   }
-  const journal = await takeOver(storage)
+  const journal = await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
   await own.show()
   if (journal) await offerLost(storage, journal, note)
 })().catch(console.warn)

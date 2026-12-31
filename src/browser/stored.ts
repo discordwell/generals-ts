@@ -1,7 +1,7 @@
 // What the game writes (saved games, recordings, options, maps) lies in the browser's storage for this page (storage.ts). What was written in this visit is also in memory until it is there.
 
 import { type StoredEntry, StoredFiles, pathKey } from '../engine/storedfiles.ts'
-import { type Storage, RunningFile, UNFINISHED, decodePath, encodePath, nameTab, openNews, openStorage, takeOver } from './storage.ts'
+import { type Storage, RunningFile, UNFINISHED, decodePath, encodePath, fileIn, nameTab, openNews, openStorage, takeOver } from './storage.ts'
 
 /** Only a worker has it, and the types of a worker and of a page do not go together. */
 declare class FileReaderSync {
@@ -32,7 +32,7 @@ class KeptEntry implements StoredEntry {
 /** The map of a saved game while it is played. The next game deletes it, and another tab may play another one. */
 const isScratch = (name: string): boolean => /\\Save\\[^\\]*\.map$/i.test(name)
 
-/** So many milliseconds lie between two pieces of a recording. */
+/** So many milliseconds lie between two pieces of a recording, which grows with each frame by where the camera is. */
 const PIECE = 1000
 
 /** A file that the engine still writes. */
@@ -41,6 +41,7 @@ interface Growing {
   file: RunningFile | null
   /** From here on the storage does not have it yet. */
   from: number
+  content: Uint8Array
   time: number
 }
 
@@ -64,12 +65,15 @@ export class KeptFiles extends StoredFiles {
     await takeOver(storage).catch(error => console.warn('What the last game has left is not taken over.', error))
     const names: string[] = []
     for await (const name of storage.files.keys()) names.push(name)
-    await Promise.all(names.map(async name => this.#take(decodePath(name), await (await storage.files.getFileHandle(name)).getFile())))
+    await Promise.all(names.map(async name => {
+      const file = await fileIn(storage.files, name)
+      if (file) this.#take(decodePath(name), file)
+    }))
     this.storage = storage
     this.#news = openNews()
     // Another tab has written this file, or taken it away.
     this.#news.onmessage = async ({ data: path }: MessageEvent<string>) => {
-      const file = await storage.files.getFileHandle(encodePath(path)).then(handle => handle.getFile(), () => null)
+      const file = await fileIn(storage.files, encodePath(path))
       if (this.#waiting.has(path)) return
       if (file === null) super.delete(path)
       else this.#take(path, file)
@@ -101,11 +105,12 @@ export class KeptFiles extends StoredFiles {
     let growing = this.#growing.get(name)
     if (growing === undefined) {
       const opening = RunningFile.open(this.storage, this.tab, encodePath(name))
-      const begun: Growing = { opening, file: null, from: 0, time: -Infinity }
+      const begun: Growing = { opening, file: null, from: 0, content, time: -Infinity }
       this.#growing.set(name, (growing = begun))
       opening.then(file => void (begun.file = file), error => console.warn(`${name} is only kept at its end.`, error))
     }
     growing.from = Math.min(growing.from, from)
+    growing.content = content
     const now = performance.now()
     if (growing.file === null || now - growing.time < PIECE) return
     growing.time = now
@@ -113,7 +118,8 @@ export class KeptFiles extends StoredFiles {
       growing.file.write(content.subarray(growing.from), growing.from)
       growing.from = content.length
     } catch (error) {
-      console.warn(`${name} cannot grow.`, error)
+      console.warn(`${name} is only kept at its end.`, error)
+      growing.file = null
     }
   }
 
@@ -126,6 +132,14 @@ export class KeptFiles extends StoredFiles {
   /** When all that was written is in the storage. */
   async settled(): Promise<void> {
     await this.#writing
+  }
+
+  /** The engine has stopped with an error: what it still wrote stays as far as it is. */
+  async breakOff(): Promise<void> {
+    await this.settled()
+    for (const [name, { opening, content }] of this.#growing) {
+      await opening.then(file => file.finish(this.storage!.files, encodePath(name), content)).then(() => this.#news!.postMessage(name), error => console.warn(`${name} is taken over later.`, error))
+    }
   }
 
   async #write(): Promise<void> {

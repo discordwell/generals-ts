@@ -85,7 +85,7 @@ link.on<string>('take out', name => saveOut(link, name, kept.get(name)!))
 
 /** The page takes the worker away when it hears that the game has ended, and with it what is not in the storage yet. */
 async function settled(): Promise<void> {
-  await kept.settled()
+  await kept.breakOff()
   if (journal && kept.storage) await journal.discard(kept.storage).catch(console.warn)
 }
 
@@ -332,7 +332,7 @@ link.on<{ path: string; source: Blob }[]>('keep', async files => {
     if (lost.length > 0) throw lost[0]
     link.send('kept', null)
   } catch (error) {
-    link.send('kept', error instanceof Error ? error.message : String(error))
+    link.send('kept', (error as Error).name === 'QuotaExceededError' ? 'the browser has no room for it' : error instanceof Error ? error.message : String(error))
   }
 })
 link.on<Start>('start', data => void start(data).catch(failed))

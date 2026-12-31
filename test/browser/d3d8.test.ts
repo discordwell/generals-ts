@@ -6,6 +6,7 @@ import { deepEqual } from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { startOrSkip } from './start.ts'
 
 const { build } = await import('esbuild')
 const playwright = await import('playwright')
@@ -15,7 +16,8 @@ for (const name of names) {
   test(`Direct3D 8 in ${name}`, { timeout: 600_000 }, async context => {
     const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('d3d8-page.ts', import.meta.url))], bundle: true, format: 'iife', target: 'es2022', write: false })
     // Without a graphics card Firefox draws with the processor only when it is told to.
-    const browser = await playwright[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> } : {})
+    const browser = await startOrSkip(context, () => playwright[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> } : {}))
+    if (!browser) return
     try {
       const page = await browser.newPage()
       page.on('console', message => context.diagnostic(message.text()))

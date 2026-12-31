@@ -31,8 +31,7 @@ async function promise(): Promise<(string | HTMLElement)[]> {
   return [...words, navigator.vendor === 'Apple Computer, Inc.' ? 'Safari deletes them after seven days on which you use it, but not this page. ' : 'The browser may delete them when the disk is nearly full. ', ask]
 }
 
-/** `say` is for what came of files that the player brings. */
-export function bindOwnFiles(say: (text: string) => void): { show(): Promise<void>; take(files: readonly GameFile[]): Promise<boolean> } {
+export function bindOwnFiles(): { show(): Promise<void>; take: typeof takeIn } {
   const dialog = element<HTMLDialogElement>('own')
   const list = element('ownList')
   const line = element('ownLine')
@@ -70,11 +69,12 @@ export function bindOwnFiles(say: (text: string) => void): { show(): Promise<voi
     }))
   }
 
-  async function take(files: readonly GameFile[]): Promise<boolean> {
-    const words = await takeIn(files)
-    await show()
-    if (words !== '') say(words)
-    return words !== ''
+  async function take(files: readonly GameFile[]): ReturnType<typeof takeIn> {
+    try {
+      return await takeIn(files)
+    } finally {
+      await show()
+    }
   }
 
   const answer = element('ownNote')
@@ -87,10 +87,9 @@ export function bindOwnFiles(say: (text: string) => void): { show(): Promise<voi
   element('ownBring').addEventListener('click', () => chooser.click())
   chooser.addEventListener('change', async () => {
     answer.textContent = 'Reading …'
-    const words = await takeIn(filesOfInput(chooser.files!)).catch((error: Error) => `That did not work: ${error.message}.`)
+    const words = await take(filesOfInput(chooser.files!)).then(({ words }) => words, (error: Error) => `That did not work: ${error.message}.`)
     answer.textContent = words || 'There was no saved game, no recording and no map in it.'
     chooser.value = '' // Or the same file could not be chosen twice.
-    await show()
   })
   return { show, take }
 }

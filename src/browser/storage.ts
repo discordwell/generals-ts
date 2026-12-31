@@ -15,6 +15,7 @@ declare global {
 export interface SyncHandle {
   truncate(size: number): void
   write(content: Uint8Array, options: { at: number }): number
+  flush(): void
   close(): void
 }
 
@@ -23,20 +24,24 @@ export interface Storage {
   running: FileSystemDirectoryHandle
 }
 
-/** A name of the storage may not have a backslash or a colon. */
-export const encodePath = (path: string): string => encodeURIComponent(path).replaceAll('.', '%2E')
+/** A name of the storage may not have a backslash or a colon, and in Safari no more than 255 bytes. So letters of other alphabets stay as they are. */
+export const encodePath = (path: string): string => encodeURIComponent(path).replaceAll('.', '%2E').replace(/(%[89A-F][0-9A-F])+/g, letters => decodeURIComponent(letters))
 export const decodePath = (name: string): string => decodeURIComponent(name)
 
 /** Null in some private windows, and where the page comes neither by https nor from this computer. */
-export async function openStorage(): Promise<Storage | null> {
+export async function openStorage(isSecond = false): Promise<Storage | null> {
   try {
     const root = await navigator.storage.getDirectory()
     return { files: await root.getDirectoryHandle('files', { create: true }), running: await root.getDirectoryHandle('running', { create: true }) }
   } catch (error) {
+    if (!isSecond) return new Promise(resolve => setTimeout(() => resolve(openStorage(true)), 300)) // Safari calls some reasons transient.
     console.warn('The browser keeps no files for this page.', error)
     return null
   }
 }
+
+/** Null when there is none, or another tab has just taken it away. */
+export const fileIn = (folder: FileSystemDirectoryHandle, name: string): Promise<File | null> => folder.getFileHandle(name).then(handle => handle.getFile()).catch(() => null)
 
 /** The names of all tabs hear which file is another one now. */
 export const openNews = (): BroadcastChannel => new BroadcastChannel('generals-ts files')
@@ -50,7 +55,7 @@ export const JOURNAL = 'fault'
 
 /** A name for this tab, which it holds until it goes away. */
 export async function nameTab(): Promise<string> {
-  const name = crypto.randomUUID()
+  const name = crypto.randomUUID().slice(0, 8)
   await new Promise<void>(resolve => void navigator.locks.request(LOCK + name, () => {
     resolve()
     return new Promise(() => {})
@@ -58,19 +63,25 @@ export async function nameTab(): Promise<string> {
   return name
 }
 
-/** Takes over what other tabs have left: a recording comes to the files, unless a later one is there. Returns the latest journal of a game. */
-export async function takeOver({ files, running }: Storage): Promise<FileSystemFileHandle | null> {
-  const left: { name: string; path: string; handle: FileSystemFileHandle; file: File }[] = []
+/** Takes over what other tabs have left: a recording comes to the files, unless a later one is there. Returns the latest journal of a game. One tab after the other: a browser that comes again opens all at once. */
+export const takeOver = (storage: Storage): Promise<FileSystemFileHandle | null> => navigator.locks.request(`${LOCK}takes over`, () => takeWhatIsLeft(storage))
+
+async function takeWhatIsLeft({ files, running }: Storage): Promise<FileSystemFileHandle | null> {
+  const all: [string, FileSystemFileHandle][] = []
+  for await (const entry of running.entries()) all.push(entry as [string, FileSystemFileHandle])
+  // Asked behind the files: a tab has its lock before its first file.
   const held = new Set((await navigator.locks.query()).held!.map(({ name }) => name))
-  for await (const [name, handle] of running.entries()) {
+  const left: { name: string; path: string; handle: FileSystemFileHandle; file: File }[] = []
+  for (const [name, handle] of all) {
     const [tab, ...path] = name.split(' ')
-    if (!held.has(LOCK + tab!.split('.')[0])) left.push({ name, path: path.join(' '), handle: handle as FileSystemFileHandle, file: await (handle as FileSystemFileHandle).getFile() })
+    const file = held.has(LOCK + tab!.split('.')[0]) ? null : await fileIn(running, name)
+    if (file) left.push({ name, path: path.join(' '), handle, file })
   }
   let journal: FileSystemFileHandle | null = null
   for (const { name, path, handle, file } of left.sort((a, b) => b.file.lastModified - a.file.lastModified)) {
     if (path === JOURNAL && journal === null) journal = handle
     else {
-      const there = await files.getFileHandle(path).then(handle => handle.getFile(), () => null)
+      const there = await fileIn(files, path)
       if (path === JOURNAL || path.endsWith(UNFINISHED) || file.size === 0 || (there && there.lastModified > file.lastModified)) await running.removeEntry(name)
       else await handle.move(files, path)
     }
@@ -106,6 +117,8 @@ export class RunningFile {
   /** Puts it where it belongs, with nothing in it but this. */
   async finish(folder: FileSystemDirectoryHandle, name: string, content: Uint8Array): Promise<File> {
     this.write(content, 0)
+    this.#open.truncate(content.length) // A write for which there was no room may have left a part.
+    this.#open.flush() // Before the old one goes: the power may fail.
     this.#open.close()
     await this.#handle.move(folder, name)
     return (await folder.getFileHandle(name)).getFile()

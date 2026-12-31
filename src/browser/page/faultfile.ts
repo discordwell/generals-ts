@@ -208,12 +208,16 @@ export class Told {
 export const toLine = (kind: string, data: unknown): string =>
   `${JSON.stringify([kind, data], (_, value: unknown) => (value instanceof Uint32Array ? { base64: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) } : value))}\n`
 
-/** Null when no game was running. The last line may be cut off. */
+/** Null when no game was running. The last line may be cut off, and when the power has failed there may be a hole: what lies behind it is of no use. */
 export function readJournal(text: string): Told | null {
   const told = new Told()
-  for (const line of text.split('\n').slice(0, -1)) {
-    const [kind, data] = JSON.parse(line, (_, value: { base64?: string } | null) => (value?.base64 === undefined ? value : new Uint32Array(fromBase64(value.base64).buffer))) as [keyof Told['take'], never]
-    told.take[kind]?.(data)
+  try {
+    for (const line of text.split('\n').slice(0, -1)) {
+      const [kind, data] = JSON.parse(line, (_, value: { base64?: string } | null) => (value?.base64 === undefined ? value : new Uint32Array(fromBase64(value.base64).buffer))) as [keyof Told['take'], never]
+      told.take[kind]?.(data)
+    }
+  } catch (error) {
+    console.warn('The journal of the last game is damaged.', error)
   }
   const last = told.games.at(-1)
   return told.about === null || last === undefined || last.begin.mode === GAME_SHELL ? null : told
