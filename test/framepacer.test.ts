@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Display, FilterTypes, FramePacer, G, type GlobalData, type View } from '../src/engine/all.ts'
+import { BETWEEN, type Display, FilterTypes, FramePacer, G, type GlobalData, type View } from '../src/engine/all.ts'
 
 // The original and the reference have no pictures between the frames of the logic, so no comparison sees this.
 let filter: FilterTypes = FilterTypes.FT_VIEW_DEFAULT
@@ -37,7 +37,8 @@ test('what moves takes even steps from picture to picture, however many pictures
         const frames = pacer.takeLogicFrames()
         shown.push(drawn + (logic - drawn) * pacer['m_phase'])
         times.push(time * 30)
-        if (frames > 0) drawn = logic
+        if (frames === BETWEEN) continue
+        drawn = logic
         logic += frames
       }
       for (let i = 101; i < 1000; i++) {
