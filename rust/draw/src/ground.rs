@@ -33,6 +33,16 @@ use crate::pose::{Vector, cross, dot};
 use crate::store::{Table, round_up};
 
 const PIECE: u32 = 16;
+/// Each way, into so many a cell is cut whose ground is smooth: far away, and near by.
+const CUTS: [u32; 2] = [2, 4];
+/// Near is where a cell is larger than this part of half the picture.
+const NEAR: f32 = 0.025;
+/// Differences of height within a cell, in steps: from the first one on nobody can stand there (`PATHFIND_CLIFF_SLOPE_LIMIT_F`), from the second one on the ground lies wherever the smooth surface does.
+const STEEP: [f32; 2] = [16.0, 26.0];
+/// So many steps a corner has to stand out of the smooth surface until the ground begins to follow it there, and until it does all the way.
+const EDGED: [f32; 2] = [0.6, 1.2];
+/// Where somebody can stand the ground never lies higher than the triangles of the original, or it would cover roads, and so many steps lower at most.
+const LOWER: f32 = 3.0;
 /// How many of them one row of their table has
 const STRETCHED_A_ROW: usize = 512;
 /// As many as `HeightMapRenderObjClass` looks at
@@ -165,20 +175,27 @@ pub struct Ground {
     stretched: Table,
     /// What is in it
     places: Vec<[f32; 4]>,
-    /// The lowest and the highest corner of each piece
-    pieces: Vec<[u8; 2]>,
+    /// The lowest and the highest corner of each piece, and whether the smooth surface lies anywhere else in it than the triangles do, as soon as somebody has asked
+    pieces: Vec<([u8; 2], Option<bool>)>,
+    /// Of each corner in pieces of which that is known: whether the ground follows the smooth surface there. Empty until somebody wants it.
+    follows: Vec<bool>,
+    /// Hills lie on a smooth surface through many heights and not on two triangles for each cell: what the choice says of the shapes.
+    pub is_smooth: bool,
     /// The first third picture of each row of cells, and the end of all
     thirds: Vec<u32>,
     thirds_buffer: u32,
     list_buffer: u32,
     /// For the pieces, and for the third pictures
     arrays: [u32; 2],
-    /// What the camera sees: pieces, and which rows of cells they have
+    /// What the camera sees: pieces, those with smooth hills behind the others if these are smooth, how many of these there are, and which rows of cells they have
     list: Vec<[u16; 2]>,
+    round: usize,
+    /// Which of `CUTS`
+    cuts: usize,
     rows_seen: Range<u32>,
-    seen_by: Option<[[f32; 4]; 4]>,
-    /// By `Part`, how many are thrown and `is_fine`
-    programs: [[[Option<Program>; 2]; 3]; 3],
+    seen_by: Option<([[f32; 4]; 4], bool)>,
+    /// By into how many a cell is cut (not, or `CUTS`), `Part`, how many are thrown and `is_fine`
+    programs: [[[[Option<Program>; 2]; 3]; 3]; 3],
     /// Light for each point: enhance_light.rs
     pub is_fine: bool,
 }
@@ -249,14 +266,18 @@ impl Ground {
             cells,
             stretched,
             places: Vec::new(),
-            pieces: vec![[0; 2]; ((columns - 1).div_ceil(PIECE) * (rows - 1).div_ceil(PIECE)) as usize],
+            pieces: vec![([0; 2], None); ((columns - 1).div_ceil(PIECE) * (rows - 1).div_ceil(PIECE)) as usize],
             thirds: vec![0; rows as usize],
             thirds_buffer,
             list_buffer,
             arrays,
             list: Vec::new(),
+            round: 0,
+            cuts: 0,
             rows_seen: 0..0,
             seen_by: None,
+            follows: Vec::new(),
+            is_smooth: false,
             programs,
             is_fine: false,
         })
@@ -282,9 +303,9 @@ impl Ground {
         gl::fill_texture(gl::TEXTURE_2D, 0, left, below, 0, width, height, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(cells));
 
         let pieces_across = (columns - 1).div_ceil(PIECE);
-        // A corner on the side of a piece belongs to the one before it too, and turns the light on its neighbours.
-        for piece_row in below.saturating_sub(1) / PIECE..=above.min(rows - 2) / PIECE {
-            for piece in left.saturating_sub(1) / PIECE..=right.min(columns - 2) / PIECE {
+        // A corner on the side of a piece belongs to the one before it too, and says how round the ground is at its neighbours.
+        for piece_row in below.saturating_sub(2) / PIECE..=(above + 1).min(rows - 2) / PIECE {
+            for piece in left.saturating_sub(2) / PIECE..=(right + 1).min(columns - 2) / PIECE {
                 let [mut least, mut most] = [u8::MAX, 0];
                 for row in piece_row * PIECE..=(piece_row * PIECE + PIECE).min(rows - 1) {
                     let at = (row * columns) as usize;
@@ -292,7 +313,7 @@ impl Ground {
                         (least, most) = (least.min(height), most.max(height));
                     }
                 }
-                self.pieces[(piece_row * pieces_across + piece) as usize] = [least, most];
+                self.pieces[(piece_row * pieces_across + piece) as usize] = ([least, most], None);
             }
         }
         self.changed = join(self.changed, [left.saturating_sub(1), below.saturating_sub(1), (right + 2).min(columns), (above + 2).min(rows)]);
@@ -337,6 +358,74 @@ impl Ground {
 
     fn height(&self, column: u32, row: u32) -> f32 {
         self.heights[(row.min(self.head.rows - 1) * self.head.columns + column.min(self.head.columns - 1)) as usize] as f32
+    }
+
+    /// The heights of 4 by 4 corners, in steps: those of the cell above right of this corner, and one more on each side
+    fn around(&self, column: u32, row: u32) -> [f32; 16] {
+        std::array::from_fn(|i| self.height((column + i as u32 % 4).saturating_sub(1), (row + i as u32 / 4).saturating_sub(1)))
+    }
+
+    /// How far the ground follows the smooth surface at a corner of this cell, and whether it does so upwards too: `followsAt` in the shader says the same.
+    fn follow(&self, around: &[f32; 16], x: usize, y: usize) -> (f32, f32) {
+        let steepest = |k: usize| {
+            let corners = [around[k], around[k + 1], around[k + 4], around[k + 5]];
+            corners.iter().fold(0.0, |a: f32, &b| a.max(b)) - corners.iter().fold(255.0, |a: f32, &b| a.min(b))
+        };
+        let least = (0..4).map(|i| steepest(x + (i & 1) + 4 * (y + (i >> 1)))).fold(255.0, f32::min);
+        let steep = clamp((least - STEEP[0]) / (STEEP[1] - STEEP[0]));
+        let smooth: f32 = (0..9).map(|i| [1.0, 4.0, 1.0][i % 3] * [1.0, 4.0, 1.0][i / 3] * around[x + i % 3 + 4 * (y + i / 3)]).sum();
+        let edged = clamp((around[x + 1 + 4 * (y + 1)] - smooth / 36.0 - EDGED[0]) / (EDGED[1] - EDGED[0]));
+        (edged.max(clamp(4.0 * steep)), steep)
+    }
+
+    /// Whether the smooth surface lies anywhere else in this piece than the triangles do. It is noted for each corner.
+    fn find_round(&mut self, [piece, piece_row]: [u32; 2]) -> bool {
+        let Head { columns, rows, .. } = self.head;
+        self.follows.resize((columns * rows) as usize, false);
+        let mut is_round = false;
+        for row in piece_row * PIECE..=(piece_row * PIECE + PIECE).min(rows - 1) {
+            for column in piece * PIECE..=(piece * PIECE + PIECE).min(columns - 1) {
+                let follows = self.follow(&self.around(column, row), 0, 0).0 > 0.0;
+                self.follows[(row * columns + column) as usize] = follows;
+                is_round |= follows;
+            }
+        }
+        is_round
+    }
+
+    /// Where the feet of somebody belong who stands where the logic has the ground, which is no more than two triangles for each cell: on the smooth one.
+    pub fn settle(&self, place: Vector) -> f32 {
+        let Head { columns, rows, border, cell, step, .. } = self.head;
+        let [x, y] = [place[0], place[1]].map(|k| k / cell + border as f32);
+        if !self.is_smooth || !(x >= 0.0 && y >= 0.0 && x < (columns - 1) as f32 && y < (rows - 1) as f32) {
+            return place[2];
+        }
+        let (column, row) = (x as u32, y as u32);
+        let at = (row * columns + column) as usize;
+        if ![at, at + 1, at + columns as usize, at + columns as usize + 1].iter().any(|&at| self.follows.get(at).is_some_and(|&follows| follows)) {
+            return place[2];
+        }
+        let (tx, ty) = (x - column as f32, y - row as f32);
+        let around = self.around(column, row);
+        let mut follows = [0.0; 2];
+        for (corner, part) in [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty].into_iter().enumerate() {
+            let (all, up) = self.follow(&around, corner & 1, corner >> 1);
+            follows = [follows[0] + part * all, follows[1] + part * up];
+        }
+        let flat = (around[5] * (1.0 - tx) + around[6] * tx) * (1.0 - ty) + (around[9] * (1.0 - tx) + around[10] * tx) * ty;
+        // Who flies, or stands on a bridge, stays there. Which way a cell is cut only the card knows: between both ways there are less than so many steps wherever somebody stands.
+        if (place[2] / step - flat).abs() > 4.0 {
+            return place[2];
+        }
+        let spline = |t: f32| {
+            let s = 1.0 - t;
+            [s * s * s, 4.0 + 3.0 * t * t * (t - 2.0), 4.0 + 3.0 * s * s * (s - 2.0), t * t * t].map(|k| k / 6.0)
+        };
+        let (across, along) = (spline(tx), spline(ty));
+        let round: f32 = (0..16).map(|i| across[i % 4] * along[i / 4] * around[i]).sum();
+        let off = round - flat;
+        let down = if off > 0.0 { 0.0 } else { off.max(-LOWER) };
+        place[2] + follows[0] * (down + (off - down) * follows[1]) * step
     }
 
     /// The slope over two cells
@@ -412,10 +501,10 @@ impl Ground {
 
     /// Finds the pieces that this camera sees.
     fn look(&mut self, camera: &[[f32; 4]; 4]) {
-        if self.seen_by.as_ref() == Some(camera) {
+        if self.seen_by.as_ref() == Some(&(*camera, self.is_smooth)) {
             return;
         }
-        self.seen_by = Some(*camera);
+        self.seen_by = Some((*camera, self.is_smooth));
         self.list.clear();
         let planes = sides(camera);
         let Head { columns, rows, border, cell, step, .. } = self.head;
@@ -432,12 +521,32 @@ impl Ground {
             }
             self.list.extend(
                 (0..across)
-                    .filter(|&piece| sees(edge(piece, columns), edge(piece + 1, columns), pieces[piece as usize]))
+                    .filter(|&piece| sees(edge(piece, columns), edge(piece + 1, columns), pieces[piece as usize].0))
                     .map(|piece| [piece as u16, row as u16]),
             );
         }
         let first = self.list.first().map_or(0, |piece| piece[1] as u32 * PIECE);
         self.rows_seen = first..self.list.last().map_or(0, |piece| (piece[1] as u32 * PIECE + PIECE).min(rows - 1));
+        self.round = 0;
+        if self.is_smooth {
+            let at = |piece: &[u16; 2]| piece[1] as usize * across as usize + piece[0] as usize;
+            for number in 0..self.list.len() {
+                let piece = self.list[number];
+                if self.pieces[at(&piece)].1.is_none() {
+                    self.pieces[at(&piece)].1 = Some(self.find_round(piece.map(u32::from)));
+                }
+            }
+            self.list.sort_by_key(|piece| self.pieces[at(piece)].1);
+            // How far the pieces are on average says how large a cell is.
+            let far = |piece: &[u16; 2]| {
+                let middle = [0, 1].map(|k| (piece[k] as u32 * PIECE + PIECE / 2) as f32 - border as f32);
+                camera[3][0] * middle[0] * cell + camera[3][1] * middle[1] * cell + camera[3][3]
+            };
+            let distance = self.list.iter().map(far).sum::<f32>() / self.list.len().max(1) as f32;
+            let wide = dot([camera[0][0], camera[0][1], camera[0][2]], [camera[0][0], camera[0][1], camera[0][2]]).sqrt();
+            self.cuts = (wide * cell > NEAR * distance) as usize;
+            self.round = self.list.iter().filter(|piece| self.pieces[at(piece)].1 == Some(true)).count();
+        }
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list_buffer);
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.list[..]) as u32, gl::STREAM_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
@@ -455,7 +564,6 @@ impl Ground {
         self.bind_tables();
         let thrown = turn.count.min(2);
         let is_fine = self.is_fine && part != Part::Bare;
-        let program = self.programs[part as usize][thrown as usize][is_fine as usize].get_or_insert_with(|| build(part, thrown, is_fine));
         let lights = &lights[..lights.len().min(LIGHTS)];
         let Head { border, cell, step, texel, .. } = self.head;
         let said = Said {
@@ -465,30 +573,40 @@ impl Ground {
             land: [border as f32, cell, step, lights.len() as f32],
             texel: [texel[0], texel[1], 0.0, 0.0],
         };
-        gl::use_program(program.number);
-        // SAFETY: a `Said` is nothing but rows of four numbers.
-        gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
-        if is_fine {
-            let four = |[x, y, z]: Vector| [x, y, z, 0.0];
-            let [a, b, c] = self.sun.suns.map(|sun| sun.map(four));
-            gl::uniform4fv(program.places[2], &[four(self.sun.ambient), a[0], a[1], b[0], b[1], c[0], c[1]]);
-        }
-        if !lights.is_empty() && program.places[1] >= 0 {
-            let lights: Vec<[f32; 4]> = lights
-                .iter()
-                .flat_map(|light| words(std::slice::from_ref(light)).chunks_exact(4).map(|four| [0, 1, 2, 3].map(|k| f32::from_bits(four[k]))))
-                .collect();
-            gl::uniform4fv(program.places[1], &lights);
-        }
         let is_thirds = part == Part::Thirds;
         gl::bind_vertex_array(self.arrays[is_thirds as usize]);
         gl::bind_buffer(gl::ARRAY_BUFFER, if is_thirds { self.thirds_buffer } else { self.list_buffer });
-        if is_thirds {
-            gl::vertex_attrib_i_pointer(0, 4, gl::UNSIGNED_INT, size_of::<Third>() as u32, thirds.start * size_of::<Third>() as u32);
-        } else {
-            gl::vertex_attrib_i_pointer(0, 2, gl::UNSIGNED_SHORT, 4, 0);
+        // Smooth ground has more triangles in each cell. A third picture lies on any kind of cell, so all of them are cut.
+        let flat = self.list.len() - self.round;
+        let turns =
+            if is_thirds { [(self.is_smooth, thirds.clone()), (false, 0..0)] } else { [(false, 0..flat as u32), (true, flat as u32..self.list.len() as u32)] };
+        for (is_smooth, range) in turns.into_iter().filter(|(_, range)| !range.is_empty()) {
+            let cuts = if is_smooth { CUTS[self.cuts] } else { 1 };
+            let program = self.programs[if is_smooth { 1 + self.cuts } else { 0 }][part as usize][thrown as usize][is_fine as usize]
+                .get_or_insert_with(|| build(part, thrown, cuts, is_fine));
+            gl::use_program(program.number);
+            // SAFETY: a `Said` is nothing but rows of four numbers.
+            gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
+            if is_fine {
+                let four = |[x, y, z]: Vector| [x, y, z, 0.0];
+                let [a, b, c] = self.sun.suns.map(|sun| sun.map(four));
+                gl::uniform4fv(program.places[2], &[four(self.sun.ambient), a[0], a[1], b[0], b[1], c[0], c[1]]);
+            }
+            if !lights.is_empty() && program.places[1] >= 0 {
+                let lights: Vec<[f32; 4]> = lights
+                    .iter()
+                    .flat_map(|light| words(std::slice::from_ref(light)).chunks_exact(4).map(|four| [0, 1, 2, 3].map(|k| f32::from_bits(four[k]))))
+                    .collect();
+                gl::uniform4fv(program.places[1], &lights);
+            }
+            if is_thirds {
+                gl::vertex_attrib_i_pointer(0, 4, gl::UNSIGNED_INT, size_of::<Third>() as u32, range.start * size_of::<Third>() as u32);
+            } else {
+                gl::vertex_attrib_i_pointer(0, 2, gl::UNSIGNED_SHORT, 4, range.start * 4);
+            }
+            let cells = if is_thirds { 1 } else { PIECE * PIECE } * cuts * cuts;
+            gl::draw_elements_instanced(gl::TRIANGLES, 6 * cells, gl::UNSIGNED_SHORT, 0, range.end - range.start);
         }
-        gl::draw_elements_instanced(gl::TRIANGLES, if is_thirds { 6 } else { 6 * PIECE * PIECE }, gl::UNSIGNED_SHORT, 0, count);
         gl::bind_vertex_array(0);
     }
 
@@ -535,7 +653,7 @@ impl Ground {
 
 /// Of the pieces and of the third pictures. Both go on by one with each instance, and share their triangles.
 fn arrays() -> ([u32; 2], [u32; 2]) {
-    let triangles: Vec<u16> = (0..(PIECE * PIECE) as u16).flat_map(|cell| [0, 2, 3, 0, 1, 2].map(|corner| 4 * cell + corner)).collect();
+    let triangles: Vec<u16> = (0..(PIECE * PIECE * CUTS[1] * CUTS[1]) as u16).flat_map(|cell| [0, 2, 3, 0, 1, 2].map(|corner| 4 * cell + corner)).collect();
     let indices = gl::create_buffer();
     let arrays = [gl::create_vertex_array(), gl::create_vertex_array()];
     let buffers = [gl::create_buffer(), gl::create_buffer()];
@@ -580,16 +698,25 @@ pub(crate) const CORNERS: u32 = 4;
 pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 
-fn build(part: Part, thrown: u32, is_fine: bool) -> Program {
+/// `cuts`: into so many each cell is cut each way
+fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool) -> Program {
     let pictures = match part {
         Part::Cells => 2,
         Part::Thirds => 1,
         Part::Bare => 0,
     };
     let head = format!(
-        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}",
+        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}{}",
         if part == Part::Thirds { "#define THIRDS\n" } else { "" },
-        if is_fine { "#define FINE\n" } else { "" }
+        if is_fine { "#define FINE\n" } else { "" },
+        if cuts > 1 {
+            format!(
+                "#define SMOOTH\n#define CUTS {cuts}\n#define STEEP vec2({:.1}, {:.1})\n#define EDGED vec2({:.1}, {:.1})\n#define LOWER {LOWER:.1}\n",
+                STEEP[0], STEEP[1], EDGED[0], EDGED[1]
+            )
+        } else {
+            String::new()
+        }
     );
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     let vertex =
@@ -643,44 +770,47 @@ vec2 pictureAt(uint picture, int corner, bvec2 above) {
   return (corner & 1) == 0 ? two.xy : two.zw;
 }
 
-void main() {
-#ifdef THIRDS
-  ivec2 cell = ivec2(third.x & 65535u, third.x >> 16);
-  uvec4 look = third.yyzw;
-#else
-  ivec2 cell = ivec2(piece) * 16 + ivec2((gl_VertexID >> 2) & 15, gl_VertexID >> 6);
-  if (any(greaterThanEqual(cell, textureSize(cells, 0)))) { gl_Position = vec4(0., 0., 2., 1.); return; } // behind the last cell of the map
-  uvec4 look = texelFetch(cells, cell, 0);
+#ifdef SMOOTH
+// The heights of 4 by 4 corners around a cell, in steps
+float heights[16];
+// How far the ground follows the smooth surface at the corner that so many cells go before in this block, and whether it does so upwards too: Ground::follow
+vec2 followsAt(ivec2 at) {
+  float least = 255.;
+  for (int i = 0; i < 4; i++) {
+    int k = at.x + (i & 1) + 4 * (at.y + (i >> 1));
+    vec4 h = vec4(heights[k], heights[k + 1], heights[k + 4], heights[k + 5]);
+    least = min(least, max(max(h.x, h.y), max(h.z, h.w)) - min(min(h.x, h.y), min(h.z, h.w)));
+  }
+  float steep = clamp((least - STEEP.x) / (STEEP.y - STEEP.x), 0., 1.), smoothed = 0.;
+  for (int i = 0; i < 9; i++) smoothed += (i % 3 == 1 ? 4. : 1.) * (i / 3 == 1 ? 4. : 1.) * heights[at.x + i % 3 + 4 * (at.y + i / 3)];
+  float edged = clamp((heights[at.x + 1 + 4 * (at.y + 1)] - smoothed / 36. - EDGED.x) / (EDGED.y - EDGED.x), 0., 1.);
+  return vec2(max(edged, clamp(4. * steep, 0., 1.)), steep);
+}
+vec4 spline(float t) { float s = 1. - t; return vec4(s * s * s, 4. + 3. * t * t * (t - 2.), 4. + 3. * s * s * (s - 2.), t * t * t) / 6.; }
 #endif
-  // The two triangles lie around the cut from corner 0 to corner 2. For the other cut all go on by one.
-  int corner = (gl_VertexID + int(look.w & 1u)) & 3;
-  bvec2 above = bvec2(corner == 1 || corner == 2, corner >= 2);
-  ivec2 at = cell + ivec2(above);
-  vec4 land = said[9], known = texelFetch(corners, at, 0);
-#ifndef FINE
-  vec3 world;
-#endif
-  world = vec3((vec2(at) - land.x) * land.y, floor(known.a * 255. + .5) * land.z);
-  vec4 o = vec4(world, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
-  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
-  P.z = 2. * P.z - P.w - V.z * P.w;
-  gl_Position = P;
-  thrown = vec4(dot(o, said[5]), dot(o, said[6]), dot(o, said[7]), dot(o, said[8]));
-#if PICTURES > 0
-  pictures = vec4(pictureAt(look.x, corner, above), pictureAt(look.y, corner, above));
-  colour = vec4(known.rgb, float((look.z >> (8 * corner)) & 255u) / 255.);
+
+/// How a corner is lit
+struct Lit {
+  vec3 colour;
 #ifdef FINE
-  near = int(land.w);
-  shone = suns[0].rgb;
+  vec3 shone, upward;
+#endif
+};
+Lit litAt(ivec2 at, vec3 place) {
+  vec4 land = said[9];
+  Lit lit;
+  lit.colour = texelFetch(corners, at, 0).rgb;
+#ifdef FINE
+  lit.shone = suns[0].rgb;
   vec3 usual = normalize(vec3(land.z * vec2(heightAt(at - ivec2(1, 0)) - heightAt(at + ivec2(1, 0)), heightAt(at - ivec2(0, 1)) - heightAt(at + ivec2(0, 1))), 2. * land.y));
-  for (int i = 0; i < 3; i++) shone += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, usual), 0., 1.);
+  for (int i = 0; i < 3; i++) lit.shone += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, usual), 0., 1.);
   // The slope of a smooth surface through the heights, a B-spline
   vec2 slope = vec2(0.);
   for (int i = -1; i <= 1; i++) {
     float weight = i == 0 ? .6666667 : .1666667;
     slope += weight * vec2(heightAt(at + ivec2(1, i)) - heightAt(at + ivec2(-1, i)), heightAt(at + ivec2(i, 1)) - heightAt(at + ivec2(i, -1)));
   }
-  upward = vec3(-slope * land.z, 2. * land.y);
+  lit.upward = vec3(-slope * land.z, 2. * land.y);
 #else
   if (land.w > 0.) {
     // HeightMapRenderObjClass::doTheDynamicLight
@@ -688,14 +818,99 @@ void main() {
     vec3 normal = normalize(vec3(-slope, 2. * land.y)), more = vec3(0.);
     for (int i = 0; i < int(land.w); i++) {
       vec4 source = lights[3 * i], hue = lights[3 * i + 1], shine = lights[3 * i + 2];
-      vec3 way = source.xyz - world;
+      vec3 way = source.xyz - place;
       float distance = length(way);
       if (distance >= source.w) continue;
       float strength = clamp(1. - (distance - hue.w) / (source.w - hue.w), 0., 1.);
       more += strength * (hue.rgb * clamp(dot(way / max(distance, .0001), normal), 0., 1.) + shine.rgb);
     }
-    colour.rgb = floor(min(colour.rgb + more, 1.) * 255. + .001) / 255.;
+    lit.colour = floor(min(lit.colour + more, 1.) * 255. + .001) / 255.;
   }
+#endif
+  return lit;
+}
+
+void main() {
+  int number = gl_VertexID >> 2;
+#ifdef SMOOTH
+  int part = number % (CUTS * CUTS);
+  number /= CUTS * CUTS;
+#endif
+#ifdef THIRDS
+  ivec2 cell = ivec2(third.x & 65535u, third.x >> 16);
+  uvec4 look = third.yyzw;
+#else
+  ivec2 cell = ivec2(piece) * 16 + ivec2(number & 15, number >> 4);
+  if (any(greaterThanEqual(cell, textureSize(cells, 0)))) { gl_Position = vec4(0., 0., 2., 1.); return; } // behind the last cell of the map
+  uvec4 look = texelFetch(cells, cell, 0);
+#endif
+  // The two triangles lie around the cut from corner 0 to corner 2. For the other cut all go on by one.
+  bool isFlipped = (look.w & 1u) != 0u;
+  int corner = (gl_VertexID + int(isFlipped)) & 3;
+  bvec2 above = bvec2(corner == 1 || corner == 2, corner >= 2);
+  vec4 land = said[9];
+#ifdef SMOOTH
+  for (int i = 0; i < 16; i++) heights[i] = heightAt(cell + ivec2(i & 3, i >> 2) - 1);
+  vec2 follow[4] = vec2[4](followsAt(ivec2(0)), followsAt(ivec2(1, 0)), followsAt(ivec2(1)), followsAt(ivec2(0, 1))); // by the number of the corner
+  vec4 smoothness = vec4(follow[0].x, follow[1].x, follow[2].x, follow[3].x);
+  // An edge with cells beside it that are not cut is not cut either.
+  vec2 t = (vec2(part % CUTS, part / CUTS) + vec2(above)) / float(CUTS), whole = step(.5, t);
+  bvec4 isPlain = lessThanEqual(max(smoothness, smoothness.yzwx), vec4(0.)); // the edges below, right, above, left
+  if (all(isPlain)) t = whole;
+  if ((t.y == 0. && isPlain.x) || (t.y == 1. && isPlain.z)) t.x = whole.x;
+  if ((t.x == 1. && isPlain.y) || (t.x == 0. && isPlain.w)) t.y = whole.y;
+  // How much of each corner there is in the triangle where it lies
+  vec4 parts = isFlipped ? (t.x + t.y <= 1. ? vec4(1. - t.x - t.y, t.x, 0., t.y) : vec4(0., 1. - t.y, t.x + t.y - 1., 1. - t.x))
+    : (t.x >= t.y ? vec4(1. - t.x, t.x - t.y, t.y, 0.) : vec4(1. - t.y, 0., t.x, t.y - t.x));
+  vec4 even = vec4((1. - t.x) * (1. - t.y), t.x * (1. - t.y), t.x * t.y, (1. - t.x) * t.y);
+  float isSmooth = dot(even, smoothness), high = dot(parts, vec4(heights[5], heights[6], heights[10], heights[9])), round = 0.;
+  vec4 across = spline(t.x), along = spline(t.y);
+  for (int j = 0; j < 4; j++) round += along[j] * dot(across, vec4(heights[4 * j], heights[4 * j + 1], heights[4 * j + 2], heights[4 * j + 3]));
+  float off = round - high, isSteep = dot(even, vec4(follow[0].y, follow[1].y, follow[2].y, follow[3].y));
+  vec3 where = vec3((vec2(cell) + t - land.x) * land.y, (high + isSmooth * mix(clamp(off, -LOWER, 0.), off, isSteep)) * land.z);
+#else
+  ivec2 at = cell + ivec2(above);
+  vec3 where = vec3((vec2(at) - land.x) * land.y, floor(texelFetch(corners, at, 0).a * 255. + .5) * land.z);
+#endif
+#ifdef FINE
+  world = where;
+#endif
+  vec4 o = vec4(where, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
+  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.z = 2. * P.z - P.w - V.z * P.w;
+  gl_Position = P;
+  thrown = vec4(dot(o, said[5]), dot(o, said[6]), dot(o, said[7]), dot(o, said[8]));
+#if PICTURES > 0
+#ifdef FINE
+  near = int(land.w);
+#endif
+#ifdef SMOOTH
+  pictures = vec4(0.);
+  colour = vec4(0.);
+#ifdef FINE
+  shone = vec3(0.);
+  upward = vec3(0.);
+#endif
+  for (int k = 0; k < 4; k++) {
+    bvec2 there = bvec2(k == 1 || k == 2, k >= 2);
+    ivec2 at = cell + ivec2(there);
+    Lit lit = litAt(at, vec3((vec2(at) - land.x) * land.y, heightAt(at) * land.z));
+    float share = mix(parts[k], even[k], isSmooth);
+    colour += vec4(share * lit.colour, parts[k] * float((look.z >> (8 * k)) & 255u) / 255.);
+#ifdef FINE
+    shone += share * lit.shone;
+    upward += share * lit.upward;
+#endif
+    if (parts[k] > 0.) pictures += parts[k] * vec4(pictureAt(look.x, k, there), pictureAt(look.y, k, there));
+  }
+#else
+  pictures = vec4(pictureAt(look.x, corner, above), pictureAt(look.y, corner, above));
+  Lit lit = litAt(at, where);
+  colour = vec4(lit.colour, float((look.z >> (8 * corner)) & 255u) / 255.);
+#ifdef FINE
+  shone = lit.shone;
+  upward = lit.upward;
+#endif
 #endif
 #endif
 }

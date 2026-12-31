@@ -9,11 +9,11 @@ use crate::shadow::Rim;
 /// The model of the file, and the rounder ones
 pub const LEVELS: usize = 1 + FINE.len();
 /// So many points of the picture may an edge lie beside its curve, by the steps of the choice. Then the next level has its turn.
-const OFF: [f32; 2] = [0.6, 0.35];
+const OFF: [f32; 2] = [0.8, 0.5];
 /// Whoever is smaller in the picture, in points from its middle to its rim, is not made round for it.
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.
-const AT_ONCE: u32 = 1500;
+const AT_ONCE: u32 = 600;
 
 struct Known {
     errors: [f32; LEVELS],
@@ -52,6 +52,8 @@ pub struct Shapes {
     /// By the number of the model. None inside if nothing about it is round.
     known: Vec<Option<Option<Known>>>,
     wanted: Vec<usize>,
+    /// Up to here all are known, also those that nobody has seen yet.
+    ahead: usize,
     vertices: Growing<Bent>,
     indices: Growing<u32>,
     pub array: u32,
@@ -65,6 +67,7 @@ impl Default for Shapes {
         Shapes {
             known: Vec::new(),
             wanted: Vec::new(),
+            ahead: 0,
             vertices: Growing::new(gl::ARRAY_BUFFER),
             indices: Growing::new(gl::ELEMENT_ARRAY_BUFFER),
             array: gl::create_vertex_array(),
@@ -109,17 +112,23 @@ impl Shapes {
         self.known.get(model)?.as_ref()?.as_ref()
     }
 
-    /// Makes some of those round that the last pictures wanted.
+    /// Makes some of those round that the last pictures wanted, or if they wanted none, some that may come.
     pub fn work(&mut self, models: &[Model], geometry: &Geometry, lay: impl FnOnce(&Shapes)) {
-        if self.wanted.is_empty() {
-            return;
-        }
         self.known.resize_with(models.len(), || None);
         let mut done = 0;
-        while done < AT_ONCE && !self.wanted.is_empty() {
-            let model = self.wanted.remove(0);
+        while done < AT_ONCE {
+            while self.known.get(self.ahead).is_some_and(|known| known.is_some()) {
+                self.ahead += 1;
+            }
+            let model = if self.wanted.is_empty() { self.ahead } else { self.wanted.remove(0) };
+            if model >= models.len() {
+                break;
+            }
             done += models[model].batches.iter().map(|batch| batch.count / 3).sum::<u32>();
             self.known[model] = Some(Curves::of(&models[model], geometry).round().map(|round| self.take(round)));
+        }
+        if done == 0 {
+            return;
         }
         let is_first = self.vertices.room == 0;
         gl::bind_vertex_array(self.array);

@@ -7,7 +7,7 @@ use crate::enhance::Enhance;
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
 use crate::enhance_shapes::{LEVELS, Shapes};
-use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH};
+use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
 use crate::ground::Ground;
@@ -396,7 +396,13 @@ impl Scene {
     }
 
     pub fn take_frame(&mut self, block: &[u32]) -> Option<()> {
-        self.frames.take(&Frame::read(block)?, &self.models, &self.weather.suns);
+        let mut frame = Frame::read(block)?;
+        let mut settled = Vec::new();
+        if let Some(ground) = self.ground.as_ref().filter(|ground| ground.is_smooth) {
+            settled.extend(frame.units.iter().map(|unit| Unit { place: [unit.place[0], unit.place[1], ground.settle(unit.place)], ..*unit }));
+            frame.units = &settled;
+        }
+        self.frames.take(&frame, &self.models, &self.weather.suns);
         Some(())
     }
 
@@ -452,7 +458,12 @@ impl Scene {
     pub fn begin(&mut self, view: &View) {
         self.send_new();
         self.light.set(&self.enhance);
-        self.shapes.work(&self.models, &self.geometry, lay_round);
+        if self.enhance.shapes > 0 {
+            self.shapes.work(&self.models, &self.geometry, lay_round);
+        }
+        if let Some(ground) = &mut self.ground {
+            ground.is_smooth = self.enhance.shapes > 1;
+        }
         self.view = *view;
         self.planes = planes(&view.camera);
         self.choose();
