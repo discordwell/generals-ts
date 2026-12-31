@@ -16,29 +16,89 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SpecialPowerCompletionDie.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SpecialPowerCompletionDie.cpp and SpecialPowerCompletionDie.h.
 
-import { DamageInfo, DieModule, DieModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, ObjectID, SpecialPowerTemplate, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type DamageInfo, DieModule, DieModuleData, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectID, type SpecialPowerTemplate, StaticNameKey, type Thing, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('SpecialPowerCompletionDie')
+
+const dataFieldParse: readonly FieldParse<SpecialPowerCompletionDieModuleData>[] = [
+  ['SpecialPowerTemplate', INI.parseSpecialPowerTemplate, null, 'm_specialPowerTemplate'],
+  [null, null, null, 0],
+]
 
 export class SpecialPowerCompletionDieModuleData extends DieModuleData {
   m_specialPowerTemplate: SpecialPowerTemplate | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof DieModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SpecialPowerCompletionDieModuleData::buildFieldParse') }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    DieModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Die method responsible for telling TheScriptEngine that a special power has been completed */
 export class SpecialPowerCompletionDie extends DieModule {
-  m_creatorID: ObjectID = 0 as ObjectID
-  m_creatorSet: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DieModule>)); untranslated('SpecialPowerCompletionDie::SpecialPowerCompletionDie') }
-  override destroy(): void { return untranslated('SpecialPowerCompletionDie::~SpecialPowerCompletionDie') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SpecialPowerCompletionDie::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SpecialPowerCompletionDie::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SpecialPowerCompletionDie::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SpecialPowerCompletionDie::xfer') }
-  override loadPostProcess(): void { return untranslated('SpecialPowerCompletionDie::loadPostProcess') }
-  getSpecialPowerCompletionDieModuleData(): SpecialPowerCompletionDieModuleData | null { return untranslated('SpecialPowerCompletionDie::getSpecialPowerCompletionDieModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SpecialPowerCompletionDie::friend_newModuleData') }
-  setCreator(creatorID: ObjectID): void { return untranslated('SpecialPowerCompletionDie::setCreator') }
-  notifyScriptEngine(): void { return untranslated('SpecialPowerCompletionDie::notifyScriptEngine') }
-  override onDie(damageInfo: DamageInfo | null): void { return untranslated('SpecialPowerCompletionDie::onDie') }
+  m_creatorID: ObjectID = ObjectID.INVALID_ID
+  m_creatorSet = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialPowerCompletionDie(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSpecialPowerCompletionDieModuleData(): SpecialPowerCompletionDieModuleData { return this.getModuleData() as SpecialPowerCompletionDieModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SpecialPowerCompletionDieModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SpecialPowerCompletionDieModuleData.buildFieldParse)
+    return data
+  }
+
+  override onDie(damageInfo: DamageInfo | null): void {
+    if (!this.isDieApplicable(damageInfo)) return
+    this.notifyScriptEngine()
+  }
+
+  notifyScriptEngine(): void {
+    if (this.m_creatorID !== ObjectID.INVALID_ID) {
+      G.TheScriptEngine!.notifyOfCompletedSpecialPower(
+        this.getObject()!.getControllingPlayer()!.getPlayerIndex(),
+        this.getSpecialPowerCompletionDieModuleData().m_specialPowerTemplate!.getName(),
+        this.m_creatorID,
+      )
+    }
+  }
+
+  setCreator(creatorID: ObjectID): void {
+    if (!this.m_creatorSet) {
+      this.m_creatorSet = true
+      this.m_creatorID = creatorID
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferObjectID(refTo(this, 'm_creatorID'))
+
+    xfer!.xferBool(refTo(this, 'm_creatorSet'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
