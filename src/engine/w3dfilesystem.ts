@@ -21,7 +21,8 @@
 // Not taken from the reference: it takes the largest of several textures of the same name, and a .dds for a missing .tga and the other way round. Neither is about models.
 
 import {
-  FileFactoryFile, File_access, File_seekMode, GetRegistryLanguage, MAP_PREVIEW_DIR_PATH, TGA_DIR_PATH, USER_TGA_DIR_PATH, USER_W3D_DIR_PATH, W3D_DIR_PATH, format, toLower,
+  FileFactoryFile, File_access, File_seekMode, GetRegistryLanguage, MAP_PREVIEW_DIR_PATH, TEST_TGA_DIR_PATH, TEST_W3D_DIR_PATH, TGA_DIR_PATH, USER_TGA_DIR_PATH, USER_W3D_DIR_PATH, W3D_DIR_PATH,
+  format, toLower,
   type File, type FileClass, type FileFactoryClass,
 } from './all.ts'
 import { G } from './globals.ts'
@@ -59,7 +60,7 @@ export class GameFileClass implements FileClass {
 
   /**
    * First we look in Language subfolders so that our Perforce build can handle files that have been localized but were in Generals. Then we do the normal TheFileSystem lookup. Finally we
-   * try UserData. A file that is found nowhere is asked for four times, and each new question gives a name a number, also in the C++.
+   * try UserData.
    */
   Set_Name(filename: string): string {
     if (this.Is_Open()) this.Close()
@@ -75,6 +76,12 @@ export class GameFileClass implements FileClass {
     // Now try the main lookup of hitting local files and big files
     if (!this.m_fileExists) {
       this.m_filePath = (fileType === FILE_TYPE_W3D ? W3D_DIR_PATH : isImageFileType(fileType) ? TGA_DIR_PATH : '') + filename
+      this.m_fileExists = G.TheFileSystem!.doesFileExist(this.m_filePath)
+    }
+    // if file is still not found, try the test art folders
+    if (!this.m_fileExists) {
+      if (fileType === FILE_TYPE_W3D) this.m_filePath = TEST_W3D_DIR_PATH + filename
+      else if (isImageFileType(fileType)) this.m_filePath = TEST_TGA_DIR_PATH + filename
       this.m_fileExists = G.TheFileSystem!.doesFileExist(this.m_filePath)
     }
     // We allow the user to load their own images for various assets (like the control bar)
