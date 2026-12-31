@@ -66,6 +66,8 @@ export const LANRoomFile = {
   /** All that lies in the folder of a map of the player's own, as one file, and back. */
   packMap: null as ((map: string) => Promise<Uint8Array>) | null,
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
+  /** The recording of a game against others lies there, and these have won, if that is known. */
+  recorded: null as ((path: string, winners: string[]) => void) | null,
 }
 
 /** Once. */

@@ -30,8 +30,10 @@ export async function showWindow(program: URL): Promise<void> {
   const tell = (message: ToServer): void => server.postMessage(message)
 
   let port = 0
-  let code = ''
+  /** Of the rooms whose links are given away here. The first one is for this evening. */
+  const codes: string[] = []
   let rooms: RoomNow[] = []
+  let recordings = 0
   let isVisited = false
   let door: Door | null = null
   let tunnel: Tunnel | null = null
@@ -44,12 +46,18 @@ export async function showWindow(program: URL): Promise<void> {
   const fromAnywhere = (): string | null => tunnel?.address ?? (door && `http://${door.address}:${door.port}`)
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
-  const here = (code: string): string => `http://localhost:${port}/${code}`
+  const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}`)
+  /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
+  const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
+    [...codes, ...rooms.map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
+  const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}`) ? 'The link is copied.' : 'Mark the link with the mouse.')
 
   function lines(): string[] {
     const [first, ...others] = inHouse()
     const anywhere = fromAnywhere()
     const size = missing(folder)
+    const code = codes[0]!
+    const all = allRooms()
     return [
       `Generals / Zero Hour   ${COMMIT.slice(0, 8)}`, '',
       ...(anywhere ? ['Link for everybody:', '', `  ${anywhere}/${code}`, ''] : []),
@@ -57,11 +65,14 @@ export async function showWindow(program: URL): Promise<void> {
       ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', `  ${address}/${code}`, '']),
       // The question of Windows comes once, and whoever says no is not asked again.
       ...(process.platform === 'win32' && !isVisited ? ['When Windows asks about Node.js: allow.', ''] : []),
-      ...rooms.slice(0, 9).map(({ phase, seconds, players, watchers }, i) => `[${i + 1}] ${phase === 'room' ? 'waiting' : clock(seconds)}  ${players.join(', ')}${watchers.length > 0 ? `  watching: ${watchers.join(', ')}` : ''}`),
-      ...(rooms.length > 0 ? [''] : []),
+      ...all.flatMap(({ code, now }, i) => [
+        `[${i + 1}] ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
+        ...(i > 0 ? [`    ${best()}/${code}`] : []),
+      ]), '',
+      ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
-      '[C] copy link   [P] play   [Q] end',
+      '[C] copy link   [P] play   [N] new room   [Q] end',
       ...(word === '' ? [] : ['', word]),
     ]
   }
@@ -132,9 +143,13 @@ export async function showWindow(program: URL): Promise<void> {
     isAsked = false
     if (key === 'r') await change(toggleDoor)
     else if (key === 't') await change(toggleTunnel)
-    else if (key === 'c') say(await copyText(`${best()}/${code}`) ? 'Copied.' : 'Mark it with the mouse.')
-    else if (key === 'p') openPage(here(code))
-    else if (/[1-9]/.test(key) && rooms[Number(key) - 1]) openPage(here(rooms[Number(key) - 1]!.code))
+    else if (key === 'c') say(await copy(codes[0]!))
+    else if (key === 'n') tell({ kind: 'stand' })
+    else if (key === 'p') openHere(codes[0]!)
+    else if (/[1-9]/.test(key)) {
+      const room = allRooms()[Number(key) - 1]
+      if (room) openHere(room.code)
+    }
     else if (key === 'q' || key === '\x03') {
       if (wasAsked || rooms.every(({ phase }) => phase === 'room')) return end()
       isAsked = true
@@ -144,10 +159,15 @@ export async function showWindow(program: URL): Promise<void> {
 
   server.on('message', (message: FromServer) => {
     if (message.kind === 'open') {
-      ;({ port, code } = message)
+      port = message.port
+      codes.push(message.code)
       tell({ kind: 'link', address: best() })
-      if (!isQuiet) openPage(here(code))
-    } else if (message.kind === 'rooms') rooms = message.rooms
+      if (!isQuiet) openHere(message.code)
+    } else if (message.kind === 'stands') {
+      codes.push(message.code)
+      void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))
+    } else if (message.kind === 'recordings') recordings = message.count
+    else if (message.kind === 'rooms') rooms = message.rooms
     else if (message.kind === 'visited') isVisited = true
     else {
       console.error(message.why)

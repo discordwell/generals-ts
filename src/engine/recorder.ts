@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -426,6 +426,7 @@ export class RecorderClass extends SubsystemInterface {
       if (this.m_keptGame) {
         const name = this.getReplayDir() + keptName(this.m_keptGame.began, this.m_keptGame.info)
         for (let count = 1; !CopyFile(this.getReplayDir() + this.m_fileName, `${name}${count > 1 ? ` ${count}` : ''}${replayExtention}`, true) && count < 10;) ++count
+        LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))
       }
     }
     this.m_fileName = ''

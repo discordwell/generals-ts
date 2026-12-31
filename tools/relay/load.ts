@@ -111,8 +111,15 @@ async function play(): Promise<Report> {
     await until('room', () => host.room !== null)
     const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
     await until('players', () => guests.every(guest => guest.room !== null))
-    for (const guest of guests) guest.ready()
-    await until('readiness', () => host.room!.seats.filter(seat => seat.isReady).length === guests.length)
+    // Who has not heard yet that somebody else has come is ready for a room that is no more, and has to say it again.
+    let said = 0
+    await until('readiness', () => {
+      if (now() - said > 500) {
+        said = now()
+        for (const guest of guests) if (!guest.room!.seats.find(({ place }) => place === guest.room!.me)!.isReady) guest.ready()
+      }
+      return host.room!.seats.filter(seat => seat.isReady).length === guests.length
+    })
     host.tell({ kind: 'start' })
     await until('game', () => [host, ...guests].every(client => client.setup !== null))
     for (const client of [host, ...guests]) client.loaded(100)

@@ -27,6 +27,7 @@ import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
+import { sendRecording } from './recording.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
@@ -215,10 +216,17 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 }
 
 /** The line of a room runs from here to the relay. */
-function openLines({ address, token }: Rooms): void {
+function openLines(rooms: Rooms): void {
+  const { address, token } = rooms
   LANRoomFile.program = COMMIT
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
+  if (rooms.keepsRecordings) {
+    LANRoomFile.recorded = (path, winners) => {
+      const { room, setup } = G.TheLAN?.m_lobby ?? {}
+      if (room && setup) sendRecording(rooms, `${room.code}/${setup.game}`, kept.get(path)!, winners).catch(console.warn)
+    }
+  }
   LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name })
 }
 /** So many frames behind the others is worth a bar. */

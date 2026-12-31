@@ -74,6 +74,10 @@ export class Relay {
   get list(): RoomNow[] {
     return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.now] : [])
   }
+  /** Of everybody in a room, as hexadecimal numbers. */
+  tokensOf(code: string): string[] {
+    return this.rooms.get(code)?.room.members.map(({ token }) => token) ?? []
+  }
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {
     const code = this.newCode()

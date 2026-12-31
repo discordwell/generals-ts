@@ -4,17 +4,25 @@ import { join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import type { AddressInfo } from 'node:net'
 import type { RoomNow } from '../../src/net/room.ts'
+import { Recordings } from './recordings.ts'
 import { isFromHere, Page, relayServer } from '../relay/server.ts'
 
 export type FromServer =
   /** `code` is that of the room for this evening. */
   | { kind: 'open'; port: number; code: string }
   | { kind: 'rooms'; rooms: RoomNow[] }
+  /** Another room, whose link can be given away. */
+  | { kind: 'stands'; code: string }
+  /** So many recordings are in the folder. */
+  | { kind: 'recordings'; count: number }
   /** Somebody has come from another machine. */
   | { kind: 'visited' }
   | { kind: 'failed'; why: string }
-/** The address that is good for the others. */
-export type ToServer = { kind: 'link'; address: string }
+export type ToServer =
+  /** The address that is good for the others. */
+  | { kind: 'link'; address: string }
+  /** One more room, please. */
+  | { kind: 'stand' }
 
 /** All codes and all addresses of files begin with it. */
 const SIGN = 'go'
@@ -24,16 +32,27 @@ export function serve(folder: string, wanted: number): void {
   const say = (message: FromServer): void => parentPort!.postMessage(message)
   let link = ''
   let isVisited = false
-  const { server, rooms: { relay } } = relayServer(new Page(join(folder, 'page'), SIGN), SIGN, true, (request, response) => {
+  const RECORDING = `/${SIGN}/recording/`
+  const { server, rooms: { relay } } = relayServer(new Page(join(folder, 'page'), SIGN, '<meta name="recordings">'), SIGN, true, (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere
+    if (request.url!.startsWith(RECORDING)) {
+      recordings.answer(request.url!.slice(RECORDING.length), request, response).catch(() => response.destroy())
+      return true
+    }
     // The host's own page stands at an address that is good for nobody else, and asks for the one behind "Copy link".
     if (!isHere || request.url !== `/${SIGN}/link.txt`) return false
     response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(link)
     return true
   })
-  parentPort!.on('message', ({ address }: ToServer) => void (link = address))
+  // A recording may come over a slow line.
+  server.requestTimeout = 120_000
+  const recordings = new Recordings(join(folder, '../recordings'), relay, count => say({ kind: 'recordings', count }))
+  parentPort!.on('message', (message: ToServer) => {
+    if (message.kind === 'link') link = message.address
+    else say({ kind: 'stands', code: relay.stand() })
+  })
 
   let port = wanted
   server.on('error', (error: NodeJS.ErrnoException) => {
@@ -46,6 +65,7 @@ export function serve(folder: string, wanted: number): void {
 
   let said = ''
   setInterval(() => {
+    recordings.look()
     const rooms = relay.list
     const now = JSON.stringify(rooms)
     if (now !== said) say({ kind: 'rooms', rooms })

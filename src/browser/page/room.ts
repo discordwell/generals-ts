@@ -13,6 +13,8 @@ export interface Rooms {
   code: string
   /** With it a player comes back to his place, also from another page. */
   token: Uint8Array
+  /** Whoever hosts keeps the recordings of all games (tools/host/recordings.ts). */
+  keepsRecordings: boolean
 }
 
 /** The link of a room is the address of the page with the code of the room behind it, and #generals for one of the first game. */
@@ -62,7 +64,7 @@ export async function openRooms(): Promise<Rooms | null> {
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   sessionStorage.setItem('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)) }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null }
 }
 
 /** What the worker says of the room. The code is '' outside. */
