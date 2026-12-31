@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
-  AvailableGameInfo, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, GameSlot, InitRandom, LOGICFRAMES_PER_SECOND, ParseAsciiStringToGameInfo,
+  AvailableGameInfo, File_access, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, GameSlot, InitRandom, LOGICFRAMES_PER_SECOND, ParseAsciiStringToGameInfo,
   SaveCode, SkirmishGameInfo, SlotState, XferDisk, mountFolder,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -85,4 +85,19 @@ function load(path: string): void {
   G.TheGameState!.getSaveGameInfoFromFile(inside, info.saveGameInfo)
   InitRandom(0) // The generator goes on from where it stands. The judge does the same.
   if (G.TheGameState!.loadGame(info) !== SaveCode.SC_OK) throw new Error('the saved game cannot be loaded')
+}
+
+/** The player of a game that has begun gets the orders of a file, which has them as a recording does, without its head. The judge has the same with GENERALS_JUDGE_ORDERS. */
+export function giveOrders(path: string): void {
+  mountFolder('judge-orders', nodeFolder(dirname(resolve(path))))
+  const recorder = G.TheRecorder!, file = G.TheFileSystem!.openFile(`judge-orders\\${basename(path)}`, File_access.READ | File_access.BINARY)!
+  const frame = new Uint8Array(4)
+  const next = (): number => (file.read(frame, 4) === 4 ? new DataView(frame.buffer).getUint32(0, true) : NaN)
+  let at = next()
+  recorder.updateRecord = () => {
+    if (!G.TheGameLogic!.isInGame()) return
+    recorder.m_file = file
+    for (; at === G.TheGameLogic!.getFrame(); at = next()) recorder.appendNextCommand()
+    recorder.m_file = null
+  }
 }

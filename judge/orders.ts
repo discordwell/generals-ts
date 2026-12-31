@@ -4,6 +4,7 @@
  *
  *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1]
  *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
+ *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
@@ -18,13 +19,14 @@ import {
   ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
+import { start as begin } from './start.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     generals: { type: 'boolean', default: false },
     seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
-    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' },
+    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, mission: { type: 'boolean', default: false },
   },
 })
 const [game, out, map] = positionals
@@ -591,30 +593,36 @@ const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
 const recorder = G.TheRecorder!
-mountFolder(recorder.getReplayDir(), nodeFolder(folder))
-if (!recorder.playbackFile('orders.rep')) throw new Error('the recording cannot be opened')
+if (values.mission) begin(`mission ${map}`)
+else {
+  mountFolder(recorder.getReplayDir(), nodeFolder(folder))
+  if (!recorder.playbackFile('orders.rep')) throw new Error('the recording cannot be opened')
+}
 rmSync(folder, { recursive: true })
 G.TheMessageStream!.propagateMessages()
 
 // The people speak where the recorder hands over the orders of a frame.
 let people: Person[] | null = null
-const playback = recorder.updatePlayback
-recorder.updatePlayback = function () {
-  playback.call(this)
+const hand = values.mission ? 'updateRecord' : 'updatePlayback'
+const update = recorder[hand]
+recorder[hand] = function () {
+  update.call(this)
   if (G.TheGameLogic!.getFrame() < 2) return
-  people ??= slots.flatMap(([kind], i) => kind!.startsWith('H') ? [new Person(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i))] : [])
+  people ??= values.mission ? [new Person(G.ThePlayerList!.getLocalPlayer()!, new Dice(seed * 1000))] : slots.flatMap(([kind], i) => kind!.startsWith('H') ? [new Person(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i))] : [])
   const world: World = { all: [], extent: new Region3D() }
   G.TheTerrainLogic!.getExtent(world.extent)
   for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) world.all.push(o)
   for (const person of people) person.frame(world)
 }
 try {
-  while (recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheGameLogic!.getFrame() <= last) {
+  let updates = 0
+  while ((values.mission ? updates++ === 0 || G.TheGameLogic!.isInGame() : recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK) && G.TheGameLogic!.getFrame() <= last) {
     G.TheGameClient!.updateHeadless()
+    if (values.mission) G.TheMessageStream!.propagateMessages()
     G.TheGameLogic!.UPDATE()
   }
 } finally {
-  writeFileSync(out, Buffer.concat([start, orders.all(), END(last + 50)]))
+  writeFileSync(out, values.mission ? orders.all() : Buffer.concat([start, orders.all(), END(last + 50)]))
   console.log(`${counted} orders until frame ${G.TheGameLogic?.getFrame()}: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name.slice(4)} ${n}`).join(', ')}`)
   for (const person of people ?? []) console.log(String(person))
 }
