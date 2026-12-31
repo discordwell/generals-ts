@@ -243,7 +243,7 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
   m_pui: ProjectileUpdateInterface | null = null
   /** magnitude of cur vel (recalced when m_vel changes) */
   m_velMag: number = 0
-  /** original state of allow bounce. A fault of the C++: nobody ever sets it, so who has come to rest once never bounces again, whatever its AllowBouncing says. */
+  /** original state of allow bounce. A fault of the C++: nobody ever sets it, so the first ground contact without a rebound takes bouncing away, whatever AllowBouncing says, until somebody allows it again. */
   m_originalAllowBounce: boolean = false
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
