@@ -66,6 +66,8 @@ export interface WindowPlace {
 export interface Game {
   readonly page: Page
   readonly worker: Worker
+  /** What a piece of code gives in the worker, where Engine is all of src/engine/all.ts. In every browser, unlike worker.evaluate. */
+  evaluate<T>(code: string): Promise<T>
   frame(): Promise<number>
   /** Waits until the logic stands at this frame or behind it. */
   until(frame: number): Promise<void>
@@ -126,7 +128,8 @@ function listWindows(): WindowPlace[] {
       window.winGetScreenPosition(x, y)
       window.winGetSize(width, height)
       places.push({
-        name: window.winGetInstanceData()!.m_decoratedNameString, x: x.value, y: y.value, width: width.value, height: height.value, isEnabled: window.winGetEnabled(), text: window.winGetText(), depth,
+        name: window.winGetInstanceData()!.m_decoratedNameString, x: x.value, y: y.value, width: width.value, height: height.value, isEnabled: window.winGetEnabled(), depth,
+        text: window.winGetStyle() & Engine.GWS_STATIC_TEXT ? Engine.GadgetStaticTextGetText(window) : window.winGetText(),
       })
       walk(window.winGetChild(), depth + 1)
     }
@@ -169,7 +172,7 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
     await page.goto(address)
     await page.locator('#folder').setInputFiles(resolve(games))
     await page.locator('#play:enabled').waitFor({ timeout: 120_000 })
-    await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(more), start)
+    await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
   }
   const worker = await begun
 
@@ -179,9 +182,12 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
     if (await error.isVisible()) throw new Error((await error.textContent()) ?? '')
     if (await page.locator('#start').isVisible()) throw new Error(`the game has ended: ${await page.locator('#note').textContent()}`)
   }
+  // Firefox crashes when its debugger asks the worker something while that reads a file. So there the page asks, and the answer comes between two frames.
+  const evaluate = <T>(code: string): Promise<T> =>
+    browser === 'chromium' ? worker.evaluate(code) : page.evaluate(code => (window as unknown as { ask(code: string): Promise<T> }).ask(code), code)
   const ask = async <T>(question: () => T): Promise<T> => {
     let isAnswered = false
-    const answer = worker.evaluate(question).catch(async (error: unknown) => {
+    const answer = evaluate<T>(`(${question})()`).catch(async (error: unknown) => {
       await check() // The page has taken the worker away.
       throw error
     }).finally(() => void (isAnswered = true))
@@ -196,7 +202,7 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
   }
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    page, worker, frame, check, ask,
+    page, worker, evaluate, frame, check, ask,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
@@ -263,7 +269,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
       await keyboard.press('F10')
       return (await download).saveAs(join(out, `${rest}.fault`))
     }
-    case 'eval': return console.log(await game.worker.evaluate(code => String(new Function('Engine', 'G', `return (${code})`)(Engine, Engine.G)), rest!))
+    case 'eval': return console.log(await game.evaluate<string>(`((G) => String(${rest}))(Engine.G)`))
   }
   throw new Error(`no such step: ${step}`)
 }

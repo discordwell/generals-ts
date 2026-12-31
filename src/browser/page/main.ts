@@ -161,6 +161,18 @@ function play(more: Partial<Start> = {}): void {
   link.on('quit', () => end('Until next time.', ''))
   link.on<{ message: string; stack: string }>('failed', ({ message, stack }) => end('The game has stopped with an error.', `${message}\n\n${stack}`))
 
+  if (DEVELOPMENT) {
+    const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>()
+    link.on<{ id: number; value?: unknown; error?: string }>('answer', answer => waiting.get(answer.id)?.(answer))
+    Object.assign(window, {
+      ask: (code: string) => new Promise((resolve, reject) => {
+        const id = waiting.size
+        waiting.set(id, ({ value, error }) => (error === undefined ? resolve(value) : reject(new Error(error))))
+        link.send('ask', { id, code })
+      }),
+    })
+  }
+
   let isAnswered = true
   link.on('ticked', () => void (isAnswered = true))
   const tick = (): void => {

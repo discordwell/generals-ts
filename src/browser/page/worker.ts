@@ -226,6 +226,16 @@ function failed(error: unknown): void {
 }
 
 startInput(link)
+if (DEVELOPMENT) {
+  // For tools/play.ts: a question arrives between two frames of the engine.
+  link.on<{ id: number; code: string }>('ask', ({ id, code }) => {
+    try {
+      link.send('answer', { id, value: new Function(`return (${code})`)() as unknown })
+    } catch (error) {
+      link.send('answer', { id, error: String(error) })
+    }
+  })
+}
 link.on<Start>('start', data => void start(data).catch(failed))
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on('tick', () => {
