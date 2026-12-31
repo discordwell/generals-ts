@@ -1,6 +1,7 @@
 // The page: the player chooses the folders, and a worker runs the game. This thread shows the worker's pictures and tells it what the player does.
 
 import { attachDesktop } from '../desktop-page.ts'
+import { attachInput } from '../input-page.ts'
 import { linkTo } from '../link.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
@@ -117,9 +118,11 @@ function play(more: Partial<Start> = {}): void {
   const link = linkTo(worker)
   attachDesktop(link)
   const screen = canvas.getContext('bitmaprenderer')!
+  let detachInput = (): void => {}
   let hasEnded = false
   const end = (message: string, details: string): void => {
     hasEnded = true
+    detachInput()
     worker.terminate()
     if (document.fullscreenElement) void document.exitFullscreen()
     element('stage').hidden = true
@@ -161,6 +164,7 @@ function play(more: Partial<Start> = {}): void {
   const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], ...more }
   canvas.width = start.width
   canvas.height = start.height
+  detachInput = attachInput(link, canvas)
   link.send('start', start)
   canvas.focus()
 }

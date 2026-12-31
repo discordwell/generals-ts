@@ -9,6 +9,7 @@ import { installDirect3D } from '../d3d8.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
+import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
 import { KeptFiles } from '../stored.ts'
 import type { GameFile } from './folders.ts'
@@ -194,6 +195,7 @@ function failed(error: unknown): void {
   link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' })
 }
 
+startInput(link)
 link.on<Start>('start', data => void start(data).catch(failed))
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on('tick', () => {

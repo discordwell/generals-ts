@@ -64,7 +64,7 @@ const US = [
 const UK = [
   ".abcdefghijklmnopqrstuvwxyz1234567890,./[];'`#-=\\",
   '.ABCDEFGHIJKLMNOPQRSTUVWXYZ!"\xa3$%^&*()<>?{}:@\xac~_+|',
-  '                                            \xa6    ',
+  '                              \u20ac             \xa6    ',
 ] as const
 const GERMAN = [
   ',abcdefghijklmnopqrstuvwxzy1234567890,.-\xfc+\xf6\xe4^#\xdf\xb4<',

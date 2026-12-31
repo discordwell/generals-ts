@@ -1,0 +1,359 @@
+// The page's side of mouse and keyboard: what the browser tells becomes what Windows would tell, and goes to the worker. The pointer comes back from there. src/browser/input.ts is the other side.
+
+import { KeyDefType } from '../engine/enums.ts'
+import type { Cursor, CursorImage } from '../formats/ani.ts'
+import type { Link } from './link.ts'
+
+/** `time` is in milliseconds since 1970, for the clocks of the page and of the worker began at different times. */
+export type InputMessage =
+  | { kind: 'key'; key: number; isDown: boolean }
+  | { kind: 'text'; text: string; time: number }
+  | { kind: 'composition'; text: string }
+  | { kind: 'move'; x: number; y: number; time: number }
+  | { kind: 'button'; button: Button; action: 'down' | 'up' | 'double'; x: number; y: number; time: number }
+  | { kind: 'wheel'; notches: number; x: number; y: number; time: number }
+  | { kind: 'caps'; isOn: boolean }
+  | { kind: 'layout'; language: number }
+
+export type PointerMessage =
+  /** null is the pointer of the system. */
+  | { kind: 'load'; id: number; cursor: Cursor | null }
+  /** null hides it. */
+  | { kind: 'show'; id: number | null }
+  | { kind: 'typing'; isTyping: boolean }
+
+const Button = { LEFT: 0, MIDDLE: 1, RIGHT: 2 } as const
+export type Button = (typeof Button)[keyof typeof Button]
+
+const K = KeyDefType
+const isMac = /Mac/.test(navigator.platform)
+
+/** KeyboardEvent.code, the place of a key, to its scan code. */
+const Keys: Readonly<Record<string, number>> = {
+  ...Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(letter => [`Key${letter}`, K[`KEY_${letter}` as 'KEY_A']])),
+  ...Object.fromEntries([...'0123456789'].flatMap(digit => [[`Digit${digit}`, K[`KEY_${digit}` as 'KEY_0']], [`Numpad${digit}`, K[`KEY_KP${digit}` as 'KEY_KP0']]])),
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, K[`KEY_F${i + 1}` as 'KEY_F1']])),
+  Escape: K.KEY_ESC, Backspace: K.KEY_BACKSPACE, Enter: K.KEY_ENTER, Space: K.KEY_SPACE, Tab: K.KEY_TAB, Minus: K.KEY_MINUS, Equal: K.KEY_EQUAL, BracketLeft: K.KEY_LBRACKET,
+  BracketRight: K.KEY_RBRACKET, Semicolon: K.KEY_SEMICOLON, Quote: K.KEY_APOSTROPHE, Backquote: K.KEY_TICK, Backslash: K.KEY_BACKSLASH, Comma: K.KEY_COMMA, Period: K.KEY_PERIOD, Slash: K.KEY_SLASH,
+  IntlBackslash: K.KEY_102, PrintScreen: K.KEY_SYSREQ, CapsLock: K.KEY_CAPS, NumLock: K.KEY_NUM, ScrollLock: K.KEY_SCROLL, ControlLeft: K.KEY_LCTRL, ControlRight: K.KEY_RCTRL,
+  AltLeft: K.KEY_LALT, AltRight: K.KEY_RALT, ShiftLeft: K.KEY_LSHIFT, ShiftRight: K.KEY_RSHIFT, ArrowUp: K.KEY_UP, ArrowDown: K.KEY_DOWN, ArrowLeft: K.KEY_LEFT, ArrowRight: K.KEY_RIGHT,
+  Home: K.KEY_HOME, End: K.KEY_END, PageUp: K.KEY_PGUP, PageDown: K.KEY_PGDN, Insert: K.KEY_INS, Delete: K.KEY_DEL, NumpadMultiply: K.KEY_KPSTAR, NumpadSubtract: K.KEY_KPMINUS,
+  NumpadAdd: K.KEY_KPPLUS, NumpadDivide: K.KEY_KPSLASH, NumpadDecimal: K.KEY_KPDEL, NumpadEnter: K.KEY_KPENTER,
+  // On a Mac Control and a click are the right button, so Command does what Control does elsewhere.
+  ...(isMac ? { MetaLeft: K.KEY_LCTRL, MetaRight: K.KEY_RCTRL } : {}),
+}
+
+/** The browser's own: full screen, and the tools of who works on this page. */
+const isBrowsers = ({ code }: KeyboardEvent): boolean => code === 'F11' || code === 'F12'
+
+/** In full screen the browser hands over also the keys with which it would close the window. Without these alt and tab still lead to another one. */
+const lockable = Object.keys(Keys).filter(code => code !== 'Tab' && !code.startsWith('Alt') && !code.startsWith('Meta'))
+
+/** Where the mouse was last seen, also before the game began. It scrolls the view when it is at the edge, so a guess would not do. */
+let seen: { clientX: number; clientY: number } | null = null
+for (const type of ['mousemove', 'mousedown'] as const) addEventListener(type, event => void (seen = event), { capture: true })
+
+/** What WheelEvent.wheelDelta and WM_MOUSEWHEEL call one notch. */
+const NOTCH = 120
+/** After so many milliseconds without one, a wheel event stands by itself: a hand turns a wheel click by click, and a trackpad sends one for each picture. */
+const ALONE = 40
+/** After so many the fingers have left the trackpad. */
+const LIFTED = 250
+/** On a Mac a slow click of a wheel tells no more pixels than this, and a trackpad begins with less. */
+const CLICK = 4
+
+/** Makes notches of what a wheel or two fingers on a trackpad tell: with 40 pixels the fingers have gone one notch. */
+class Wheel {
+  private last = -Infinity
+  private rest = 0
+
+  /** Above 0 is away from the player. */
+  turn(event: WheelEvent): number {
+    const passed = event.timeStamp - this.last
+    this.last = event.timeStamp
+    const isInPixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+    const delta = (event as { wheelDeltaY?: number }).wheelDeltaY ?? event.deltaY * (isInPixels ? -3 : -40)
+    if (delta === 0) return 0
+    if (passed >= LIFTED || Math.sign(delta) !== Math.sign(this.rest)) this.rest = 0
+    if (passed >= ALONE && Math.abs(delta) < NOTCH && Math.abs(event.deltaY) >= CLICK) {
+      this.rest = 0
+      return Math.sign(delta)
+    }
+    this.rest += delta
+    const notches = Math.trunc(this.rest / NOTCH)
+    this.rest -= notches * NOTCH
+    return notches
+  }
+}
+
+/** Shows the pointers of the game as those of the page. */
+class Pointer {
+  private readonly loaded = new Map<number, { css: string; milliseconds: number }[]>()
+  private timer: number | undefined
+  private readonly element: HTMLElement
+
+  constructor(element: HTMLElement) {
+    this.element = element
+  }
+
+  load(id: number, cursor: Cursor | null): void {
+    const css = cursor?.images.map(cssOf) ?? ['default']
+    const steps = cursor?.steps ?? [{ image: 0, jiffies: 0 }]
+    this.loaded.set(id, steps.map(({ image, jiffies }) => ({ css: css[image]!, milliseconds: (jiffies * 1000) / 60 })))
+  }
+
+  show(id: number | null): void {
+    clearTimeout(this.timer)
+    const steps = id === null ? undefined : this.loaded.get(id)
+    if (!steps) this.element.style.cursor = id === null ? 'none' : 'default'
+    else this.step(steps, 0)
+  }
+
+  private step(steps: readonly { css: string; milliseconds: number }[], i: number): void {
+    const { css, milliseconds } = steps[i]!
+    this.element.style.cursor = css
+    if (steps.length > 1) this.timer = window.setTimeout(() => this.step(steps, (i + 1) % steps.length), milliseconds)
+  }
+
+  end(): void {
+    clearTimeout(this.timer)
+    this.element.style.cursor = ''
+  }
+}
+
+function cssOf({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), width, height), 0, 0)
+  return `url(${canvas.toDataURL()}) ${hotSpotX} ${hotSpotY}, default`
+}
+
+/**
+ * Sends mouse and keyboard to the worker until the function that it returns is called. `canvas` shows the game's picture with its width and height, whatever size it has on the page,
+ * and as object-fit: contain does.
+ */
+export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
+  const ended = new AbortController()
+  const { signal } = ended
+  const send = (message: InputMessage): void => link.send('input', message)
+  const timeOf = (event: Event): number => performance.timeOrigin + event.timeStamp
+
+  /** The keys that are down, by their places. */
+  const down = new Set<string>()
+  /** The buttons that are down, and what they are for the game. */
+  const held = new Map<number, Button>()
+  const wheel = new Wheel()
+  const pointer = new Pointer(canvas)
+  let isCapsOn = false
+  let x = canvas.width >> 1
+  let y = canvas.height >> 1
+
+  // The keys ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+  const press = (code: string, isDown: boolean): void => {
+    if (isDown === down.has(code)) return
+    if (isDown) down.add(code)
+    else down.delete(code)
+    send({ kind: 'key', key: Keys[code]!, isDown })
+  }
+  const letGo = (...codes: string[]): void => codes.forEach(code => press(code, false))
+
+  /** Shift, control and alt can go up where nobody tells: behind the window of another program, or on a Mac under one of its own keys. Each event knows better. */
+  const look = (event: KeyboardEvent | MouseEvent): void => {
+    if (!event.shiftKey) letGo('ShiftLeft', 'ShiftRight')
+    if (!event.ctrlKey) letGo('ControlLeft', 'ControlRight')
+    if (!event.metaKey) letGo('MetaLeft', 'MetaRight')
+    if (!event.altKey && !event.getModifierState('AltGraph')) letGo('AltLeft', 'AltRight')
+    const isOn = event.getModifierState('CapsLock')
+    if (isOn !== isCapsOn) send({ kind: 'caps', isOn: (isCapsOn = isOn) })
+  }
+
+  const isTyped = (event: KeyboardEvent): boolean => {
+    if (event.key.length !== 1 || event.metaKey) return false
+    // On Windows the right alt is control and alt, on a Mac either alt writes other signs, and elsewhere alt and a letter are no text.
+    return event.ctrlKey ? event.altKey && !isMac : !event.altKey || isMac || event.getModifierState('AltGraph')
+  }
+
+  const keyDown = (event: KeyboardEvent): void => {
+    // The browser is putting a sign together, and it comes with the end of the composition.
+    if (isTyping && (event.isComposing || event.key === 'Dead' || event.key === 'Process')) return
+    const { code } = event
+    if (!isBrowsers(event)) event.preventDefault()
+    look(event)
+    if (code in Keys && !event.repeat) {
+      if (code === 'CapsLock' && isMac) {
+        // It goes down when it is switched on, and up when it is switched off.
+        press(code, true)
+        press(code, false)
+      } else {
+        // A click had taken control away.
+        if (event.ctrlKey && isMac && !down.has('ControlLeft') && !down.has('ControlRight') && !code.startsWith('Control')) press('ControlLeft', true)
+        press(code, true)
+        // A Mac never tells that a key goes up while Command is held, but for keys of this kind.
+        if (event.metaKey && !/^(Meta|Control|Shift|Alt)/.test(code)) press(code, false)
+      }
+    }
+    if (isTyped(event) || event.key === 'Enter') send({ kind: 'text', text: event.key === 'Enter' ? '\r' : event.key, time: timeOf(event) })
+  }
+
+  const keyUp = (event: KeyboardEvent): void => {
+    if (!isBrowsers(event)) event.preventDefault()
+    look(event)
+    if (event.code === 'CapsLock' && isMac) {
+      press(event.code, true)
+      press(event.code, false)
+    } else if (event.code in Keys) press(event.code, false)
+  }
+
+  // The mouse --------------------------------------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * Beside the picture the mouse stays at its edge, as it does at the edge of a screen, and there the view scrolls. But not in a window that has lost the keys: the mouse is on its way to
+   * another one, and stays so far inside that LookAtXlat does not scroll.
+   */
+  const point = ({ clientX, clientY }: { clientX: number; clientY: number }): void => {
+    const { left, top, width, height } = canvas.getBoundingClientRect()
+    const scale = Math.min(width / canvas.width, height / canvas.height)
+    if (scale > 0) hold((clientX - left - width / 2) / scale + canvas.width / 2, (clientY - top - height / 2) / scale + canvas.height / 2)
+  }
+  const hold = (toX: number, toY: number): void => {
+    const rim = document.hasFocus() ? 0 : 3
+    x = Math.max(rim, Math.min(canvas.width - 1 - rim, Math.floor(toX)))
+    y = Math.max(rim, Math.min(canvas.height - 1 - rim, Math.floor(toY)))
+  }
+
+  const move = (event: MouseEvent): void => {
+    look(event)
+    point(event)
+    send({ kind: 'move', x, y, time: timeOf(event) })
+  }
+
+  const buttonDown = (event: MouseEvent): void => {
+    event.preventDefault()
+    look(event)
+    point(event)
+    // Firefox on a Mac calls control and a click the right button. That the left one is down it says all the same.
+    const pressed = event.button === 2 && event.buttons === 1 ? 0 : event.button
+    let button = [Button.LEFT, Button.MIDDLE, Button.RIGHT][pressed]
+    if (button === undefined || held.has(pressed)) return
+    if (button === Button.LEFT && isMac && event.ctrlKey) {
+      // Control has done its work, and shall not make an attack out of the order.
+      button = Button.RIGHT
+      letGo('ControlLeft', 'ControlRight')
+    }
+    held.set(pressed, button)
+    // The browser counts the clicks with the times and ways that the player has set in his system. For Windows the third is a first one again.
+    send({ kind: 'button', button, action: event.detail > 0 && event.detail % 2 === 0 ? 'double' : 'down', x, y, time: timeOf(event) })
+    if (!isTyping) canvas.focus()
+  }
+
+  const buttonUp = (event: MouseEvent): void => {
+    event.preventDefault()
+    point(event)
+    const released = held.has(event.button) ? event.button : event.button === 2 ? 0 : -1
+    const button = held.get(released)
+    if (button === undefined) return
+    held.delete(released)
+    send({ kind: 'button', button, action: 'up', x, y, time: timeOf(event) })
+  }
+
+  const turn = (event: WheelEvent): void => {
+    event.preventDefault() // Two fingers on a trackpad would go back to the page before, or zoom this one.
+    const notches = wheel.turn(event)
+    point(event)
+    if (notches !== 0) send({ kind: 'wheel', notches, x, y, time: timeOf(event) })
+  }
+
+  /** Who leaves the window lets go of everything, or it would stay down. The keys are forgotten in WndProc, with WM_KILLFOCUS. */
+  const leave = (event: Event): void => {
+    down.clear()
+    hold(x, y)
+    for (const button of held.values()) send({ kind: 'button', button, action: 'up', x, y, time: timeOf(event) })
+    held.clear()
+    send({ kind: 'move', x, y, time: timeOf(event) })
+  }
+
+  // Text -------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  /** While a line of text of the game takes the keys, this one has the browser's attention: only then it puts an accent and a letter together, and the signs of Asian scripts. */
+  const line = document.createElement('input')
+  line.autocomplete = 'off'
+  line.tabIndex = -1
+  line.setAttribute('aria-label', 'Text for the game')
+  line.style.cssText = 'position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; outline: 0; opacity: 0; pointer-events: none'
+  canvas.after(line)
+  let isTyping = false
+
+  /** What came into the line without a key that keyDown() has sent: out of a composition, or from a menu of accents or little pictures. */
+  const take = (event: Event): void => {
+    if (line.value !== '') send({ kind: 'text', text: line.value, time: timeOf(event) })
+    line.value = ''
+  }
+  line.addEventListener('compositionupdate', ({ data }) => send({ kind: 'composition', text: data }), { signal })
+  line.addEventListener('compositionend', event => {
+    send({ kind: 'composition', text: '' })
+    take(event)
+  }, { signal })
+  line.addEventListener('input', event => (event as InputEvent).isComposing || take(event), { signal })
+
+  link.on<PointerMessage>('pointer', message => {
+    if (signal.aborted) return
+    if (message.kind === 'load') pointer.load(message.id, message.cursor)
+    else if (message.kind === 'show') pointer.show(message.id)
+    else {
+      isTyping = message.isTyping
+      ;(isTyping ? line : canvas).focus()
+    }
+  })
+
+  // ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  const { keyboard } = navigator as { keyboard?: { lock?(codes: string[]): Promise<void>; unlock?(): void; getLayoutMap?(): Promise<Map<string, string>> } }
+  let wasFull = document.fullscreenElement !== null
+  const full = (): void => {
+    const isFull = document.fullscreenElement !== null
+    if (isFull) keyboard?.lock?.(lockable).catch(() => {})
+    else {
+      keyboard?.unlock?.()
+      // A browser that cannot hand over Escape has taken it to leave full screen. The game gets it all the same, and opens its menu.
+      if (wasFull && !keyboard?.lock && document.hasFocus()) {
+        press('Escape', true)
+        press('Escape', false)
+      }
+    }
+    wasFull = isFull
+  }
+  full()
+
+  // GetKeyboardLayout: the C++ knows the French one, where the letters have other places.
+  const tellLayout = (isFrench: boolean): void => send({ kind: 'layout', language: isFrench ? 0x040c : 0x0409 })
+  tellLayout(navigator.language.startsWith('fr'))
+  keyboard?.getLayoutMap?.().then(map => tellLayout(map.get('KeyQ') === 'a'), () => {})
+
+  if (seen) point(seen)
+  send({ kind: 'move', x, y, time: performance.timeOrigin + performance.now() })
+
+  const prevent = (event: Event): void => event.preventDefault()
+  addEventListener('keydown', keyDown, { signal })
+  addEventListener('keyup', keyUp, { signal })
+  // On the window they come also from outside of it as long as a button is held.
+  addEventListener('mousemove', move, { signal })
+  addEventListener('mousedown', buttonDown, { signal })
+  addEventListener('mouseup', buttonUp, { signal })
+  // It tells where the mouse went, and the last mousemove may have been well inside.
+  document.documentElement.addEventListener('mouseleave', move, { signal })
+  addEventListener('blur', leave, { signal })
+  addEventListener('contextmenu', prevent, { signal })
+  addEventListener('auxclick', prevent, { signal })
+  addEventListener('wheel', turn, { signal, passive: false })
+  addEventListener('gesturestart', prevent, { signal, passive: false }) // In Safari two fingers zoom with this.
+  document.addEventListener('fullscreenchange', full, { signal })
+
+  return () => {
+    ended.abort()
+    pointer.end()
+    line.remove()
+    keyboard?.unlock?.()
+  }
+}

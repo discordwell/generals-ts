@@ -77,8 +77,10 @@ interface MSG {
 
 const messages: MSG[] = []
 
-/** `time` is what Clock.timeGetTime() said when it happened. */
+/** `time` is what Clock.timeGetTime() said when it happened. As in Windows, a mouse that moves on takes the place of the move before that nobody has looked at yet. */
 export function PostMessage(message: number, wParam: number, lParam: number, time: number): void {
+  const last = messages.at(-1)
+  if (message === WM_MOUSEMOVE && last?.message === WM_MOUSEMOVE) return void Object.assign(last, { wParam, lParam, time })
   messages.push({ message, wParam, lParam, time })
 }
 
