@@ -7,6 +7,7 @@
  *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   ("map <level> <path>" without a campaign) the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
+ * judge/world.ts makes a hurried world for <folder>, in which there is more to order than in the game.
  * --rank gives each person so many points of experience at the start, as a mission does, for the powers of a general.
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
  */
@@ -19,6 +20,7 @@ import {
   GameMessage_Type, GUICommandType, GuardMode, HeadlessGameEngine, KindOfType, LegalBuildCode, MAX_COMMANDS_PER_SET, NAMEKEY, type Object as GameObject, ObjectStatusTypes, type Player, RecorderModeType, Region3D,
   ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry, Version,
 } from '../src/engine/all.ts'
+import { Dice } from './dice.ts'
 import { nodeFolder } from './disk.ts'
 import { start as begin } from './start.ts'
 
@@ -38,28 +40,6 @@ const slots = values.slots.split(':').map(s => s.split(','))
 const T = GameMessage_Type
 const A = GameMessageArgumentDataType
 const FROM_PLAYER = CommandSourceType.CMD_FROM_PLAYER
-
-/** The people's own random numbers (mulberry32). */
-class Dice {
-  private declare state: number
-  constructor(state: number) { this.state = state | 0 }
-  real(): number {
-    this.state = (this.state + 0x6d2b79f5) | 0
-    let t = Math.imul(this.state ^ (this.state >>> 15), 1 | this.state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  below(n: number): number { return Math.floor(this.real() * n) }
-  chance(p: number): boolean { return this.real() < p }
-  between(lo: number, hi: number): number { return lo + this.real() * (hi - lo) }
-  one<T>(list: readonly T[]): T { return list[this.below(list.length)]! }
-  some<T>(list: readonly T[], n: number): T[] {
-    const rest = list.slice()
-    const got: T[] = []
-    while (got.length < n && rest.length) got.push(rest.splice(this.below(rest.length), 1)[0]!)
-    return got
-  }
-}
 
 type Argument = [kind: GameMessageArgumentDataType, value: number | boolean | Coord3D]
 const int = (n: number): Argument => [A.ARGUMENTDATATYPE_INTEGER, n | 0]
@@ -205,7 +185,9 @@ class Person {
     else if (what < 0.08) this.shortcut()
     else if (what < 0.1) this.team()
     else if (what < 0.103) this.beacon()
-    else if (what < 0.104) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
+    else if (what < 0.12) this.load()
+    else if (what < 0.13) this.bridge()
+    else if (what < 0.131) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
     else this.act()
   }
 
@@ -244,6 +226,29 @@ class Person {
     else order(this.player, T.MSG_SET_BEACON_TEXT, ...Array.from('go', c => letter(c.charCodeAt(0))), letter(0))
   }
 
+  /** Fills a transport, a bunker or a tunnel with those who fit. */
+  private load(): void {
+    const container = this.dice.one(this.dice.one([...byKind(this.mine.filter(o => o.getContain() !== null)).values(), []]))
+    if (!container) return
+    const who = this.dice.some(this.mine.filter(o => o !== container && this.free(o) && G.TheActionManager!.canEnterObject(o, container, FROM_PLAYER, CanEnterType.CHECK_CAPACITY)), 1 + this.dice.below(6))
+    if (!who.length) return
+    this.select(who)
+    order(this.player, T.MSG_ENTER, id(0), id(container))
+    this.leaveAlone([...who, container])
+  }
+
+  /** Many shoot at a bridge. Without judge/world.ts none can be harmed. */
+  private bridge(): void {
+    const parts = this.world.all.filter(o => o.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER) || o.isKindOf(KindOfType.KINDOF_BRIDGE))
+    if (!parts.length) return
+    const target = this.dice.one(parts)
+    const who = this.dice.some(this.mine.filter(o => this.free(o) && o.getAbleToAttackSpecificObject(AbleToAttackType.ATTACK_NEW_TARGET_FORCED, target, FROM_PLAYER) >= CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING), 20)
+    if (!who.length) return
+    this.select(who)
+    order(this.player, T.MSG_DO_FORCE_ATTACK_OBJECT, id(target))
+    this.leaveAlone(who)
+  }
+
   private select(who: GameObject[]): void {
     order(this.player, this.dice.chance(0.5) ? T.MSG_CREATE_SELECTED_GROUP : T.MSG_CREATE_SELECTED_GROUP_NO_SOUND, flag(true), ...who.map(id))
     if (this.dice.chance(0.03)) order(this.player, T.MSG_REMOVE_FROM_SELECTED_GROUP, id(who[0]!))
@@ -251,8 +256,7 @@ class Person {
 
   /** Chooses somebody, first a kind and then one of them, so that what is rare gets as many orders as what is common. */
   private act(): void {
-    const now = G.TheGameLogic!.getFrame()
-    const kinds = byKind(this.mine.filter(o => o.isSelectable() && !(this.errands.get(o.getID())! > now)))
+    const kinds = byKind(this.mine.filter(o => o.isSelectable() && this.free(o)))
     if (!kinds.size) return
     const ofBuildings = [...kinds].filter(([, them]) => them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE)), ofOthers = [...kinds].filter(([, them]) => !them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE))
     for (let tries = 0; tries < 3; tries++) {
@@ -502,6 +506,15 @@ class Person {
   private click(who: GameObject[]): boolean {
     const one = who[0]!, dice = this.dice, player = this.player, actions = G.TheActionManager!
     if (!one.getAIUpdateInterface()) return false
+    const body = one.getBodyModule()
+    if (body && body.getHealth() < body.getMaxHealth() && dice.chance(0.3)) {
+      const depot = this.find(o => actions.canGetRepairedAt(one, o, FROM_PLAYER))
+      if (depot) {
+        this.select(who)
+        order(player, T.MSG_GET_REPAIRED, id(depot))
+        return true
+      }
+    }
     if (dice.chance(0.6)) {
       const offers: [GameMessage_Type, (o: GameObject) => boolean][] = [
         [T.MSG_GET_REPAIRED, o => actions.canGetRepairedAt(one, o, FROM_PLAYER)],
@@ -560,8 +573,10 @@ class Person {
   }
 
   private leaveAlone(who: GameObject[]): void {
-    if (this.dice.chance(0.8)) for (const o of who) this.errands.set(o.getID(), G.TheGameLogic!.getFrame() + 900)
+    if (this.dice.chance(0.8)) for (const o of who) this.errands.set(o.getID(), G.TheGameLogic!.getFrame() + 1500)
   }
+
+  private free(o: GameObject): boolean { return !(this.errands.get(o.getID())! > G.TheGameLogic!.getFrame()) }
 
   private near(c: Coord3D, radius: number): Coord3D {
     const angle = this.dice.between(-Math.PI, Math.PI), far = radius * Math.sqrt(this.dice.real())
