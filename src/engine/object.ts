@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Object.cpp, Object.h, and the table of WeaponSet.h that stands under DEFINE_WEAPONCONDITIONMAP.
 
-import { AIGroup, AIUpdateInterface, AbleToAttackType, ArmorSetType, BehaviorModule, BodyModuleInterface, CanAttackResult, CommandButton, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DockUpdateInterface, Drawable, ExitInterface, ExperienceTracker, FiringTracker, FormationID, GeometryInfo, ICoord3D, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, NameKeyType, ObjectDefectionHelper, ObjectID, ObjectRepulsorHelper, ObjectSMCHelper, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, PartitionData, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, ProductionUpdateInterface, ProjectileUpdateInterface, RadarObject, RadarPriorityType, type Ref, Relationship, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StatusDamageHelper, StealthUpdate, SubdualDamageHelper, Team, TempWeaponBonusHelper, Thing, ThingTemplate, UpdateModule, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetFlags, WeaponSetType, WeaponSlotType, WhichTurretType, Xfer, blank, untranslated } from './all.ts'
+import { AIGroup, AIUpdateInterface, AbleToAttackType, ArmorSetType, AudioEventRTS, AutoHealBehavior, BehaviorModule, BodyModuleInterface, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, Drawable, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RadarObject, RadarPriorityType, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, ref, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -878,7 +878,7 @@ export class Object extends Thing implements Snapshot {
           TheGlobalData.m_levelGainAnimationDisplayTimeInSeconds, TheGlobalData.m_levelGainAnimationZRisePerSecond)
       }
 
-      const soundToPlay = G.TheAudio!.getMiscAudio()!.m_unitPromoted.clone()
+      const soundToPlay = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_unitPromoted)
       soundToPlay.setObjectID(this.getID())
       G.TheAudio!.addAudioEvent(soundToPlay)
     }
@@ -1555,11 +1555,11 @@ export class Object extends Thing implements Snapshot {
         (!this.isDisabledByType(DISABLED_HACKED) || type === DISABLED_HACKED)
       ) {
         if (this.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
-          const sound = G.TheAudio!.getMiscAudio()!.m_buildingReenabled.clone()
+          const sound = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_buildingReenabled)
           sound.setPosition(this.getPosition())
           G.TheAudio!.addAudioEvent(sound)
         } else if (this.isKindOf(KindOfType.KINDOF_VEHICLE)) {
-          const sound = G.TheAudio!.getMiscAudio()!.m_vehicleReenabled.clone()
+          const sound = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_vehicleReenabled)
           sound.setPosition(this.getPosition())
           G.TheAudio!.addAudioEvent(sound)
         }
@@ -1613,7 +1613,7 @@ export class Object extends Thing implements Snapshot {
     // Handle audio events!
     if (type === DISABLED_UNMANNED && !this.isKindOf(KindOfType.KINDOF_DRONE)) {
       // We've been sniped! Play a splatter sound for the pilot losing his face.
-      const sound = G.TheAudio!.getMiscAudio()!.m_splatterVehiclePilotsBrain.clone()
+      const sound = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_splatterVehiclePilotsBrain)
       sound.setPosition(this.getPosition())
       G.TheAudio!.addAudioEvent(sound)
     } else if (type === DISABLED_UNDERPOWERED || type === DISABLED_EMP || type === DISABLED_SUBDUED || type === DISABLED_HACKED) {
@@ -1621,11 +1621,11 @@ export class Object extends Thing implements Snapshot {
       // if you were already disabled.
       if (!this.isDisabledByType(DISABLED_UNDERPOWERED) && !this.isDisabledByType(DISABLED_EMP) && !this.isDisabledByType(DISABLED_SUBDUED) && !this.isDisabledByType(DISABLED_HACKED)) {
         if (this.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
-          const sound = G.TheAudio!.getMiscAudio()!.m_buildingDisabled.clone()
+          const sound = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_buildingDisabled)
           sound.setPosition(this.getPosition())
           G.TheAudio!.addAudioEvent(sound)
         } else if (this.isKindOf(KindOfType.KINDOF_VEHICLE)) {
-          const sound = G.TheAudio!.getMiscAudio()!.m_vehicleDisabled.clone()
+          const sound = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_vehicleDisabled)
           sound.setPosition(this.getPosition())
           G.TheAudio!.addAudioEvent(sound)
         }
