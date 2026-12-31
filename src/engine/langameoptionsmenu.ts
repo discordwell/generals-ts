@@ -27,7 +27,8 @@ import {
   GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
   ICoord2D, KEY_STATE_UP, KeyDefType, type LANGameInfo, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, RTS, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData,
-  type WindowLayout, WindowMsgHandledType, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots, ref, refTo, translate_AsciiString, trim, updateMapStartSpots,
+  type WindowLayout, WindowMsgHandledType, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots,
+  positionStartSpots_AsciiString, ref, refTo, sayWhyClosed, translate_AsciiString, trim, updateMapStartSpots,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -109,7 +110,9 @@ function getFirstSelectablePlayer(game: LANGameInfo): number {
 }
 
 export function LanPositionStartSpots(): void {
-  positionStartSpots(G.TheLAN!.GetMyGame(), file.buttonMapStartPosition, file.windowMap)
+  const game = G.TheLAN!.GetMyGame()
+  if (game.getLocalSlotNum() < 0) positionStartSpots_AsciiString(game.getMap(), file.buttonMapStartPosition, file.windowMap)
+  else positionStartSpots(game, file.buttonMapStartPosition, file.windowMap)
 }
 
 /** WOLGameSetupMenu.cpp */
@@ -429,9 +432,11 @@ function setPreferredGame(): void {
 /** Initialize the Lan Game Options Menu */
 export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown): void {
   const { TheLAN } = G
-  // Nothing in a room: the room closed while the game ran.
-  if (!TheLAN) {
+  // The room closed while the game ran.
+  if (!TheLAN || TheLAN.m_lobby.closed) {
+    TheLAN?.destroy()
     G.TheShell!.popImmediate()
+    sayWhyClosed()
     return
   }
   const game = TheLAN.GetMyGame()

@@ -121,6 +121,8 @@ function languageOf(files: readonly GameFile[], end: string): string {
 
 /** At the end of each picture, also of those that the engine draws while it loads. */
 function present(): void {
+  // The round of the engine in which a map is loaded takes long, and what stands beside the menu goes before it.
+  if (engine && G.TheGameLogic!.isLoadingMap()) tellPage()
   const picture = canvas.transferToImageBitmap()
   link.send('picture', picture, [picture])
 }
@@ -265,6 +267,11 @@ link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
   focus(hasFocus)
 })
 
+function tellPage(): void {
+  showRules()
+  tellRoom()
+}
+
 /** The menu that is open and chooses the rules of its game: the page has the box for them. */
 let rulesNow: RulesNow | null = null
 function showRules(): void {
@@ -350,8 +357,7 @@ function frame(now: number, screenStep: number): boolean {
   running.update()
   keep(times.frames, performance.now() - begun)
   faults.round()
-  showRules()
-  tellRoom()
+  tellPage()
   if (running.getQuitting()) {
     engine = null
     void settled().then(() => link.send('quit'))
