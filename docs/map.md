@@ -33,6 +33,7 @@ The page's own thread (`page/main.ts`) shows the picture, plays the sound and he
 6. The messages of the window come last: the engine reads them when `GameEngine.update()` is done, as in the C++.
 
 With more than 30 pictures a second, `FramePacer` (`framepacer.ts`) puts pictures between two frames of the logic. The logic does not notice.
+What else a player of today expects beside the original, such as a higher camera on wide screens and a few more keys, is in `comfort.ts`. It is off until the page's settings switch it on, so every comparison sees the original.
 
 The logic never asks the client, the clock or `Math.random` for anything that changes the game. That is why a recording needs only the orders of the players, and why the port can be compared with the original frame by frame.
 
