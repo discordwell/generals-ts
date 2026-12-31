@@ -89,12 +89,14 @@ async function settled(): Promise<void> {
   if (journal && kept.storage) await journal.discard(kept.storage).catch(console.warn)
 }
 
-const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
+/** Those in which the game was sold. Others are known by the archives that they bring too. */
+const LANGUAGES = new Set(['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish'])
 
-/** The language in which the player's copy is: the archive with its texts is named after it. */
+/** The language in which the player's copy is: the archive with its texts is named after it, NAME.big, and those with its speech and sounds too, SpeechNAME.big and AudioNAME.big. */
 function languageOf(files: readonly GameFile[], end: string): string {
   const names = new Set(files.map(({ path }) => path.toLowerCase()))
-  return Languages.find(language => names.has(`${language}${end}`)) ?? 'english'
+  const languages = [...names].filter(name => name.endsWith(end) && (LANGUAGES.has(name.slice(0, -end.length)) || names.has(`speech${name}`) || names.has(`audio${name}`))).map(name => name.slice(0, -end.length))
+  return languages.find(language => language !== '' && language !== 'english') ?? 'english' // Whoever has another one beside it has chosen that.
 }
 
 /** At the end of each picture, also of those that the engine draws while it loads. */

@@ -1,6 +1,6 @@
 // Holds our pictures against the reference's.
 //
-//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium] [--settings JSON]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium] [--settings JSON] [--generals]   takes from our page what the reference was asked for, and compares
 //   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
 //
 // REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
@@ -274,6 +274,10 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         WinMainFile.IsIconic = false
         G.TheGameEngine!.update()
         WinMainFile.IsIconic = true
+        if (G.TheGameEngine!.isWaiting() && drawnAt !== frame) {
+          drawnAt = frame
+          break // The next picture of a film comes from the page, between two steps.
+        }
         if (frame - drawnAt > 3000) throw new Error(`no picture for 3000 frames: ${DX8Wrapper._Get_D3D_Device8() ? 'the order is never due' : 'there is no Direct3D'}: ${JSON.stringify(orders[next])}`)
       }
       const order = orders[next]
@@ -284,7 +288,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
 
 // ----------------------------------------------------------- the page
 
-export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'settings' | 'onMessage'> {
+export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'isGenerals' | 'settings' | 'onMessage'> {
   game: string
   /** Whether client-draws.txt says who asks for the client's random numbers, as the reference's does. */
   named?: boolean
@@ -450,7 +454,7 @@ function comparePictures(reference: string, out: string): void {
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' }, generals: { type: 'boolean', default: false } } })
 const [reference, out] = positionals
 if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
 mkdirSync(out, { recursive: true })
@@ -458,7 +462,7 @@ const said = new Set<string>()
 try {
   if (values.game) {
     await takePictures(reference, out, {
-      game: values.game, named: values.draws, settings: JSON.parse(values.settings) as NonNullable<GameOptions['settings']>, browser: values.browser as NonNullable<GameOptions['browser']>,
+      game: values.game, isGenerals: values.generals, named: values.draws, settings: JSON.parse(values.settings) as NonNullable<GameOptions['settings']>, browser: values.browser as NonNullable<GameOptions['browser']>,
       onMessage(message) {
         if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
         said.add(message)
