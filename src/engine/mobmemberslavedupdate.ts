@@ -40,8 +40,8 @@ const clearFlags = MAKE_MODELCONDITION_MASK(
 )
 const UNSELECTABLE = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNSELECTABLE)
 
-/** sqr of an Int, which is an Int too, made a Real for the comparison */
-const sqr = (x: number): number => fround(Math.imul(x, x))
+/** sqr of an Int */
+const sqr = (x: number): number => Math.imul(x, x)
 
 const scratch = { nuPos: new Coord3D(), goalDelta: new Coord3D() }
 
@@ -169,7 +169,7 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
 
     const catchUpRadiusSquared = G.ThePartitionManager!.getDistanceSquared(me, master, DistanceCalculationType.FROM_CENTER_3D)
     // I'm too far from the nexus... I need to catch up now!
-    if (catchUpRadiusSquared > sqr(data.m_mustCatchUpRadius)) {
+    if (catchUpRadiusSquared > fround(sqr(data.m_mustCatchUpRadius))) {
       if (masterAI.isMoving()) { // master is on the move
         if (masterPathDistToGoal > myPathDistToGoal) myAI.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_WANDER) // I'm getting ahead of master, need to slow down
         else myAI.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_PANIC) // I'm lagging, so I need to snap to it!
@@ -193,7 +193,7 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
         myAI.aiMoveToPosition(master.getPosition(), CMD_FROM_AI)
       }
 
-      if (catchUpRadiusSquared > sqr(Math.imul(data.m_mustCatchUpRadius, 3))) { // I am critically far, now!
+      if (catchUpRadiusSquared > fround(sqr(Math.imul(data.m_mustCatchUpRadius, 3)))) { // I am critically far, now!
         this.m_catchUpCrisisTimer = (this.m_catchUpCrisisTimer + 1) >>> 0 // I'm way too far from the nexus this frame
 
         if (this.m_catchUpCrisisTimer > data.m_catchUpCrisisBailTime) {
@@ -248,11 +248,11 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
     const nuPos = scratch.nuPos
     const data = this.getMobMemberSlavedUpdateModuleData()
     // recalc where we want to be if we wander around. Both draws are whole numbers: the C++ calls the one for Int.
-    const randomDirection = GameLogicRandomValue(0, Math.trunc(fround(2 * PI)))
-    const randomRadius = GameLogicRandomValue(0, data.m_noNeedToCatchUpRadius)
+    const randomDirection = fround(GameLogicRandomValue(0, Math.trunc(fround(2 * PI))))
+    const randomRadius = fround(GameLogicRandomValue(0, data.m_noNeedToCatchUpRadius))
     nuPos.set(pos!)
-    nuPos.x = fround(nuPos.x + fround(fround(randomRadius) * Cos(randomDirection)))
-    nuPos.y = fround(nuPos.y + fround(fround(randomRadius) * Sin(randomDirection)))
+    nuPos.x = fround(nuPos.x + fround(randomRadius * Cos(randomDirection)))
+    nuPos.y = fround(nuPos.y + fround(randomRadius * Sin(randomDirection)))
     nuPos.z = G.TheTerrainLogic!.getGroundHeight(nuPos.x, nuPos.y)
 
     const ai = this.getObject()!.getAIUpdateInterface()
