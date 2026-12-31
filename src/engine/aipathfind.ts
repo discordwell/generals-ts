@@ -21,11 +21,12 @@
 // where the original would read the info of a cell that has none, the pathfinder starts over with `s_useFixedPathfinding`.
 
 import {
-  AIDebugOptions, BodyDamageType, Bridge, BridgeInfo, ClipLine2D, CommandSourceType, Coord2D, Coord3D, Cos, CrushSquishTestType, DamageInfo, DamageType, DeathType, G, GeometryType,
-  HUGE_DAMAGE_AMOUNT, HUGE_DIST, ICoord2D, type Int, IRegion2D, KindOfType, LAYER_Z_CLOSE_ENOUGH_F, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAX_WALL_PIECES,
-  NO_SURFACES, Object, ObjectID, ObjectStatusTypes, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
-  PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType,
-  REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, untranslated, Weapon, WWMath, Xfer, XferMode,
+  AIDebugOptions, BodyDamageType, Bridge, BridgeInfo, ClipLine2D, CommandSourceType, Coord2D, Coord3D, Cos, CrushSquishTestType, DamageInfo, DamageType, DeathType, DisabledType,
+  DistanceCalculationType, G, GeometryType, HUGE_DAMAGE_AMOUNT, HUGE_DIST, ICoord2D, type Int, IRegion2D, KINDOFMASK_NONE, KindOfType, LAYER_Z_CLOSE_ENOUGH_F, LineInRegion,
+  Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAKE_KINDOF_MASK, MAX_WALL_PIECES, NO_SURFACES, Object, ObjectID, ObjectStatusTypes,
+  PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags, PathfindCell_CellType,
+  Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType, REAL_TO_INT,
+  REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, untranslated, Weapon, WWMath, Xfer, XferMode,
   XferType,
 } from './all.ts'
 
@@ -3137,10 +3138,685 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return this.internalFindPath(obj, locomotorSet, from, rawTo)
   }
-  override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, blocked: boolean, pathCostMultiplier: number, moveAllies: boolean): Path | null { return untranslated('Pathfinder::findClosestPath') }
-  override findAttackPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, victim: Object | null, victimPos: Coord3D | null, weapon: Weapon | null): Path | null { return untranslated('Pathfinder::findAttackPath') }
-  override findSafePath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, repulsorPos1: Coord3D | null, repulsorPos2: Coord3D | null, repulsorRadius: number): Path | null { return untranslated('Pathfinder::findSafePath') }
-  override patchPath(obj: Object | null, locomotorSet: LocomotorSet, originalPath: Path | null, blocked: boolean): Path | null { return untranslated('Pathfinder::patchPath') }
+  override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, rawTo: Coord3D | null, blocked: boolean, pathCostMultiplier: number, _moveAllies: boolean): Path | null {
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      isHuman = false // computer gets to cheat.
+    }
+
+    if (locomotorSet.getValidSurfaces() === 0) return null
+
+    if (this.m_isMapReady === false) return null
+
+    this.m_isTunneling = false
+
+    if (!obj) return null
+
+    let canPathThroughUnits = false
+    if (obj.getAIUpdateInterface()) canPathThroughUnits = obj.getAIUpdateInterface()!.canPathThroughUnits()
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+
+    const to = searchTo.set(rawTo!)
+    if (!centerInCell) {
+      to.x = fround(to.x + PATHFIND_CELL_SIZE_F / 2)
+      to.y = fround(to.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+
+    const isCrusher = obj.getCrusherLevel() > 0
+
+    const clipFrom = searchFrom.set(from!)
+    this.clip(clipFrom, to)
+
+    const destinationLayer = G.TheTerrainLogic!.getLayerForDestination(to)
+    // determine goal cell
+    const goalCell = this.getClippedCell(destinationLayer, to)
+    if (goalCell === null) return null
+
+    if (goalCell.getZone() === 0 && destinationLayer === PathfindLayerEnum.LAYER_WALL) return null
+
+    let goalOnObstacle = false
+    if (this.m_ignoreObstacleID !== ObjectID.INVALID_ID) {
+      // Check for object on structure.
+      // srj sez: check for obstacle on AIRFIELD... only want to do this for things
+      // that are "parked" on the airfield, but not for things hovering over an obstacle
+      // (eg, a chinook over a supply dock).
+      const goalObj = G.TheGameLogic!.findObjectByID(this.m_ignoreObstacleID)
+      if (goalObj) {
+        const ignoreCell = this.getClippedCell(goalObj.getLayer(), goalObj.getPosition())!
+        if (goalCell.getObstacleID() === ignoreCell.getObstacleID() && goalCell.getObstacleID() !== ObjectID.INVALID_ID) {
+          const newObstacle = G.TheGameLogic!.findObjectByID(goalCell.getObstacleID())
+          if (newObstacle !== null && newObstacle.isKindOf(KindOfType.KINDOF_FS_AIRFIELD)) {
+            this.m_ignoreObstacleID = goalCell.getObstacleID()
+            goalOnObstacle = true
+          } else {
+            if (this.m_ignoreObstacleID === goalCell.getObstacleID()) goalOnObstacle = true
+          }
+        }
+      }
+    }
+
+    // determine start cell
+    const startCellNdx = searchStartCell
+    this.worldToCell(from, startCellNdx)
+    let parentCell = this.getClippedCell(obj.getLayer(), clipFrom)
+    if (parentCell === null) return null
+
+    if (this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), parentCell) === false) {
+      this.m_isTunneling = true // We can't move from our current location.  So relax the constraints.
+    }
+    const info = searchInfo
+    info.cell.set(startCellNdx)
+    info.layer = obj.getLayer()
+    info.centerInCell = centerInCell
+    info.radius = radius
+    info.considerTransient = blocked
+    info.acceptableSurfaces = locomotorSet.getValidSurfaces()
+    if (!this.checkForMovement(obj, info) || info.enemyFixed) {
+      this.m_isTunneling = true // We can't move from our current location.  So relax the constraints.
+    }
+
+    let gotHierarchicalPath = false
+    if (this.m_isTunneling) {
+      this.m_zoneManager.setAllPassable() // can't optimize.
+    } else {
+      this.m_zoneManager.clearPassableFlags()
+      const hPat = this.findClosestHierarchicalPath(isHuman, locomotorSet, from, rawTo, false)
+      if (hPat) {
+        hPat.destroy()
+        gotHierarchicalPath = true
+      } else {
+        this.m_zoneManager.setAllPassable()
+      }
+    }
+    const startedStuck = this.m_isTunneling
+
+    const pos2d = searchCell
+    this.worldToCell(to, pos2d)
+    if (!goalCell.allocateInfo(pos2d)) return null
+    if (parentCell !== goalCell) {
+      this.worldToCell(clipFrom, pos2d)
+      if (!parentCell.allocateInfo(pos2d)) {
+        if (AIPathfind.s_useFixedPathfinding) goalCell.releaseInfo()
+        return null
+      }
+    }
+    parentCell.startPathfind(goalCell)
+
+    let closesetCell: PathfindCell | null = null
+    let closestDistanceSqr = FLT_MAX
+    let closestDistScreenSqr = FLT_MAX
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+    let count = 0
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+    let foundGoal = false
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      if (parentCell === goalCell) {
+        // success - found a path to the goal
+        if (!goalOnObstacle) {
+          // See if the goal is a valid destination.  If not, accept closest cell.
+          if (closesetCell !== null && !canPathThroughUnits &&
+            !this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+            foundGoal = true
+            // Continue processing the open list to find a possibly closer cell. jba. [8/25/2003]
+            continue
+          }
+        }
+
+        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
+        this.m_isTunneling = false
+        // construct and return path
+        const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, blocked)
+        if (!AIPathfind.s_useFixedPathfinding) {
+          parentCell.releaseInfo()
+          goalCell.releaseInfo()
+          this.cleanOpenAndClosedLists()
+        } else {
+          this.cleanOpenAndClosedLists()
+          parentCell.releaseInfo()
+          goalCell.releaseInfo()
+        }
+        return path
+      }
+      // put parent cell onto closed list - its evaluation is finished
+      parentCell.putOnClosedList(this.m_closedList)
+      if (!this.m_isTunneling &&
+        this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+        if (!startedStuck || this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), parentCell)) {
+          const dx = IABS(goalCell.getXIndex() - parentCell.getXIndex())
+          const dy = IABS(goalCell.getYIndex() - parentCell.getYIndex())
+          let distSqr = fround(fround(dx * dx) + fround(dy * dy))
+          if (distSqr < closestDistScreenSqr) closestDistScreenSqr = distSqr
+          const cost = parentCell.getCostSoFar()
+          distSqr = fround(distSqr + fround(fround(cost * fround(cost * COST_TO_DISTANCE_FACTOR_SQR)) * pathCostMultiplier))
+          if (distSqr < closestDistanceSqr) {
+            closesetCell = parentCell
+            closestDistanceSqr = distSqr
+          }
+        }
+      }
+
+      const dx = IABS(goalCell.getXIndex() - parentCell.getXIndex())
+      const dy = IABS(goalCell.getYIndex() - parentCell.getYIndex())
+      const distSqr = fround(fround(dx * dx) + fround(dy * dy))
+      // If we are 2x farther than the closest location already found, don't continue.
+      if (distSqr > fround(closestDistScreenSqr * 4)) {
+        let skip = false
+        if (!gotHierarchicalPath) skip = true
+        if (count > 2000) skip = true
+        if (closestDistScreenSqr < 10 * 10 * PATHFIND_CELL_SIZE_F) skip = true
+        if (skip) continue
+      }
+      // If we haven't already found the goal cell, continue examining. [8/25/2003]
+      if (!foundGoal) {
+        // Check to see if we can change layers in this cell.
+        this.checkChangeLayers(parentCell)
+        count = (count + this.examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, Pathfinder_NO_ATTACK)) | 0
+      }
+    }
+
+    if (closesetCell) {
+      // success - found a path to near the goal
+      if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
+
+      this.m_isTunneling = false
+      rawTo!.x = fround(fround(closesetCell.getXIndex() * PATHFIND_CELL_SIZE_F) + PATHFIND_CELL_SIZE_F / 2)
+      rawTo!.y = fround(fround(closesetCell.getYIndex() * PATHFIND_CELL_SIZE_F) + PATHFIND_CELL_SIZE_F / 2)
+      // construct and return path
+      const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), from, closesetCell, centerInCell, blocked)
+      endFailedSearch(this, parentCell, goalCell)
+      return path
+    }
+
+    // failure - goal cannot be reached
+    this.m_isTunneling = false
+    endFailedSearch(this, parentCell, goalCell)
+    return null
+  }
+  override findAttackPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, victim: Object | null, victimPos: Coord3D | null, weapon: Weapon | null): Path | null {
+    if (this.m_isMapReady === false) return null // Should always be ok.
+
+    const isCrusher = obj ? obj.getCrusherLevel() > 0 : false
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+
+    // Quick check:  See if moving couple of cells towards the victim will work.
+    {
+      const curPos = obj!.getPosition()!
+      const goalPos = victim ? victim.getPosition()! : victimPos!
+      const delta = searchDelta
+      delta.set_Real_Real_Real(fround(goalPos.x - curPos.x), fround(goalPos.y - curPos.y), 0)
+      delta.normalize()
+      delta.x = fround(delta.x * PATHFIND_CELL_SIZE_F)
+      delta.y = fround(delta.y * PATHFIND_CELL_SIZE_F)
+      for (let i = 1; i < 10; i++) {
+        const testPos = searchTo.set(curPos)
+        testPos.x = fround(testPos.x + fround(fround(delta.x * i) * 0.5))
+        testPos.y = fround(testPos.y + fround(fround(delta.y * i) * 0.5))
+
+        const cellNdx = searchCell
+        this.worldToCell(testPos, cellNdx)
+        const aCell = this.getCell(obj!.getLayer(), cellNdx.x, cellNdx.y)
+        if (aCell === null) break
+        if (!this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), aCell)) break
+        if (!this.checkDestination(obj, cellNdx.x, cellNdx.y, obj!.getLayer(), radius, centerInCell)) break
+        if (weapon!.isGoalPosWithinAttackRange(obj, testPos, victim, victimPos)) {
+          if (!this.isAttackViewBlockedByObstacle(obj, testPos, victim, victimPos!)) {
+            // return path.
+            const path = new Path()
+            path.prependNode(testPos, obj!.getLayer())
+            path.prependNode(curPos, obj!.getLayer())
+            path.getFirstNode()!.setNextOptimized(path.getFirstNode()!.getNext())
+            if (G.TheWritableGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) this.setDebugPath(path)
+            return path
+          }
+        }
+      }
+    }
+
+    const ATTACK_CELL_LIMIT = 2500 // this is a rather expensive operation, so limit the search.
+
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      isHuman = false // computer gets to cheat.
+    }
+    this.m_zoneManager.clearPassableFlags()
+    const hPat = this.findClosestHierarchicalPath(isHuman, locomotorSet, from, victimPos, isCrusher)
+    if (hPat) {
+      hPat.destroy()
+    } else {
+      this.m_zoneManager.setAllPassable()
+    }
+
+    let cellCount = 0
+
+    let attackDistance = REAL_TO_INT(weapon!.getAttackDistance(obj, victim, victimPos))
+    attackDistance = (attackDistance + 3 * PATHFIND_CELL_SIZE) | 0
+
+    // determine start cell
+    const startCellNdx = searchStartCell
+    const objPos = searchFrom.set(obj!.getPosition()!)
+    // since worldtocell truncates, add.
+    if (centerInCell) {
+      objPos.x = fround(objPos.x + PATHFIND_CELL_SIZE_F / 2)
+      objPos.y = fround(objPos.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    this.worldToCell(objPos, startCellNdx)
+    let parentCell = this.getClippedCell(obj!.getLayer(), objPos)
+    if (parentCell === null) return null
+    if (!obj!.getAIUpdateInterface()) return null // shouldn't happen, but can't move it without an ai.
+    const startCell = parentCell
+
+    if (!parentCell.allocateInfo(startCellNdx)) return null
+    parentCell.startPathfind(null)
+
+    // determine start cell
+    const victimCellNdx = searchCell
+    this.worldToCell(victim ? victim.getPosition() : victimPos, victimCellNdx)
+
+    // determine goal cell
+    const goalCell = this.getCell(PathfindLayerEnum.LAYER_GROUND, victimCellNdx.x, victimCellNdx.y)
+    if (goalCell === null || !goalCell.allocateInfo(victimCellNdx)) {
+      if (AIPathfind.s_useFixedPathfinding) parentCell.releaseInfo()
+      return null
+    }
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+
+    let checkLOS = false
+    if (!victim) checkLOS = true
+    if (victim && !victim.isSignificantlyAboveTerrain()) checkLOS = true
+
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      const cellCenter = searchCellCenter
+      this.adjustCoordToCell(parentCell.getXIndex(), parentCell.getYIndex(), centerInCell, cellCenter, parentCell.getLayer())
+
+      ///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
+      if (weapon!.isGoalPosWithinAttackRange(obj, cellCenter, victim, victimPos) &&
+        this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+        // check line of sight.
+        let viewBlocked = false
+        if (checkLOS) viewBlocked = this.isAttackViewBlockedByObstacle(obj, cellCenter, victim, victimPos!)
+        if (startCell === parentCell) {
+          // We never want to accept our starting cell.
+          // If we could attack from there, we wouldn't be calling
+          // FindAttackPath.  Usually happens cause the cell is valid for attack, but
+          // a point near the cell center isn't, and that happens to be where the
+          // attacker is standing, and it's too close to move to.
+          viewBlocked = true
+        } else {
+          // If through some unfortunate rounding, we end up moving near ourselves,
+          // don't want it.
+          const cellPos = cellCenter // the C++ computes it once more
+          const dx = fround(cellPos.x - objPos.x)
+          const dy = fround(cellPos.y - objPos.y)
+          if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F * 0.5)) viewBlocked = true
+        }
+        if (!viewBlocked) {
+          // success - found a path to the goal
+          if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
+          // put parent cell onto closed list - its evaluation is finished
+          parentCell.putOnClosedList(this.m_closedList)
+          // construct and return path
+          if (obj!.isKindOf(KindOfType.KINDOF_VEHICLE)) {
+            // Strip backwards.
+            let lastBlocked: PathfindCell | null = null
+            let cur: PathfindCell | null = parentCell
+            let useLargeRadius = false
+            let cellLimit = 12 // Magic number, yes I know - jba.   It is about 4 * size of an average vehicle width (3 cells) [8/15/2003]
+            while (cur) {
+              cellLimit--
+              if (cellLimit < 0) break
+              const info = searchInfo
+              info.cell.x = cur.getXIndex()
+              info.cell.y = cur.getYIndex()
+              info.layer = cur.getLayer()
+              if (useLargeRadius) {
+                info.centerInCell = centerInCell
+                info.radius = radius
+              } else {
+                info.centerInCell = true
+                info.radius = 0
+              }
+              info.considerTransient = false
+              info.acceptableSurfaces = locomotorSet.getValidSurfaces()
+              const cell = this.getCell(info.layer, info.cell.x, info.cell.y)
+              let unitIdle = false
+              if (cell) {
+                const posUnit = cell.getPosUnit()
+                const unit = G.TheGameLogic!.findObjectByID(posUnit)
+                if (unit && unit.getAI() && unit.getAI()!.isIdle()) unitIdle = true
+              }
+              const checkMovement = this.checkForMovement(obj, info)
+              const blockedByEnemy = info.enemyFixed
+              let blockedByAllies = info.allyFixedCount !== 0 || info.allyGoal
+              if (unitIdle) {
+                // If the unit present is idle, it doesn't block allies. [8/18/2003]
+                blockedByAllies = false
+              }
+
+              if (!checkMovement || blockedByEnemy || blockedByAllies) {
+                lastBlocked = cur
+                useLargeRadius = true
+              } else {
+                useLargeRadius = false
+              }
+              cur = cur.getParentCell()
+            }
+            if (lastBlocked) {
+              parentCell = lastBlocked
+              if (lastBlocked.getParentCell()) parentCell = lastBlocked.getParentCell()!
+            }
+          }
+          const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), obj!.getPosition(), parentCell, centerInCell, false)
+          if (!AIPathfind.s_useFixedPathfinding) {
+            if (goalCell.hasInfo() && !goalCell.getClosed() && !goalCell.getOpen()) goalCell.releaseInfo()
+            this.cleanOpenAndClosedLists()
+          } else {
+            this.cleanOpenAndClosedLists()
+            parentCell.releaseInfo()
+            goalCell.releaseInfo()
+          }
+          return path
+        }
+      }
+      // The C++ looks for the cell closest to the victim here and uses it nowhere.
+
+      // put parent cell onto closed list - its evaluation is finished
+      parentCell.putOnClosedList(this.m_closedList)
+
+      if (cellCount < ATTACK_CELL_LIMIT) {
+        // Check to see if we can change layers in this cell.
+        this.checkChangeLayers(parentCell)
+        cellCount = (cellCount + this.examineNeighboringCells(parentCell, goalCell, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, attackDistance)) | 0
+      }
+    }
+
+    this.m_isTunneling = false
+    if (!AIPathfind.s_useFixedPathfinding) {
+      if (goalCell.hasInfo() && !goalCell.getClosed() && !goalCell.getOpen()) goalCell.releaseInfo()
+      this.cleanOpenAndClosedLists()
+    } else {
+      this.cleanOpenAndClosedLists()
+      parentCell.releaseInfo()
+      goalCell.releaseInfo()
+    }
+    return null
+  }
+  override findSafePath(obj: Object | null, locomotorSet: LocomotorSet, _from: Coord3D | null, repulsorPos1: Coord3D | null, repulsorPos2: Coord3D | null, repulsorRadius: number): Path | null {
+    if (this.m_isMapReady === false) return null // Should always be ok.
+
+    const MAX_CELLS = 2000 // this is a rather expensive operation, so limit the search.
+
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    const repulsorDistSqr = fround(repulsorRadius * repulsorRadius)
+    let cellCount = 0
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      isHuman = false // computer gets to cheat.
+    }
+
+    this.m_zoneManager.setAllPassable()
+    // determine start cell
+    const startCellNdx = searchStartCell
+    this.worldToCell(obj!.getPosition(), startCellNdx)
+    let parentCell = this.getClippedCell(obj!.getLayer(), obj!.getPosition())
+    if (parentCell === null) return null
+    if (!obj!.getAIUpdateInterface()) return null // shouldn't happen, but can't move it without an ai.
+    if (!parentCell.allocateInfo(startCellNdx)) return null
+    parentCell.startPathfind(null)
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+
+    let farthestDistanceSqr = 0
+
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      const cellCenter = searchCellCenter
+      this.adjustCoordToCell(parentCell.getXIndex(), parentCell.getYIndex(), centerInCell, cellCenter, parentCell.getLayer())
+
+      ///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
+      let dx = fround(cellCenter.x - repulsorPos1!.x)
+      let dy = fround(cellCenter.y - repulsorPos1!.y)
+      let ok = false
+      let distSqr = fround(fround(dx * dx) + fround(dy * dy))
+      dx = fround(cellCenter.x - repulsorPos2!.x)
+      dy = fround(cellCenter.y - repulsorPos2!.y)
+      const distSqr2 = fround(fround(dx * dx) + fround(dy * dy))
+      if (distSqr2 < distSqr) distSqr = distSqr2
+      if (distSqr > repulsorDistSqr) ok = true
+      if (this.m_openList.empty() && cellCount > 0) {
+        ok = true // exhausted the search space, just take the last cell.
+      }
+      if (distSqr > farthestDistanceSqr) {
+        farthestDistanceSqr = distSqr
+        if (cellCount > MAX_CELLS) {
+          ok = true // Already a big search, just take this one.
+        }
+      }
+      if (ok && this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+        // success - found a path to the goal
+        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
+        // construct and return path
+        const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), obj!.getPosition(), parentCell, centerInCell, false)
+        if (!AIPathfind.s_useFixedPathfinding) {
+          parentCell.releaseInfo()
+          this.cleanOpenAndClosedLists()
+        } else {
+          this.cleanOpenAndClosedLists()
+          parentCell.releaseInfo()
+        }
+        return path
+      }
+
+      // put parent cell onto closed list - its evaluation is finished
+      parentCell.putOnClosedList(this.m_closedList)
+
+      // Check to see if we can change layers in this cell.
+      this.checkChangeLayers(parentCell)
+
+      cellCount = (cellCount + this.examineNeighboringCells(parentCell, null, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, Pathfinder_NO_ATTACK)) | 0
+    }
+
+    this.m_isTunneling = false
+    if (!AIPathfind.s_useFixedPathfinding) {
+      this.cleanOpenAndClosedLists()
+    } else {
+      this.cleanOpenAndClosedLists()
+      parentCell.releaseInfo()
+    }
+    return null
+  }
+  override patchPath(obj: Object | null, locomotorSet: LocomotorSet, originalPath: Path | null, blocked: boolean): Path | null {
+    if (originalPath === null) return null
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      isHuman = false // computer gets to cheat.
+    }
+
+    this.m_zoneManager.setAllPassable()
+
+    const CELL_LIMIT = 2000 // max cells to examine.
+    let cellCount = 0
+
+    const currentPosition = obj!.getPosition()!
+
+    // determine start cell
+    const startCellNdx = searchStartCell
+    const startPos = searchFrom.set(obj!.getPosition()!)
+    if (!centerInCell) {
+      // Twice x and never y, in the C++ too.
+      startPos.x = fround(startPos.x + PATHFIND_CELL_SIZE_F * 0.5)
+      startPos.x = fround(startPos.x + PATHFIND_CELL_SIZE_F * 0.5)
+    }
+    this.worldToCell(startPos, startCellNdx)
+    let parentCell = this.getClippedCell(obj!.getLayer(), currentPosition)
+    if (parentCell === null) return null
+    if (!obj!.getAIUpdateInterface()) return null // shouldn't happen, but can't move it without an ai.
+
+    this.m_isTunneling = false
+
+    if (!parentCell.allocateInfo(startCellNdx)) return null
+    parentCell.startPathfind(null)
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+
+    let startNode: PathNode
+    const goalPos = searchTo.set(originalPath.getLastNode()!.getPosition()!)
+    let goalDeltaSqr = fround(sqr(fround(goalPos.x - currentPosition.x)) + sqr(fround(goalPos.y - currentPosition.y)))
+    for (startNode = originalPath.getLastNode()!; startNode !== originalPath.getFirstNode(); startNode = startNode.getPrevious()!) {
+      const cellCoord = searchCell
+      this.worldToCell(startNode.getPosition(), cellCoord)
+      const info = searchInfo
+      info.cell.set(cellCoord)
+      info.layer = startNode.getLayer()
+      info.centerInCell = centerInCell
+      info.radius = radius
+      info.considerTransient = blocked
+      info.acceptableSurfaces = locomotorSet.getValidSurfaces()
+      const dx = cellCoord.x - startCellNdx.x
+      const dy = cellCoord.y - startCellNdx.y
+      if (dx < -2 || dx > 2) info.considerTransient = false
+      if (dy < -2 || dy > 2) info.considerTransient = false
+      if (!this.checkForMovement(obj, info)) break
+      if (info.allyFixedCount || info.enemyFixed) {
+        break // Don't patch through cells that are occupied.
+      }
+      const curSqr = fround(sqr(fround(startNode.getPosition()!.x - currentPosition.x)) + sqr(fround(startNode.getPosition()!.y - currentPosition.y)))
+      if (curSqr < goalDeltaSqr) {
+        goalPos.set(startNode.getPosition()!)
+        goalDeltaSqr = curSqr
+      }
+    }
+    if (startNode === originalPath.getLastNode()) {
+      this.cleanOpenAndClosedLists()
+      return null // no open nodes.
+    }
+    const candidateGoal = this.getCell_PathfindLayerEnum_Coord3D(PathfindLayerEnum.LAYER_GROUND, goalPos)! // just using for cost estimates.
+    const goalCellNdx = searchCell
+    this.worldToCell(goalPos, goalCellNdx)
+    if (!candidateGoal.allocateInfo(goalCellNdx)) {
+      if (AIPathfind.s_useFixedPathfinding) this.cleanOpenAndClosedLists()
+      return null
+    }
+
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      const cellCenter = searchCellCenter
+      this.adjustCoordToCell(parentCell.getXIndex(), parentCell.getYIndex(), centerInCell, cellCenter, parentCell.getLayer())
+      let matchNode: PathNode
+      let found = false
+      for (matchNode = originalPath.getLastNode()!; matchNode !== startNode; matchNode = matchNode.getPrevious()!) {
+        if (cellCenter.x === matchNode.getPosition()!.x && cellCenter.y === matchNode.getPosition()!.y) {
+          found = true
+          break
+        }
+      }
+      if (found) {
+        // success - found a path to the goal
+        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
+        this.m_isTunneling = false
+        // construct and return path
+        const path = new Path()
+        for (let node = originalPath.getLastNode()!; node !== matchNode; node = node.getPrevious()!) {
+          path.prependNode(node.getPosition(), node.getLayer())
+        }
+        this.prependCells(path, obj!.getPosition(), parentCell, centerInCell)
+
+        // cleanup the path by checking line of sight
+        path.optimize(obj, locomotorSet.getValidSurfaces(), blocked)
+        if (!AIPathfind.s_useFixedPathfinding) {
+          parentCell.releaseInfo()
+          this.cleanOpenAndClosedLists()
+          candidateGoal.releaseInfo()
+        } else {
+          this.cleanOpenAndClosedLists()
+          parentCell.releaseInfo()
+          candidateGoal.releaseInfo()
+        }
+
+        return path
+      }
+      // put parent cell onto closed list - its evaluation is finished
+      parentCell.putOnClosedList(this.m_closedList)
+
+      if (cellCount < CELL_LIMIT) {
+        // Check to see if we can change layers in this cell.
+        this.checkChangeLayers(parentCell)
+        cellCount = (cellCount + this.examineNeighboringCells(parentCell, null, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, Pathfinder_NO_ATTACK)) | 0
+      }
+    }
+
+    this.m_isTunneling = false
+    if (!AIPathfind.s_useFixedPathfinding) {
+      if (!candidateGoal.getOpen() && !candidateGoal.getClosed()) {
+        // Not on one of the lists
+        candidateGoal.releaseInfo()
+      }
+      this.cleanOpenAndClosedLists()
+    } else {
+      this.cleanOpenAndClosedLists()
+      parentCell.releaseInfo()
+      candidateGoal.releaseInfo()
+    }
+    return null
+  }
   destroy(): void {
     PathfindCellInfo.releaseCellInfos()
   }
@@ -3204,9 +3880,38 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     this.m_tightenPathInitMode = Pathfinder_TightenPathInitMode_None
     this.m_tightenPathCoords.zero()
   }
-  crc(xfer: Xfer | null): void { return untranslated('Pathfinder::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('Pathfinder::xfer') }
-  loadPostProcess(): void { return untranslated('Pathfinder::loadPostProcess') }
+  crc(xfer: Xfer | null): void {
+    m_extentBytes[0] = this.m_extent.lo.x
+    m_extentBytes[1] = this.m_extent.lo.y
+    m_extentBytes[2] = this.m_extent.hi.x
+    m_extentBytes[3] = this.m_extent.hi.y
+    xfer!.xferUser(m_extentBytes, 16)
+    xfer!.xferBool(refTo(this, 'm_isMapReady'))
+    xfer!.xferBool(refTo(this, 'm_isTunneling'))
+
+    const obsolete1 = ref(0)
+    xfer!.xferInt(obsolete1)
+
+    xfer!.xferUser_Ref(refTo(this, 'm_ignoreObstacleID'), XferType.Enum)
+
+    xfer!.xferUser(this.m_queuedPathfindRequests, 4 * PATHFIND_QUEUE_LEN)
+    xfer!.xferInt(refTo(this, 'm_queuePRHead'))
+    xfer!.xferInt(refTo(this, 'm_queuePRTail'))
+
+    xfer!.xferInt(refTo(this, 'm_numWallPieces'))
+    // A fault of the C++: it takes &m_wallPieces[MAX_WALL_PIECES] each time, behind the end of the array, where m_numWallPieces lies.
+    for (let i = 0; i < MAX_WALL_PIECES; ++i) xfer!.xferInt(refTo(this, 'm_numWallPieces'))
+
+    xfer!.xferReal(refTo(this, 'm_wallHeight'))
+    xfer!.xferInt(refTo(this, 'm_cumulativeCellsAllocated'))
+  }
+  xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+  }
+  loadPostProcess(): void {}
   /**
    * Does any path exist from 'from' to 'to' given the locomotor set
    * This is the quick check, only looks at whether the terrain is possible or
@@ -3703,19 +4408,421 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   addObjectToPathfindMap(obj: Object | null): void { this.classifyObjectFootprint(obj, true) }
   removeObjectFromPathfindMap(obj: Object | null): void { this.classifyObjectFootprint(obj, false) }
-  removeUnitFromPathfindMap(obj: Object | null): void { return untranslated('Pathfinder::removeUnitFromPathfindMap') }
-  updateGoal(obj: Object | null, newGoalPos: Coord3D | null, layer: PathfindLayerEnum): void { return untranslated('Pathfinder::updateGoal') }
-  updateAircraftGoal(obj: Object | null, newGoalPos: Coord3D | null): void { return untranslated('Pathfinder::updateAircraftGoal') }
-  removeGoal(obj: Object | null): void { return untranslated('Pathfinder::removeGoal') }
-  updatePos(obj: Object | null, newPos: Coord3D | null): void { return untranslated('Pathfinder::updatePos') }
-  removePos(obj: Object | null): void { return untranslated('Pathfinder::removePos') }
-  moveAllies(obj: Object | null, path: Path | null): boolean { return untranslated('Pathfinder::moveAllies') }
+  removeUnitFromPathfindMap(obj: Object | null): void {
+    this.removePos(obj)
+    this.removeGoal(obj)
+  }
+  updateGoal(obj: Object | null, newGoalPos: Coord3D | null, layer: PathfindLayerEnum): void {
+    if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Only consider mobile.
+      return
+    }
+
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return // only consider ai objects.
+
+    if (!ai.isDoingGroundMovement()) { // exception:sniped choppers are on ground
+      const isUnmannedHelicopter = obj!.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD) && obj!.isDisabledByType(DisabledType.DISABLED_UNMANNED)
+      if (!isUnmannedHelicopter) {
+        this.updateAircraftGoal(obj, newGoalPos)
+        return
+      }
+    }
+
+    const originalLayer = obj!.getDestinationLayer()
+
+    const layerChanged = originalLayer !== layer
+
+    let doGround = false
+    let doLayer = false
+    if (layer === PathfindLayerEnum.LAYER_GROUND) {
+      doGround = true
+    } else {
+      doLayer = true
+      if (G.TheTerrainLogic!.objectInteractsWithBridgeEnd(obj, layer)) doGround = true
+    }
+
+    const goalCell = ai.getPathfindGoalCell()!
+
+    const newCell = updateNewCell
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    let numCellsAbove = radius
+    if (centerInCell) numCellsAbove++
+    if (centerInCell) {
+      newCell.x = REAL_TO_INT_FLOOR(fround(newGoalPos!.x / PATHFIND_CELL_SIZE_F))
+      newCell.y = REAL_TO_INT_FLOOR(fround(newGoalPos!.y / PATHFIND_CELL_SIZE_F))
+    } else {
+      newCell.x = REAL_TO_INT_FLOOR(fround(0.5 + fround(newGoalPos!.x / PATHFIND_CELL_SIZE_F)))
+      newCell.y = REAL_TO_INT_FLOOR(fround(0.5 + fround(newGoalPos!.y / PATHFIND_CELL_SIZE_F)))
+    }
+    if (!layerChanged && newCell.x === goalCell.x && newCell.y === goalCell.y) return
+    this.removeGoal(obj)
+
+    obj!.setDestinationLayer(layer)
+    ai.setPathfindGoalCell(newCell)
+
+    for (let i = newCell.x - radius; i < newCell.x + numCellsAbove; i++) {
+      for (let j = newCell.y - radius; j < newCell.y + numCellsAbove; j++) {
+        cellNdx.x = i
+        cellNdx.y = j
+        if (doLayer) {
+          const cell = this.getCell(layer, i, j)
+          if (cell) cell.setGoalUnit(obj!.getID(), cellNdx)
+        }
+        if (doGround) {
+          const cell = this.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)
+          if (cell) cell.setGoalUnit(obj!.getID(), cellNdx)
+        }
+      }
+    }
+  }
+  updateAircraftGoal(obj: Object | null, newGoalPos: Coord3D | null): void {
+    if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Only consider mobile.
+      return
+    }
+    this.removeGoal(obj)
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return // only consider ai objects.
+    if (ai.isDoingGroundMovement()) return // shouldn't really happen, but just in case.
+
+    // For now, we are only doing HOVER, and WINGS.
+    if (!ai.isAircraftThatAdjustsDestination()) return
+
+    const goalCell = ai.getPathfindGoalCell()!
+
+    const newCell = updateNewCell
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    let numCellsAbove = radius
+    if (centerInCell) numCellsAbove++
+    if (centerInCell) {
+      newCell.x = REAL_TO_INT_FLOOR(fround(newGoalPos!.x / PATHFIND_CELL_SIZE_F))
+      newCell.y = REAL_TO_INT_FLOOR(fround(newGoalPos!.y / PATHFIND_CELL_SIZE_F))
+    } else {
+      newCell.x = REAL_TO_INT_FLOOR(fround(0.5 + fround(newGoalPos!.x / PATHFIND_CELL_SIZE_F)))
+      newCell.y = REAL_TO_INT_FLOOR(fround(0.5 + fround(newGoalPos!.y / PATHFIND_CELL_SIZE_F)))
+    }
+    if (newCell.x === goalCell.x && newCell.y === goalCell.y) return
+
+    ai.setPathfindGoalCell(newCell)
+
+    for (let i = newCell.x - radius; i < newCell.x + numCellsAbove; i++) {
+      for (let j = newCell.y - radius; j < newCell.y + numCellsAbove; j++) {
+        const cell = this.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)
+        if (cell) {
+          cellNdx.x = i
+          cellNdx.y = j
+          cell.setGoalAircraft(obj!.getID(), cellNdx)
+        }
+      }
+    }
+  }
+  removeGoal(obj: Object | null): void {
+    if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Only consider mobile.
+      return
+    }
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return // only consider ai objects.
+    const goalCell = oldCell.set(ai.getPathfindGoalCell()!)
+
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    let radius = outRadius.value
+    const centerInCell = outCenter.value
+    if (radius === 0) radius++
+    let numCellsAbove = radius
+    if (centerInCell) numCellsAbove++
+    if (NO_CELL.x === goalCell.x && NO_CELL.y === goalCell.y) return
+    ai.setPathfindGoalCell(NO_CELL)
+    if (goalCell.x >= 0 && goalCell.y >= 0) {
+      for (let i = goalCell.x - radius; i < goalCell.x + numCellsAbove; i++) {
+        for (let j = goalCell.y - radius; j < goalCell.y + numCellsAbove; j++) {
+          cellNdx.x = i
+          cellNdx.y = j
+          let cell = this.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)
+          if (cell) {
+            if (cell.getGoalUnit() === obj!.getID()) cell.setGoalUnit(ObjectID.INVALID_ID, cellNdx)
+            if (cell.getGoalAircraft() === obj!.getID()) cell.setGoalAircraft(ObjectID.INVALID_ID, cellNdx)
+          }
+          if (obj!.getDestinationLayer() !== PathfindLayerEnum.LAYER_GROUND) {
+            cell = this.getCell(obj!.getDestinationLayer(), i, j)
+            if (cell) {
+              if (cell.getGoalUnit() === obj!.getID()) cell.setGoalUnit(ObjectID.INVALID_ID, cellNdx)
+            }
+          }
+        }
+      }
+    }
+  }
+  updatePos(obj: Object | null, newPos: Coord3D | null): void {
+    if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Only consider mobile.
+      return
+    }
+    if (!this.m_isMapReady) return
+
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return // only consider ai objects.
+
+    const curCell = updateCurCell.set(ai.getCurPathfindCell()!)
+    if (!ai.isDoingGroundMovement()) {
+      if (curCell.x >= 0 && curCell.y >= 0) this.removePos(obj)
+      return
+    }
+
+    const newCell = updateNewCell
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    let numCellsAbove = radius
+    if (centerInCell) numCellsAbove++
+    if (centerInCell) {
+      newCell.x = REAL_TO_INT_FLOOR(fround(newPos!.x / PATHFIND_CELL_SIZE_F))
+      newCell.y = REAL_TO_INT_FLOOR(fround(newPos!.y / PATHFIND_CELL_SIZE_F))
+    } else {
+      newCell.x = REAL_TO_INT_FLOOR(fround(0.5 + fround(newPos!.x / PATHFIND_CELL_SIZE_F)))
+      newCell.y = REAL_TO_INT_FLOOR(fround(0.5 + fround(newPos!.y / PATHFIND_CELL_SIZE_F)))
+    }
+    if (newCell.x === curCell.x && newCell.y === curCell.y) return
+
+    const layer = obj!.getLayer()
+    let doGround = false
+    let doLayer = false
+    if (layer === PathfindLayerEnum.LAYER_GROUND) {
+      doGround = true // just have to do ground
+    } else {
+      doLayer = true // have to do the layer
+      if (G.TheTerrainLogic!.objectInteractsWithBridgeEnd(obj, layer)) {
+        doGround = true // In this case, have to both layer & ground, as they overlap here.
+      }
+    }
+
+    ai.setCurPathfindCell(newCell)
+    clearPosUnit(this, obj!, layer, curCell, radius, numCellsAbove)
+    for (let i = newCell.x - radius; i < newCell.x + numCellsAbove; i++) {
+      for (let j = newCell.y - radius; j < newCell.y + numCellsAbove; j++) {
+        cellNdx.x = i
+        cellNdx.y = j
+        if (doLayer) {
+          const cell = this.getCell(layer, i, j)
+          if (cell) cell.setPosUnit(obj!.getID(), cellNdx)
+        }
+        if (doGround) {
+          const cell = this.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)
+          if (cell) cell.setPosUnit(obj!.getID(), cellNdx)
+        }
+      }
+    }
+  }
+  removePos(obj: Object | null): void {
+    if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Only consider mobile.
+      return
+    }
+    if (!this.m_isMapReady) return
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return // only consider ai objects.
+    const curCell = oldCell.set(ai.getCurPathfindCell()!)
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+    let numCellsAbove = radius
+    if (centerInCell) numCellsAbove++
+    const layer = obj!.getLayer()
+
+    ai.setCurPathfindCell(NO_CELL)
+
+    clearPosUnit(this, obj!, layer, curCell, radius, numCellsAbove)
+  }
+  moveAllies(obj: Object | null, path: Path | null): boolean {
+    if (!obj!.isKindOf(KindOfType.KINDOF_DOZER) && !obj!.isKindOf(KindOfType.KINDOF_HARVESTER)) {
+      // Harvesters & dozers want a clear path.
+      if (!path!.getBlockedByAlly()) return false // Only move units if it is required.
+    }
+    const recursiveDepth = this.m_moveAlliesDepth
+    this.m_moveAlliesDepth = recursiveDepth + 1
+    try {
+      if (this.m_moveAlliesDepth > 2) return false
+
+      this.getRadiusAndCenter(obj, outRadius, outCenter)
+      const radius = outRadius.value
+      const centerInCell = outCenter.value
+      let numCellsAbove = radius
+      if (centerInCell) numCellsAbove++
+      let ignoreId: ObjectID = ObjectID.INVALID_ID
+      if (obj!.getAIUpdateInterface()) ignoreId = obj!.getAIUpdateInterface()!.getIgnoredObstacleID()
+      const curCell = new ICoord2D() // aiMoveAwayFromUnit comes back here
+      for (let node = path!.getLastNode(); node && node !== path!.getFirstNode(); node = node.getPrevious()) {
+        this.worldToCell(node.getPosition(), curCell)
+        for (let i = curCell.x - radius; i < curCell.x + numCellsAbove; i++) {
+          for (let j = curCell.y - radius; j < curCell.y + numCellsAbove; j++) {
+            const cell = this.getCell(node.getLayer(), i, j)
+            if (cell) {
+              if (cell.getPosUnit() === ObjectID.INVALID_ID) continue
+              if (cell.getPosUnit() === obj!.getID()) continue // It's us.
+              if (cell.getPosUnit() === ignoreId) continue // It's the one we are ignoring.
+              const otherObj = G.TheGameLogic!.findObjectByID(cell.getPosUnit())
+              if (otherObj === null) continue
+              if (obj!.getRelationship(otherObj) !== Relationship.ALLIES) continue // Only move allies.
+              if (obj!.isKindOf(KindOfType.KINDOF_INFANTRY) && otherObj.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+                continue // infantry can walk through other infantry, so just let them.
+              }
+              if (obj!.isKindOf(KindOfType.KINDOF_INFANTRY) && !otherObj.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+                // If this is a general clear operation, don't let infantry push vehicles.
+                if (!path!.getBlockedByAlly()) continue
+              }
+              if (otherObj.getAI() && !otherObj.getAI()!.isMoving()) {
+                if (otherObj.getAI()!.isAttacking()) continue // Don't move units that are attacking. [8/14/2003]
+
+                //Kris: Patch 1.01 November 3, 2003
+                //Black Lotus exploit fix -- moving while hacking.
+                if (otherObj.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || otherObj.getAI()!.isBusy()) {
+                  continue // Packing or unpacking objects for example
+                }
+
+                otherObj.getAI()!.aiMoveAwayFromUnit(obj, CommandSourceType.CMD_FROM_AI)
+              }
+            }
+          }
+        }
+      }
+      return true
+    } finally {
+      this.m_moveAlliesDepth = recursiveDepth
+    }
+  }
   // NOTE - The object MUST NOT MOVE between the call to createAWall... and removeWall...
   // or BAD THINGS will happen.  jba.
   createAWallFromMyFootprint(obj: Object | null): void { this.internal_classifyObjectFootprint(obj, true) } // Temporarily treat this object as an obstacle.
   removeWallFromMyFootprint(obj: Object | null): void { this.internal_classifyObjectFootprint(obj, false) } // Undo createAWallFromMyFootprint.
-  getMoveAwayFromPath(obj: Object | null, otherObj: Object | null, pathToAvoid: Path | null, otherObj2: Object | null, pathToAvoid2: Path | null): Path | null { return untranslated('Pathfinder::getMoveAwayFromPath') }
-  changeBridgeState(layer: PathfindLayerEnum, repaired: boolean): void { return untranslated('Pathfinder::changeBridgeState') }
+  getMoveAwayFromPath(obj: Object | null, otherObj: Object | null, pathToAvoid: Path | null, _otherObj2: Object | null, pathToAvoid2: Path | null): Path | null {
+    if (this.m_isMapReady === false) return null // Should always be ok.
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      isHuman = false // computer gets to cheat.
+    }
+    this.getRadiusAndCenter(otherObj, outRadius, outCenter)
+    const otherRadius = outRadius.value
+    const otherCenter = outCenter.value
+
+    const isCrusher = obj ? obj.getCrusherLevel() > 0 : false
+
+    this.m_zoneManager.setAllPassable()
+
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    const radius = outRadius.value
+    const centerInCell = outCenter.value
+
+    // determine start cell
+    const startCellNdx = searchStartCell
+    const startPos = searchFrom.set(obj!.getPosition()!)
+    if (!centerInCell) {
+      // Twice x and never y, in the C++ too.
+      startPos.x = fround(startPos.x + PATHFIND_CELL_SIZE_F * 0.5)
+      startPos.x = fround(startPos.x + PATHFIND_CELL_SIZE_F * 0.5)
+    }
+    this.worldToCell(startPos, startCellNdx)
+    let parentCell = this.getClippedCell(obj!.getLayer(), obj!.getPosition())
+    if (parentCell === null) return null
+    if (!obj!.getAIUpdateInterface()) return null // shouldn't happen, but can't move it without an ai.
+    const locomotorSet = obj!.getAIUpdateInterface()!.getLocomotorSet()
+
+    this.m_isTunneling = false
+    if (this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), parentCell) === false) {
+      this.m_isTunneling = true // We can't move from our current location.  So relax the constraints.
+    }
+
+    const info = searchInfo
+    info.cell.set(startCellNdx)
+    info.layer = obj!.getLayer()
+    info.centerInCell = centerInCell
+    info.radius = radius
+    info.considerTransient = false
+    info.acceptableSurfaces = locomotorSet.getValidSurfaces()
+    if (!this.checkForMovement(obj, info) || info.enemyFixed) {
+      this.m_isTunneling = true // We can't move from our current location.  So relax the constraints.
+    }
+
+    if (!parentCell.allocateInfo(startCellNdx)) return null
+    parentCell.startPathfind(null)
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+
+    let boxHalfWidth = fround(fround(radius * PATHFIND_CELL_SIZE_F) - PATHFIND_CELL_SIZE_F / 4)
+    if (centerInCell) boxHalfWidth = fround(boxHalfWidth + PATHFIND_CELL_SIZE_F / 2)
+    boxHalfWidth = fround(boxHalfWidth + fround(otherRadius * PATHFIND_CELL_SIZE_F))
+    if (otherCenter) boxHalfWidth = fround(boxHalfWidth + PATHFIND_CELL_SIZE_F / 2)
+
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      const bounds = searchBounds
+      const cellCenter = searchCellCenter
+      this.adjustCoordToCell(parentCell.getXIndex(), parentCell.getYIndex(), centerInCell, cellCenter, parentCell.getLayer())
+      bounds.lo.x = fround(cellCenter.x - boxHalfWidth)
+      bounds.lo.y = fround(cellCenter.y - boxHalfWidth)
+      bounds.hi.x = fround(cellCenter.x + boxHalfWidth)
+      bounds.hi.y = fround(cellCenter.y + boxHalfWidth)
+      let overlap = pathInRegion(pathToAvoid!, bounds)
+      if (!overlap && pathToAvoid2) overlap = pathInRegion(pathToAvoid2, bounds)
+      if (!overlap) {
+        if (startCellNdx.x === parentCell.getXIndex() && startCellNdx.y === parentCell.getYIndex()) {
+          // we didn't move. Always move at least 1 cell. jba.
+          overlap = true
+        }
+      }
+      ///@todo - Adjust cost intersecting path - closer to front is more expensive. jba.
+      if (!overlap && this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+        // success - found a path to the goal
+        this.m_isTunneling = false
+        // construct and return path
+        const newPath = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), obj!.getPosition(), parentCell, centerInCell, false)
+        if (!AIPathfind.s_useFixedPathfinding) {
+          parentCell.releaseInfo()
+          this.cleanOpenAndClosedLists()
+        } else {
+          this.cleanOpenAndClosedLists()
+          parentCell.releaseInfo()
+        }
+        return newPath
+      }
+      // put parent cell onto closed list - its evaluation is finished
+      parentCell.putOnClosedList(this.m_closedList)
+
+      // Check to see if we can change layers in this cell.
+      this.checkChangeLayers(parentCell)
+
+      this.examineNeighboringCells(parentCell, null, locomotorSet, isHuman, centerInCell, radius, startCellNdx, obj, Pathfinder_NO_ATTACK)
+    }
+
+    this.m_isTunneling = false
+    if (!AIPathfind.s_useFixedPathfinding) {
+      this.cleanOpenAndClosedLists()
+    } else {
+      this.cleanOpenAndClosedLists()
+      parentCell.releaseInfo()
+    }
+    return null
+  }
+  changeBridgeState(layer: PathfindLayerEnum, repaired: boolean): void {
+    if (this.m_layers[layer]!.isUnused()) return
+    if (this.m_layers[layer]!.setDestroyed(!repaired)) this.m_zoneManager.markZonesDirty(repaired)
+  }
   /** Does any broken bridge join from and to? True means that if bridge BridgeID is repaired, there is a land path from to to.. */
   findBrokenBridge(locoSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, bridgeID: Ref<ObjectID>): boolean {
     // See if terrain or building is blocking the destination.
@@ -3918,9 +5025,65 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     const acceptableSurfaces = Pathfinder.validLocomotorSurfacesForCellType(celltype)
     return locomotorSet!.findLocomotor(acceptableSurfaces)
   }
-  isViewBlockedByObstacle(obj: Object | null, objOther: Object | null): boolean { return untranslated('Pathfinder::isViewBlockedByObstacle') }
-  isAttackViewBlockedByObstacle(obj: Object | null, attackerPos: Coord3D, victim: Object | null, victimPos: Coord3D): boolean { return untranslated('Pathfinder::isAttackViewBlockedByObstacle') }
-  isLinePassable(obj: Object | null, acceptableSurfaces: number, layer: PathfindLayerEnum, startWorld: Coord3D, endWorld: Coord3D, blocked: boolean, allowPinched: boolean): boolean { return untranslated('Pathfinder::isLinePassable') }
+  isViewBlockedByObstacle(obj: Object | null, objOther: Object | null): boolean {
+    if (objOther && objOther.isSignificantlyAboveTerrain()) {
+      return false // We don't check los to flying objects.  jba.
+    }
+    return this.isAttackViewBlockedByObstacle(obj, obj!.getPosition()!, objOther, objOther!.getPosition()!)
+  }
+  isAttackViewBlockedByObstacle(attacker: Object | null, attackerPos: Coord3D, victim: Object | null, victimPos: Coord3D): boolean {
+    // Global switch to turn this off in case it doesn't work.
+    if (!G.TheAI!.getAiData()!.m_attackUsesLineOfSight) return false
+
+    // If the attacker doesn't need line of sight, isn't blocked.
+    if (!attacker!.isKindOf(KindOfType.KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT)) return false
+
+    // srj sez: this is a good start at taking terrain into account for attacks, but findAttackPath needs to be smartened also
+    let w = attacker!.getCurrentWeapon()
+    if (attacker!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      // Don't take terrain blockage into account, since we can't move around it. jba.
+      w = null
+    }
+    if (w) {
+      let viewBlocked: boolean
+      if (victim) viewBlocked = !w.isClearGoalFiringLineOfSightTerrain(attacker, attackerPos, victim)
+      else viewBlocked = !w.isClearGoalFiringLineOfSightTerrain_Object_Coord3D_Coord3D(attacker, attackerPos, victimPos)
+
+      if (viewBlocked) return true
+    }
+
+    const info = viewAttackBlockedInfo
+    info.obj = attacker
+    info.victim = victim
+    let layer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
+    if (victim) layer = victim.getLayer()
+    info.victimCell = this.getCell_PathfindLayerEnum_Coord3D(layer, victimPos)
+
+    info.skipCount = 0
+    if (attacker!.getLayer() !== PathfindLayerEnum.LAYER_GROUND) {
+      info.skipCount = 3 /// srj -- someone wanna tell me what this magic number means?
+      /// jba - Yes, it means that if someone is on a bridge, or rooftop, they can see
+      ///      3 pathfind cells out of whatever they are standing on.
+      /// srj -- awesome! thank you very much :-)
+      if (layer === PathfindLayerEnum.LAYER_GROUND) layer = attacker!.getLayer()
+    }
+
+    const ret = this.iterateCellsAlongLine(attackerPos, victimPos, layer, Pathfinder.attackBlockedByObstacleCallback, info)
+    return ret !== 0
+  }
+  isLinePassable(obj: Object | null, acceptableSurfaces: number, layer: PathfindLayerEnum, startWorld: Coord3D, endWorld: Coord3D, blocked: boolean, allowPinched: boolean): boolean {
+    const info = linePassableInfo
+    info.obj = obj
+    info.acceptableSurfaces = acceptableSurfaces
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    info.radius = outRadius.value
+    info.centerInCell = outCenter.value
+    info.blocked = blocked
+    info.allowPinched = allowPinched
+
+    const ret = this.iterateCellsAlongLine(startWorld, endWorld, layer, Pathfinder.linePassableCallback, info)
+    return ret === 0
+  }
   moveAlliesAwayFromDestination(obj: Object | null, destination: Coord3D): void {
     // A new one each time: the allies that move away can come back here.
     const info = new MADStruct(obj!, obj!.getAI()!.getIgnoredObstacleID())
@@ -3930,11 +5093,29 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     this.iterateCellsAlongLine(obj!.getPosition()!, destination, layer, Pathfinder.moveAlliesDestinationCallback, info)
   }
-  isGroundPathPassable(isCrusher: boolean, startWorld: Coord3D, startLayer: PathfindLayerEnum, endWorld: Coord3D, pathDiameter: number): boolean { return untranslated('Pathfinder::isGroundPathPassable') }
+  isGroundPathPassable(isCrusher: boolean, startWorld: Coord3D, startLayer: PathfindLayerEnum, endWorld: Coord3D, pathDiameter: number): boolean {
+    const info = groundPathPassableInfo
+    info.diameter = pathDiameter
+    info.crusher = isCrusher
+
+    const ret = this.iterateCellsAlongLine(startWorld, endWorld, startLayer, Pathfinder.groundPathPassableCallback, info)
+    return ret === 0
+  }
   getDebugPathPosition(): Coord3D { return this.debugPathPos }
   setDebugPathPosition(pos: Coord3D | null): void { this.debugPathPos.set(pos!) }
   getDebugPath(): Path | null { return this.debugPath }
-  setDebugPath(debugpath: Path | null): void { return untranslated('Pathfinder::setDebugPath') }
+  setDebugPath(newDebugpath: Path | null): void {
+    if (G.TheWritableGlobalData!.m_debugAI) {
+      // copy the path for debugging
+      if (this.debugPath) this.debugPath.destroy()
+
+      this.debugPath = new Path()
+
+      for (let copyNode = newDebugpath!.getFirstNode(); copyNode; copyNode = copyNode.getNextOptimized()) {
+        this.debugPath.appendNode(copyNode.getPosition(), copyNode.getLayer())
+      }
+    }
+  }
   /** Releases the cells on the open & closed lists. */
   cleanOpenAndClosedLists(): void {
     let count = 0
@@ -5209,8 +6390,35 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     return false
   }
-  getRadiusAndCenter(obj: Object | null, iRadius: Ref<number>, center: Ref<boolean>): void { return untranslated('Pathfinder::getRadiusAndCenter') }
-  adjustCoordToCell(cellX: number, cellY: number, centerInCell: boolean, pos: Coord3D, layer: PathfindLayerEnum): void { return untranslated('Pathfinder::adjustCoordToCell') }
+  getRadiusAndCenter(obj: Object | null, iRadius: Ref<number>, center: Ref<boolean>): void {
+    const MAX_RADIUS = 2
+    if (!obj) {
+      center.value = true
+      iRadius.value = 0
+      return
+    }
+    let diameter = fround(2 * obj.getGeometryInfo().getBoundingCircleRadius())
+    if (diameter > PATHFIND_CELL_SIZE_F && diameter < 2 * PATHFIND_CELL_SIZE_F) diameter = 2 * PATHFIND_CELL_SIZE_F
+    iRadius.value = REAL_TO_INT_FLOOR(fround(fround(diameter / PATHFIND_CELL_SIZE_F) + fround(0.3)))
+    center.value = false
+    if (iRadius.value === 0) iRadius.value++
+    if (iRadius.value & 1) center.value = true
+    iRadius.value = (iRadius.value / 2) | 0
+    if (iRadius.value > MAX_RADIUS) {
+      iRadius.value = MAX_RADIUS
+      center.value = true
+    }
+  }
+  adjustCoordToCell(cellX: number, cellY: number, centerInCell: boolean, pos: Coord3D, layer: PathfindLayerEnum): void {
+    if (centerInCell) {
+      pos.x = fround(fround(cellX + 0.5) * PATHFIND_CELL_SIZE_F)
+      pos.y = fround(fround(cellY + 0.5) * PATHFIND_CELL_SIZE_F)
+    } else {
+      pos.x = fround((cellX + 0.05) * PATHFIND_CELL_SIZE_F)
+      pos.y = fround((cellY + 0.05) * PATHFIND_CELL_SIZE_F)
+    }
+    pos.z = G.TheTerrainLogic!.getLayerHeight(pos.x, pos.y, layer)
+  }
   /**
    * Checks to see if obj can occupy the pathfind cell at x,y.
    * Returns false if there is another unit's goal already there.
@@ -5378,8 +6586,71 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     return true
   }
-  segmentIntersectsTallBuilding(curNode: PathNode | null, nextNode: PathNode | null, ignoreBuilding: ObjectID, insertPos1: Coord3D | null, insertPos2: Coord3D | null, insertPos3: Coord3D | null): boolean { return untranslated('Pathfinder::segmentIntersectsTallBuilding') }
-  circleClipsTallBuilding(from: Coord3D | null, to: Coord3D | null, radius: number, ignoreBuilding: ObjectID, adjustTo: Coord3D | null): boolean { return untranslated('Pathfinder::circleClipsTallBuilding') }
+  segmentIntersectsTallBuilding(curNode: PathNode | null, nextNode: PathNode | null, ignoreBuilding: ObjectID, insertPos1: Coord3D | null, insertPos2: Coord3D | null, insertPos3: Coord3D | null): boolean {
+    const info: segmentIntersectsStruct = { theTallBuilding: null, ignoreBuilding }
+
+    const fromPos = curNode!.getPosition()!.clone()
+    const toPos = nextNode!.getPosition()!.clone()
+
+    for (let i = 0; i < 2; i++) {
+      const ret = this.iterateCellsAlongLine(fromPos, toPos, PathfindLayerEnum.LAYER_GROUND, Pathfinder.segmentIntersectsBuildingCallback, info)
+      if (ret !== 0 && info.theTallBuilding) {
+        // see if toPos is inside the radius of the tall building.
+        const bldgPos = info.theTallBuilding.getPosition()!
+        const delta = new Coord2D()
+        const radius = fround(info.theTallBuilding.getGeometryInfo().getBoundingCircleRadius() + 2 * PATHFIND_CELL_SIZE_F)
+        delta.x = fround(toPos.x - bldgPos.x)
+        delta.y = fround(toPos.y - bldgPos.y)
+        if (delta.length() <= radius * 0.98) {
+          if (delta.length() < 0.1) delta.x = 1
+          delta.normalize()
+          delta.x = fround(delta.x * radius)
+          delta.y = fround(delta.y * radius)
+          toPos.x = fround(bldgPos.x + delta.x)
+          toPos.y = fround(bldgPos.y + delta.y)
+          nextNode!.setPosition(toPos)
+          continue
+        }
+        delta.x = fround(fromPos.x - bldgPos.x)
+        delta.y = fround(fromPos.y - bldgPos.y)
+        if (delta.length() <= radius * 0.98) {
+          if (delta.length() < 0.1) delta.x = 1
+          delta.normalize()
+          delta.x = fround(delta.x * radius)
+          delta.y = fround(delta.y * radius)
+          fromPos.x = fround(bldgPos.x + delta.x)
+          fromPos.y = fround(bldgPos.y + delta.y)
+        }
+
+        computeNormalRadialOffset(fromPos, insertPos2!, toPos, info.theTallBuilding, radius)
+        computeNormalRadialOffset(fromPos, insertPos1!, insertPos2!, info.theTallBuilding, radius)
+        computeNormalRadialOffset(insertPos2!, insertPos3!, toPos, info.theTallBuilding, radius)
+
+        return true
+      }
+    }
+
+    return false
+  }
+  circleClipsTallBuilding(from: Coord3D | null, to: Coord3D | null, circleRadius: number, _ignoreBuilding: ObjectID, adjustTo: Coord3D | null): boolean {
+    const filterKindof = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_AIRCRAFT_PATH_AROUND), KINDOFMASK_NONE)
+    const filters = [filterKindof]
+    const tallBuilding = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
+      to, circleRadius, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, filters)
+    if (tallBuilding) {
+      let radius = fround(tallBuilding.getGeometryInfo().getBoundingCircleRadius() + 2 * PATHFIND_CELL_SIZE_F)
+      computeNormalRadialOffset(from!, adjustTo!, to!, tallBuilding, fround(circleRadius + radius))
+      const otherTallBuilding = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
+        adjustTo, circleRadius, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, filters)
+      if (otherTallBuilding && otherTallBuilding !== tallBuilding) {
+        radius = fround(otherTallBuilding.getGeometryInfo().getBoundingCircleRadius() + 2 * PATHFIND_CELL_SIZE_F)
+        const tmpTo = adjustTo!.clone()
+        computeNormalRadialOffset(from!, adjustTo!, tmpTo, otherTallBuilding, fround(circleRadius + radius))
+      }
+      return true
+    }
+    return false
+  }
   examineNeighboringCells(parentCell: PathfindCell, goalCell: PathfindCell | null, locomotorSet: LocomotorSet, isHuman: boolean, centerInCell: boolean, radius: number, startCellNdx: ICoord2D, obj: Object | null, attackDistance: number): number {
     let canPathThroughUnits = false
     if (obj && obj.getAIUpdateInterface()) {
@@ -5747,13 +7018,322 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     goalCell.releaseInfo()
     return false
   }
-  checkPathCost(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): number { return untranslated('Pathfinder::checkPathCost') }
-  tightenPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): void { return untranslated('Pathfinder::tightenPath') }
-  iterateCellsAlongLine(startWorld: Coord3D, endWorld: Coord3D, layer: PathfindLayerEnum, proc: ((...args: any[]) => any) | null, userData: unknown): number { return untranslated('Pathfinder::iterateCellsAlongLine') }
-  iterateCellsAlongLine_ICoord2D_ICoord2D_PathfindLayerEnum_CellAlongLineProc_void(start: ICoord2D, end: ICoord2D, layer: PathfindLayerEnum, proc: ((...args: any[]) => any) | null, userData: unknown): number { return untranslated('Pathfinder::iterateCellsAlongLine(const ICoord2D &, const ICoord2D &, PathfindLayerEnum, CellAlongLineProc, void *)') }
-  static linePassableCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::linePassableCallback') }
-  static groundPathPassableCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::groundPathPassableCallback') }
-  static lineBlockedByObstacleCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::lineBlockedByObstacleCallback') }
+  checkPathCost(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): number {
+    if (this.m_isMapReady === false) return 0
+    const MAX_COST = 0x7fff0000
+    if (!obj) return MAX_COST
+
+    let cellCount = 0
+    const MAX_CELL_COUNT = 500
+
+    const isCrusher = obj.getCrusherLevel() > 0
+
+    const goalLayer = G.TheTerrainLogic!.getLayerForDestination(to)
+    // determine goal cell
+    const goalCell = this.getClippedCell(goalLayer, to)
+    if (goalCell === null) return MAX_COST
+
+    // determine start cell
+    const startCellNdx = searchStartCell
+    this.worldToCell(from, startCellNdx)
+    const fromLayer = G.TheTerrainLogic!.getLayerForDestination(from)
+    let parentCell = this.getCell_PathfindLayerEnum_Coord3D(fromLayer, from)
+    if (parentCell === null) return MAX_COST
+    const pos2d = searchCell
+    this.worldToCell(to, pos2d)
+    if (!goalCell.allocateInfo(pos2d)) return MAX_COST
+
+    if (parentCell !== goalCell) {
+      if (!parentCell.allocateInfo(startCellNdx)) {
+        goalCell.releaseInfo()
+        return MAX_COST
+      }
+    }
+
+    if (this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), parentCell) === false) {
+      parentCell.releaseInfo()
+      goalCell.releaseInfo()
+      return MAX_COST
+    }
+
+    parentCell.startPathfind(goalCell)
+
+    // initialize "open" list to contain start cell
+    startOpenList(this.m_openList, parentCell)
+
+    // "closed" list is initially empty
+    this.m_closedList.reset()
+
+    //
+    // Continue search until "open" list is empty, or
+    // until goal is found.
+    //
+    while (!this.m_openList.empty()) {
+      // take head cell off of open list - it has lowest estimated total path cost
+      parentCell = this.m_openList.getHead()!
+      parentCell.removeFromOpenList(this.m_openList)
+
+      // put parent cell onto closed list - its evaluation is finished
+      if (!AIPathfind.s_useFixedPathfinding) parentCell.putOnClosedList(this.m_closedList)
+
+      if (parentCell === goalCell) {
+        const cost = parentCell.getTotalCost()
+        this.m_isTunneling = false
+        this.cleanOpenAndClosedLists()
+        if (AIPathfind.s_useFixedPathfinding) parentCell.releaseInfo()
+        return cost
+      }
+
+      // put parent cell onto closed list - its evaluation is finished
+      if (AIPathfind.s_useFixedPathfinding) parentCell.putOnClosedList(this.m_closedList)
+
+      if (cellCount > MAX_CELL_COUNT) continue
+      // Check to see if we can change layers in this cell.
+      this.checkChangeLayers(parentCell)
+
+      // expand search to neighboring orthogonal cells
+      for (let i = 0; i < numNeighbors; i++) {
+        neighborFlags[i] = false
+        // determine neighbor cell to try
+        newCellCoord.x = parentCell.getXIndex() + neighborDelta[i]!.x
+        newCellCoord.y = parentCell.getYIndex() + neighborDelta[i]!.y
+
+        // get the neighboring cell
+        const newCell = this.getCell(parentCell.getLayer(), newCellCoord.x, newCellCoord.y)
+
+        // check if cell is on the map
+        if (newCell === null) continue
+
+        // check if this neighbor cell is already on the open (waiting to be tried)
+        // or closed (already tried) lists
+        let onList = false
+        if (newCell.hasInfo()) {
+          if (newCell.getOpen() || newCell.getClosed()) {
+            // already on one of the lists
+            onList = true
+          }
+        }
+        if (i >= firstDiagonal) {
+          // make sure one of the adjacent sides is open.
+          if (!neighborFlags[neighborAdjacent[i - 4]!] && !neighborFlags[neighborAdjacent[i - 3]!]) continue
+        }
+
+        if (!this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell)) continue
+
+        neighborFlags[i] = true
+
+        if (!newCell.allocateInfo(newCellCoord)) {
+          // Out of cells for pathing...
+          if (AIPathfind.s_useFixedPathfinding) {
+            this.cleanOpenAndClosedLists()
+            parentCell.releaseInfo()
+            goalCell.releaseInfo()
+            return MAX_COST
+          }
+          return cellCount
+        }
+        cellCount++
+
+        const newCostSoFar = newCell.costSoFar(parentCell)
+        newCell.setBlockedByAlly(false)
+
+        // check if this neighbor cell is already on the open (waiting to be tried)
+        // or closed (already tried) lists
+        if (onList) {
+          // already on one of the lists - if existing costSoFar is less,
+          // the new cell is on a longer path, so skip it
+          if (newCell.getCostSoFar() <= newCostSoFar) continue
+        }
+
+        // keep track of path we're building - point back to cell we moved here from
+        newCell.setParentCell(parentCell)
+
+        // store cost of this path
+        newCell.setCostSoFar(newCostSoFar)
+
+        const costRemaining = newCell.costToGoal(goalCell)
+
+        newCell.setTotalCost(newCell.getCostSoFar() + costRemaining)
+
+        // if newCell was on closed list, remove it from the list
+        if (newCell.getClosed()) newCell.removeFromClosedList(this.m_closedList)
+
+        // if the newCell was already on the open list, remove it so it can be re-inserted in order
+        if (newCell.getOpen()) newCell.removeFromOpenList(this.m_openList)
+
+        // The original crashes when a cell without its info has come onto the open list. The reference cleans up and goes on.
+        if (!AIPathfind.s_useFixedPathfinding && this.m_openList.getHead() && !this.m_openList.getHead()!.hasInfo()) {
+          AIPathfind.s_useFixedPathfinding = true
+          this.forceCleanCells()
+          return MAX_COST
+        }
+
+        // insert newCell in open list such that open list is sorted, smallest total path cost first
+        newCell.putOnSortedOpenList(this.m_openList)
+      }
+    }
+
+    this.m_isTunneling = false
+    if (!AIPathfind.s_useFixedPathfinding) {
+      if (goalCell.hasInfo() && !goalCell.getClosed() && !goalCell.getOpen()) goalCell.releaseInfo()
+      this.cleanOpenAndClosedLists()
+    } else {
+      this.cleanOpenAndClosedLists()
+      parentCell.releaseInfo()
+      goalCell.releaseInfo()
+    }
+    return MAX_COST
+  }
+  tightenPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): void {
+    const info = tightenPathInfo
+
+    this.getRadiusAndCenter(obj, outRadius, outCenter)
+    info.radius = outRadius.value
+    info.center = outCenter.value
+    // With this mode getLayerForDestination writes m_tightenPathCoords.
+    this.m_tightenPathInitMode = Pathfinder_TightenPathInitMode_CalcCoordinates
+    info.layer = G.TheTerrainLogic!.getLayerForDestination(from)
+    this.m_tightenPathInitMode = Pathfinder_TightenPathInitMode_None
+    info.obj = obj
+    info.locomotorSet = locomotorSet
+    info.foundNewDest = false
+    info.orgDestPos.set(to!)
+    info.newDestPos.set(this.m_tightenPathCoords)
+    this.iterateCellsAlongLine(from!, to!, info.layer, Pathfinder.tightenPathCallback, info)
+    if (info.foundNewDest) from!.set(info.newDestPos)
+  }
+  /** Uses Bresenham line algorithm from www.gamedev.net. */
+  iterateCellsAlongLine<T>(startWorld: Coord3D, endWorld: Coord3D, layer: PathfindLayerEnum, proc: CellAlongLineProc<T>, userData: T): number {
+    this.worldToCell(startWorld, lineStartCell)
+    this.worldToCell(endWorld, lineEndCell)
+    return this.iterateCellsAlongLine_ICoord2D_ICoord2D_PathfindLayerEnum_CellAlongLineProc_void(lineStartCell, lineEndCell, layer, proc, userData)
+  }
+  iterateCellsAlongLine_ICoord2D_ICoord2D_PathfindLayerEnum_CellAlongLineProc_void<T>(start: ICoord2D, end: ICoord2D, layer: PathfindLayerEnum, proc: CellAlongLineProc<T>, userData: T): number {
+    const delta_x = Math.abs(end.x - start.x) // The difference between the x's
+    const delta_y = Math.abs(end.y - start.y) // The difference between the y's
+    let x = start.x // Start x off at the first pixel
+    let y = start.y // Start y off at the first pixel
+
+    let xinc1: number, xinc2: number
+    if (end.x >= start.x) { // The x-values are increasing
+      xinc1 = 1
+      xinc2 = 1
+    } else { // The x-values are decreasing
+      xinc1 = -1
+      xinc2 = -1
+    }
+
+    let yinc1: number, yinc2: number
+    if (end.y >= start.y) { // The y-values are increasing
+      yinc1 = 1
+      yinc2 = 1
+    } else { // The y-values are decreasing
+      yinc1 = -1
+      yinc2 = -1
+    }
+
+    let den: number, num: number, numadd: number, numpixels: number
+    if (delta_x >= delta_y) { // There is at least one x-value for every y-value
+      xinc1 = 0 // Don't change the x when numerator >= denominator
+      yinc2 = 0 // Don't change the y for every iteration
+      den = delta_x
+      num = (delta_x / 2) | 0
+      numadd = delta_y
+      numpixels = delta_x // There are more x-values than y-values
+    } else { // There is at least one y-value for every x-value
+      xinc2 = 0 // Don't change the x for every iteration
+      yinc1 = 0 // Don't change the y when numerator >= denominator
+      den = delta_y
+      num = (delta_y / 2) | 0
+      numadd = delta_x
+      numpixels = delta_y // There are more y-values than x-values
+    }
+
+    let from: PathfindCell | null = null
+    for (let curpixel = 0; curpixel <= numpixels; curpixel++) {
+      let to = this.getCell(layer, x, y)
+      if (to === null) return 0
+
+      const ret = proc(this, from, to, x, y, userData)
+      if (ret !== 0) return ret
+
+      num += numadd // Increase the numerator by the top of the fraction
+      if (num >= den) { // Check if numerator >= denominator
+        num -= den // Calculate the new numerator value
+        x += xinc1 // Change the x as appropriate
+        y += yinc1 // Change the y as appropriate
+        from = to
+        to = this.getCell(layer, x, y)
+        if (to === null) return 0
+        const ret = proc(this, from, to, x, y, userData)
+        if (ret !== 0) return ret
+      }
+      x += xinc2 // Change the x as appropriate
+      y += yinc2 // Change the y as appropriate
+
+      from = to
+    }
+
+    return 0
+  }
+  static linePassableCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: LinePassableStruct): number {
+    const isCrusher = d.obj ? d.obj.getCrusherLevel() > 0 : false
+    const info = linePassableMovement
+    info.cell.x = to_x
+    info.cell.y = to_y
+    info.layer = to!.getLayer()
+    info.centerInCell = d.centerInCell
+    info.radius = d.radius
+    info.considerTransient = d.blocked
+    info.acceptableSurfaces = d.acceptableSurfaces
+    if (!pathfinder.checkForMovement(d.obj, info)) return 1 // bail out
+
+    if (info.allyFixedCount || info.enemyFixed) return 1 // bail out
+
+    if (!d.allowPinched && to!.getPinched()) return 1 // bail out.
+
+    if (from && to!.getLayer() !== PathfindLayerEnum.LAYER_GROUND && from.getLayer() === to!.getLayer()) {
+      if (to!.getType() === PathfindCell_CellType.CELL_CLEAR) return 0
+    }
+
+    if (pathfinder.validMovementPosition(isCrusher, d.acceptableSurfaces, to, from) === false) return 1 // bail out
+
+    return 0 // keep going
+  }
+  static groundPathPassableCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: GroundPathPassableStruct): number {
+    const curDiameter = pathfinder.clearCellForDiameter(d.crusher, to_x, to_y, to!.getLayer(), d.diameter)
+    if (curDiameter === d.diameter) return 0 //  good to go.
+    if (from && to!.getLayer() !== PathfindLayerEnum.LAYER_GROUND && from.getLayer() === to!.getLayer()) return 0
+
+    return 1 // failed.
+  }
+  static lineBlockedByObstacleCallback(_pathfinder: Pathfinder, _from: PathfindCell | null, to: PathfindCell | null, _to_x: number, _to_y: number, d: ViewBlockedStruct): number {
+    if (to !== null && to.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+      // we never block our own view!
+      if (to.isObstaclePresent(d.obj!.getID())) return 0
+
+      // nor does the object we're trying to see!
+      if (to.isObstaclePresent(d.objOther!.getID())) return 0
+
+      // if the obstacle is our container, ignore it as an obstacle.
+      if (to.isObstaclePresent(getContainerID(d.obj))) return 0
+
+      // @todo: if the obstacle is objOther's container, AND it's a "visible" container, ignore it.
+
+      // if the obstacle is the item to which we are slaved, ignore it as an obstacle.
+      if (to.isObstaclePresent(getSlaverID(d.obj!))) return 0
+
+      // if the obstacle is the item to which objOther is slaved, ignore it as an obstacle.
+      if (to.isObstaclePresent(getSlaverID(d.objOther!))) return 0
+
+      // if the obstacle is transparent, ignore it, since this callback is only used for line-of-sight. (srj)
+      if (to.isObstacleTransparent()) return 0
+
+      return 1 // bail early
+    }
+
+    return 0 // keep going
+  }
   static tightenPathCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: TightenPathStruct): number {
     if (from === null || to === null) return 0
     if (d.layer !== to.getLayer()) {
@@ -5769,7 +7349,44 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return 0 // keep going
   }
-  static attackBlockedByObstacleCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::attackBlockedByObstacleCallback') }
+  static attackBlockedByObstacleCallback(_pathfinder: Pathfinder, _from: PathfindCell | null, to: PathfindCell | null, _to_x: number, _to_y: number, d: ViewAttackBlockedStruct): number {
+    if (d.skipCount > 0) {
+      d.skipCount--
+      return 0
+    }
+    if (to !== null && to.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+      // we never block our own view!
+      if (to.isObstaclePresent(d.obj!.getID())) return 0
+
+      if (d.victim) {
+        // nor does the object we're trying to attack!
+        if (to.isObstaclePresent(d.victim.getID())) return 0
+        // if the obstacle is the item to which objOther is slaved, ignore it as an obstacle.
+        if (to.isObstaclePresent(getSlaverID(d.victim))) return 0
+      }
+
+      // if the obstacle is our container, ignore it as an obstacle.
+      if (to.isObstaclePresent(getContainerID(d.obj))) return 0
+
+      // @todo: if the obstacle is objOther's container, AND it's a "visible" container, ignore it.
+
+      // if the obstacle is the item to which we are slaved, ignore it as an obstacle.
+      if (to.isObstaclePresent(getSlaverID(d.obj!))) return 0
+
+      if (to.isObstacleTransparent()) return 0
+      //Kris: Added the check for victimCell because in China01 -- after the intro, NW of your
+      //base is a cream colored building that lies in a negative coord. When you order units to
+      //force attack it, it crashes.
+      if (d.victimCell && to.isObstaclePresent(d.victimCell.getObstacleID())) {
+        // Victim is inside the bounds of another object.  We don't let this block us,
+        // as usually it is on the edge and it looks like we should be able to shoot it. jba.
+        return 0
+      }
+      return 1 // bail early
+    }
+
+    return 0 // keep going
+  }
   static examineCellsCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: ExamineCellsStruct): number {
     if (pathfinder.m_isTunneling) return 1 // abort.
     if (from && to) {
@@ -5909,7 +7526,18 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return 0 // keep going
   }
-  static segmentIntersectsBuildingCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::segmentIntersectsBuildingCallback') }
+  static segmentIntersectsBuildingCallback(_pathfinder: Pathfinder, _from: PathfindCell | null, to: PathfindCell | null, _to_x: number, _to_y: number, d: segmentIntersectsStruct): number {
+    if (to !== null && to.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+      const obj = G.TheGameLogic!.findObjectByID(to.getObstacleID())
+      if (obj && obj.isKindOf(KindOfType.KINDOF_AIRCRAFT_PATH_AROUND)) {
+        if (obj.getID() === d.ignoreBuilding) return 0
+        d.theTallBuilding = obj
+        return 1
+      }
+    }
+
+    return 0 // keep going
+  }
   /** Classify all cells in grid as obstacles, etc. */
   classifyMap(): void {
     const map = this.m_map!
@@ -6339,7 +7967,18 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     cellIndex!.y = REAL_TO_INT(fround(pos!.y / PATHFIND_CELL_SIZE))
   }
   evaluateCell(newCell: PathfindCell | null, parentCell: PathfindCell | null, locomotorSet: LocomotorSet, centerInCell: boolean, radius: number, obj: Object | null, attackDistance: number): boolean { return untranslated('Pathfinder::evaluateCell') }
-  buildActualPath(obj: Object | null, acceptableSurfaces: number, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, blocked: boolean): Path | null { return untranslated('Pathfinder::buildActualPath') }
+  buildActualPath(obj: Object | null, acceptableSurfaces: number, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, blocked: boolean): Path | null {
+    const path = new Path()
+
+    if (goalCell!.getPinched() && goalCell!.getParentCell() && !goalCell!.getParentCell()!.getPinched()) goalCell = goalCell!.getParentCell()
+
+    this.prependCells(path, fromPos, goalCell, center)
+
+    // cleanup the path by checking line of sight
+    path.optimize(obj, acceptableSurfaces, blocked)
+
+    return path
+  }
   /** Work backwards from goal cell to construct final path. */
   buildGroundPath(isCrusher: boolean, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, pathDiameter: number): Path | null {
     const path = new Path()
@@ -6378,7 +8017,61 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return path
   }
-  prependCells(path: Path | null, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean): void { return untranslated('Pathfinder::prependCells') }
+  prependCells(path: Path | null, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean): void {
+    // traverse path cells in REVERSE order, creating path in desired order
+    // skip the LAST node, as that will be in the same cell as the unit itself - so use the unit's position
+    const pos = prependPos
+    let cell: PathfindCell
+    let prevCell: PathfindCell | null = null
+    const goalCellNull = goalCell!.getParentCell() === null
+    for (cell = goalCell!; cell.getParentCell(); cell = cell.getParentCell()!) {
+      this.m_zoneManager.setPassable(cell.getXIndex(), cell.getYIndex(), true)
+      this.adjustCoordToCell(cell.getXIndex(), cell.getYIndex(), center, pos, cell.getLayer())
+      if (prevCell && cell.getXIndex() === prevCell.getXIndex() && cell.getYIndex() === prevCell.getYIndex()) {
+        // transitioning layers.
+        let layer = cell.getLayer()
+        if (layer === PathfindLayerEnum.LAYER_GROUND) layer = prevCell.getLayer()
+        path!.getFirstNode()!.setLayer(layer)
+        continue
+      }
+
+      let canOptimize = true
+      if (cell.getType() === PathfindCell_CellType.CELL_CLIFF) {
+        if (prevCell && prevCell.getType() !== PathfindCell_CellType.CELL_CLIFF) {
+          if (path!.getFirstNode()) path!.getFirstNode()!.setCanOptimize(false)
+        }
+      } else {
+        if (prevCell && prevCell.getType() === PathfindCell_CellType.CELL_CLIFF) canOptimize = false
+      }
+
+      path!.prependNode(pos, cell.getLayer())
+      path!.getFirstNode()!.setCanOptimize(canOptimize)
+      if (cell.isBlockedByAlly()) path!.setBlockedByAlly(true)
+      if (prevCell) prevCell.clearParentCell()
+      prevCell = cell
+    }
+
+    // The original crashes when the starting cell has a dangling parent that contains no pathing information.
+    // The reference takes the cell before it, which should be the actual starting cell, cleans up and goes on.
+    const crashed: boolean = !AIPathfind.s_useFixedPathfinding && !cell.hasInfo()
+    if (crashed) cell = prevCell!
+
+    this.m_zoneManager.setPassable(cell.getXIndex(), cell.getYIndex(), true)
+    if (goalCellNull) {
+      // Very short path.
+      this.adjustCoordToCell(cell.getXIndex(), cell.getYIndex(), center, pos, cell.getLayer())
+      path!.prependNode(pos, cell.getLayer())
+    }
+    // put actual start position as first node on the path, so it begins right at the unit's feet
+    if (fromPos!.x !== path!.getFirstNode()!.getPosition()!.x || fromPos!.y !== path!.getFirstNode()!.getPosition()!.y) {
+      path!.prependNode(fromPos, cell.getLayer())
+    }
+
+    if (crashed) {
+      AIPathfind.s_useFixedPathfinding = true
+      this.forceCleanCells()
+    }
+  }
   /** Show all cells touched in the last search: only in a debug build. */
   debugShowSearch(pathFound: boolean): void { }
   static validLocomotorSurfacesForCellType(t: PathfindCell_CellType): number {
@@ -6428,4 +8121,148 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     // insert newCell in open list such that open list is sorted, smallest total path cost first
     newCell.putOnSortedOpenList(this.m_openList)
   }
+}
+
+// ---- What AIPathfind.cpp keeps to itself from tightenPath to its end. ----
+
+/**
+ * return 0 to continue iterating the line, nonzero to terminate the iteration.
+ * the nonzero result will be returned as the result of iterateCellsAlongLine().
+ * iterateCellsAlongLine will return zero if it completes.
+ */
+export type CellAlongLineProc<T> = (pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: T) => number
+
+interface segmentIntersectsStruct {
+  theTallBuilding: Object | null
+  ignoreBuilding: ObjectID
+}
+interface ViewBlockedStruct {
+  obj: Object | null
+  objOther: Object | null
+}
+interface ViewAttackBlockedStruct {
+  obj: Object | null
+  victim: Object | null
+  victimCell: PathfindCell | null
+  skipCount: number
+}
+interface LinePassableStruct {
+  obj: Object | null
+  acceptableSurfaces: number
+  radius: number
+  centerInCell: boolean
+  blocked: boolean
+  allowPinched: boolean
+}
+interface GroundPathPassableStruct {
+  diameter: number
+  crusher: boolean
+}
+
+const FLT_MAX = 3.4028234663852886e38
+
+/** The cell of a unit that is on no cell. */
+const NO_CELL = new ICoord2D(-1, -1)
+
+// Scratch objects. The first two are read as soon as getRadiusAndCenter has written them. Those of the searches are free for all of them, since the searches
+// share the open list and so never run inside each other.
+const outRadius = ref(0)
+const outCenter = ref(false)
+const searchFrom = new Coord3D()
+const searchTo = new Coord3D()
+const searchDelta = new Coord3D()
+const searchCellCenter = new Coord3D()
+const searchStartCell = new ICoord2D()
+const searchCell = new ICoord2D()
+const searchBounds = new Region2D()
+const searchLineStart = new Coord2D()
+const searchLineEnd = new Coord2D()
+const searchInfo = new TCheckMovementInfo()
+const prependPos = new Coord3D()
+const lineStartCell = new ICoord2D()
+const lineEndCell = new ICoord2D()
+const tightenPathInfo = new TightenPathStruct()
+const linePassableMovement = new TCheckMovementInfo()
+const linePassableInfo: LinePassableStruct = { obj: null, acceptableSurfaces: 0, radius: 0, centerInCell: false, blocked: false, allowPinched: false }
+const groundPathPassableInfo: GroundPathPassableStruct = { diameter: 0, crusher: false }
+const viewAttackBlockedInfo: ViewAttackBlockedStruct = { obj: null, victim: null, victimCell: null, skipCount: 0 }
+const updateNewCell = new ICoord2D()
+const updateCurCell = new ICoord2D()
+const oldCell = new ICoord2D()
+const cellNdx = new ICoord2D()
+const m_extentBytes = new Int32Array(4)
+
+/** Out of getMoveAwayFromPath, where it stands twice. */
+function pathInRegion(path: Path, bounds: Region2D): boolean {
+  for (let node = path.getFirstNode(); node && node.getNextOptimized(); node = node.getNextOptimized()) {
+    searchLineStart.x = node.getPosition()!.x
+    searchLineStart.y = node.getPosition()!.y
+    searchLineEnd.x = node.getNextOptimized()!.getPosition()!.x
+    searchLineEnd.y = node.getNextOptimized()!.getPosition()!.y
+    if (LineInRegion(searchLineStart, searchLineEnd, bounds)) return true
+  }
+  return false
+}
+
+/** Out of updatePos and removePos: takes the unit from the cells where it was. */
+function clearPosUnit(pathfinder: Pathfinder, obj: Object, layer: PathfindLayerEnum, curCell: ICoord2D, radius: number, numCellsAbove: number): void {
+  if (curCell.x >= 0 && curCell.y >= 0) {
+    for (let i = curCell.x - radius; i < curCell.x + numCellsAbove; i++) {
+      for (let j = curCell.y - radius; j < curCell.y + numCellsAbove; j++) {
+        cellNdx.x = i
+        cellNdx.y = j
+        let cell = pathfinder.getCell(layer, i, j)
+        if (cell) {
+          if (cell.getPosUnit() === obj.getID()) cell.setPosUnit(ObjectID.INVALID_ID, cellNdx)
+        }
+        if (layer !== PathfindLayerEnum.LAYER_GROUND) {
+          // Remove from the ground, if present.
+          cell = pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)
+          if (cell) {
+            if (cell.getPosUnit() === obj.getID()) cell.setPosUnit(ObjectID.INVALID_ID, cellNdx)
+          }
+        }
+      }
+    }
+  }
+}
+
+function getSlaverID(o: Object): ObjectID {
+  for (const update of o.getBehaviorModules()) {
+    const sdu = update.getSlavedUpdateInterface()
+    if (sdu !== null) return sdu.getSlaverID()
+  }
+
+  return ObjectID.INVALID_ID
+}
+
+function getContainerID(o: Object | null): ObjectID {
+  const container = o ? o.getContainedBy() : null
+  return container ? container.getID() : ObjectID.INVALID_ID
+}
+
+function computeNormalRadialOffset(from: Coord3D, insert: Coord3D, to: Coord3D, obj: Object, radius: number): void {
+  const dx = fround(to.x - from.x)
+  const dy = fround(to.y - from.y)
+  const objPos = obj.getPosition()!
+
+  const objDx = fround(objPos.x - from.x)
+  const objDy = fround(objPos.y - from.y)
+
+  const crossProduct = fround(fround(dx * objDy) - fround(dy * objDx))
+
+  const fromToNormal = new Coord3D()
+  fromToNormal.z = 0
+  if (crossProduct > 0) {
+    fromToNormal.x = dy
+    fromToNormal.y = -dx
+  } else {
+    fromToNormal.x = -dy
+    fromToNormal.y = dx
+  }
+  fromToNormal.normalize()
+  const length = radius
+  insert.set(obj.getPosition()!)
+  insert.x = fround(insert.x + fround(fromToNormal.x * length))
+  insert.y = fround(insert.y + fround(fromToNormal.y * length))
 }
