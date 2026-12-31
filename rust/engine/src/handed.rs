@@ -4,10 +4,8 @@
 use bitflags::*;
 use enums::*;
 use fields::fields;
-use files::FileSystem;
 use math::matrix3d::Matrix3D;
 use object::*;
-use text::shown;
 use xfer::State;
 
 fields! {
@@ -72,32 +70,4 @@ impl Handed {
         assert!(bytes.is_empty(), "the page has written more than this engine reads");
         handed
     }
-}
-
-/// The rules as far as this engine reads them itself.
-pub fn rulesFrom(files: &FileSystem) -> Rules {
-    let mut rules = Rules::default();
-    let gameData = |token: &[u8]| -> Option<ini::INIBlockParse<Rules>> {
-        Some(match token {
-            b"Gravity" => |ini, rules| {
-                rules.m_gravity = INI::parseAccelerationReal(ini)?;
-                Ok(())
-            },
-            _ => |_, _| Ok(()),
-        })
-    };
-    type Blocks = fn(&[u8]) -> Option<ini::INIBlockParse<Rules>>;
-    for (name, block) in [
-        ("Data\\INI\\Default\\GameData.ini", gameData as Blocks),
-        ("Data\\INI\\GameData.ini", gameData),
-        ("Data\\INI\\Weapon.ini", theTypeTable),
-        ("Data\\INI\\Locomotor.ini", theTypeTable),
-        ("Data\\INI\\Armor.ini", theTypeTable),
-    ] {
-        let name = name.as_bytes();
-        let mut bytes = files.readFile(name).unwrap_or_else(|| panic!("{} is missing", shown(name)));
-        INI::ready(&mut bytes);
-        INI::new(&bytes, name, INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, block).unwrap_or_else(|e| panic!("{e}"))
-    }
-    rules
 }

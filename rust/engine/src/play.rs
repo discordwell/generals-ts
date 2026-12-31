@@ -1,6 +1,6 @@
 //! A game under the client of the engine in TypeScript: that one starts the map, then this one has every frame, and says behind each what has become of whom (twins.rs).
 
-use crate::handed::{Handed, HandedObject, HandedTemplate, rulesFrom};
+use crate::handed::{Handed, HandedObject, HandedTemplate};
 use crate::twins::{Twins, bodyOf};
 use bitflags::DisabledMaskType;
 use enums::*;
@@ -28,12 +28,11 @@ impl Play {
         files.mount(b"", folders[0].clone());
         files.mount(b"C:\\Generals\\", folders[1].clone());
         files.init(b"C:\\Generals\\");
-        let mut rules = rulesFrom(&files);
-        rules.m_groundStiffness = handed.groundStiffness;
-        rules.m_unitDamagedThresh = handed.unitDamagedThresh;
-        rules.m_unitReallyDamagedThresh = handed.unitReallyDamagedThresh;
-        rules.m_historicDamageLimit = handed.historicDamageLimit;
-        rules.m_healthBonus = [1.0; 4]; // until `rules` reads the global data
+        let mut rules = Rules::load(&files).unwrap_or_else(|e| panic!("{e}"));
+        rules.TheGlobalData.m_groundStiffness = handed.groundStiffness;
+        rules.TheGlobalData.m_unitDamagedThresh = handed.unitDamagedThresh;
+        rules.TheGlobalData.m_unitReallyDamagedThresh = handed.unitReallyDamagedThresh;
+        rules.TheGlobalData.m_historicDamageLimit = handed.historicDamageLimit;
         let mut page = FromPage::default();
         let templates: Vec<ThingTemplateRef> = handed.templates.iter().map(|it| putTemplate(&mut rules, &mut page, it)).collect();
 
@@ -99,10 +98,10 @@ fn putTemplate(rules: &mut Rules, page: &mut FromPage, it: &HandedTemplate) -> T
             armors.push(ArmorTemplateSet { m_template: rules.TheArmorStore.find(armor), ..Default::default() })
         }
         let data = ActiveBodyModuleData { m_maxHealth: it.maxHealth, m_initialHealth: it.initialHealth, ..Default::default() };
-        modules.push(ModuleInfo { class: ActiveBody::NUMBER, data: rules.moduleDatas.add(data) })
+        modules.push(ModuleInfo { class: ActiveBody::NUMBER, data: rules.moduleDatas.add(data), ..Default::default() })
     }
     if it.hasAI {
-        modules.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: rules.moduleDatas.add(UpdateModuleData::default()) })
+        modules.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: rules.moduleDatas.add(AIUpdateModuleData::default()), ..Default::default() })
     }
     let template = ThingTemplate {
         m_nameString: it.name.clone(),

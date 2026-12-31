@@ -154,7 +154,7 @@ impl Object {
             classes::OBJECT_WEAPON_STATUS_HELPER => b"ModuleTag_WeaponStatusHelper",
             classes::FIRING_TRACKER => b"ModuleTag_FiringTrackerHelper",
             classes::TEMP_WEAPON_BONUS_HELPER => b"ModuleTag_TempWeaponBonusHelper",
-            _ => return rules(w).TheNameKeyGenerator.keyToName(data::<UpdateModuleData>(w, module).m_moduleTagNameKey).clone(),
+            _ => return rules(w).TheNameKeyGenerator.keyToName(data::<BehaviorModuleData>(w, module).m_moduleTagNameKey).clone(),
         };
         helper.into()
     }

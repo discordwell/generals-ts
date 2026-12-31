@@ -2,7 +2,7 @@
 
 use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
-use contain::{GarrisonContainModuleData, MAX_GARRISON_POINTS, OpenContainMembers};
+use contain::{MAX_GARRISON_POINTS, OpenContainMembers};
 use damage::ObjectDamage;
 use enums::*;
 use math::basetype::Coord3D;
@@ -22,12 +22,15 @@ struct Scene {
 }
 fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
     let mut rules = Rules {
-        m_gravity: -1.0,
-        m_groundStiffness: 0.5,
-        m_unitDamagedThresh: 0.7,
-        m_unitReallyDamagedThresh: 0.35,
-        m_historicDamageLimit: 60,
-        m_healthBonus: [1.0, 1.25, 1.5, 2.0],
+        TheGlobalData: GlobalData {
+            m_gravity: -1.0,
+            m_groundStiffness: 0.5,
+            m_unitDamagedThresh: 0.7,
+            m_unitReallyDamagedThresh: 0.35,
+            m_historicDamageLimit: 60,
+            m_healthBonus: [1.0, 1.25, 1.5, 2.0],
+            ..Default::default()
+        },
         ..Default::default()
     };
     change(&mut rules);
@@ -51,13 +54,13 @@ fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
     let inside = GarrisonContainModuleData { base: OpenContainModuleData { m_containMax: 2, ..Default::default() }, ..Default::default() };
     let physics = PhysicsBehaviorModuleData { m_minFallSpeedForDamage: 0.0, ..Default::default() };
     rules.TheThingFactory[soldier].m_behaviorModuleInfo = vec![
-        ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics) },
-        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(100.0)) },
-        ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(UpdateModuleData::default()) },
+        ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() },
+        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(100.0)), ..Default::default() },
+        ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(AIUpdateModuleData::default()), ..Default::default() },
     ];
     rules.TheThingFactory[house].m_behaviorModuleInfo = vec![
-        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(1000.0)) },
-        ModuleInfo { class: contain::GarrisonContain::NUMBER, data: datas.add(inside) },
+        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(1000.0)), ..Default::default() },
+        ModuleInfo { class: contain::GarrisonContain::NUMBER, data: datas.add(inside), ..Default::default() },
     ];
     let gun = WeaponTemplate {
         m_primaryDamage: 60.0,

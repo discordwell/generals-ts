@@ -32,13 +32,6 @@ fields! {
 }
 class!(UndeadBody = classes::UNDEAD_BODY, shared, is ActiveBody BodyModule BehaviorModule);
 
-fields! {
-    pub struct UndeadBodyModuleData : ActiveBodyModuleData {
-        m_secondLifeMaxHealth: Real = 1.0, "SecondLifeMaxHealth": INI::parseReal;
-    }
-}
-module_data!(UndeadBodyModuleData: ActiveBodyModuleData);
-
 impl UndeadBody {
     pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 

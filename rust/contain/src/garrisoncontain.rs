@@ -31,20 +31,6 @@ const HUGE_FRAME_IN_FUTURE: u32 = 0x00ff_ffff;
 
 fields! {
     #[derive(Clone)]
-    pub struct GarrisonContainModuleData : OpenContainModuleData {
-        /// if T, then I heal objects that are inside of me
-        m_doIHealObjects: bool, "HealObjects": INI::parseBool;
-        /// the number of frames something inside of me takes to heal
-        m_framesForFullHeal: Real = 1.0, "TimeForFullHeal": INI::parseDurationReal;
-        /// a sensible default for a garrison container... few exceptions, firebase is one
-        m_isEnclosingContainer: bool = true, "IsEnclosingContainer": INI::parseBool;
-        m_immuneToClearBuildingAttacks: bool, "ImmuneToClearBuildingAttacks": INI::parseBool;
-    }
-}
-module_data!(GarrisonContainModuleData: OpenContainModuleData);
-
-fields! {
-    #[derive(Clone)]
     pub struct GarrisonPointData, state {
         /// object at this garrison point
         object: Option<Obj>, state;

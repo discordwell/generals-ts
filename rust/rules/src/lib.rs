@@ -16,28 +16,41 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! The rules of the game as they stand in its INI files: weapons, armor, locomotors, sciences and, of the modules, PhysicsBehavior. The rest joins them here, each file of the C++ in one of its own.
+//! The rules of the game as they stand in its INI files, a file for each of the original's: things and the data of all their modules, weapons, armor, locomotors, sciences, upgrades, special powers, global data. `Rules::load` reads the player's files as GameEngine::init does.
 //!
 //! What is declared with `fields!` is read by it. A parse function that looks a name up gets `&mut Rules`.
 
 mod armor;
 mod armorset;
+pub mod classes;
+mod geometry;
+mod globaldata;
+mod load;
 mod locomotor;
+mod modules;
 mod names;
-mod physicsupdate;
+mod productionprerequisite;
 mod science;
+mod specialpower;
 mod store;
 mod thingtemplate;
+mod upgrade;
 mod weapon;
 mod weaponset;
 pub use armor::*;
 pub use armorset::*;
+pub use geometry::*;
+pub use globaldata::*;
+pub use load::theTypeTable;
 pub use locomotor::*;
+pub use modules::*;
 pub use names::*;
-pub use physicsupdate::*;
+pub use productionprerequisite::*;
 pub use science::*;
+pub use specialpower::*;
 pub use store::*;
 pub use thingtemplate::*;
+pub use upgrade::*;
 pub use weapon::*;
 pub use weaponset::*;
 
@@ -46,56 +59,38 @@ pub type Real = f32;
 
 use enums::ScienceType;
 use formats::gametext::GameText;
-use text::{AsciiString, NameKeyGenerator, NameKeyType, UnicodeString, equalNoCase, isNone};
+use ini::Parse;
+pub use text::NameKeyType;
+use text::{AsciiString, NameKeyGenerator, UnicodeString, equalNoCase, isNone};
 
 /// All stores of templates.
 #[derive(Default)]
 pub struct Rules {
+    /// All files are read: what comes now is a map's.
+    pub isLoaded: bool,
     pub TheNameKeyGenerator: NameKeyGenerator,
+    pub TheGameText: GameText,
+    pub TheGlobalData: GlobalData,
+    /// While a map has changed them
+    pub m_globalDataOfTheFiles: Option<Box<GlobalData>>,
+    /// AIData's: whether civilians run from who scares them
+    pub m_enableRepulsors: bool,
     pub TheScienceStore: ScienceStore,
     pub TheArmorStore: ArmorStore,
     pub TheLocomotorStore: LocomotorStore,
     pub TheWeaponStore: WeaponStore,
+    pub TheSpecialPowerStore: SpecialPowerStore,
+    pub m_nextSpecialPowerID: u32,
+    pub TheUpgradeCenter: UpgradeCenter,
     pub TheThingFactory: ThingFactory,
+    pub m_nextTemplateID: u16,
     pub moduleDatas: ModuleDatas,
     // These have only their names yet.
-    pub TheFXListStore: Known,
-    pub TheParticleSystemManager: Known,
-    /// GlobalData's
-    pub m_gravity: Real,
-    /// AIData's: whether civilians run from who scares them
-    pub m_enableRepulsors: bool,
-    pub m_groundStiffness: Real,
-    pub m_unitDamagedThresh: Real,
-    pub m_unitReallyDamagedThresh: Real,
-    pub m_historicDamageLimit: u32,
-    pub m_healthBonus: [Real; 4],
-    pub m_weaponBonusSet: WeaponBonusSet,
-    pub TheGameText: GameText,
-}
-
-/// The names of a store that is not here yet.
-#[derive(Default)]
-pub struct Known(std::collections::BTreeSet<NameKeyType>);
-impl Known {
-    pub fn add(&mut self, key: NameKeyType) {
-        self.0.insert(key);
-    }
-    /// NAMEKEY_INVALID when there is none of the name.
-    pub fn find(&self, key: NameKeyType) -> NameKeyType {
-        if self.0.contains(&key) { key } else { text::NAMEKEY_INVALID }
-    }
-}
-
-/// INI.cpp's theTypeTable
-pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
-    Some(match token {
-        b"Armor" => ArmorStore::parseArmorDefinition,
-        b"Locomotor" => LocomotorStore::parseLocomotorTemplateDefinition,
-        b"Science" => ScienceStore::friend_parseScienceDefinition,
-        b"Weapon" => WeaponStore::parseWeaponTemplateDefinition,
-        _ => return None,
-    })
+    pub TheFXListStore: Overridables<FXList>,
+    pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,
+    pub TheObjectCreationListStore: Overridables<ObjectCreationList>,
+    pub TheDamageFXStore: Overridables<DamageFX>,
+    pub TheCommandButtons: Overridables<CommandButton>,
 }
 
 // The parse functions of INI.cpp that look something up.
@@ -121,19 +116,6 @@ pub fn parseAndTranslateLabel(ini: &mut INI, rules: &mut Rules) -> Result<Unicod
 pub fn parseWeaponTemplate(ini: &mut INI, rules: &mut Rules) -> Result<WeaponTemplateRef> {
     Ok(rules.findWeaponTemplate(ini.getNextToken()?))
 }
-pub fn parseFXList(ini: &mut INI, rules: &mut Rules) -> Result<NameKeyType> {
-    let name = ini.getNextToken()?;
-    if isNone(name) {
-        return Ok(text::NAMEKEY_INVALID);
-    }
-    let key = rules.TheNameKeyGenerator.nameToKey(name);
-    Ok(rules.TheFXListStore.find(key))
-}
-
-pub fn parseParticleSystemTemplate(ini: &mut INI, rules: &mut Rules) -> Result<NameKeyType> {
-    let key = rules.TheNameKeyGenerator.nameToKey(ini.getNextToken()?);
-    Ok(rules.TheParticleSystemManager.find(key))
-}
 /// Of an AudioEventRTS only the name yet.
 pub fn parseAudioEventRTS(ini: &mut INI, name: &mut AsciiString) -> Result<()> {
     let token = ini.getNextToken()?;
@@ -142,9 +124,54 @@ pub fn parseAudioEventRTS(ini: &mut INI, name: &mut AsciiString) -> Result<()> {
     }
     Ok(())
 }
+/// The same for one that is not there where the file says NoSound.
+pub fn parseDynamicAudioEventRTS(ini: &mut INI) -> Result<AsciiString> {
+    let token = ini.getNextToken()?;
+    Ok(if equalNoCase(token, b"NoSound") { AsciiString::default() } else { token.into() })
+}
 /// For an Int whose table has a function for an UnsignedInt.
 pub fn signed(parse: fn(&mut INI) -> Result<u32>) -> impl Fn(&mut INI) -> Result<i32> {
     move |ini| parse(ini).map(|n| n as i32)
 }
-/// x
-pub fn zz() {}
+/// For an UnsignedInt whose table has a function for an Int.
+pub fn unsigned(parse: fn(&mut INI) -> Result<i32>) -> impl Fn(&mut INI) -> Result<u32> {
+    move |ini| parse(ini).map(|n| n as u32)
+}
+
+// What the tables of the C++ say with an offset.
+
+/// One of a row
+pub fn place<T, C: ?Sized, How, const N: usize>(at: i32, parse: impl Parse<T, C, How>) -> impl FnOnce(&mut INI, &mut [T; N], &mut C) -> Result<()> {
+    move |ini, all, cx| parse.parse(ini, &mut all[at as usize], cx)
+}
+/// One of a table
+pub fn places<T, C: ?Sized, How, const N: usize, const M: usize>(
+    row: i32,
+    at: i32,
+    parse: impl Parse<T, C, How>,
+) -> impl FnOnce(&mut INI, &mut [[T; M]; N], &mut C) -> Result<()> {
+    move |ini, all, cx| parse.parse(ini, &mut all[row as usize][at as usize], cx)
+}
+/// A field of one of a row
+pub fn part<S, T, C: ?Sized, How, const N: usize>(
+    at: i32,
+    field: fn(&mut S) -> &mut T,
+    parse: impl Parse<T, C, How>,
+) -> impl FnOnce(&mut INI, &mut [S; N], &mut C) -> Result<()> {
+    move |ini, all, cx| parse.parse(ini, field(&mut all[at as usize]), cx)
+}
+/// All tokens of the line. There has to be one.
+pub fn eachToken(ini: &mut INI, mut does: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+    let mut next = Some(ini.getNextToken()?);
+    while let Some(token) = next {
+        does(token)?;
+        next = ini.getNextTokenOrNull()
+    }
+    Ok(())
+}
+/// A name and how many of it, 1 where no number stands.
+pub fn nameAndCount(ini: &mut INI) -> Result<(AsciiString, i32)> {
+    let name = ini.getNextToken()?.into();
+    let count = ini.getNextTokenOrNull().map_or(Ok(1), INI::scanInt)?;
+    Ok((name, count))
+}

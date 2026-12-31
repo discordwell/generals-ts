@@ -31,40 +31,6 @@ use text::AsciiString;
 use world::{BehaviorModule, Idx, W};
 use xfer::State;
 
-fields! {
-    #[derive(Clone)]
-    pub struct GeometryInfo, version 1 {
-        m_type: GeometryType, save;
-        m_isSmall: bool, save;
-        m_height: Real, save;
-        m_majorRadius: Real, save;
-        m_minorRadius: Real, save;
-        m_boundingCircleRadius: Real, save;
-        m_boundingSphereRadius: Real, save;
-    }
-}
-// What the shape will say itself, once `rules` has it whole.
-impl GeometryInfo {
-    pub fn getBoundingCircleRadius(&self) -> Real {
-        self.m_boundingCircleRadius
-    }
-    pub fn getBoundingSphereRadius(&self) -> Real {
-        self.m_boundingSphereRadius
-    }
-    pub fn getMaxHeightAbovePosition(&self) -> Real {
-        self.m_height
-    }
-    pub fn getZDeltaToCenterPosition(&self) -> Real {
-        self.m_height * 0.5
-    }
-    pub fn calcPitches(&self, _: &Coord3D, _: &GeometryInfo, _: &Coord3D) -> (Real, Real) {
-        (0.0, 0.0)
-    }
-    pub fn getCenterPosition(&self, pos: &Coord3D) -> Coord3D {
-        Coord3D { x: pos.x, y: pos.y, z: pos.z + self.m_height * 0.5 }
-    }
-}
-
 const VALID_DIRVECTOR: i32 = 1;
 fields! {
     /// The base class of Object and Drawable: its template and where it is.
@@ -347,7 +313,7 @@ impl Object {
     }
     /// If it's high enough that it will take more than 3 frames to return to the ground, then it's significantly airborne.  jba
     pub fn isSignificantlyAboveTerrain(w: &W, this: Obj) -> bool {
-        Self::getHeightAboveTerrain(w, this) > -(3.0 * 3.0) * rules(w).m_gravity
+        Self::getHeightAboveTerrain(w, this) > -(3.0 * 3.0) * rules(w).TheGlobalData.m_gravity
     }
 }
 

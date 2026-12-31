@@ -126,7 +126,7 @@ fn affects(mask: u32, what: WeaponAffectsMaskType) -> bool {
 /// WeaponTemplate::trimOldHistoricDamage, and what dealDamageInternal makes of the rest
 fn processHistoricDamage(w: &mut Now, this: WeaponTemplateRef, source: Option<Obj>, pos: &Coord3D) {
     let t = &rules(w).TheWeaponStore[this];
-    let (frameNow, limit) = (w.getFrame(), rules(w).m_historicDamageLimit);
+    let (frameNow, limit) = (w.getFrame(), rules(w).TheGlobalData.m_historicDamageLimit);
     let all = w.the_mut::<WeaponStoreState>().historic(this);
     // since they are in strict chronological order, stop as soon as we get to a nonexpired one. The date wraps around while the game is younger than the limit: then every entry counts as old.
     let expirationDate = frameNow.wrapping_sub(limit);

@@ -182,7 +182,7 @@ impl PhysicsBehavior {
         }
         const MIN_STIFF: Real = 0.01;
         const MAX_STIFF: Real = 0.99;
-        let mut stiffness = rules(w).m_groundStiffness;
+        let mut stiffness = rules(w).TheGlobalData.m_groundStiffness;
         if stiffness < MIN_STIFF {
             stiffness = MIN_STIFF
         }
@@ -256,7 +256,7 @@ impl PhysicsBehavior {
 
         if !w[me].isDisabledByType(DisabledType::DISABLED_HELD) {
             let mut mtx = *w[me].getTransformMatrix();
-            w[this].m_accel.z += rules(w).m_gravity;
+            w[this].m_accel.z += rules(w).TheGlobalData.m_gravity;
             Self::applyFrictionalForces(w, this);
 
             // integrate acceleration into velocity. when vel gets tiny, just clamp to zero

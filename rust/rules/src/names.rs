@@ -1,17 +1,58 @@
-//! References to templates whose stores are not here yet, so that modules can have them. Each goes from here when its store comes.
+//! Templates of which only the names are here yet, so that others can refer to them. Each goes from here when its file comes.
 
 use crate::*;
 use xfer::{Pointed, Saved, Xfer};
 
+/// `later!(FXList FXListRef TheFXListStore findFXList parseFXList)`: a template of which there is only the name, its reference, its store and how it is looked up.
 macro_rules! later {
-    ($($T:ident $R:ident),*) => {$(
+    ($($T:ident $R:ident $find:ident $parse:ident $store:ident;)*) => {$(
         #[derive(Clone, Default, Debug)]
-        pub struct $T;
+        pub struct $T {
+            pub m_name: AsciiString,
+        }
         pub type $R = Ref<$T>;
+        impl Rules {
+            pub fn $find(&mut self, name: &[u8]) -> $R {
+                if isNone(name) { Ref::NONE } else { self.$store.find(self.TheNameKeyGenerator.nameToKey(name)) }
+            }
+        }
+        impl Overridables<$T> {
+            /// Keeps the name of the block. Its lines are gone over.
+            pub fn nameOf(ini: &mut INI, rules: &mut Rules) -> Result<()> {
+                // Within another block such a word stands alone, or has a = behind it.
+                if let Some(name) = ini.getNextTokenOrNull()
+                    && !ini.getLine().contains(&b'=')
+                {
+                    let key = rules.TheNameKeyGenerator.nameToKey(name);
+                    if rules.$store.find(key).is_none() {
+                        rules.$store.put(key, $T { m_name: name.into() }, ini.getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES);
+                    }
+                }
+                Ok(())
+            }
+        }
+        pub fn $parse(ini: &mut INI, rules: &mut Rules) -> Result<$R> {
+            Ok(rules.$find(ini.getNextToken()?))
+        }
     )*};
 }
-later!(UpgradeTemplate UpgradeTemplateRef, ParticleSystemTemplate ParticleSystemTemplateRef, CommandButton CommandButtonRef);
-later!(DamageFX DamageFXRef, ObjectCreationList ObjectCreationListRef, FXList FXListRef, PolygonTrigger PolygonTriggerRef, Waypoint WaypointRef, AttackPriorityInfo AttackPriorityInfoRef);
+later! {
+    FXList FXListRef findFXList parseFXList TheFXListStore;
+    ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager;
+    ObjectCreationList ObjectCreationListRef findObjectCreationList parseObjectCreationList TheObjectCreationListStore;
+    DamageFX DamageFXRef findDamageFX parseDamageFX TheDamageFXStore;
+    CommandButton CommandButtonRef findCommandButton parseCommandButton TheCommandButtons;
+}
+/// Those of a map, which have no block in an INI file.
+#[derive(Clone, Default, Debug)]
+pub struct PolygonTrigger;
+pub type PolygonTriggerRef = Ref<PolygonTrigger>;
+#[derive(Clone, Default, Debug)]
+pub struct Waypoint;
+pub type WaypointRef = Ref<Waypoint>;
+#[derive(Clone, Default, Debug)]
+pub struct AttackPriorityInfo;
+pub type AttackPriorityInfoRef = Ref<AttackPriorityInfo>;
 
 /// Templates that a saved game names.
 pub trait Named {

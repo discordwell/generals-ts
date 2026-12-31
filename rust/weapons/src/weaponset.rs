@@ -355,7 +355,7 @@ impl Object {
         if me.m_ai.is_some() && me.m_weaponSet.hasAnyWeapon() {
             return true;
         }
-        (is(KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) && SpawnBehavior_canAnySlavesAttack(w, this)) || Object::getTemplate(w, this).m_isEnterGuard
+        (is(KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) && SpawnBehavior_canAnySlavesAttack(w, this)) || Object::getTemplate(w, this).m_enterGuard
     }
 
     /// Determines if the unit has any weapon that could conceivably harm the victim. this does not take range, ammo, etc. into account, but immutable weapon properties, such as "can you target airborne victims".

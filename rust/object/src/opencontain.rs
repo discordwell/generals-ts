@@ -19,31 +19,12 @@
 //! Translated to Rust and changed: OpenContain.h: what everybody has who holds others. What it does is in the crate `contain`.
 
 use crate::*;
-use bitflags::{KindOfMaskType, ModelConditionFlags};
+use bitflags::ModelConditionFlags;
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use std::collections::BTreeMap;
-
-fields! {
-    /// What the first containers ask for: the whole declaration comes out of tools/rustfields.ts.
-    #[derive(Clone)]
-    pub struct OpenContainModuleData : UpdateModuleData {
-        /// how many things we can have inside (-1 = "I don't care")
-        m_containMax: i32 = -1, "ContainMax": INI::parseInt;
-        m_damagePercentageToUnits: Real, "DamagePercentToUnits": INI::parsePercentToReal;
-        /// Turn off the hardcoded burn death when killing guys in transport
-        m_isBurnedDeathToUnits: bool = true, "BurnedDeathToUnits": INI::parseBool;
-        /// objects must have at least one of these kind of bits set to be contained by us
-        m_allowInsideKindOf: KindOfMaskType = KindOfMaskType::ALL, "AllowInsideKindOf": KindOfMaskType::parseFromINI;
-        /// objects must have NONE of these kind of bits set to be contained by us
-        m_forbidInsideKindOf: KindOfMaskType, "ForbidInsideKindOf": KindOfMaskType::parseFromINI;
-        m_passengersAllowedToFire: bool, "PassengersAllowedToFire": INI::parseBool;
-        m_weaponBonusPassedToPassengers: bool, "WeaponBonusPassedToPassengers": INI::parseBool;
-    }
-}
-module_data!(OpenContainModuleData: UpdateModuleData);
 
 pub const MAX_FIRE_POINTS: usize = OpenContain_MAX_FIRE_POINTS as usize;
 fields! {

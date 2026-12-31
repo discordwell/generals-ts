@@ -73,9 +73,12 @@ impl<T> xfer::State for Ref<T> {
 }
 
 struct Entry<T> {
+    key: NameKeyType,
     template: T,
     m_nextOverride: Ref<T>,
     m_isOverride: bool,
+    /// It was a map's, and that game is over. Whoever still refers to it finds it, as in the original.
+    isGone: bool,
 }
 
 /// Templates by the keys of their names, with overrides. As in the C++ a reference to a template goes on to its last override only where one asks for that.
@@ -99,9 +102,16 @@ impl<T> Overridables<T> {
         }
         at
     }
+    /// Under which name it was put here
+    pub fn keyOf(&self, at: Ref<T>) -> NameKeyType {
+        self.all[at.index()].key
+    }
+    pub fn isOverride(&self, at: Ref<T>) -> bool {
+        self.all[at.index()].m_isOverride
+    }
     /// All, in the order in which they were made, overrides too.
     pub fn iter(&self) -> impl Iterator<Item = (Ref<T>, &T)> {
-        self.all.iter().enumerate().map(|(i, entry)| (Ref::new(i), &entry.template))
+        self.all.iter().enumerate().filter(|(_, entry)| !entry.isGone).map(|(i, entry)| (Ref::new(i), &entry.template))
     }
 
     /// Under its name, in the place of the one that is there, or as its override.
@@ -121,18 +131,25 @@ impl<T> Overridables<T> {
             }
             self.byKey[key.0 as usize] = new;
         }
-        self.all.push(Entry { template, m_nextOverride: Ref::NONE, m_isOverride: isOverride });
+        self.all.push(Entry { key, template, m_nextOverride: Ref::NONE, m_isOverride: isOverride, isGone: false });
         new
     }
 
-    /// Takes the overrides away, and what only a map has. They all came after the files.
+    /// Takes the overrides away, and what only a map has.
     pub fn reset(&mut self) {
-        let Some(first) = self.all.iter().position(|entry| entry.m_isOverride) else { return };
-        assert!(self.all[first..].iter().all(|entry| entry.m_isOverride), "a template of the files behind an override");
-        self.all.truncate(first);
-        let gone = |at: &Ref<T>| at.is_some() && at.index() >= first;
-        self.byKey.iter_mut().filter(|at| gone(at)).for_each(|at| *at = Ref::NONE);
-        self.all.iter_mut().map(|entry| &mut entry.m_nextOverride).filter(|at| gone(at)).for_each(|at| *at = Ref::NONE);
+        for at in 0..self.all.len() {
+            let next = self.all[at].m_nextOverride;
+            if next.is_some() && self.all[next.index()].m_isOverride {
+                self.all[at].m_nextOverride = Ref::NONE
+            }
+            if self.all[at].m_isOverride && !self.all[at].isGone {
+                self.all[at].isGone = true;
+                let key = self.all[at].key.0 as usize;
+                if self.byKey[key] == Ref::new(at) {
+                    self.byKey[key] = Ref::NONE
+                }
+            }
+        }
     }
 }
 impl<T> Index<Ref<T>> for Overridables<T> {

@@ -35,13 +35,13 @@ fn read(text: &str) -> (Rules, Vec<(u32, AsciiString)>) {
             ["repulsors", are] => rules.m_enableRepulsors = are == "true",
             ["module", class, tag] => {
                 let m_moduleTagNameKey = rules.TheNameKeyGenerator.nameToKey(tag.as_bytes());
-                let base = UpdateModuleData { m_moduleTagNameKey, ..Default::default() };
+                let base = UpdateModuleData { base: BehaviorModuleData { m_moduleTagNameKey } };
                 let Some(class) = logic::MODULES.iter().find(|it| it.class.name == class).map(|it| it.class.number) else { continue };
                 let data = match class {
                     classes::PHYSICS_BEHAVIOR => rules.moduleDatas.add(PhysicsBehaviorModuleData { base, ..Default::default() }),
-                    _ => rules.moduleDatas.add(ActiveBodyModuleData { base, ..Default::default() }),
+                    _ => rules.moduleDatas.add(ActiveBodyModuleData { base: BodyModuleData { base: base.base }, ..Default::default() }),
                 };
-                rules.TheThingFactory[template].m_behaviorModuleInfo.push(ModuleInfo { class, data })
+                rules.TheThingFactory[template].m_behaviorModuleInfo.push(ModuleInfo { class, data, ..Default::default() })
             }
             ["upgrade", bit, name] => upgrades.push((bit.parse().expect("a bit"), name.into())),
             ["weapon", name] => {

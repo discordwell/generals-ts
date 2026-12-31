@@ -286,6 +286,13 @@ All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and 
 
 `node tools/rustfields.ts <GeneralsMD/Code> <class>...` writes the declaration from the class in `src/engine`, its table and the header of the C++, as a beginning to go on from by hand.
 
+### Rules
+
+- A template is a `Ref`, a number in its store: `rules(w).TheWeaponStore[weapon]`. `rules(w).thing(it)`, `specialPower(it)` give the last override, which is what the functions of the original ask. `keyOf` gives its name back.
+- The data of a module stand in `rust/rules/src/modules/`, a file for each of the original's, with the table of their tokens. `TheModuleFactory` lists all 212 kinds with the numbers of their classes. Where a constructor says more than `=` can, `module_data!(X: Base, set)` calls `X::set`.
+- **What is not kept yet:** of effects, particles, object creation lists, damage effects and command buttons only the names (`names.rs`), of a sound its name, of modules that draw their name and tag. Of global data what the logic asks.
+- A new game takes its rules fresh from the files. `Rules::reset` is there as well, since the original goes from one map to the next with what the last one has left behind: weapons, upgrades and locomotors of shared modules.
+
 ### Written by a tool, then by hand
 
 `node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`.
@@ -319,12 +326,12 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
 | `saves` | Saved games of the original: read, and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
-| `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
+| `rules` | What the INI files say: things with the data of all their modules, weapons, armor, locomotors, sciences, upgrades, special powers, global data. `Rules::load` reads a player's folder as the game does, in some 10 ms. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
 | `draw`, `drawpage` | The picture of the world in WebGL 2, made for thousands of units ([rust-draw.md](rust-draw.md)), and that alone in a page, to be tried and measured |
 
 `node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
-`node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, and its table of tokens. A new kind of template gets a line there and one in `rust/judge-files/src/templates.rs`. It also saves modules in this engine, and the Rust engine loads them and saves them again.
+`node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, over the files and all maps, and every token of every module. The data of a module need no line there. A new kind of template gets one, and one in `rust/judge-files/src/templates.rs`. It also saves modules in this engine, and the Rust engine loads them and saves them again.
 `node judge/ini.ts ... --rust` holds the reader of the INI files against both C++ readers with files made by chance.
 
 ## Asking the engine that is there

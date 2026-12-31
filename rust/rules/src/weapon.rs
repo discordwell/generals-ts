@@ -116,9 +116,9 @@ fields! {
         m_projectileTmpl: ThingTemplateRef;
         m_fireOCLNames: [AsciiString; LEVEL_COUNT], "FireOCL": parseAllVetLevelsAsciiString, "VeterancyFireOCL": parsePerVetLevelAsciiString;
         m_projectileDetonationOCLNames: [AsciiString; LEVEL_COUNT], "ProjectileDetonationOCL": parseAllVetLevelsAsciiString, "VeterancyProjectileDetonationOCL": parsePerVetLevelAsciiString;
-        m_projectileExhausts: [NameKeyType; LEVEL_COUNT], "ProjectileExhaust": parseAllVetLevelsPSys, "VeterancyProjectileExhaust": parsePerVetLevelPSys;
-        m_fireFXs: [NameKeyType; LEVEL_COUNT], "FireFX": parseAllVetLevelsFXList, "VeterancyFireFX": parsePerVetLevelFXList;
-        m_projectileDetonateFXs: [NameKeyType; LEVEL_COUNT], "ProjectileDetonationFX": parseAllVetLevelsFXList, "VeterancyProjectileDetonationFX": parsePerVetLevelFXList;
+        m_projectileExhausts: [ParticleSystemTemplateRef; LEVEL_COUNT], "ProjectileExhaust": parseAllVetLevelsPSys, "VeterancyProjectileExhaust": parsePerVetLevelPSys;
+        m_fireFXs: [FXListRef; LEVEL_COUNT], "FireFX": parseAllVetLevelsFXList, "VeterancyFireFX": parsePerVetLevelFXList;
+        m_projectileDetonateFXs: [FXListRef; LEVEL_COUNT], "ProjectileDetonationFX": parseAllVetLevelsFXList, "VeterancyProjectileDetonationFX": parsePerVetLevelFXList;
         m_fireSound: AsciiString, "FireSound": parseAudioEventRTS;
         m_fireSoundLoopTime: u32, "FireSoundLoopTime": INI::parseDurationUnsignedInt;
         m_extraBonus: Option<WeaponBonusSet>;
@@ -168,18 +168,18 @@ fn parsePerVetLevelAsciiString(ini: &mut INI, names: &mut [AsciiString; LEVEL_CO
     names[v as usize] = ini.getNextAsciiString();
     Ok(())
 }
-fn parseAllVetLevelsFXList(ini: &mut INI, rules: &mut Rules) -> Result<[NameKeyType; LEVEL_COUNT]> {
+fn parseAllVetLevelsFXList(ini: &mut INI, rules: &mut Rules) -> Result<[FXListRef; LEVEL_COUNT]> {
     Ok([parseFXList(ini, rules)?; LEVEL_COUNT])
 }
-fn parsePerVetLevelFXList(ini: &mut INI, fx: &mut [NameKeyType; LEVEL_COUNT], rules: &mut Rules) -> Result<()> {
+fn parsePerVetLevelFXList(ini: &mut INI, fx: &mut [FXListRef; LEVEL_COUNT], rules: &mut Rules) -> Result<()> {
     let v = INI::scanIndexList(ini.getNextToken()?, TheVeterancyNames)?;
     fx[v as usize] = parseFXList(ini, rules)?;
     Ok(())
 }
-fn parseAllVetLevelsPSys(ini: &mut INI, rules: &mut Rules) -> Result<[NameKeyType; LEVEL_COUNT]> {
+fn parseAllVetLevelsPSys(ini: &mut INI, rules: &mut Rules) -> Result<[ParticleSystemTemplateRef; LEVEL_COUNT]> {
     Ok([parseParticleSystemTemplate(ini, rules)?; LEVEL_COUNT])
 }
-fn parsePerVetLevelPSys(ini: &mut INI, systems: &mut [NameKeyType; LEVEL_COUNT], rules: &mut Rules) -> Result<()> {
+fn parsePerVetLevelPSys(ini: &mut INI, systems: &mut [ParticleSystemTemplateRef; LEVEL_COUNT], rules: &mut Rules) -> Result<()> {
     let v = INI::scanIndexList(ini.getNextToken()?, TheVeterancyNames)?;
     systems[v as usize] = parseParticleSystemTemplate(ini, rules)?;
     Ok(())

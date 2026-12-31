@@ -19,7 +19,6 @@
 //! Translated to Rust and changed: HiveStructureBody.cpp: gives certain damage types to its slaves or riders. If there are none, the structure takes the damage.
 
 use crate::*;
-use bitflags::DamageTypeFlags;
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
@@ -32,15 +31,6 @@ fields! {
     }
 }
 class!(HiveStructureBody = classes::HIVE_STRUCTURE_BODY, shared, is StructureBody ActiveBody BodyModule BehaviorModule);
-
-fields! {
-    pub struct HiveStructureBodyModuleData : ActiveBodyModuleData {
-        m_damageTypesToPropagateToSlaves: DamageTypeFlags, "PropagateDamageTypesToSlavesWhenExisting": DamageTypeFlags::parseFlags;
-        /// A subset of the damage types to propagate. Do not take them ourselves
-        m_damageTypesToSwallow: DamageTypeFlags, "SwallowDamageTypesIfSlavesNotExisting": DamageTypeFlags::parseFlags;
-    }
-}
-module_data!(HiveStructureBodyModuleData: ActiveBodyModuleData);
 
 impl HiveStructureBody {
     pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };

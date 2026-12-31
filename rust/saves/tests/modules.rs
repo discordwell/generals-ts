@@ -11,13 +11,23 @@ use xfer::{XferLoad, XferSave};
 /// An object with one module of this class
 fn with(class: &'static ClassInfo, order: Order) -> (World, Obj, Arc<Rules>) {
     let mut rules = Rules::default();
-    let base = UpdateModuleData { m_moduleTagNameKey: rules.TheNameKeyGenerator.nameToKey(b"tag"), ..Default::default() };
-    let data = match class.number {
-        classes::PHYSICS_BEHAVIOR | classes::RAILROAD_BEHAVIOR => rules.moduleDatas.add(PhysicsBehaviorModuleData { base, m_mass: 50.0, ..Default::default() }),
-        _ => rules.moduleDatas.add(ActiveBodyModuleData { base, m_maxHealth: 300.0, m_initialHealth: 200.0, ..Default::default() }),
+    // As a file has them: bodies and bodies in motion with a line, the others with none. The helpers have no data of their own.
+    let read = |rules: &mut Rules, text: &str| {
+        let module = TheModuleFactory.iter().find(|it| it.class == class.number)?;
+        (module.newModuleData)(&mut INI::new(text.as_bytes(), b"", INILoadType::INI_LOAD_OVERWRITE, None), rules).ok()
     };
+    let mut data: Box<dyn ModuleData> = ["MaxHealth =300\nInitialHealth =200\nEnd\n", "Mass =50\nEnd\n", "End\n"]
+        .iter()
+        .find_map(|text| read(&mut rules, text))
+        .unwrap_or_else(|| Box::new(UpdateModuleData::default()));
+    data.setModuleTagNameKey(rules.TheNameKeyGenerator.nameToKey(b"tag"));
+    let data = rules.moduleDatas.push(data);
     let key = rules.TheNameKeyGenerator.nameToKey(b"thing");
-    let template = ThingTemplate { m_nameString: "thing".into(), m_behaviorModuleInfo: vec![ModuleInfo { class: class.number, data }], ..Default::default() };
+    let template = ThingTemplate {
+        m_nameString: "thing".into(),
+        m_behaviorModuleInfo: vec![ModuleInfo { class: class.number, data, ..Default::default() }],
+        ..Default::default()
+    };
     let template = rules.TheThingFactory.put(key, template, false);
     let rules = Arc::new(rules);
     let mut w = logic::begin(order, 7, rules.clone(), 2, Arc::new(Threads::new(1)));

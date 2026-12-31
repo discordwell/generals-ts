@@ -28,9 +28,7 @@ fields! {
     pub struct ArmorTemplateSet {
         m_types: ArmorSetFlags, "Conditions": ArmorSetFlags::parseFromINI;
         m_template: ArmorTemplateRef, "Armor": parseArmorTemplate;
-        /// What is seen and heard of damage. Its store is not here yet.
-        m_fx: DamageFXRef;
-        "DamageFX": |ini: &mut INI, _: &mut ArmorTemplateSet| ini.getNextToken().map(|_| ());
+        m_fx: DamageFXRef, "DamageFX": parseDamageFX;
     }
 }
 pub fn parseArmorTemplate(ini: &mut INI, rules: &mut Rules) -> Result<ArmorTemplateRef> {

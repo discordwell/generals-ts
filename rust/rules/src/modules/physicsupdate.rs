@@ -18,17 +18,7 @@
 
 //! Of PhysicsUpdate.cpp and PhysicsUpdate.h what is read, and of Module.h, BehaviorModule.h and UpdateModule.h what stands above it. The module itself is in the crate `object`.
 
-use crate::*;
-use fields::fields;
-
-fields! {
-    /// The bases ModuleData and BehaviorModuleData have nothing that is read.
-    #[derive(Clone)]
-    pub struct UpdateModuleData {
-        /// module tag key, unique among all modules for an object instance
-        m_moduleTagNameKey: NameKeyType;
-    }
-}
+use super::*;
 
 const DEFAULT_MASS: Real = 1.0;
 const DEFAULT_SHOCK_YAW: Real = 0.05;
@@ -41,7 +31,6 @@ const DEFAULT_AERO_FRICTION: Real = 0.0;
 
 fields! {
     in Rules;
-    #[derive(Clone)]
     pub struct PhysicsBehaviorModuleData : UpdateModuleData {
         m_mass: Real = DEFAULT_MASS, "Mass": INI::parsePositiveNonZeroReal;
         m_shockResistance: Real, "ShockResistance": INI::parsePositiveNonZeroReal;
@@ -69,13 +58,10 @@ fields! {
 
 impl PhysicsBehaviorModuleData {
     /// What a new one takes from the other rules, before its block is read.
-    pub fn new(rules: &mut Rules) -> Self {
-        PhysicsBehaviorModuleData {
-            m_minFallSpeedForDamage: rules.heightToSpeed(40.0),
-            m_vehicleCrashesIntoBuildingWeaponTemplate: rules.findWeaponTemplate(b"VehicleCrashesIntoBuildingWeapon"),
-            m_vehicleCrashesIntoNonBuildingWeaponTemplate: rules.findWeaponTemplate(b"VehicleCrashesIntoNonBuildingWeapon"),
-            ..Default::default()
-        }
+    fn set(&mut self, rules: &mut Rules) {
+        self.m_minFallSpeedForDamage = rules.heightToSpeed(40.0);
+        self.m_vehicleCrashesIntoBuildingWeaponTemplate = rules.findWeaponTemplate(b"VehicleCrashesIntoBuildingWeapon");
+        self.m_vehicleCrashesIntoNonBuildingWeaponTemplate = rules.findWeaponTemplate(b"VehicleCrashesIntoNonBuildingWeapon")
     }
 }
 
@@ -85,8 +71,7 @@ fn parseHeightToSpeed(ini: &mut INI, rules: &mut Rules) -> Result<Real> {
 impl Rules {
     fn heightToSpeed(&self, height: Real) -> Real {
         // don't bother trying to remember how far we've fallen; instead, back-calc it from our speed & gravity... v = sqrt(2*g*h)
-        (2.0 * self.m_gravity * height).abs().sqrt()
+        (2.0 * self.TheGlobalData.m_gravity * height).abs().sqrt()
     }
 }
-module_data!(UpdateModuleData);
-module_data!(PhysicsBehaviorModuleData: UpdateModuleData);
+module_data!(PhysicsBehaviorModuleData: UpdateModuleData, set);

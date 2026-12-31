@@ -128,7 +128,7 @@ impl Weapon {
             flags |= w[container].m_weaponBonusCondition
         }
         if flags != 0 {
-            rules(w).m_weaponBonusSet.appendBonuses(flags, &mut bonus);
+            rules(w).TheGlobalData.m_weaponBonusSet.appendBonuses(flags, &mut bonus);
             if let Some(extra) = &t.m_extraBonus {
                 extra.appendBonuses(flags, &mut bonus)
             }

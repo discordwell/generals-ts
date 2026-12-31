@@ -25,20 +25,6 @@ use fields::fields;
 
 fields! {
     #[derive(Clone)]
-    pub struct ActiveBodyModuleData : UpdateModuleData {
-        m_maxHealth: Real, "MaxHealth": INI::parseReal;
-        m_initialHealth: Real, "InitialHealth": INI::parseReal;
-        /// Subdual damage will never accumulate past this
-        m_subdualDamageCap: Real, "SubdualDamageCap": INI::parseReal;
-        /// Every this often, we drop subdual damage...
-        m_subdualDamageHealRate: u32, "SubdualDamageHealRate": INI::parseDurationUnsignedInt;
-        /// by this much.
-        m_subdualDamageHealAmount: Real, "SubdualDamageHealAmount": INI::parseReal;
-    }
-}
-module_data!(ActiveBodyModuleData: UpdateModuleData);
-fields! {
-    #[derive(Clone)]
     pub struct ActiveBody : BodyModule, version 1 {
         m_currentHealth: Real, save;
         /// Starts at zero and goes up. Inherited modules will do something when "subdued".

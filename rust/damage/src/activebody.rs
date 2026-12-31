@@ -55,9 +55,9 @@ pub fn IsHealthDamagingDamage(kind: DamageType) -> bool {
 
 fn calcDamageState(w: &W, health: Real, maxHealth: Real) -> BodyDamageType {
     let ratio = health / maxHealth;
-    if ratio > rules(w).m_unitDamagedThresh {
+    if ratio > rules(w).TheGlobalData.m_unitDamagedThresh {
         BodyDamageType::BODY_PRISTINE
-    } else if ratio > rules(w).m_unitReallyDamagedThresh {
+    } else if ratio > rules(w).TheGlobalData.m_unitReallyDamagedThresh {
         BodyDamageType::BODY_DAMAGED
     } else if ratio > 0.0 {
         BodyDamageType::BODY_REALLYDAMAGED
@@ -110,8 +110,8 @@ impl ActiveBody {
     }
     pub fn setDamageState(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, newState: BodyDamageType) {
         let ratio = match newState {
-            BodyDamageType::BODY_DAMAGED => rules(w).m_unitDamagedThresh,
-            BodyDamageType::BODY_REALLYDAMAGED => rules(w).m_unitReallyDamagedThresh,
+            BodyDamageType::BODY_DAMAGED => rules(w).TheGlobalData.m_unitDamagedThresh,
+            BodyDamageType::BODY_REALLYDAMAGED => rules(w).TheGlobalData.m_unitReallyDamagedThresh,
             BodyDamageType::BODY_RUBBLE => 0.0,
             _ => 1.0,
         };
@@ -481,7 +481,7 @@ impl ActiveBody {
         if oldLevel == newLevel {
             return;
         }
-        let bonus = rules(w).m_healthBonus;
+        let bonus = rules(w).TheGlobalData.m_healthBonus;
         let mult = bonus[newLevel.0 as usize] / bonus[oldLevel.0 as usize];
         // change the max
         let maxHealth = w[this].m_maxHealth * mult;

@@ -18,36 +18,9 @@
 
 //! Translated to Rust and changed: RadiusDecal.h: a circle on the ground that shows how far something reaches. The logic keeps which one there is, and the picture draws it.
 
-use crate::*;
-use enums::*;
 use fields::fields;
-use text::AsciiString;
-use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
+use xfer::{Snapshot, Xfer, XferMode};
 
-fields! {
-    #[derive(Clone)]
-    pub struct RadiusDecalTemplate, state {
-        m_name: AsciiString, state;
-        m_shadowType: ShadowType = ShadowType::SHADOW_ALPHA_DECAL, state;
-        m_minOpacity: Real = 1.0, state;
-        m_maxOpacity: Real = 1.0, state;
-        m_opacityThrobTime: u32 = 30, state;
-        m_color: i32, state;
-        m_onlyVisibleToOwningPlayer: bool = true, state;
-    }
-}
-impl Saved for RadiusDecalTemplate {
-    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        xferVersion(xfer, 1)?;
-        self.m_name.xfer(xfer)?;
-        self.m_shadowType.xfer(xfer)?;
-        self.m_minOpacity.xfer(xfer)?;
-        self.m_maxOpacity.xfer(xfer)?;
-        self.m_opacityThrobTime.xfer(xfer)?;
-        self.m_color.xfer(xfer)?;
-        self.m_onlyVisibleToOwningPlayer.xfer(xfer)
-    }
-}
 fields! {
     #[derive(Clone)]
     pub struct RadiusDecal, state {

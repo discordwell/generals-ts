@@ -3,6 +3,7 @@
  *
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
  *
+ * Things come with the data of all their modules, and each token that a module knows here has to be known there.
  * It goes on with what each map.ini changes, one map after the other as in one evening: overrides, what they leave behind, and what is there again after a game.
  * Then a module, PhysicsBehavior, with 1000 states by chance: what this engine saves the Rust engine loads and saves again, byte for byte, with the same checksum and the same sum for the judge.
  *
@@ -11,7 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import {
-  Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, Version, WeaponBonusSet, WeaponTemplate,
+  AudioEventRTS, type BitFlags, Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -56,31 +57,40 @@ function putAll(before: string): void {
   for (const it of G.TheWeaponStore!.m_weaponTemplateVector) put('WeaponTemplate', before + it.m_name, copy(it))
   for (const [key, it] of G.TheLocomotorStore!.m_locomotorTemplates) put('LocomotorTemplate', before + KEYNAME(key), copy(last(it)))
   for (const [key, it] of G.TheArmorStore!.m_armorTemplates) put('ArmorTemplate', before + KEYNAME(key), copy(it))
+  for (let it = G.TheUpgradeCenter!.firstUpgradeTemplate(); it; it = it.friend_getNext()) put('UpgradeTemplate', before + it.m_name, copy(it))
+  for (const it of G.TheSpecialPowerStore!.m_specialPowerTemplates) put('SpecialPowerTemplate', before + it.m_name, copy(last(it)))
+  put('GlobalData', `${before}all`, { ...copy(G.TheWritableGlobalData!), m_defaultStartingCash: G.TheWritableGlobalData!.m_defaultStartingCash.countMoney() })
+}
+/** Things and the data of their modules, of a map only those that it has changed. */
+function putThings(before: string): void {
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const last = it.getFinalOverride()
+    if (before && !last.m_isOverride) continue
+    put('ThingTemplate', before + it.getName(), Object.assign(Object.create(null) as object, last))
+    for (const { m_moduleTag, second } of [...last.m_behaviorModuleInfo.m_info, ...last.m_clientUpdateModuleInfo.m_info]) {
+      put(second.constructor.name.replace(/^ModuleData$/, 'BehaviorModuleData'), `${before}${it.getName()} ${m_moduleTag}`, structuredCloneOf(second))
+    }
+  }
 }
 /** Lists and the bonuses of a weapon anew, and the rest as it is. */
 const structuredCloneOf = (it: object): object => Object.fromEntries(Object.entries(it).map(([field, value]: [string, unknown]) =>
-  [field, Array.isArray(value) ? [...(value as unknown[])] : value instanceof WeaponBonusSet ? { m_bonus: value.m_bonus.map(bonus => [...bonus.m_field]) } : value]))
+  [field, Array.isArray(value) ? [...(value as unknown[])] : value instanceof WeaponBonusSet ? { m_bonus: value.m_bonus.map(bonus => [...bonus.m_field]) } : value instanceof AudioEventRTS ? { m_eventName: value.m_eventName }
+    : value instanceof Map ? new Map([...(value as Map<unknown, unknown>)].map(([key, it]) => [key, Array.isArray(it) ? [...(it as unknown[])] : it])) : value]))
 putAll('')
-/** Each block once: a template that begins as a copy of another one has the same data. */
-const physics = new Set<unknown>()
-const templates = []
-for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) templates.push(it)
-for (const it of templates.reverse()) {
-  for (const { first, m_moduleTag, second } of it.m_behaviorModuleInfo.m_info) {
-    if (first !== 'PhysicsBehavior' || physics.has(second)) continue
-    physics.add(second)
-    put('PhysicsBehaviorModuleData', `${it.getName()} ${m_moduleTag}`, second)
-  }
-}
+putThings('')
 const maps: string[] = []
 G.TheFileSystem!.getFileListInDirectory('Maps\\', 'map.ini', maps, true)
 for (const map of maps) {
   new INI().load(map, INILoadType.INI_LOAD_CREATE_OVERRIDES, null)
   putAll(`${map} `)
+  putThings(`${map} `)
   G.TheSubsystemList!.resetAll()
 }
 putAll('after all maps ')
-const names = new Map<unknown, string>([...G.TheFXListStore!.m_fxmap].map(([key, list]) => [list, KEYNAME(key)]))
+/** Whatever stands under a key in its store and does not know its name */
+const names = new Map<unknown, string>([G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap].flatMap(all => [...(all as Map<NameKeyType, unknown>)].map(([key, it]) => [it, KEYNAME(key)] as const)))
+/** What only one of the two engines has: numbers of its own, and names that this one forgets when it has the picture. */
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_selectedPortraitImageName', 'm_buttonImageName'])
 
 // ---- what the Rust engine has, as its Debug writes it
 
@@ -102,6 +112,7 @@ function parse(text: string): Value {
   const value = (): Value => {
     blank()
     if (text[at] === '[') return at++, list(']')
+    if (text[at] === '(') return at++, list(')')
     if (text[at] === '"') {
       let end = at + 1
       while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1
@@ -119,7 +130,8 @@ function parse(text: string): Value {
       const fields: { [field: string]: Value } = {}
       for (blank(); text[at] !== '}'; blank()) {
         const colon = text.indexOf(':', at)
-        const field = text.slice(at, colon)
+        if (colon < 0) throw new Error(`cannot read ${text.slice(0, 200)} ... ${text.slice(-200)}`)
+        const field = text.slice(at, colon).replace('r#', '')
         at = colon + 1
         fields[field] = value()
       }
@@ -131,20 +143,25 @@ function parse(text: string): Value {
   return value()
 }
 
+const nameOf = (it: Template): unknown => it.m_eventName ?? it.m_name ?? it.m_nameString ?? (it.m_event as Template | undefined)?.m_eventName
 /** Where the two differ first, or nothing. */
 function difference(theirs: Value, our: unknown, path: string): string {
-  const no = (): string => `${path}: TypeScript ${typeof our === 'object' && our ? our.constructor.name : String(our)}, Rust ${JSON.stringify(theirs)}`
+  const no = (): string => `${path}: TypeScript ${typeof our === 'object' && our ? `${our.constructor.name} ${String(nameOf(our as Template))}` : String(our)}, Rust ${JSON.stringify(theirs)}`
   if (theirs instanceof Text) {
+    if (theirs.text.startsWith('bits ')) {
+      const bits = theirs.text.slice(5)
+      return [...bits].every((bit, i) => (our as BitFlags).test(bits.length - 1 - i) === (bit === '1')) ? '' : no()
+    }
     let text = our
     if (typeof our === 'number') text = our > 0 ? KEYNAME(our) : ''
     else if (our === null) text = ''
-    else if (typeof our === 'object') text = names.get(our) ?? (our as { m_eventName?: string }).m_eventName ?? (our as { m_name?: string }).m_name
+    else if (typeof our === 'object') text = names.get(our) ?? nameOf(our as Template)
     return text === theirs.text ? '' : no()
   }
   if (Array.isArray(theirs)) {
     if (typeof our !== 'object' || our === null) return no()
-    let list = Array.isArray(our) ? (our as unknown[]) : (Object.values(our) as unknown[])
-    if (list.length === 1 && Array.isArray(list[0])) list = list[0] // A class around an array
+    let list = our instanceof Map ? [...our] : Array.isArray(our) ? (our as unknown[]) : (Object.values(our) as unknown[])
+    if (!(our instanceof Map) && list.length === 1 && Array.isArray(list[0])) list = list[0] // A class around an array
     if (list.length !== theirs.length) return no()
     return theirs.map((it, i) => difference(it, list[i], `${path}[${i}]`)).find(Boolean) ?? ''
   }
@@ -152,7 +169,7 @@ function difference(theirs: Value, our: unknown, path: string): string {
   if (typeof theirs === 'boolean') return our === theirs ? '' : no()
   if (typeof theirs === 'object') {
     if (typeof our !== 'object' || our === null) return no()
-    return Object.entries(theirs).map(([field, it]) => {
+    return Object.entries(theirs).filter(([field]) => !own.has(field)).map(([field, it]) => {
       if (field === 'base') return difference(it, our, path)
       return field in our ? difference(it, (our as Template)[field], path ? `${path}.${field}` : field) : `${path}.${field} is not in the TypeScript`
     }).find(Boolean) ?? ''
@@ -165,6 +182,8 @@ function difference(theirs: Value, our: unknown, path: string): string {
 const lines = execFileSync('rust/x', ['run', 'judge-files', 'rules', folder], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
 const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
+/** Only a few of each kind */
+const told = new Map<string, number>()
 for (const [kind, name, text] of lines) {
   if (kind === 'table') continue
   const count = tally.get(kind) ?? { all: 0, same: 0, fields: 0 }
@@ -172,11 +191,15 @@ for (const [kind, name, text] of lines) {
   count.all++
   const theirs = parse(text)
   count.fields += Object.keys(theirs as object).length
-  const our = ours.get(kind)!.get(name)
+  const our = ours.get(kind)?.get(name)
   const how = our ? difference(theirs, our, '') : 'not in the TypeScript'
-  if (how) wrong.push(`${kind} ${name}: ${how}`)
-  else count.same++
-  ours.get(kind)!.delete(name)
+  if (how) {
+    const n = told.get(kind) ?? 0
+    told.set(kind, n + 1)
+    if (n < 3) wrong.push(`${kind} ${name}: ${how}`)
+  }
+  if (!how) count.same++
+  ours.get(kind)?.delete(name)
 }
 for (const [kind, rest] of ours) for (const name of rest.keys()) wrong.push(`${kind} ${name}: not in Rust`)
 for (const [kind, { all, same, fields }] of tally) console.log(`${kind}: ${same} of ${all} are the same, ${fields} fields`)
@@ -190,6 +213,24 @@ const tables: Record<string, readonly FieldParse[]> = {
 const p = new MultiIniFieldParse()
 PhysicsBehaviorModuleData.buildFieldParse(p)
 tables.PhysicsBehaviorModuleData = p.getNthFieldParse(p.getCount() - 1)!
+/** The name of a field says little where a function reads into the whole. */
+const byToken: Record<string, readonly FieldParse[]> = {
+  ThingTemplate: ThingTemplate.s_objectFieldParseTable as readonly FieldParse[], UpgradeTemplate: UpgradeTemplate.m_upgradeFieldParseTable as readonly FieldParse[], SpecialPowerTemplate: SpecialPowerTemplate.getFieldParse() as readonly FieldParse[],
+}
+for (const [name, table] of Object.entries(byToken)) {
+  const theirs = new Set(lines.filter(([kind, of]) => kind === 'table' && of === name).map(([, , row]) => row.split(' ')[0]))
+  for (const [token] of table) if (token !== null && !theirs.has(token)) wrong.push(`table of ${name}: ${token} is not in Rust`)
+  console.log(`table of ${name}: ${theirs.size} tokens`)
+}
+/** Draw modules are read over there. */
+const ofModules = [...G.TheModuleFactory!.m_moduleTemplateMap].map(([key, it]) => [KEYNAME(key), it.m_createDataProc!(null)!] as const).filter(([name]) => name[0] !== '1').flatMap(([name, data]) => {
+  const all = new MultiIniFieldParse()
+  ;(data.constructor as unknown as { buildFieldParse(p: MultiIniFieldParse): void }).buildFieldParse(all)
+  return Array.from({ length: all.getCount() }, (_, i) => all.getNthFieldParse(i)!).flat().flatMap(([token]) => (token === null ? [] : [`${name[0]} ${name.slice(1)} ${token}`]))
+})
+const unknown = execFileSync('rust/x', ['run', 'judge-files', 'tokens'], { input: ofModules.join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'] }).trimEnd()
+if (unknown) wrong.push(...unknown.split('\n').map(line => `not a token in Rust: ${line}`))
+console.log(`modules: ${ofModules.length} tokens`)
 for (const [name, table] of Object.entries(tables)) {
   const theirs = new Set(lines.filter(([kind, of]) => kind === 'table' && of === name).map(([, , row]) => row.split(' ').slice(0, 2).join(' ')))
   const size = theirs.size
@@ -206,7 +247,7 @@ const real = (): number => (random(20) ? finite() : NaN)
 /** Never NaN: the judge's dump in TypeScript has another one there than in a single number. */
 const place = (): object => Object.assign(new Coord3D(), { x: finite(), y: finite(), z: finite() })
 const states = Array.from({ length: 1000 }, (): Template => {
-  const m_wake = random(2 ** 32)
+  const m_wake = random(2 ** 30) * 4 // The lowest two bits are the phase, which here belongs to the class.
   return Object.assign(Object.create(PhysicsBehavior.prototype) as Template, {
     m_sleepy: { friend_getPriority: () => m_wake }, m_nextCallFrameAndPhase: m_wake, m_yawRate: real(), m_rollRate: real(), m_pitchRate: real(), m_accel: place(), m_prevAccel: place(), m_vel: place(),
     m_turning: random(3) - 1, m_ignoreCollisionsWith: random(9000), m_flags: random(4096), m_mass: real(), m_currentOverlap: random(9000), m_previousOverlap: random(9000), m_motiveForceExpires: random(2 ** 32),
@@ -240,5 +281,5 @@ ways.forEach(([bytes, crc, sum], i) => {
 })
 console.log(`PhysicsBehavior, saved here and loaded and saved again in Rust: ${loaded} of ${states.length} are the same, ${ways[0]![0].length} bytes each`)
 
-console.log(wrong.slice(0, 40).join('\n'))
+console.log(wrong.slice(0, 100).join('\n'))
 process.exitCode = wrong.length > 0 ? 1 : 0

@@ -5,6 +5,7 @@
 //!     judge-files show <name> <Zero Hour> [<Generals>]     all numbers of one file with their names
 //!     judge-files time <Zero Hour> [<Generals>]            how long it takes by kinds, without the reading from the disk
 //!     judge-files wagon | numbers                          what judge/ini.ts hands over, read by the crate `ini`
+//!     judge-files tokens                                   which tokens of the modules the crate `rules` does not know, of those that judge/rustrules.ts sends
 //!     judge-files saved                                    a PhysicsBehavior that judge/rustrules.ts has saved
 //!     judge-files rules <Zero Hour> [<Generals>]           the templates that rust/rules has, for judge/rustrules.ts
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
@@ -67,6 +68,7 @@ fn main() {
         Some("wagon") => wagon::files(),
         Some("numbers") => wagon::numbers(),
         Some("saved") => templates::saved(),
+        Some("tokens") => templates::tokens(),
         Some("rules") => templates::rules(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }

@@ -35,10 +35,13 @@ fn scene(threads: usize) -> (World, Vec<Obj>) {
     INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
     let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
-    let ai = rules.moduleDatas.add(UpdateModuleData::default());
+    let ai = rules.moduleDatas.add(AIUpdateModuleData::default());
     let template = ThingTemplate {
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
-        m_behaviorModuleInfo: vec![ModuleInfo { class: ActiveBody::NUMBER, data: body }, ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai }],
+        m_behaviorModuleInfo: vec![
+            ModuleInfo { class: ActiveBody::NUMBER, data: body, ..Default::default() },
+            ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai, ..Default::default() },
+        ],
         ..Default::default()
     };
     let tank = key(&mut rules, b"Tank");
