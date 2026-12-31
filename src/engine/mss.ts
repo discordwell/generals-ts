@@ -2,7 +2,7 @@
 //
 // - A handle is a number, and 0 is NULL. Each function lets a 0 pass and does nothing.
 // - `F32 *volume` and the like are a Ref or null.
-// - A file image is the Uint8Array of a whole WAV file. The same array is the same sound: whoever plays keeps what it made of it as long as the array lives.
+// - A file image is the Uint8Array of a whole WAV file. The same array is the same sound: whoever plays keeps what it made of it until AIL_mem_free_lock or freeImage says that it is gone.
 // - A callback comes between two frames of the engine, never inside of a call. In the original it comes from another thread at any time.
 
 import type { File } from './all.ts'
@@ -73,6 +73,8 @@ export interface MilesSoundSystem {
   /** Makes a WAV file of 16 bits. */
   AIL_decompress_ADPCM(info: AILSOUNDINFO, outdata: Ref<Uint8Array | null>, outsize: Ref<number>): number
   AIL_mem_free_lock(ptr: Uint8Array): void
+  /** `delete []` of the C++, for a file image that the game has made itself. */
+  freeImage(ptr: Uint8Array): void
 
   AIL_allocate_sample_handle(dig: HDIGDRIVER): HSAMPLE
   AIL_release_sample_handle(sample: HSAMPLE): void

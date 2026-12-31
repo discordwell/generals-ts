@@ -139,7 +139,6 @@ export class Miles implements MilesSoundSystem {
   private readonly pieceOf: (file: File) => Blob
   private readonly voices = new Map<number, Voice>()
   private readonly sounds = new WeakMap<Uint8Array, Sound>()
-  private readonly gone = new FinalizationRegistry<Sound>(sound => this.forget(sound))
   private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, face: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 } }
   private listenerHandle = 0
   private lastHandle = DIGITAL_DRIVER
@@ -178,7 +177,7 @@ export class Miles implements MilesSoundSystem {
     this.flush()
   }
 
-  /** What the engine asked for in this frame goes out when the frame is done, and what the player waits for in a loading screen at once. */
+  /** What begins is told at once, and what changes when the frame is done. */
   private order(order: Order, transfer?: Transferable): void {
     this.orders.push(order)
     if (transfer) this.transfer.push(transfer)
@@ -248,14 +247,8 @@ export class Miles implements MilesSoundSystem {
       if (!wav) return null
       sound = { number: ++this.lastSound, wav, told: false }
       this.sounds.set(image, sound)
-      this.gone.register(image, sound)
     }
     return sound
-  }
-
-  private forget(sound: Sound): void {
-    if (sound.told) this.order({ do: 'forget', sound: sound.number })
-    sound.told = false
   }
 
   private setFile(voice: Sample | null, image: Uint8Array): number {
@@ -284,6 +277,7 @@ export class Miles implements MilesSoundSystem {
     this.told(voice, voice.rate)
     const from = Math.round((voice.place * voice.rate) / 1000)
     this.order({ do: 'play', handle: voice.handle, sound: sound.number, rate: voice.rate, from, after: ends !== null, muffle: voice.muffle(), left: voice.left, right: voice.right })
+    this.flush() // Before the frame is drawn, which can take long.
   }
 
   private start(voice: Sample | null): void {
@@ -354,9 +348,11 @@ export class Miles implements MilesSoundSystem {
     return 1
   }
 
-  AIL_mem_free_lock(ptr: Uint8Array): void {
+  AIL_mem_free_lock(ptr: Uint8Array): void { this.freeImage(ptr) }
+  freeImage(ptr: Uint8Array): void {
     const sound = this.sounds.get(ptr)
-    if (sound) this.forget(sound)
+    if (sound?.told) this.order({ do: 'forget', sound: sound.number })
+    this.sounds.delete(ptr)
   }
 
   AIL_allocate_sample_handle(): number { return this.add(handle => new Sample(handle)).handle }

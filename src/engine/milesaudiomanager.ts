@@ -1705,6 +1705,7 @@ export class AudioFileCache {
     if (fileToRelease.m_file) {
       // Files read in via AIL_decompress_ADPCM must be freed with AIL_mem_free_lock.
       if (fileToRelease.m_compressed) MSS32.dll!.AIL_mem_free_lock(fileToRelease.m_file)
+      else MSS32.dll!.freeImage(fileToRelease.m_file)
       fileToRelease.m_file = null
       fileToRelease.m_eventInfo = null
     }
