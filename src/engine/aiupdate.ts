@@ -1669,8 +1669,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       if (hui && hui.isInHorde()) {
         horde = true
 
+        // Outside of a horde the upgrades also count for a unit to which its data does not allow them. In the reference they never do.
         if (!hui.isAllowedNationalism()) {
-          // Out of a horde the player's upgrades count for such a unit too. The reference takes them away there, which Electronic Arts' code does not.
           nationalism = false
           fanaticism = false
         }
