@@ -16,30 +16,96 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DeletionUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DeletionUpdate.cpp and DeletionUpdate.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  G, GameLogicRandomValue, INI, StaticNameKey, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, ref, refTo,
+  type FieldParse, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Thing, type Xfer,
+} from './all.ts'
+
+const nk = new StaticNameKey('DeletionUpdate')
 
 export class DeletionUpdateModuleData extends UpdateModuleData {
-  m_minFrames: number = 0
-  m_maxFrames: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('DeletionUpdateModuleData::buildFieldParse') }
+  m_minFrames = 0
+  m_maxFrames = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<DeletionUpdateModuleData>[] = [
+  ['MinLifetime', INI.parseDurationUnsignedInt, null, 'm_minFrames'],
+  ['MaxLifetime', INI.parseDurationUnsignedInt, null, 'm_maxFrames'],
+  [null, null, null, 0],
+]
+
+/** Destroys (does NOT kill) the object when its time is up. */
 export class DeletionUpdate extends UpdateModule {
-  m_dieFrame: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('DeletionUpdate::DeletionUpdate') }
-  override destroy(): void { return untranslated('DeletionUpdate::~DeletionUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('DeletionUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('DeletionUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('DeletionUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DeletionUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('DeletionUpdate::loadPostProcess') }
-  getDeletionUpdateModuleData(): DeletionUpdateModuleData | null { return untranslated('DeletionUpdate::getDeletionUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('DeletionUpdate::friend_newModuleData') }
-  setLifetimeRange(minFrames: number, maxFrames: number): void { return untranslated('DeletionUpdate::setLifetimeRange') }
-  getDieFrame(): number { return untranslated('DeletionUpdate::getDieFrame') }
-  override update(): UpdateSleepTime { return untranslated('DeletionUpdate::update') }
-  calcSleepDelay(minFrames: number, maxFrames: number): number { return untranslated('DeletionUpdate::calcSleepDelay') }
+  /** frame we die on */
+  m_dieFrame = 0
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    const d = this.getDeletionUpdateModuleData()
+    const delay = this.calcSleepDelay(d.m_minFrames, d.m_maxFrames)
+    this.setWakeFrame(this.getObject(), UPDATE_SLEEP(delay))
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new DeletionUpdate(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getDeletionUpdateModuleData(): DeletionUpdateModuleData {
+    return this.getModuleData() as DeletionUpdateModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new DeletionUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, DeletionUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  setLifetimeRange(minFrames: number, maxFrames: number): void {
+    const delay = this.calcSleepDelay(minFrames, maxFrames)
+    this.setWakeFrame(this.getObject(), UPDATE_SLEEP(delay))
+  }
+
+  getDieFrame(): number { return this.m_dieFrame }
+
+  calcSleepDelay(minFrames: number, maxFrames: number): number {
+    let delay = GameLogicRandomValue(minFrames | 0, maxFrames | 0) >>> 0
+    if (delay < 1) delay = 1
+    this.m_dieFrame = (G.TheGameLogic!.getFrame() + delay) >>> 0
+    return delay
+  }
+
+  override update(): UpdateSleepTime {
+    G.TheGameLogic!.destroyObject(this.getObject())
+    return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferUnsignedInt(refTo(this, 'm_dieFrame'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
