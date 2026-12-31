@@ -23,7 +23,7 @@
 
 import type { W3dAABTree, W3dMesh } from '../formats/w3d.ts'
 import {
-  AABTreeClass, CollisionMath, Get_Triangle, TriClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type OBBoxClass, type OBBoxIntersectionTestClass,
+  AABTreeBuilderClass, AABTreeClass, CollisionMath, Get_Triangle, TriClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type OBBoxClass, type OBBoxIntersectionTestClass,
   type RayCollisionTestClass, type SphereClass,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
@@ -122,7 +122,6 @@ export class MeshGeometryClass {
   Get_Vertex_Bone_Links(): Uint16Array | null { return this.VertexBoneLink }
   Get_Bounding_Box(set_box: AABoxClass): void { set_box.Init_Min_Max(this.BoundBoxMin, this.BoundBoxMax) }
   Get_Bounding_Sphere(set_sphere: SphereClass): void { set_sphere.Init(this.BoundSphereCenter, this.BoundSphereRadius) }
-  Has_Cull_Tree(): boolean { return this.CullTree !== null }
 
   Compute_Plane_Equations(peq: Float32Array): void {
     const { Poly, Vertex, PolyCount } = this
@@ -217,25 +216,8 @@ export class MeshGeometryClass {
     }
   }
 
-  Cast_Ray(raytest: RayCollisionTestClass): boolean {
-    if (this.CullTree) return AABTreeClass.Cast_Ray(this.CullTree, this, raytest)
-    let polyhit = -1
-    for (let srtri = 0; srtri < this.PolyCount; srtri++) {
-      Get_Triangle(this.Vertex, this.Poly, srtri, tri)
-      tri.Compute_Normal()
-      if (raytest.Cast_To_Triangle(tri)) polyhit = srtri
-      if (raytest.Result.StartBad) return true
-    }
-    if (polyhit === -1) return false
-    raytest.Result.SurfaceType = this.Get_Poly_Surface_Type(polyhit)
-    return true
-  }
-  Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean {
-    if (this.CullTree) return AABTreeClass.Intersect_OBBox(this.CullTree, this, boxtest)
-    for (let srtri = 0; srtri < this.PolyCount; srtri++) {
-      Get_Triangle(this.Vertex, this.Poly, srtri, tri)
-      if (boxtest.Intersect_Triangle(tri)) return true
-    }
-    return false
-  }
+  /** The C++ makes a missing tree when a mesh is loaded that something can hit. Few meshes are ever asked, so here the first ray or box makes it. */
+  private Get_Cull_Tree(): W3dAABTree { return (this.CullTree ??= new AABTreeBuilderClass(this.Poly, this.Vertex).Build_AABTree()) }
+  Cast_Ray(raytest: RayCollisionTestClass): boolean { return AABTreeClass.Cast_Ray(this.Get_Cull_Tree(), this, raytest) }
+  Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return AABTreeClass.Intersect_OBBox(this.Get_Cull_Tree(), this, boxtest) }
 }

@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: sortingrenderer.cpp and sortingrenderer.h.
 //
 // Triangles that one can see through come from everywhere (meshes, particles, lines) and are kept until Flush draws all of them together, the farthest first. So the original has the vertices
-// of such objects in ordinary memory, and here too.
+// of such objects in ordinary memory, and here too. As in the reference, nodes that are drawn in the same way share their draws.
 //
 // Changed: the triangles are sorted by the bits of their depth, in three rounds, and not by comparing them, and those at the same depth stay in the order in which they came. The objects
 // themselves are not sorted before, since the triangles are.
@@ -43,7 +43,27 @@ class SortingNodeStruct {
   vertex_count = 0
 }
 
+const Same_Matrix = (a: Float32Array, b: Float32Array): boolean => {
+  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false
+  return true
+}
+/** Lights are not compared: what is lit differs. */
+function Same_Render_State(a: RenderStateStruct, b: RenderStateStruct): boolean {
+  if (a.shader.ShaderBits !== b.shader.ShaderBits || a.material !== b.material || a.material?.Get_Lighting()) return false
+  for (let i = 0; i < a.Textures.length; i++) if (a.Textures[i] !== b.Textures[i]) return false
+  return Same_Matrix(a.world.Row, b.world.Row) && Same_Matrix(a.view.Row, b.view.Row)
+}
+
 const nodes: SortingNodeStruct[] = []
+/** The nodes of a flush that differ in how they are drawn. */
+const kinds: number[] = []
+/** The first node that is drawn in the same way as this one. */
+function Drawn_As(node_id: number): number {
+  const { sorting_state } = nodes[node_id]!
+  for (let i = 0; i < kinds.length; i++) if (Same_Render_State(nodes[kinds[i]!]!.sorting_state, sorting_state)) return kinds[i]!
+  kinds.push(node_id)
+  return node_id
+}
 const clean_list: SortingNodeStruct[] = []
 
 /** Three numbers of vertices for each triangle, the node it comes from, its depth, and the triangles in the order in which they are to be drawn. */
@@ -185,12 +205,12 @@ export class SortingRendererClass {
     const { u32, offset } = vertex_lock.Get_Formatted_Vertex_Array()
     let polygon_array_offset = 0
     let vertex_array_offset = 0
+    kinds.length = 0
     for (let node_id = first; node_id < last; node_id++) {
       const state = nodes[node_id]!
       const { vertex_buffers, index_buffer } = state.sorting_state
       if (!(vertex_buffers[0] instanceof SortingVertexBufferClass && index_buffer instanceof SortingIndexBufferClass)) continue
-      SortingRendererClass.Copy_Node(state, node_id - first, vertex_buffers[0], index_buffer, u32, (offset >> 2) + vertex_array_offset * SIZE, vertex_array_offset, polygon_array_offset)
-      state.min_vertex_index = vertex_array_offset
+      SortingRendererClass.Copy_Node(state, Drawn_As(node_id) - first, vertex_buffers[0], index_buffer, u32, (offset >> 2) + vertex_array_offset * SIZE, vertex_array_offset, polygon_array_offset)
       polygon_array_offset += state.polygon_count
       vertex_array_offset += state.vertex_count
     }
@@ -217,14 +237,13 @@ export class SortingRendererClass {
     DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(dyn_vb_access)
     DX8Wrapper.Apply_Render_State_Changes()
 
-    // Triangles of one node that follow each other are drawn together
+    // Triangles that follow each other and are drawn in the same way are one draw, also those of several nodes: particle systems of one kind mix a lot.
     for (let start = 0; start < polygons;) {
       const node_id = idx[order[start]!]!
       let end = start + 1
       while (end < polygons && idx[order[end]!] === node_id) end++
-      const state = nodes[first + node_id]!
-      SortingRendererClass.Apply_Render_State(state.sorting_state)
-      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start * 3, end - start, state.min_vertex_index, state.vertex_count)
+      SortingRendererClass.Apply_Render_State(nodes[first + node_id]!.sorting_state)
+      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start * 3, end - start, 0, vertices)
       start = end
     }
     dyn_ib_access.destroy()
