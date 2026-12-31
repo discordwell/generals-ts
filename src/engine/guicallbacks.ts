@@ -20,38 +20,6 @@
 
 import { GameWindow, untranslated, WindowLayout, WindowMsgHandledType, WinInstanceData } from './all.ts'
 
-export function OptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuInit') }
-
-export function OptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuUpdate') }
-
-export function OptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuShutdown') }
-
-export function OptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('OptionsMenuSystem') }
-
-export function OptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('OptionsMenuInput') }
-
-export function ReplayMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('ReplayMenuInit') }
-
-export function ReplayMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('ReplayMenuUpdate') }
-
-export function ReplayMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('ReplayMenuShutdown') }
-
-export function ReplayMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuSystem') }
-
-export function ReplayMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuInput') }
-
-export function SaveLoadMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SaveLoadMenuInit') }
-
-export function SaveLoadMenuFullScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SaveLoadMenuFullScreenInit') }
-
-export function SaveLoadMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('SaveLoadMenuUpdate') }
-
-export function SaveLoadMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('SaveLoadMenuShutdown') }
-
-export function SaveLoadMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SaveLoadMenuSystem') }
-
-export function SaveLoadMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SaveLoadMenuInput') }
-
 export function PopupCommunicatorInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupCommunicatorInit') }
 
 export function PopupCommunicatorUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupCommunicatorUpdate') }
@@ -62,22 +30,6 @@ export function PopupCommunicatorSystem(window: GameWindow | null, msg: number, 
 
 export function PopupCommunicatorInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupCommunicatorInput') }
 
-export function KeyboardOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuInit') }
-
-export function KeyboardOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuUpdate') }
-
-export function KeyboardOptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuShutdown') }
-
-export function KeyboardOptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuSystem') }
-
-export function KeyboardOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuInput') }
-
-export function InGamePopupMessageInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('InGamePopupMessageInit') }
-
-export function InGamePopupMessageSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGamePopupMessageSystem') }
-
-export function InGamePopupMessageInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGamePopupMessageInput') }
-
 export function IMECandidateWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('IMECandidateWindowSystem') }
 
 export function IMECandidateWindowInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('IMECandidateWindowInput') }
@@ -85,10 +37,6 @@ export function IMECandidateWindowInput(window: GameWindow | null, msg: number, 
 export function IMECandidateMainDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('IMECandidateMainDraw') }
 
 export function IMECandidateTextAreaDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('IMECandidateTextAreaDraw') }
-
-export function ReplayControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlSystem') }
-
-export function ReplayControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlInput') }
 
 export function GeneralsExpPointsSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GeneralsExpPointsSystem') }
 
@@ -102,28 +50,4 @@ export function ShowEstablishConnectionsWindow(): void { return untranslated('Sh
 
 export function HideEstablishConnectionsWindow(): void { return untranslated('HideEstablishConnectionsWindow') }
 
-export function destroyQuitMenu(): void { return untranslated('destroyQuitMenu') }
-
-export function ToggleQuitMenu(): void { return untranslated('ToggleQuitMenu') }
-
-export function HideQuitMenu(): void { return untranslated('HideQuitMenu') }
-
-export function QuitMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMenuSystem') }
-
-export function MessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MessageBoxSystem') }
-
-export function QuitMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMessageBoxSystem') }
-
 // Declared in FunctionLexicon.cpp and in no header. They stand in PopupReplay.cpp and ExtendedMessageBox.cpp.
-
-export function PopupReplayInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayInit') }
-
-export function PopupReplayUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayUpdate') }
-
-export function PopupReplayShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayShutdown') }
-
-export function PopupReplaySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupReplaySystem') }
-
-export function PopupReplayInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupReplayInput') }
-
-export function ExtendedMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ExtendedMessageBoxSystem') }

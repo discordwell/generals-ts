@@ -90,6 +90,42 @@ export function CreateDirectory(path: string): boolean {
   return true
 }
 
+let lastError = ''
+/** FormatMessage() with GetLastError(): why one of the next three functions failed. */
+export const lastErrorText = (): string => lastError
+
+/** What lies in the player's folders stays: only a file that the game has written can go. */
+export function DeleteFile(path: string): boolean {
+  if (XferDisk.files.get(path)) return XferDisk.files.delete(path)
+  lastError = findNode(pathKey(path)) ? 'Access is denied.' : 'The system cannot find the file specified.'
+  return false
+}
+
+export function CopyFile(from: string, to: string, failIfExists: boolean): boolean {
+  if (failIfExists && _access(to, 0) === 0) {
+    lastError = 'The file exists.'
+    return false
+  }
+  const content = readWholeFile(from)
+  if (content === null) return false
+  XferDisk.files.set(to, content)
+  return true
+}
+
+/** All of a file, wherever it lies. */
+export function readWholeFile(path: string): Uint8Array | null {
+  const stored = XferDisk.files.get(path)
+  if (stored) return stored.slice()
+  const node = findNode(pathKey(path))
+  if (!node || node.entry.isDirectory) {
+    lastError = 'The system cannot find the file specified.'
+    return null
+  }
+  const content = new Uint8Array(node.entry.size)
+  node.folder.read(node.path, 0, content)
+  return content
+}
+
 /** `*.*` finds all names, and a pattern that ends in `*.` only those without a point. */
 function matcher(pattern: string): (name: string) => boolean {
   const noPoint = pattern.endsWith('*.')
@@ -156,12 +192,8 @@ LocalDisk._open = (filename, flags) => {
   if (isDirectory(filename)) return null
   const node = XferDisk.files.get(filename) ? null : findNode(pathKey(filename))
   if (node && !(flags & (_O_WRONLY | _O_RDWR))) return new DiskFile(node)
-  if (node) {
-    // The game writes into its own copy.
-    const content = new Uint8Array(node.entry.size)
-    node.folder.read(node.path, 0, content)
-    XferDisk.files.set(filename, content)
-  }
+  // The game writes into its own copy.
+  if (node) XferDisk.files.set(filename, readWholeFile(filename)!)
   return openStored(filename, flags)
 }
 
