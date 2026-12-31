@@ -375,6 +375,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   m_mouseModeCursor: number = Mouse_MouseCursor.ARROW
   m_mousedOverDrawableID: DrawableID = DrawableID.INVALID_DRAWABLE_ID
   m_scrollAmt: Coord2D = new Coord2D()
+  m_controlBarWindow: GameWindow | null = null
   m_isQuitMenuVisible: boolean = false
   m_messagesOn: boolean = true
   m_messageColor1: number = GameMakeColor(255, 255, 255, 255)
@@ -2928,9 +2929,9 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     }
   }
 
+  /** The C++ looks for the old windows by the name of their file, finds none and leaves them. The reference keeps them for this. */
   recreateControlBar(): void {
-    const win = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd'))
-    if (win) win.destroy()
+    if (this.m_controlBarWindow) G.TheWindowManager!.winDestroy(this.m_controlBarWindow)
 
     this.m_idleWorkerWin = null
 
@@ -3427,7 +3428,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
 
   /** Create the control user interface GUI */
   createControlBar(): void {
-    G.TheWindowManager!.winCreateFromScript('ControlBar.wnd')
+    this.m_controlBarWindow = G.TheWindowManager!.winCreateFromScript('ControlBar.wnd')
     HideControlBar()
   }
 
