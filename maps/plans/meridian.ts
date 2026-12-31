@@ -27,7 +27,7 @@ const country = (x: number, y: number, up: number): number => {
 }
 
 function make(): Scene {
-  const make = new Scene(SEED, { across: 18200, up: 18200 }, 360, 6400)
+  const make = new Scene(SEED, { across: 18200, up: 18200 }, 230, 6400)
   const { land, dice } = make
   const small = make.layers(1, 320, 3), wide = make.layers(2, 1300, 2), bays = make.layers(3, 1400, 3), r = make.from([0, 0])
   const where = (x: number, y: number): number => country(x, y, make.up / 2)
@@ -105,8 +105,7 @@ function make(): Scene {
       make.derrick(put(1250, degrees - toGate * 12.5))
     }
     for (let i = 0; i < 4; i++) make.derrick(put(480, i * 90 + 45))
-    make.tech('TechOilRefinery', put(520, 0), dice.from(0, 6))
-    make.tech('TechArtilleryPlatform', put(520, 180), dice.from(0, 6))
+    ;['TechOilRefinery', 'TechRepairbay', 'TechArtilleryPlatform', 'TechReinforcementPad'].forEach((name, i) => make.tech(name, put(520, i * 90), dice.from(0, 6)))
     make.tech('TechHospital', put(2680, 3), dice.from(0, 6))
     make.piles(put(2560, -4), 4)
     // By the sea, before each gate.
