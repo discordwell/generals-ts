@@ -13,7 +13,7 @@ class FileTexture extends TextureClass {
   }
 }
 
-// The mask of the circular cross-fade was missing in every game: it is handed to Direct3D without Apply, and the reset before the game had let it go.
+// A reset between two games lets the pictures go of what no model has. Water and the mask of the cross-fade, which only a test key of the makers starts, hand theirs over without Apply.
 test('a texture that was let go is there again for whoever hands it to Direct3D', () => {
   const texture = new FileTexture('mask.tga')
   assert.equal(texture.Peek_D3D_Texture(), picture)
