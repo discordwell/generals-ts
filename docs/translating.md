@@ -41,6 +41,8 @@ Run it on each file of the game that you translate. It judges one operation at a
 
 - A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. The skeletons have settled these names: keep them.
 - `new X(a, b)` is `new X(a, b)`. What the destructor does is the method `destroy()`, which calls the base's last; `deleteInstance(p)` and `delete p` are `p.destroy()`.
+- **A virtual function that a constructor or a destructor calls is the one of that class itself,** or of its base, in the C++. JavaScript would take the heir's, before the heir's fields exist. Write
+  `AIUpdateInterface.prototype.chooseLocomotorSet.call(this, ...)`. The same holds for what such a function calls in its turn on `this`, and for `destroy()`.
 - Several bases: the first is the base class. The others are interfaces, and the `get...Interface()` functions return `this` or `null` as in the C++. A further base with code of its own (`UpgradeMux`, `ExitInterface` and a few
   more) gives its functions through `mixin`. Its fields and its constructor's work belong into the class's constructor by hand.
 - A field with the name of a field in a base class is a second field in the C++ and has the class as an ending here: `m_path_RailedTransportAIUpdate`. There are four.
