@@ -45,7 +45,7 @@ const TICK = 30
 const CONFIRMS = 60
 const RARE_CONFIRMS = 200
 /** Milliseconds in which this thread hears what has come while it was busy. */
-const HEARS = 3
+const HEARS = 10
 /** So long nobody has called: this thread has stood still, as in Firefox, which collects the garbage of a worker all at once every five seconds. */
 const STUCK = 40
 const PINGS = 1000

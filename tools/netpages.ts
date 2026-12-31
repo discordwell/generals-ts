@@ -111,6 +111,8 @@ const games: Game[] = []
 const pressed: number[][] = []
 const options = { width, height, isCardIdle: values['idle-card'], settings: BEST, words: ['-noshellmap', '-quickstart'], onMessage: (text: string): void => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`  ${text.slice(0, 200)}`) } }
 const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
+/** There are no more places on the map. */
+const isWatching = (): boolean => Engine.G.TheNetwork!.getLocalPlayerID() < 0
 /** The button of the room. */
 const pressStart = (game: Game): Promise<void> => game.ask(() => {
   const { G } = Engine
@@ -142,11 +144,13 @@ try {
       Object.assign(window, { clicks })
     })
     await game.ask(measure)
+    if (await game.ask(isWatching)) return
     if (!(await game.ask(chooseUnit))) throw new Error('nobody to move')
   }))
   await sleep(1500)
   const end = performance.now() + Number(values.seconds) * 1000
   await Promise.all(games.map(async (game, i) => {
+    if (await game.ask(isWatching)) return
     for (let round = 0; performance.now() < end; round++) {
       const angle = round * 2.4 + i
       await pageOf(game).mouse.click(width / 2 + 180 * Math.cos(angle), height * 0.37 + 110 * Math.sin(angle), { delay: 40 })
@@ -162,7 +166,7 @@ try {
     const ways = clicks.filter(click => click.shown > 0).map(click => ({ ...click, pressed: downs.filter(at => at <= click.ordered + 1).at(-1) ?? NaN }))
     const say = (of: (way: typeof ways[number]) => number): string => `${middle(ways.map(of))}, ${middle(ways.map(of), 0.95)}`
     const { rounds, delay, frame } = await game.ask(() => ({ rounds: (self as unknown as { times: { frames: number[] } }).times.frames.slice(-300), delay: Engine.G.TheNetwork!.m_line.delay, frame: Engine.G.TheGameLogic!.getFrame() }))
-    console.log(`| ${i}: ${places[i]}, frame ${frame} | ${ways.length} | ${say(w => w.heard - w.pressed)} | ${say(w => w.ordered - w.heard)} | ${say(w => w.came - w.ordered)} | ${say(w => w.frame - w.came)} | ${say(w => w.moved - w.frame)} | ${say(w => w.shown - w.moved)} | ${say(w => w.shown - w.pressed)} | ${middle(rounds)}, ${middle(rounds, 0.95)} | ${Math.round(delay)} |`)
+    console.log(`| ${i}: ${places[i]}, frame ${frame} | ${await game.ask(isWatching) ? 'watches' : ways.length} | ${say(w => w.heard - w.pressed)} | ${say(w => w.ordered - w.heard)} | ${say(w => w.came - w.ordered)} | ${say(w => w.frame - w.came)} | ${say(w => w.moved - w.frame)} | ${say(w => w.shown - w.moved)} | ${say(w => w.shown - w.pressed)} | ${middle(rounds)}, ${middle(rounds, 0.95)} | ${Math.round(delay)} |`)
   }
   const differs = await Promise.all(games.map(game => game.ask(() => seen.differs)))
   console.log(differs.some(frame => frame !== null) ? `DIFFERENT from frame ${differs.find(frame => frame !== null)}` : 'The relay has compared the checksums of all every 100 frames: no difference')
