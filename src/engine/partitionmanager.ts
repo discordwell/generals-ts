@@ -660,6 +660,8 @@ export class CellAndObjectIntersection {
   m_prevCoi: CellAndObjectIntersection | null = null
   m_nextCoi: CellAndObjectIntersection | null = null
 
+  destroy(): void {}
+
   addCoverage(cell: PartitionCell, module: PartitionData): void {
     if (this.m_module !== null && this.m_module !== module) return
 
@@ -1425,6 +1427,11 @@ export class PartitionData {
   }
 }
 
+/** So many cells a search looks at before it asks which of the others are touched at all. */
+const CELLS_ONE_BY_ONE = 3000
+/** What the last search found. */
+let touchedCells = new Int32Array(0)
+
 /** A search asks this number of each object that it meets, so that it takes none twice. */
 export const getClosestObjects_statics = { theIterFlag: 1 }
 
@@ -2095,10 +2102,14 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_updatedSinceLastReset: boolean = false
   m_pendingUndoShroudReveals: SightingInfo[] = []
   m_maxGcoRadius: number = 0
-  /** For each radius the cells, x and y in turn. */
-  m_radiusVec: Int32Array[] = []
+  /** The cells around a cell, radius by radius: x and y in turn. */
+  m_radiusVec: Int32Array = new Int32Array(0)
+  /** For each radius the number of cells up to it. */
+  m_radiusEnd: Int32Array = new Int32Array(0)
+  /** The way back: the place in m_radiusVec for each distance of two cells, row by row. */
+  m_radiusPlace: Int32Array = new Int32Array(0)
 
-  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. */
+  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. No filter may start another search. */
   getClosestObjects(
     obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null,
     iterArg: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null,
@@ -2127,75 +2138,77 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       // don't go outwards any farther than necessary.
       maxRadius = Math.min(this.m_maxGcoRadius, this.worldToCellDist(maxDist))
     }
-    let maxRadiusLimit = maxRadius
+    let end = this.m_radiusEnd[maxRadius] ?? 0
 
     let foundAny = false
 
     const statics = getClosestObjects_statics
-    let theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
-    const { m_cells, m_isTouched, m_cellCountX, m_cellCountY } = this
+    const theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
+    const { m_cells, m_isTouched, m_cellCountX, m_cellCountY, m_radiusVec } = this
     let notYetMet = this.m_touchingModules
+    let touched: Int32Array | null = null
 
     /*
-      m_radiusVec[curRadius] contains a list of the cells (foo) that could
-      contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
+      m_radiusVec contains a list of the cells (foo) that could
+      contain objects that are <= (curRadius * cellSize) distance away from cell (0,0), and m_radiusEnd where it ends for each curRadius.
+      A search that has looked at many of them goes on with those only that something touches, in the same order: most of a map is empty.
     */
-    for (let curRadius = 0; curRadius <= maxRadiusLimit && notYetMet > 0; ++curRadius) {
-      const offsets = this.m_radiusVec[curRadius]!
-      for (let it = 0; it < offsets.length; it += 2) {
-        const x = cellCenterX + offsets[it]!
-        const y = cellCenterY + offsets[it + 1]!
-        if (x < 0 || y < 0 || x >= m_cellCountX || y >= m_cellCountY) continue
-        const thisCell = y * m_cellCountX + x
-        if (m_isTouched[thisCell] === 0) continue
+    for (let next = 0; notYetMet > 0; ++next) {
+      let it = next
+      if (next >= CELLS_ONE_BY_ONE) {
+        if (touched === null) touched = this.getTouchedCells(cellCenterX, cellCenterY, next)
+        if (next - CELLS_ONE_BY_ONE >= touched.length) break
+        it = touched[next - CELLS_ONE_BY_ONE]!
+      }
+      if (it >= end) break
 
-        for (let thisCoi = m_cells[thisCell]!.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
-          const thisMod = thisCoi.getModule()!
+      const x = cellCenterX + m_radiusVec[2 * it]!
+      const y = cellCenterY + m_radiusVec[2 * it + 1]!
+      if (x < 0 || y < 0 || x >= m_cellCountX || y >= m_cellCountY) continue
+      const thisCell = y * m_cellCountX + x
+      if (m_isTouched[thisCell] === 0) continue
 
-          // since an object can exist in multiple COIs, we use this to avoid processing
-          // the same one more than once.
-          if (thisMod.friend_getDoneFlag() === theIterFlag) continue
-          thisMod.friend_setDoneFlag(theIterFlag)
-          --notYetMet
+      for (let thisCoi = m_cells[thisCell]!.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
+        const thisMod = thisCoi.getModule()!
 
-          const thisObj = thisMod.getObject()
+        // since an object can exist in multiple COIs, we use this to avoid processing
+        // the same one more than once.
+        if (thisMod.friend_getDoneFlag() === theIterFlag) continue
+        thisMod.friend_setDoneFlag(theIterFlag)
+        --notYetMet
 
-          // never compare against ourself.
-          if (thisObj === obj || thisObj === null) continue
+        const thisObj = thisMod.getObject()
 
-          if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
-          const thisDistSqr = distSqr.value
+        // never compare against ourself.
+        if (thisObj === obj || thisObj === null) continue
 
-          const isAllowed = filtersAllow(filters, thisObj)
-          if (statics.theIterFlag !== theIterFlag) {
-            // The filter has made a search of its own: whether a weapon that has to touch its victim reaches it. All searches of the C++ share one flag,
-            // so from here on this one passes by what the other has met, and meets again what it has met itself.
-            theIterFlag = statics.theIterFlag
-            notYetMet = Infinity
+        if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
+        const thisDistSqr = distSqr.value
+
+        if (!filtersAllow(filters, thisObj)) continue
+
+        // ok, this is within the range, and the filters allow it.
+        // add it to the iter, if we have one....
+        if (iterArg) {
+          iterArg.insert(thisObj, thisDistSqr)
+        } else {
+          // hey, this is the new closest object! cool.
+          // (note that we can't break out now 'cuz we have to finish examining the
+          // rest of curRadius)
+          closestObj = thisObj
+          closestDistSqr = thisDistSqr
+          closestVec.set(foundVec)
+
+          if (!foundAny) {
+            // if not adding to iterArg, we want to stop once we have the closest object.
+            let curRadius = 0
+            while (this.m_radiusEnd[curRadius]! <= it) ++curRadius
+            end = this.m_radiusEnd[curRadius]!
           }
-          if (!isAllowed) continue
-
-          // ok, this is within the range, and the filters allow it.
-          // add it to the iter, if we have one....
-          if (iterArg) {
-            iterArg.insert(thisObj, thisDistSqr)
-          } else {
-            // hey, this is the new closest object! cool.
-            // (note that we can't break out now 'cuz we have to finish examining the
-            // rest of curRadius)
-            closestObj = thisObj
-            closestDistSqr = thisDistSqr
-            closestVec.set(foundVec)
-
-            if (!foundAny) {
-              // if not adding to iterArg, we want to stop once we have the closest object.
-              maxRadiusLimit = curRadius
-            }
-            foundAny = true
-          }
-        } // next coi
-      } // next cell in this radius
-    } // next radius
+          foundAny = true
+        }
+      } // next coi
+    } // next cell
 
     if (closestVecArg) {
       closestVecArg.set(closestVec)
@@ -2206,11 +2219,31 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     return closestObj // might be null...
   }
+  /** Not in the C++: the places in m_radiusVec, from `first` on and in their order, of the cells that something touches, as seen from a cell. */
+  private getTouchedCells(centerX: number, centerY: number, first: number): Int32Array {
+    const { m_isTouched, m_cellCountX, m_cellCountY, m_radiusPlace } = this
+    const width = 2 * m_cellCountX - 1
+    const fromX = Math.max(0, centerX - m_cellCountX + 1)
+    const toX = Math.min(m_cellCountX, centerX + m_cellCountX)
+    const fromY = Math.max(0, centerY - m_cellCountY + 1)
+    const toY = Math.min(m_cellCountY, centerY + m_cellCountY)
+    let count = 0
+    for (let y = fromY; y < toY; ++y) {
+      const row = y * m_cellCountX
+      const places = (y - centerY + m_cellCountY - 1) * width + m_cellCountX - 1 - centerX
+      for (let x = fromX; x < toX; ++x) {
+        if (m_isTouched[row + x] === 0) continue
+        const place = m_radiusPlace[places + x]!
+        if (place >= first) touchedCells[count++] = place
+      }
+    }
+    return touchedCells.subarray(0, count).sort()
+  }
   shutdown(): void {
     this.m_updatedSinceLastReset = false
     this.removeAllDirtyModules()
 
-    this.m_radiusVec.length = 0
+    this.m_radiusVec = this.m_radiusEnd = this.m_radiusPlace = new Int32Array(0)
 
     this.resetPendingUndoShroudRevealQueue()
 
@@ -2533,7 +2566,17 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
         if (curRadius <= this.m_maxGcoRadius) radiusVec[curRadius]!.push(cur.x, cur.y)
       }
     }
-    this.m_radiusVec = radiusVec.map(offsets => Int32Array.from(offsets))
+    this.m_radiusVec = Int32Array.from(radiusVec.flat())
+    this.m_radiusEnd = new Int32Array(radiusVec.length)
+    this.m_radiusPlace = new Int32Array((2 * cx - 1) * (2 * cy - 1)).fill(0x7fffffff)
+    let place = 0
+    for (let curRadius = 0; curRadius < radiusVec.length; ++curRadius) {
+      for (const last = place + radiusVec[curRadius]!.length / 2; place < last; ++place) {
+        this.m_radiusPlace[(this.m_radiusVec[2 * place + 1]! + cy - 1) * (2 * cx - 1) + this.m_radiusVec[2 * place]! + cx - 1] = place
+      }
+      this.m_radiusEnd[curRadius] = place
+    }
+    touchedCells = new Int32Array(cx * cy)
   }
   /** keep popping and processing until you get to one that is in the future */
   processPendingUndoShroudRevealQueue(considerTimestamp: boolean = true): void {

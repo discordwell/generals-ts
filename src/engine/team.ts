@@ -571,20 +571,22 @@ export class Team extends Snapshot {
 
   /** Adds to `counts` how many objects match each of `things`. */
   countObjectsByThingTemplate(numTmplates: number, things: readonly (ThingTemplate | null)[], ignoreDead: boolean, counts: number[], ignoreUnderConstruction = true): void {
+    // The template of the object before, and the first of the things that it is: the objects of a team are often alike. (The C++ asks for each object anew.)
+    let tmpl: ThingTemplate | null = null
+    let thing = numTmplates
     for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
       const objtmpl = obj.getTemplate()!
-      for (let i = 0; i < numTmplates; ++i) {
-        if (!objtmpl.isEquivalentTo(things[i])) {
-          continue
-        }
-
-        if (ignoreDead && obj.isEffectivelyDead()) continue
-
-        if (ignoreUnderConstruction && obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) continue
-
-        counts[i] += 1
-        break // from 'next i', NOT 'next object'
+      if (objtmpl !== tmpl) {
+        tmpl = objtmpl
+        for (thing = 0; thing < numTmplates; ++thing) if (objtmpl.isEquivalentTo(things[thing]!)) break
       }
+      if (thing === numTmplates) continue
+
+      if (ignoreDead && obj.isEffectivelyDead()) continue
+
+      if (ignoreUnderConstruction && obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) continue
+
+      counts[thing]! += 1
     }
   }
 
