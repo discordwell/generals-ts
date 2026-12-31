@@ -2,7 +2,7 @@
 
 use crate::game::Game;
 use assets::{Assets, Wanted};
-use draw::model::{MAPPER_ENVIRONMENT, MeshParts, PassParts};
+use draw::model::{MAPPER_ENVIRONMENT, MAPPER_GRID, MAPPER_LINEAR_OFFSET, MeshParts, PassParts};
 use enlarge::make::Picture;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -114,7 +114,7 @@ fn look_at(mesh: &MeshParts, pass: &PassParts, triangle: usize, corners: [usize;
         found.goes[axis] |= goes_over(laid.map(|at| at[axis]));
     }
     let material = &pass.materials[pass.material_of[corners[0]] as usize];
-    let kind = match (material.mapper, shader >> 5 & 7, shader >> 18 & 1) {
+    let kind = match (material.mappers[stage], shader >> 5 & 7, shader >> 18 & 1) {
         (MAPPER_ENVIRONMENT, ..) => "mirrored",
         (_, 0, 0) => "solid",
         (_, 0, _) => "cut",
@@ -125,7 +125,10 @@ fn look_at(mesh: &MeshParts, pass: &PassParts, triangle: usize, corners: [usize;
     if stage == 1 {
         found.uses.insert("model.detail".into());
     }
-    if material.scroll != [0.0; 2] {
+    if material.mappers[stage] == MAPPER_GRID {
+        found.uses.insert("model.steps".into());
+    }
+    if material.mappers[stage] == MAPPER_LINEAR_OFFSET && material.motions[stage] != [0.0; 2] {
         found.uses.insert("model.moves".into());
         found.goes = [true; 2];
     }

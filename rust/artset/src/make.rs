@@ -14,8 +14,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
-/// Every picture for itself: a line SUM WAY for each one that is there already, with what `check` found
+/// Every picture for itself: a line SUM WAY for each one that is there already, with what `check` found. The last line of a picture counts.
 pub fn read_made(path: &str) -> BTreeMap<u64, String> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     text.lines().filter_map(|line| line.split_once('\t')).filter_map(|(sum, rest)| Some((u64::from_str_radix(sum, 16).ok()?, rest.to_owned()))).collect()
@@ -143,7 +144,9 @@ pub struct Job<'a> {
     pub folder: &'a str,
     /// Which part of how many
     pub part: [usize; 2],
-    /// Only rows whose uses, sides or names have one of these words
+    /// After so many minutes no other picture is begun.
+    pub minutes: f32,
+    /// Only rows whose uses, sides or names begin with one of these words, or that have this checksum
     pub only: Vec<String>,
 }
 
@@ -159,7 +162,10 @@ pub fn make(job: &Job) {
     let made_path = format!("{}/made.txt", job.out);
     let made = read_made(&made_path);
     let rows = list::read(job.list);
-    let wanted = |row: &Row| job.only.is_empty() || job.only.iter().any(|word| row.has(word) || ways::of(row).0.name.starts_with(word.as_str()));
+    let wanted = |row: &Row| {
+        job.only.is_empty()
+            || job.only.iter().any(|word| row.has(word) || ways::of(row).0.name.starts_with(word.as_str()) || format!("{:016x}", row.sum) == *word)
+    };
     // By the checksum, so that a part is the same whatever is there already.
     let is_mine = |row: &Row| row.sum % job.part[1] as u64 == job.part[0] as u64;
     let is_made = |row: &Row| made.get(&row.sum).is_some_and(|made| made.starts_with(&format!("{}\t", ways::version(row))));
@@ -167,11 +173,13 @@ pub fn make(job: &Job) {
     println!("{} of {} pictures to be made here", todo.len(), rows.len());
     let next = AtomicUsize::new(0);
     let room = Room::default();
-    let done: Mutex<Vec<String>> = Mutex::default();
+    let end = Instant::now() + Duration::from_secs_f32(60.0 * job.minutes);
+    // A line as soon as a picture is there: what was made counts, however the program ends.
+    let done = Mutex::new(std::fs::OpenOptions::new().append(true).create(true).open(&made_path).unwrap());
     std::thread::scope(|scope| {
         for _ in 0..std::thread::available_parallelism().map_or(1, |count| count.get()) {
             scope.spawn(|| {
-                while let Some(row) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some(row) = todo.get(next.fetch_add(1, Ordering::Relaxed)).filter(|_| Instant::now() < end) {
                     let Some(source) = source_of(&games, row) else {
                         println!("{:016x} is not there any more", row.sum);
                         continue;
@@ -182,15 +190,9 @@ pub fn make(job: &Job) {
                     write(&format!("PNG32:{}/{:016x}.png", job.out, row.sum), &large);
                     write(&format!("{}/look/{:016x}.jpg", job.out, row.sum), &strip::strip(&source.picture, &large, scale));
                     let faults = if faults.is_empty() { "well".into() } else { faults.join(",") };
-                    done.lock().unwrap().push(format!("{:016x}\t{}\t{faults}\t{numbers}", row.sum, ways::version(row)));
+                    writeln!(done.lock().unwrap(), "{:016x}\t{}\t{faults}\t{numbers}", row.sum, ways::version(row)).unwrap();
                 }
             });
         }
     });
-    let mut all = made;
-    all.extend(
-        done.into_inner().unwrap().iter().filter_map(|line| line.split_once('\t')).map(|(sum, rest)| (u64::from_str_radix(sum, 16).unwrap(), rest.to_owned())),
-    );
-    let part = if job.part[1] == 1 { made_path } else { format!("{}/made-{}-{}.txt", job.out, job.part[0], job.part[1]) };
-    std::fs::write(part, all.iter().map(|(sum, rest)| format!("{sum:016x}\t{rest}\n")).collect::<String>()).unwrap();
 }
