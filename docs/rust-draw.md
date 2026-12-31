@@ -31,15 +31,6 @@ or makes room for a building is told again. The dark spots below them are laid o
 processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. How far a volume
 reaches down and how high the sun stands for it at least comes with the row of the unit: the engine finds out once for each building what is right on its slope. A soldier has a dark spot on the ground in its place.
 
-**Light.** Each unit takes its four strongest lights, as in the original: the three suns of the hour, and those of explosions and shots near it, which can push a weak sun out (`Frames::shine`). They also make all of it a little brighter,
-as much as at its middle.
-
-**How a unit is seen** comes with its row: what is added to the light on it (chosen, hit, disabled, poisoned), how far one sees through it, its heat, its player, whether it lies under the shroud, and which of its meshes are hidden. In
-each kind (`frame.rs`, `Seen`) those come first that nobody sees through, then those that can be seen through, then enemies who hide and were found, of whom only the heat is seen. `lookOf` in `src/browser/cratelook.ts` asks the engine for all this.
-
-**Who stands behind a building** is seen on it in the colour of his player, as in `RTS3DScene::flushOccludedObjectsIntoStencil`: the buildings are drawn last then, and three bits of the stencil buffer say where they cover somebody
-(`draw_solid`). First the processor looks who can stand behind one at all, on a board of 192 by 128 fields over the picture. Most of the time nobody does, and then it costs nothing.
-
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
 in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
 
@@ -65,6 +56,15 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
   like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`). Roads are still drawn by the tape, but all
   of a map lie on the card for good, as the ground does (`w3droadbuffer.ts`).
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
+
+**Light.** Each unit takes its four strongest lights, as in the original: the three suns of the hour, and those of explosions and shots near it, which can push a weak sun out (`Frames::shine`). They also make all of it a little brighter,
+as much as at its middle.
+
+**How a unit is seen** comes with its row: what is added to the light on it (chosen, hit, disabled, poisoned), how far one sees through it, its heat, its player, whether it lies under the shroud, and which of its meshes are hidden. In
+each kind (`frame.rs`, `Seen`) those come first that nobody sees through, then those that can be seen through, then enemies who hide and were found, of whom only the heat is seen. `lookOf` in `src/browser/cratelook.ts` asks the engine for all this.
+
+**Who stands behind a building** is seen on it in the colour of his player, as in `RTS3DScene::flushOccludedObjectsIntoStencil`: the buildings are drawn last then, and three bits of the stencil buffer say where they cover somebody
+(`draw_solid`). First the processor looks who can stand behind one at all, on a board of 192 by 128 fields over the picture. Most of the time nobody does, and then it costs nothing.
 
 ## Is it the same picture?
 

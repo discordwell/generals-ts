@@ -95,27 +95,34 @@ pub fn begin_volumes() {
 }
 
 /// Counts them in the stencil buffer: front sides up, back sides down, and what is below 0 in the end becomes 0. (`setStencilPass`: the original draws the back sides behind all front ones, and stops at 0. What has no bottom, such as the
-/// blades of a rotor, has rays that only come out of it.) `kept` is the mask of `W3DShadowManager`: the bits of the buffer that say whose units stand behind something, and those shine through without a shadow.
+/// blades of a rotor, has rays that only come out of it.) `kept` is the mask of `W3DShadowManager`: the bits of the buffer that say whose units stand behind something, and those shine through without a shadow. Afterwards the
+/// whole buffer is the number of shadows.
 pub fn count_volumes(kept: u32, cover: &Program, draw: impl FnOnce()) {
     let kept = kept & 255;
+    let clear = |bits: u32, compare: u32, reference: u32, mask: u32| {
+        gl::stencil_mask(bits);
+        gl::stencil_func(compare, reference as i32, mask);
+        cover_picture(cover, gl::ZERO);
+    };
     gl::enable(gl::STENCIL_TEST);
     gl::color_mask(0);
     gl::depth_mask(0);
     if kept & !HIDDEN != 0 {
         // Only where somebody is hidden the highest bit stays. (renderShadows: there it and those of a player are set.)
-        gl::stencil_mask(kept);
-        gl::stencil_func(gl::GEQUAL, HIDDEN as i32, kept);
-        cover_picture(cover, gl::ZERO);
+        clear(kept, gl::GEQUAL, HIDDEN, kept);
     }
-    let (counts, below) = if kept == 0 { (255, 128) } else { (127, 64) };
+    // A pile of vehicles throws a hundred shadows onto one point, a volume for each mesh. Few come out where none went in: so the upper quarter of the numbers is what is below 0.
+    let (counts, below) = if kept == 0 { (255, 192) } else { (127, 96) };
     gl::stencil_mask(counts);
     gl::stencil_func(if kept == 0 { gl::ALWAYS } else { gl::NOTEQUAL }, HIDDEN as i32, HIDDEN);
     gl::disable(gl::CULL_FACE);
     gl::stencil_op_separate(gl::FRONT, gl::KEEP, gl::KEEP, gl::INCR_WRAP);
     gl::stencil_op_separate(gl::BACK, gl::KEEP, gl::KEEP, gl::DECR_WRAP);
     draw();
-    gl::stencil_func(gl::NOTEQUAL, 0, below);
-    cover_picture(cover, gl::ZERO);
+    clear(counts, gl::EQUAL, below, below);
+    if kept != 0 {
+        clear(255, gl::EQUAL, HIDDEN, HIDDEN);
+    }
     gl::stencil_mask(255);
     gl::color_mask(gl::COLOUR);
     gl::disable(gl::STENCIL_TEST);

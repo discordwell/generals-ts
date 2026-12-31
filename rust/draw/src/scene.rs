@@ -511,8 +511,7 @@ impl Scene {
                     let cover = self.cover.take().unwrap_or_else(shadow::cover);
                     shadow::count_volumes(kept | marks, &cover, || self.draw_casters());
                     self.cover = Some(cover);
-                }
-                if marks != 0 {
+                } else if marks != 0 {
                     // What is left is the number of shadows.
                     gl::stencil_mask(marks & !kept);
                     gl::clear(gl::STENCIL_BUFFER_BIT);

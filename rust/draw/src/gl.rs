@@ -72,8 +72,6 @@ pub const ALWAYS: u32 = 0x0207;
 pub const KEEP: u32 = 0x1e00;
 pub const REPLACE: u32 = 0x1e01;
 pub const INVERT: u32 = 0x150a;
-pub const INCR: u32 = 0x1e02;
-pub const DECR: u32 = 0x1e03;
 pub const INCR_WRAP: u32 = 0x8507;
 pub const DECR_WRAP: u32 = 0x8508;
 /// For `color_mask`. The fourth part of the picture's own colours belongs to whoever draws the water: there stands how clear it is.
