@@ -40,6 +40,6 @@ try {
     frames++
   }
 } finally {
-  await dump?.finish()
+  dump?.finish()
   console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic?.getFrame()}, after ${seconds()}`)
 }

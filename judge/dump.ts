@@ -1,5 +1,5 @@
 /** Writes the state of the port's simulation as tools/original/judge.patch does it with the reference's: XferJudge.h says what a dump is. */
-import { createWriteStream, type WriteStream } from 'node:fs'
+import { closeSync, openSync, writeFileSync } from 'node:fs'
 import { G, GetGameLogicRandomSeedCRC, Object as GameObject, RandomValue, Xfer, XferMode, type Coord3D, type Matrix3D, type Ref, type Snapshot } from '../src/engine/all.ts'
 
 const BASIS = 2166136261 | 0
@@ -7,14 +7,15 @@ const BASIS = 2166136261 | 0
 export class XferJudge extends Xfer {
   private sum = BASIS
   private detail = false
-  private readonly out: WriteStream
+  private readonly file: number
+  private text = ''
   private readonly first: number
   private readonly last: number
 
   constructor(path: string, detail: string | undefined) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
-    this.out = createWriteStream(path)
+    this.file = openSync(path, 'w')
     const range = /^(\d+)-(\d+)$/.exec(detail ?? '')
     this.first = range ? Number(range[1]) : 1
     this.last = range ? Number(range[2]) : 0
@@ -24,13 +25,25 @@ export class XferJudge extends Xfer {
   override beginBlock(): number { return 0 }
   override endBlock(): void {}
   override skip(_dataSize: number): void {}
-  finish(): Promise<void> { return new Promise(done => this.out.end('end\n', () => done())) }
+  finish(): void {
+    this.write('end\n')
+    writeFileSync(this.file, this.text)
+    closeSync(this.file)
+  }
+
+  /** A stream would keep a whole game in memory, since nothing here waits. */
+  private write(text: string): void {
+    this.text += text
+    if (this.text.length < 1 << 20) return
+    writeFileSync(this.file, this.text)
+    this.text = ''
+  }
 
   protected override xferImplementation(data: Uint8Array, dataSize: number): void {
     let sum = this.sum
     for (let i = 0; i < dataSize; i++) sum = Math.imul(sum ^ data[i]!, 16777619)
     this.sum = sum
-    if (this.detail) this.out.write(`. ${where()} raw ${Buffer.from(data.buffer, data.byteOffset, dataSize).toString('hex')}\n`)
+    if (this.detail) this.write(`. ${where()} raw ${Buffer.from(data.buffer, data.byteOffset, dataSize).toString('hex')}\n`)
   }
 
   // The reference's dump hands these over in a form of its own.
@@ -61,7 +74,7 @@ export class XferJudge extends Xfer {
   }
 
   private end(what: string, name: string): void {
-    this.out.write(`${what} ${name} ${hex(this.sum)}\n`)
+    this.write(`${what} ${name} ${hex(this.sum)}\n`)
     this.sum = BASIS
   }
 
@@ -69,7 +82,7 @@ export class XferJudge extends Xfer {
   frame(): void {
     const now = G.TheGameLogic!.getFrame()
     this.detail = now >= this.first && now <= this.last
-    this.out.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
+    this.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
     for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
       ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager]] as [string, Snapshot | null][]) {
       this.sum = BASIS
