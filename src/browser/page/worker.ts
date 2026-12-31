@@ -20,6 +20,7 @@ import { applyComfort } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
+import type { OwnFile } from './maps.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
@@ -264,6 +265,17 @@ if (DEVELOPMENT) {
     }
   })
 }
+/** Before a game: what the player adds to the storage. */
+link.on<OwnFile[]>('keep', async files => {
+  try {
+    if (!(await kept.open())) throw new Error('this browser keeps no files for this page')
+    for (const { path, source } of files) kept.set(path, new Uint8Array(await source.arrayBuffer()))
+    await kept.settled()
+    link.send('kept', null)
+  } catch (error) {
+    link.send('kept', error instanceof Error ? error.message : String(error))
+  }
+})
 link.on<Start>('start', data => void start(data).catch(failed))
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on('tick', () => {

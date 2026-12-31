@@ -8,6 +8,7 @@ import { attachMiles } from '../miles-page.ts'
 import { watchClock } from './clock.ts'
 import { watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
+import { findMaps, keepMaps, ownMaps, removeMaps } from './maps.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
@@ -49,6 +50,14 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
   note.textContent = what
   try {
     const added = await more()
+    const games = findGames(added)
+    const maps = games.zeroHour === null && games.generals === null ? findMaps(added) : null
+    if (maps !== null && maps.count > 0) {
+      await keepMaps(maps.files)
+      await showMaps()
+      note.textContent = ''
+      return
+    }
     const paths = new Set(added.map(({ path }) => path))
     files = [...files.filter(({ path }) => !paths.has(path)), ...added]
     note.textContent = added.length === 0 ? 'There were no files in it.' : ''
@@ -57,6 +66,15 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
   }
   show()
 }
+
+/** They stay in the browser's storage. The game lists them in its choice of maps. */
+async function showMaps(): Promise<void> {
+  const names = await ownMaps()
+  element('noMaps').hidden = names.length === 0
+  element('maps').textContent = names.length === 0 ? 'none. A folder with maps can be chosen or dropped here too' : names.length > 5 ? `${names.length}, from ${names[0]} to ${names.at(-1)}.` : `${names.join(', ')}.`
+}
+element('noMaps').addEventListener('click', () => void removeMaps().then(showMaps))
+void showMaps().catch(console.warn) // Some private windows have no storage.
 
 async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
   await add('Reading the folder …', async () => (await Promise.all(handles.map(handle => filesOfHandle(handle)))).flat())
