@@ -137,15 +137,16 @@ Between the two every order of this player is dropped by the logic. It may happe
    nothing is left out, and so is that it sells everything when it has lost.
 2. The list of what his side builds is laid around his command center. Each building that he has takes the nearest place of its kind in the list, at its own spot. What is left over comes to the list as well, also unfinished buildings and the holes of the
    GLA. When a script asks for a building of a kind of which he has more than were asked for so far, it is taken as built. What is destroyed later is built again where it stood, or at home when that was far away. Where nothing can stand the next one in
-   the list has its turn.
+   the list has its turn. A computer builds nothing where an enemy is near. This one does, inside his base, when his money has grown for half a minute and he has done nothing with it.
 3. First of all he needs an income. For at most 90 seconds a building for supplies, and the power that it asks for, stand at the head of the list. With hardly more money than that he makes nobody meanwhile. Who carries supplies belongs to the nearest one.
 4. The counters that the scripts wind on every so many seconds get the steps of the game so far, as soon as he has or can pay his supplies. So the attacks, buildings and upgrades are those of this minute of the game.
-5. The army is in no team. The scripts take from it whom they want, before they train anybody. Whom they do not want he leads himself, each two seconds. Hackers hack. When a building of his own or of an ally is shot at, or an enemy stands in his base, the
+5. The army is in no team, and whoever sits in the tunnels of the GLA comes out. The scripts take from it whom they want, before they train anybody. Whom they do not want he leads himself, each two seconds. Hackers hack. When a building of his own or of an ally is shot at, or an enemy stands in his base, the
    nearest go there, twice as strong as the enemy at that place. Each two minutes (four when easy, one when hard), for the first time after 90 seconds, all go for the nearest building of the enemy in one group, when they are worth as much as his army and
-   2000 at least. When the scripts find no team for the factories that he has, each free one makes somebody who fights, as long as the enemy's army is worth more than his.
+   2000 at least. When his money only grows each free factory makes somebody who fights, as long as the enemy's army is worth more than his: the scripts know no team for it then.
 6. A map without the areas that such scripts ask for gets them: two squares around each start, and for any other name the whole map.
 7. Handing back: the scripts, teams, the list, and what was queued for teams go. All units come back to the default team with the order that they have. What the factories work at stays, since it is paid.
-8. A saved game has a block of its own for it, `CHUNK_TakeOver`, which stands before the teams and players: loading makes the scripts, teams and areas anew, and then their state is read as usual.
+8. How he plays has a number of its own, `STAND_IN`. A room compares it, since programs that play otherwise come to different games.
+9. A saved game has a block of its own for it, `CHUNK_TakeOver`, which stands before the teams and players: loading makes the scripts, teams and areas anew, and then their state is read as usual.
 
 `node judge/takeover.ts <folder of the game>` plays whole games with it, and compares them with those of a computer that was there from the start.
 
