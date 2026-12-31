@@ -22,7 +22,7 @@
 // The reference makes room for as many types of roads as there are, and not only for MaxRoadTypes and four more.
 
 import {
-  D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1,
+  Crate, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1,
   FLAG_ROAD_POINT2, G, IRegion2D, IndexBufferClass_WriteLockClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass,
   TextureClass, TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, VertexBufferClass_WriteLockClass, W3DShaderManager,
   W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref, type CameraClass, type LightClass,
@@ -220,8 +220,9 @@ export class RoadSegment {
     return numToCopy
   }
 
-  /** Updates the diffuse lighting in the vertex buffer. */
-  updateSegLighting(): void {
+  /** Updates the diffuse lighting in the vertex buffer. True if it has changed. */
+  updateSegLighting(): boolean {
+    let isOther = false
     const borderSizeInLine = G.TheTerrainRenderObject!.getMap()!.getBorderSizeInline()
     for (let i = 0; i < this.m_numVertex; i++) {
       const at = i * VERTEX
@@ -229,8 +230,11 @@ export class RoadSegment {
       let y = toInt(fround(this.m_vb!.f32[at + 1]! / MAP_XY_FACTOR) + 0.5)
       x += borderSizeInLine
       y += borderSizeInLine
-      this.m_vb!.u32[at + 3] = (255 << 24) | G.TheTerrainRenderObject!.getStaticDiffuse(x, y)
+      const diffuse = ((255 << 24) | G.TheTerrainRenderObject!.getStaticDiffuse(x, y)) >>> 0
+      if (this.m_vb!.u32[at + 3] !== diffuse) isOther = true
+      this.m_vb!.u32[at + 3] = diffuse
     }
+    return isOther
   }
 }
 
@@ -265,10 +269,10 @@ export class RoadType {
   getPath(): string { return this.m_texturePath }
 
   /** Sets the W3D texture. */
-  applyTexture(): void {
+  applyTexture({ ib, vb }: { ib: DX8IndexBufferClass | null; vb: DX8VertexBufferClass | null } = { ib: this.m_indexRoad, vb: this.m_vertexRoad }): void {
     W3DShaderManager.setTexture(0, this.m_roadTexture)
-    DX8Wrapper.Set_Index_Buffer(this.m_indexRoad, 0)
-    DX8Wrapper.Set_Vertex_Buffer(this.m_vertexRoad)
+    DX8Wrapper.Set_Index_Buffer(ib, 0)
+    DX8Wrapper.Set_Vertex_Buffer(vb)
   }
 
   loadTexture(path: string, ID: number): void {
@@ -503,6 +507,11 @@ function loadColumns(
   }
 }
 
+/** Pieces of road of one type in buffers that stay. */
+interface WholeRoads { uniqueID: number; roads: RoadSegment[]; vb: DX8VertexBufferClass; ib: DX8IndexBufferClass; numVertices: number; numIndices: number }
+/** So many vertices have a number of 16 bits. */
+const MAX_WHOLE_VERTEX = 65000
+
 /** Draw buffer for the roads. */
 export class W3DRoadBuffer {
   m_roadTypes: RoadType[] = []
@@ -537,6 +546,8 @@ export class W3DRoadBuffer {
   /** If true, the pieces need their light anew before they go into the vertex buffers. */
   m_updateLight = false
   private m_visibleRoads: RoadSegment[] = []
+  /** Not in the C++: with Crate.ground all roads of the map lie on the card, as its ground does, and nothing is loaded while the camera moves. null until they are asked for. */
+  private m_wholeRoads: WholeRoads[] | null = null
 
   constructor() {
     this.allocateRoadBuffers()
@@ -802,6 +813,59 @@ export class W3DRoadBuffer {
     }
     roadType.setNumVertices(this.m_curNumRoadVertices)
     roadType.setNumIndices(this.m_curNumRoadIndices)
+  }
+
+  private getWholeRoads(): WholeRoads[] {
+    if (this.m_wholeRoads && !this.m_updateLight) return this.m_wholeRoads
+    const roads = this.m_roads!.slice(0, this.m_numRoads)
+    const changed = new Set(this.m_updateLight ? roads.filter(road => road.updateSegLighting()) : [])
+    this.m_updateLight = false
+    if (!this.m_wholeRoads) {
+      this.m_wholeRoads = []
+      // Segments come before the joins, and those of one kind in their order.
+      const last = new Map<number, { roads: RoadSegment[]; numVertices: number; numIndices: number }>()
+      const make = (uniqueID: number): void => {
+        const { roads, numVertices, numIndices } = last.get(uniqueID)!
+        this.m_wholeRoads!.push({ uniqueID, roads, numVertices, numIndices, vb: new DX8VertexBufferClass(DX8_FVF_XYZDUV1, numVertices), ib: new DX8IndexBufferClass(numIndices) })
+      }
+      for (const road of roads.filter(road => road.m_type >= SEGMENT && road.m_type < NUM_JOINS && road.GetNumVertex() > 0 && road.GetNumIndex() > 0).sort((a, b) => a.m_type - b.m_type)) {
+        let piece = last.get(road.m_uniqueID)
+        if (piece && piece.numVertices + road.GetNumVertex() > MAX_WHOLE_VERTEX) {
+          make(road.m_uniqueID)
+          piece = undefined
+        }
+        if (!piece) last.set(road.m_uniqueID, (piece = { roads: [], numVertices: 0, numIndices: 0 }))
+        piece.roads.push(road)
+        piece.numVertices += road.GetNumVertex()
+        piece.numIndices += road.GetNumIndex()
+      }
+      for (const uniqueID of last.keys()) make(uniqueID)
+      for (const whole of this.m_wholeRoads) {
+        const lock = new IndexBufferClass_WriteLockClass(whole.ib)
+        let vertices = 0, indices = 0
+        for (const road of whole.roads) {
+          indices += road.GetIndices(lock.Get_Index_Array(), indices, road.GetNumIndex(), vertices)
+          vertices += road.GetNumVertex()
+        }
+        lock.destroy()
+        for (const road of whole.roads) changed.add(road)
+      }
+    }
+    for (const { roads, vb } of changed.size > 0 ? this.m_wholeRoads : []) {
+      if (!roads.some(road => changed.has(road))) continue
+      const lock = new VertexBufferClass_WriteLockClass(vb)
+      let vertices = 0
+      for (const road of roads) vertices += road.GetVertices(lock.Get_Vertex_Array(), vertices, road.GetNumVertex())
+      lock.destroy()
+    }
+    return this.m_wholeRoads
+  }
+  private freeWholeRoads(): void {
+    for (const { vb, ib } of this.m_wholeRoads ?? []) {
+      vb.Release_Ref()
+      ib.Release_Ref()
+    }
+    this.m_wholeRoads = null
   }
 
   /** Returns true if any road segment's visibility changed. */
@@ -1775,6 +1839,7 @@ export class W3DRoadBuffer {
 
   /** Frees the index and vertex buffers. */
   freeRoadBuffers(): void {
+    this.freeWholeRoads()
     this.m_roads = null
     for (const road of this.m_roadTypes) road.destroy()
     this.m_roadTypes = []
@@ -1818,6 +1883,7 @@ export class W3DRoadBuffer {
 
   /** Removes all roads. */
   clearAllRoads(): void {
+    this.freeWholeRoads()
     if (this.m_roads) {
       for (let i = 0; i < this.m_numRoads; i++) {
         this.m_roads[i]!.SetIndexBuffer(null, 0)
@@ -1904,7 +1970,8 @@ export class W3DRoadBuffer {
     W3DShaderManager.setTexture(2, noiseTexture) // noise/lightmap
 
     let loadBuffers = false
-    if (this.m_updateBuffers) {
+    const wholeRoads = Crate.ground ? this.getWholeRoads() : null
+    if (this.m_updateBuffers && !wholeRoads) {
       if (this.visibilityChanged(bounds)) {
         loadBuffers = true
         // Segments come before the joins, and those of one kind in their order. The C++ walks through all roads for each kind of each type.
@@ -1922,18 +1989,21 @@ export class W3DRoadBuffer {
         this.m_curUniqueID = road.getUniqueID()
         this.m_curRoadType = i
         if (loadBuffers) this.loadRoadsInVertexAndIndexBuffers()
-        if (road.getNumIndices() === 0) continue
-        road.applyTexture()
-        if (wireframe) {
-          DX8Wrapper.Set_Texture(0, null)
-        }
-        for (let pass = 0; pass < devicePasses; pass++) {
-          if (!wireframe) W3DShaderManager.setShader(st, pass)
-          // Draw all this road type.
-          DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, road.getNumIndices() / 3, 0, road.getNumVertices())
-        }
+        const pieces = wholeRoads ? wholeRoads.filter(whole => whole.uniqueID === road.getUniqueID()) : [{ vb: road.getVB(), ib: road.getIB(), numVertices: road.getNumVertices(), numIndices: road.getNumIndices() }]
+        for (const piece of pieces) {
+          if (piece.numIndices === 0) continue
+          road.applyTexture(piece)
+          if (wireframe) {
+            DX8Wrapper.Set_Texture(0, null)
+          }
+          for (let pass = 0; pass < devicePasses; pass++) {
+            if (!wireframe) W3DShaderManager.setShader(st, pass)
+            // Draw all this road type.
+            DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, piece.numIndices / 3, 0, piece.numVertices)
+          }
 
-        if (!wireframe) W3DShaderManager.resetShader(st) // shader was applied at least once?
+          if (!wireframe) W3DShaderManager.resetShader(st) // shader was applied at least once?
+        }
       }
     }
 

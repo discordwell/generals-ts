@@ -59,7 +59,8 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 - It draws the effects (`src/browser/effectrows.ts`). The engine makes the particles and knows in which frame each will die, for the limits of the settings, but moves none of them. Whoever needs to know where one is, such as a saved game,
   takes it back: then the engine makes up for all the steps in between.
 - **The ground** goes another way, since roads, marks, bridges and shores lie on it at the same depth. `heightmap.ts` sets all states and textures as ever, and only where it would draw it asks `Crate.ground`. That is `GROUND` on the tape, a draw
-  like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`).
+  like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`). Roads are still drawn by the tape, but all
+  of a map lie on the card for good, as the ground does (`w3droadbuffer.ts`).
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
 
 ## Is it the same picture?
