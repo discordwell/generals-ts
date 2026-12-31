@@ -650,6 +650,17 @@ export class Player extends Snapshot {
 
   setPlayerRelationship(that: Player | null, r: Relationship): void {
     if (that !== null) this.m_playerRelations.m_map.set(that.getPlayerIndex(), r)
+    this.m_enemies = -1
+  }
+
+  /** Not in the C++: whom m_playerRelations calls an enemy, a bit for each, or -1 when that is to be looked up anew. */
+  private m_enemies: number = -1
+  getEnemies(): number {
+    if (this.m_enemies < 0) {
+      this.m_enemies = 0
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) if (this.m_playerRelations.m_map.get(i) === Relationship.ENEMIES) this.m_enemies |= 1 << i
+    }
+    return this.m_enemies
   }
 
   setTeamRelationship(that: Team | null, r: Relationship): void {
@@ -911,6 +922,7 @@ export class Player extends Snapshot {
 
     this.m_handicap.readFromDict(d)
 
+    this.m_enemies = -1
     this.m_playerRelations.m_map.clear() // For now, it has been decided to just fix this one.  Dear god me must reset.
     this.m_teamRelations.m_map.clear()
 
@@ -2456,6 +2468,7 @@ export class Player extends Snapshot {
 
     // player relations
     xfer.xferSnapshot(this.m_playerRelations)
+    this.m_enemies = -1
 
     // team relations
     xfer.xferSnapshot(this.m_teamRelations)

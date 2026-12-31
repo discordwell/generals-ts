@@ -670,9 +670,7 @@ export function possibleEnemies(obj: Object): number {
   if (!team) return 0
   const player = team.getControllingPlayer()!
   if (team.m_teamRelations.m_map.size !== 0 || team.m_playerRelations.m_map.size !== 0 || player.m_teamRelations.m_map.size !== 0) return ALL_PLAYERS
-  let players = 0
-  for (let i = 0; i < MAX_PLAYER_COUNT; ++i) if (player.m_playerRelations.m_map.get(i) === Relationship.ENEMIES) players |= 1 << i
-  return players
+  return player.getEnemies()
 }
 
 export class CellAndObjectIntersection {
