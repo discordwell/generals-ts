@@ -207,11 +207,8 @@ const black = new Vector3(0, 0, 0)
 
 /** draw worker for drawables in the view region */
 const drawDrawable = (draw: Drawable, view: View): void => {
-  if (G.TheFramePacer!.m_between) {
-    draw.m_drawnTransform = (draw.m_drawnTransform ?? new Matrix3D()).set(draw.getTransformMatrix())
-    draw.m_drawnFrame = G.TheFramePacer!.m_drawnFrame
-  }
   draw.draw(view)
+  if (G.TheFramePacer!.m_between) G.TheFramePacer!.keepDrawn(draw)
 }
 const moveBetween = (draw: Drawable, view: View): void => G.TheFramePacer!.moveBetween(draw, view)
 

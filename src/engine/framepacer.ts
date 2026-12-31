@@ -43,6 +43,8 @@ export class FramePacer {
   private m_updateTime = 0
   /** Frames of the logic that are due, with the part of the next one that has passed. */
   private m_pendingFrames = 1
+  /** The part of a frame of the logic that passes from one picture to the next. */
+  private m_step = 1
   /** The frame of the logic that the last whole picture showed. */
   m_drawnFrame = 0xffffffff
   /** What moveBetween has moved, and where it was. */
@@ -67,20 +69,22 @@ export class FramePacer {
       return
     }
     this.m_updateTime = Math.min(seconds, 0.2)
+    this.m_step = Math.min(seconds * framesPerSecond, 1)
     this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, MaxCatchUpFrames)
   }
 
   /** How many frames the logic has to run in this round. */
   takeLogicFrames(): number {
     if (this.m_updateTime === 0) return 1
-    const due = Math.floor(this.m_pendingFrames)
+    // A frame is due with the picture that is nearest to it. Else a part of a frame that is left over stays for ever, and no picture between two frames lies in their middle.
+    const due = Math.floor(this.m_pendingFrames + this.m_step / 2)
     this.m_pendingFrames -= due
     return due
   }
 
   /** How far this picture is on the way from the last frame of the logic that was drawn to the newest one. */
   getLogicFramePhase(): number {
-    return this.m_pendingFrames
+    return Math.max(0, Math.min(this.m_pendingFrames, 1))
   }
 
   /** By this number is multiplied what moves by the picture at 30 pictures a second. */
@@ -88,7 +92,22 @@ export class FramePacer {
     return this.m_updateTime === 0 ? 1 : fround(this.m_updateTime * 30)
   }
 
-  /** Puts the models of a drawable where they are on their way to where the logic has it already. It was drawn at m_drawnTransform. */
+  /** With each whole picture: keeps where the drawable and its models are in it. */
+  keepDrawn(draw: Drawable): void {
+    draw.m_drawnTransform = (draw.m_drawnTransform ?? new Matrix3D()).set(draw.getTransformMatrix())
+    draw.m_drawnFrame = this.m_drawnFrame
+    const modules = draw.getDrawModules()
+    for (let i = 0; i < modules.length; i++) {
+      const module = modules[i]
+      const object = module instanceof W3DModelDraw ? module.getRenderObject() : null
+      if (object) (draw.m_drawnModels[i] ??= new Matrix3D()).set(object.Get_Transform())
+    }
+  }
+
+  /**
+   * Puts the models of a drawable where they are on their way from the last whole picture to where the logic has it already. The logic takes the models along, but without what the drawable
+   * does to them when it is drawn (it pitches and rolls), so the way begins at the places that keepDrawn has kept.
+   */
   moveBetween(draw: Drawable, view: View): void {
     const from = draw.m_drawnTransform
     const to = draw.getTransformMatrix()
@@ -105,13 +124,16 @@ export class FramePacer {
     for (let i = 0; i < 12; i++) between.Row[i] = from.Row[i]! + (to.Row[i]! - from.Row[i]!) * phase
     from.Get_Orthogonal_Inverse(inverse)
     Matrix3D.Multiply(between, inverse, between)
-    for (const module of draw.getDrawModules()) {
+    const modules = draw.getDrawModules()
+    for (let i = 0; i < modules.length; i++) {
+      const module = modules[i]
       const object = module instanceof W3DModelDraw ? module.getRenderObject() : null
-      if (object === null) continue
+      const drawn = draw.m_drawnModels[i]
+      if (!object || !drawn) continue
       const count = this.m_objects.push(object)
       const place = (this.m_places[count - 1] ??= new Matrix3D())
       place.set(object.Get_Transform())
-      Matrix3D.Multiply(between, place, moved)
+      Matrix3D.Multiply(between, drawn, moved)
       object.Set_Transform(moved)
     }
   }

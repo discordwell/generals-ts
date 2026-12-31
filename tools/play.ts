@@ -19,7 +19,7 @@
 //   wait N            until the logic has done N more frames          sleep SECONDS
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
-//   state             writes what the engine says of itself           times     milliseconds of frames and pictures, and memory
+//   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
 //   windows           the windows that can be seen, with their places and texts
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
@@ -145,17 +145,15 @@ function describeTimes(): string {
     const at = (part: number): string => sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]!.toFixed(1)
     return `middle ${at(0.5)}, 95 of 100 below ${at(0.95)}, longest ${at(1)} (${list.length})`
   }
-  const memory = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
   return [
     `engine ready after ${(times.ready / 1000).toFixed(2)} s`, `milliseconds of a round: ${of(times.frames)}`, `of the logic in it: ${of(times.logic)}`, `of the picture in it: ${of(times.pictures)}`,
-    ...(memory ? [`memory of the worker: ${Math.round(memory.usedJSHeapSize / 1e6)} MB`] : []),
   ].join('\n')
 }
 
 export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
-    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] },
+    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},

@@ -483,6 +483,7 @@ export class Drawable extends Thing implements Snapshot {
   /** Where and at which frame it was drawn last, for FramePacer. */
   m_drawnTransform: Matrix3D | null = null
   m_drawnFrame: number = 0xffffffff
+  m_drawnModels: Matrix3D[] = []
   /** if true, must call replaceModelConditionState() before drawing or accessing drawmodule info */
   m_isModelDirty: boolean = false
 
