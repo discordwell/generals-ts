@@ -273,6 +273,7 @@ export abstract class AudioManager extends SubsystemInterface {
     this.set3DVolumeAdjustment(this.m_zoomVolume)
   }
 
+  abstract stopAudio(which: AudioAffect): void
   abstract pauseAudio(which: AudioAffect): void
   abstract resumeAudio(which: AudioAffect): void
   abstract pauseAmbient(shouldPause: boolean): void
@@ -386,7 +387,22 @@ export abstract class AudioManager extends SubsystemInterface {
 
   addTrackName(trackName: string): void { this.m_musicTracks.push(trackName) }
 
+  nextTrackName(currentTrack: string): string {
+    // Without the current track this gives the first one.
+    const it = this.m_musicTracks.indexOf(currentTrack)
+    return this.m_musicTracks[it + 1] ?? this.m_musicTracks[0] ?? ''
+  }
+
+  prevTrackName(currentTrack: string): string {
+    const it = this.m_musicTracks.lastIndexOf(currentTrack)
+    return this.m_musicTracks[it - 1] ?? this.m_musicTracks.at(-1) ?? ''
+  }
+
+  abstract nextMusicTrack(): void
+  abstract prevMusicTrack(): void
+  abstract isMusicPlaying(): boolean
   abstract hasMusicTrackCompleted(trackName: string, numberOfTimes: number): boolean
+  abstract getMusicTrackName(): string
 
   setAudioEventEnabled(eventToAffect: string, enable: boolean): void { this.setAudioEventVolumeOverride(eventToAffect, enable ? -1 : 0) }
 
@@ -618,6 +634,8 @@ export abstract class AudioManager extends SubsystemInterface {
 
   getDisallowSpeech(): boolean { return this.m_disallowSpeech }
   setDisallowSpeech(disallowSpeech: boolean): void { this.m_disallowSpeech = disallowSpeech }
+
+  getAllAudioEvents(): Map<string, AudioEventInfo | null> { return this.m_allAudioEventInfo }
 
   isCurrentProviderHardwareAccelerated(): boolean {
     for (let i = 0; i < MAX_HW_PROVIDERS; ++i) {

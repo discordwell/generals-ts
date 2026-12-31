@@ -194,6 +194,40 @@ export class MilesAudioManager extends AudioManager {
     return BitTest(which, playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music ? AudioAffect_Music : AudioAffect_Speech)
   }
 
+  override stopAudio(which: AudioAffect): void {
+    // All we really need to do is:
+    // 1) Remove the EOS callback.
+    // 2) Stop the sample, (so that when we later unload it, bad stuff doesn't happen)
+    // 3) Set the status to stopped, so that when we next process the playing list, we will
+    //    correctly clean up the sample.
+    const { mss } = this
+
+    if (BitTest(which, AudioAffect_Sound)) {
+      for (const playing of this.m_playingSounds) {
+        mss.AIL_register_EOS_callback(playing.m_sample, null)
+        mss.AIL_stop_sample(playing.m_sample)
+        playing.m_status = PS_Stopped
+      }
+    }
+
+    if (BitTest(which, AudioAffect_Sound3D)) {
+      for (const playing of this.m_playing3DSounds) {
+        mss.AIL_register_3D_EOS_callback(playing.m_3DSample, null)
+        mss.AIL_stop_3D_sample(playing.m_3DSample)
+        playing.m_status = PS_Stopped
+      }
+    }
+
+    if (BitTest(which, AudioAffect_Speech | AudioAffect_Music)) {
+      for (const playing of this.m_playingStreams) {
+        if (!this.isStreamAffected(playing, which)) continue
+        mss.AIL_register_stream_callback(playing.m_stream, null)
+        mss.AIL_pause_stream(playing.m_stream, 1)
+        playing.m_status = PS_Stopped
+      }
+    }
+  }
+
   override pauseAudio(which: AudioAffect): void {
     const { mss } = this
     if (BitTest(which, AudioAffect_Sound)) for (const playing of this.m_playingSounds) mss.AIL_stop_sample(playing.m_sample)
@@ -557,6 +591,40 @@ export class MilesAudioManager extends AudioManager {
     if (m_lowPassFreq > 0 && !this.isOnScreen(pos)) mss.AIL_set_3D_sample_occlusion(sample, fround(1 - m_lowPassFreq))
   }
 
+  /** Of the music that plays, the C++ takes the last. */
+  private playingTrackName(): string {
+    let trackName = ''
+    for (const playing of this.m_playingStreams) {
+      if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) trackName = playing.m_audioEventRTS!.getEventName()
+    }
+    return trackName
+  }
+
+  override nextMusicTrack(): void {
+    const trackName = this.playingTrackName()
+
+    // Stop currently playing music
+    G.TheAudio!.removeAudioEvent(AHSV_StopTheMusic)
+
+    const newTrack = new AudioEventRTS(this.nextTrackName(trackName))
+    G.TheAudio!.addAudioEvent(newTrack)
+  }
+
+  override prevMusicTrack(): void {
+    const trackName = this.playingTrackName()
+
+    // Stop currently playing music
+    G.TheAudio!.removeAudioEvent(AHSV_StopTheMusic)
+
+    const newTrack = new AudioEventRTS(this.prevTrackName(trackName))
+    G.TheAudio!.addAudioEvent(newTrack)
+  }
+
+  override isMusicPlaying(): boolean {
+    for (const playing of this.m_playingStreams) if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) return true
+    return false
+  }
+
   override hasMusicTrackCompleted(trackName: string, numberOfTimes: number): boolean {
     for (const playing of this.m_playingStreams) {
       if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) {
@@ -566,6 +634,20 @@ export class MilesAudioManager extends AudioManager {
       }
     }
     return false
+  }
+
+  override getMusicTrackName(): string {
+    // First check the requests. If there's one there, then report that as the currently playing track.
+    for (const req of this.m_audioRequests) {
+      if (req.m_request !== RequestType.AR_Play) continue
+      if (!req.m_usePendingEvent) continue
+      if (req.m_pendingEvent!.getAudioEventInfo()!.m_soundType === AT_Music) return req.m_pendingEvent!.getEventName()
+    }
+
+    for (const playing of this.m_playingStreams) {
+      if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) return playing.m_audioEventRTS!.getEventName()
+    }
+    return ''
   }
 
   override openDevice(): void {
