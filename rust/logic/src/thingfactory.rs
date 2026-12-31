@@ -75,7 +75,8 @@ fn initObject(w: &mut Now, me: Obj) {
     w[me].m_lastWeaponCondition = [WeaponSetConditionType::WSF_INVALID; WEAPONSLOT_COUNT];
     let hasUpgrades = w[me].m_behaviors.clone().iter().any(|module| moduleClass(w, *module).upgradeImplementation.is_some());
     if hasUpgrades {
-        Object_updateUpgradeModules(w, me)
+        let level = w[me].m_experienceTracker.m_currentLevel;
+        Object_updateUpgradeModules(w, me, level)
     }
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
     if canPossiblyHaveAnyWeapon(Object::getTemplate(w, me)) {

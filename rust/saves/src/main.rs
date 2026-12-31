@@ -1,4 +1,4 @@
-//! saves HAND FILE.sav...   loads each saved game and writes it again: is it the same byte for byte? HAND says what the crate `rules` does not have yet of the templates, a line each, as judge/handover.ts writes it.
+//! saves HAND FILE.sav...   loads each saved game and writes it again: is it the same byte for byte? HAND says what the crate `rules` does not have yet of the templates, a line each, until it has them.
 
 use bitflags::{KindOfMaskType, WeaponSetFlags};
 use object::*;

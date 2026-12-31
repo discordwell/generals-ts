@@ -317,6 +317,7 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
+| `saves` | Saved games of the original: read, and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
