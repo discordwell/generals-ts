@@ -21,10 +21,11 @@
 // Left out: the buddy list of GameSpy, which MSG_META_DIPLOMACY opens in the shell.
 
 import {
-  type AudioEventRTS, COMMAND_OPTION_NEED_OBJECT_TARGET, CanAttackResult, CellShroudStatus, type CommandButton, CommandOption, CommandSourceType, CommandTranslator_CommandEvaluateType, Coord3D,
-  DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, GuardMode, ICoord2D, INVALID_ANGLE, InGameChatType,
-  InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object, ObjectID, ObjectStatusTypes, RecorderModeType,
-  Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, AbleToAttackType, getPickTypesForContext,
+  AbleToAttackType, type AudioEventRTS, COMMAND_OPTION_NEED_OBJECT_TARGET, CanAttackResult, CellShroudStatus, type CommandButton, CommandOption, CommandSourceType,
+  CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, GuardMode,
+  ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object, ObjectID,
+  ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType,
+  getPickTypesForContext,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -584,7 +585,10 @@ function selectOnly(newDrawable: Drawable | null): void {
   }
 }
 
-/** The first one before `selectedDrawable` that is wanted. The search goes on at the end of the list. */
+/**
+ * The first one before `selectedDrawable` that is wanted. The search goes on at the end of the list.
+ * As in the C++ it never ends when `selectedDrawable` is the last one in the list, not wanted itself, and nobody else is.
+ */
 function findPrevDrawable(selectedDrawable: Drawable, isWanted: (object: Object) => boolean): Drawable | null {
   let hack = false
   // find the previous selectable drawable
