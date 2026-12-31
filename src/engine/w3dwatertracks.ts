@@ -19,23 +19,22 @@
 // Translated to TypeScript and changed: W3DWaterTracks.cpp and W3DWaterTracks.h. Left out: the editor for waves (TestWaterUpdate, saveTracks), with which Electronic Arts made the files of
 // the maps, and what only it calls.
 //
-// Waves that run up a beach and back. The sums for their corners are only drawn, so nothing is rounded before it stands in the vertices.
+// Waves that run up a beach and back. The sums for their corners are only drawn, so nothing is rounded before it stands in the vertices. The C++ draws each wave on its own; here all that share
+// a texture are one draw, in the same order, since a map can have nearly two thousand of them.
 
 import {
-  AABoxClass, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DRS_ZBIAS, D3DRS_ZFUNC, D3DTA_CURRENT, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTOP_MODULATE, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2,
+  AABoxClass, D3DLOCK_DISCARD, D3DPOINTER, D3DRS_ZBIAS, D3DRS_ZFUNC, D3DTA_CURRENT, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTOP_MODULATE, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2,
   D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTS_WORLD, D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3D_OK, DX8IndexBufferClass, DX8VertexBufferClass,
   DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_FVF_XYZDUV1, File_access, File_seekMode, G, IndexBufferClass_WriteLockClass, Matrix3D, PI, REAL_TO_INT, ShaderClass, ShaderClass_CullModeType,
-  SphereClass, Vector2, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, type RenderInfoClass, type TextureClass,
+  SphereClass, Vector2, Vector3, VertexMaterialClass, VertexFormatXYZDUV1, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, type RenderInfoClass, type TextureClass,
   type WaterTransparencySetting, ref,
 } from './all.ts'
 
 const fround = Math.fround
 
-// number of vertex pages allocated - allows double buffering of vertex updates.
-// while one is being rendered, another is being updated.  Improves HW parallelism.
+/** How many waves the vertex buffer holds, with four corners each. */
 const WATER_VB_PAGES = 1000
-const WATER_STRIP_X = 2 // vertex resolution of each strip
-const WATER_STRIP_Y = 2
+const VERTEX_SIZE = VertexFormatXYZDUV1.SIZE * 4
 
 export const waveType = {
   WaveTypeFirst: 0, WaveTypePond: 0, WaveTypeOcean: 1,
@@ -85,8 +84,6 @@ const waveTypeInfo: readonly waveInfo[] = [
   info(0, 0, 0, 0, 0, 0, 0, 0, 0, null), // stationary
 ]
 
-/** Where render writes the corners of a wave. */
-const vb = new D3DPOINTER()
 /** Where a wave is not over water it keeps the height of the one before it, as on the stack of the C++. */
 const waterHeight = ref(0)
 
@@ -96,8 +93,6 @@ export class WaterTracksObj {
   m_boundingSphere: SphereClass = new SphereClass()
   m_boundingBox: AABoxClass = new AABoxClass()
   m_type: waveType = waveType.WaveTypeFirst
-  m_x: number = 0
-  m_y: number = 0
   /** object is bound to owner and accepts new edges */
   m_bound: boolean = false
   /** starting position of wave */
@@ -166,8 +161,6 @@ export class WaterTracksObj {
     this.m_boundingSphere.Init(new Vector3(0, 0, 0), 400)
     this.m_boundingBox.Center.Set(0, 0, 0)
     this.m_boundingBox.Extent.Set(400, 400, 1)
-    this.m_x = WATER_STRIP_X
-    this.m_y = WATER_STRIP_Y
     this.m_elapsedMs = this.m_initTimeOffset
     this.m_startPos.set(start)
     this.m_perpDir.set(end).minusEquals(start)
@@ -218,20 +211,8 @@ export class WaterTracksObj {
     return true // assume we had an update
   }
 
-  /** Draws the object in it's current state. Returns the new offset into the unused area of the vertex buffer. */
-  render(vertexBuffer: DX8VertexBufferClass, batchStart: number): number {
-    const count = this.m_x * this.m_y
-    const size = vertexBuffer.FVF_Info().Get_FVF_Size()
-    const buffer = vertexBuffer.Get_DX8_Vertex_Buffer()!
-    if (batchStart < WATER_VB_PAGES * WATER_STRIP_X * WATER_STRIP_Y - count) {
-      // we have room in current VB, append new verts
-      if (buffer.Lock(batchStart * size, count * size, vb, D3DLOCK_NOOVERWRITE) !== D3D_OK) return batchStart
-    } else {
-      // ran out of room in last VB, request a substitute VB.
-      if (buffer.Lock(0, count * size, vb, D3DLOCK_DISCARD) !== D3D_OK) return batchStart
-      batchStart = 0 // reset start of page to first vertex
-    }
-
+  /** Writes the corners of the object in it's current state, from vertex batchStart on. */
+  render(vb: D3DPOINTER, batchStart: number): void {
     const { m_perpDir, m_startPos, m_timeToReachBeach, m_timeToStop, m_waveFinalWidth } = this
     // the way of the wave, one unit long
     const ooWaveDirLen = 1 / this.m_waveDir.Length()
@@ -297,7 +278,7 @@ export class WaterTracksObj {
     const z = waterHeight.value + 1.5
     const diffuse = (REAL_TO_INT(waveAlpha * 255) << 24) | 0xffffff
     const { f32, u32 } = vb
-    let o = vb.offset >> 2
+    let o = (vb.offset >> 2) + batchStart * VertexFormatXYZDUV1.SIZE
     // First the tail of the wave, then its front.
     for (let v = 0; v < 2; v++) {
       const along = v === 0 ? tail : front
@@ -311,24 +292,17 @@ export class WaterTracksObj {
         o += 6
       }
     }
-    buffer.Unlock()
-
-    const idxCount = (this.m_y - 1) * (this.m_x * 2 + 2) - 2 // index count
-
-    DX8Wrapper.Set_Index_Buffer(G.TheWaterTracksRenderSystem!.m_indexBuffer, batchStart)
-    DX8Wrapper.Draw_Strip(0, idxCount - 2, 0, count) // there are always n-2 primitives for n index strip.
-
-    return batchStart + count
   }
 }
 
+const vertices = new D3DPOINTER()
 const identity = new Matrix3D(true)
 
 /** Keeps track of all the waves, reuses them when they expire, and draws them. */
 export class WaterTracksRenderSystem {
   /** vertex buffer used to draw all tracks */
   m_vertexBuffer: DX8VertexBufferClass | null = null
-  /** indices defining triangles in maximum length track */
+  /** two triangles for each wave */
   m_indexBuffer: DX8IndexBufferClass | null = null
   /** vertex lighting material */
   m_vertexMaterialClass: VertexMaterialClass | null = null
@@ -337,12 +311,7 @@ export class WaterTracksRenderSystem {
   m_usedModules: WaterTracksObj | null = null
   /** unused modules that are free to use again */
   m_freeModules: WaterTracksObj | null = null
-  m_stripSizeX: number = WATER_STRIP_X
-  m_stripSizeY: number = WATER_STRIP_Y
-  /** start of unused vertices in vertex buffer */
-  m_batchStart: number = 0
 
-  constructor() { G.TheWaterTracksRenderSystem = this } // only allow one instance of this object.
   destroy(): void { this.shutdown() }
 
   /**
@@ -419,20 +388,21 @@ export class WaterTracksRenderSystem {
     // just for paranoia's sake.
     this.ReleaseResources()
 
-    // Will need m_y-1 strips, each of length m_x*2.
-    // Will also need 2 extra indices to connect each strip to next one (except last strip)
-    // Total index buffer size = (m_y-1)*(m_x*2+2) - 2 (drop the extra 2 indices from last strip)
-    const idxCount = (this.m_stripSizeY - 1) * (this.m_stripSizeX * 2 + 2) - 2
-
-    this.m_indexBuffer = new DX8IndexBufferClass(idxCount)
-
-    // Fill up the IB
+    this.m_indexBuffer = new DX8IndexBufferClass(WATER_VB_PAGES * 6)
     const lockIdxBuffer = new IndexBufferClass_WriteLockClass(this.m_indexBuffer)
-    fillStripIndices(lockIdxBuffer.Get_Index_Array()!, this.m_stripSizeX, idxCount)
+    const { u16, offset } = lockIdxBuffer.Get_Index_Array()
+    for (let i = 0, o = offset >> 1; i < WATER_VB_PAGES; i++, o += 6) {
+      const k = i * 4
+      u16[o] = k + 2
+      u16[o + 1] = k
+      u16[o + 2] = k + 3
+      u16[o + 3] = k + 3
+      u16[o + 4] = k
+      u16[o + 5] = k + 1
+    }
     lockIdxBuffer.destroy()
 
-    this.m_vertexBuffer = new DX8VertexBufferClass(DX8_FVF_XYZDUV1, this.m_stripSizeX * this.m_stripSizeY * WATER_VB_PAGES, DX8VertexBufferClass_UsageType.USAGE_DYNAMIC)
-    this.m_batchStart = 0
+    this.m_vertexBuffer = new DX8VertexBufferClass(DX8_FVF_XYZDUV1, WATER_VB_PAGES * 4, DX8VertexBufferClass_UsageType.USAGE_DYNAMIC)
   }
 
   /** Release all dx8 resources so the device can be reset. */
@@ -448,9 +418,6 @@ export class WaterTracksRenderSystem {
   /** initialize the system, allocate all the render objects we will need */
   init(): void {
     const numModules = 2000
-
-    this.m_stripSizeX = WATER_STRIP_X
-    this.m_stripSizeY = WATER_STRIP_Y
 
     this.ReAcquireResources()
     // go with a preset material for now.
@@ -522,16 +489,13 @@ export class WaterTracksRenderSystem {
 
     if (!this.m_usedModules || ShaderClass.Is_Backface_Culling_Inverted()) return // don't render track marks in reflections.
 
-    // According to Nvidia there's a D3D bug that happens if you don't start with a
-    // new dynamic VB each frame - so we force a DISCARD by overflowing the counter.
-    this.m_batchStart = 0xffff
-
     DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_WORLD, identity) // position the water surface
 
     DX8Wrapper.Set_Material(this.m_vertexMaterialClass)
     DX8Wrapper.Set_Shader(this.m_shaderClass)
 
     DX8Wrapper.Set_Vertex_Buffer(this.m_vertexBuffer)
+    DX8Wrapper.Set_Index_Buffer(this.m_indexBuffer, 0)
     DX8Wrapper.Set_DX8_Render_State(D3DRS_ZBIAS, 8)
     // Force apply of render states so we can override them.
     DX8Wrapper.Apply_Render_State_Changes()
@@ -554,9 +518,21 @@ export class WaterTracksRenderSystem {
       DX8Wrapper.Set_DX8_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
     }
 
-    for (let mod: WaterTracksObj | null = this.m_usedModules; mod; mod = mod.m_nextSystem) {
-      DX8Wrapper.Set_Texture(0, mod.m_stageZeroTexture)
-      this.m_batchStart = mod.render(this.m_vertexBuffer!, this.m_batchStart) // advance past vertices already in buffer
+    const buffer = this.m_vertexBuffer!.Get_DX8_Vertex_Buffer()
+    for (let first: WaterTracksObj | null = this.m_usedModules; first;) {
+      const { m_stageZeroTexture } = first
+      let count = 0
+      let next: WaterTracksObj | null = first
+      for (; next && next.m_stageZeroTexture === m_stageZeroTexture && count < WATER_VB_PAGES; next = next.m_nextSystem) count++
+
+      if (buffer.Lock(0, count * 4 * VERTEX_SIZE, vertices, D3DLOCK_DISCARD) !== D3D_OK) break
+      let mod: WaterTracksObj | null = first
+      for (let i = 0; i < count; i++, mod = mod!.m_nextSystem) mod!.render(vertices, i * 4)
+      buffer.Unlock()
+
+      DX8Wrapper.Set_Texture(0, m_stageZeroTexture)
+      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, count * 2, 0, count * 4)
+      first = next
     }
 
     DX8Wrapper.Set_DX8_Render_State(D3DRS_ZBIAS, 0)
@@ -621,26 +597,5 @@ export class WaterTracksRenderSystem {
       }
     }
     file.close()
-  }
-}
-
-/** The indices of a grid as one strip of triangles, for a grid with sizeX vertices in a row. */
-export function fillStripIndices(ib: D3DPOINTER, sizeX: number, idxCount: number): void {
-  const { u16 } = ib
-  const o = ib.offset >> 1
-  for (let i = 0, j = 0, k = 0; i < idxCount; j++) {
-    for (; k < sizeX * (j + 1); k++, i += 2) {
-      u16[o + i] = k + sizeX
-      u16[o + i + 1] = k
-    }
-    // Generate 4 degenerate triangle to connect current strip to next strip/row of map
-    // To do this, we just repeat the last index of first strip and first index of new strip.
-    // Any triangles with repeated vertices will be skipped during rendering.
-    // check if there is at least 1 more strip to go
-    if (i < idxCount) {
-      u16[o + i] = k - 1
-      u16[o + i + 1] = k + sizeX
-      i += 2
-    }
   }
 }

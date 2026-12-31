@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
 import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
-import type { BaseHeightMapRenderObjClass, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, HeightMapRenderObjClass, W3DBufferManager, W3DProjectedShadowManager, W3DShadowManager, W3DVolumetricShadowManager, WaterRenderObjClass, WaterTracksRenderSystem } from './all.ts'
+import type { BaseHeightMapRenderObjClass, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, HeightMapRenderObjClass, W3DBufferManager, W3DProjectedShadowManager, W3DShadowManager, W3DVolumetricShadowManager, WaterRenderObjClass } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
@@ -116,7 +116,6 @@ export const G = {
   TheFlatHeightMap: null as BaseHeightMapRenderObjClass | null,
   /** null without a screen. */
   TheWaterRenderObj: null as WaterRenderObjClass | null,
-  TheWaterTracksRenderSystem: null as WaterTracksRenderSystem | null,
   TheVideoPlayer: null as VideoPlayerInterface | null,
   TheAI: null as AI | null,
   TheTerrainLogic: null as TerrainLogic | null,

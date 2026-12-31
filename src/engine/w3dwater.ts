@@ -36,7 +36,7 @@ import {
   MAP_XY_FACTOR, MIP_LEVELS_1, Matrix3D, Matrix4x4, PI, PolygonTrigger, REAL_TO_INT, REAL_TO_INT_FLOOR, RenderObjClass, RenderObjClass_CLASSID_MESH,
   SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, SurfaceClass_SurfaceDescription, TextureClass,
   TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TimeOfDay, Vector2, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager,
-  W3DShaderManager_ShaderTypes, WW3D, WW3DAssetManager, WWMath, WaterSettings, WaterTracksRenderSystem, dynamic_fvf_type, fillStripIndices, ref, stricmp,
+  W3DShaderManager_ShaderTypes, WW3D, WW3DAssetManager, WWMath, WaterSettings, WaterTracksRenderSystem, dynamic_fvf_type, ref, stricmp,
   type CameraClass, type HRESULT, type ID3DXBuffer, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DTexture8, type IDirect3DVertexBuffer8, type MeshClass, type RTS3DScene, type Ref,
   type RenderInfoClass, type SceneClass, type Snapshot, type SphereClass, type W3DAssetManager, type WaterHandle, type WaterTransparencySetting, type Xfer, Clock,
 } from './all.ts'
@@ -1760,6 +1760,27 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     }
   }
   loadPostProcess(): void {}
+}
+
+/** The indices of a grid as one strip of triangles, for a grid with sizeX vertices in a row. */
+function fillStripIndices(ib: D3DPOINTER, sizeX: number, idxCount: number): void {
+  const { u16 } = ib
+  const o = ib.offset >> 1
+  for (let i = 0, j = 0, k = 0; i < idxCount; j++) {
+    for (; k < sizeX * (j + 1); k++, i += 2) {
+      u16[o + i] = k + sizeX
+      u16[o + i + 1] = k
+    }
+    // Generate 4 degenerate triangle to connect current strip to next strip/row of map
+    // To do this, we just repeat the last index of first strip and first index of new strip.
+    // Any triangles with repeated vertices will be skipped during rendering.
+    // check if there is at least 1 more strip to go
+    if (i < idxCount) {
+      u16[o + i] = k - 1
+      u16[o + i + 1] = k + sizeX
+      i += 2
+    }
+  }
 }
 
 const gridX = ref(0)
