@@ -40,9 +40,8 @@ export class DistLODPrototypeClass extends PrototypeClass {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
   glueEnforcer(): number { return untranslated('DistLODPrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('DistLODPrototypeClass::DeleteSelf') }
-  override destroy(): void { return untranslated('DistLODPrototypeClass::~DistLODPrototypeClass') }
 }
 export class DistLODLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_LODMODEL }

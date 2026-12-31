@@ -91,9 +91,8 @@ export class HLodPrototypeClass extends PrototypeClass {
   Get_Definition(): HLodDefClass { return this.Definition }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
   glueEnforcer(): number { return untranslated('HLodPrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('HLodPrototypeClass::DeleteSelf') }
-  override destroy(): void { return untranslated('HLodPrototypeClass::~HLodPrototypeClass') }
 }
 
 export class HLodLoaderClass extends PrototypeLoaderClass {
@@ -723,9 +722,8 @@ export class HLodClass extends Animatable3DObjClass {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: Scale_float_float_float, Set_HTree.
   LodCount: number = 0
   glueEnforcer(): number { return untranslated('HLodClass::glueEnforcer') }
   set_HLodClass(arg0: HLodClass): HLodClass { return untranslated('HLodClass::operator=(const HLodClass &)') }
-  override Scale_float_float_float(scalex: number, scaley: number, scalez: number): void { return untranslated('HLodClass::Scale(float, float, float)') }
-  override Set_HTree(htree: HTreeClass | null): void { return untranslated('HLodClass::Set_HTree') }
 }

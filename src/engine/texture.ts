@@ -162,15 +162,15 @@ export class CubeTextureClass extends TextureClass {
   override Get_Asset_Type(): number { return TEX_CUBEMAP }
 
   // Not translated yet.
-  override Apply_New_Surface(tex: unknown, initialized: boolean, disable_auto_invalidation?: boolean): void { return untranslated('CubeTextureClass::Apply_New_Surface') }
+  // It also overrides, and here the base class still answers: Apply_New_Surface.
   As_CubeTextureClass(): CubeTextureClass | null { return untranslated('CubeTextureClass::As_CubeTextureClass') }
 }
 export class VolumeTextureClass extends TextureClass {
   override Get_Asset_Type(): number { return TEX_VOLUME }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: Apply_New_Surface.
   Depth: number = 0
-  override Apply_New_Surface(tex: unknown, initialized: boolean, disable_auto_invalidation?: boolean): void { return untranslated('VolumeTextureClass::Apply_New_Surface') }
   As_VolumeTextureClass(): VolumeTextureClass | null { return untranslated('VolumeTextureClass::As_VolumeTextureClass') }
 }
 

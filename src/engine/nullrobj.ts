@@ -66,9 +66,9 @@ export class NullPrototypeClass extends PrototypeClass {
   Create(): RenderObjClass { return new Null3DObjClass(this.Name) }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf.
   Definition: unknown = null
   glueEnforcer(): number { return untranslated('NullPrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('NullPrototypeClass::DeleteSelf') }
 }
 export class NullLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_NULL_OBJECT }

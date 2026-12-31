@@ -326,10 +326,8 @@ export class W3DAssetManager extends WW3DAssetManager {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: destroy, Create_Render_Obj, Get_HAnim.
   m_GrannyAnimManager: unknown = null
-  override destroy(): void { return untranslated('W3DAssetManager::~W3DAssetManager') }
-  override Create_Render_Obj(name: string | null): RenderObjClass | null { return untranslated('W3DAssetManager::Create_Render_Obj') }
-  override Get_HAnim(name: string | null): HAnimClass | null { return untranslated('W3DAssetManager::Get_HAnim') }
   Report_Used_Assets(): void { return untranslated('W3DAssetManager::Report_Used_Assets') }
   Report_Used_Prototypes(): void { return untranslated('W3DAssetManager::Report_Used_Prototypes') }
   Report_Used_Textures(): void { return untranslated('W3DAssetManager::Report_Used_Textures') }

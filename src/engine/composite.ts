@@ -144,6 +144,6 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
   }
 
   // Not translated yet.
-  override destroy(): void { return untranslated('CompositeRenderObjClass::~CompositeRenderObjClass') }
+  // It also overrides, and here the base class still answers: destroy.
   set_CompositeRenderObjClass(that: CompositeRenderObjClass): CompositeRenderObjClass { return untranslated('CompositeRenderObjClass::operator=(const CompositeRenderObjClass &)') }
 }

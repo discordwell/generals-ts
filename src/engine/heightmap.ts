@@ -133,6 +133,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   override Render(rinfo: RenderInfoClass): void { untranslated('HeightMapRenderObjClass::Render') }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: ReleaseResources, ReAcquireResources, freeMapResources, staticLightingChanged, adjustTerrainLOD, reset, initDestAlphaLUT.
   m_numExtraBlendTiles: number = 0
   m_extraBlendTilePositionsSize: number = 0
   m_vertexBufferTiles: DX8VertexBufferClass | null = null
@@ -143,20 +144,13 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   m_numVertexBufferTiles: number = 0
   m_numBlockColumnsInLastVB: number = 0
   m_numBlockRowsInLastVB: number = 0
-  override ReleaseResources(): void { return untranslated('HeightMapRenderObjClass::ReleaseResources') }
-  override ReAcquireResources(): void { return untranslated('HeightMapRenderObjClass::ReAcquireResources') }
-  override freeMapResources(): number { return untranslated('HeightMapRenderObjClass::freeMapResources') }
   renderExtraBlendTiles(): void { return untranslated('HeightMapRenderObjClass::renderExtraBlendTiles') }
-  override staticLightingChanged(): void { return untranslated('HeightMapRenderObjClass::staticLightingChanged') }
-  override adjustTerrainLOD(adj: number): void { return untranslated('HeightMapRenderObjClass::adjustTerrainLOD') }
-  override reset(): void { return untranslated('HeightMapRenderObjClass::reset') }
   doTheDynamicLight(vb: VertexFormatXYZDUV2 | null, vbMirror: VertexFormatXYZDUV2 | null, light: Vector3 | null, normal: Vector3 | null, pLights: W3DDynamicLight | null, numLights: number): number { return untranslated('HeightMapRenderObjClass::doTheDynamicLight') }
   getXWithOrigin(x: number): number { return untranslated('HeightMapRenderObjClass::getXWithOrigin') }
   getYWithOrigin(x: number): number { return untranslated('HeightMapRenderObjClass::getYWithOrigin') }
   updateVBForLight(pVB: DX8VertexBufferClass | null, data: string | null, x0: number, y0: number, x1: number, y1: number, originX: number, originY: number, pLights: W3DDynamicLight | null, numLights: number): number { return untranslated('HeightMapRenderObjClass::updateVBForLight') }
   updateVBForLightOptimized(pVB: DX8VertexBufferClass | null, data: string | null, x0: number, y0: number, x1: number, y1: number, originX: number, originY: number, pLights: W3DDynamicLight | null, numLights: number): number { return untranslated('HeightMapRenderObjClass::updateVBForLightOptimized') }
   updateVB(pVB: DX8VertexBufferClass | null, data: string | null, x0: number, y0: number, x1: number, y1: number, originX: number, originY: number, pMap: WorldHeightMap | null, pLightsIterator: unknown): number { return untranslated('HeightMapRenderObjClass::updateVB') }
-  override initDestAlphaLUT(): void { return untranslated('HeightMapRenderObjClass::initDestAlphaLUT') }
   renderTerrainPass(pCamera: CameraClass | null): void { return untranslated('HeightMapRenderObjClass::renderTerrainPass') }
   freeIndexVertexBuffers(): void { return untranslated('HeightMapRenderObjClass::freeIndexVertexBuffers') }
 }

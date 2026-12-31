@@ -168,18 +168,10 @@ export class CollectionClass extends CompositeRenderObjClass {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: destroy, Get_Num_Polys, Cast_Ray, Cast_AABox, Cast_OBBox, Intersect_AABox, Intersect_OBBox, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
   BoundSphere: SphereClass = blank(() => new SphereClass())
   BoundBox: AABoxClass = blank(() => new AABoxClass())
   set_CollectionClass(arg0: CollectionClass): CollectionClass { return untranslated('CollectionClass::operator=(const CollectionClass &)') }
-  override destroy(): void { return untranslated('CollectionClass::~CollectionClass') }
-  override Get_Num_Polys(): number { return untranslated('CollectionClass::Get_Num_Polys') }
-  override Cast_Ray(raytest: RayCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_Ray') }
-  override Cast_AABox(boxtest: AABoxCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_AABox') }
-  override Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_OBBox') }
-  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean { return untranslated('CollectionClass::Intersect_AABox') }
-  override Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('CollectionClass::Intersect_OBBox') }
-  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('CollectionClass::Get_Obj_Space_Bounding_Sphere') }
-  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('CollectionClass::Get_Obj_Space_Bounding_Box') }
   Free(): void { return untranslated('CollectionClass::Free') }
 }
 

@@ -57,11 +57,10 @@ export class AggregatePrototypeClass extends PrototypeClass {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
   glueEnforcer(): number { return untranslated('AggregatePrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('AggregatePrototypeClass::DeleteSelf') }
   Get_Definition(): AggregateDefClass | null { return untranslated('AggregatePrototypeClass::Get_Definition') }
   Set_Definition(pdef: AggregateDefClass | null): void { return untranslated('AggregatePrototypeClass::Set_Definition') }
-  override destroy(): void { return untranslated('AggregatePrototypeClass::~AggregatePrototypeClass') }
 }
 export class AggregateLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_AGGREGATE }

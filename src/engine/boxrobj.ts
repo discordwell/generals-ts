@@ -93,13 +93,10 @@ export class AABoxRenderObjClass extends BoxRenderObjClass {
   override Class_ID(): number { return RenderObjClass_CLASSID_AABOX }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: Set_Transform, Set_Position, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
   CachedBox: AABoxClass = blank(() => new AABoxClass())
   glueEnforcer(): number { return untranslated('AABoxRenderObjClass::glueEnforcer') }
   set_AABoxRenderObjClass(arg0: AABoxRenderObjClass): AABoxRenderObjClass { return untranslated('AABoxRenderObjClass::operator=(const AABoxRenderObjClass &)') }
-  override Set_Transform(m: Matrix3D): void { return untranslated('AABoxRenderObjClass::Set_Transform') }
-  override Set_Position(v: Vector3): void { return untranslated('AABoxRenderObjClass::Set_Position') }
-  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('AABoxRenderObjClass::Get_Obj_Space_Bounding_Sphere') }
-  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('AABoxRenderObjClass::Get_Obj_Space_Bounding_Box') }
   Get_Box(): AABoxClass { return untranslated('AABoxRenderObjClass::Get_Box') }
   update_cached_box(): void { return untranslated('AABoxRenderObjClass::update_cached_box') }
 }
@@ -109,13 +106,10 @@ export class OBBoxRenderObjClass extends BoxRenderObjClass {
   override Class_ID(): number { return RenderObjClass_CLASSID_OBBOX }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: Set_Transform, Set_Position, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
   CachedBox: OBBoxClass = blank(() => new OBBoxClass())
   glueEnforcer(): number { return untranslated('OBBoxRenderObjClass::glueEnforcer') }
   set_OBBoxRenderObjClass(arg0: OBBoxRenderObjClass): OBBoxRenderObjClass { return untranslated('OBBoxRenderObjClass::operator=(const OBBoxRenderObjClass &)') }
-  override Set_Transform(m: Matrix3D): void { return untranslated('OBBoxRenderObjClass::Set_Transform') }
-  override Set_Position(v: Vector3): void { return untranslated('OBBoxRenderObjClass::Set_Position') }
-  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('OBBoxRenderObjClass::Get_Obj_Space_Bounding_Sphere') }
-  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('OBBoxRenderObjClass::Get_Obj_Space_Bounding_Box') }
   Get_Box(): OBBoxClass { return untranslated('OBBoxRenderObjClass::Get_Box') }
   update_cached_box(): void { return untranslated('OBBoxRenderObjClass::update_cached_box') }
 }
@@ -133,8 +127,8 @@ export class BoxPrototypeClass extends PrototypeClass {
   }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf.
   glueEnforcer(): number { return untranslated('BoxPrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('BoxPrototypeClass::DeleteSelf') }
 }
 export class BoxLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return F.W3D_CHUNK_BOX }

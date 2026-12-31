@@ -49,9 +49,8 @@ export class PrimitivePrototypeClass extends PrototypeClass {
   Create(): RenderObjClass { return this.Proto.Clone() }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
   glueEnforcer(): number { return untranslated('PrimitivePrototypeClass::glueEnforcer') }
-  override DeleteSelf(): void { return untranslated('PrimitivePrototypeClass::DeleteSelf') }
-  override destroy(): void { return untranslated('PrimitivePrototypeClass::~PrimitivePrototypeClass') }
 }
 
 /** Recognizes a certain chunk type in a W3D file and creates a PrototypeClass from it. */

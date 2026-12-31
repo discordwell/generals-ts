@@ -128,6 +128,7 @@ export class MeshClass extends RenderObjClass {
   override Intersect_OBBox(): boolean { return untranslated('MeshClass::Intersect_OBBox') }
 
   // Not translated yet.
+  // It also overrides, and here the base class still answers: destroy, Add_Dependencies_To_List.
   static Legacy_Meshes_Fogged: boolean = false
   DecalMesh: DecalMeshClass | null = null
   LightEnvironment: LightEnvironmentClass | null = null
@@ -141,7 +142,6 @@ export class MeshClass extends RenderObjClass {
   IsDisabledByDebugger: boolean = false
   glueEnforcer(): number { return untranslated('MeshClass::glueEnforcer') }
   set_MeshClass(arg0: MeshClass): MeshClass { return untranslated('MeshClass::operator=(const MeshClass &)') }
-  override destroy(): void { return untranslated('MeshClass::~MeshClass') }
   Render_Material_Pass(pass: MaterialPassClass | null, ib: IndexBufferClass | null): void { return untranslated('MeshClass::Render_Material_Pass') }
   Init(builder: unknown, matinfo: MaterialInfoClass | null, name: string | null, hmodelname: string | null): unknown { return untranslated('MeshClass::Init') }
   Load_W3D(cload: Ref<unknown>): unknown { return untranslated('MeshClass::Load_W3D') }
@@ -161,7 +161,6 @@ export class MeshClass extends RenderObjClass {
   Get_Debug_Id(): number { return untranslated('MeshClass::Get_Debug_Id') }
   Set_Debugger_Disable(b: boolean): void { return untranslated('MeshClass::Set_Debugger_Disable') }
   Is_Disabled_By_Debugger(): boolean { return untranslated('MeshClass::Is_Disabled_By_Debugger') }
-  override Add_Dependencies_To_List(file_list: Ref<unknown>, textures_only?: boolean): void { return untranslated('MeshClass::Add_Dependencies_To_List') }
   Free(): void { return untranslated('MeshClass::Free') }
   install_materials(loadinfo: unknown): void { return untranslated('MeshClass::install_materials') }
   clone_materials(srcmesh: MeshClass): void { return untranslated('MeshClass::clone_materials') }
