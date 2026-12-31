@@ -198,6 +198,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
   }
 
   // What moves in draw() goes on also when nothing is drawn: the clock of the animations, the camera, the particles.
+  G.TheFramePacer!.m_between = false
   const display = G.TheDisplay as unknown as { renderFrame(now: number): void }
   const renderFrame = display.renderFrame
   display.renderFrame = function (now) {
