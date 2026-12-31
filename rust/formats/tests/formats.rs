@@ -5,6 +5,7 @@ use formats::datachunk::*;
 use formats::dds::*;
 use formats::gametext::*;
 use formats::hanim::*;
+use formats::pose::{PoseCache, W3dAnim};
 use formats::sound::*;
 use formats::tga::*;
 use formats::w3d::*;
@@ -108,6 +109,51 @@ fn bones_and_what_moves_them() {
     let vis = anim.NodeMotion[1].Vis.as_ref().unwrap();
     assert_eq!([vis.Get_Bit(0), vis.Get_Bit(1), vis.Get_Bit(2), vis.Get_Bit(11)], [1, 0, 1, 1]);
     assert!(W3dRawAnim::Load_W3D(&chunks[1], &|_| None).is_none());
+}
+
+#[test]
+fn where_an_animation_has_its_bones() {
+    // Two bones of a packed animation. The first moves along X: at 0 to 1, at 4 to 5, and at 6 it jumps to 9.
+    let packed = |flavor: u16, channel: &dyn Fn(&mut ChunkSave)| {
+        let mut save = ChunkSave::default();
+        save.chunk(W3D_CHUNK_COMPRESSED_ANIMATION, true, |save| {
+            save.chunk(W3D_CHUNK_COMPRESSED_ANIMATION_HEADER, false, |save| {
+                ints(save, [1]);
+                save.data.extend(name("GO", 16));
+                save.data.extend(name("ARM", 16));
+                ints(save, [40]);
+                shorts(save, [30, flavor]);
+            });
+            save.chunk(W3D_CHUNK_COMPRESSED_ANIMATION_CHANNEL, false, channel);
+        });
+        W3dAnim::Load_W3D(&Chunks(&save.data).next().unwrap(), &|_| Some(2)).unwrap()
+    };
+    let coded = packed(ANIM_FLAVOR_TIMECODED as u16, &|save| {
+        ints(save, [3]);
+        shorts(save, [0, 1 | (ANIM_CHANNEL_X as u16) << 8]);
+        ints(save, [0, 1f32.to_bits(), 4, 5f32.to_bits(), 6 | W3D_TIMECODED_BINARY_MOVEMENT_FLAG, 9f32.to_bits()]);
+    });
+    let x = |anim: &W3dAnim, frame: f32, cache: &mut PoseCache| anim.Get_Translation(0, frame, cache).X;
+    let mut cache = PoseCache::default();
+    assert_eq!([0.0, 2.5, 4.0, 5.9, 6.0, 30.0].map(|frame| x(&coded, frame, &mut cache)), [1.0, 3.5, 5.0, 5.0, 9.0, 9.0]);
+    assert_eq!((coded.Get_Total_Time(), coded.Is_Node_Motion_Present(0), coded.Is_Node_Motion_Present(1)), (40.0 / 30.0, true, false));
+    assert_eq!(coded.Get_Transform(1, 3.0, &mut cache), math::matrix3d::Matrix3D::Identity);
+
+    // One step of 1 for each frame, from 10 on.
+    let stepped = packed(ANIM_FLAVOR_ADAPTIVE_DELTA as u16, &|save| {
+        ints(save, [40]);
+        shorts(save, [0, 1 | (ANIM_CHANNEL_X as u16) << 8]);
+        put(save, [1.0, 10.0]);
+        for _ in 0..3 {
+            save.data.push(8); // The filter for steps of 1.
+            save.data.extend([0x11; 8]);
+        }
+        save.data.push(0);
+    });
+    assert_eq!([0.0, 1.0, 2.5, 20.0].map(|frame| x(&stepped, frame, &mut PoseCache::default())), [10.0, 11.0, 12.5, 30.0]);
+    // As in the original: after frame 0 a leap to 20 has one step twice.
+    let mut cache = PoseCache::default();
+    assert_eq!([0.0, 20.0, 19.0].map(|frame| x(&stepped, frame, &mut cache)), [10.0, 31.0, 29.0]);
 }
 
 #[test]

@@ -17,12 +17,16 @@ use formats::canon::{Canon, Sink};
 use formats::chunkio::Chunks;
 use formats::datachunk::*;
 use formats::hanim::*;
+use formats::pose::{PoseCache, W3dAnim};
 use formats::tga::{Targa, TargaOptions};
 use formats::w3d::W3dPrototype;
 use formats::w3d_file::*;
 use formats::{cursor, dds, gametext, sound};
 use ini::{INI, INIBlockParse, INILoadType};
+use math::quat::Quaternion;
+use math::vector3::Vector3;
 use std::collections::BTreeMap;
+use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
 use text::{AsciiString, NameKeyGenerator};
@@ -247,9 +251,16 @@ fn assets(bytes: &[u8], trees: &Trees, sink: &mut Sink) {
         sink.length(chunk.id as usize);
         match chunk.id {
             W3D_CHUNK_HIERARCHY => W3dHTree::Load_W3D(&chunk).map(Tree).canon(sink),
-            W3D_CHUNK_ANIMATION => W3dRawAnim::Load_W3D(&chunk, &numPivots).canon(sink),
-            W3D_CHUNK_COMPRESSED_ANIMATION => W3dCompressedAnim::Load_W3D(&chunk, &numPivots).canon(sink),
-            W3D_CHUNK_MORPH_ANIMATION => W3dMorphAnim::Load_W3D(&chunk, &numPivots).canon(sink),
+            W3D_CHUNK_ANIMATION | W3D_CHUNK_COMPRESSED_ANIMATION | W3D_CHUNK_MORPH_ANIMATION => {
+                let anim = W3dAnim::Load_W3D(&chunk, &numPivots);
+                match &anim {
+                    Some(W3dAnim::Raw(anim)) => anim.canon(sink),
+                    Some(W3dAnim::Compressed(anim)) => anim.canon(sink),
+                    Some(W3dAnim::Morph(anim)) => anim.canon(sink),
+                    None => sink.none(),
+                }
+                anim.iter().for_each(|anim| poses(anim, sink));
+            }
             _ => W3dPrototype::Load_W3D(&chunk).canon(sink),
         }
     }
@@ -261,6 +272,22 @@ struct State {
     sink: Sink,
 }
 type Parser = DataChunkParser<State>;
+
+/// Where the bones are in some frames, forwards, back and by leaps, since one kind of animation remembers what it was asked for.
+fn poses(anim: &W3dAnim, sink: &mut Sink) {
+    let mut cache = PoseCache::default();
+    let last = anim.Get_Num_Frames() as f32;
+    for frame in [0.0, 1.0, 1.25, 2.5, 3.0, 9.75, 4.0, last - 1.0, last * 0.5, last * 0.5 + 0.3, last - 0.25, 0.5] {
+        for pividx in 0..anim.Get_Num_Pivots() {
+            sink.field("Transform", &anim.Get_Transform(pividx, frame, &mut cache).Row);
+            let Vector3 { X, Y, Z } = anim.Get_Translation(pividx, frame, &mut cache);
+            sink.field("Translation", &[X, Y, Z]);
+            let Quaternion { X, Y, Z, W } = anim.Get_Orientation(pividx, frame, &mut cache);
+            sink.field("Orientation", &[X, Y, Z, W]);
+            sink.field("Visibility", &anim.Get_Visibility(pividx, frame));
+        }
+    }
+}
 
 /// All chunks of a map or of scripts. Sides, objects and scripts are gone into, and of the others the bytes count.
 fn chunks(data: &[u8], sink: &mut Sink) {
@@ -378,6 +405,69 @@ fn script(file: &mut DataChunkInput, info: &DataChunkInfo, state: &mut State) ->
     file.parse(PARSERS, state)
 }
 
+/// Only reads, and forgets what it has read. The TypeScript engine has the same in judge/rustfiles.ts.
+fn only(kind: &str, bytes: &[u8], trees: &Trees) {
+    let reader = |offset: u64, buffer: &mut [u8]| {
+        let rest = &bytes[(offset as usize).min(bytes.len())..];
+        let count = rest.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&rest[..count]);
+        count
+    };
+    match kind {
+        "ini" => {
+            let mut text = bytes.to_vec();
+            INI::ready(&mut text);
+            // The first word of a line is looked up, and all behind it are numbers or words.
+            let each: fn(&[u8]) -> Option<INIBlockParse<f32>> = |_| {
+                Some(|ini, sum| {
+                    while let Some(token) = ini.getNextTokenOrNull() {
+                        match token[0] {
+                            b'0'..=b'9' | b'-' | b'.' => *sum += INI::scanReal(token).unwrap_or(1.0),
+                            _ => *sum += AsciiString::from(token).len() as f32,
+                        }
+                    }
+                    Ok(())
+                })
+            };
+            let mut sum = 0.0;
+            let _ = INI::new(&text, b"", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut sum, each);
+            black_box(sum);
+        }
+        "w3d" => {
+            let numPivots = |name: &AsciiString| trees.get(&name.to_ascii_lowercase()[..]).copied();
+            for chunk in Chunks(bytes) {
+                match chunk.id {
+                    W3D_CHUNK_HIERARCHY => _ = black_box(W3dHTree::Load_W3D(&chunk)),
+                    W3D_CHUNK_ANIMATION => _ = black_box(W3dRawAnim::Load_W3D(&chunk, &numPivots)),
+                    W3D_CHUNK_COMPRESSED_ANIMATION => _ = black_box(W3dCompressedAnim::Load_W3D(&chunk, &numPivots)),
+                    _ => _ = black_box(W3dPrototype::Load_W3D(&chunk)),
+                }
+            }
+        }
+        "tga" => _ = black_box(Targa::Load(bytes, TargaOptions::default())),
+        "dds" => {
+            _ = black_box(
+                dds::DDSFile::new(bytes, 0)
+                    .map(|file| dds::decodeDXT(file.Get_Memory_Pointer(0, 0), file.Get_Width(0) as usize, file.Get_Height(0) as usize, file.Format)),
+            )
+        }
+        "cursor" => _ = black_box(cursor::readCursor(bytes)),
+        "wav" => _ = black_box(sound::parseWav(reader, bytes.len() as u64)),
+        "mp3" => _ = black_box(sound::mp3Milliseconds(reader, bytes.len() as u64)),
+        "csf" => _ = black_box(gametext::parseCSF(bytes)),
+        "str" => _ = black_box(gametext::parseStringFile(bytes, |text| text)),
+        "chunks" => _ = black_box(files::decompressData(bytes.to_vec())),
+        _ => {}
+    }
+}
+
+/// In milliseconds. Where the system does not say it, the time of the clock.
+fn processorTime() -> f64 {
+    static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+    let spent = std::fs::read_to_string("/proc/thread-self/schedstat").ok().and_then(|text| text.split(' ').next()?.parse::<f64>().ok());
+    spent.map_or_else(|| START.elapsed().as_secs_f64() * 1000.0, |nanoseconds| nanoseconds / 1e6)
+}
+
 fn time(files: &FileSystem) {
     let trees = trees(files);
     let mut contents: BTreeMap<&str, Vec<Vec<u8>>> = BTreeMap::new();
@@ -388,8 +478,13 @@ fn time(files: &FileSystem) {
         }
     }
     for (kind, files) in contents {
-        let start = Instant::now();
-        files.iter().for_each(|bytes| read(kind, bytes, &trees, &mut Sink::default()));
-        println!("{kind}: {} files, {} bytes, {:.1} ms", files.len(), files.iter().map(Vec::len).sum::<usize>(), start.elapsed().as_secs_f64() * 1000.0);
+        // The best of three.
+        let once = |_| {
+            let start = processorTime();
+            files.iter().for_each(|bytes| only(kind, bytes, &trees));
+            processorTime() - start
+        };
+        let best = (0..3).map(once).fold(f64::INFINITY, |a, b| if b < a { b } else { a });
+        println!("Rust {kind}: {} files, {} bytes, {best:.1} ms", files.len(), files.iter().map(Vec::len).sum::<usize>());
     }
 }

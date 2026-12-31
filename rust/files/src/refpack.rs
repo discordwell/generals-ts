@@ -80,14 +80,13 @@ pub fn REF_decode_bounded(source: &[u8], destLen: usize) -> Option<Vec<u8>> {
         if offset > dest.len() || dest.len() + matchRun > destLen {
             return None;
         }
+        // The copy may run into what it writes: then it repeats what lies there, and each piece can be longer than the one before.
         let from = dest.len() - offset;
-        if offset >= matchRun && matchRun > 0 {
-            dest.extend_from_within(from..from + matchRun);
-        } else {
-            // The copy runs into what it writes.
-            for at in from..from + matchRun {
-                dest.push(dest[at]);
-            }
+        let mut left = matchRun;
+        while left > 0 {
+            let piece = left.min(dest.len() - from);
+            dest.extend_from_within(from..from + piece);
+            left -= piece;
         }
     }
     (dest.len() == ulen).then_some(dest)

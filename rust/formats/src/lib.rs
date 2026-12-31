@@ -7,6 +7,7 @@ pub mod datachunk;
 pub mod dds;
 pub mod gametext;
 pub mod hanim;
+pub mod pose;
 pub mod sound;
 pub mod structs;
 pub mod tga;

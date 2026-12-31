@@ -1,10 +1,10 @@
 /**
  * Holds what the engine in Rust reads from the player's files against what this one reads: every file of all archives and folders, every line and token of the INI files and what each is as a number,
- * every number of the models, bones and animations, pictures, pointers, texts, and the chunks of maps and scripts.
+ * every number of the models, bones and animations, where these have the bones in some frames, pictures, pointers, texts, and the chunks of maps and scripts.
  *
  *   node judge/rustfiles.ts <Zero Hour> [<Generals>]              a line for each kind of file, and the first files that differ
  *   node judge/rustfiles.ts <Zero Hour> [<Generals>] --show NAME  the first number of one file that differs
- *   node judge/rustfiles.ts <Zero Hour> [<Generals>] --time       how long each kind takes here and in Rust, without the reading from the disk
+ *   node judge/rustfiles.ts <Zero Hour> [<Generals>] --time       how long the processor reads each kind here and in Rust, without the disk
  *
  * rust/judge-files does the same in Rust; both write down numbers and texts one after the other as rust/formats/src/canon.rs says.
  */
@@ -14,13 +14,18 @@ import { type Dict, G, mountFolder, type PivotClass } from '../src/engine/all.ts
 import { DataChunkInput, type DataChunkInfo, type DataChunkParserPtr } from '../src/engine/datachunk.ts'
 import { File_access } from '../src/engine/enums.ts'
 import { FileInfo, FileSystem } from '../src/engine/filesystem.ts'
+import type { HAnimClass } from '../src/engine/hanim.ts'
 import { HCompressedAnimClass } from '../src/engine/hcanim.ts'
 import { HRawAnimClass } from '../src/engine/hrawanim.ts'
 import { HTreeClass } from '../src/engine/htree.ts'
 import { INI, strtok } from '../src/engine/ini.ts'
+import { Matrix3D } from '../src/engine/matrix3d.ts'
 import { NameKeyGenerator } from '../src/engine/namekeygenerator.ts'
+import { Quaternion } from '../src/engine/quat.ts'
+import { Vector3 } from '../src/engine/vector3.ts'
 import { Win32BIGFileSystem } from '../src/engine/win32bigfilesystem.ts'
 import { Win32LocalFileSystem } from '../src/engine/win32localfilesystem.ts'
+import { WWMath } from '../src/engine/wwmath.ts'
 import { readCursor } from '../src/formats/ani.ts'
 import { ChunkLoadClass, MemoryFile } from '../src/formats/chunkio.ts'
 import { CompressionManager } from '../src/formats/compression.ts'
@@ -102,6 +107,7 @@ class Sink {
 
 // ---- the readers of this engine
 
+WWMath.Init()
 const FIRST_GAME = 'C:\\Generals\\'
 mountFolder('', nodeFolder(folders[0]!))
 if (folders[1]) mountFolder(FIRST_GAME, nodeFolder(folders[1]))
@@ -140,6 +146,21 @@ function gatherTrees(): void {
   }
 }
 
+/** Where the bones are in some frames, forwards, back and by leaps, since one kind of animation remembers what it was asked for. */
+function poses(anim: HAnimClass, sink: Sink): void {
+  const last = anim.Get_Num_Frames()
+  const [transform, translation, orientation] = [new Matrix3D(), new Vector3(), new Quaternion()]
+  for (const frame of [0, 1, 1.25, 2.5, 3, 9.75, 4, last - 1, last * 0.5, last * 0.5 + Math.fround(0.3), last - 0.25, 0.5].map(Math.fround)) {
+    for (let pividx = 0; pividx < anim.Get_Num_Pivots(); pividx++) {
+      anim.Get_Transform(transform, pividx, frame)
+      anim.Get_Translation(translation, pividx, frame)
+      anim.Get_Orientation(orientation, pividx, frame)
+      const { X, Y, Z, W } = orientation
+      sink.put({ Transform: transform.Row, Translation: [translation.X, translation.Y, translation.Z], Orientation: [X, Y, Z, W], Visibility: anim.Get_Visibility(pividx, frame) })
+    }
+  }
+}
+
 function assets(bytes: Uint8Array, sink: Sink): void {
   const cload = new ChunkLoadClass(new MemoryFile(bytes))
   const Get_HTree = (name: string): HTreeClass | null => trees.get(name.toLowerCase()) ?? null
@@ -165,6 +186,7 @@ function assets(bytes: Uint8Array, sink: Sink): void {
         const NodeMotion = anim.Get_Node_Motion_Array().map(({ X, Y, Z, XR, YR, ZR, Q, Vis }) =>
           ({ X: channel(X, motion), Y: channel(Y, motion), Z: channel(Z, motion), XR: channel(XR, motion), YR: channel(YR, motion), ZR: channel(ZR, motion), Q: channel(Q, motion), Vis: bits(Vis && opened(Vis)) }))
         sink.put({ Name: anim.Get_Name(), HierarchyName: anim.Get_HName(), NumFrames: anim.Get_Num_Frames(), FrameRate: anim.Get_Frame_Rate(), NodeMotion })
+        poses(anim, sink)
       }
     } else if (id === F.W3D_CHUNK_COMPRESSED_ANIMATION) {
       const anim = new HCompressedAnimClass()
@@ -172,6 +194,7 @@ function assets(bytes: Uint8Array, sink: Sink): void {
       else {
         const NodeMotion = (opened(anim).NodeMotion as Open[]).map(({ X, Y, Z, Q, Vis }) => ({ X: packed(X), Y: packed(Y), Z: packed(Z), Q: packed(Q), Vis: channel(Vis, ['PivotIdx', 'Type', 'DefaultVal', 'Bits']) }))
         sink.put({ Name: anim.Get_Name(), HierarchyName: anim.Get_HName(), NumFrames: anim.Get_Num_Frames(), Flavor: opened(anim).Flavor, FrameRate: anim.Get_Frame_Rate(), NodeMotion })
+        poses(anim, sink)
       }
     } else if (id === F.W3D_CHUNK_MORPH_ANIMATION) throw new Error('an animation of the kind that no file of the game has')
     else sink.put(Load_Prototype(cload))
@@ -402,6 +425,59 @@ function read(kind: string, bytes: Uint8Array, sink: Sink): void {
   } else if (kind === 'chunks') chunks(bytes, sink)
 }
 
+let kept: unknown = null
+/** Only reads, and forgets what it has read. */
+function only(kind: string, bytes: Uint8Array): void {
+  const piece = (offset: number, count: number): Uint8Array => bytes.subarray(offset, offset + count)
+  if (kind === 'ini') {
+    const ini = opened(new INI())
+    ini.m_readBuffer = bytes
+    let sum = 0
+    while (!ini.m_endOfFile) {
+      ini.readLine()
+      if (strtok(ini.m_buffer as string, ini.getSeps()) === null) continue
+      for (let token = strtok(null, ini.getSeps()); token !== null; token = strtok(null, ini.getSeps())) {
+        if (/^[0-9.-]/.test(token)) {
+          try {
+            sum += INI.scanReal(token)
+          } catch {
+            sum++
+          }
+        } else sum += token.length
+      }
+    }
+    kept = sum
+  } else if (kind === 'w3d') {
+    const cload = new ChunkLoadClass(new MemoryFile(bytes))
+    const Get_HTree = (name: string): HTreeClass | null => trees.get(name.toLowerCase()) ?? null
+    while (cload.Open_Chunk()) {
+      const id = cload.Cur_Chunk_ID()
+      if (id === F.W3D_CHUNK_HIERARCHY) kept = new HTreeClass().Load_W3D(cload)
+      else if (id === F.W3D_CHUNK_ANIMATION) kept = new HRawAnimClass().Load_W3D(cload, Get_HTree)
+      else if (id === F.W3D_CHUNK_COMPRESSED_ANIMATION) kept = new HCompressedAnimClass().Load_W3D(cload, Get_HTree)
+      else kept = Load_Prototype(cload)
+      cload.Close_Chunk()
+    }
+  } else if (kind === 'tga') kept = new Targa().Load(bytes, TGAF_IMAGE, false)
+  else if (kind === 'dds') {
+    const file = new DDSFileClass(bytes, 0)
+    if (file.Is_Available() && file.Load()) kept = decodeDXT(file.Get_Memory_Pointer(0), file.Get_Width(0), file.Get_Height(0), file.Get_Format())
+  } else if (kind === 'cursor') {
+    try {
+      kept = readCursor(bytes)
+    } catch {
+      kept = null
+    }
+  } else if (kind === 'wav') kept = parseWav(piece, bytes.length)
+  else if (kind === 'mp3') kept = mp3Milliseconds(piece, bytes.length)
+  else if (kind === 'csf') parseCSF(reading(bytes), (kept = strings(getCSFInfo(reading(bytes)) ?? 0)) as StringInfo[])
+  else if (kind === 'str') parseStringFile(reading(bytes), (kept = strings(getStringCount(reading(bytes)))) as StringInfo[])
+  else if (kind === 'chunks' && CompressionManager.isDataCompressed(bytes, bytes.length)) {
+    const out = new Uint8Array(CompressionManager.getUncompressedSize(bytes, bytes.length))
+    kept = CompressionManager.decompressData(bytes, bytes.length, out, out.length)
+  }
+}
+
 const rust = (...words: string[]): string => execFileSync('rust/x', ['run', 'judge-files', ...words, ...folders], { encoding: 'latin1', maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'inherit'] })
 
 // ---- what is asked for
@@ -425,12 +501,17 @@ if (options.show !== undefined) {
     const bytes = kind === 'bytes' ? null : readFile(name)
     if (bytes) contents.set(kind, [...(contents.get(kind) ?? []), bytes])
   }
-  for (const [kind, list] of [...contents].sort()) {
-    const start = process.hrtime.bigint()
-    for (const bytes of list) read(kind, bytes, new Sink())
-    console.log(`TypeScript ${kind}: ${list.length} files, ${Number(process.hrtime.bigint() - start) / 1e6} ms`)
+  for (const [kind, list] of [...contents].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    // Of the processor, with what the engine of JavaScript does beside it.
+    const times = [1, 2, 3].map(() => {
+      const start = process.cpuUsage()
+      for (const bytes of list) only(kind, bytes)
+      const { user, system } = process.cpuUsage(start)
+      return (user + system) / 1000
+    })
+    console.log(`TypeScript ${kind}: ${list.length} files, first ${times[0]!.toFixed(1)} ms, best ${Math.min(...times).toFixed(1)} ms`)
   }
-  console.log(rust('time'))
+  console.log(rust('time'), kept === undefined ? '' : ' ')
 } else {
   gatherTrees()
   const theirs = new Map(rust('list').trimEnd().split('\n').map(line => {
