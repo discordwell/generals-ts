@@ -24,13 +24,14 @@ const TEXTS = ['LICENSE.md', 'NOTICES.md']
 const git = (...words: string[]): string =>
   spawnSync('git', ['-C', root, ...words], { encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(resolve(root)) } }).stdout?.trim() ?? ''
 
-/** What the page says about itself. */
-export function origin(): { commit: string; source: string } {
+export interface Origin { commit: string; source: string }
+/** What the page says about itself. `isPublic`: the commit is on GitHub before anybody gets the page. */
+export function origin(isPublic = false): Origin {
   const head = git('rev-parse', 'HEAD')
   const hasChanges = git('status', '--porcelain', '--untracked-files=no') !== ''
   // The licence asks everybody who hands the page on to say where its source is. Whoever changes the program puts the place of their own into package.json.
   const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
-  const isPublished = !hasChanges && git('branch', '--remotes', '--contains', 'HEAD') !== ''
+  const isPublished = !hasChanges && (isPublic || git('branch', '--remotes', '--contains', 'HEAD') !== '')
   return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 
@@ -42,7 +43,7 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
    GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
    puff, Copyright (C) 2002-2013 Mark Adler. */`
 
-const html = (script = 'page.js'): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', origin().source).replace('src="page.js"', `src="${script}"`)
+const html = (script = 'page.js', { source } = origin()): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', source).replace('src="page.js"', `src="${script}"`)
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }
 const settings = (isDevelopment: boolean, hasRelay: boolean, worker = 'worker.js', { commit, source } = origin()): BuildOptions => ({
@@ -92,14 +93,14 @@ export async function serve(port: number, games: string | null = null): Promise<
 }
 
 /** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. */
-export async function writeDist(dist = join(root, 'dist'), hasRelay = false): Promise<void> {
+export async function writeDist(dist = join(root, 'dist'), hasRelay = false, from = origin()): Promise<void> {
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
   const write = async (name: keyof typeof ENTRIES, worker?: string): Promise<string> => {
-    const { metafile } = await build({ ...settings(false, hasRelay, worker), entryPoints: { [name]: ENTRIES[name] }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
+    const { metafile } = await build({ ...settings(false, hasRelay, worker, from), entryPoints: { [name]: ENTRIES[name] }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
     return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
   }
-  writeFileSync(join(dist, 'index.html'), html(await write('page', await write('worker'))))
+  writeFileSync(join(dist, 'index.html'), html(await write('page', await write('worker')), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
 }
 

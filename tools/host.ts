@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { origin, writeDist } from './page.ts'
+import { origin, type Origin, writeDist } from './page.ts'
 import { tryPage } from './relay/trial.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -26,12 +26,12 @@ function run(program: string, words: string[], more: { env?: NodeJS.ProcessEnv; 
 }
 const git = (...words: string[]): string => run('git', words)
 
-async function write(): Promise<string> {
-  const { commit, source } = origin()
+async function write(from: Origin): Promise<void> {
+  const { commit, source } = from
   const program = join(folder, 'program')
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(program, { recursive: true })
-  await writeDist(join(program, 'page'), true)
+  await writeDist(join(program, 'page'), true, from)
   await build({
     entryPoints: [join(root, 'tools/host/main.ts')], outfile: join(program, 'host.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true, legalComments: 'none', logLevel: 'warning',
     define: { COMMIT: JSON.stringify(commit) }, banner: { js: `// generals-ts, ${source}. GNU General Public License v3 with additional terms, without warranty: LICENSE.md` },
@@ -46,7 +46,6 @@ async function write(): Promise<string> {
   writeFileSync(join(folder, 'README.md'), text('README.md').replace('%SOURCE%', source))
   writeFileSync(join(folder, '.gitattributes'), '* -text\n')
   for (const name of ['LICENSE.md', 'NOTICES.md']) cpSync(join(root, name), join(folder, name))
-  return commit
 }
 
 /** Starts it as a player does. The worker's script runs in this process at the end, so this comes last. */
@@ -79,13 +78,16 @@ function publish(): void {
 const [command, option] = process.argv.slice(2)
 if (command === 'build') {
   rmSync(CHECKED, { force: true })
-  if (option !== '--unchecked') {
+  const isChecked = option !== '--unchecked'
+  const from = origin(isChecked)
+  if (isChecked) {
+    if (!/^[0-9a-f]{40}$/.test(from.commit)) throw new Error('What is not committed has no source that the page could name.')
     run('npx', ['tsc', '--noEmit'], { isShown: true })
     run('pnpm', ['test'], { isShown: true })
   }
-  const commit = await write()
+  await write(from)
   await tryOut()
-  if (option !== '--unchecked' && /^[0-9a-f]{40}$/.test(commit)) writeFileSync(CHECKED, commit)
+  if (isChecked) writeFileSync(CHECKED, from.commit)
   process.exit()
 } else if (command === 'publish') publish()
 else throw new Error('usage: node tools/host.ts build [--unchecked] | publish')
