@@ -1,7 +1,7 @@
-// Not in the C++, which reads all models of a kind of object when the first one is made, in the middle of a frame. Here the models of what the players of a game can build, and of what the scripts of the map
-// can make, are read before that, in time that is left over. No result can tell when a file was read.
+// Not in the C++, which reads all models of a kind of object when the first one is made, in the middle of a frame, and their textures when they are first drawn. Here the models of what the players of a
+// game can build, and of what the scripts of the map can make, are read before that, in the colours of the players and with their textures, in time that is left over. No result can tell when a file was read.
 
-import { G, MAX_COMMANDS_PER_SET, Parameter_ParameterType, type Script, type ThingTemplate, TimeOfDay, Weather } from './all.ts'
+import { G, MAX_COMMANDS_PER_SET, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type ThingTemplate, TimeOfDay, W3DDisplay, Weather } from './all.ts'
 
 let files: Generator<void> | null = null
 
@@ -10,21 +10,39 @@ export function startReadingAhead(): void {
   files = readFiles()
 }
 
-/** Reads one model. False when all are there, or the game is over. */
+/** Reads one model or texture. False when all are there, or the game is over. */
 export function readAhead(): boolean {
   if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || files?.next().done) files = null
   return files !== null
 }
 
-/** What the first drawable of this kind makes ready: W3DModelDrawModuleData.validateStuffForTimeAndWeather. */
-function* readModels(thing: ThingTemplate): Generator<void> {
+function* readTextures(model: RenderObjClass): Generator<void> {
+  const material = model.Get_Material_Info()
+  for (let i = 0; material && i < material.Texture_Count(); i++) {
+    const texture = material.Peek_Texture(i)
+    if (texture.Is_Initialized()) continue
+    texture.Init()
+    yield
+  }
+  for (let i = 0; i < model.Get_Num_Sub_Objects(); i++) yield* readTextures(model.Get_Sub_Object(i)!)
+}
+
+/** What the first drawable of this kind makes ready: W3DModelDrawModuleData.validateStuffForTimeAndWeather, and then what W3DModelDraw.setModelState creates in the colour of its player, if that is known. */
+function* readModels(thing: ThingTemplate, playerColor: number | null): Generator<void> {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const info = thing.getDrawModuleInfo()
+  const scale = thing.getAssetScale()
   for (let i = 0; i < info.getCount(); i++) {
     const data = info.getNthData(i)!.getAsW3DModelDrawModuleData()
-    for (const state of data?.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) ?? []) {
-      state.readFiles(thing.getAssetScale())
+    if (!data) continue
+    const color = data.m_okToChangeModelColor && playerColor ? playerColor | 0xff000000 : 0
+    for (const state of data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY)) {
+      state.readFiles(scale)
       yield
+      if (playerColor === null || state.m_modelName === '') continue
+      const model = W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(state.m_modelName, scale, color)
+      yield
+      if (model) yield* readTextures(model)
     }
   }
 }
@@ -37,34 +55,43 @@ function* scripts(): Generator<Script> {
   }
 }
 
-/** The names of what the scripts put on the map: alone or as a team. */
-function* namesInScripts(): Generator<string> {
+/** The names of what the scripts put on the map, and for whom: alone, where nobody knows for whom, or as a team. */
+function* namesInScripts(): Generator<[string, Player | null]> {
   for (const team of G.TheTeamFactory!.m_prototypes.values()) {
     const { m_unitsInfo, m_transportUnitType } = team.getTemplateInfo()
-    for (const unit of m_unitsInfo) yield unit.unitThingName
-    yield m_transportUnitType
+    for (const unit of m_unitsInfo) yield [unit.unitThingName, team.getControllingPlayer()]
+    yield [m_transportUnitType, team.getControllingPlayer()]
   }
   for (const script of scripts()) for (const first of [script.getAction(), script.getFalseAction()]) for (let action = first; action; action = action.getNext()) {
     for (let i = 0; i < action.getNumParameters(); i++) {
       const parameter = action.getParameter(i)!
-      if (parameter.getParameterType() === Parameter_ParameterType.OBJECT_TYPE) yield parameter.getString()
+      if (parameter.getParameterType() === Parameter_ParameterType.OBJECT_TYPE) yield [parameter.getString(), null]
     }
   }
 }
 
 /** The nearest first: what the first objects of the players can build, then what that can build, and so on. */
 function* readFiles(): Generator<void> {
-  const things = new Set<ThingTemplate>()
-  const add = (thing: ThingTemplate | null): void => {
-    if (!thing || things.has(thing)) return
-    things.add(thing)
-    for (const name of thing.getBuildVariations()) add(G.TheThingFactory!.findTemplate(name))
+  const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
+  const things: { thing: ThingTemplate; color: number | null }[] = []
+  const known = new Set<string>()
+  const add = (thing: ThingTemplate | null, color: number | null): void => {
+    const key = `${color} ${thing?.getName()}`
+    if (!thing || known.has(key)) return
+    known.add(key)
+    things.push({ thing, color })
+    for (const name of thing.getBuildVariations()) add(G.TheThingFactory!.findTemplate(name), color)
   }
-  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getControllingPlayer()?.isPlayableSide()) add(obj.getTemplate())
-  for (const name of namesInScripts()) add(G.TheThingFactory!.findTemplate(name))
-  for (const thing of things) {
-    yield* readModels(thing)
+  const colorOf = (player: Player | null): number | null => player && (isNight ? player.getPlayerNightColor() : player.getPlayerColor())
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+    const player = obj.getControllingPlayer()
+    if (player?.isPlayableSide()) add(obj.getTemplate(), colorOf(player))
+  }
+  for (const [name, player] of namesInScripts()) add(G.TheThingFactory!.findTemplate(name), colorOf(player))
+  // The list grows on the way.
+  for (const { thing, color } of things) {
+    yield* readModels(thing, color)
     const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
-    for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null)
+    for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
   }
 }
