@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: simpleplayer.cpp, simpleplayer.h.
 
-import { LaunchURL, MakeEscapedURL, type Ref, ref } from './all.ts'
+import { FAILED, LaunchURL, MakeEscapedURL, type Ref, ref, SUCCEEDED } from './all.ts'
 
 // winerror.h and nserror.h of Windows. An HRESULT is a signed number of 32 bits.
 export const S_OK = 0
@@ -26,8 +26,6 @@ export const E_NOINTERFACE = 0x80004002 | 0
 export const E_UNEXPECTED = 0x8000ffff | 0
 export const E_OUTOFMEMORY = 0x8007000e | 0
 const NS_E_NO_STREAM = 0xc00d0033 | 0
-export const SUCCEEDED = (hr: number): boolean => hr >= 0
-export const FAILED = (hr: number): boolean => hr < 0
 
 // mmsystem.h of Windows
 const WAVE_MAPPER = 0xffffffff
@@ -64,7 +62,7 @@ export interface WM_MEDIA_TYPE {
   pbFormat: Uint8Array
 }
 
-export interface IUnknown {
+interface IUnknown {
   QueryInterface(riid: string, ppvObject: Ref<unknown>): number
   AddRef(): number
   Release(): number
