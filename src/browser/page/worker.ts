@@ -105,7 +105,7 @@ declare const RUST: Built | null
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay })
+if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay, startSkirmish })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null

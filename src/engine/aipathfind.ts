@@ -2564,6 +2564,8 @@ export class PathfindZoneManager {
   m_zoneBlockExtent: ICoord2D = new ICoord2D()
   /** ZoneBlock::m_markedPassable of all blocks */
   m_markedPassable: Uint8Array = new Uint8Array(0)
+  /** Not in the C++: the blocks in which a cell may have PathfindZoneManager_UNINITIALIZED_ZONE. Behind calculateZones there are none. */
+  m_unzoned: Uint8Array = new Uint8Array(0)
   m_maxZone: number = 0
   m_nextFrameToCalculateZones: number = 0
   m_zonesAllocated: number = 0
@@ -2637,6 +2639,8 @@ export class PathfindZoneManager {
           continue
         }
         this.m_zoneBlocks![xBlock][yBlock].setInteractsWithBridge(false)
+        // All below is for cells without a zone. The bounds of a fence reach to the end of the map, and the C++ looks at each cell up to there.
+        if (!this.m_unzoned[xBlock * this.m_zoneBlockExtent.y + yBlock]) continue
         for (let j = blockBounds.lo.y; j <= blockBounds.hi.y; j++) {
           for (let i = blockBounds.lo.x; i <= blockBounds.hi.x; i++) {
             const cell = map[i][j]
@@ -2688,8 +2692,21 @@ export class PathfindZoneManager {
             }
           }
         }
+        this.lookForUnzoned(map, xBlock, yBlock)
       }
     }
+  }
+  /** For the cells that stand for another thing now. */
+  forgetZone(map: PathfindCell[][], x: number, y: number): void {
+    map[x][y].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+    this.m_unzoned[Math.floor(x / PathfindZoneManager_ZONE_BLOCK_SIZE) * this.m_zoneBlockExtent.y + Math.floor(y / PathfindZoneManager_ZONE_BLOCK_SIZE)] = 1
+  }
+  private lookForUnzoned(map: PathfindCell[][], xBlock: number, yBlock: number): void {
+    const { m_zone: zones } = map[0][0].m_block, column = map[0].length
+    const x = xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE, y = yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
+    const lastX = Math.min(x + PathfindZoneManager_ZONE_BLOCK_SIZE, map.length), lastY = Math.min(y + PathfindZoneManager_ZONE_BLOCK_SIZE, column)
+    for (let i = x; i < lastX; i++) for (let j = y; j < lastY; j++) if (zones[i * column + j] === PathfindZoneManager_UNINITIALIZED_ZONE) return
+    this.m_unzoned[xBlock * this.m_zoneBlockExtent.y + yBlock] = 0
   }
   /**
    * Calculate zones.  A zone is an area of the same terrain - clear, water or cliff.
@@ -2926,6 +2943,7 @@ export class PathfindZoneManager {
     flattenZones(terrainZones, hierarchicalZones, this.m_maxZone)
     flattenZones(crusherZones, hierarchicalZones, this.m_maxZone)
 
+    this.m_unzoned.fill(0)
     this.m_nextFrameToCalculateZones = 0xffffffff
   }
   /** What calculateZones of Generals does with two neighbours: it asks for all six kinds, where Zero Hour stops at the first. */
@@ -3010,6 +3028,7 @@ export class PathfindZoneManager {
 
     this.m_blockOfZoneBlocks = Array.from({ length: this.m_zoneBlockExtent.x * this.m_zoneBlockExtent.y }, () => new ZoneBlock())
     this.m_markedPassable = new Uint8Array(this.m_zoneBlockExtent.x * this.m_zoneBlockExtent.y).fill(1)
+    this.m_unzoned = new Uint8Array(this.m_markedPassable.length).fill(1)
     this.m_zoneBlocks = []
     let i
     for (i = 0; i < this.m_zoneBlockExtent.x; i++) {
@@ -7869,11 +7888,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                 pos.x = cx
                 pos.y = cy
                 if (map[cx][cy].setTypeAsObstacle(obj, false, pos) && !RTS.GENERALS) {
-                  map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                  this.m_zoneManager.forgetZone(map, cx, cy)
                 }
               } else {
                 if (map[cx][cy].removeObstacle(obj) && !RTS.GENERALS) {
-                  map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                  this.m_zoneManager.forgetZone(map, cx, cy)
                 }
               }
               if (cellBounds.lo.x > cx) cellBounds.lo.x = cx
@@ -7917,11 +7936,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                   pos.x = i
                   pos.y = j
                   if (map[i][j].setTypeAsObstacle(obj, false, pos) && !RTS.GENERALS) {
-                    map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                    this.m_zoneManager.forgetZone(map, i, j)
                   }
                 } else {
                   if (map[i][j].removeObstacle(obj) && !RTS.GENERALS) {
-                    map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                    this.m_zoneManager.forgetZone(map, i, j)
                   }
                 }
                 if (cellBounds.lo.x > i) cellBounds.lo.x = i
@@ -8090,12 +8109,12 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
             pos.y = cy
             if (map[cx][cy].setTypeAsObstacle(obj, true, pos) && !RTS.GENERALS) {
               didAnything = true
-              map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+              this.m_zoneManager.forgetZone(map, cx, cy)
             }
           } else {
             if (map[cx][cy].removeObstacle(obj) && !RTS.GENERALS) {
               didAnything = true
-              map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+              this.m_zoneManager.forgetZone(map, cx, cy)
             }
           }
           if (cellBounds.lo.x > cx) cellBounds.lo.x = cx

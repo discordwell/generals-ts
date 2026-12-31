@@ -105,7 +105,7 @@ const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=meta
 
 /** What Chrome's debugger writes down: every 200 microseconds the function that runs. */
 export interface Profile {
-  nodes: { id: number; callFrame: { functionName: string; lineNumber: number } }[]
+  nodes: { id: number; callFrame: { functionName: string; lineNumber: number }; children?: number[] }[]
   samples: number[]
   timeDeltas: number[]
 }
@@ -139,8 +139,8 @@ export interface Game {
   times(): Promise<string>
   /** Megabytes behind a garbage collection: objects of the worker, the buffers of its typed arrays, and both of the page. Chromium alone. */
   memory(): Promise<{ objects: number; buffers: number; page: number } | null>
-  /** Of the worker, as long as this. Only from Chromium. */
-  profile(seconds: number): Promise<Profile | null>
+  /** Of the worker, for so many seconds or as long as this work takes. Only from Chromium. */
+  profile(time: number | (() => Promise<unknown>)): Promise<Profile | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
@@ -399,11 +399,11 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
     return { objects: megabytes(usedSize), buffers: megabytes(backingStorageSize), page: megabytes(own.usedSize + (own.backingStorageSize ?? 0)) }
   })
-  const profile = (seconds: number): Promise<Profile | null> => debug(async letter => {
+  const profile = (time: number | (() => Promise<unknown>)): Promise<Profile | null> => debug(async letter => {
     await letter('Profiler.enable')
     await letter('Profiler.setSamplingInterval', { interval: 200 })
     await letter('Profiler.start')
-    await sleep(seconds * 1000)
+    await (typeof time === 'number' ? sleep(time * 1000) : time())
     return (await letter('Profiler.stop')).profile
   })
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))

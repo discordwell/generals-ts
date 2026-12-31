@@ -43,6 +43,7 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 | `pnpm check` | checks the types |
 | `pnpm test` | runs the tests. Those in `test/browser` need `pnpm exec playwright install chromium firefox webkit` once |
 | `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
+| `node tools/loading.ts FOLDER --map NAME` | says where the time goes from the click on Start to the first picture |
 | `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
 
 FOLDER is your own copy of the game. The head of each program says what else it can do.
