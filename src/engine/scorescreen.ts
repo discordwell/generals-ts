@@ -25,7 +25,7 @@ import {
   BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA, BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA,
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText,
   GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom,
-  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player,
+  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, NetworkFile, type Player,
   PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout,
   WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
@@ -338,6 +338,8 @@ function initLANMultiPlayer(): void {
   hide(file.staticTextGameSaved, file.buttonContinue, file.buttonBuddies)
   // No academy in LAN
   hideAcademy()
+  // Ours: the original leaves it to the points.
+  for (const name of NetworkFile.winners.splice(0)) GadgetListBoxAddEntryText(file.listboxChatWindowScoreScreen, `${name}: won`, GameMakeColor(255, 255, 255, 255), -1, -1)
 }
 
 /** The C++ comes back when the film is over. This comes back at once, and `behind` is what follows the call. */
