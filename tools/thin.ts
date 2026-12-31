@@ -1,7 +1,9 @@
 // Plays with ?rust, the logic in Rust under the client of the engine in TypeScript, as far as it has come, with nothing but the mouse: a click for each thing that a player can do by now. Behind every frame each twin has to stand where
 // the thing stands in Rust, and with the same health. Of each step there is a picture.
 //
-//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw new] [--out .audit/thin] [--only NAME,NAME]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw new] [--out .audit/thin] [--only NAME,NAME] [--blind]      FOLDER as for tools/play.ts
+//
+// --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,13 +16,13 @@ declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, blind: { type: 'boolean', default: false }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
 const [width, height] = [800, 600]
 const game = await openGame(folder, {
-  width, height, rust: options.threads, draw: options.draw, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30 },
+  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30 },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const { mouse } = game.page
@@ -38,7 +40,9 @@ const check = (is: boolean, what: string): void => {
   console.log(`${is ? 'yes' : 'NO '} ${what}`)
   if (!is) failures++
 }
-const shot = (name: string): Promise<void> => game.shot(join(options.out, `${name}.png`))
+const shot = async (name: string): Promise<void> => {
+  if (!options.blind) await game.shot(join(options.out, `${name}.png`))
+}
 
 interface Seen { id: number; name: string; x: number; y: number; z: number; health: number; isSelected: boolean; screenX: number; screenY: number }
 /** The thing, or null if it has gone, and where a player sees it. */
@@ -132,16 +136,49 @@ const steps: Record<string, () => Promise<void>> = {
     check(after === null, `the one that he clicks on is shot and gone: ${victim.name}, health ${victim.health}, then ${after?.health ?? 'gone'}`)
     await shot('fought')
   },
+  async win() {
+    for (let left = 5; left > 0; left--) {
+      const [building] = await things('KINDOF_STRUCTURE', false)
+      if (!building) break
+      const at = (await look(building))!
+      const known = new Set(await things('KINDOF_CAN_ATTACK', true))
+      await game.ask(putTanks, { count: 5, x: at.x + 190, y: at.y, isAlone: true })
+      await wait(4)
+      await lookAt(at.x + 60, at.y)
+      await wait(10)
+      for (const [index, id] of (await things('KINDOF_CAN_ATTACK', true)).filter(id => !known.has(id)).entries()) {
+        const { screenX, screenY } = (await look(id))!
+        if (index > 0) await game.page.keyboard.down('Shift')
+        await click(screenX, screenY)
+        await game.page.keyboard.up('Shift')
+      }
+      const { screenX, screenY } = (await look(building))!
+      await click(screenX, screenY)
+      for (let round = 0; round < 60 && (await look(building)) !== null; round++) await wait(20)
+      await shot('base')
+      check((await look(building)) === null, `a building of the enemy's is shot down: ${at.name}, health ${at.health}`)
+    }
+    await wait(20)
+    await shot('won')
+    check((await game.windows()).some(window => /Victorious/.test(window.name)), 'he has won, and it says so')
+    for (let left = 60; left > 0 && !(await game.windows()).some(window => /ScoreScreen/.test(window.name)); left--) await new Promise(done => setTimeout(done, 1000))
+    await new Promise(done => setTimeout(done, 3000))
+    await shot('score')
+    check((await game.windows()).some(window => /ScoreScreen/.test(window.name)), 'the score is there')
+  },
 }
-/** Tanks of each of the two players in a row, opposite each other: the first vehicle with a weapon that his side builds and that carries nobody. Runs in the worker. */
-function putTanks({ count, x, y }: { count: number; x: number; y: number }): void {
-  const { BuildableStatus, Coord3D, G, KindOfType } = Engine
+/** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
+function putTanks({ count, x, y, isAlone = false }: { count: number; x: number; y: number; isAlone?: boolean }): void {
+  const { BuildableStatus, Coord3D, DamageType, G, KindOfType, WeaponSetFlags } = Engine
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
   players.forEach((player, side) => {
-    let tank = null
+    if (isAlone && player !== G.ThePlayerList!.getLocalPlayer()) return
+    let tank = null, most = 0
     for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
       const isBuilt = template.isBuildableItem() && template.getBuildable() === BuildableStatus.BSTATUS_YES && template.getDefaultOwningSide() === player.getSide()
-      if (isBuilt && template.isKindOf(KindOfType.KINDOF_VEHICLE) && template.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !template.isKindOf(KindOfType.KINDOF_TRANSPORT) && !template.isKindOf(KindOfType.KINDOF_AIRCRAFT)) tank ??= template
+      const isTank = template.isKindOf(KindOfType.KINDOF_VEHICLE) && !template.isKindOf(KindOfType.KINDOF_TRANSPORT) && !template.isKindOf(KindOfType.KINDOF_AIRCRAFT)
+      const weapon = template.findWeaponTemplateSet(new WeaponSetFlags())?.m_template[0]
+      if (isBuilt && isTank && weapon && weapon.m_damageType === DamageType.DAMAGE_ARMOR_PIERCING && weapon.m_primaryDamage > most) [tank, most] = [template, weapon.m_primaryDamage]
     }
     for (let i = 0; i < count; i++) {
       const it = G.TheThingFactory!.newObject(tank, player.getDefaultTeam()), at = [x + (side * 2 - 1) * 90, y + (i - count / 2) * 35] as const

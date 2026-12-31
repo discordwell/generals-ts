@@ -1,6 +1,8 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
+use economy::ProductionUpdate;
+use enums::ProductionType;
 use math::basetype::Coord3D;
 use object::*;
 use world::World;
@@ -21,6 +23,12 @@ mod has {
     pub const CONDITION: u32 = 32;
     pub const TEAM: u32 = 64;
     pub const LEVEL: u32 = 128;
+    /// How far it is built, in percent, and who builds it
+    pub const BUILT: u32 = 256;
+    /// 4 for all bits of DisabledMaskType
+    pub const DISABLED: u32 = 512;
+    /// What a building makes: how many entries, and of each 8 words
+    pub const PRODUCTION: u32 = 1024;
 }
 
 /// What the page knows of a thing.
@@ -34,6 +42,9 @@ struct Told {
     condition: u128,
     team: u32,
     level: u32,
+    built: [u32; 2],
+    disabled: u128,
+    production: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -43,6 +54,19 @@ pub struct Twins {
     missing: usize,
 }
 
+/// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
+fn production(w: &World, object: Obj) -> Vec<u32> {
+    let mut to = Vec::new();
+    for module in w[object].m_behaviors.iter() {
+        let Some(production) = module.down::<ProductionUpdate>() else { continue };
+        for it in &w[production].m_productionQueue {
+            let what = if it.m_type == ProductionType::PRODUCTION_UNIT { it.m_objectToProduce.index() } else { it.m_upgradeToResearch.index() };
+            to.extend([it.m_type.0 as u32, what as u32, it.m_productionID.0 as u32, it.m_percentComplete.to_bits(), it.m_framesUnderConstruction as u32]);
+            to.extend([it.m_productionQuantityTotal, it.m_productionQuantityProduced, it.m_exitDoor.0].map(|it| it as u32))
+        }
+    }
+    to
+}
 fn text(to: &mut Vec<u32>, text: &[u8]) {
     to.push(text.len() as u32);
     to.extend(text.chunks(4).map(|four| four.iter().rev().fold(0, |word, &byte| word << 8 | byte as u32)))
@@ -73,6 +97,9 @@ fn look(w: &World, object: Obj) -> Told {
         condition: it.m_modelCondition.0,
         team: it.m_team.map_or(0, |team| w[team].m_id),
         level: it.m_experienceTracker.m_currentLevel.0 as u32,
+        built: [it.m_constructionPercent.to_bits(), it.m_builderID.0 as u32],
+        disabled: it.m_disabledMask.0,
+        production: production(w, object),
     }
 }
 
@@ -138,12 +165,16 @@ impl Twins {
             put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team, w[object].m_producerID.0 as u32]);
             put(now.transform != told.transform, has::PLACE, &now.transform);
             put(now.speed != told.speed, has::SPEED, &now.speed);
-            put(now.health != told.health, has::HEALTH, &now.health);
+            // A new level gives a twin another health by itself.
+            put(now.health != told.health || now.level != told.level, has::HEALTH, &now.health);
             for (bit, now, told) in [(has::STATUS, now.status, told.status), (has::CONDITION, now.condition, told.condition)] {
                 put(now != told, bit, &[words(told & !now), words(now & !told)].concat())
             }
             put(!isNew && now.team != told.team, has::TEAM, &[now.team]);
             put(now.level != told.level, has::LEVEL, &[now.level]);
+            put(now.built != told.built, has::BUILT, &now.built);
+            put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
+            put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
             if mask == 0 {
                 to.truncate(at);
                 continue;

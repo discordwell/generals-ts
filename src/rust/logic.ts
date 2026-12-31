@@ -6,8 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, ActiveBodyModuleData, type ArmorTemplate, type BitFlags, Coord3D, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, LocomotorSetType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, ScriptEngine_TFade, SlowDeathBehaviorModuleData, type Team,
-  type EvaMessage, type ThingTemplate, VeterancyLevel, WWMath, WeaponSetFlags, type WeaponSlotType, type WeaponTemplate,
+  ActiveBody, ActiveBodyModuleData, type ArmorTemplate, type BitFlags, Coord3D, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, LocomotorSetType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, type Team,
+  type EvaMessage, type ExitDoorType, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, type ThingTemplate, VeterancyLevel, WWMath, WeaponSetFlags, type WeaponSlotType, type WeaponTemplate,
 } from '../engine/all.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
@@ -26,7 +26,7 @@ interface Exports {
 }
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9
 
@@ -168,6 +168,7 @@ export class RustLogic {
     const logic = G.TheGameLogic!
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     logic.UPDATE()
+    if (this.frame !== -1) this.tellMissing([])
     this.frame = -1
     const isGame = logic.isInGame() && !logic.isInShellGame() && !logic.isInMultiplayerGame() && !logic.isInReplayGame()
     if (isGame && !logic.m_startNewGame) this.begin(logic)
@@ -178,6 +179,7 @@ export class RustLogic {
 
   /** For tests: where a twin is another than the thing in Rust. */
   differences(): string[] {
+    if (this.frame === -1) return []
     const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found: string[] = [], seen = new Set<number>()
     while (!all.isAtEnd) {
       const id = all.int, template = this.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real
@@ -208,6 +210,8 @@ export class RustLogic {
     const names = this.call(() => this.exports.play_begin(this.threads))
     this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
     this.frame = logic.getFrame()
+    this.isDecided = false
+    for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = () => void this.beaten.push(at)
     this.tellMissing([])
   }
 
@@ -249,6 +253,7 @@ export class RustLogic {
     G.TheTerrainLogic!.UPDATE()
 
     const orders = new Bytes()
+    for (const player of this.beaten.splice(0)) orders.int(GameMessage_Type.MSG_SELF_DESTRUCT, player, 1, 0, 0, 0, 0)
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       const isOver = !logic.isInGame() || logic.m_startNewGame
       if (isOver || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
@@ -263,7 +268,7 @@ export class RustLogic {
       this.lookAround()
       G.TheAI!.pathfinder()!.processPathfindQueue() // Nobody waits there. It is for the zones, by which a building place is allowed or not.
       logic.processDestroyList()
-      G.TheVictoryConditions!.UPDATE()
+      this.decide()
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
       logic.m_frame++
@@ -279,6 +284,20 @@ export class RustLogic {
     if (scripts.m_closeWindowTimer > 0 && --scripts.m_closeWindowTimer < 1) G.TheScriptActions!.closeWindows(false)
     if (scripts.m_endGameTimer > 0 && --scripts.m_endGameTimer < 1) G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA)
     if (scripts.m_fade !== ScriptEngine_TFade.FADE_NONE) scripts.updateFades()
+  }
+
+  /** Whom the conditions of victory have found beaten. What they do to him then is an order to Rust. */
+  private readonly beaten: number[] = []
+  private isDecided = false
+  /** What the scripts of every skirmish do when it is decided: the words on the screen, and a little later the score. */
+  private decide(): void {
+    const victory = G.TheVictoryConditions!
+    victory.UPDATE()
+    if (this.isDecided) return
+    if (victory.isLocalAlliedVictory()) (G.TheScriptActions as ScriptActions).doVictory()
+    else if (victory.isLocalAlliedDefeat()) (G.TheScriptActions as ScriptActions).doDefeat()
+    else return
+    this.isDecided = true
   }
 
   /** PartitionManager::update without what those do to each other who touch: here it is for the fog, the radar and the pointer. */
@@ -325,14 +344,7 @@ export class RustLogic {
       const speed = words.coord()
       thing.getPhysics()?.m_vel.set(speed)
     }
-    if (mask & HEALTH) {
-      const health = words.real, most = words.real, body = thing.getBodyModule()
-      if (body instanceof ActiveBody) {
-        body.m_maxHealth = most
-        body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
-        body.m_currentHealth = health
-      }
-    }
+    const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
     if (mask & STATUS) {
       thing.setStatus(words.bits(status), false)
       thing.setStatus(words.bits(status), true)
@@ -344,6 +356,45 @@ export class RustLogic {
     }
     if (mask & TEAM) thing.setTeam(G.TheTeamFactory!.findTeamByID(words.int))
     if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
+    if (mask & BUILT) {
+      thing.setConstructionPercent(words.real)
+      thing.m_builderID = words.int
+    }
+    if (mask & DISABLED) {
+      words.bits(thing.m_disabledMask)
+      thing.m_isDisabled = thing.m_disabledMask.any()
+    }
+    if (mask & PRODUCTION) this.readProduction(words, thing)
+    // Behind the level, which gives a twin more health by itself.
+    const body = thing.getBodyModule()
+    if (mask & HEALTH && body instanceof ActiveBody) {
+      body.m_maxHealth = most
+      body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
+      body.m_currentHealth = health
+    }
+  }
+
+  private readProduction(words: Words, thing: Thing): void {
+    const queue = thing.getProductionUpdateInterface() as ProductionUpdate
+    queue.m_productionQueue = queue.m_productionQueueTail = null
+    queue.m_productionCount = words.int
+    for (let left = queue.m_productionCount; left > 0; left--) {
+      const entry = new ProductionEntry()
+      entry.m_type = words.int as ProductionType
+      const what = words.int
+      // TODO: upgrades, as soon as Rust has them.
+      entry.m_objectOrUpgrade = entry.m_type === ProductionType.PRODUCTION_UNIT ? this.templates[what]! : null
+      entry.m_productionID = words.int as ProductionID
+      entry.m_percentComplete = words.real
+      entry.m_framesUnderConstruction = words.int
+      entry.m_productionQuantityTotal = words.int
+      entry.m_productionQuantityProduced = words.int
+      entry.m_exitDoor = words.int as ExitDoorType
+      entry.m_prev = queue.m_productionQueueTail
+      if (entry.m_prev) entry.m_prev.m_next = entry
+      else queue.m_productionQueue = entry
+      queue.m_productionQueueTail = entry
+    }
   }
 
   /** TODO: for whom it is stands there already, and nobody asks yet: all is for the one who sits here. */

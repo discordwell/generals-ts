@@ -12,6 +12,7 @@ workspace = true
 assets = { path = "../assets" }
 bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }
+economy = { path = "../economy" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }
 files = { path = "../files" }
