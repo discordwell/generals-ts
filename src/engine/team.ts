@@ -233,7 +233,7 @@ export class TeamPrototype extends Snapshot {
   override crc(xfer: Xfer | null): void { return untranslated('TeamPrototype::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('TeamPrototype::xfer') }
   override loadPostProcess(): void { return untranslated('TeamPrototype::loadPostProcess') }
-  iterate_TeamInstanceList(): unknown { return untranslated('TeamPrototype::iterate_TeamInstanceList') }
+  iterate_TeamInstanceList(): DLINK_ITERATOR<Team> { return untranslated('TeamPrototype::iterate_TeamInstanceList') }
   getFirstItemIn_TeamInstanceList(): Team | null { return untranslated('TeamPrototype::getFirstItemIn_TeamInstanceList') }
   isInList_TeamInstanceList(o: Team | null): boolean { return untranslated('TeamPrototype::isInList_TeamInstanceList') }
   prependTo_TeamInstanceList(o: Team | null): void { return untranslated('TeamPrototype::prependTo_TeamInstanceList') }

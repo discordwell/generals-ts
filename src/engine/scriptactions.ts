@@ -18,11 +18,27 @@
 
 // Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AllowPlayerRelationship, AudioAffect, BuildableStatus, CaveInterface, CommandSourceType, Coord2D, Coord3D, DisabledType, DistanceCalculationType, FilterModes, FilterTypes, G, GameWindow, GuardMode, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, NO_MAX_SHOTS_LIMIT, Object, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, RGBColor, RailroadBehavior, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, StaticNameKey, SubsystemInterface, SupplyWarehouseDockUpdate, ValueOrThreat, View_CameraShakeType, toInt, untranslated } from './all.ts'
+import { AllowPlayerRelationship, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, CaveInterface, CommandOption, CommandSourceType, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DisabledType, DistanceCalculationType, FOREVER, FilterModes, FilterTypes, G, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PlayerType, RGBColor, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, ref, toInt, translate_UnicodeString, untranslated } from './all.ts'
 
 const fround = Math.fround
 
 const REALLY_FAR = 100000 * MAP_XY_FACTOR
+
+// when you set controlling player or merge teams, we don't always update all the upgrade stuff
+// or the indicator color. this allows us to force the situation. (srj)
+function updateTeamAndPlayerStuff(obj: Object | null, userData: unknown): void {
+  if (obj) {
+    obj.updateUpgradeModules()
+
+    // srj sez: apparently we have to do this too, since Team::setControllingPlayer
+    // does not. Might make more sense to do it there, but am scared to at this point.
+    const draw = obj.getDrawable()
+    if (draw) {
+      if (G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT) draw.setIndicatorColor(obj.getNightIndicatorColor())
+      else draw.setIndicatorColor(obj.getIndicatorColor())
+    }
+  }
+}
 
 export class ScriptActionsInterface extends SubsystemInterface {
   override destroy(): void { return untranslated('ScriptActionsInterface::~ScriptActionsInterface') }
@@ -32,6 +48,58 @@ export class ScriptActionsInterface extends SubsystemInterface {
   executeAction(pAction: ScriptAction | null): void { return untranslated('ScriptActionsInterface::executeAction = 0') }
   closeWindows(suppressNewWindows: boolean): void { return untranslated('ScriptActionsInterface::closeWindows = 0') }
   doEnableOrDisableObjectDifficultyBonuses(enableBonuses: boolean): void { return untranslated('ScriptActionsInterface::doEnableOrDisableObjectDifficultyBonuses = 0') }
+}
+
+const SUBTITLE_DURATION = 8000
+
+function getHumanPlayerMask(): number {
+  // A fault of the original: nobody sets the mask before the players come in with `&=`. From 0 it stays 0 (docs/order.md).
+  let mask = 0
+  for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+    const player = G.ThePlayerList!.getNthPlayer(i)!
+    if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) mask &= player.getPlayerMask()
+  }
+
+  return mask
+}
+
+const key_StickyBombUpdate = new StaticNameKey('StickyBombUpdate')
+
+/** What doNamedSetBoobytrapped and doTeamSetBoobytrapped do with each object. In the C++ it stands in both. */
+function setBoobytrapped(thingTemplateName: string, obj: Object): void {
+  const thing = G.TheThingFactory!.findTemplate(thingTemplateName)
+  if (thing) {
+    const boobytrap = G.TheThingFactory!.newObject(thing, obj.getTeam())
+    if (boobytrap) {
+      const update = boobytrap.findUpdateModule(key_StickyBombUpdate.key()) as StickyBombUpdate | null
+      if (update) {
+        // The charge gets positioned randomly on the outside of the perimeter of the victim. For a sphere or a cylinder that leaves z unset, which is 0 (docs/order.md).
+        const pos = new Coord3D()
+        obj.getGeometryInfo().makeRandomOffsetOnPerimeter(pos)
+
+        // Get the angle and transform matrix from the obj... then transform the calculated
+        // position
+        const transform = obj.getTransformMatrix()!
+        const v = new Vector3(pos.x, pos.y, pos.z)
+        Matrix3D.Transform_Vector(transform, v, v)
+        pos.x = v.X
+        pos.y = v.Y
+        pos.z = v.Z
+
+        update.initStickyBomb(obj, null, pos)
+      }
+    }
+  }
+}
+
+/** Of W3DWater.cpp: hack to avoid including globaldata here. */
+function doSkyBoxSet(startDraw: boolean): void {
+  if (G.TheWritableGlobalData) G.TheWritableGlobalData.m_drawSkyBox = startDraw ? 1 : 0
+}
+
+function killTheObject(obj: Object | null, userObj: unknown): null {
+  if (obj) obj.kill()
+  return null
 }
 
 export class ScriptActions extends ScriptActionsInterface {
@@ -1060,9 +1128,21 @@ export class ScriptActions extends ScriptActionsInterface {
   doResetCamera(waypoint: string, sec: number, easeIn: number, easeOut: number): void { return untranslated('ScriptActions::doResetCamera') }
   doCameraFollowNamed(unit: string, snapToUnit: boolean): void { return untranslated('ScriptActions::doCameraFollowNamed') }
   doStopCameraFollowUnit(): void { return untranslated('ScriptActions::doStopCameraFollowUnit') }
-  doCameraTetherNamed(unit: string, snapToUnit: boolean, play: number): void { return untranslated('ScriptActions::doCameraTetherNamed') }
-  doCameraStopTetherNamed(): void { return untranslated('ScriptActions::doCameraStopTetherNamed') }
-  doCameraSetDefault(pitch: number, angle: number, maxHeight: number): void { return untranslated('ScriptActions::doCameraSetDefault') }
+  doCameraTetherNamed(unit: string, snapToUnit: boolean, play: number): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (theObj) {
+      G.TheTacticalView!.setCameraLock(theObj.getID())
+      if (snapToUnit) G.TheTacticalView!.snapToCameraLock()
+
+      G.TheTacticalView!.setSnapMode(View_CameraLockType.LOCK_TETHER, play)
+    }
+  }
+  doCameraStopTetherNamed(): void {
+    G.TheTacticalView!.setCameraLock(ObjectID.INVALID_ID)
+  }
+  doCameraSetDefault(pitch: number, angle: number, maxHeight: number): void {
+    G.TheTacticalView!.setDefaultView(pitch, angle, maxHeight)
+  }
   doOversizeTheTerrain(amount: number): void { return untranslated('ScriptActions::doOversizeTheTerrain') }
   doMoveCameraAlongWaypointPath(waypoint: string, sec: number, cameraStutterSec: number, easeIn: number, easeOut: number): void { return untranslated('ScriptActions::doMoveCameraAlongWaypointPath') }
   doPlaySoundEffectAt(sound: string, waypoint: string): void { return untranslated('ScriptActions::doPlaySoundEffectAt') }
@@ -1109,54 +1189,574 @@ export class ScriptActions extends ScriptActionsInterface {
   doTeamHuntWithCommandButton(teamName: string, commandButton: string): void { return untranslated('ScriptActions::doTeamHuntWithCommandButton') }
   doPlayerHunt(playerName: string): void { return untranslated('ScriptActions::doPlayerHunt') }
   doNamedDelete(unitName: string): void { return untranslated('ScriptActions::doNamedDelete') }
-  doTeamGarrisonSpecificBuilding(teamName: string, buildingName: string): void { return untranslated('ScriptActions::doTeamGarrisonSpecificBuilding') }
-  doTeamGarrisonNearestBuilding(teamName: string): void { return untranslated('ScriptActions::doTeamGarrisonNearestBuilding') }
-  doTeamExitAllBuildings(teamName: string): void { return untranslated('ScriptActions::doTeamExitAllBuildings') }
-  doExitSpecificBuilding(buildingName: string): void { return untranslated('ScriptActions::doExitSpecificBuilding') }
-  doUnitGarrisonSpecificBuilding(unitName: string, buildingName: string): void { return untranslated('ScriptActions::doUnitGarrisonSpecificBuilding') }
-  doUnitGarrisonNearestBuilding(unitName: string): void { return untranslated('ScriptActions::doUnitGarrisonNearestBuilding') }
-  doUnitExitBuilding(unitName: string): void { return untranslated('ScriptActions::doUnitExitBuilding') }
-  doPlayerGarrisonAllBuildings(playerName: string): void { return untranslated('ScriptActions::doPlayerGarrisonAllBuildings') }
-  doPlayerExitAllBuildings(playerName: string): void { return untranslated('ScriptActions::doPlayerExitAllBuildings') }
-  doLetterBoxMode(startLetterbox: boolean): void { return untranslated('ScriptActions::doLetterBoxMode') }
-  doBlackWhiteMode(startBWMode: boolean, frames: number): void { return untranslated('ScriptActions::doBlackWhiteMode') }
-  doSkyBox(showSkyBox: boolean): void { return untranslated('ScriptActions::doSkyBox') }
-  doWeather(showWeather: boolean): void { return untranslated('ScriptActions::doWeather') }
-  doFreezeTime(): void { return untranslated('ScriptActions::doFreezeTime') }
-  doUnfreezeTime(): void { return untranslated('ScriptActions::doUnfreezeTime') }
-  doMilitaryCaption(briefing: string, duration: number): void { return untranslated('ScriptActions::doMilitaryCaption') }
-  doCameraSetAudibleDistance(audibleDistance: number): void { return untranslated('ScriptActions::doCameraSetAudibleDistance') }
-  doNamedSetHeld(unit: string, held: boolean): void { return untranslated('ScriptActions::doNamedSetHeld') }
-  doNamedSetStoppingDistance(unit: string, stoppingDistance: number): void { return untranslated('ScriptActions::doNamedSetStoppingDistance') }
-  doSetStoppingDistance(team: string, stoppingDistance: number): void { return untranslated('ScriptActions::doSetStoppingDistance') }
-  doDisableSpecialPowerDisplay(): void { return untranslated('ScriptActions::doDisableSpecialPowerDisplay') }
-  doEnableSpecialPowerDisplay(): void { return untranslated('ScriptActions::doEnableSpecialPowerDisplay') }
-  doNamedHideSpecialPowerDisplay(unit: string): void { return untranslated('ScriptActions::doNamedHideSpecialPowerDisplay') }
-  doNamedShowSpecialPowerDisplay(unit: string): void { return untranslated('ScriptActions::doNamedShowSpecialPowerDisplay') }
-  doNamedStopSpecialPowerCountdown(unit: string, specialPower: string, stop: boolean): void { return untranslated('ScriptActions::doNamedStopSpecialPowerCountdown') }
-  doNamedSetSpecialPowerCountdown(unit: string, specialPower: string, frames: number): void { return untranslated('ScriptActions::doNamedSetSpecialPowerCountdown') }
-  doNamedAddSpecialPowerCountdown(unit: string, specialPower: string, frames: number): void { return untranslated('ScriptActions::doNamedAddSpecialPowerCountdown') }
-  doNamedFireSpecialPowerAtWaypoint(unit: string, specialPower: string, waypoint: string): void { return untranslated('ScriptActions::doNamedFireSpecialPowerAtWaypoint') }
-  doNamedFireSpecialPowerAtNamed(unit: string, specialPower: string, target: string): void { return untranslated('ScriptActions::doNamedFireSpecialPowerAtNamed') }
-  doSkirmishFireSpecialPowerAtMostCost(player: string, specialPower: string): void { return untranslated('ScriptActions::doSkirmishFireSpecialPowerAtMostCost') }
-  doNamedFireWeaponFollowingWaypointPath(unit: string, waypointPath: string): void { return untranslated('ScriptActions::doNamedFireWeaponFollowingWaypointPath') }
-  doNamedUseCommandButtonAbility(unit: string, ability: string): void { return untranslated('ScriptActions::doNamedUseCommandButtonAbility') }
-  doNamedUseCommandButtonAbilityOnNamed(unit: string, ability: string, target: string): void { return untranslated('ScriptActions::doNamedUseCommandButtonAbilityOnNamed') }
-  doNamedUseCommandButtonAbilityAtWaypoint(unit: string, ability: string, waypoint: string): void { return untranslated('ScriptActions::doNamedUseCommandButtonAbilityAtWaypoint') }
-  doNamedUseCommandButtonAbilityUsingWaypointPath(unit: string, ability: string, waypointPath: string): void { return untranslated('ScriptActions::doNamedUseCommandButtonAbilityUsingWaypointPath') }
-  doTeamUseCommandButtonAbility(team: string, ability: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonAbility') }
-  doTeamUseCommandButtonAbilityOnNamed(team: string, ability: string, target: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonAbilityOnNamed') }
-  doTeamUseCommandButtonAbilityAtWaypoint(team: string, ability: string, waypoint: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonAbilityAtWaypoint') }
-  doDisplayCountdownTimer(timerName: string, timerText: string): void { return untranslated('ScriptActions::doDisplayCountdownTimer') }
-  doHideCountdownTimer(timerName: string): void { return untranslated('ScriptActions::doHideCountdownTimer') }
-  doDisableCountdownTimerDisplay(): void { return untranslated('ScriptActions::doDisableCountdownTimerDisplay') }
-  doEnableCountdownTimerDisplay(): void { return untranslated('ScriptActions::doEnableCountdownTimerDisplay') }
-  doDisplayCounter(counterName: string, counterText: string): void { return untranslated('ScriptActions::doDisplayCounter') }
-  doHideCounter(counterName: string): void { return untranslated('ScriptActions::doHideCounter') }
-  doAudioSetVolume(whichToAffect: AudioAffect, newVolumeLevel: number): void { return untranslated('ScriptActions::doAudioSetVolume') }
-  doTransferTeamToPlayer(teamName: string, playerName: string): void { return untranslated('ScriptActions::doTransferTeamToPlayer') }
-  doSetMoney(playerName: string, money: number): void { return untranslated('ScriptActions::doSetMoney') }
-  doGiveMoney(playerName: string, money: number): void { return untranslated('ScriptActions::doGiveMoney') }
+  doTeamGarrisonSpecificBuilding(teamName: string, buildingName: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    const theBuilding = G.TheScriptEngine!.getUnitNamed(buildingName)
+    if (!theBuilding) return
+
+    if (!theBuilding.getContain()) return
+    const player = theBuilding.getContain()!.getPlayerWhoEntered()
+
+    // Also a container that is no structure, when the player's own units are inside.
+    if (!((theBuilding.isKindOf(KindOfType.KINDOF_STRUCTURE) && player === 0) || player === theTeam.getControllingPlayer()!.getPlayerMask())) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+    theGroup.groupEnter(theBuilding, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamGarrisonNearestBuilding(teamName: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    const diter = theTeam.iterate_TeamMemberList()
+    const leader = diter.cur()
+    if (!leader) return
+
+    const filters: PartitionFilter[] = []
+
+    const f1 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_FS_INTERNET_CENTER), KINDOFMASK_NONE)
+    const f2 = new PartitionFilterGarrisonableByPlayer(theTeam.getControllingPlayer(), true, CommandSourceType.CMD_FROM_SCRIPT)
+
+    // If the leader is a hacker, then look for an internet center instead of a normal building!
+    if (leader.isKindOf(KindOfType.KINDOF_MONEY_HACKER)) filters.push(f1)
+    // If the leader ISN'T a hacker, then look for standard fare garrisonable buildings (internet centers won't show up)!
+    else filters.push(f2)
+
+    const filterMapStatus = new PartitionFilterSameMapStatus(leader)
+    filters.push(filterMapStatus)
+
+    const iter = G.ThePartitionManager!.iterateObjectsInRange(leader, REALLY_FAR, DistanceCalculationType.FROM_CENTER_3D, filters, IterOrderType.ITER_SORTED_NEAR_TO_FAR)!
+    try {
+      // here's what we do. Find out how many slots each building has open, and tell each unit individually to
+      // garrison a specific building. We won't use the partition solver because we've already done most of the work
+
+      for (let theBuilding = iter.first(); theBuilding; theBuilding = iter.next()) {
+        const cmi = theBuilding.getContain()
+        if (!cmi) continue
+
+        const slotsAvailable = (cmi.getContainMax() - cmi.getContainCount()) | 0
+        for (let i = 0; i < slotsAvailable; ) {
+          const obj = diter.cur()
+          if (diter.done() || !obj) return
+
+          const ai = obj.getAIUpdateInterface()
+          if (ai && obj.isKindOf(KindOfType.KINDOF_INFANTRY) && !obj.isKindOf(KindOfType.KINDOF_NO_GARRISON)) {
+            ai.aiEnter(theBuilding, CommandSourceType.CMD_FROM_SCRIPT)
+            ++i
+          }
+          diter.advance()
+        }
+      }
+    } finally {
+      iter.destroy()
+    }
+  }
+  doTeamExitAllBuildings(teamName: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    for (const iter = theTeam.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      if (!obj) continue
+
+      const ai = obj.getAIUpdateInterface()
+      if (!ai) continue
+
+      ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+      ai.aiExit(null, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+  }
+  doExitSpecificBuilding(buildingName: string): void {
+    const theBuilding = G.TheScriptEngine!.getUnitNamed(buildingName)
+    if (!theBuilding) return
+
+    if (!theBuilding.isKindOf(KindOfType.KINDOF_STRUCTURE)) return
+
+    const ai = theBuilding.getAIUpdateInterface()
+    if (ai) {
+      ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+      ai.aiEvacuate(false, CommandSourceType.CMD_FROM_SCRIPT)
+      return
+    }
+
+    const contain = theBuilding.getContain()
+    if (contain) contain.removeAllContained(false)
+  }
+  doUnitGarrisonSpecificBuilding(unitName: string, buildingName: string): void {
+    const theUnit = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!theUnit) return
+
+    const theBuilding = G.TheScriptEngine!.getUnitNamed(buildingName)
+    if (!theBuilding) return
+
+    const contain = theBuilding.getContain()
+    if (!contain) return
+    const player = theBuilding.getContain()!.getPlayerWhoEntered()
+
+    // Also a container that is no structure, when the player's own units are inside.
+    if (!((theBuilding.isKindOf(KindOfType.KINDOF_STRUCTURE) && player === 0) || player === theUnit.getControllingPlayer()!.getPlayerMask())) return
+    const ai = theUnit.getAIUpdateInterface()
+    if (!ai) return
+
+    ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    ai.aiEnter(theBuilding, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doUnitGarrisonNearestBuilding(unitName: string): void {
+    const theUnit = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!theUnit) return
+
+    const ai = theUnit.getAIUpdateInterface()
+    if (!ai) return
+
+    const filters: PartitionFilter[] = []
+
+    const f1 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
+    filters.push(f1)
+
+    const filterMapStatus = new PartitionFilterSameMapStatus(theUnit)
+    filters.push(filterMapStatus)
+
+    const f2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_FS_INTERNET_CENTER), KINDOFMASK_NONE)
+    const f3 = new PartitionFilterRejectByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_FS_INTERNET_CENTER), KINDOFMASK_NONE)
+
+    // If the unit is a hacker, then look for an internet center instead of a normal building!
+    if (theUnit.isKindOf(KindOfType.KINDOF_MONEY_HACKER)) filters.push(f2)
+    // If the unit ISN'T a hacker, then ignore internet centers!
+    else filters.push(f3)
+
+    const iter = G.ThePartitionManager!.iterateObjectsInRange(theUnit, REALLY_FAR, DistanceCalculationType.FROM_CENTER_3D, filters, IterOrderType.ITER_SORTED_NEAR_TO_FAR)!
+    try {
+      for (let theBuilding = iter.first(); theBuilding; theBuilding = iter.next()) {
+        const contain = theBuilding.getContain()
+        if (!contain) continue
+        const player = theBuilding.getContain()!.getPlayerWhoEntered()
+        if (!(player === 0 || player === theUnit.getControllingPlayer()!.getPlayerMask())) continue
+
+        ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+        ai.aiEnter(theBuilding, CommandSourceType.CMD_FROM_SCRIPT)
+        return
+      }
+    } finally {
+      iter.destroy()
+    }
+  }
+  doUnitExitBuilding(unitName: string): void {
+    const theUnit = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!theUnit) return
+
+    const ai = theUnit.getAIUpdateInterface()
+    if (!ai) return
+
+    ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    ai.aiExit(null, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doPlayerGarrisonAllBuildings(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!player) return
+
+    player.garrisonAllUnits(CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doPlayerExitAllBuildings(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!player) return
+
+    player.ungarrisonAllUnits(CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doLetterBoxMode(startLetterbox: boolean): void {
+    if (startLetterbox) {
+      HideControlBar(true)
+      G.TheDisplay!.enableLetterBox(true)
+    } else {
+      ShowControlBar(false)
+      G.TheDisplay!.enableLetterBox(false)
+    }
+  }
+  doBlackWhiteMode(startBWMode: boolean, frames: number): void {
+    const TheTacticalView = G.TheTacticalView!
+    if (startBWMode) {
+      TheTacticalView.setViewFilterMode(FilterModes.FM_VIEW_BW_BLACK_AND_WHITE)
+      TheTacticalView.setViewFilter(FilterTypes.FT_VIEW_BW_FILTER)
+      TheTacticalView.setFadeParameters(frames, 1)
+    } else {
+      if (TheTacticalView.getViewFilterType() === FilterTypes.FT_VIEW_BW_FILTER) {
+        // mode already set, turn it off
+        TheTacticalView.setFadeParameters(frames, -1)
+      }
+    }
+  }
+  doSkyBox(startDraw: boolean): void {
+    if (startDraw) doSkyBoxSet(true)
+    else doSkyBoxSet(false)
+  }
+  doWeather(showWeather: boolean): void {
+    G.TheSnowManager!.setVisible(showWeather)
+  }
+  doFreezeTime(): void {
+    G.TheScriptEngine!.doFreezeTime()
+  }
+  doUnfreezeTime(): void {
+    G.TheScriptEngine!.doUnfreezeTime()
+  }
+  doMilitaryCaption(briefing: string, duration: number): void {
+    G.TheInGameUI!.militarySubtitle(briefing, duration)
+  }
+  doCameraSetAudibleDistance(audibleDistance: number): void {}
+  doNamedSetHeld(unit: string, held: boolean): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (theObj) theObj.setDisabledUntil(DisabledType.DISABLED_HELD, held ? FOREVER : NEVER)
+  }
+  doNamedSetStoppingDistance(unit: string, stoppingDistance: number): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (theObj) {
+      const aiUpdate = theObj.getAIUpdateInterface()
+      if (!aiUpdate || !aiUpdate.getCurLocomotor()) return
+
+      if (stoppingDistance >= 0.5) aiUpdate.getCurLocomotor()!.setCloseEnoughDist(stoppingDistance)
+    }
+  }
+  doSetStoppingDistance(team: string, stoppingDistance: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(team)
+
+    if (theTeam) {
+      for (const iter = theTeam.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+        const obj = iter.cur()!
+
+        const aiUpdate = obj.getAIUpdateInterface()
+        if (!aiUpdate || !aiUpdate.getCurLocomotor()) return
+
+        if (stoppingDistance >= 0.5) aiUpdate.getCurLocomotor()!.setCloseEnoughDist(stoppingDistance)
+      }
+    }
+  }
+  doDisableSpecialPowerDisplay(): void {
+    G.TheInGameUI!.setSuperweaponDisplayEnabledByScript(false)
+  }
+  doEnableSpecialPowerDisplay(): void {
+    G.TheInGameUI!.setSuperweaponDisplayEnabledByScript(true)
+  }
+  doNamedHideSpecialPowerDisplay(unit: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (theObj) G.TheInGameUI!.hideObjectSuperweaponDisplayByScript(theObj)
+  }
+  doNamedShowSpecialPowerDisplay(unit: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (theObj) G.TheInGameUI!.showObjectSuperweaponDisplayByScript(theObj)
+  }
+  doNamedStopSpecialPowerCountdown(unit: string, specialPower: string, stop: boolean): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (theObj && power) {
+      const mod = theObj.getSpecialPowerModule(power)
+      if (mod) mod.pauseCountdown(stop)
+    }
+  }
+  doNamedSetSpecialPowerCountdown(unit: string, specialPower: string, seconds: number): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (theObj && power) {
+      const mod = theObj.getSpecialPowerModule(power)
+      if (mod) {
+        const frames = Math.imul(LOGICFRAMES_PER_SECOND, seconds)
+        mod.setReadyFrame((G.TheGameLogic!.getFrame() + frames) >>> 0)
+      }
+    }
+  }
+  doNamedAddSpecialPowerCountdown(unit: string, specialPower: string, seconds: number): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (theObj && power) {
+      const mod = theObj.getSpecialPowerModule(power)
+      if (mod) {
+        const frames = Math.imul(LOGICFRAMES_PER_SECOND, seconds)
+        mod.setReadyFrame((mod.getReadyFrame() + frames) >>> 0)
+      }
+    }
+  }
+  doNamedFireSpecialPowerAtWaypoint(unit: string, specialPower: string, waypoint: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (theObj && power) {
+      const mod = theObj.getSpecialPowerModule(power)
+      if (mod) {
+        const way = G.TheTerrainLogic!.getWaypointByName(waypoint)
+        if (!way) return
+        mod.doSpecialPowerAtLocation(way.getLocation(), INVALID_ANGLE, CommandOption.COMMAND_FIRED_BY_SCRIPT)
+      }
+    }
+  }
+  doNamedFireSpecialPowerAtNamed(unit: string, specialPower: string, target: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const theTarget = G.TheScriptEngine!.getUnitNamed(target)
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (theObj && power && theTarget) {
+      const mod = theObj.getSpecialPowerModule(power)
+      if (mod) mod.doSpecialPowerAtObject(theTarget, CommandOption.COMMAND_FIRED_BY_SCRIPT)
+    }
+  }
+  doSkirmishFireSpecialPowerAtMostCost(player: string, specialPower: string): void {
+    const enemyPlayer = G.TheScriptEngine!.getSkirmishEnemyPlayer()
+    if (enemyPlayer === null) return
+    const enemyNdx = enemyPlayer.getPlayerIndex()
+
+    const power = G.TheSpecialPowerStore!.findSpecialPowerTemplate(specialPower)
+    if (power === null) return
+    let radius = 50
+    if (power.getRadiusCursorRadius() > radius) radius = power.getRadiusCursorRadius()
+
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(player)
+    if (pPlayer === null) return
+
+    for (const it of pPlayer.getPlayerTeams()!) {
+      for (const iter = it!.iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
+        const team = iter.cur()
+        if (!team) continue
+
+        for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+          const pObj = iter.cur()
+          if (!pObj) continue
+
+          const mod = pObj.getSpecialPowerModule(power)
+          if (mod) {
+            if (!mod.isReady()) continue
+
+            const location = new Coord3D()
+            let locationFound = false
+
+            locationFound = pPlayer.computeSuperweaponTarget(power, location, enemyNdx, radius)
+
+            if (locationFound && power.getSpecialPowerType() === SpecialPowerType.SPECIAL_SNEAK_ATTACK) {
+              // We need to modify the location. We're already calculated the sweet spot, but we need to modify that
+              // position if we can't place it in the current location.
+              const sneakAttackTemplate = mod.getReferenceThingTemplate()
+              if (sneakAttackTemplate) locationFound = pPlayer.calcClosestConstructionZoneLocation(sneakAttackTemplate, location)
+            }
+
+            if (locationFound && location.lengthSqr() > 0) mod.doSpecialPowerAtLocation(location, INVALID_ANGLE, CommandOption.COMMAND_FIRED_BY_SCRIPT)
+            break
+          }
+        }
+      }
+    }
+  }
+  doNamedFireWeaponFollowingWaypointPath(unit: string, waypointPath: string): void {
+    // Get the unit... if it fails, abort.
+    const theUnit = G.TheScriptEngine!.getUnitNamed(unit)
+    if (!theUnit) return
+
+    const pos = theUnit.getPosition()!.clone()
+
+    // Find the closest waypoint on the path.
+    const way = G.TheTerrainLogic!.getClosestWaypointOnPath(pos, waypointPath)
+    if (!way) return
+    // We have to do special checking to make sure our unit even has a waypoint following capable weapon.
+    const weapon = theUnit.findWaypointFollowingCapableWeapon()
+    if (!weapon) return
+
+    const projectile = weapon.forceFireWeapon(theUnit, pos)
+    if (projectile) {
+      // Get the AIUpdateInterface... if it fails, abort.
+      const aiUpdate = projectile.getAIUpdateInterface()
+      if (!aiUpdate) return
+
+      projectile.leaveGroup()
+      aiUpdate.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+      aiUpdate.aiFollowWaypointPath(way, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+  }
+  doNamedUseCommandButtonAbility(unit: string, ability: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+
+    // Sanity check
+    if (!theObj) return
+
+    const commandSet = G.TheControlBar!.findCommandSet(theObj.getCommandSetString())
+    if (commandSet) {
+      for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+        // Get the command button.
+        const commandButton = commandSet.getCommandButton(i)
+
+        if (commandButton) {
+          if (commandButton.getName() !== '') {
+            if (commandButton.getName() === ability) theObj.doCommandButton(commandButton, CommandSourceType.CMD_FROM_SCRIPT)
+          }
+        }
+      }
+    }
+  }
+  doNamedUseCommandButtonAbilityOnNamed(unit: string, ability: string, target: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const theTarget = G.TheScriptEngine!.getUnitNamed(target)
+
+    // Sanity check
+    if (!theObj || !theTarget) return
+
+    const commandSet = G.TheControlBar!.findCommandSet(theObj.getCommandSetString())
+    if (commandSet) {
+      for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+        // Get the command button.
+        const commandButton = commandSet.getCommandButton(i)
+
+        if (commandButton) {
+          if (commandButton.getName() !== '') {
+            if (commandButton.getName() === ability) theObj.doCommandButtonAtObject(commandButton, theTarget, CommandSourceType.CMD_FROM_SCRIPT)
+          }
+        }
+      }
+    }
+  }
+  doNamedUseCommandButtonAbilityAtWaypoint(unit: string, ability: string, waypoint: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    const pWaypoint = G.TheTerrainLogic!.getWaypointByName(waypoint)
+
+    // Sanity check
+    if (!theObj || !pWaypoint) return
+
+    const commandSet = G.TheControlBar!.findCommandSet(theObj.getCommandSetString())
+    if (commandSet) {
+      for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+        // Get the command button.
+        const commandButton = commandSet.getCommandButton(i)
+
+        if (commandButton) {
+          if (commandButton.getName() !== '') {
+            if (commandButton.getName() === ability) theObj.doCommandButtonAtPosition(commandButton, pWaypoint.getLocation(), CommandSourceType.CMD_FROM_SCRIPT)
+          }
+        }
+      }
+    }
+  }
+  doNamedUseCommandButtonAbilityUsingWaypointPath(unit: string, ability: string, waypointPath: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unit)
+    if (!theObj) return
+
+    const pWaypoint = G.TheTerrainLogic!.getClosestWaypointOnPath(theObj.getPosition(), waypointPath)
+
+    // Sanity check
+    if (!pWaypoint) return
+
+    const commandSet = G.TheControlBar!.findCommandSet(theObj.getCommandSetString())
+    if (commandSet) {
+      for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+        // Get the command button.
+        const commandButton = commandSet.getCommandButton(i)
+
+        if (commandButton) {
+          if (commandButton.getName() !== '') {
+            if (commandButton.getName() === ability) theObj.doCommandButtonUsingWaypoints(commandButton, pWaypoint, CommandSourceType.CMD_FROM_SCRIPT)
+          }
+        }
+      }
+    }
+  }
+  doTeamUseCommandButtonAbility(team: string, ability: string): void {
+    // The team is the team based on the name, and the calling team (if any) and the team that
+    // triggered the condition.  jba. :)
+    const theTeam = G.TheScriptEngine!.getTeamNamed(team)
+    if (!theTeam) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(ability)
+    if (!commandButton) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+
+    theGroup.groupDoCommandButton(commandButton, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonAbilityOnNamed(team: string, ability: string, target: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(team)
+    if (!theTeam) return
+
+    const theObj = G.TheScriptEngine!.getUnitNamed(target)
+    if (!theObj) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(ability)
+    if (!commandButton) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+
+    theGroup.groupDoCommandButtonAtObject(commandButton, theObj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonAbilityAtWaypoint(team: string, ability: string, waypoint: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(team)
+    if (!theTeam) return
+
+    const pWaypoint = G.TheTerrainLogic!.getWaypointByName(waypoint)
+    if (!pWaypoint) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(ability)
+    if (!commandButton) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+
+    theGroup.groupDoCommandButtonAtPosition(commandButton, pWaypoint.getLocation(), CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doDisplayCountdownTimer(timerName: string, timerText: string): void {
+    G.TheInGameUI!.addNamedTimer(timerName, G.TheGameText!.fetch(timerText), true)
+  }
+  doHideCountdownTimer(timerName: string): void {
+    G.TheInGameUI!.removeNamedTimer(timerName)
+  }
+  doDisableCountdownTimerDisplay(): void {
+    G.TheInGameUI!.showNamedTimerDisplay(false)
+  }
+  doEnableCountdownTimerDisplay(): void {
+    G.TheInGameUI!.showNamedTimerDisplay(true)
+  }
+  doDisplayCounter(counterName: string, counterText: string): void {
+    G.TheInGameUI!.addNamedTimer(counterName, G.TheGameText!.fetch(counterText), false)
+  }
+  doHideCounter(counterName: string): void {
+    G.TheInGameUI!.removeNamedTimer(counterName)
+  }
+  doAudioSetVolume(whichToAffect: AudioAffect, newVolumeLevel: number): void {
+    newVolumeLevel = fround(newVolumeLevel / 100)
+    if (newVolumeLevel < 0) newVolumeLevel = 0
+    else if (newVolumeLevel > 1) newVolumeLevel = 1
+
+    G.TheAudio!.setVolume(newVolumeLevel, whichToAffect)
+  }
+  doTransferTeamToPlayer(teamName: string, playerName: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    const playerDest = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!(theTeam && playerDest)) return
+
+    theTeam.setControllingPlayer(playerDest)
+
+    // srj sez: ensure that all these guys get the upgrades that belong to the new player
+    theTeam.iterateObjects(updateTeamAndPlayerStuff, null)
+  }
+  doSetMoney(playerName: string, money: number): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!player) return
+
+    const m = player.getMoney()
+    if (!m) return
+
+    m.withdraw(m.countMoney())
+    m.deposit(money >>> 0)
+  }
+  doGiveMoney(playerName: string, money: number): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!player) return
+
+    const m = player.getMoney()
+    if (!m) return
+
+    if (money < 0) m.withdraw(-money >>> 0)
+    else m.deposit(money)
+  }
   updateNamedAttackPrioritySet(unitName: string, attackPrioritySet: string): void { return untranslated('ScriptActions::updateNamedAttackPrioritySet') }
   updateTeamAttackPrioritySet(teamName: string, attackPrioritySet: string): void { return untranslated('ScriptActions::updateTeamAttackPrioritySet') }
   updateBaseConstructionSpeed(playerName: string, speed: number): void { return untranslated('ScriptActions::updateBaseConstructionSpeed') }
@@ -1189,73 +1789,694 @@ export class ScriptActions extends ScriptActionsInterface {
   doTeamPanic(teamName: string, waypointName: string): void { return untranslated('ScriptActions::doTeamPanic') }
   doTeamWanderInPlace(teamName: string): void { return untranslated('ScriptActions::doTeamWanderInPlace') }
   doNamedKill(unitName: string): void { return untranslated('ScriptActions::doNamedKill') }
-  doTeamKill(teamName: string): void { return untranslated('ScriptActions::doTeamKill') }
-  doPlayerKill(playerName: string): void { return untranslated('ScriptActions::doPlayerKill') }
-  doDisplayText(displayText: string): void { return untranslated('ScriptActions::doDisplayText') }
-  doDisplayCinematicText(displayText: string, fontType: string, timeInSeconds: number): void { return untranslated('ScriptActions::doDisplayCinematicText') }
-  doCameoFlash(cameoFlash: string, timeInSeconds: number): void { return untranslated('ScriptActions::doCameoFlash') }
-  doNamedFlash(unitName: string, timeInSeconds: number, color: RGBColor | null): void { return untranslated('ScriptActions::doNamedFlash') }
-  doNamedCustomColor(unitName: string, c: number): void { return untranslated('ScriptActions::doNamedCustomColor') }
-  doTeamFlash(teamName: string, timeInSeconds: number, color: RGBColor | null): void { return untranslated('ScriptActions::doTeamFlash') }
-  doMoviePlayFullScreen(movieName: string): void { return untranslated('ScriptActions::doMoviePlayFullScreen') }
-  doMoviePlayRadar(movieName: string): void { return untranslated('ScriptActions::doMoviePlayRadar') }
-  doSoundPlayFromNamed(soundName: string, unitName: string): void { return untranslated('ScriptActions::doSoundPlayFromNamed') }
-  doSpeechPlay(speechName: string, allowOverlap: boolean): void { return untranslated('ScriptActions::doSpeechPlay') }
-  doPlayerTransferAssetsToPlayer(playerSrcName: string, playerDstName: string): void { return untranslated('ScriptActions::doPlayerTransferAssetsToPlayer') }
-  doNamedTransferAssetsToPlayer(unitName: string, playerDstName: string): void { return untranslated('ScriptActions::doNamedTransferAssetsToPlayer') }
-  excludePlayerFromScoreScreen(playerName: string): void { return untranslated('ScriptActions::excludePlayerFromScoreScreen') }
-  enableScoring(score: boolean): void { return untranslated('ScriptActions::enableScoring') }
-  updatePlayerRelationTowardPlayer(playerSrcName: string, relationType: number, playerDestPlayer: string): void { return untranslated('ScriptActions::updatePlayerRelationTowardPlayer') }
-  doRadarCreateEvent(pos: Coord3D | null, eventType: number): void { return untranslated('ScriptActions::doRadarCreateEvent') }
-  doRadarDisable(): void { return untranslated('ScriptActions::doRadarDisable') }
-  doRadarEnable(): void { return untranslated('ScriptActions::doRadarEnable') }
-  doNamedEnableStealth(unitName: string, enabled: boolean): void { return untranslated('ScriptActions::doNamedEnableStealth') }
-  doTeamEnableStealth(teamName: string, enabled: boolean): void { return untranslated('ScriptActions::doTeamEnableStealth') }
-  doNamedSetUnmanned(unitName: string): void { return untranslated('ScriptActions::doNamedSetUnmanned') }
-  doTeamSetUnmanned(teamName: string): void { return untranslated('ScriptActions::doTeamSetUnmanned') }
-  doNamedSetBoobytrapped(thingTemplateName: string, unitName: string): void { return untranslated('ScriptActions::doNamedSetBoobytrapped') }
-  doTeamSetBoobytrapped(thingTemplateName: string, teamName: string): void { return untranslated('ScriptActions::doTeamSetBoobytrapped') }
-  doRevealMapAtWaypoint(waypointName: string, radiusToReveal: number, playerName: string): void { return untranslated('ScriptActions::doRevealMapAtWaypoint') }
-  doShroudMapAtWaypoint(waypointName: string, radiusToShroud: number, playerName: string): void { return untranslated('ScriptActions::doShroudMapAtWaypoint') }
-  doTeamAvailableForRecruitment(teamName: string, availability: boolean): void { return untranslated('ScriptActions::doTeamAvailableForRecruitment') }
-  doCollectNearbyForTeam(teamName: string): void { return untranslated('ScriptActions::doCollectNearbyForTeam') }
-  doMergeTeamIntoTeam(teamSrcName: string, teamDestName: string): void { return untranslated('ScriptActions::doMergeTeamIntoTeam') }
-  doIdleAllPlayerUnits(playerName: string): void { return untranslated('ScriptActions::doIdleAllPlayerUnits') }
-  doResumeSupplyTruckingForIdleUnits(playerName: string): void { return untranslated('ScriptActions::doResumeSupplyTruckingForIdleUnits') }
-  doDisableInput(): void { return untranslated('ScriptActions::doDisableInput') }
-  doEnableInput(): void { return untranslated('ScriptActions::doEnableInput') }
-  doSetBorderShroud(setting: boolean): void { return untranslated('ScriptActions::doSetBorderShroud') }
-  doAmbientSoundsPause(pausing: boolean): void { return untranslated('ScriptActions::doAmbientSoundsPause') }
-  doMusicTrackChange(newTrackName: string, fadeout: boolean, fadein: boolean): void { return untranslated('ScriptActions::doMusicTrackChange') }
-  doRevealMapEntire(playerName: string): void { return untranslated('ScriptActions::doRevealMapEntire') }
-  doRevealMapEntirePermanently(reveal: boolean, playerName: string): void { return untranslated('ScriptActions::doRevealMapEntirePermanently') }
-  doShroudMapEntire(playerName: string): void { return untranslated('ScriptActions::doShroudMapEntire') }
-  doCameraMotionBlur(zoomIn: boolean, saturate: boolean): void { return untranslated('ScriptActions::doCameraMotionBlur') }
-  doCameraMotionBlurJump(waypointName: string, saturate: boolean): void { return untranslated('ScriptActions::doCameraMotionBlurJump') }
-  doRadarRefresh(): void { return untranslated('ScriptActions::doRadarRefresh') }
-  doNamedStop(unitName: string): void { return untranslated('ScriptActions::doNamedStop') }
-  doTeamStop(teamName: string, shouldDisband: boolean): void { return untranslated('ScriptActions::doTeamStop') }
-  doTeamSetOverrideRelationToTeam(teamName: string, otherTeam: string, relation: number): void { return untranslated('ScriptActions::doTeamSetOverrideRelationToTeam') }
-  doTeamRemoveOverrideRelationToTeam(teamName: string, otherTeam: string): void { return untranslated('ScriptActions::doTeamRemoveOverrideRelationToTeam') }
-  doTeamSetOverrideRelationToPlayer(teamName: string, otherPlayer: string, relation: number): void { return untranslated('ScriptActions::doTeamSetOverrideRelationToPlayer') }
-  doTeamRemoveOverrideRelationToPlayer(teamName: string, otherPlayer: string): void { return untranslated('ScriptActions::doTeamRemoveOverrideRelationToPlayer') }
-  doPlayerSetOverrideRelationToTeam(playerName: string, otherTeam: string, relation: number): void { return untranslated('ScriptActions::doPlayerSetOverrideRelationToTeam') }
-  doPlayerRemoveOverrideRelationToTeam(playerName: string, otherTeam: string): void { return untranslated('ScriptActions::doPlayerRemoveOverrideRelationToTeam') }
-  doTeamRemoveAllOverrideRelations(teamName: string): void { return untranslated('ScriptActions::doTeamRemoveAllOverrideRelations') }
-  doUnitStartSequentialScript(unitName: string, scriptName: string, loopVal: number): void { return untranslated('ScriptActions::doUnitStartSequentialScript') }
-  doUnitStopSequentialScript(unitName: string): void { return untranslated('ScriptActions::doUnitStopSequentialScript') }
-  doTeamStartSequentialScript(teamName: string, scriptName: string, loopVal: number): void { return untranslated('ScriptActions::doTeamStartSequentialScript') }
-  doTeamStopSequentialScript(teamName: string): void { return untranslated('ScriptActions::doTeamStopSequentialScript') }
-  doUnitGuardForFramecount(unitName: string, framecount: number): void { return untranslated('ScriptActions::doUnitGuardForFramecount') }
-  doUnitIdleForFramecount(unitName: string, framecount: number): void { return untranslated('ScriptActions::doUnitIdleForFramecount') }
-  doTeamGuardForFramecount(teamName: string, framecount: number): void { return untranslated('ScriptActions::doTeamGuardForFramecount') }
-  doTeamIdleForFramecount(teamName: string, framecount: number): void { return untranslated('ScriptActions::doTeamIdleForFramecount') }
-  doWaterChangeHeight(waterName: string, newHeight: number): void { return untranslated('ScriptActions::doWaterChangeHeight') }
-  doWaterChangeHeightOverTime(waterName: string, newHeight: number, time: number, damage: number): void { return untranslated('ScriptActions::doWaterChangeHeightOverTime') }
-  doBorderSwitch(borderToUse: number): void { return untranslated('ScriptActions::doBorderSwitch') }
-  doForceObjectSelection(teamName: string, objectType: string, centerInView: boolean, audioToPlay: string): void { return untranslated('ScriptActions::doForceObjectSelection') }
-  doDestroyAllContained(unitName: string, damageType: number): void { return untranslated('ScriptActions::doDestroyAllContained') }
-  doRadarForceEnable(): void { return untranslated('ScriptActions::doRadarForceEnable') }
+  doTeamKill(teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    team.killTeam()
+  }
+  doPlayerKill(playerName: string): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    pPlayer.killPlayer()
+  }
+  doDisplayText(displayText: string): void {
+    G.TheInGameUI!.message_AsciiString(displayText)
+  }
+  doDisplayCinematicText(displayText: string, fontType: string, timeInSeconds: number): void {
+    // set the text
+    const uStr = G.TheGameText!.fetch(displayText)
+    const aStr = translate_UnicodeString(uStr)
+    G.TheDisplay!.setCinematicText(aStr)
+
+    // Gets the font info from parsing through fontType, which is "NAME - Size:NUMBER [Bold]"
+
+    // get the font name. A fault of the original: each second letter adds the whole rest of the text, so no font has the name that comes out.
+    let fontName = ''
+    let c = 0
+    for (; c < fontType.length; c++) {
+      if (fontType[c] !== ' ' && fontType[c++] !== '-') fontName += fontType.slice(c)
+      else break
+    }
+    // Where the ':' is missing, the original reads on behind the text.
+    while (c < fontType.length && fontType[c] !== ':') c++
+    c++ // eat through " - Size:"
+
+    // get font size
+    let fontSize = ''
+    for (; c < fontType.length; c++) {
+      if (fontType[c] !== ' ') fontSize += fontType[c]
+      else break
+    }
+    const size = parseInt(fontSize, 10) | 0
+
+    // get font fold
+    let bold = false
+    if (fontType.endsWith('[Bold]')) bold = true
+
+    // phew, now set as new font
+    const font = G.TheFontLibrary!.getFont(fontName, G.TheGlobalLanguageData!.adjustFontSize(size), bold)
+    G.TheDisplay!.setCinematicFont(font)
+
+    // set time
+    const frames = Math.imul(LOGICFRAMES_PER_SECOND, timeInSeconds)
+    G.TheDisplay!.setCinematicTextFrames(frames)
+  }
+  doCameoFlash(name: string, timeInSeconds: number): void {
+    // sanity
+    const button = G.TheControlBar!.findCommandButton(name)
+    if (button === null) return // where the original crashes
+
+    const frames = Math.imul(LOGICFRAMES_PER_SECOND, timeInSeconds)
+    // every time the framecount % 20 == 0,  controlbar:: update will do Cameo Flash
+    let count = (frames / DRAWABLE_FRAMES_PER_FLASH) | 0
+    // make sure count is even, so the cameo will return to its original state
+    if (count % 2 === 1) count++
+
+    button.setFlashCount(count)
+    G.TheControlBar!.setFlash(true)
+  }
+  doNamedFlash(unitName: string, timeInSeconds: number, color: RGBColor | null): void {
+    // sanity
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+    const drawable = obj.getDrawable()
+    if (!drawable) return
+
+    if (timeInSeconds > 0) {
+      // The designer specifies how long he wants the unit to flash for. We will convert this number into a count of how many times to call the doNamedFlash method
+      const frames = Math.imul(LOGICFRAMES_PER_SECOND, timeInSeconds)
+      const count = (frames / DRAWABLE_FRAMES_PER_FLASH) | 0
+      const flashy = color === null ? obj.getIndicatorColor() : color.getAsInt()
+      drawable.setFlashColor(flashy)
+      drawable.setFlashCount(count)
+      return
+    }
+  }
+  doNamedCustomColor(unitName: string, c: number): void {
+    // sanity
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+    obj.setCustomIndicatorColor(c)
+  }
+  doTeamFlash(teamName: string, timeInSeconds: number, color: RGBColor | null): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (team === null || !team.hasAnyObjects()) return
+
+    const iter = team.iterate_TeamMemberList()
+
+    while (!iter.done()) {
+      const obj = iter.cur()
+      if (!obj) break
+
+      iter.advance()
+      const draw = obj.getDrawable()
+      if (!draw) break
+      const frames = Math.imul(LOGICFRAMES_PER_SECOND, timeInSeconds)
+
+      const count = (frames / DRAWABLE_FRAMES_PER_FLASH) | 0
+      const flashy = color === null ? obj.getIndicatorColor() : color.getAsInt()
+      draw.setFlashColor(flashy)
+      draw.setFlashCount(count)
+    }
+  }
+  doMoviePlayFullScreen(movieName: string): void {
+    G.TheDisplay!.playMovie(movieName)
+  }
+  doMoviePlayRadar(movieName: string): void {
+    G.TheInGameUI!.playMovie(movieName)
+  }
+  doSoundPlayFromNamed(soundName: string, unitName: string): void {
+    const pUnit = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!pUnit) return
+
+    const sfx = AudioEventRTS.of_ObjectID(soundName, pUnit.getID())
+    sfx.setIsLogicalAudio(true)
+    G.TheAudio!.addAudioEvent(sfx)
+  }
+  doSpeechPlay(speechName: string, allowOverlap: boolean): void {
+    const speech = new AudioEventRTS(speechName)
+    speech.setIsLogicalAudio(true)
+    speech.setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    speech.setUninterruptable(!allowOverlap)
+    G.TheAudio!.addAudioEvent(speech)
+
+    const subtitleLabel = `DIALOGEVENT:${speechName}Subtitle`
+
+    // Found is important, because a failure will return a valid "Missing: 'Label'" string.
+    const found = ref(false)
+    const subtitle = G.TheGameText!.fetch(subtitleLabel, found)
+    if (found.value && subtitle !== '' && subtitle[0] !== '*') {
+      // Foreign versions can specify region specifc subtitle strings if they want.
+      // English will have strings with / for easy translation, but they don't want to display.
+      G.TheInGameUI!.militarySubtitle(subtitleLabel, SUBTITLE_DURATION)
+    }
+  }
+  doPlayerTransferAssetsToPlayer(playerSrcName: string, playerDstName: string): void {
+    const pPlayerDest = G.TheScriptEngine!.getPlayerFromAsciiString(playerDstName)
+    const pPlayerSrc = G.TheScriptEngine!.getPlayerFromAsciiString(playerSrcName)
+    if (!pPlayerDest || !pPlayerSrc) return
+
+    pPlayerDest.transferAssetsFromThat(pPlayerSrc)
+  }
+  doNamedTransferAssetsToPlayer(unitName: string, playerDstName: string): void {
+    const pObj = G.TheScriptEngine!.getUnitNamed(unitName)
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerDstName)
+    if (!pObj || !pPlayer) return
+
+    const playerTeam = pPlayer.getDefaultTeam()
+    if (!playerTeam) return
+
+    pObj.setTeam(playerTeam)
+    updateTeamAndPlayerStuff(pObj, null)
+  }
+  excludePlayerFromScoreScreen(playerName: string): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (pPlayer === null) return
+
+    pPlayer.setListInScoreScreen(false)
+  }
+  enableScoring(score: boolean): void {
+    G.TheGameLogic!.enableScoring(score)
+  }
+  updatePlayerRelationTowardPlayer(playerSrcName: string, relationType: number, playerDstName: string): void {
+    const pPlayerDest = G.TheScriptEngine!.getPlayerFromAsciiString(playerDstName)
+    const pPlayerSrc = G.TheScriptEngine!.getPlayerFromAsciiString(playerSrcName)
+    if (!pPlayerDest || !pPlayerSrc) return
+
+    pPlayerSrc.setPlayerRelationship(pPlayerDest, relationType as Relationship)
+  }
+  doRadarCreateEvent(pos: Coord3D | null, eventType: number): void {
+    G.TheRadar!.createEvent(pos, eventType as RadarEventType)
+  }
+  doRadarDisable(): void {
+    G.TheRadar!.hide(true)
+  }
+  doRadarEnable(): void {
+    G.TheRadar!.hide(false)
+  }
+  doNamedEnableStealth(unitName: string, enabled: boolean): void {
+    const self = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (self) self.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSTEALTHED, !enabled)
+  }
+  doTeamEnableStealth(teamName: string, enabled: boolean): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      if (obj) obj.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSTEALTHED, !enabled)
+    }
+  }
+  doNamedSetUnmanned(unitName: string): void {
+    const self = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (self) {
+      self.setDisabled(DisabledType.DISABLED_UNMANNED)
+      G.TheGameLogic!.deselectObject(self, PLAYERMASK_ALL, true)
+      // Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
+      self.setTeam(G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
+    }
+  }
+  doTeamSetUnmanned(teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); ) {
+      const obj = iter.cur()
+
+      // Advance the iterator NOW because when we unman the object, the team gets nuked, and
+      // the iterator stops after the first iteration!
+      iter.advance()
+
+      if (obj) {
+        obj.setDisabled(DisabledType.DISABLED_UNMANNED)
+        G.TheGameLogic!.deselectObject(obj, PLAYERMASK_ALL, true)
+        // Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
+        obj.setTeam(G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
+      }
+    }
+  }
+  doNamedSetBoobytrapped(thingTemplateName: string, unitName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (obj) setBoobytrapped(thingTemplateName, obj)
+  }
+  doTeamSetBoobytrapped(thingTemplateName: string, teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) setBoobytrapped(thingTemplateName, iter.cur()!)
+  }
+  doRevealMapAtWaypoint(waypointName: string, radiusToReveal: number, playerName: string): void {
+    const way = G.TheTerrainLogic!.getWaypointByName(waypointName)
+    if (!way) return
+
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    let playerMask: number
+    if (player && playerName !== '') playerMask = player.getPlayerMask()
+    else playerMask = getHumanPlayerMask()
+
+    const positionX = way.getLocation()!.x
+    const positionY = way.getLocation()!.y
+
+    // A reveal script is a quick look.  That way a Radar Jammer will still function correctly.
+    G.ThePartitionManager!.doShroudReveal(positionX, positionY, radiusToReveal, playerMask)
+    G.ThePartitionManager!.undoShroudReveal(positionX, positionY, radiusToReveal, playerMask)
+  }
+  doShroudMapAtWaypoint(waypointName: string, radiusToShroud: number, playerName: string): void {
+    const way = G.TheTerrainLogic!.getWaypointByName(waypointName)
+    if (!way) return
+
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    let playerMask: number
+    if (player && playerName !== '') playerMask = player.getPlayerMask()
+    else playerMask = getHumanPlayerMask()
+
+    const positionX = way.getLocation()!.x
+    const positionY = way.getLocation()!.y
+
+    // Likewise, this script does a dollop of shroud.  Not permanent active shroud
+    G.ThePartitionManager!.doShroudCover(positionX, positionY, radiusToShroud, playerMask)
+    G.ThePartitionManager!.undoShroudCover(positionX, positionY, radiusToShroud, playerMask)
+  }
+  doTeamAvailableForRecruitment(teamName: string, availability: boolean): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    theTeam.setRecruitable(availability)
+  }
+  doCollectNearbyForTeam(teamName: string): void {}
+  doMergeTeamIntoTeam(teamSrcName: string, teamDestName: string): void {
+    const teamSrc = G.TheScriptEngine!.getTeamNamed(teamSrcName)
+    let teamDest = G.TheScriptEngine!.getTeamNamed(teamDestName)
+    if (teamDest === null) teamDest = G.TheTeamFactory!.findTeam(teamDestName)
+    if (!teamSrc || !teamDest) return
+
+    const iter = teamSrc.iterate_TeamMemberList()
+    let nextObj = iter.cur()
+
+    // The first object changes its team twice.
+    while (!iter.done()) {
+      const obj = nextObj
+      if (!obj) break
+
+      // this has to be done here, setting the team will screw up the iterator. total bummer dude. jkmcd
+      nextObj = iter.cur()
+      iter.advance()
+      obj.setTeam(teamDest)
+      updateTeamAndPlayerStuff(obj, null)
+    }
+
+    if (nextObj) {
+      nextObj.setTeam(teamDest)
+      updateTeamAndPlayerStuff(nextObj, null)
+    }
+
+    teamSrc.deleteTeam()
+    teamDest.setActive() // in case we just created him.
+  }
+  doIdleAllPlayerUnits(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player && playerName !== '') {
+      player.setUnitsShouldIdleOrResume(true)
+    } else {
+      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)!
+        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) player.setUnitsShouldIdleOrResume(true)
+      }
+    }
+  }
+  doResumeSupplyTruckingForIdleUnits(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player && playerName !== '') {
+      player.setUnitsShouldIdleOrResume(false)
+    } else {
+      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)!
+        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) player.setUnitsShouldIdleOrResume(false)
+      }
+    }
+  }
+  doDisableInput(): void {
+    G.TheInGameUI!.setInputEnabled(false)
+    G.TheMouse!.setVisibility(false)
+    G.TheInGameUI!.deselectAllDrawables()
+    G.TheInGameUI!.clearAttackMoveToMode()
+    G.TheInGameUI!.setWaypointMode(false)
+    G.TheControlBar!.deleteBuildTooltipLayout()
+    G.TheLookAtTranslator!.resetModes()
+  }
+  doEnableInput(): void {
+    G.TheInGameUI!.setInputEnabled(true)
+    G.TheMouse!.setVisibility(true)
+  }
+  doSetBorderShroud(setting: boolean): void {
+    if (setting) G.TheDisplay!.setBorderShroudLevel(G.TheWritableGlobalData!.m_shroudAlpha)
+    else G.TheDisplay!.setBorderShroudLevel(G.TheWritableGlobalData!.m_clearAlpha)
+  }
+  doAmbientSoundsPause(pausing: boolean): void {
+    G.TheAudio!.pauseAmbient(pausing)
+  }
+  doMusicTrackChange(newTrackName: string, fadeout: boolean, fadein: boolean): void {
+    // Stop playing the music
+    if (fadeout) G.TheAudio!.removeAudioEvent(AudioHandleSpecialValues.AHSV_StopTheMusicFade)
+    else G.TheAudio!.removeAudioEvent(AudioHandleSpecialValues.AHSV_StopTheMusic)
+
+    const event = new AudioEventRTS(newTrackName)
+    event.setShouldFade(fadein)
+    event.setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    G.TheAudio!.addAudioEvent(event)
+
+    G.TheScriptEngine!.setCurrentTrackName(newTrackName)
+  }
+  doRevealMapEntire(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player && playerName !== '') {
+      G.ThePartitionManager!.revealMapForPlayer(player.getPlayerIndex())
+    } else {
+      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)!
+        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) G.ThePartitionManager!.revealMapForPlayer(i)
+      }
+    }
+  }
+  doRevealMapEntirePermanently(reveal: boolean, playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player && playerName !== '') {
+      if (reveal) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
+      else G.ThePartitionManager!.undoRevealMapForPlayerPermanently(player.getPlayerIndex())
+    } else {
+      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)!
+        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) {
+          if (reveal) G.ThePartitionManager!.revealMapForPlayerPermanently(i)
+          else G.ThePartitionManager!.undoRevealMapForPlayerPermanently(i)
+        }
+      }
+    }
+  }
+  doShroudMapEntire(playerName: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player && playerName !== '') {
+      G.ThePartitionManager!.shroudMapForPlayer(player.getPlayerIndex())
+    } else {
+      for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)!
+        if (player.getPlayerType() === PlayerType.PLAYER_HUMAN) G.ThePartitionManager!.shroudMapForPlayer(i)
+      }
+    }
+  }
+  doCameraMotionBlur(zoomIn: boolean, saturate: boolean): void {
+    const TheTacticalView = G.TheTacticalView!
+    if (TheTacticalView.setViewFilter(FilterTypes.FT_VIEW_MOTION_BLUR_FILTER)) {
+      let mode: FilterModes
+      if (saturate) {
+        if (zoomIn) mode = FilterModes.FM_VIEW_MB_IN_SATURATE
+        else mode = FilterModes.FM_VIEW_MB_OUT_SATURATE
+      } else {
+        if (zoomIn) mode = FilterModes.FM_VIEW_MB_IN_ALPHA
+        else mode = FilterModes.FM_VIEW_MB_OUT_ALPHA
+      }
+      if (!TheTacticalView.setViewFilterMode(mode)) {
+        // failed to set the filter so restore everything to normal
+        TheTacticalView.setViewFilter(FilterTypes.FT_NULL_FILTER)
+      }
+    }
+  }
+  doCameraMotionBlurJump(waypointName: string, saturate: boolean): void {
+    const way = G.TheTerrainLogic!.getWaypointByName(waypointName)
+    if (!way) return
+
+    const TheTacticalView = G.TheTacticalView!
+    let passed = false // assume all filters were applied correctly.
+    const pos = way.getLocation()!.clone()
+    if (TheTacticalView.setViewFilter(FilterTypes.FT_VIEW_MOTION_BLUR_FILTER)) {
+      passed = true
+      if (saturate) {
+        if (!TheTacticalView.setViewFilterMode(FilterModes.FM_VIEW_MB_IN_AND_OUT_SATURATE)) {
+          // failed to set filter so restore default state
+          TheTacticalView.setViewFilter(FilterTypes.FT_NULL_FILTER)
+          passed = false
+        }
+      } else {
+        if (!TheTacticalView.setViewFilterMode(FilterModes.FM_VIEW_MB_IN_AND_OUT_ALPHA)) {
+          // failed to set filter so restore default state
+          TheTacticalView.setViewFilter(FilterTypes.FT_NULL_FILTER)
+          passed = false
+        }
+      }
+      if (passed) TheTacticalView.setViewFilterPos(pos)
+    }
+    if (!passed) {
+      // if we failed to apply the filter, we still need to get the camera to the target
+      // so do it another way:
+      TheTacticalView.lookAt(pos)
+    }
+  }
+  doRadarRefresh(): void {
+    G.TheRadar!.refreshTerrain(G.TheTerrainLogic)
+  }
+  doNamedStop(unitName: string): void {
+    const theObj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!theObj) return
+
+    const ai = theObj.getAIUpdateInterface()
+    if (!ai) return
+
+    ai.aiIdle(CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamStop(teamName: string, shouldDisband: boolean): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+    theGroup.groupIdle(CommandSourceType.CMD_FROM_SCRIPT)
+
+    if (shouldDisband) {
+      const playerDefaultTeam = theTeam.getControllingPlayer()!.getDefaultTeam()
+
+      for (const iter = theTeam.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+        const obj = iter.cur()!
+
+        const ai = obj.getAIUpdateInterface()
+        if (!ai) continue
+
+        ai.setIsRecruitable(true)
+      }
+
+      this.doMergeTeamIntoTeam(teamName, playerDefaultTeam!.getName())
+    }
+  }
+  doTeamSetOverrideRelationToTeam(teamName: string, otherTeam: string, relation: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    const theOtherTeam = G.TheScriptEngine!.getTeamNamed(otherTeam)
+    if (theTeam && theOtherTeam) theTeam.setOverrideTeamRelationship(theOtherTeam.getID(), relation as Relationship)
+  }
+  doTeamRemoveOverrideRelationToTeam(teamName: string, otherTeam: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    const theOtherTeam = G.TheScriptEngine!.getTeamNamed(otherTeam)
+    if (theTeam && theOtherTeam) theTeam.removeOverrideTeamRelationship(theOtherTeam.getID())
+  }
+  doTeamSetOverrideRelationToPlayer(teamName: string, otherPlayer: string, relation: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    const theOtherPlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(otherPlayer))
+    if (theTeam && theOtherPlayer) theTeam.setOverridePlayerRelationship(theOtherPlayer.getPlayerIndex(), relation as Relationship)
+  }
+  doTeamRemoveOverrideRelationToPlayer(teamName: string, otherPlayer: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    const theOtherPlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(otherPlayer))
+    if (theTeam && theOtherPlayer) theTeam.removeOverridePlayerRelationship(theOtherPlayer.getPlayerIndex())
+  }
+  doPlayerSetOverrideRelationToTeam(playerName: string, otherTeam: string, relation: number): void {
+    const thePlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(playerName))
+    const theOtherTeam = G.TheScriptEngine!.getTeamNamed(otherTeam)
+    if (thePlayer && theOtherTeam) thePlayer.setTeamRelationship(theOtherTeam, relation as Relationship)
+  }
+  doPlayerRemoveOverrideRelationToTeam(playerName: string, otherTeam: string): void {
+    const thePlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(playerName))
+    const theOtherTeam = G.TheScriptEngine!.getTeamNamed(otherTeam)
+    if (thePlayer && theOtherTeam) thePlayer.removeTeamRelationship(theOtherTeam)
+  }
+  doTeamRemoveAllOverrideRelations(teamName: string): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (theTeam) {
+      // invalid ID is OK -- it removes all relationships
+      theTeam.removeOverrideTeamRelationship(0)
+      // A fault of the original: 0 is the first player and not the invalid index, -1. So only the relationship to him goes.
+      theTeam.removeOverridePlayerRelationship(0)
+    }
+  }
+  doUnitStartSequentialScript(unitName: string, scriptName: string, loopVal: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const script = G.TheScriptEngine!.findScriptByName(scriptName)
+    if (!script) return
+
+    const seqScript = new SequentialScript()
+    seqScript.m_objectID = obj.getID()
+    seqScript.m_scriptToExecuteSequentially = script
+    seqScript.m_timesToLoop = loopVal
+
+    G.TheScriptEngine!.appendSequentialScript(seqScript)
+
+    seqScript.destroy()
+  }
+  doUnitStopSequentialScript(unitName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    G.TheScriptEngine!.removeAllSequentialScripts(obj)
+  }
+  doTeamStartSequentialScript(teamName: string, scriptName: string, loopVal: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const script = G.TheScriptEngine!.findScriptByName(scriptName)
+    if (!script) return
+
+    // Idle the team so the seq script will start executing. jba.
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    team.getTeamAsAIGroup(theGroup)
+    theGroup.groupIdle(CommandSourceType.CMD_FROM_SCRIPT)
+
+    const seqScript = new SequentialScript()
+    seqScript.m_teamToExecOn = team
+    seqScript.m_scriptToExecuteSequentially = script
+    seqScript.m_timesToLoop = loopVal
+
+    G.TheScriptEngine!.appendSequentialScript(seqScript)
+
+    seqScript.destroy()
+  }
+  doTeamStopSequentialScript(teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    G.TheScriptEngine!.removeAllSequentialScripts_Team(team)
+  }
+  doUnitGuardForFramecount(unitName: string, framecount: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const ai = obj.getAIUpdateInterface()
+    if (!ai) return
+
+    const pos = obj.getPosition()!.clone()
+    ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    ai.aiGuardPosition(pos, GuardMode.GUARDMODE_NORMAL, CommandSourceType.CMD_FROM_SCRIPT)
+    G.TheScriptEngine!.setSequentialTimer(obj, framecount)
+  }
+  doUnitIdleForFramecount(unitName: string, framecount: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const ai = obj.getAIUpdateInterface()
+    if (!ai) return
+
+    ai.aiIdle(CommandSourceType.CMD_FROM_SCRIPT)
+    G.TheScriptEngine!.setSequentialTimer(obj, framecount)
+  }
+  doTeamGuardForFramecount(teamName: string, framecount: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    // Have all the members of the team guard at their current pos.
+    for (const iter = theTeam.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()!
+      const ai = obj.getAIUpdateInterface()
+      if (!ai) continue
+      const pos = obj.getPosition()!.clone()
+      ai.aiGuardPosition(pos, GuardMode.GUARDMODE_NORMAL, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+    G.TheScriptEngine!.setSequentialTimer_Team_Int(theTeam, framecount)
+  }
+  doTeamIdleForFramecount(teamName: string, framecount: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+
+    theTeam.getTeamAsAIGroup(theGroup)
+    const center = new Coord3D()
+    theGroup.getCenter(center)
+
+    theGroup.groupIdle(CommandSourceType.CMD_FROM_SCRIPT)
+    G.TheScriptEngine!.setSequentialTimer_Team_Int(theTeam, framecount)
+  }
+  doWaterChangeHeight(waterName: string, newHeight: number): void {
+    const water = G.TheTerrainLogic!.getWaterHandleByName(waterName)
+    if (!water) return
+
+    G.TheTerrainLogic!.setWaterHeight(water, newHeight, fround(999999.9), true)
+  }
+  doWaterChangeHeightOverTime(waterName: string, newHeight: number, time: number, damage: number): void {
+    const water = G.TheTerrainLogic!.getWaterHandleByName(waterName)
+    if (water) G.TheTerrainLogic!.changeWaterHeightOverTime(water, newHeight, time, damage)
+  }
+  doBorderSwitch(borderToUse: number): void {
+    let observerPlayerIndex = -1
+    if (G.ThePlayerList !== null) {
+      const observer = G.ThePlayerList.findPlayerWithNameKey(G.TheNameKeyGenerator!.nameToKey('ReplayObserver'))
+
+      if (observer !== null) observerPlayerIndex = observer.getPlayerIndex()
+    }
+
+    if (observerPlayerIndex !== -1) G.ThePartitionManager!.undoRevealMapForPlayerPermanently(observerPlayerIndex)
+
+    G.TheTerrainLogic!.setActiveBoundary(borderToUse)
+
+    if (observerPlayerIndex !== -1) G.ThePartitionManager!.revealMapForPlayerPermanently(observerPlayerIndex)
+
+    G.ThePartitionManager!.refreshShroudForLocalPlayer()
+  }
+  doForceObjectSelection(teamName: string, objectType: string, centerInView: boolean, audioToPlay: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    let bestGuess: Object | null = null
+
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      if (!obj) continue
+
+      if (obj.getTemplate() && obj.getTemplate()!.getName() === objectType) {
+        // lower ID means its newer
+        if (bestGuess === null || obj.getID() < bestGuess.getID()) bestGuess = obj
+      }
+    }
+
+    if (!(bestGuess && bestGuess.getDrawable())) return
+
+    G.TheInGameUI!.deselectAllDrawables()
+    G.TheInGameUI!.selectDrawable(bestGuess.getDrawable())
+    // play the sound
+    const audioEvent = new AudioEventRTS(audioToPlay)
+    audioEvent.setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    G.TheAudio!.addAudioEvent(audioEvent)
+
+    if (centerInView) {
+      const pos = bestGuess.getPosition()!.clone()
+      G.TheTacticalView!.moveCameraTo(pos, 0, 0, false, 0, 0)
+    }
+  }
+  doDestroyAllContained(unitName: string, damageType: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const cmi = obj.getContain()
+    if (!cmi || cmi.getContainCount() === 0) return
+
+    cmi.iterateContained(killTheObject, null, false)
+  }
+  doRadarForceEnable(): void {
+    G.TheRadar!.forceOn(true)
+  }
   doRadarRevertNormal(): void {
     G.TheRadar!.forceOn(false)
   }
@@ -1287,8 +2508,31 @@ export class ScriptActions extends ScriptActionsInterface {
 
     caveModule.tryToSetCaveIndex(caveIndex)
   }
-  doObjectRadarCreateEvent(unitName: string, eventType: number): void { return untranslated('ScriptActions::doObjectRadarCreateEvent') }
-  doTeamRadarCreateEvent(teamName: string, eventType: number): void { return untranslated('ScriptActions::doTeamRadarCreateEvent') }
+  doObjectRadarCreateEvent(unitName: string, eventType: number): void {
+    // get the building
+    const theBuilding = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!theBuilding) return
+
+    // get building's position
+    const pos = theBuilding.getPosition()
+    if (!pos) return
+
+    // create event
+    G.TheRadar!.createEvent(pos, eventType as RadarEventType)
+  }
+  doTeamRadarCreateEvent(teamName: string, eventType: number): void {
+    // get the team
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+    if (!theTeam.hasAnyUnits()) return
+
+    // get team's position
+    const pos = theTeam.getEstimateTeamPosition()
+    if (!pos) return
+
+    // create event
+    G.TheRadar!.createEvent(pos, eventType as RadarEventType)
+  }
   doSoundEnableType(soundEventName: string, enable: boolean): void {
     G.TheAudio!.setAudioEventEnabled(soundEventName, enable)
   }
@@ -1301,7 +2545,9 @@ export class ScriptActions extends ScriptActionsInterface {
   doSoundOverrideVolume(soundEventName: string, newVolume: number): void {
     G.TheAudio!.setAudioEventVolumeOverride(soundEventName, fround(newVolume / 100))
   }
-  doInGamePopupMessage(message: string, x: number, y: number, width: number, pause: boolean): void { return untranslated('ScriptActions::doInGamePopupMessage') }
+  doInGamePopupMessage(message: string, x: number, y: number, width: number, pause: boolean): void {
+    G.TheInGameUI!.popupMessage(message, x, y, width, pause, false)
+  }
   doSetToppleDirection(unitName: string, direction: Coord3D | null): void {
     G.TheScriptEngine!.setToppleDirection(unitName, direction)
   }
