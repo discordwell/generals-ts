@@ -1,8 +1,8 @@
 // What burns, smokes, sparks and shines in this frame, as rows for the crate rust/draw (rust/draw/src/effects.rs), which draws it in the place of W3DParticleSystemManager, W3DSmudgeManager and SegLineRendererClass.
 
 import {
-  G, Line3DClass, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
-  ShaderClass_SrcBlendFuncType, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
+  type AABoxClass, BESIDE, G, Line3DClass, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
+  ShaderClass_SrcBlendFuncType, type SnowManager, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
 } from '../engine/all.ts'
 
 const MAGIC = 0x62757201
@@ -22,6 +22,7 @@ const LEAP = 400
 const TURN = 65536 / (2 * Math.PI)
 /** What turns by itself or flies does it for so many frames at most, if more ran between two pictures. */
 const MOST_FRAMES = 4
+const NOTHING = new Float32Array(0)
 const FIRST_ROOM = 1 << 14
 
 const channel = (value: number): number => (value > 0 ? (value < 1 ? value * 255 : 255) : 0)
@@ -45,6 +46,11 @@ class Rows {
   get used(): Uint32Array { return this.u32.subarray(0, this.count * ROW) }
 }
 
+function isIn({ Center, Extent }: AABoxClass, row: number, beside: number): boolean {
+  const { f32, POS, SIZE } = ParticleRows, reach = f32[row + SIZE]! + beside
+  return Math.abs(f32[row + POS]! - Center.X) <= Extent.X + reach && Math.abs(f32[row + POS + 1]! - Center.Y) <= Extent.Y + reach && Math.abs(f32[row + POS + 2]! - Center.Z) <= Extent.Z + reach
+}
+
 const place = new Vector3()
 /** Of a tracer, which lies along its first axis */
 const ends = new Float32Array(6)
@@ -55,6 +61,8 @@ const FIRST_SKIN = 1 << 30
 export class EffectRows {
   private readonly puffs = new Rows()
   private readonly joints = new Rows()
+  private snows = new Float32Array(0)
+  private snowTime = 0
   private readonly pictures = new Map<string, number>()
   /** Of those that the crate does not know yet: number, skin, size and levels */
   private newPictures: number[] = []
@@ -74,14 +82,15 @@ export class EffectRows {
     this.frame = frame
     this.serial++
     this.puffs.count = this.joints.count = 0
+    this.snows = NOTHING
   }
   /** The parts of the block. */
   end(): Uint32Array[] {
     const pictures = this.newPictures
     this.newPictures = []
-    return [new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, 0, 0, 0, ...pictures]), this.puffs.used, this.joints.used]
+    return [new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, this.snows.length > 0 ? 1 : 0, 0, 0, ...pictures]), this.puffs.used, this.joints.used, new Uint32Array(this.snows.buffer)]
   }
-  get isEmpty(): boolean { return this.puffs.count + this.joints.count === 0 }
+  get isEmpty(): boolean { return this.puffs.count + this.joints.count + this.snows.length === 0 }
 
   private picture(name: string, texture: TextureClass | null): number {
     let number = this.pictures.get(name)
@@ -99,8 +108,8 @@ export class EffectRows {
     return number
   }
 
-  /** `isInSight` is asked for the particles of whose number on the screen there is a limit. How many are there, and how many of those. */
-  particles(systems: readonly ParticleSystem[], isInSight: (row: number) => boolean): { all: number; field: number } {
+  /** `box` is around all that is in sight. How many particles are there, and how many of those of whose number on the screen there is a limit. */
+  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } {
     const hasHeat = G.TheSmudgeManager?.getHardwareSupport() === true && G.TheWritableGlobalData!.m_useHeatEffects
     let field = 0
     for (const system of systems) {
@@ -116,20 +125,24 @@ export class EffectRows {
         continue
       }
       if (!system.shouldBillboard() && system.getPriority() === ParticlePriorityType.AREA_EFFECT) {
-        for (let p = system.getFirstParticle(); p; p = p.m_systemNext) if (isInSight(p.m_row)) field++
+        for (let p = system.getFirstParticle(); p; p = p.m_systemNext) if (isIn(box, p.m_row, 0)) field++
       }
       const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
-      this.system(system, (picture | (way << 16) | (marks << 24)) >>> 0)
+      this.system(system, (picture | (way << 16) | (marks << 24)) >>> 0, box)
     }
     return { all: this.puffs.count, field }
   }
 
-  private system(system: ParticleSystem, look: number): void {
+  private system(system: ParticleSystem, look: number, box: AABoxClass): void {
     const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
     let to = this.puffs.room(count)
     const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
-    for (let p = system.getFirstParticle(), left = count; p && left > 0; p = p.m_systemNext, left--, to += ROW) {
+    for (let p = system.getFirstParticle(), left = count; p && left > 0; p = p.m_systemNext, left--) {
       const row = p.m_row
+      if (!isIn(box, row, BESIDE)) {
+        this.puffs.count--
+        continue
+      }
       f32[to] = from[row + POS]!
       f32[to + 1] = from[row + POS + 1]!
       f32[to + 2] = from[row + POS + 2]!
@@ -146,6 +159,7 @@ export class EffectRows {
       u32[to + 9] = ((from[row + ANGLE_Z]! * TURN) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
       u32[to + 10] = look
       u32[to + 11] = 0
+      to += ROW
     }
   }
 
@@ -175,6 +189,18 @@ export class EffectRows {
       u32[to + 11] = 0
       p = next
     }
+  }
+
+  /** `Snow` of effects.rs. The crate finds out where each flake is. */
+  snow({ m_time, m_velocity, m_boxDimensions, m_emitterSpacing, m_amplitude, m_frequencyScaleX, m_frequencyScaleY, m_pointSize, m_minPointSize, m_maxPointSize, m_quadSize, m_fullTimePeriod }: SnowManager): void {
+    const { m_snowTexture, m_usePointSprites } = G.TheWeatherSetting!.getFinalOverride()
+    let passed = m_time - this.snowTime
+    if (passed < 0) passed += m_fullTimePeriod
+    this.snowTime = m_time
+    this.snows = new Float32Array([
+      m_time, passed < 1 ? passed : 0, m_velocity, m_boxDimensions, m_emitterSpacing, m_amplitude, m_frequencyScaleX, m_frequencyScaleY, m_usePointSprites ? m_pointSize : 0, m_minPointSize, m_maxPointSize, m_quadSize,
+      this.picture(m_snowTexture, null), 0, 0, 0,
+    ])
   }
 
   /** A laser, a stream, a rope or a tracer. False for one that is not as they are, which somebody else has to draw. */

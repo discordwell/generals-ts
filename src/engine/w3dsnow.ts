@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DSnow.h and W3DSnow.cpp.
 
 import {
-  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, CollisionMath, CollisionMath_OverlapType, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_POINTLIST,
+  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, CollisionMath, CollisionMath_OverlapType, Crate, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_POINTLIST,
   D3DRS_POINTSCALEENABLE, D3DRS_POINTSCALE_A, D3DRS_POINTSCALE_B, D3DRS_POINTSCALE_C, D3DRS_POINTSIZE, D3DRS_POINTSIZE_MAX, D3DRS_POINTSIZE_MIN, D3DRS_POINTSPRITEENABLE, D3DTS_VIEW, D3DTS_WORLD,
   D3DUSAGE_DYNAMIC, D3DUSAGE_POINTS, D3DUSAGE_WRITEONLY, DX8IndexBufferClass, DX8Wrapper, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, FtoDW, G, type IDirect3DVertexBuffer8,
   IndexBufferClass_WriteLockClass, Matrix3D, Matrix4x4, type RenderInfoClass, ShaderClass, SnowManager, SnowManager_SNOW_NOISE_X, SnowManager_SNOW_NOISE_Y, type TextureClass, Vector3,
@@ -194,7 +194,7 @@ export class W3DSnowManager extends SnowManager {
 
   render(rinfo: RenderInfoClass): void {
     const setting = G.TheWeatherSetting!.getFinalOverride()
-    if (!setting.m_snowEnabled || !this.m_isVisible) return
+    if (!setting.m_snowEnabled || !this.m_isVisible || Crate.rows?.snow(this)) return
 
     const usePointSprites = setting.m_usePointSprites && DX8Wrapper.Get_Current_Caps()!.Support_PointSprites()
     const { m_emitterSpacing } = this

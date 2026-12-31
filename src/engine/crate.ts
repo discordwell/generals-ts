@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { BaseHeightMapRenderObjClass, Drawable, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -29,10 +29,12 @@ export interface Rows {
   /** How all look that were taken. */
   write(): void
   /**
-   * The crate draws the particles of these systems, as they are now. `isInSight` is asked for the rows of those whose number on the screen has a limit. The answer: how many there are, and how many of those are in sight. Null
-   * for a picture in which it has no part.
+   * The crate draws the particles of these systems, as they are now. `box` is around all that is in sight. The answer: how many there are, and how many of those whose number on the screen has a limit. Null for a picture in which
+   * it has no part.
    */
-  particles(systems: readonly ParticleSystem[], isInSight: (row: number) => boolean): { all: number; field: number } | null
+  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } | null
+  /** Does the crate draw this snow? */
+  snow(manager: SnowManager): boolean
   /** Does the crate draw this laser, stream, rope or tracer? Then it has seen how it looks now. */
   line(line: SegmentedLineClass | Line3DClass): boolean
   /** The crate draws here. */

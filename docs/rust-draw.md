@@ -36,7 +36,7 @@ in this game, one map cannot be right below a cliff as well as on it. It is in t
 
 **What burns, smokes, sparks and shines** (`effects.rs`): a row of 48 bytes for each particle, and for each point of a laser, a stream, a tracer or the trail of a rocket. For each picture the crate puts them where they are on their way
 between two frames, sorts them from the back to the front and draws all of them in one call: their pictures are copied into the layers of one texture, small ones into the levels where they have their own size, and what shines and what covers
-are blended in the same way, by colours that come multiplied by their opacity. Only what is all or nothing in a point, what multiplies and the hot air of an explosion have calls of their own.
+are blended in the same way, by colours that come multiplied by their opacity. Only what is all or nothing in a point, what multiplies and the hot air of an explosion have calls of their own. Snow has no rows: where each flake is follows from the time, in the vertex shader.
 
 ## In the game of today
 
@@ -89,6 +89,6 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
   same bit for bit, and so are 5,576 of 5,582 pictures. The other six are the sky and the tracks of trains, for which the engine's code sets something itself.
 - `tools/draw/intake.ts` and `ground.ts` take the same out of the TypeScript engine while it runs, for comparing pictures and for the field. The ground has no reader in Rust yet: `Ground::tell` wants a height for each corner and the pictures of each
   cell, as `WorldHeightMap` has them.
-- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, snow, silhouettes behind buildings, fog, the windows. What is
+- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, silhouettes behind buildings, fog, the windows. What is
   drawn from the back to the front has to share `layers()` with the units: an `Item` is a circle on the picture, a distance and a kind.
 - If a card should be too slow for the vertices: the units' turns and bones could be worked out once for each picture and not once for each corner, by drawing them into a texture first.

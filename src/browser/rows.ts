@@ -1,8 +1,8 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref, type RenderObjClass, type Rows, type RTS3DScene,
-  type SegmentedLineClass, ShaderClass, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
+  type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref, type RenderObjClass, type Rows, type RTS3DScene,
+  type SegmentedLineClass, ShaderClass, type SnowManager, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -117,7 +117,12 @@ export class CrateRows implements Rows {
     })
   }
 
-  particles(systems: readonly ParticleSystem[], isInSight: (row: number) => boolean): { all: number; field: number } | null { return isMirror() ? null : this.effects.particles(systems, isInSight) }
+  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } | null { return isMirror() ? null : this.effects.particles(systems, box) }
+  snow(manager: SnowManager): boolean {
+    if (isMirror()) return false
+    this.effects.snow(manager)
+    return true
+  }
   line(line: SegmentedLineClass | Line3DClass): boolean { return !isMirror() && this.effects.line(line) }
 
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {

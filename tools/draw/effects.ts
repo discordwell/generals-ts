@@ -86,6 +86,7 @@ async function compare(data: EffectsOrder): Promise<void> {
     groundSkins(Engine, new Intake(Engine, textures!, [], drawing))
   }
 
+  const everywhere = new Engine.AABoxClass(new Vector3(0, 0, 0), new Vector3(1e6, 1e6, 1e6))
   const terrain = G.TheTerrainRenderObject as unknown as { Render?: unknown }
   const display = G.TheDisplay as unknown as { DRAW?: () => void }
   const templates = [...manager.m_templateMap.values()]
@@ -114,7 +115,7 @@ async function compare(data: EffectsOrder): Promise<void> {
       Reflect.deleteProperty(terrain, 'Render')
 
       rows.begin()
-      rows.particles(manager.getAllParticleSystems(), () => true)
+      rows.particles(manager.getAllParticleSystems(), everywhere)
       drawing.takeEffects(...rows.end())
       drawing.gl.clearColor(...BACKGROUND, 1)
       drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)

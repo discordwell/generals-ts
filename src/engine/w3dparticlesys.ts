@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DParticleSys.h and W3DParticleSys.cpp.
 
 import {
-  AABoxClass, Crate, G, GameClientRandomValueReal, PI, ParticlePriorityType, ParticleRows, type ParticleSystem, ParticleSystemInfo_ParticleShaderType,
+  AABoxClass, Crate, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, ParticleRows, type ParticleSystem, ParticleSystemInfo_ParticleShaderType,
   ParticleSystemManager, PointGroupClass, PointGroupClass_FlagsType, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager,
   WW3D,
 } from './all.ts'
@@ -47,8 +47,9 @@ const isDrawnLike = (a: ParticleSystem, b: ParticleSystem): boolean =>
   a.getParticleTypeName() === b.getParticleTypeName() && a.getShaderType() === b.getShaderType() && a.shouldBillboard() === b.shouldBillboard()
 
 /** Cull particle to edges of screen and terrain. */
-function isInBox(row: number): boolean {
+function isInBox(p: Particle): boolean {
   const { f32, POS, SIZE } = ParticleRows
+  const row = p.m_row
   const psize = f32[row + SIZE]!
   const { Center, Extent } = bbox
   return Math.abs(f32[row + POS]! - Center.X) <= Extent.X + psize && Math.abs(f32[row + POS + 1]! - Center.Y) <= Extent.Y + psize && Math.abs(f32[row + POS + 2]! - Center.Z) <= Extent.Z + psize
@@ -89,7 +90,7 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     // This will cull particles falling under the ground.
     G.TheTerrainRenderObject!.getMaximumVisibleBox(rinfo.Camera.Get_Frustum(), bbox, true)
 
-    const taken = Crate.rows?.particles(this.getAllParticleSystems(), isInBox)
+    const taken = Crate.rows?.particles(this.getAllParticleSystems(), bbox)
     if (taken) {
       this.m_onScreenParticleCount = taken.all
       this.m_fieldParticleCount = taken.field
@@ -122,7 +123,7 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     if (!G.TheSmudgeManager?.getHardwareSupport() || !G.TheWritableGlobalData!.m_useHeatEffects) return 0
     const set = G.TheSmudgeManager.addSmudgeSet()
     for (let p = sys.getFirstParticle(); p; p = p.m_systemNext) {
-      if (!isInBox(p.m_row)) continue
+      if (!isInBox(p)) continue
       const smudge = set.addSmudgeToSet()
       const pos = p.getPosition()
       smudge.m_pos.Set(pos.x, pos.y, pos.z)
@@ -161,7 +162,7 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     const first = this.m_pointCount
     let count = first
     for (let p = sys.getFirstParticle(); p && count < first + MAX_POINTS_PER_GROUP; p = p.m_systemNext) {
-      if (!isInBox(p.m_row)) continue
+      if (!isInBox(p)) continue
       const row = p.m_row
       m_personalities[count] = p.getPersonality()
       m_posBuffer[count * 3] = f32[row + POS]!

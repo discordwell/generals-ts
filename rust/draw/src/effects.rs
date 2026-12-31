@@ -16,7 +16,7 @@ use crate::store::Skin;
 /// "burn", and the number of this format.
 pub const MAGIC: u32 = 0x6275_7201;
 
-/// The rows follow it: first the pictures that are new, then the puffs and the joints.
+/// The rows follow it: first the pictures that are new, then the puffs, the joints and the snow.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct EffectsHead {
@@ -26,7 +26,9 @@ pub struct EffectsHead {
     pub puffs: u32,
     pub joints: u32,
     pub pictures: u32,
-    pub spare: [u32; 3],
+    /// 0 or 1
+    pub snows: u32,
+    pub spare: [u32; 2],
 }
 impl Plain for EffectsHead {}
 
@@ -87,6 +89,30 @@ pub struct Joint {
     pub spare: u32,
 }
 impl Plain for Joint {}
+
+/// Snow falls through a box around the camera, in numbers of `SnowManager`. Where each flake is follows from them, so there are no rows of flakes.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Snow {
+    /// Seconds, and so many since the frame before
+    pub time: f32,
+    pub passed: f32,
+    pub velocity: f32,
+    pub side: f32,
+    /// From flake to flake
+    pub spacing: f32,
+    /// How far they sway, and how fast in both ways
+    pub amplitude: f32,
+    pub waves: [f32; 2],
+    /// As Direct3D 8 has it for a point sprite, or 0: then `quad_size` counts. And its least and largest size in points
+    pub point_size: f32,
+    pub least: f32,
+    pub most: f32,
+    pub quad_size: f32,
+    pub picture: f32,
+    pub spare: [f32; 3],
+}
+impl Plain for Snow {}
 
 pub const ADD: u8 = 1;
 pub const ALPHA: u8 = 2;
@@ -280,6 +306,36 @@ void main() {
 }
 ";
 
+/// Flakes of a block of the snow, one way and the other
+const FLAKES: u32 = 32;
+/// `W3DSnowManager::Set_Center` and `Sway`. There are no vertices, only their numbers.
+const SNOW_VERTEX: &str = "
+layout(location=0) in vec2 block;
+uniform vec4 snow[4];
+out vec2 at;
+out vec4 colour;
+flat out vec4 which;
+flat out vec2 shift;
+void main() {
+  int flake = gl_VertexID / 6, corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID % 6];
+  vec2 cell = block + vec2(flake % FLAKES, flake / FLAKES);
+  // Where it begins repeats after 64 of them. It is by chance, here as in the original.
+  uvec2 one = uvec2(ivec2(cell) & 63);
+  uint chance = (one.x + one.y * 64u + 1u) * 0x9e3779b1u;
+  chance = (chance ^ (chance >> 15)) * 0x85ebca77u;
+  float start = float((chance >> 8) & 65535u) / 65536. * snow[0].y;
+  float height = snow[0].w - mod(snow[0].z + start, snow[0].y);
+  vec3 middle = vec3(cell * snow[0].x + snow[1].x * sin(height * snow[1].yz + cell), height);
+  float far = dot(camera[3], vec4(middle, 1.)), half_ = clamp(snow[1].w, snow[2].x * far, snow[2].y * far);
+  at = vec2(corner & 1, corner >> 1);
+  bool isInside = all(lessThan(cell - snow[3].zw, vec2(snow[2].w)));
+  gl_Position = !isInside ? vec4(0., 0., 2., 1.) : seen(middle + half_ * ((2. * at.x - 1.) * right.xyz + (1. - 2. * at.y) * up.xyz));
+  colour = vec4(1.);
+  which = vec4(snow[2].z, snow[3].xy, 1.);
+  shift = vec2(0.);
+}
+";
+
 fn program(pixel: &str, is_heat: bool, is_test: bool) -> Program {
     let word = |source: &str| source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string());
     shader::build(Traits(0), &word(VERTEX), &word(pixel))
@@ -298,6 +354,7 @@ pub struct Effects {
     pictures: Pictures,
     pub puffs: Vec<Puff>,
     pub joints: Vec<Joint>,
+    pub snow: Option<Snow>,
     frame: u32,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
@@ -307,6 +364,8 @@ pub struct Effects {
     /// The picture without its hot air
     behind: u32,
     behind_size: [i32; 2],
+    /// The program of the snow, where its numbers go, an array and a buffer
+    snow_card: Option<(u32, i32, u32, u32)>,
     // Of one picture
     quads: Vec<(Way, Quad)>,
     /// How far each one is from the camera, then its number
@@ -321,6 +380,7 @@ impl Default for Effects {
             pictures: Pictures { texture: 0, layers: 0, levels: Vec::new(), copying: None },
             puffs: Vec::new(),
             joints: Vec::new(),
+            snow: None,
             frame: 0,
             turns,
             programs: None,
@@ -328,6 +388,7 @@ impl Default for Effects {
             buffer: 0,
             behind: 0,
             behind_size: [0; 2],
+            snow_card: None,
             quads: Vec::new(),
             order: Vec::new(),
             sorted: Vec::new(),
@@ -399,7 +460,8 @@ impl Effects {
             self.pictures.add(number, skin.texture, size & 0xffff, size >> 16, levels);
         }
         let (puffs, rest) = rows::<Puff>(rest, head.puffs as usize)?;
-        let (joints, _) = rows::<Joint>(rest, head.joints as usize)?;
+        let (joints, rest) = rows::<Joint>(rest, head.joints as usize)?;
+        self.snow = rows::<Snow>(rest, head.snows as usize)?.0.first().copied();
         self.frame = head.frame;
         self.puffs.clear();
         self.puffs.extend_from_slice(puffs);
@@ -409,7 +471,7 @@ impl Effects {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.puffs.is_empty() && self.joints.is_empty()
+        self.puffs.is_empty() && self.joints.is_empty() && self.snow.is_none()
     }
 
     /// Behind all else of the world: what one sees through, from the back to the front, writes no depth.
@@ -427,18 +489,76 @@ impl Effects {
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
             strip(&mut sight, band);
         }
-        if self.quads.is_empty() {
-            return;
-        }
         if self.pictures.layers == 0 {
             gl::begin_target();
             self.pictures.grow(32);
             gl::end_target();
         }
+        gl::disable(gl::CULL_FACE);
+        gl::active_texture(gl::TEXTURE0 + shader::SKIN);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
+        if let Some(snow) = self.snow {
+            self.draw_snow(&snow, view, planes);
+        }
+        if self.quads.is_empty() {
+            return;
+        }
         self.order.sort_unstable();
         self.sorted.clear();
         self.sorted.extend(self.order.iter().map(|&at| self.quads[at as u32 as usize].1));
         self.draw_sorted(view);
+    }
+
+    /// `W3DSnowManager::render`: all blocks of flakes that the camera may see, in one call.
+    fn draw_snow(&mut self, snow: &Snow, view: &View, planes: &[[f32; 4]; 6]) {
+        let [x, y, z] = view.eye;
+        let half = (snow.side / snow.spacing * 0.5).floor();
+        let reach = snow.amplitude + snow.spacing;
+        let extent = [0.5 * FLAKES as f32 * snow.spacing + reach, 0.5 * FLAKES as f32 * snow.spacing + reach, 0.5 * snow.side + reach];
+        let mut blocks: Vec<[f32; 2]> = Vec::new();
+        let across = (2.0 * half / FLAKES as f32).ceil() as u32;
+        for number in 0..across * across {
+            let block = [(x, number % across), (y, number / across)].map(|(at, step)| (at / snow.spacing).floor() - half + (step * FLAKES) as f32);
+            let middle = [(block[0] + 0.5 * FLAKES as f32) * snow.spacing, (block[1] + 0.5 * FLAKES as f32) * snow.spacing, z];
+            if planes.iter().all(|p| dot([p[0], p[1], p[2]], middle) + p[3] > -(p[0].abs() * extent[0] + p[1].abs() * extent[1] + p[2].abs() * extent[2])) {
+                blocks.push(block);
+            }
+        }
+        let (program, numbers, array, buffer) = *self.snow_card.get_or_insert_with(|| {
+            let program = shader::build(Traits(0), &SNOW_VERTEX.replace("FLAKES", &FLAKES.to_string()), &PIXEL.replace("TEST", "false")).number;
+            let (array, buffer) = (gl::create_vertex_array(), gl::create_buffer());
+            gl::bind_vertex_array(array);
+            gl::bind_buffer(gl::ARRAY_BUFFER, buffer);
+            gl::enable_vertex_attrib_array(0);
+            gl::vertex_attrib_pointer(0, 2, gl::FLOAT, 0, 8, 0);
+            gl::vertex_attrib_divisor(0, 1);
+            (program, gl::uniform(program, "snow"), array, buffer)
+        });
+        let row = view.camera[1];
+        // One over how many points high something of size 1 at distance 1 is, half of it
+        let point = 1.0 / (dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt() * view.viewport[3] as f32);
+        let half_size = if snow.point_size > 0.0 { snow.point_size * point * view.viewport[3] as f32 } else { 0.5 * snow.quad_size };
+        let (least, most) = if snow.point_size > 0.0 { (snow.least * point, snow.most * point) } else { (0.0, 1.0) };
+        let levels = self.pictures.levels.get(snow.picture as usize).copied().unwrap_or((LEVELS - 1) * 0x11);
+        let fallen = (snow.time + snow.passed * (view.phase - 1.0)) * snow.velocity;
+        gl::use_program(program);
+        gl::uniform4fv(
+            numbers,
+            &[
+                [snow.spacing, snow.side, fallen + z % snow.side, z + 0.5 * snow.side],
+                [snow.amplitude, snow.waves[0], snow.waves[1], half_size],
+                [least, most, snow.picture, 2.0 * half],
+                [(levels & 15) as f32, (levels >> 4 & 15) as f32, (x / snow.spacing).floor() - half, (y / snow.spacing).floor() - half],
+            ],
+        );
+        gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
+        gl::depth_mask(0);
+        gl::bind_vertex_array(array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, buffer);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&blocks[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &blocks);
+        gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * FLAKES * FLAKES, blocks.len() as u32);
+        gl::depth_mask(1);
     }
 
     fn draw_sorted(&mut self, view: &View) {
@@ -455,9 +575,6 @@ impl Effects {
         gl::bind_buffer(gl::ARRAY_BUFFER, self.buffer);
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.sorted[..]) as u32, gl::STREAM_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.sorted);
-        gl::active_texture(gl::TEXTURE0 + shader::SKIN);
-        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
-        gl::disable(gl::CULL_FACE);
         let programs = self.programs.get_or_insert_with(|| [program(PIXEL, false, false), program(PIXEL, false, true), program(HEAT_PIXEL, true, false)]);
 
         let mut first = 0;
