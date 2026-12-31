@@ -23,7 +23,7 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL, Relationship,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate,
 } from './all.ts'
@@ -90,7 +90,7 @@ function endIntro(): void {
 const isMenuThere = (): boolean => !G.TheWritableGlobalData!.m_playIntro && !G.TheWritableGlobalData!.m_afterIntro && G.TheShell!.top() !== null
 
 /** What this program and its files say of themselves: rooms compare them. */
-export const ownProgram = (): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join()
+export const ownProgram = (): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}.${STAND_IN}`).join()
 export const ownFiles = (): string => `${G.TheWritableGlobalData!.m_iniCRC >>> 0} ${G.TheWritableGlobalData!.m_exeCRC >>> 0}`
 /** Which of the two games a room in the list is for. */
 export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')

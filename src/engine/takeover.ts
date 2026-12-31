@@ -11,6 +11,9 @@ import {
 const { INVALID_ID } = ObjectID
 const T = GameMessage_Type
 
+/** Goes up with each change after which a computer plays on otherwise in somebody's place: programs with different ones come to different games, so rooms compare it (ownProgram). */
+export const STAND_IN = 1
+
 /** Two orders that no player can give: patternOf does not know them. One integer: the GameDifficulty. */
 export const MSG_TAKE_OVER = 1800 as GameMessage_Type
 export const MSG_HAND_BACK = 1801 as GameMessage_Type
