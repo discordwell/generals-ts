@@ -3,7 +3,7 @@
 import { attachBink } from '../bink-page.ts'
 import { attachDesktop, saveFile } from '../desktop-page.ts'
 import { attachInput, type Input } from '../input-page.ts'
-import { linkTo } from '../link.ts'
+import { type Link, linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
@@ -24,13 +24,14 @@ const note = element('note')
 /** Everything chosen so far. The two games may come one after the other. */
 let files: GameFile[] = []
 let folders: FileSystemDirectoryHandle[] = []
+let canDraw = true
 
 /** Shows what is there. Says whether the game can start. */
 function show(): boolean {
   const found = findGames(files)
   const games = { zeroHour: 'INIZH.big', generals: 'INI.big' } as const
   let isWhole = true
-  element<HTMLButtonElement>('first').disabled = found.generals === null || missingArchives('generals', found.generals).length > 0
+  element<HTMLButtonElement>('first').disabled = !canDraw || found.generals === null || missingArchives('generals', found.generals).length > 0
   for (const game of ['zeroHour', 'generals'] as const) {
     const line = element(game)
     const missing = found[game] === null ? null : missingArchives(game, found[game])
@@ -40,9 +41,10 @@ function show(): boolean {
     } else line.textContent = missing.length === 0 ? 'complete' : `these files are missing: ${missing.join(', ')}`
     isWhole &&= missing?.length === 0
   }
+  isWhole &&= canDraw
   for (const id of ['play', 'full']) element<HTMLButtonElement>(id).disabled = !isWhole
   element('play').className = isWhole ? 'main' : ''
-  element('choose').className = isWhole ? '' : 'main'
+  element('choose').className = isWhole || !canDraw ? '' : 'main'
   return isWhole
 }
 
@@ -128,9 +130,15 @@ function sizeOfPicture(): { width: number; height: number } {
 }
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
-function prepare(): { worker: Worker; error: Promise<ErrorEvent> } {
+function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
   const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
-  return { worker, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
+  const link = linkTo(worker)
+  link.on('unable', () => {
+    canDraw = false
+    element('unable').hidden = false
+    show()
+  })
+  return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
 }
 let prepared = prepare()
 
@@ -144,8 +152,7 @@ function play(more: Partial<Start> = {}): void {
   progress.hidden = false
   progress.textContent = 'Reading the game …'
 
-  const { worker, error } = prepared
-  const link = linkTo(worker)
+  const { worker, link, error } = prepared
   attachDesktop(link)
   const miles = attachMiles(link)
   attachBink(link, miles)
@@ -218,7 +225,6 @@ function play(more: Partial<Start> = {}): void {
     })), 2000)
   })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
-  link.on<string>('unable', message => end(message, ''))
   link.on('quit', () => end('Until next time.', ''))
   link.on<{ message: string; stack: string }>('failed', ({ message, stack }) => end('The game has stopped with an error.', `${message}\n\n${stack}`))
 

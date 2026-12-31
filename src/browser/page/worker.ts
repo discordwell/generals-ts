@@ -143,8 +143,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
-  // Asked of another one, since a canvas keeps the kind of its first context. Older versions of Safari have none in a worker.
-  if (!new OffscreenCanvas(1, 1).getContext('webgl2')) return link.send('unable', 'This browser cannot draw the game: it has no WebGL 2 in a worker. Chrome, Edge, Firefox and Safari from version 17 on have it, unless the graphics card is switched off in the settings.')
+  if (!canDraw) throw new Error('There is no WebGL 2 in a worker.')
   if (DEVELOPMENT && isCardIdle) {
     const card = new IdleCard()
     Object.assign(canvas, { getContext: () => card.gl })
@@ -301,6 +300,14 @@ function failed(error: unknown): void {
   faults.failed()
   void settled().then(() => link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' }))
 }
+
+/** Asked of a canvas of its own, since one keeps the kind of its first context. Safari has none in a worker before macOS 14 and iOS 17. */
+const canDraw = ((): boolean => {
+  const gl = new OffscreenCanvas(1, 1).getContext('webgl2')
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return gl !== null
+})()
+if (!canDraw) link.send('unable')
 
 startInput(link)
 if (DEVELOPMENT) {
