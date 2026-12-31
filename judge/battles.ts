@@ -183,7 +183,7 @@ async function playAll(): Promise<void> {
       ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage ? { NODE_V8_COVERAGE: join(folder, 'coverage') } : {}])
 
     // The battle, and then the reference: a battle whose map, sides or settings have changed is another one.
-    const start = `${b.number}.${createHash('sha256').update(b.skirmish ? recordingOf({ ...b.skirmish, end: 0 }) : `${begin} ${orders} ${b.last}`).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)}.`
+    const start = `${b.number}.${createHash('sha256').update(b.skirmish ? recordingOf({ ...b.skirmish, end: 0 }) : `${begin} ${orders} ${b.last}`).update(orders ? readFileSync(join(folder, 'orders')) : '').update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)}.`
     const kept = join(results, `${start}${reference}.sums`)
     const usable = [kept, ...values.trust ? readdirSync(results).filter(f => f.startsWith(start) && f.endsWith('.sums')).map(f => join(results, f)) : []].find(f => existsSync(f) && (b.mission || statSync(f).size / 4 > b.last))
     const known = usable ? new Uint32Array(new Uint8Array(readFileSync(usable)).buffer) : null

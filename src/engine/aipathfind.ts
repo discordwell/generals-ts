@@ -7176,7 +7176,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     info.locomotorSet = locomotorSet
     info.foundNewDest = false
     info.orgDestPos.set(to!)
-    info.newDestPos.set(this.m_tightenPathCoords)
+    if (RTS.GENERALS) info.newDestPos.zero()
+    else info.newDestPos.set(this.m_tightenPathCoords)
     this.iterateCellsAlongLine(from!, to!, info.layer, Pathfinder.tightenPathCallback, info)
     if (info.foundNewDest) from!.set(info.newDestPos)
   }
