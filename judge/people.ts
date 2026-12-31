@@ -22,7 +22,7 @@ const letter = (c: number): Argument => [A.ARGUMENTDATATYPE_WIDECHAR, c]
 
 const has = (button: CommandButton, option: number): boolean => (button.getOptions() & option) !== 0
 
-function buttonsOf(set: string): CommandButton[] {
+export function buttonsOf(set: string): CommandButton[] {
   const commandSet = set ? G.TheControlBar!.findCommandSet(set) : null
   const buttons: CommandButton[] = []
   if (commandSet) {

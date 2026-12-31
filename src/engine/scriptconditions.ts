@@ -24,7 +24,7 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByObjectStatus,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType, StaticNameKey, SubsystemInterface,
-  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, toInt, PartitionFilterPolygonTrigger, RTS,
+  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, isNetworkGame, toInt, PartitionFilterPolygonTrigger, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1439,7 +1439,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       case Condition_ConditionType.TEAM_HAS_UNITS:
         return this.evaluateHasUnits(c.getParameter(0))
       case Condition_ConditionType.CAMERA_MOVEMENT_FINISHED:
-        return G.TheTacticalView!.isCameraMovementFinished()
+        return isNetworkGame() || G.TheTacticalView!.isCameraMovementFinished()
       case Condition_ConditionType.TEAM_STATE_IS:
         return this.evaluateTeamStateIs(c.getParameter(0), c.getParameter(1))
       case Condition_ConditionType.TEAM_STATE_IS_NOT:

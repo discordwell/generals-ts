@@ -11,16 +11,22 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  CachedFileInputStream, DataChunkInput, G, HeadlessGameEngine, MAX_PLAYER_COUNT, NAMEKEY, ParseAsciiStringToGameInfo, type Script, ScriptList, SkirmishGameInfo, Snapshot, Version, type Xfer, mountFolder, orderToBytes, refTo, setStringInRegistry, startNetworkGame,
+  BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, HeadlessGameEngine, NAMEKEY, Object as GameObject, ParseAsciiStringToGameInfo, SkirmishGameInfo, Snapshot, StealthUpdate, StructureToppleUpdate, Version, type Xfer, mountFolder, orderToBytes, refTo, setStringInRegistry, startNetworkGame,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
-import { messageOf, Person, worldNow } from './people.ts'
+import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
+import { buttonsOf, messageOf, Person, worldNow } from './people.ts'
 
 /** The machine of a player: all of it that must make no difference. */
-interface Seat { name: string; slot: number }
+interface Seat {
+  name: string
+  slot: number
+  /** The windows, the control bar and the drawables live too, so many rounds of them for each frame of the logic, and somebody chooses units and moves the mouse over the map. */
+  client?: number
+}
 /** A frame of the stream in the file: slot and bytes, or slot and null for somebody who has gone. */
 type Written = [slot: number, bytes: string | null][]
 interface Stream { settings: string; frames: Written[] }
@@ -70,45 +76,49 @@ class OwnLine implements Line {
   events(): LineEvent[] { return [] }
 }
 
-const scriptsOf = (list: ScriptList | null): Script[] => {
-  const all: Script[] = []
-  for (let script = list?.getScript() ?? null; script; script = script.getNext()) all.push(script)
-  for (let group = list?.getScriptGroup() ?? null; group; group = group.getNext()) for (let script = group.getScript(); script; script = script.getNext()) all.push(script)
-  return all
-}
-
-/**
- * The scripts of the map with their counters. Not those that the game adds to each game against others: they ask how the local player stands and whether his music is over, and show him that he has won.
- */
-class MapScripts extends Snapshot {
-  private readonly ofGame: Set<string>
-  private readonly variables = new Set<string>()
-  constructor() {
-    super()
-    const stream = new CachedFileInputStream()
-    stream.open('Data\\Scripts\\MultiplayerScripts.scb')
-    const chunks = new DataChunkInput(stream)
-    chunks.registerParser('PlayerScriptsList', '', ScriptList.ParseScriptsDataChunk)
-    chunks.parse(null)
-    const lists: (ScriptList | null)[] = new Array(MAX_PLAYER_COUNT).fill(null)
-    ScriptList.getReadScripts(lists)
-    const scripts = scriptsOf(lists[0]!)
-    this.ofGame = new Set(scripts.map(script => script.getName()))
-    for (const script of scripts) for (let action = script.getAction(); action; action = action.getNext()) if (action.getNumParameters()) this.variables.add(action.getParameter(0)!.getString())
-  }
+/** The scripts with their counters, without those that follow the player at this machine: judge/localscripts.ts. */
+class SharedScripts extends Snapshot {
+  private local: LocalScripts | null = null
   override crc(): void {}
   override loadPostProcess(): void {}
   override xfer(xfer: Xfer): void {
-    for (let i = 0; i < G.TheSidesList!.getNumSides(); i++) for (const script of scriptsOf(G.TheSidesList!.getSideInfo(i)!.getScriptList())) if (!this.ofGame.has(script.getName())) xfer.xferSnapshot(script)
+    if (!this.local) {
+      this.local = localScripts()
+      for (const harm of this.local.harmful) console.log(`  a script that follows the local player touches the game: ${harm}`)
+    }
+    const { scripts, variables } = this.local
+    for (const script of allScripts()) if (!scripts.has(script)) xfer.xferSnapshot(script)
     const { m_counters, m_flags } = G.TheScriptEngine!
-    for (const counter of m_counters) if (counter.name && !this.variables.has(counter.name)) xfer.xferInt(refTo(counter, 'value'))
-    for (const flag of m_flags) if (flag.name && !this.variables.has(flag.name)) xfer.xferBool(refTo(flag, 'value'))
+    for (const counter of m_counters) if (counter.name && !variables.has(counter.name)) xfer.xferInt(refTo(counter, 'value'))
+    for (const flag of m_flags) if (flag.name && !variables.has(flag.name)) xfer.xferBool(refTo(flag, 'value'))
   }
 }
 
+/** Random numbers of the client that modules keep for what is only seen. */
+function withoutLooks(object: GameObject, then: () => void): void {
+  const kept: (() => void)[] = []
+  for (const module of object.getBehaviorModules()) {
+    if (module instanceof StealthUpdate) {
+      const { m_pulsePhase } = module
+      kept.push(() => { module.m_pulsePhase = m_pulsePhase })
+      module.m_pulsePhase = 0
+    } else if (module instanceof StructureToppleUpdate) {
+      const { m_nextBurstFrame } = module
+      kept.push(() => { module.m_nextBurstFrame = m_nextBurstFrame })
+      module.m_nextBurstFrame = 0
+    }
+  }
+  then()
+  for (const giveBack of kept) giveBack()
+}
+
 class XferNetwork extends XferJudge {
-  private readonly mapScripts = new MapScripts()
-  protected override scripts(): [string, Snapshot | null][] { return [['MapScripts', this.mapScripts]] }
+  private readonly shared = new SharedScripts()
+  protected override scripts(): [string, Snapshot | null][] { return [['SharedScripts', this.shared]] }
+  override xferSnapshot(snapshot: Snapshot | null): void {
+    if (snapshot instanceof GameObject) withoutLooks(snapshot, () => super.xferSnapshot(snapshot))
+    else super.xferSnapshot(snapshot)
+  }
 }
 
 function startEngine(): void {
@@ -120,6 +130,8 @@ function startEngine(): void {
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
   engine.init_int_char(2, ['port', '-headless'])
+  // Else the first round of the client opens the main menu.
+  Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false, m_shellMapOn: false })
 }
 
 function settings(): string {
@@ -130,7 +142,7 @@ function settings(): string {
 }
 
 /** Plays until the last frame. `speak` comes behind each frame. */
-function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => void): void {
+function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => void, hands: Hands | null): void {
   const info = new SkirmishGameInfo()
   info.init()
   info.clearSlotList()
@@ -141,7 +153,8 @@ function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => voi
   const logic = G.TheGameLogic!
   while (logic.getFrame() < last || !logic.isInGame()) {
     if (!logic.m_isWaitingForOthers) {
-      G.TheGameClient!.updateHeadless()
+      if (hands && logic.isInGame() && G.TheNetwork!.isInGame()) hands.round()
+      else G.TheGameClient!.updateHeadless()
       G.TheMessageStream!.propagateMessages()
       G.TheNetwork!.UPDATE()
       if (!G.TheNetwork!.isFrameDataReady()) break
@@ -151,6 +164,41 @@ function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => voi
     if (logic.getFrame() === 0 || !G.TheNetwork.isInGame()) continue
     dump.frame()
     speak()
+  }
+}
+
+/** Somebody at a screen who gives no orders: what the client asks the logic while he chooses units and buttons and moves the mouse. */
+class Hands {
+  private readonly dice = new Dice(seed + 5)
+  private readonly rounds: number
+  private commands: CommandTranslator | null = null
+  constructor(rounds: number) { this.rounds = rounds }
+
+  round(): void {
+    const dice = this.dice
+    for (let left = dice.between(0, 2 * this.rounds); left > 0.5; left--) G.TheGameClient!.UPDATE()
+    G.TheParticleSystemManager!.update()
+    if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 2) return
+    const { all, extent } = worldNow(), own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
+    if (dice.chance(0.05)) {
+      G.TheInGameUI!.deselectAllDrawables()
+      for (const object of dice.some(own, dice.chance(0.6) ? 1 : 12)) G.TheInGameUI!.selectDrawable(object.getDrawable())
+      G.TheControlBar!.markUIDirty()
+    }
+    if (!this.commands) for (let data = G.TheMessageStream!.m_firstTranslator; data; data = data.m_next) if (data.m_translator instanceof CommandTranslator) this.commands = data.m_translator
+    const target = dice.chance(0.7) ? dice.one(all) : null
+    const pos = target ? target.getPosition()!.clone() : new Coord3D(dice.between(extent.lo.x, extent.hi.x), dice.between(extent.lo.y, extent.hi.y), 0)
+    if (!target) pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+    this.commands!.evaluateContextCommand(target?.getDrawable() ?? null, pos, dice.chance(0.5) ? CommandTranslator_CommandEvaluateType.DO_HINT : CommandTranslator_CommandEvaluateType.EVALUATE_ONLY)
+    const one = dice.one(own)
+    if (!one) return
+    for (const button of buttonsOf(one.getCommandSetString())) {
+      G.TheControlBar!.getCommandAvailability(button, one, null)
+      const thing = button.getThingTemplate()
+      if (!thing) continue
+      const builder = one, angle = dice.between(-3, 3), L = BuildAssistant_LocalLegalToBuildOptions
+      G.TheBuildAssistant!.isLocationLegalToBuild(pos, thing, angle, L.USE_QUICK_PATHFIND | L.TERRAIN_RESTRICTIONS | L.CLEAR_PATH | L.NO_OBJECT_OVERLAP | L.SHROUD_REVEALED | L.IGNORE_STEALTHED | L.FAIL_STEALTHED_WITHOUT_FEEDBACK, builder, one.getControllingPlayer())
+    }
   }
 }
 
@@ -182,7 +230,7 @@ function sit(seat: Seat): void {
     for (const person of people) person.frame(world)
   }
   try {
-    play(stream.settings, line, dump, isMaker ? speak : () => {})
+    play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
   } finally {
     dump.finish()
     if (isMaker) writeFileSync(file, JSON.stringify({ settings: stream.settings, frames: line.frames.map(entries => entries.map(e => [e.slot, 'change' in e ? null : Buffer.from(e.bytes).toString('base64')])) } satisfies Stream))
@@ -201,7 +249,8 @@ else {
     process.stdout.write(stdout)
   }
   await sitDown({ name: 'maker', slot: 0 })
-  const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 }]
+  const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 },
+    { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2 }]
   await Promise.all(seats.map(sitDown))
   for (const { name } of seats) {
     const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(values.out, 'maker.txt'), join(values.out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))

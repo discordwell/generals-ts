@@ -23,7 +23,7 @@
 
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import {
-  G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, SubsystemInterface, isOrderHarmless, orderFromBytes, orderToBytes,
+  G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
 
 export type NetLocalStatus = 'PREGAME' | 'INGAME' | 'LEFT'
@@ -145,8 +145,7 @@ export class Network extends SubsystemInterface {
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
-      if (isOrderHarmless(msg, player)) G.TheCommandList!.appendMessage(msg)
-      else msg.destroy()
+      G.TheCommandList!.appendMessage(msg)
     }
   }
 
@@ -187,6 +186,11 @@ export class Network extends SubsystemInterface {
   }
 }
 
+/** Is this a game over a network, or the recording of one? Then nothing may count in the logic that differs from one machine to the other. */
+export function isNetworkGame(): boolean {
+  return G.TheNetwork !== null || (G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder.getGameMode() === GAME_LAN)
+}
+
 /**
  * Begins a game over a line, as LANAPI::OnGameStart does. The settings are the same on all machines. Only which slot is the player's own differs, and it is said by the numbers in place of addresses:
  * slot 0 has 1, and so on, and somebody who watches has 0.
@@ -200,6 +204,9 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   game.setLocalIP(localSlot + 1)
   G.TheNetwork = new Network(line, game)
   game.startGame(0)
+
+  // Names in the scripts of a map mean the local player when the last campaign was the Generals Challenge.
+  G.TheCampaignManager!.setCampaign('')
 
   // setup the Global Data with the Map and Seed
   G.TheWritableGlobalData!.m_pendingFile = game.getMap()

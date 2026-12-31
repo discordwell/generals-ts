@@ -23,7 +23,7 @@
 
 import {
   ChipsetType, compareNoCase, CPUNames, CpuType, DynamicGameLODLevel, DynamicGameLODNames, type FieldParse, File_access, format, G, INI, INILoadType, MAX_BENCH_PROFILES, MAX_LOD_PRESETS_PER_LEVEL,
-  OptionPreferences, ParticlePriorityNames, ParticlePriorityType, ref, type Ref, StaticGameLODLevel, StaticGameLODNames, stricmp, theTypeTable, toInt, VideoNames,
+  isNetworkGame, OptionPreferences, ParticlePriorityNames, ParticlePriorityType, ref, type Ref, StaticGameLODLevel, StaticGameLODNames, stricmp, theTypeTable, toInt, VideoNames,
 } from './all.ts'
 
 const fround = Math.fround
@@ -272,12 +272,13 @@ export class GameLODManager {
   }
 
   isDebrisSkipped(): boolean {
+    if (isNetworkGame()) return false // Debris counts among the objects of the logic, and each machine has a speed of its own.
     this.m_numDebrisGenerations = (this.m_numDebrisGenerations + 1) | 0
     return (this.m_numDebrisGenerations & this.m_dynamicDebrisSkipMask) !== this.m_dynamicDebrisSkipMask
   }
 
   getSlowDeathScale(): number {
-    return this.m_slowDeathScale
+    return isNetworkGame() ? 1 : this.m_slowDeathScale
   }
 
   /** priority at which particles will still render at current FPS. */

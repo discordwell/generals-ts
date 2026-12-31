@@ -26,7 +26,7 @@ import {
   REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES,
   ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
   TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType, ref,
-  refTo, theTypeTable,
+  isNetworkGame, refTo, theTypeTable,
 } from './all.ts'
 
 const MAX_SPIN_COUNT = 20
@@ -1545,10 +1545,12 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   }
   /** Notify that a UI button was pressed and some flag should go true, for one frame only. */
   signalUIInteract(hookName: string): void {
+    if (isNetworkGame()) return
     this.m_uiInteractions.unshift(hookName)
   }
-  /** Determine whether a video has completed */
+  /** Determine whether a video has completed. In a game over a network nobody waits for the films, speeches and sounds of a script, since they do not end at the same time everywhere. */
   isVideoComplete(completedVideo: string, removeFromList: boolean): boolean {
+    if (isNetworkGame()) return true
     const findIt = this.m_completedVideo.indexOf(completedVideo)
     if (findIt !== -1) {
       if (removeFromList) {
@@ -1569,7 +1571,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
 
     if (findIt === this.m_testingSpeech.length) {
       const event = new AudioEventRTS(testSpeech)
-      const audioLength = G.TheAudio!.getAudioLengthMS(event)
+      const audioLength = isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(event)
       const frameCount = REAL_TO_UNSIGNEDINT(fround(audioLength / MSEC_PER_LOGICFRAME_REAL))
 
       this.m_testingSpeech.unshift([testSpeech, (frameCount + G.TheGameLogic!.getFrame()) >>> 0])
@@ -1597,7 +1599,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
 
     if (findIt === this.m_testingAudio.length) {
       const event = new AudioEventRTS(testAudio)
-      const audioLength = G.TheAudio!.getAudioLengthMS(event)
+      const audioLength = isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(event)
       const frameCount = REAL_TO_UNSIGNEDINT(fround(audioLength / MSEC_PER_LOGICFRAME_REAL))
 
       this.m_testingAudio.unshift([testAudio, (frameCount + G.TheGameLogic!.getFrame()) >>> 0])

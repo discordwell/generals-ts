@@ -225,7 +225,8 @@ export class ControlBar_CommandProcessing {
         if (pu === null) break
 
         // get a new production id to assign to this
-        const productionID = pu.requestUniqueUnitID()
+        // The C++ asks requestUniqueUnitID here, which counts on in the logic, and on this machine only.
+        const productionID = (0x40000000 + ((G.TheGameLogic!.getFrame() << 5) | (this.m_productionsOfClient++ & 31))) as number
 
         // create a message to build this thing
         const msg = append(GameMessage_Type.MSG_QUEUE_UNIT_CREATE)

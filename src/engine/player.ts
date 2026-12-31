@@ -2121,6 +2121,8 @@ export class Player extends Snapshot {
     for (const obj of this.m_squads[hotkeyNum]!.getLiveObjects()) this.m_currentSelection.addObject(obj)
   }
 
+  getCurrentSelection(): Squad | null { return this.m_currentSelection }
+
   getCurrentSelectionAsAIGroup(group: AIGroup | null): void {
     if (this.m_currentSelection !== null) this.m_currentSelection.aiGroupFromSquad(group)
   }

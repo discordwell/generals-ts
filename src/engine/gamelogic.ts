@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES } from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, isNetworkGame, isOrderHarmless, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -1490,7 +1490,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   /** Process the command list passed to the logic from the network */
   processCommandList(list: CommandList | null): void {
-    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) this.logicMessageDispatcher(msg, null)
+    const isNetwork = isNetworkGame()
+    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) if (!isNetwork || isOrderHarmless(msg)) this.logicMessageDispatcher(msg, null)
   }
 
   isIntroMoviePlaying(): boolean {
@@ -1753,7 +1754,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // update (execute) scripts
     G.TheScriptEngine!.UPDATE()
 
-    let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    // "make sure this never happens during a network game", says the C++: each camera has its own pace.
+    let freezeTime = !isNetworkGame() && G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
     freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
 
     if (freezeTime && !G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) return

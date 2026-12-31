@@ -479,6 +479,8 @@ export class ControlBar extends SubsystemInterface {
 
   /** inventory buttons integrated into the regular command set for buildings/transports */
   static m_containData: ControlBar_ContainEntry[] = Array.from({ length: MAX_COMMANDS_PER_SET }, () => new ControlBar_ContainEntry())
+  /** For the numbers of what the player orders. */
+  m_productionsOfClient: number = 0
   m_queueData: ControlBar_QueueEntry[] = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, () => new ControlBar_QueueEntry())
   m_flash: boolean = false
   m_animateDownWindow: GameWindow | null = null

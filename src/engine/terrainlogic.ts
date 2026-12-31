@@ -28,7 +28,7 @@ import {
   Pathfinder_TightenPathInitMode_CalcCoordinates, Pathfinder_TightenPathInitMode_None, PlaneClass, Point_In_Triangle_2D, PolygonTrigger, REAL_TO_INT_FLOOR, type Ref, Region2D,
   Region3D, ShroudStatusStoreRestore, Sin, Snapshot, Sqrt, SubsystemInterface, TerrainLogic_MAX_DYNAMIC_WATER, TheKey_waypointPathBiDirectional, TheKey_waypointPathLabel1,
   TheKey_waypointPathLabel2, TheKey_waypointPathLabel3, type ThingTemplate, Vector3, WATER_GRID, WaterHandle, type WaypointID, Waypoint_MAX_LINKS, type Xfer, XferMode,
-  compareNoCase, mixin, ref, refTo, sqr, sum2, toInt,
+  compareNoCase, isNetworkGame, mixin, ref, refTo, sqr, sum2, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -802,7 +802,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     // water grid
     const waypoint = this.getWaypointByName('WaveGuide1')
     let enable = false
-    if (waypoint) enable = true
+    if (waypoint && !isNetworkGame()) enable = true // Its waves run with the pictures.
     this.enableWaterGrid(enable)
   }
 
