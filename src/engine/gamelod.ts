@@ -50,6 +50,8 @@ export const GameLODFile = {
     if (intBenchIndex && floatBenchIndex && memBenchIndex) intBenchIndex.value = floatBenchIndex.value = memBenchIndex.value = 10
     return true
   },
+  /** Not in the C++, which asks once and keeps the answer in Options.ini. */
+  isAskedAtEachStart: false,
 }
 
 // The last line of both tables is the reference's. Without it a field with a wrong name reads on behind the table.
@@ -326,9 +328,15 @@ export class GameLODManager {
     //Override with user preferences
     const optionPref = new OptionPreferences()
 
-    const userSetDetail = optionPref.getStaticGameDetail() as StaticGameLODLevel
+    let userSetDetail = optionPref.getStaticGameDetail() as StaticGameLODLevel
 
     this.m_idealDetailLevel = optionPref.getIdealStaticGameDetail() as StaticGameLODLevel
+    if (GameLODFile.isAskedAtEachStart) {
+      // The file can be that of another computer, or of a browser that had no graphics card yet. The original's benchmark also says Low of every processor that is newer than itself,
+      // and then the pictures have half their size at each detail. Whoever has chosen no other detail than the one that was found gets the new one.
+      if (userSetDetail === this.m_idealDetailLevel) userSetDetail = STATIC_GAME_LOD_UNKNOWN
+      this.m_idealDetailLevel = STATIC_GAME_LOD_UNKNOWN
+    }
 
     //always get this data in case we need it later.
     const cpuType = ref(this.m_cpuType)

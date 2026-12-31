@@ -354,9 +354,17 @@ function play(more: Partial<Start> = {}): void {
   signal.addEventListener('abort', () => resized.disconnect())
   addEventListener('focus', () => link.send('focus', true), { signal })
   addEventListener('blur', () => link.send('focus', false), { signal })
+  let awake: Promise<WakeLockSentinel | null> | null = null
+  const stayAwake = (now: boolean): void => {
+    void awake?.then(lock => lock?.release())
+    awake = now && navigator.wakeLock ? navigator.wakeLock.request('screen').catch(() => null) : null // Not on every page, and not with an empty battery.
+  }
+  link.on<boolean>('awake', stayAwake)
+  signal.addEventListener('abort', () => stayAwake(false))
   document.addEventListener('visibilitychange', () => {
     link.send('hidden', document.hidden)
     if (document.hasFocus()) link.send('focus', true)
+    if (awake && !document.hidden) stayAwake(true) // A hidden page loses it.
   }, { signal })
   addEventListener('beforeunload', event => event.preventDefault(), { signal }) // Or the game would be lost by a slip of the hand.
 

@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry, newGames, REPAIRS,
 } from '../../engine/all.ts'
@@ -239,6 +239,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   G.TheVersion = new Version()
   G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
   applyLayout(settings)
+  Comfort.m_sharpTextures = settings.textures === 'sharp'
   applyComfort(settings, isFull)
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
@@ -341,6 +342,14 @@ link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
 function tellPage(): void {
   showRules()
   tellRoom()
+  tellAwake()
+}
+
+/** While a game or a film runs the screen does not go dark, also when nobody touches the mouse. */
+let isAwake = false
+function tellAwake(): void {
+  const now = G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame() && !G.TheGameLogic!.isGamePaused()
+  if (now !== isAwake) link.send('awake', (isAwake = now))
 }
 
 /** The menu that is open and chooses the rules of its game: the page has the box for them. */

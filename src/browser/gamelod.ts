@@ -21,6 +21,7 @@ export function startGameLOD(): void {
   // Not every browser says it. The answer is in GB and ends at 8.
   const { deviceMemory = 8 } = navigator as Navigator & { deviceMemory?: number }
 
+  GameLODFile.isAskedAtEachStart = true
   GameLODFile.testMinimumRequirements = (videoChipType, cpuType, cpuFreq, numRAM, intBenchIndex, floatBenchIndex, memBenchIndex) => {
     if (videoChipType) videoChipType.value = (G.TheWritableGlobalData!.m_chipSetType || (isSlow ? ChipsetType.DC_TNT2 : ChipsetType.DC_GENERIC_PIXEL_SHADER_2_0)) as ChipsetType
     if (cpuType) cpuType.value = CpuType.P4
