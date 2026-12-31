@@ -49,11 +49,11 @@ export class FramePacer {
   private readonly m_objects: RenderObjClass[] = []
   private readonly m_places: Matrix3D[] = []
 
-  /** Does each round draw one picture and run one frame of the logic? Films, fast forward, fades and the text of a film scene count pictures, and so does what scripts do with the camera. */
+  /** Does each round draw one picture and run one frame of the logic? Films, fast forward and fades count pictures, and so does what scripts do with the camera. */
   isCoupled(): boolean {
     const view = G.TheTacticalView!
     return !this.m_between || G.TheNetwork !== null || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() || G.TheScriptEngine!.isTimeFast() ||
-      G.TheDisplay!.isMoviePlaying() || view.getViewFilterType() !== FilterTypes.FT_VIEW_DEFAULT || G.TheDisplay!.m_cinematicTextFrames !== 0 || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
+      G.TheDisplay!.isMoviePlaying() || view.getViewFilterType() !== FilterTypes.FT_VIEW_DEFAULT || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
   /** Before each round: so much time has passed since the last one. */
