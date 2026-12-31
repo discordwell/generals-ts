@@ -304,25 +304,25 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
   }
 
   /** Version Info: 1: Initial version */
-  override xfer(xfer: Xfer | null): void {
+  override xfer(xfer: Xfer): void {
     // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
-    xfer!.xferVersion(version, currentVersion)
+    xfer.xferVersion(version, currentVersion)
 
     // extend base class
     super.xfer(xfer)
 
     // need to run on build complete
-    xfer!.xferBool(refTo(this, 'm_needToRunOnBuildComplete'))
+    xfer.xferBool(refTo(this, 'm_needToRunOnBuildComplete'))
 
     // cave index
-    xfer!.xferInt(refTo(this, 'm_caveIndex'))
+    xfer.xferInt(refTo(this, 'm_caveIndex'))
 
     // original team
     const teamID = ref<number>(this.m_originalTeam ? this.m_originalTeam.getID() : TEAM_ID_INVALID)
-    xfer!.xferUser_Ref(teamID, XferType.UnsignedInt)
-    if (xfer!.getXferMode() === XferMode.XFER_LOAD) {
+    xfer.xferUser_Ref(teamID, XferType.UnsignedInt)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
       if (teamID.value !== TEAM_ID_INVALID) {
         this.m_originalTeam = G.TheTeamFactory!.findTeamByID(teamID.value)
         if (this.m_originalTeam === null) throw new Error('SC_INVALID_DATA')
