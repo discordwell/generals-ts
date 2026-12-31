@@ -214,6 +214,12 @@ export class StandInPlayer extends AISkirmishPlayer {
       && (!obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) || obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED))
   }
 
+  /** With an enemy anywhere near a computer waits, for the rest of the game if need be. When his money only grows he builds in his base all the same. */
+  override isLocationSafe(pos: Coord3D | null, thing: ThingTemplate | null): boolean {
+    const base = Math.fround(this.m_baseRadius + 300)
+    return (this.m_isStuck && pos !== null && near(pos, this.m_baseCenter) < Math.fround(base * base)) || super.isLocationSafe(pos, thing)
+  }
+
   /** Each free factory makes somebody who fights. */
   private trainAnybody(): void {
     if (this.m_player.getMoney().countMoney() < G.TheAI!.getAiData()!.m_resourcesPoor || !this.m_player.getCanBuildUnits()) return
