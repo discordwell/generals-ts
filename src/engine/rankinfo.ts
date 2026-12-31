@@ -36,10 +36,6 @@ export class RankInfo extends Overridable {
     this.m_sciencesGranted = that.m_sciencesGranted.slice()
     return this
   }
-
-  override destroy(): void {
-    super.destroy()
-  }
 }
 
 const myFieldParse: readonly FieldParse<RankInfo>[] = [
@@ -93,7 +89,7 @@ export class RankInfoStore extends SubsystemInterface {
     if (level >= 1 && level <= this.getRankLevelCount()) {
       const ri = this.m_rankInfos[level - 1]
       if (ri) {
-        return ri.getFinalOverride() as RankInfo
+        return ri.getFinalOverride()
       }
     }
     return null
@@ -117,7 +113,7 @@ export class RankInfoStore extends SubsystemInterface {
         const newInfo = new RankInfo()
 
         // copy data from final override to 'newInfo' as a set of initial default values
-        info = info.friend_getFinalOverride() as RankInfo
+        info = info.friend_getFinalOverride()
 
         newInfo.set(info)
         info.setNextOverride(newInfo)
