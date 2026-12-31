@@ -39,3 +39,14 @@ test('nobody turns aside or slows down for somebody who stands behind the place 
   assert.equal(crowd.steer(driver, ai, goal, 30, 2), 2)
   assert.deepEqual([goal.x, goal.y], [530, 500])
 })
+
+test('units in a large battle see each other also in the frame in which so many come that the arrays grow', () => {
+  const crowd = new LargeCrowd(0, 0, 1000, 1000)
+  crowd.add(unitAt(500, 500, 1), 0)
+  crowd.add(unitAt(530, 500, 2), 0)
+  crowd.settle()
+  for (let id = 3; id < 300; id++) crowd.add(unitAt(900, 900, id), 1)
+  const near = crowd.nearby(0, 530, 500, 10, 1, true)
+  assert.deepEqual([near.next(Infinity), near.next(Infinity)], [1, 0])
+  assert.equal(near.next(Infinity), -1)
+})

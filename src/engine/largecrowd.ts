@@ -262,7 +262,9 @@ export class LargeCrowd {
     this.wide = larger(this.wide, size)
     this.reach = larger(this.reach, size)
     this.movedIn = larger(this.movedIn, size)
-    this.sorted = new Int32Array(size)
+    const sorted = new Int32Array(size)
+    sorted.set(this.sorted) // Those who look in this frame still need it.
+    this.sorted = sorted
     this.squares = new Int32Array(size)
   }
 
