@@ -71,7 +71,7 @@ In the original two that touch each other stop, one asks for a new way or is sen
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
 - **Not each frame:** a unit far from its goal looks at its order in each sixth frame and steers in each second one, each unit in another. What only watches over itself (a horde, the look of a weapon) sleeps in between. Pictures and riders
-  follow a vehicle once a frame and not with each step of the computation. The threat and value of places, which only computer players ask for, are not kept in a game without one.
+  follow a vehicle once a frame and not with each step of the computation. The threat and value of places, which only computer players ask for, are not kept in a game without one; when one takes somebody's place they are counted at once.
 - **Looking for units** (`LargeCrowd.nearby`): a search asks the arrays for all units of the wanted players in range, nearest first, and touches the objects one by one until its filters allow one. The cells of the partition manager hold only what is
   no unit on the ground: buildings, aircraft, shots, crates, wrecks.
 - **What is destroyed** leaves pieces as in the original, but not more than 200 at once and 3 more in each frame.
