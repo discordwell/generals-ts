@@ -87,7 +87,6 @@ export class W3DTreeBuffer extends Snapshot {
 
 export class W3DTreeBuffer_W3DTreeTextureClass extends TextureClass {
   constructor(width: number, height: number) { super(...([] as unknown as ConstructorParameters<typeof TextureClass>)); untranslated('W3DTreeBuffer::W3DTreeTextureClass::W3DTreeBuffer::W3DTreeTextureClass') }
-  override glueEnforcer(): number { return untranslated('W3DTreeBuffer::W3DTreeTextureClass::glueEnforcer') }
   override Apply(stage: number): void { return untranslated('W3DTreeBuffer::W3DTreeTextureClass::Apply') }
   update(buffer: W3DTreeBuffer | null): number { return untranslated('W3DTreeBuffer::W3DTreeTextureClass::update') }
   setLOD(LOD: number): void { return untranslated('W3DTreeBuffer::W3DTreeTextureClass::setLOD') }

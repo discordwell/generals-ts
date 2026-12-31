@@ -16,15 +16,28 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: surfaceclass.cpp and surfaceclass.h, as far as W3DAssetManager.cpp needs them. The pixels lie in memory and not in Direct3D.
+// Translated to TypeScript and changed: surfaceclass.cpp and surfaceclass.h.
+//
+// Left out, since only Font3D or nothing calls them: Copy from bytes, Stretch_Copy, FindBB, Is_Transparent_Column, CreateCopy, Get_Pixel, Hue_Shift, Is_Monochrome
+// and the constructor that takes the name of a file.
 
-import { type IDirect3DSurface8, type Ref, SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
+import { D3DLOCKED_RECT, D3DSURFACE_DESC, type IDirect3DSurface8, POINT, RECT } from './d3d8.ts'
+import { D3DXLoadSurfaceFromSurface, D3DX_FILTER_NONE } from './d3dx8.ts'
+import { D3DFormat_To_WW3DFormat, DX8Wrapper, DX8_ErrorCode } from './all.ts'
+import type { Ref } from './ref.ts'
+import { RefCountClass } from './refcount.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import type { Vector3 } from './vector3.ts'
 
 const fround = Math.fround
 
-/** Bytes of one pixel. 0 for compressed formats, as in the C++. */
+export class SurfaceClass_SurfaceDescription {
+  Format: WW3DFormat = WW3DFormat.WW3D_FORMAT_UNKNOWN
+  Width = 0
+  Height = 0
+}
+
+/** Bytes of one pixel. 0 for compressed formats, as in the C++, which hands over a SurfaceDescription. */
 export function PixelSize(Format: WW3DFormat): number {
   switch (Format) {
     case WW3DFormat.WW3D_FORMAT_A8R8G8B8:
@@ -51,7 +64,7 @@ export function PixelSize(Format: WW3DFormat): number {
   return 0
 }
 
-/** The pixel with this colour. Its alpha stays, except in WW3D_FORMAT_R5G6B5, which has none. */
+/** The pixel with this colour. Its alpha stays, except in WW3D_FORMAT_R5G6B5, which has none. The C++ writes it into memory. */
 export function Convert_Pixel(pixel: number, Format: WW3DFormat, rgb: Vector3): number {
   const r = fround(rgb.X * 255) & 0xff
   const g = fround(rgb.Y * 255) & 0xff
@@ -71,44 +84,117 @@ export function Convert_Pixel(pixel: number, Format: WW3DFormat, rgb: Vector3): 
   return pixel
 }
 
-/** A picture. Its lines follow each other without a gap. */
-export class SurfaceClass {
-  readonly Width: number
-  readonly Height: number
-  readonly Format: WW3DFormat
-  readonly bits: Uint8Array<ArrayBuffer>
+const d3d_desc = new D3DSURFACE_DESC()
+const sd = new SurfaceClass_SurfaceDescription()
+const osd = new SurfaceClass_SurfaceDescription()
+const rect = new RECT()
+const dest = new RECT()
+const point = new POINT()
 
-  constructor(width: number, height: number, format: WW3DFormat, bits = new Uint8Array(width * height * PixelSize(format))) {
-    this.Width = width
-    this.Height = height
-    this.Format = format
-    this.bits = bits
+/** A picture that Direct3D holds. */
+export class SurfaceClass extends RefCountClass {
+  private D3DSurface: IDirect3DSurface8 | null = null
+  private SurfaceFormat: WW3DFormat
+  private readonly lock_rect = new D3DLOCKED_RECT()
+
+  /** Create surface with desired height, width and format. */
+  constructor(width: number, height: number, format: WW3DFormat)
+  /** Create the surface from a D3D pointer */
+  constructor(d3d_surface: IDirect3DSurface8)
+  constructor(from: number | IDirect3DSurface8, height?: number, format?: WW3DFormat) {
+    super()
+    if (typeof from === 'number') {
+      this.D3DSurface = DX8Wrapper._Create_DX8_Surface(from, height!, format!)
+      this.SurfaceFormat = format!
+    } else {
+      this.Attach(from)
+      this.Get_Description(sd)
+      this.SurfaceFormat = sd.Format
+    }
   }
-  clone(): SurfaceClass { return new SurfaceClass(this.Width, this.Height, this.Format, this.bits.slice()) }
+  override destroy(): void { this.Detach() }
 
-  // Not translated yet.
-  D3DSurface: unknown = null
-  SurfaceFormat: unknown = null
-  glueEnforcer(): number { return untranslated('SurfaceClass::glueEnforcer') }
-  destroy(): void { return untranslated('SurfaceClass::~SurfaceClass') }
-  Get_Description(surface_desc: SurfaceClass_SurfaceDescription): void { return untranslated('SurfaceClass::Get_Description') }
-  Lock(pitch: Ref<number> | null): void | null { return untranslated('SurfaceClass::Lock') }
-  Unlock(): void { return untranslated('SurfaceClass::Unlock') }
-  Clear(): void { return untranslated('SurfaceClass::Clear') }
-  Copy(dstx: number, dsty: number, srcx: number, srcy: number, width: number, height: number, other: SurfaceClass | null): void { return untranslated('SurfaceClass::Copy') }
-  Copy_unsignedchar(other: number | null): void { return untranslated('SurfaceClass::Copy(const unsigned char *)') }
-  Copy_Vector2i_Vector2i_unsignedchar(min: Ref<unknown>, max: Ref<unknown>, other: number | null): void { return untranslated('SurfaceClass::Copy(Vector2i &, Vector2i &, const unsigned char *)') }
-  Stretch_Copy(dstx: number, dsty: number, dstwidth: number, dstheight: number, srcx: number, srcy: number, srcwidth: number, srcheight: number, source: SurfaceClass | null): void { return untranslated('SurfaceClass::Stretch_Copy') }
-  FindBB(min: unknown, max: unknown): void { return untranslated('SurfaceClass::FindBB') }
-  Is_Transparent_Column(column: number): boolean { return untranslated('SurfaceClass::Is_Transparent_Column') }
-  CreateCopy(width: Ref<number> | null, height: Ref<number> | null, size: Ref<number> | null, flip?: boolean): number | null { return untranslated('SurfaceClass::CreateCopy') }
-  Peek_D3D_Surface(): IDirect3DSurface8 | null { return untranslated('SurfaceClass::Peek_D3D_Surface') }
-  Attach(surface: unknown): void { return untranslated('SurfaceClass::Attach') }
-  Detach(): void { return untranslated('SurfaceClass::Detach') }
-  DrawHLine(y: number, x1: number, x2: number, color: number): void { return untranslated('SurfaceClass::DrawHLine') }
-  DrawPixel(x: number, y: number, color: number): void { return untranslated('SurfaceClass::DrawPixel') }
-  Get_Pixel(rgb: Vector3, x: number, y: number): void { return untranslated('SurfaceClass::Get_Pixel') }
-  Hue_Shift(hsv_shift: Vector3): void { return untranslated('SurfaceClass::Hue_Shift') }
-  Is_Monochrome(): boolean { return untranslated('SurfaceClass::Is_Monochrome') }
-  Get_Surface_Format(): unknown { return untranslated('SurfaceClass::Get_Surface_Format') }
+  Get_Description(surface_desc: SurfaceClass_SurfaceDescription): void {
+    DX8_ErrorCode(this.D3DSurface!.GetDesc(d3d_desc))
+    surface_desc.Format = D3DFormat_To_WW3DFormat(d3d_desc.Format)
+    surface_desc.Height = d3d_desc.Height
+    surface_desc.Width = d3d_desc.Width
+  }
+
+  /** The memory with its pitch, until Unlock. It is the same object at each call. */
+  Lock(pitch: Ref<number> | null = null): D3DLOCKED_RECT {
+    DX8_ErrorCode(this.D3DSurface!.LockRect(this.lock_rect, null, 0))
+    if (pitch) pitch.value = this.lock_rect.Pitch
+    return this.lock_rect
+  }
+  Unlock(): void { DX8_ErrorCode(this.D3DSurface!.UnlockRect()) }
+
+  /** zaps the surface memory to zero */
+  Clear(): void {
+    this.Get_Description(sd)
+    const bytes = PixelSize(sd.Format) * sd.Width
+    const { u8, offset, Pitch } = this.Lock()
+    for (let i = 0; i < sd.Height; i++) u8.fill(0, offset + i * Pitch, offset + i * Pitch + bytes)
+    this.Unlock()
+  }
+
+  /** copies the contents of one surface to another */
+  Copy(dstx: number, dsty: number, srcx: number, srcy: number, width: number, height: number, other: SurfaceClass): void {
+    this.Get_Description(sd)
+    other.Get_Description(osd)
+    rect.left = srcx
+    rect.right = Math.min(srcx + width, osd.Width)
+    rect.top = srcy
+    rect.bottom = Math.min(srcy + height, osd.Height)
+    if (sd.Format === osd.Format && sd.Width === osd.Width && sd.Height === osd.Height) {
+      point.x = dstx
+      point.y = dsty
+      DX8Wrapper._Copy_DX8_Rects(other.D3DSurface!, [rect], 1, this.D3DSurface!, [point])
+    } else {
+      dest.left = dstx
+      dest.right = Math.min(dstx + width, sd.Width)
+      dest.top = dsty
+      dest.bottom = Math.min(dsty + height, sd.Height)
+      DX8_ErrorCode(D3DXLoadSurfaceFromSurface(this.D3DSurface!, null, dest, other.D3DSurface!, null, rect, D3DX_FILTER_NONE, 0))
+    }
+  }
+
+  /** For use by TextureClass */
+  Peek_D3D_Surface(): IDirect3DSurface8 | null { return this.D3DSurface }
+  Attach(surface: IDirect3DSurface8 | null): void {
+    this.Detach()
+    this.D3DSurface = surface
+    this.D3DSurface?.AddRef()
+  }
+  Detach(): void {
+    this.D3DSurface?.Release()
+    this.D3DSurface = null
+  }
+
+  /** draws a horizontal line */
+  DrawHLine(y: number, x1: number, x2: number, color: number): void {
+    rect.bottom = y + 1
+    rect.top = y
+    rect.left = x1
+    rect.right = x2 + 1
+    const { lock_rect } = this
+    DX8_ErrorCode(this.D3DSurface!.LockRect(lock_rect, rect, 0))
+    const { offset } = lock_rect
+    const count = x2 + 1 - x1
+    switch (PixelSize(this.SurfaceFormat)) {
+      case 1:
+        lock_rect.u8.fill(color, offset, offset + count)
+        break
+      case 2:
+        lock_rect.u16.fill(color, offset >> 1, (offset >> 1) + count)
+        break
+      case 4:
+        lock_rect.u32.fill(color, offset >> 2, (offset >> 2) + count)
+        break
+    }
+    this.Unlock()
+  }
+  DrawPixel(x: number, y: number, color: number): void { this.DrawHLine(y, x, x, color) }
+
+  Get_Surface_Format(): WW3DFormat { return this.SurfaceFormat }
 }

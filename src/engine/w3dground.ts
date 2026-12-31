@@ -27,6 +27,7 @@ import type {
   TerrainTracksRenderObjClassSystem_StandIn, TextureClass, Vector3, W3DShadowManager_StandIn, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
+import { SHADE_CNST } from './shader.ts'
 
 /** Fields of 4 bytes in each vertex: x, y, z, the normal if there is an N, diffuse (A8R8G8B8), and two for each U and V. */
 export const DX8_FVF_XYZDUV1_StandIn = 6
@@ -74,13 +75,6 @@ export const ShaderClass_StandIn = {
   FOG_DISABLE: 0, GRADIENT_DISABLE: 0, GRADIENT_MODULATE: 1, SECONDARY_GRADIENT_DISABLE: 0, TEXTURING_ENABLE: 1, ALPHATEST_DISABLE: 0, ALPHATEST_ENABLE: 1, CULL_MODE_DISABLE: 0,
   CULL_MODE_ENABLE: 1, DETAILCOLOR_DISABLE: 0, DETAILCOLOR_SCALE: 2, DETAILALPHA_DISABLE: 0,
 } as const
-export const SHADE_CNST = (
-  depth_compare: number, depth_mask: number, color_mask: number, src_blend: number, dst_blend: number, fog: number, pri_grad: number, sec_grad: number, texture: number, alpha_test: number,
-  cullmode: number, post_det_color: number, post_det_alpha: number,
-): number =>
-  depth_compare | (depth_mask << 3) | (color_mask << 4) | (dst_blend << 5) | (fog << 8) | (pri_grad << 10) | (sec_grad << 13) | (src_blend << 14) | (texture << 16) | (alpha_test << 18) |
-  (cullmode << 19) | (post_det_color << 20) | (post_det_alpha << 24)
-
 const S = ShaderClass_StandIn
 /** Texturing, zbuffer, primary gradient, no blending */
 export const ShaderClass__PresetOpaqueShader = SHADE_CNST(S.PASS_LEQUAL, S.DEPTH_WRITE_ENABLE, S.COLOR_WRITE_ENABLE, S.SRCBLEND_ONE, S.DSTBLEND_ZERO, S.FOG_DISABLE, S.GRADIENT_MODULATE,

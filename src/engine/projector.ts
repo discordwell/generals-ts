@@ -16,24 +16,65 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/projector.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: projector.cpp and projector.h.
 
-import { AABoxClass, Matrix3D, Matrix4x4, MatrixMapperClass, OBBoxClass, Vector3, blank, untranslated } from './all.ts'
+import { AABoxClass } from './aabox.ts'
+import { MatrixMapperClass, MatrixMapperClass_MappingType } from './all.ts'
+import { gm_tan } from './gamemath.ts'
+import { Matrix3D } from './matrix3d.ts'
+import { Matrix4x4 } from './matrix4.ts'
+import { OBBoxClass } from './obbox.ts'
+import { Vector3 } from './vector3.ts'
 
+const fround = Math.fround
+/** Not turned, as all that are made without a Matrix3x3 */
+const localbox = new OBBoxClass()
+
+/** Something that throws a texture into the world, as a lamp throws a slide. */
 export class ProjectorClass {
-  Transform: Matrix3D = blank(() => new Matrix3D())
-  Projection: Matrix4x4 = blank(() => new Matrix4x4())
-  LocalBoundingVolume: AABoxClass = blank(() => new AABoxClass())
-  WorldBoundingVolume: OBBoxClass = blank(() => new OBBoxClass())
-  Mapper: MatrixMapperClass | null = null
-  constructor() {  }
-  destroy(): void { return untranslated('ProjectorClass::~ProjectorClass') }
-  Set_Transform(tm: Matrix3D): void { return untranslated('ProjectorClass::Set_Transform') }
-  Get_Transform(): Matrix3D { return untranslated('ProjectorClass::Get_Transform') }
-  Set_Perspective_Projection(hfov: number, vfov: number, znear: number, zfar: number): void { return untranslated('ProjectorClass::Set_Perspective_Projection') }
-  Set_Ortho_Projection(xmin: number, xmax: number, ymin: number, ymax: number, znear: number, zfar: number): void { return untranslated('ProjectorClass::Set_Ortho_Projection') }
-  Get_Bounding_Volume(): OBBoxClass { return untranslated('ProjectorClass::Get_Bounding_Volume') }
-  Compute_Texture_Coordinate(point: Vector3, set_stq: Vector3 | null): void { return untranslated('ProjectorClass::Compute_Texture_Coordinate') }
-  Peek_Mapper(): MatrixMapperClass | null { return untranslated('ProjectorClass::Peek_Mapper') }
-  Update_WS_Bounding_Volume(): void { return untranslated('ProjectorClass::Update_WS_Bounding_Volume') }
+  protected readonly Transform = new Matrix3D(true)
+  protected readonly Projection = new Matrix4x4(true)
+  protected readonly LocalBoundingVolume = new AABoxClass(new Vector3(0, 0, 0), new Vector3(1, 1, 1))
+  protected readonly WorldBoundingVolume = new OBBoxClass(new Vector3(0, 0, 0), new Vector3(1, 1, 1))
+  protected readonly Mapper = new MatrixMapperClass(0)
+
+  destroy(): void { this.Mapper.Release_Ref() }
+
+  Set_Transform(tm: Matrix3D): void {
+    this.Transform.set(tm)
+    this.Update_WS_Bounding_Volume()
+  }
+  Get_Transform(): Matrix3D { return this.Transform }
+
+  Set_Perspective_Projection(hfov: number, vfov: number, znear: number, zfar: number): void {
+    this.Mapper.Set_Type(MatrixMapperClass_MappingType.PERSPECTIVE_PROJECTION)
+    this.Projection.Init_Perspective(hfov, vfov, fround(0.1), zfar) // don't use znear for the projection matrix
+
+    const tan_hfov2 = fround(gm_tan(hfov) * 0.5)
+    const tan_vfov2 = fround(gm_tan(vfov) * 0.5)
+    const { Center, Extent } = this.LocalBoundingVolume
+    Center.Set(0, 0, fround(-fround(zfar + znear) * 0.5)) // note, zcenter is negative
+    Extent.Set(fround(zfar * tan_hfov2), fround(zfar * tan_vfov2), fround(fround(zfar - znear) * 0.5))
+    this.Update_WS_Bounding_Volume()
+  }
+  Set_Ortho_Projection(xmin: number, xmax: number, ymin: number, ymax: number, znear: number, zfar: number): void {
+    this.Mapper.Set_Type(MatrixMapperClass_MappingType.ORTHO_PROJECTION)
+    this.Projection.Init_Ortho(xmin, xmax, ymin, ymax, fround(0.1), zfar) // don't use znear for the projection matrix
+
+    const { Center, Extent } = this.LocalBoundingVolume
+    Center.Set(fround(fround(xmax + xmin) * 0.5), fround(fround(ymax + ymin) * 0.5), fround(-fround(zfar + znear) * 0.5))
+    Extent.Set(fround(fround(xmax - xmin) * 0.5), fround(fround(ymax - ymin) * 0.5), fround(fround(zfar - znear) * 0.5))
+    this.Update_WS_Bounding_Volume()
+  }
+
+  Get_Bounding_Volume(): OBBoxClass { return this.WorldBoundingVolume }
+  Compute_Texture_Coordinate(point: Vector3, set_stq: Vector3): void { this.Mapper.Compute_Texture_Coordinate(point, set_stq) }
+  Peek_Mapper(): MatrixMapperClass { return this.Mapper }
+
+  /** Recompute our world-space bounding volume */
+  protected Update_WS_Bounding_Volume(): void {
+    localbox.Center.set(this.LocalBoundingVolume.Center)
+    localbox.Extent.set(this.LocalBoundingVolume.Extent)
+    OBBoxClass.Transform(this.Transform, localbox, this.WorldBoundingVolume)
+  }
 }

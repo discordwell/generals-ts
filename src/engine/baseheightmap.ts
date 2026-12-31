@@ -1225,11 +1225,14 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
       const m_minWaterOpacity = G.TheWaterTransparency!.getFinalOverride().m_minWaterOpacity
       const maxOpacity = toInt(fround(m_minWaterOpacity * 255))
 
-      // Fill texture with alpha gradient: b, g, r and a of each pixel
+      // Fill texture with alpha gradient
+      const { u32, offset } = surf.Lock()
       for (let x = 0; x < 256; x++) {
-        surf.bits.fill(0xff, 4 * x, 4 * x + 3)
-        surf.bits[4 * x + 3] = x > maxOpacity ? maxOpacity : x
+        u32[(offset >> 2) + x] = ((x > maxOpacity ? maxOpacity : x) << 24) | 0xffffff
       }
+
+      surf.Unlock()
+      surf.Release_Ref()
 
       this.m_destAlphaTexture.Get_Filter().Set_U_Addr_Mode(TextureFilterClass_TEXTURE_ADDRESS_CLAMP)
       this.m_destAlphaTexture.Get_Filter().Set_V_Addr_Mode(TextureFilterClass_TEXTURE_ADDRESS_CLAMP)
@@ -1301,7 +1304,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
       this.setMap(pMap) // update our heightmap pointer in case it changed since last call.
       this.m_stageTwoTexture = W3DGround.parts!.newCloudMapTerrainTextureClass()
       this.m_stageThreeTexture = W3DGround.parts!.newLightMapTerrainTextureClass(this.m_macroTextureName)
-      this.m_destAlphaTexture = TextureClass.of_SurfaceClass(new SurfaceClass(256, 1, WW3DFormat.WW3D_FORMAT_A8R8G8B8), MIP_LEVELS_1)
+      this.m_destAlphaTexture = new TextureClass(256, 1, WW3DFormat.WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1)
       this.initDestAlphaLUT()
       this.allocateScorchBuffers()
 

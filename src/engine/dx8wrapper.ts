@@ -36,7 +36,7 @@ import {
   D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_DISABLE, D3DUSAGE_DEPTHSTENCIL,
   D3DUSAGE_RENDERTARGET, D3DXCreateCubeTexture, D3DXCreateTexture, D3DXCreateVolumeTexture, D3DXFilterTexture, D3DXLoadSurfaceFromSurface, D3DX_FILTER_BOX, D3D_OK, D3D_SDK_VERSION, DX8Caps,
   DX8IndexBufferClass, DX8TextureManagerClass, DX8VertexBufferClass, Debug_Statistics, DX8_FVF_XYZNDUV2, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass,
-  DynamicVBAccessClass_WriteLockClass, FAILED, FileFactoryFile, Find_POT, FtoDW, type D3DBOX, type D3DCOLOR, type D3DFORMAT, type D3DMATERIAL8, type D3DPOOL, type D3DPRIMITIVETYPE,
+  DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type D3DBOX, type D3DCOLOR, type D3DFORMAT, type D3DMATERIAL8, type D3DPOOL, type D3DPRIMITIVETYPE,
   type D3DRENDERSTATETYPE, type D3DTEXTURESTAGESTATETYPE, type D3DTRANSFORMSTATETYPE, type D3DVIEWPORT8, type HRESULT, type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8,
   type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVolumeTexture8, type IndexBufferClass, type LightClass, LightClass_LightType, type LightEnvironmentClass,
   MIP_LEVELS_1, type Matrix3D, Matrix4x4, MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass,
@@ -1266,13 +1266,6 @@ export class DX8Wrapper {
     return surface.value!
   }
 
-  static _Create_DX8_Surface_char(filename: string): IDirect3DSurface8 {
-    // If file not found, try the dds format
-    // else create a surface with missing texture in it
-    if (!Is_Available(filename) && !Is_Available(filename.replace(/\.tga$/i, '.dds'))) return MissingTexture._Create_Missing_Surface()
-    return TextureLoader.Load_Surface_Immediate(filename, WW3DFormat.WW3D_FORMAT_UNKNOWN, true)
-  }
-
   /** What is on the screen. */
   static _Get_DX8_Front_Buffer(): IDirect3DSurface8 {
     const mode = new D3DDISPLAYMODE()
@@ -1449,12 +1442,4 @@ function Remember(constants: Float32Array, reg: number, data: Float32Array, coun
     changed = true
   }
   return changed
-}
-
-function Is_Available(filename: string): boolean {
-  const file = FileFactoryFile._TheFileFactory!.Get_File(filename)
-  if (!file) return false
-  const available = file.Is_Available()
-  FileFactoryFile._TheFileFactory!.Return_File(file)
-  return available
 }

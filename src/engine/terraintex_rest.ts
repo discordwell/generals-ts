@@ -22,13 +22,11 @@ import { TextureClass, untranslated } from './all.ts'
 
 export class LightMapTerrainTextureClass extends TextureClass {
   constructor(name: string, mipLevelCount?: unknown) { super(...([] as unknown as ConstructorParameters<typeof TextureClass>)); untranslated('LightMapTerrainTextureClass::LightMapTerrainTextureClass') }
-  override glueEnforcer(): number { return untranslated('LightMapTerrainTextureClass::glueEnforcer') }
   override Apply(stage: number): void { return untranslated('LightMapTerrainTextureClass::Apply') }
 }
 
 export class ScorchTextureClass extends TextureClass {
   constructor(mipLevelCount?: unknown) { super(...([] as unknown as ConstructorParameters<typeof TextureClass>)); untranslated('ScorchTextureClass::ScorchTextureClass') }
-  override glueEnforcer(): number { return untranslated('ScorchTextureClass::glueEnforcer') }
   override Apply(stage: number): void { return untranslated('ScorchTextureClass::Apply') }
 }
 
@@ -39,7 +37,6 @@ export class CloudMapTerrainTextureClass extends TextureClass {
   m_xOffset: number = 0
   m_yOffset: number = 0
   constructor(mipLevelCount?: unknown) { super(...([] as unknown as ConstructorParameters<typeof TextureClass>)); untranslated('CloudMapTerrainTextureClass::CloudMapTerrainTextureClass') }
-  override glueEnforcer(): number { return untranslated('CloudMapTerrainTextureClass::glueEnforcer') }
   override Apply(stage: number): void { return untranslated('CloudMapTerrainTextureClass::Apply') }
   restore(): void { return untranslated('CloudMapTerrainTextureClass::restore') }
 }

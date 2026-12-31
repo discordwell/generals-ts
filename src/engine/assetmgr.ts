@@ -18,15 +18,15 @@
 
 // Translated to TypeScript and changed: assetmgr.cpp and assetmgr.h.
 //
-// References are not counted. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
+// References are counted for textures only. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
 
 import { MetalMapManagerClass, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
 import { Load_3D_Assets } from '../formats/w3d.ts'
 import {
-  CubeTextureClass, FileFactoryFile, FontCharsClass, HAnimManagerClass, HTreeManagerClass, MIP_LEVELS_1, MIP_LEVELS_ALL, MeshClass, NullPrototypeClass, PrimitivePrototypeClass,
-  TEX_CUBEMAP, TEX_REGULAR, TEX_VOLUME, TextureClass, VolumeTextureClass, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DazzleLoader, _DistLODLoader,
+  FileFactoryFile, FontCharsClass, HAnimManagerClass, HTreeManagerClass, MIP_LEVELS_1, MIP_LEVELS_ALL, MeshClass, NullPrototypeClass, PrimitivePrototypeClass,
+  TEX_REGULAR, TextureClass, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DazzleLoader, _DistLODLoader,
   _HLodLoader, _HModelLoader, _MeshLoader, _NullLoader, _RingLoader, _SphereLoader, toLower,
   type FileClass, type HAnimClass, type HTreeClass, type PrototypeClass, type PrototypeLoaderClass, type RenderObjClass,
 } from './all.ts'
@@ -240,7 +240,7 @@ export class WW3DAssetManager {
   Texture_Hash(): Map<string, TextureClass> { return this.TextureHash }
   Get_Texture(
     filename: string | null, mip_level_count: number = MIP_LEVELS_ALL, texture_format: WW3DFormat = WW3DFormat.WW3D_FORMAT_UNKNOWN, allow_compression: boolean = true,
-    type: number = TEX_REGULAR, allow_reduction: boolean = true,
+    _type: number = TEX_REGULAR, allow_reduction: boolean = true,
   ): TextureClass | null {
     // We cannot currently mip-map bumpmaps
     if (texture_format === WW3DFormat.WW3D_FORMAT_U8V8) mip_level_count = MIP_LEVELS_1
@@ -251,16 +251,19 @@ export class WW3DAssetManager {
     let tex = this.TextureHash.get(lower_case_name)
     if (!tex) {
       // Didn't have it so we have to create a new texture
-      const Class = type === TEX_CUBEMAP ? CubeTextureClass : type === TEX_VOLUME ? VolumeTextureClass : TextureClass
-      tex = new Class(lower_case_name, null, mip_level_count, texture_format, allow_compression, allow_reduction)
+      tex = new TextureClass(lower_case_name, null, mip_level_count, texture_format, allow_compression, allow_reduction)
       this.TextureHash.set(tex.Get_Texture_Name(), tex)
     }
+    tex.Add_Ref()
     return tex
   }
-  Release_All_Textures(): void { this.TextureHash.clear() }
+  Release_All_Textures(): void {
+    for (const tex of this.TextureHash.values()) tex.Release_Ref()
+    this.TextureHash.clear()
+  }
   /**
-   * In the C++ a texture is unused if nobody else has a reference to it. Here it is one that no loaded model has. Whoever still has it goes on with it, and the next Get_Texture gives
-   * another one of the same name.
+   * Of the textures that no loaded model has, those that nobody else has either are taken out. The others let their pictures go and are loaded again when somebody draws them: not everybody who
+   * lets go of a texture says so.
    */
   Release_Unused_Textures(): void {
     const used = new Set<TextureClass | null>()
@@ -269,9 +272,16 @@ export class WW3DAssetManager {
       for (let i = 0; i < robj.Get_Num_Sub_Objects(); i++) collect(robj.Get_Sub_Object(i)!)
     }
     for (const proto of this.Prototypes) if (proto instanceof PrimitivePrototypeClass) collect(proto.Proto)
-    for (const [name, tex] of this.TextureHash) if (!used.has(tex)) this.TextureHash.delete(name)
+    for (const tex of this.TextureHash.values()) {
+      if (used.has(tex)) continue
+      if (tex.Num_Refs() === 1) this.Release_Texture(tex)
+      else tex.Invalidate()
+    }
   }
-  Release_Texture(tex: TextureClass): void { this.TextureHash.delete(tex.Get_Texture_Name()) }
+  Release_Texture(tex: TextureClass): void {
+    this.TextureHash.delete(tex.Get_Texture_Name())
+    tex.Release_Ref()
+  }
 
   Get_FontChars(name: string, point_size: number, is_bold: boolean = false): FontCharsClass {
     // loop through and see if we already have the font chars and we can just return it.

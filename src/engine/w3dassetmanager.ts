@@ -18,14 +18,14 @@
 
 // Translated to TypeScript and changed: W3DAssetManager.cpp and W3DAssetManager.h.
 //
-// Without a screen (m_headless) nothing is coloured, as in the reference: it needs the pictures of the textures. Not here are the functions Report_Used_..., which only write into the log.
+// Without a screen (m_headless) nothing is coloured, as in the reference: it needs the pictures of the textures. Not here are the functions Report_Used_..., which only write into the log, and
+// Granny's models and animations.
 
-import { type Bool, HAnimClass, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import {
   Convert_Pixel, Filename_Of, HSV_To_RGB, MIP_LEVELS_ALL, MeshClass, PixelSize, PrimitivePrototypeClass, RGB_To_HSV, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH,
-  TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, toLower,
-  type RenderObjClass, type SurfaceClass, type VertexMaterialClass,
+  SurfaceClass, SurfaceClass_SurfaceDescription, TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, toLower,
+  type RenderObjClass, type VertexMaterialClass,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -36,6 +36,7 @@ const v_color = new Vector3()
 const rgb = new Vector3()
 const hsv = new Vector3()
 const hsv_color = new Vector3()
+const sd = new SurfaceClass_SurfaceDescription()
 
 const startsWithNoCase = (s: string, start: string): boolean => toLower(s.slice(0, start.length)) === toLower(start)
 
@@ -68,7 +69,6 @@ function getMeshColorMethods(mesh: MeshClass): { vertexColor: boolean; textureCo
   return { vertexColor: isHouseColorMesh(mesh), textureColor }
 }
 
-const TEAM_COLOR_PALETTE_SIZE = 16
 const houseColorScale = [255, 239, 223, 211, 195, 174, 167, 151, 135, 123, 107, 91, 79, 63, 47, 35]
 
 /** Pixels of 16 or 32 bits. */
@@ -79,45 +79,34 @@ function unitColor(color: number, set: Vector3): void {
   set.Set(fround(((color >> 16) & 0xff) / 255), fround(((color >> 8) & 0xff) / 255), fround((color & 0xff) / 255))
 }
 
-/** Generate a new color gradient palette based on reference color */
-function makePalette(Format: WW3DFormat, white: number, color: number): number[] {
+/** remapPalette16Bit and remapPalette32Bit: generate a new color gradient palette based on reference color, and replace the first 16 pixels with it */
+function remapPalette(Format: WW3DFormat, palette: Pixels, at: number, white: number, color: number): void {
   unitColor(color, v_color)
   v_color.Set(fround(v_color.X / 255), fround(v_color.Y / 255), fround(v_color.Z / 255))
-  return houseColorScale.map(scale => {
+  for (const [y, scale] of houseColorScale.entries()) {
     rgb.Set(fround(scale * v_color.X), fround(scale * v_color.Y), fround(scale * v_color.Z))
-    return Convert_Pixel(white, Format, rgb) // preset alpha to known value
-  })
-}
-/** remapPalette16Bit and remapPalette32Bit */
-function remapPalette(Format: WW3DFormat, palette: Pixels, white: number, color: number): void {
-  palette.set(makePalette(Format, white, color))
-}
-/** remapTexture16Bit and remapTexture32Bit: replaces the colors of the palette, wherever they are, with house color */
-function remapTexture(Format: WW3DFormat, palette: Pixels, data: Pixels, white: number, color: number): void {
-  const pal = makePalette(Format, white, color)
-  const from = Array.from(palette.subarray(0, TEAM_COLOR_PALETTE_SIZE))
-  for (let x = 0; x < data.length; x++) {
-    const p = from.indexOf(data[x]!)
-    if (p >= 0) data[x] = pal[p]!
+    palette[at + y] = Convert_Pixel(white, Format, rgb) // preset alpha to known value
   }
 }
 /** remapAlphaTexture16Bit (4 bits for each color) and remapAlphaTexture32Bit (8 bits): where the texture can be seen through, its color takes the hue of the house color */
-function remapAlphaTexture(data: Pixels, bits: 4 | 8, color: number): void {
+function remapAlphaTexture(dx: number, dy: number, pitch: number, data: Pixels, at: number, bits: 4 | 8, color: number): void {
   const full = (1 << bits) - 1
   unitColor(color, v_color)
   RGB_To_HSV(hsv_color, v_color)
-  for (let x = 0; x < data.length; x++) {
-    const pixel = data[x]!
-    if (full - (pixel >>> (3 * bits))) {
-      // some house color needs to show through
-      rgb.Set(fround(((pixel >>> (2 * bits)) & full) / full), fround(((pixel >>> bits) & full) / full), fround((pixel & full) / full))
-      RGB_To_HSV(hsv, rgb)
-      hsv.X = hsv_color.X
-      hsv.Y = fround(hsv.Y * hsv_color.Y)
-      HSV_To_RGB(rgb, hsv)
-      data[x] = (Math.trunc(fround(rgb.X * full)) << (2 * bits)) | (Math.trunc(fround(rgb.Y * full)) << bits) | Math.trunc(fround(rgb.Z * full))
+  for (let y = 0; y < dy; y++) {
+    for (let x = at + y * pitch, end = x + dx; x < end; x++) {
+      const pixel = data[x]!
+      if (full - (pixel >>> (3 * bits))) {
+        // some house color needs to show through
+        rgb.Set(fround(((pixel >>> (2 * bits)) & full) / full), fround(((pixel >>> bits) & full) / full), fround((pixel & full) / full))
+        RGB_To_HSV(hsv, rgb)
+        hsv.X = hsv_color.X
+        hsv.Y = fround(hsv.Y * hsv_color.Y)
+        HSV_To_RGB(rgb, hsv)
+        data[x] = (Math.trunc(fround(rgb.X * full)) << (2 * bits)) | (Math.trunc(fround(rgb.Y * full)) << bits) | Math.trunc(fround(rgb.Z * full))
+      }
+      data[x]! |= full << (3 * bits) // force alpha to opaque.
     }
-    data[x]! |= full << (3 * bits) // force alpha to opaque.
   }
 }
 
@@ -161,24 +150,37 @@ export class W3DAssetManager extends WW3DAssetManager {
    * with house color will not be affected unless they are created after this function is called.
    */
   replacePrototypeTexture(robj: RenderObjClass, oldname: string, newname: string): number {
-    return this.replaceAssetTexture(robj, this.Get_Texture(oldname)!, this.Get_Texture(newname)!)
+    // search model for old texture
+    const oldTex = this.Get_Texture(oldname)!
+    const newTex = this.Get_Texture(newname)!
+    const retCode = this.replaceAssetTexture(robj, oldTex, newTex)
+    oldTex.Release_Ref()
+    newTex.Release_Ref()
+    return retCode
   }
 
   /** Looks for a texture which has been house-color tinted. For normal textures, use Get_Texture(). */
-  private Find_Texture(name: string, color: number): TextureClass | null { return this.TextureHash.get(Munge_Texture_Name(name, color)) ?? null }
+  private Find_Texture(name: string, color: number): TextureClass | null {
+    const newtex = this.TextureHash.get(Munge_Texture_Name(name, color)) ?? null
+    newtex?.Add_Ref()
+    return newtex
+  }
   private Recolor_Texture(texture: TextureClass, color: number): TextureClass | null {
     return this.Find_Texture(texture.Get_Texture_Name(), color) ?? this.Recolor_Texture_One_Time(texture, color)
   }
-  /** The 16 first pixels are the palette. */
-  private Remap_Palette(surface: SurfaceClass, color: number, doPaletteOnly: boolean, useAlpha: boolean): void {
-    const size = PixelSize(surface.Format)
-    if (size !== 2 && size !== 4) return
-    const { buffer, byteOffset, byteLength } = surface.bits
-    const bits: Pixels = size === 2 ? new Uint16Array(buffer, byteOffset, byteLength / 2) : new Uint32Array(buffer, byteOffset, byteLength / 4)
-    const white = size === 2 ? 0xffff : 0xffffffff
-    if (doPaletteOnly) remapPalette(surface.Format, bits, white, color) // only recolor the palette which is stored in top row. Model only references these pixels.
-    else if (useAlpha) remapAlphaTexture(bits, size === 2 ? 4 : 8, color)
-    else remapTexture(surface.Format, bits, bits.subarray(surface.Width), white, color) // Recolor the image using the palette stored in top row
+  /** The first row holds the 16 colours of the palette, or all of the picture is coloured where it can be seen through. */
+  private Remap_Palette(surface: SurfaceClass, color: number, doPaletteOnly: boolean): void {
+    surface.Get_Description(sd)
+    const size = PixelSize(sd.Format)
+    const bits = surface.Lock()
+    if (size === 2) {
+      if (doPaletteOnly) remapPalette(sd.Format, bits.u16, bits.offset >> 1, 0xffff, color)
+      else remapAlphaTexture(sd.Width, sd.Height, bits.Pitch >> 1, bits.u16, bits.offset >> 1, 4, color)
+    } else if (size === 4) {
+      if (doPaletteOnly) remapPalette(sd.Format, bits.u32, bits.offset >> 2, 0xffffffff, color)
+      else remapAlphaTexture(sd.Width, sd.Height, bits.Pitch >> 2, bits.u32, bits.offset >> 2, 8, color)
+    }
+    surface.Unlock()
   }
   private Recolor_Texture_One_Time(texture: TextureClass, color: number): TextureClass | null {
     const name = texture.Get_Texture_Name()
@@ -186,14 +188,18 @@ export class W3DAssetManager extends WW3DAssetManager {
     if (name[0] === '!') return null
     // make sure texture is loaded
     if (!texture.Is_Initialized()) TextureLoader.Request_Foreground_Loading(texture)
-    const newsurf = texture.Get_Surface_Level()?.clone()
-    if (!newsurf) return null
+    const oldsurf = texture.Get_Surface_Level()
+    if (!oldsurf) return null
+    oldsurf.Get_Description(sd)
+    const { Width, Height, Format } = sd
+    const newsurf = new SurfaceClass(Width, Height, Format)
+    newsurf.Copy(0, 0, 0, 0, Width, Height, oldsurf)
 
-    const kind = name[3]
-    if (kind === 'D' || kind === 'd') this.Remap_Palette(newsurf, color, true, false) // texture only contains a palette stored in top row.
-    else if (kind === 'A' || kind === 'a') this.Remap_Palette(newsurf, color, false, true)
+    const kind = toLower(name.charAt(3))
+    if (kind === 'd') this.Remap_Palette(newsurf, color, true) // only recolor the palette which is stored in top row. Model only references these pixels.
+    else if (kind === 'a') this.Remap_Palette(newsurf, color, false)
 
-    const newtex = TextureClass.of_SurfaceClass(newsurf, texture.Get_Mip_Level_Count())
+    const newtex = new TextureClass(newsurf, texture.Get_Mip_Level_Count())
     newtex.Get_Filter().Set_Mag_Filter(texture.Get_Filter().Get_Mag_Filter())
     newtex.Get_Filter().Set_Min_Filter(texture.Get_Filter().Get_Min_Filter())
     newtex.Get_Filter().Set_Mip_Mapping(texture.Get_Filter().Get_Mip_Mapping())
@@ -201,6 +207,9 @@ export class W3DAssetManager extends WW3DAssetManager {
     newtex.Get_Filter().Set_V_Addr_Mode(texture.Get_Filter().Get_V_Addr_Mode())
     newtex.Set_Texture_Name(Munge_Texture_Name(name, color))
     this.TextureHash.set(newtex.Get_Texture_Name(), newtex)
+    newtex.Add_Ref()
+    oldsurf.Release_Ref()
+    newsurf.Release_Ref()
     return newtex
   }
 
@@ -238,7 +247,7 @@ export class W3DAssetManager extends WW3DAssetManager {
 
     if (reallyscale) rendobj.Scale(scale) // this also makes it unique
     this.Make_Unique(rendobj, reallyscale, reallycolor)
-    if (reallytexture) this.replaceAssetTexture(rendobj, this.Get_Texture(oldTexture)!, this.Get_Texture(newTexture)!)
+    if (reallytexture) this.replacePrototypeTexture(rendobj, oldTexture, newTexture)
     if (reallycolor) this.Recolor_Asset(rendobj, color)
 
     const w3dproto = new W3DPrototypeClass(rendobj, newname)
@@ -275,6 +284,7 @@ export class W3DAssetManager extends WW3DAssetManager {
       if (newtex) {
         model.Replace_Texture(oldtex, newtex)
         material.Replace_Texture(i, newtex)
+        newtex.Release_Ref()
         didRecolor = 1
       }
     }
@@ -324,15 +334,4 @@ export class W3DAssetManager extends WW3DAssetManager {
       for (let i = 0; i < material.Vertex_Material_Count(); i++) material.Peek_Vertex_Material(i).Make_Unique()
     }
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: destroy, Create_Render_Obj, Get_HAnim.
-  m_GrannyAnimManager: unknown = null
-  Report_Used_Assets(): void { return untranslated('W3DAssetManager::Report_Used_Assets') }
-  Report_Used_Prototypes(): void { return untranslated('W3DAssetManager::Report_Used_Prototypes') }
-  Report_Used_Textures(): void { return untranslated('W3DAssetManager::Report_Used_Textures') }
-  Report_Used_Font3DDatas(): void { return untranslated('W3DAssetManager::Report_Used_Font3DDatas') }
-  Report_Used_FontChars(): void { return untranslated('W3DAssetManager::Report_Used_FontChars') }
-  Make_Mesh_Unique_RenderObjClass_Bool(robj: RenderObjClass | null, colors: boolean): void { return untranslated('W3DAssetManager::Make_Mesh_Unique(RenderObjClass *, Bool)') }
-  Make_HLOD_Unique_RenderObjClass_Bool(robj: RenderObjClass | null, colors: boolean): void { return untranslated('W3DAssetManager::Make_HLOD_Unique(RenderObjClass *, Bool)') }
 }

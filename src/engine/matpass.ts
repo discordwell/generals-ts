@@ -16,33 +16,70 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/matpass.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: matpass.cpp and matpass.h.
 
-import { OBBoxClass, RefCountClass, ShaderClass, TextureClass, VertexMaterialClass, blank, untranslated } from './all.ts'
+import { DX8Wrapper, type OBBoxClass } from './all.ts'
+import { RefCountClass } from './refcount.ts'
+import { ShaderClass } from './shader.ts'
+import type { TextureClass } from './texture.ts'
+import type { VertexMaterialClass } from './vertmaterial.ts'
 
+/** Textures, a shader and a material with which a mesh is drawn once more, on top of its own: shadows, the shroud and the like. */
 export class MaterialPassClass extends RefCountClass {
-  Texture: (TextureClass | null)[] = Array.from({ length: 8 }, () => null)
-  Shader: ShaderClass = blank(() => new ShaderClass())
-  Material: VertexMaterialClass | null = null
-  EnableOnTranslucentMeshes: boolean = false
-  CullVolume: OBBoxClass | null = null
-  static EnablePerPolygonCulling: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof RefCountClass>));  }
-  override destroy(): void { return untranslated('MaterialPassClass::~MaterialPassClass') }
-  Install_Materials(): void { return untranslated('MaterialPassClass::Install_Materials') }
-  UnInstall_Materials(): void { return untranslated('MaterialPassClass::UnInstall_Materials') }
-  Set_Texture(Texture: TextureClass | null, stage?: number): void { return untranslated('MaterialPassClass::Set_Texture') }
-  Set_Shader(shader: ShaderClass): void { return untranslated('MaterialPassClass::Set_Shader') }
-  Set_Material(mat: VertexMaterialClass | null): void { return untranslated('MaterialPassClass::Set_Material') }
-  Get_Texture(stage?: number): TextureClass | null { return untranslated('MaterialPassClass::Get_Texture') }
-  Get_Material(): VertexMaterialClass | null { return untranslated('MaterialPassClass::Get_Material') }
-  Peek_Texture(stage?: number): TextureClass | null { return untranslated('MaterialPassClass::Peek_Texture') }
-  Peek_Shader(): ShaderClass { return untranslated('MaterialPassClass::Peek_Shader') }
-  Peek_Material(): VertexMaterialClass | null { return untranslated('MaterialPassClass::Peek_Material') }
-  Set_Cull_Volume(volume: OBBoxClass | null): void { return untranslated('MaterialPassClass::Set_Cull_Volume') }
-  Get_Cull_Volume(): OBBoxClass | null { return untranslated('MaterialPassClass::Get_Cull_Volume') }
-  Enable_On_Translucent_Meshes(onoff: boolean): void { return untranslated('MaterialPassClass::Enable_On_Translucent_Meshes') }
-  Is_Enabled_On_Translucent_Meshes(): boolean { return untranslated('MaterialPassClass::Is_Enabled_On_Translucent_Meshes') }
-  static Enable_Per_Polygon_Culling(onoff: boolean): void { return untranslated('MaterialPassClass::Enable_Per_Polygon_Culling') }
-  static Is_Per_Polygon_Culling_Enabled(): boolean { return untranslated('MaterialPassClass::Is_Per_Polygon_Culling_Enabled') }
+  protected static EnablePerPolygonCulling = true
+
+  protected readonly Texture: (TextureClass | null)[] = [null, null, null, null, null, null, null, null]
+  protected readonly Shader = new ShaderClass(0)
+  protected Material: VertexMaterialClass | null = null
+  protected EnableOnTranslucentMeshes = true
+  protected CullVolume: OBBoxClass | null = null
+
+  override destroy(): void {
+    for (const texture of this.Texture) texture?.Release_Ref()
+    this.Texture.fill(null)
+    this.Material?.Release_Ref()
+    this.Material = null
+  }
+
+  /** Whoever draws in a way of its own overrides these two. */
+  Install_Materials(): void {
+    DX8Wrapper.Set_Material(this.Material)
+    DX8Wrapper.Set_Shader(this.Shader)
+    for (let i = 0; i < DX8Wrapper.Get_Current_Caps().Get_Max_Textures_Per_Pass(); ++i) DX8Wrapper.Set_Texture(i, this.Texture[i]!)
+  }
+  /** reset/cleanup D3D states */
+  UnInstall_Materials(): void {}
+
+  Set_Texture(tex: TextureClass | null, stage: number = 0): void {
+    tex?.Add_Ref()
+    this.Texture[stage]?.Release_Ref()
+    this.Texture[stage] = tex
+  }
+  Set_Shader(shader: ShaderClass): void {
+    this.Shader.set(shader)
+    this.Shader.Enable_Fog('MaterialPassClass')
+  }
+  Set_Material(mat: VertexMaterialClass | null): void {
+    mat?.Add_Ref()
+    this.Material?.Release_Ref()
+    this.Material = mat
+  }
+  Get_Texture(stage: number = 0): TextureClass | null {
+    this.Texture[stage]?.Add_Ref()
+    return this.Texture[stage]!
+  }
+  Get_Material(): VertexMaterialClass | null {
+    this.Material?.Add_Ref()
+    return this.Material
+  }
+  Peek_Texture(stage: number = 0): TextureClass | null { return this.Texture[stage]! }
+  Peek_Shader(): ShaderClass { return this.Shader }
+  Peek_Material(): VertexMaterialClass | null { return this.Material }
+
+  Set_Cull_Volume(volume: OBBoxClass | null): void { this.CullVolume = volume }
+  Get_Cull_Volume(): OBBoxClass | null { return this.CullVolume }
+  Enable_On_Translucent_Meshes(onoff: boolean): void { this.EnableOnTranslucentMeshes = onoff }
+  Is_Enabled_On_Translucent_Meshes(): boolean { return this.EnableOnTranslucentMeshes }
+  static Enable_Per_Polygon_Culling(onoff: boolean): void { MaterialPassClass.EnablePerPolygonCulling = onoff }
+  static Is_Per_Polygon_Culling_Enabled(): boolean { return MaterialPassClass.EnablePerPolygonCulling }
 }

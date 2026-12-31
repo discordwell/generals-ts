@@ -20,7 +20,7 @@
 
 import {
   Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
+  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, SurfaceClass_SurfaceDescription, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -104,8 +104,9 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
       // make sure texture is actually loaded before accessing surface.
       if (!this.m_texture.Is_Initialized()) TextureLoader.Request_Foreground_Loading(this.m_texture)
 
-      const surface = this.m_texture.Get_Surface_Level()
-      if (surface) this.m_textureAspectRatio = fround(surface.Width / surface.Height)
+      const surfaceDesc = new SurfaceClass_SurfaceDescription()
+      this.m_texture.Get_Level_Description(surfaceDesc)
+      if (surfaceDesc.Height) this.m_textureAspectRatio = fround(surfaceDesc.Width / surfaceDesc.Height)
     }
 
     // Get the color components for calculation purposes.

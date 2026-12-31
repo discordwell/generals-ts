@@ -23,7 +23,8 @@
 
 import {
   Coord3D, type Drawable, type FieldParse, G, INI, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID,
-  PhysicsTurningType, type RenderObjClass, RenderObjClass_CLASSID_MESH, RenderObjClass_USER_DATA_MATERIAL_OVERRIDE, StaticNameKey, type Thing, Vector2, W3DModelDraw, W3DModelDrawModuleData,
+  PhysicsTurningType, type LinearOffsetTextureMapperClass, type RenderObjClass, RenderObjClass_CLASSID_MESH, RenderObjClass_USER_DATA_MATERIAL_OVERRIDE, StaticNameKey, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type Thing, Vector2,
+  W3DModelDraw, W3DModelDrawModuleData,
   type Xfer, ref, startsWithNoCase, sum2,
 } from './all.ts'
 
@@ -61,8 +62,6 @@ export const TREAD_LEFT = 0
 export const TREAD_RIGHT = 1
 export const TREAD_MIDDLE = 2
 export const MAX_TREADS_PER_TANK = 4
-/** TextureMapperClass::MAPPER_ID_LINEAR_OFFSET */
-const MAPPER_ID_LINEAR_OFFSET = 1
 
 /** Used to set current uv scroll amount: who draws finds it as the user data of the tread. */
 export class RenderObjClass_Material_Override {
@@ -99,8 +98,8 @@ export function findTreads(robj: RenderObjClass, treads: readonly TreadObjectInf
     if (!mat) continue
     // The C++ writes on behind the last place when the materials of one mesh fill it.
     for (let j = 0; j < mat.Vertex_Material_Count() && treadCount < MAX_TREADS_PER_TANK; j++) {
-      const mapper = mat.Peek_Vertex_Material(j)!.Peek_Mapper()
-      if (mapper && mapper.Mapper_ID() === MAPPER_ID_LINEAR_OFFSET) {
+      const mapper = mat.Peek_Vertex_Material(j).Peek_Mapper() as LinearOffsetTextureMapperClass | null
+      if (mapper && mapper.Mapper_ID() === TextureMapperClass_MAPPER_ID_LINEAR_OFFSET) {
         mapper.Set_UV_Offset_Delta(new Vector2(0, 0)) // disable automatic scrolling
         const tread = treads[treadCount]!
         tread.m_robj = subObj
