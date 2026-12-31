@@ -41,6 +41,17 @@ function turned(n: number[], m: number[]): number[] {
   return [0, 1, 2].map(c => [0, 1, 2].reduce((sum, r) => sum + n[r]! * (((r + c) % 2 ? -1 : 1) * minor(r, c)) / determinant, 0))
 }
 
+/** Whether the colour of a stage comes from its texture. Direct3D switches such a stage off, and all behind it, when it has none. */
+function readsTexture(tss: Record<number, number>): boolean {
+  const op = tss[D.D3DTSS_COLOROP]!
+  const from: number[] = []
+  if (op !== D.D3DTOP_SELECTARG2) from.push(tss[D.D3DTSS_COLORARG1]!)
+  if (op !== D.D3DTOP_SELECTARG1) from.push(tss[D.D3DTSS_COLORARG2]!)
+  if (op === D.D3DTOP_MULTIPLYADD || op === D.D3DTOP_LERP) from.push(tss[D.D3DTSS_COLORARG0]!)
+  const always: readonly number[] = [D.D3DTOP_BLENDTEXTUREALPHA, D.D3DTOP_BLENDTEXTUREALPHAPM, D.D3DTOP_BUMPENVMAP, D.D3DTOP_BUMPENVMAPLUMINANCE]
+  return always.includes(op) || from.some(arg => (arg & D.D3DTA_SELECTMASK) === D.D3DTA_TEXTURE)
+}
+
 export function expected(state: State, vertex: Vertex, under: Color): { color: Color; clip: number[] } {
   const { rs } = state
   const worldView = product(state.world, state.view)
@@ -127,6 +138,7 @@ export function expected(state: State, vertex: Vertex, under: Color): { color: C
     const { state: tss, texture } = state.stages[i]!
     const op = tss[D.D3DTSS_COLOROP]!
     if (op === D.D3DTOP_DISABLE) break
+    if (!texture && readsTexture(tss)) break
     let texel: Color = [0, 0, 0, 1]
     if (texture) {
       const c = coordinates[i]!.slice()

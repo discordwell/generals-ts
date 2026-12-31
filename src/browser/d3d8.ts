@@ -1383,6 +1383,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
         const op = tss[at + D3DTSS_COLOROP]!
         if (op <= D3DTOP_DISABLE) break
         const color = stageWord(op, tss[at + D3DTSS_COLORARG1]!, tss[at + D3DTSS_COLORARG2]!, tss[at + D3DTSS_COLORARG0]!)
+        if (!texture && samples(color, 0)) break // A stage that reads a texture and has none is off, and all behind it.
         const alpha = stageWord(tss[at + D3DTSS_ALPHAOP]!, tss[at + D3DTSS_ALPHAARG1]!, tss[at + D3DTSS_ALPHAARG2]!, tss[at + D3DTSS_ALPHAARG0]!)
         sampled = texture !== null && samples(color, alpha)
         key[to] = color | (tss[at + D3DTSS_RESULTARG] === D3DTA_TEMP ? RESULT_TEMP : 0) | (sampled ? texture!.kind << TEXTURE_SHIFT : 0)
