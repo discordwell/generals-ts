@@ -16,41 +16,109 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/GlobalLanguage.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GlobalLanguage.cpp and GlobalLanguage.h.
+//
+// Left out: Windows is asked to load the font files of m_localFonts (AddFontResource, RemoveFontResource), which belongs to whoever draws, and Language9x.ini, which only Windows 95 to Me read.
 
-import { FontDesc, INI, SubsystemInterface, blank, untranslated } from './all.ts'
+import { type FieldParse, FontDesc, G, GetRegistryLanguage, INI, INILoadType, type Ref, SubsystemInterface, REAL_TO_INT_FLOOR, format, theTypeTable } from './all.ts'
+
+const fround = Math.fround
 
 export class GlobalLanguage extends SubsystemInterface {
-  m_unicodeFontName: string = ''
-  m_unicodeFontFileName: string = ''
-  m_useHardWrap: boolean = false
-  m_militaryCaptionSpeed: number = 0
-  m_militaryCaptionDelayMS: number = 0
-  m_copyrightFont: FontDesc = blank(() => new FontDesc())
-  m_messageFont: FontDesc = blank(() => new FontDesc())
-  m_militaryCaptionTitleFont: FontDesc = blank(() => new FontDesc())
-  m_militaryCaptionFont: FontDesc = blank(() => new FontDesc())
-  m_superweaponCountdownNormalFont: FontDesc = blank(() => new FontDesc())
-  m_superweaponCountdownReadyFont: FontDesc = blank(() => new FontDesc())
-  m_namedTimerCountdownNormalFont: FontDesc = blank(() => new FontDesc())
-  m_namedTimerCountdownReadyFont: FontDesc = blank(() => new FontDesc())
-  m_drawableCaptionFont: FontDesc = blank(() => new FontDesc())
-  m_defaultWindowFont: FontDesc = blank(() => new FontDesc())
-  m_defaultDisplayStringFont: FontDesc = blank(() => new FontDesc())
-  m_tooltipFontName: FontDesc = blank(() => new FontDesc())
-  m_nativeDebugDisplay: FontDesc = blank(() => new FontDesc())
-  m_drawGroupInfoFont: FontDesc = blank(() => new FontDesc())
-  m_creditsTitleFont: FontDesc = blank(() => new FontDesc())
-  m_creditsPositionFont: FontDesc = blank(() => new FontDesc())
-  m_creditsNormalFont: FontDesc = blank(() => new FontDesc())
-  m_resolutionFontSizeAdjustment: number = 0
-  m_localFonts: (string)[] = []
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('GlobalLanguage::~GlobalLanguage') }
-  override init(): void { return untranslated('GlobalLanguage::init') }
-  override reset(): void { return untranslated('GlobalLanguage::reset') }
-  override update(): void { return untranslated('GlobalLanguage::update') }
-  adjustFontSize(theFontSize: number): number { return untranslated('GlobalLanguage::adjustFontSize') }
-  static parseFontFileName(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('GlobalLanguage::parseFontFileName') }
-  static parseFontDesc(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('GlobalLanguage::parseFontDesc') }
+  m_unicodeFontName = ''
+  m_unicodeFontFileName = ''
+  m_useHardWrap = false
+  m_militaryCaptionSpeed = 0
+  m_militaryCaptionDelayMS = 750
+  m_copyrightFont = new FontDesc()
+  m_messageFont = new FontDesc()
+  m_militaryCaptionTitleFont = new FontDesc()
+  m_militaryCaptionFont = new FontDesc()
+  m_superweaponCountdownNormalFont = new FontDesc()
+  m_superweaponCountdownReadyFont = new FontDesc()
+  m_namedTimerCountdownNormalFont = new FontDesc()
+  m_namedTimerCountdownReadyFont = new FontDesc()
+  m_drawableCaptionFont = new FontDesc()
+  m_defaultWindowFont = new FontDesc()
+  m_defaultDisplayStringFont = new FontDesc()
+  m_tooltipFontName = new FontDesc()
+  m_nativeDebugDisplay = new FontDesc()
+  m_drawGroupInfoFont = new FontDesc()
+  m_creditsTitleFont = new FontDesc()
+  m_creditsPositionFont = new FontDesc()
+  m_creditsNormalFont = new FontDesc()
+
+  m_resolutionFontSizeAdjustment = fround(0.7)
+
+  /** List of the font filenames that are in our local directory */
+  m_localFonts: string[] = []
+
+  override init(): void {
+    const fname = format('Data\\%s\\Language.ini', GetRegistryLanguage())
+
+    const ini = new INI()
+    ini.load(fname, INILoadType.INI_LOAD_OVERWRITE, null)
+  }
+
+  override reset(): void {}
+
+  override update(): void {}
+
+  /** Adjusts font size for resolution. jba. */
+  adjustFontSize(theFontSize: number): number {
+    let adjustFactor = fround(G.TheWritableGlobalData!.m_xResolution / 800)
+    adjustFactor = fround(1 + fround(fround(adjustFactor - 1) * this.m_resolutionFontSizeAdjustment))
+    if (adjustFactor < 1) adjustFactor = 1
+    if (adjustFactor > 2) adjustFactor = 2
+    const pointSize = REAL_TO_INT_FLOOR(fround(theFontSize * adjustFactor))
+    return pointSize
+  }
+
+  static parseFontDesc(ini: INI, instance: unknown, store: Ref<FontDesc>, userData: unknown): void {
+    const fontDesc = store.value
+    fontDesc.name = ini.getNextQuotedAsciiString()
+    fontDesc.size = INI.scanInt(ini.getNextToken())
+    fontDesc.bold = INI.scanBool(ini.getNextToken())
+  }
+
+  static parseFontFileName(ini: INI, instance: GlobalLanguage, store: unknown, userData: unknown): void {
+    const asciiString = ini.getNextAsciiString()
+    instance.m_localFonts.unshift(asciiString)
+  }
 }
+
+const TheGlobalLanguageDataFieldParseTable: readonly FieldParse<GlobalLanguage>[] = [
+  ['UnicodeFontName', INI.parseAsciiString, null, 'm_unicodeFontName'],
+  ['LocalFontFile', GlobalLanguage.parseFontFileName, null, 0],
+  ['MilitaryCaptionSpeed', INI.parseInt, null, 'm_militaryCaptionSpeed'],
+  ['UseHardWordWrap', INI.parseBool, null, 'm_useHardWrap'],
+  ['ResolutionFontAdjustment', INI.parseReal, null, 'm_resolutionFontSizeAdjustment'],
+  ['CopyrightFont', GlobalLanguage.parseFontDesc, null, 'm_copyrightFont'],
+  ['MessageFont', GlobalLanguage.parseFontDesc, null, 'm_messageFont'],
+  ['MilitaryCaptionTitleFont', GlobalLanguage.parseFontDesc, null, 'm_militaryCaptionTitleFont'],
+  ['MilitaryCaptionDelayMS', INI.parseInt, null, 'm_militaryCaptionDelayMS'],
+  ['MilitaryCaptionFont', GlobalLanguage.parseFontDesc, null, 'm_militaryCaptionFont'],
+  ['SuperweaponCountdownNormalFont', GlobalLanguage.parseFontDesc, null, 'm_superweaponCountdownNormalFont'],
+  ['SuperweaponCountdownReadyFont', GlobalLanguage.parseFontDesc, null, 'm_superweaponCountdownReadyFont'],
+  ['NamedTimerCountdownNormalFont', GlobalLanguage.parseFontDesc, null, 'm_namedTimerCountdownNormalFont'],
+  ['NamedTimerCountdownReadyFont', GlobalLanguage.parseFontDesc, null, 'm_namedTimerCountdownReadyFont'],
+  ['DrawableCaptionFont', GlobalLanguage.parseFontDesc, null, 'm_drawableCaptionFont'],
+  ['DefaultWindowFont', GlobalLanguage.parseFontDesc, null, 'm_defaultWindowFont'],
+  ['DefaultDisplayStringFont', GlobalLanguage.parseFontDesc, null, 'm_defaultDisplayStringFont'],
+  ['TooltipFontName', GlobalLanguage.parseFontDesc, null, 'm_tooltipFontName'],
+  ['NativeDebugDisplay', GlobalLanguage.parseFontDesc, null, 'm_nativeDebugDisplay'],
+  ['DrawGroupInfoFont', GlobalLanguage.parseFontDesc, null, 'm_drawGroupInfoFont'],
+  ['CreditsTitleFont', GlobalLanguage.parseFontDesc, null, 'm_creditsTitleFont'],
+  ['CreditsMinorTitleFont', GlobalLanguage.parseFontDesc, null, 'm_creditsPositionFont'],
+  ['CreditsNormalFont', GlobalLanguage.parseFontDesc, null, 'm_creditsNormalFont'],
+  [null, null, null, 0], // keep this last
+]
+
+/** INI::parseLanguageDefinition */
+export function parseLanguageDefinition(ini: INI): void {
+  if (!G.TheGlobalLanguageData) return
+
+  // parse the ini weapon definition
+  ini.initFromINI(G.TheGlobalLanguageData, TheGlobalLanguageDataFieldParseTable)
+}
+theTypeTable.Language = parseLanguageDefinition

@@ -24,6 +24,8 @@ export class WinDrawData {
   image: Image | null = null
   color: number = 0
   borderColor: number = 0
+
+  set(that: WinDrawData): this { this.image = that.image; this.color = that.color; this.borderColor = that.borderColor; return this }
 }
 
 export class TextDrawData {

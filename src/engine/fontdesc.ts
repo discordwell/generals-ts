@@ -16,11 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/FontDesc.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FontDesc.h, and the constructor in GlobalLanguage.cpp.
 
 export class FontDesc {
-  name: string = ''
-  size: number = 0
-  bold: boolean = false
-  constructor() {  }
+  /** name of font */
+  name = 'Arial Unicode MS'
+  /** point size */
+  size = 12
+  /** is bold? */
+  bold = false
 }

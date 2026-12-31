@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/GameWindowManager.h. Take this line away when the file is translated.
 
-import { type Bool, GameFont, GameWindow, GameWindowMessage, ICoord2D, Image, type Int, ModalWindow, type Ref, SubsystemInterface, type UnsignedShort, WinInputReturnCode, WinInstanceData, WindowLayout, WindowMsgHandledType, _ComboBoxData, _EntryData, _ListboxData, _RadioButtonData, _SliderData, _TabControlData, _TextData, untranslated } from './all.ts'
+import { type Bool, GameFont, GameWindow, type GameWindowManager_Script, GameWindowMessage, ICoord2D, Image, type Int, ModalWindow, type Ref, SubsystemInterface, type UnsignedShort, WinInputReturnCode, WinInstanceData, WindowLayout, WindowMsgHandledType, _ComboBoxData, _EntryData, _ListboxData, _RadioButtonData, _SliderData, _TabControlData, _TextData, untranslated } from './all.ts'
 
 export class WindowLayoutInfo {
   version: number = 0
@@ -32,6 +32,8 @@ export class WindowLayoutInfo {
   constructor() {  }
 }
 
+/** winCreateFromScript, winCreateLayout and freeStaticStrings stand in GameWindowManagerScript.cpp. */
+export interface GameWindowManager extends GameWindowManager_Script {}
 export class GameWindowManager extends SubsystemInterface {
   m_windowList: GameWindow | null = null
   m_windowTail: GameWindow | null = null
@@ -52,6 +54,7 @@ export class GameWindowManager extends SubsystemInterface {
   override init(): void { return untranslated('GameWindowManager::init') }
   override reset(): void { return untranslated('GameWindowManager::reset') }
   override update(): void { return untranslated('GameWindowManager::update') }
+  isDummy(): boolean { return false }
   allocateNewWindow(): GameWindow | null { return untranslated('GameWindowManager::allocateNewWindow = 0') }
   linkWindow(window: GameWindow | null): void { return untranslated('GameWindowManager::linkWindow') }
   unlinkWindow(window: GameWindow | null): void { return untranslated('GameWindowManager::unlinkWindow') }
@@ -96,9 +99,6 @@ export class GameWindowManager extends SubsystemInterface {
   gogoGadgetTextEntry(parent: GameWindow | null, status: number, x: number, y: number, width: number, height: number, instData: WinInstanceData | null, entryData: _EntryData | null, defaultFont: GameFont | null, defaultVisual: boolean): GameWindow | null { return untranslated('GameWindowManager::gogoGadgetTextEntry') }
   gogoGadgetComboBox(parent: GameWindow | null, status: number, x: number, y: number, width: number, height: number, instData: WinInstanceData | null, comboBoxDataTemplate: _ComboBoxData | null, defaultFont: GameFont | null, defaultVisual: boolean): GameWindow | null { return untranslated('GameWindowManager::gogoGadgetComboBox') }
   assignDefaultGadgetLook(gadget: GameWindow | null, defaultFont: GameFont | null, assignVisual: boolean): void { return untranslated('GameWindowManager::assignDefaultGadgetLook') }
-  winCreateFromScript(filename: string, info?: WindowLayoutInfo | null): GameWindow | null { return untranslated('GameWindowManager::winCreateFromScript') }
-  winCreateLayout(filename: string): WindowLayout | null { return untranslated('GameWindowManager::winCreateLayout') }
-  freeStaticStrings(): void { return untranslated('GameWindowManager::freeStaticStrings') }
   winCreate(parent: GameWindow | null, status: number, x: number, y: number, width: number, height: number, system: ((...args: any[]) => any) | null, instData?: WinInstanceData | null): GameWindow | null { return untranslated('GameWindowManager::winCreate') }
   winDestroy(window: GameWindow | null): number { return untranslated('GameWindowManager::winDestroy') }
   winDestroyAll(): number { return untranslated('GameWindowManager::winDestroyAll') }
@@ -123,7 +123,7 @@ export class GameWindowManager extends SubsystemInterface {
   addWindowToParent(window: GameWindow | null, parent: GameWindow | null): void { return untranslated('GameWindowManager::addWindowToParent') }
   addWindowToParentAtEnd(window: GameWindow | null, parent: GameWindow | null): void { return untranslated('GameWindowManager::addWindowToParentAtEnd') }
   winSendSystemMsg(window: GameWindow | null, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType { return untranslated('GameWindowManager::winSendSystemMsg') }
-  winSendInputMsg(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameWindowManager::winSendInputMsg') }
+  winSendInputMsg(window: GameWindow | null, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType { return untranslated('GameWindowManager::winSendInputMsg') }
   winGetWindowFromId(window: GameWindow | null, id: number): GameWindow | null { return untranslated('GameWindowManager::winGetWindowFromId') }
   winCapture(window: GameWindow | null): number { return untranslated('GameWindowManager::winCapture') }
   winRelease(window: GameWindow | null): number { return untranslated('GameWindowManager::winRelease') }

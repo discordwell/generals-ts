@@ -40,7 +40,7 @@ export class GameWindow {
   m_region: IRegion2D = blank(() => new IRegion2D())
   m_cursorX: number = 0
   m_cursorY: number = 0
-  m_userData: void | null = null
+  m_userData: unknown = null
   m_instData: WinInstanceData = blank(() => new WinInstanceData())
   m_inputData: void | null = null
   m_input: ((...args: any[]) => any) | null = null
@@ -124,7 +124,7 @@ export class GameWindow {
   winGetHiliteTextColor(): number { return untranslated('GameWindow::winGetHiliteTextColor') }
   winGetHiliteTextBorderColor(): number { return untranslated('GameWindow::winGetHiliteTextBorderColor') }
   winSetInstanceData(data: WinInstanceData | null): number { return untranslated('GameWindow::winSetInstanceData') }
-  winGetInstanceData(): WinInstanceData | null { return untranslated('GameWindow::winGetInstanceData') }
+  winGetInstanceData(): WinInstanceData { return untranslated('GameWindow::winGetInstanceData') }
   winGetUserData(): unknown { return untranslated('GameWindow::winGetUserData') }
   winSetUserData(userData: unknown): void { return untranslated('GameWindow::winSetUserData') }
   winSetParent(parent: GameWindow | null): number { return untranslated('GameWindow::winSetParent') }

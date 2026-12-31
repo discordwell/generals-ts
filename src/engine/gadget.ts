@@ -87,7 +87,7 @@ export class _ListEntryRow {
 export class _ListboxData {
   listLength: number = 0
   columns: number = 0
-  columnWidthPercentage: number | null = null
+  columnWidthPercentage: number[] | null = null
   autoScroll: boolean = false
   autoPurge: boolean = false
   scrollBar: boolean = false
@@ -95,7 +95,7 @@ export class _ListboxData {
   forceSelect: boolean = false
   scrollIfAtEnd: boolean = false
   audioFeedback: boolean = false
-  columnWidth: number | null = null
+  columnWidth: number[] | null = null
   listData: _ListEntryRow | null = null
   upButton: GameWindow | null = null
   downButton: GameWindow | null = null
@@ -136,7 +136,7 @@ export class _PushButtonData {
   colorClock: number = 0
   drawBorder: boolean = false
   colorBorder: number = 0
-  userData: void | null = null
+  userData: unknown = null
   overlayImage: Image | null = null
   altSound: string = ''
 }
@@ -156,10 +156,6 @@ export class _TabControlData {
   tabsTopLimit: number = 0
   tabsBottomLimit: number = 0
 }
-
-export function GadgetPushButtonSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetPushButtonSystem') }
-
-export function GadgetPushButtonInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetPushButtonInput') }
 
 export function GadgetCheckBoxInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetCheckBoxInput') }
 
@@ -188,10 +184,6 @@ export function GadgetVerticalSliderInput(window: GameWindow | null, msg: number
 export function GadgetVerticalSliderSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetVerticalSliderSystem') }
 
 export function GadgetProgressBarSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetProgressBarSystem') }
-
-export function GadgetStaticTextInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetStaticTextInput') }
-
-export function GadgetStaticTextSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetStaticTextSystem') }
 
 export function GadgetTextEntryInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetTextEntryInput') }
 
