@@ -101,7 +101,7 @@ export class AcademyStats extends Snapshot {
   m_vehiclesDisguised = 0
   m_firestormsCreated = 0
 
-  init(player: Player): void {
+  init(player: Player | null): void {
     if (!G.TheGameLogic) return // GUIEdit crashes on this, so bail
 
     this.m_nextUpdateFrame = (G.TheGameLogic.getFrame() + FRAMES_BETWEEN_UPDATES) >>> 0
@@ -110,7 +110,7 @@ export class AcademyStats extends Snapshot {
 
     // Init the player and cache some important information.
     this.m_player = player
-    const plyrTemplate = player.getPlayerTemplate()
+    const plyrTemplate = player!.getPlayerTemplate()
 
     if (
       !plyrTemplate ||
@@ -122,7 +122,7 @@ export class AcademyStats extends Snapshot {
 
     // Find the command set for our dozer... so we can extract information about things we can build.
     this.m_dozerCommandSet = null as CommandSet | null
-    player.iterateObjects(findDozerCommandSet, this.m_dozerCommandSet)
+    player!.iterateObjects(findDozerCommandSet, this.m_dozerCommandSet)
 
     this.m_commandCenterTemplate = null
     this.m_supplyCenterTemplate = null
@@ -229,15 +229,15 @@ export class AcademyStats extends Snapshot {
   isFirstUpdate(): boolean { return this.m_firstUpdate }
   setFirstUpdate(set: boolean): void { this.m_firstUpdate = set }
 
-  recordProduction(obj: Object, _constructer: Object | null): void {
+  recordProduction(obj: Object | null, _constructer: Object | null): void {
     const now = G.TheGameLogic!.getFrame()
 
-    if (obj.isKindOf(KindOfType.KINDOF_FS_SUPPLY_CENTER)) this.m_supplyCentersBuilt++
+    if (obj!.isKindOf(KindOfType.KINDOF_FS_SUPPLY_CENTER)) this.m_supplyCentersBuilt++
 
-    if (obj.isKindOf(KindOfType.KINDOF_DOZER)) this.m_peonsBuilt++
+    if (obj!.isKindOf(KindOfType.KINDOF_DOZER)) this.m_peonsBuilt++
 
-    if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) || obj.isKindOf(KindOfType.KINDOF_VEHICLE)) {
-      if (!obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isKindOf(KindOfType.KINDOF_HARVESTER)) {
+    if (obj!.isKindOf(KindOfType.KINDOF_INFANTRY) || obj!.isKindOf(KindOfType.KINDOF_VEHICLE)) {
+      if (!obj!.isKindOf(KindOfType.KINDOF_DOZER) && !obj!.isKindOf(KindOfType.KINDOF_HARVESTER)) {
         // How long has it been since we built our last unit?
         const idleFrames = (now - this.m_lastUnitBuiltFrame) >>> 0
 
@@ -248,41 +248,41 @@ export class AcademyStats extends Snapshot {
       }
     }
 
-    if (obj.isKindOf(KindOfType.KINDOF_HARVESTER)) this.m_gatherersBuilt++
+    if (obj!.isKindOf(KindOfType.KINDOF_HARVESTER)) this.m_gatherersBuilt++
 
-    if (obj.isKindOf(KindOfType.KINDOF_HERO)) this.m_heroesBuilt++
+    if (obj!.isKindOf(KindOfType.KINDOF_HERO)) this.m_heroesBuilt++
 
-    if (obj.isKindOf(KindOfType.KINDOF_FS_STRATEGY_CENTER)) this.m_hadAStrategyCenter = true
+    if (obj!.isKindOf(KindOfType.KINDOF_FS_STRATEGY_CENTER)) this.m_hadAStrategyCenter = true
 
-    if (obj.getContain() && obj.getContain()!.isTunnelContain()) this.m_hadATunnelNetwork = true
+    if (obj!.getContain() && obj!.getContain()!.isTunnelContain()) this.m_hadATunnelNetwork = true
 
-    if (obj.isKindOf(KindOfType.KINDOF_MONEY_HACKER) || obj.isKindOf(KindOfType.KINDOF_FS_BLACK_MARKET) || obj.isKindOf(KindOfType.KINDOF_FS_SUPPLY_DROPZONE)) {
+    if (obj!.isKindOf(KindOfType.KINDOF_MONEY_HACKER) || obj!.isKindOf(KindOfType.KINDOF_FS_BLACK_MARKET) || obj!.isKindOf(KindOfType.KINDOF_FS_SUPPLY_DROPZONE)) {
       this.m_secondaryIncomeUnitsBuilt++
     }
 
-    if (obj.isKindOf(KindOfType.KINDOF_FS_BARRACKS)) {
+    if (obj!.isKindOf(KindOfType.KINDOF_FS_BARRACKS)) {
       if (G.TheGameLogic!.getFrame() <= 300 * LOGICFRAMES_PER_SECOND) this.m_builtBarracksWithinFiveMinutes = true
     }
 
-    if (obj.isKindOf(KindOfType.KINDOF_FS_WARFACTORY)) {
+    if (obj!.isKindOf(KindOfType.KINDOF_FS_WARFACTORY)) {
       if (G.TheGameLogic!.getFrame() <= 600 * LOGICFRAMES_PER_SECOND) this.m_builtWarFactoryWithinTenMinutes = true
     }
 
-    if (obj.isKindOf(KindOfType.KINDOF_FS_ADVANCED_TECH)) {
+    if (obj!.isKindOf(KindOfType.KINDOF_FS_ADVANCED_TECH)) {
       if (G.TheGameLogic!.getFrame() <= 900 * LOGICFRAMES_PER_SECOND) this.m_builtTechStructureWithinFifteenMinutes = true
     }
 
-    if (obj.isKindOf(KindOfType.KINDOF_DISGUISER)) this.m_disguisableVehiclesBuilt++
+    if (obj!.isKindOf(KindOfType.KINDOF_DISGUISER)) this.m_disguisableVehiclesBuilt++
   }
 
-  recordUpgrade(upgrade: UpgradeTemplate, granted: boolean): void {
-    if (upgrade.getAcademyClassificationType() === AcademyClassificationType.ACT_UPGRADE_RADAR) this.m_researchedRadar = true
+  recordUpgrade(upgrade: UpgradeTemplate | null, granted: boolean): void {
+    if (upgrade!.getAcademyClassificationType() === AcademyClassificationType.ACT_UPGRADE_RADAR) this.m_researchedRadar = true
 
     if (!granted) this.m_upgradesPurchased++
   }
 
-  recordSpecialPowerUsed(spTemplate: SpecialPowerTemplate): void {
-    if (spTemplate.getAcademyClassificationType() === AcademyClassificationType.ACT_SUPERPOWER) this.m_specialPowersUsed++
+  recordSpecialPowerUsed(spTemplate: SpecialPowerTemplate | null): void {
+    if (spTemplate!.getAcademyClassificationType() === AcademyClassificationType.ACT_SUPERPOWER) this.m_specialPowersUsed++
   }
 
   recordIncome(): void {
