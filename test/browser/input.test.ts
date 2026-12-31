@@ -9,9 +9,9 @@ const { build } = await import('esbuild')
 const { chromium } = await import('playwright')
 const file = (path: string): string => JSON.stringify(fileURLToPath(new URL(`../../src/${path}`, import.meta.url)))
 
-/** Both sides in one page. keys(), wheel() and place() give what the engine would fetch now, and size is that of its picture. */
+/** Both sides in one page. keys(), wheel(), buttons() and place() give what the engine would fetch now, and size is that of its picture. */
 const both = `
-  import { DIDEVICEOBJECTDATA, DInput, G, GetMessage, HIWORD, KeyDefType, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
+  import { DIDEVICEOBJECTDATA, DInput, G, GetMessage, HIWORD, KeyDefType, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
   import { attachInput } from ${file('browser/input-page.ts')}
   import { startInput } from ${file('browser/input.ts')}
   const handlers = new Map()
@@ -21,6 +21,12 @@ const both = `
   G.TheDisplay = { getWidth: () => size[0], getHeight: () => size[1] }
   startInput(link)
   window.input = attachInput(link, document.querySelector('canvas'))
+  window.buttons = () => {
+    const names = new Map([[WM_MBUTTONDOWN, 'middle down'], [WM_MBUTTONUP, 'middle up']])
+    const list = []
+    for (let message = GetMessage(); message; message = GetMessage()) if (names.has(message.message)) list.push(names.get(message.message))
+    return list
+  }
   window.place = () => {
     const point = {}
     WinUser.user32.GetCursorPos(point)
@@ -72,6 +78,25 @@ test('mouse and keyboard of the page', async context => {
       await page.keyboard.down('Shift')
       await turn()
       deepEqual(await wheel(), 1)
+    })
+
+    await context.test('what goes down in the game goes up over a dialog of the page too', async () => {
+      await page.mouse.move(100, 100)
+      await page.mouse.down({ button: 'middle' })
+      await page.keyboard.down('ArrowDown')
+      await page.evaluate(() => {
+        const dialog = document.body.appendChild(document.createElement('dialog'))
+        for (const kind of ['keyup', 'mouseup']) dialog.addEventListener(kind, event => event.stopPropagation())
+        dialog.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%'
+        dialog.showModal()
+      })
+      await keys()
+      await page.evaluate('buttons()')
+      await page.keyboard.up('ArrowDown')
+      await page.mouse.up({ button: 'middle' })
+      deepEqual(await keys(), ['KEY_DOWN up'])
+      deepEqual(await page.evaluate('buttons()'), ['middle up'])
+      await page.evaluate(() => document.querySelector('dialog')!.remove())
     })
 
     await context.test('the engine has the mouse where the page has it, also while one of them has the picture of another size already', async () => {

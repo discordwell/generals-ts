@@ -113,7 +113,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   corner.append(words, save, more)
   canvas.after(corner)
   // What is done here is not for the game.
-  for (const kind of ['mousedown', 'mouseup', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
+  for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
 
   let isMenuOpen = false
   let frame = 0

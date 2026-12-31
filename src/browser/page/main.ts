@@ -118,7 +118,7 @@ async function offerLastFolders(): Promise<void> {
 
 const dialog = element<HTMLDialogElement>('settings')
 // What is done in it is not for the game.
-for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
+for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
 element('choices').addEventListener('click', () => dialog.showModal())
 /** Of the game that runs. */
 let applySettings = (): void => {}

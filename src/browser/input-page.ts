@@ -260,7 +260,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   }
 
   const keyUp = (event: KeyboardEvent): void => {
-    if (!isBrowsers(event)) event.preventDefault()
+    if (down.has(event.code) && !isBrowsers(event)) event.preventDefault()
     look(event)
     if (event.code === 'CapsLock' && isMac) {
       press(event.code, true)
@@ -334,11 +334,11 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   }
 
   const buttonUp = (event: MouseEvent): void => {
-    event.preventDefault()
-    if (!isHeld()) point(event)
     const released = held.has(event.button) ? event.button : event.button === 2 ? 0 : -1
     const button = held.get(released)
     if (button === undefined) return
+    event.preventDefault()
+    if (!isHeld()) point(event)
     held.delete(released)
     send({ kind: 'button', button, action: 'up', x, y, time: timeOf(event) })
   }
@@ -444,11 +444,12 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
 
   const prevent = (event: Event): void => event.preventDefault()
   addEventListener('keydown', keyDown, { signal })
-  addEventListener('keyup', keyUp, { signal })
   // On the window they come also from outside of it as long as a button is held.
   addEventListener('mousemove', move, { signal })
   addEventListener('mousedown', buttonDown, { signal })
-  addEventListener('mouseup', buttonUp, { signal })
+  // What went down in the game can go up over the links and dialogs of the page, which keep their events to themselves.
+  addEventListener('keyup', keyUp, { signal, capture: true })
+  addEventListener('mouseup', buttonUp, { signal, capture: true })
   // It tells where the mouse went, and the last mousemove may have been well inside.
   document.documentElement.addEventListener('mouseleave', move, { signal })
   addEventListener('blur', leave, { signal })
