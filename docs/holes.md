@@ -66,7 +66,7 @@ Whoever has chosen a detail keeps it.
 
 ## What went wrong for players on newer computers
 
-Each was tried in the page by machine, in Chromium on Linux with a graphics card that the processor plays.
+Each was tried in the page by machine, in Chromium on Linux with a graphics card that the processor plays, but for the last two, which follow from the code.
 
 | Fault | Here |
 |---|---|
@@ -85,7 +85,7 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 | The clock of the computer is changed in the middle of a game | The game does not notice: a day back, two days and 400 days ahead were tried |
 | One bad map in the player's folder keeps the game from starting | It is left out of the list |
 | The screen goes dark in a long recording or while one waits | It stays on while a game runs, where the browser allows it |
-| Many cores, much memory | The engine runs in one thread and never counts memory in 32 bits |
+| Many cores, much memory | The engine does not count either: it runs in a thread of its own, and a browser tells no page how much memory there really is |
 
 ### What only Windows or a hand can show
 
