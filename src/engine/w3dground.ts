@@ -194,6 +194,8 @@ export interface W3DShroud_StandIn {
   init(pMap: WorldHeightMap | null, worldCellSizeX: number, worldCellSizeY: number): void
   reset(): void
   setBorderShroudLevel(level: number): void
+  setShroudLevel(x: number, y: number, level: number, textureOnly?: boolean): void
+  render(cam: CameraClass | null): void
   getShroudTexture(): TextureClass | null
   ReleaseResources(): void
   ReAcquireResources(): void

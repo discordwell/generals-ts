@@ -16,36 +16,105 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DGameClient.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: W3DGameClient.h and W3DGameClient.cpp.
 
-import { Coord3D, DirectInputKeyboard, Display, DisplayStringManager, Drawable, DrawableStatus, FontLibrary, GameClient, GameWindowManager, InGameUI, Keyboard, Mouse, Object, Scorches, SnowManager, TerrainVisual, ThingTemplate, TimeOfDay, VideoPlayerInterface, W3DMouse, WinMainFile, untranslated } from './all.ts'
+import {
+  BinkVideoPlayer, Coord3D, DirectInputKeyboard, type Display, type DisplayStringManager, Drawable, DrawableStatus, type FontLibrary, G, GameClient, type GameWindowManager, type InGameUI, type Keyboard, type Mouse,
+  type Object, type Scorches, type SnowManager, type TerrainVisual, type ThingTemplate, type TimeOfDay, Vector3, type VideoPlayerInterface, W3DDisplay, W3DDisplayStringManager, W3DFontLibrary,
+  W3DGameWindowManager, W3DInGameUI, W3DMouse, W3DSnowManager, W3DStatusCircle, W3DTerrainVisual, W3DViewFile, WW3D, WinMainFile, toInt,
+} from './all.ts'
 
+const fround = Math.fround
+
+/** W3D implementaion of the GameClient, responsible for maintaining our drawbles, handling our GUI, and creating the display. */
 export class W3DGameClient extends GameClient {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof GameClient>));  }
-  override destroy(): void { return untranslated('W3DGameClient::~W3DGameClient') }
-  override friend_createDrawable(thing: ThingTemplate | null, statusBits?: DrawableStatus): Drawable | null { return untranslated('W3DGameClient::friend_createDrawable') }
-  override init(): void { return untranslated('W3DGameClient::init') }
-  override update(): void { return untranslated('W3DGameClient::update') }
-  override reset(): void { return untranslated('W3DGameClient::reset') }
-  override addScorch(pos: Coord3D | null, radius: number, type: Scorches): void { return untranslated('W3DGameClient::addScorch') }
-  override createRayEffectByTemplate(start: Coord3D | null, end: Coord3D | null, tmpl: ThingTemplate | null): void { return untranslated('W3DGameClient::createRayEffectByTemplate') }
-  override setTimeOfDay(tod: TimeOfDay): void { return untranslated('W3DGameClient::setTimeOfDay') }
-  override setTeamColor(red: number, green: number, blue: number): void { return untranslated('W3DGameClient::setTeamColor') }
-  override adjustLOD(adj: number): void { return untranslated('W3DGameClient::adjustLOD') }
-  override notifyTerrainObjectMoved(obj: Object | null): void { return untranslated('W3DGameClient::notifyTerrainObjectMoved') }
-  override createKeyboard(): Keyboard { return new DirectInputKeyboard() }
+  /**
+   * allocate a new drawable using the thing template for initialization.
+   * if we want to have the thing manager actually contain the pools of
+   * object and drawable storage it seems OK to have it be friends with the
+   * GameLogic/Client for those purposes, or we could put the allocation pools
+   * in the GameLogic and GameClient themselves
+   */
+  override friend_createDrawable(tmplate: ThingTemplate | null, statusBits: DrawableStatus = DrawableStatus.DRAWABLE_STATUS_NONE): Drawable | null {
+    // sanity
+    if (tmplate === null) return null
+
+    return new Drawable(tmplate, statusBits)
+  }
+
+  override addScorch(pos: Coord3D, radius: number, type: Scorches): void {
+    G.TheTerrainRenderObject?.addScorch(new Vector3(pos.x, pos.y, pos.z), radius, type)
+  }
+
+  /** create an effect that requires a start and end location */
+  override createRayEffectByTemplate(start: Coord3D, end: Coord3D, tmpl: ThingTemplate | null): void {
+    const draw = G.TheThingFactory!.newDrawable(tmpl!)
+
+    if (draw) {
+      const pos = new Coord3D()
+
+      // add to world, the location of the drawable is at the midpoint of laser
+      pos.x = fround(fround(fround(end.x - start.x) * 0.5) + start.x)
+      pos.y = fround(fround(fround(end.y - start.y) * 0.5) + start.y)
+      pos.z = fround(fround(fround(end.z - start.z) * 0.5) + start.z)
+      draw.setPosition(pos)
+
+      // add this ray effect to the list of ray effects
+      G.TheRayEffects!.addRayEffect(draw, start, end)
+    }
+  }
+
+  /** Tell all the drawables what time of day it is now */
+  override setTimeOfDay(tod: TimeOfDay): void {
+    super.setTimeOfDay(tod)
+
+    // tell cloud/water plane to update its lighting/texture
+    if (G.TheWaterRenderObj) G.TheWaterRenderObj.setTimeOfDay(tod)
+    if (G.TheW3DShadowManager) G.TheW3DShadowManager.setTimeOfDay(tod)
+
+    // tell the display to update its lighting
+    G.TheDisplay!.setTimeOfDay(tod)
+  }
+
+  override setTeamColor(red: number, green: number, blue: number): void { W3DStatusCircle.setColor(red, green, blue) }
+
+  /** temporary entry point for adjusting LOD for development testing. */
+  override adjustLOD(adj: number): void {
+    const TheGlobalData = G.TheWritableGlobalData
+    if (TheGlobalData === null) return
+
+    TheGlobalData.m_textureReductionFactor = (TheGlobalData.m_textureReductionFactor + adj) | 0
+
+    if (TheGlobalData.m_textureReductionFactor > 4) TheGlobalData.m_textureReductionFactor = 4 // 16x less resolution is probably enough.
+    if (TheGlobalData.m_textureReductionFactor < 0) TheGlobalData.m_textureReductionFactor = 0
+
+    this.setTextureReduction(TheGlobalData.m_textureReductionFactor)
+  }
+  /** The part of adjustLOD that needs a graphics card. */
+  protected setTextureReduction(factor: number): void {
+    if (WW3D.Get_Texture_Reduction() === factor) return
+    WW3D.Set_Texture_Reduction(factor, 32)
+    G.TheGameLODManager!.setCurrentTextureReduction(factor)
+    if (G.TheTerrainRenderObject) G.TheTerrainRenderObject.setTextureLOD(factor)
+  }
+
+  /** Tell the terrain that an object moved, so it can knock down trees or crush grass or whatever is appropriate. jba. */
+  override notifyTerrainObjectMoved(obj: Object): void { G.TheTerrainRenderObject?.unitMoved(obj) }
+
+  override setFrameRate(msecsPerFrame: number): void { W3DViewFile.TheW3DFrameLengthInMsec = toInt(msecsPerFrame) }
+
+  override createGameDisplay(): Display { return new W3DDisplay() }
+  override createInGameUI(): InGameUI { return new W3DInGameUI() }
+  override createWindowManager(): GameWindowManager { return new W3DGameWindowManager() }
+  override createFontLibrary(): FontLibrary { return new W3DFontLibrary() }
+  override createDisplayStringManager(): DisplayStringManager { return new W3DDisplayStringManager() }
+  override createVideoPlayer(): VideoPlayerInterface { return new BinkVideoPlayer() }
+  override createTerrainVisual(): TerrainVisual { return new W3DTerrainVisual() }
+  override createSnowManager(): SnowManager { return new W3DSnowManager() }
+  override createKeyboard(): Keyboard | null { return new DirectInputKeyboard() }
   override createMouse(): Mouse {
     const mouse = new W3DMouse()
     WinMainFile.TheWin32Mouse = mouse // global cheat for the WndProc()
     return mouse
   }
-  override createGameDisplay(): Display | null { return untranslated('W3DGameClient::createGameDisplay') }
-  override createInGameUI(): InGameUI | null { return untranslated('W3DGameClient::createInGameUI') }
-  override createWindowManager(): GameWindowManager | null { return untranslated('W3DGameClient::createWindowManager') }
-  override createFontLibrary(): FontLibrary | null { return untranslated('W3DGameClient::createFontLibrary') }
-  override createDisplayStringManager(): DisplayStringManager | null { return untranslated('W3DGameClient::createDisplayStringManager') }
-  override createVideoPlayer(): VideoPlayerInterface | null { return untranslated('W3DGameClient::createVideoPlayer') }
-  override createTerrainVisual(): TerrainVisual | null { return untranslated('W3DGameClient::createTerrainVisual') }
-  override createSnowManager(): SnowManager | null { return untranslated('W3DGameClient::createSnowManager') }
-  override setFrameRate(msecsPerFrame: number): void { return untranslated('W3DGameClient::setFrameRate') }
 }

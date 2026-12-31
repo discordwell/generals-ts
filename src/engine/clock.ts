@@ -1,6 +1,8 @@
 /** The simulation reads no clock. Where the C++ asks for the time (loading screen, time-outs of players in a network), whoever runs the engine puts one in here. */
-export const Clock = {
+export const Clock: { timeGetTime(): number; QueryPerformanceCounter(): number; now(): Date } = {
   timeGetTime: (): number => 0,
+  /** The same in milliseconds, with fractions. */
+  QueryPerformanceCounter: (): number => Clock.timeGetTime(),
   /** time() and GetLocalTime(): the dates of recordings and saved games. */
   now: (): Date => new Date(0),
 }

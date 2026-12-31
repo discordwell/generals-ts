@@ -22,12 +22,9 @@
 // The dummies of the other parts stand beside their classes: DisplayStringManagerDummy, FontLibraryDummy, MouseDummy, ViewDummy, RadarDummy.
 
 import {
-  Clock, Coord3D, Display, type DisplayStringManager, DisplayStringManagerDummy, Drawable, DrawableStatus, type FontLibrary, FontLibraryDummy, G, GameClient, GameWindow, GameWindowManager, InGameUI, type Keyboard,
-  type Mouse, MouseDummy, type Object, type Scorches, SnowManager, type TerrainVisual, type ThingTemplate, type TimeOfDay, type VideoBuffer, VideoPlayer, type VideoPlayerInterface, type View, ViewDummy,
-  Vector3, W3DAssetManager, W3DDisplay, W3DFileSystem, W3DTerrainVisual, WWMath, WindowLayoutInfo, WindowMsgHandledType, _AggregateLoader, _ParticleEmitterLoader,
+  Clock, Display, type DisplayStringManager, DisplayStringManagerDummy, type FontLibrary, FontLibraryDummy, G, GameWindow, GameWindowManager, InGameUI, type Keyboard, type Mouse, MouseDummy, SnowManager,
+  type VideoBuffer, VideoPlayer, type VideoPlayerInterface, type View, ViewDummy, W3DAssetManager, W3DDisplay, W3DFileSystem, W3DGameClient, WWMath, WindowLayoutInfo, WindowMsgHandledType, _AggregateLoader, _ParticleEmitterLoader,
 } from './all.ts'
-
-const fround = Math.fround
 
 /** A GameWindow that does nothing. */
 export class GameWindowDummy extends GameWindow {
@@ -208,69 +205,17 @@ export class HeadlessInGameUI extends InGameUI {
   override createView(): View { return new ViewDummy() }
 }
 
-export class HeadlessGameClient extends GameClient {
+/** Neither water nor shadows are there, so what they would be told goes to nobody. */
+export class HeadlessGameClient extends W3DGameClient {
   override init(): void {
     G.TheWritableGlobalData!.m_headless = true
     super.init()
   }
 
-  /**
-   * allocate a new drawable using the thing template for initialization.
-   * if we want to have the thing manager actually contain the pools of
-   * object and drawable storage it seems OK to have it be friends with the
-   * GameLogic/Client for those purposes, or we could put the allocation pools
-   * in the GameLogic and GameClient themselves
-   */
-  override friend_createDrawable(tmplate: ThingTemplate | null, statusBits: DrawableStatus = DrawableStatus.DRAWABLE_STATUS_NONE): Drawable | null {
-    // sanity
-    if (tmplate === null) return null
-
-    return new Drawable(tmplate, statusBits)
-  }
-
-  /** create an effect that requires a start and end location */
-  override createRayEffectByTemplate(start: Coord3D, end: Coord3D, tmpl: ThingTemplate | null): void {
-    const draw = G.TheThingFactory!.newDrawable(tmpl!)
-
-    if (draw) {
-      const pos = new Coord3D()
-
-      // add to world, the location of the drawable is at the midpoint of laser
-      pos.x = fround(fround(fround(end.x - start.x) * 0.5) + start.x)
-      pos.y = fround(fround(fround(end.y - start.y) * 0.5) + start.y)
-      pos.z = fround(fround(fround(end.z - start.z) * 0.5) + start.z)
-      draw.setPosition(pos)
-
-      // add this ray effect to the list of ray effects
-      G.TheRayEffects!.addRayEffect(draw, start, end)
-    }
-  }
-
-  /** Tell all the drawables what time of day it is now */
-  override setTimeOfDay(tod: TimeOfDay): void {
-    super.setTimeOfDay(tod)
-
-    // tell the display to update its lighting
-    G.TheDisplay!.setTimeOfDay(tod)
-  }
-
-  override adjustLOD(adj: number): void {
-    const TheGlobalData = G.TheWritableGlobalData
-    if (TheGlobalData === null) return
-
-    TheGlobalData.m_textureReductionFactor = (TheGlobalData.m_textureReductionFactor + adj) | 0
-
-    if (TheGlobalData.m_textureReductionFactor > 4) TheGlobalData.m_textureReductionFactor = 4 // 16x less resolution is probably enough.
-    if (TheGlobalData.m_textureReductionFactor < 0) TheGlobalData.m_textureReductionFactor = 0
-  }
-
-  override addScorch(pos: Coord3D, radius: number, type: Scorches): void {
-    G.TheTerrainRenderObject?.addScorch(new Vector3(pos.x, pos.y, pos.z), radius, type)
-  }
-  override setTeamColor(red: number, green: number, blue: number): void {}
-  /** Tells the trees and the grass that an object moved. */
-  override notifyTerrainObjectMoved(obj: Object): void {}
-  override setFrameRate(msecsPerFrame: number): void {}
+  protected override setTextureReduction(): void {}
+  override setTeamColor(): void {}
+  override notifyTerrainObjectMoved(): void {}
+  override setFrameRate(): void {}
 
   override createGameDisplay(): Display { return new DisplayDummy() }
   override createInGameUI(): InGameUI { return new HeadlessInGameUI() }
@@ -279,7 +224,6 @@ export class HeadlessGameClient extends GameClient {
   override createDisplayStringManager(): DisplayStringManager { return new DisplayStringManagerDummy() }
   /** Without films. */
   override createVideoPlayer(): VideoPlayerInterface { return new VideoPlayer() }
-  override createTerrainVisual(): TerrainVisual { return new W3DTerrainVisual() }
   override createKeyboard(): Keyboard | null { return null }
   override createMouse(): Mouse { return new MouseDummy() }
   override createSnowManager(): SnowManager { return new SnowManagerDummy() }

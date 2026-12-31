@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: W3DWater.cpp and W3DWater.h, as far as the ground needs them. The water itself only draws, except for its grid, and is an interface.
 
-import { ICoord3D, PolygonTrigger, REAL_TO_INT_FLOOR, type Matrix3D, type Ref, type RenderObjClass, type SceneClass, type Snapshot, type WaterHandle } from './all.ts'
+import { type CameraClass, ICoord3D, PolygonTrigger, REAL_TO_INT_FLOOR, type Matrix3D, type Ref, type RenderObjClass, type SceneClass, type Snapshot, type TimeOfDay, type WaterHandle } from './all.ts'
 
 const fround = Math.fround
 
@@ -34,6 +34,9 @@ export interface WaterRenderObjClass extends RenderObjClass, Snapshot {
   enableWaterGrid(state: boolean): void
   updateMapOverrides(): void
   toggleCloudLayer(state: boolean): void
+  setTimeOfDay(tod: TimeOfDay): void
+  /** renders into any required textures. */
+  updateRenderTargetTextures(cam: CameraClass): void
   ReleaseResources(): void
   ReAcquireResources(): void
   setGridHeightClamps(minz: number, maxz: number): void

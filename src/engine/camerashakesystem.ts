@@ -16,31 +16,120 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/camerashakesystem.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: camerashakesystem.h and camerashakesystem.cpp. The list of the shakers is an array.
 
-import { Vector3, blank, untranslated } from './all.ts'
+import { DEG_TO_RADF, PI, Vector3, WWMath } from './all.ts'
 
-export class CameraShakeSystemClass {
-  CameraShakerList: unknown = null
-  constructor() {  }
-  destroy(): void { return untranslated('CameraShakeSystemClass::~CameraShakeSystemClass') }
-  Add_Camera_Shake(position: Vector3, radius?: number, duration?: number, power?: number): void { return untranslated('CameraShakeSystemClass::Add_Camera_Shake') }
-  Timestep(dt: number): void { return untranslated('CameraShakeSystemClass::Timestep') }
-  IsCameraShaking(): boolean { return untranslated('CameraShakeSystemClass::IsCameraShaking') }
-  Update_Camera_Shaker(camera_position: Vector3, shaker_angles: Vector3 | null): void { return untranslated('CameraShakeSystemClass::Update_Camera_Shaker') }
-}
+const fround = Math.fround
 
+const MIN_OMEGA = DEG_TO_RADF(12.5 * 360)
+const MAX_OMEGA = DEG_TO_RADF(15 * 360)
+const END_OMEGA = DEG_TO_RADF(360)
+const MIN_PHI = DEG_TO_RADF(0)
+const MAX_PHI = DEG_TO_RADF(360)
+const AXIS_ROTATION = new Vector3(DEG_TO_RADF(7.5), DEG_TO_RADF(15), DEG_TO_RADF(5))
+
+const angles = new Vector3()
+
+/** The current state of a camera shaker. */
 export class CameraShakeSystemClass_CameraShakerClass {
-  Position: Vector3 = blank(() => new Vector3())
-  Radius: number = 0
-  Duration: number = 0
-  Intensity: number = 0
+  readonly Position: Vector3
+  Radius: number
+  Duration: number
+  Intensity: number
   ElapsedTime: number = 0
-  Omega: Vector3 = blank(() => new Vector3())
-  Phi: Vector3 = blank(() => new Vector3())
-  constructor(position: Vector3, radius: number, duration: number, power: number) { untranslated('CameraShakeSystemClass::CameraShakerClass::CameraShakeSystemClass::CameraShakerClass') }
-  destroy(): void { return untranslated('CameraShakeSystemClass::CameraShakerClass::~CameraShakerClass') }
-  Timestep(dt: number): void { return untranslated('CameraShakeSystemClass::CameraShakerClass::Timestep') }
-  Is_Expired(): boolean { return untranslated('CameraShakeSystemClass::CameraShakerClass::Is_Expired') }
-  Compute_Rotations(pos: Vector3, set_angles: Vector3 | null): void { return untranslated('CameraShakeSystemClass::CameraShakerClass::Compute_Rotations') }
+  readonly Omega = new Vector3()
+  readonly Phi = new Vector3()
+
+  constructor(position: Vector3, radius: number, duration: number, power: number) {
+    this.Position = position.clone()
+    this.Radius = radius
+    this.Duration = duration
+    this.Intensity = power
+
+    // Initialize random sinusoid values
+    this.Omega.X = WWMath.Random_Float_float_float(MIN_OMEGA, MAX_OMEGA)
+    this.Omega.Y = WWMath.Random_Float_float_float(MIN_OMEGA, MAX_OMEGA)
+    this.Omega.Z = WWMath.Random_Float_float_float(MIN_OMEGA, MAX_OMEGA)
+    this.Phi.X = WWMath.Random_Float_float_float(MIN_PHI, MAX_PHI)
+    this.Phi.Y = WWMath.Random_Float_float_float(MIN_PHI, MAX_PHI)
+    this.Phi.Z = WWMath.Random_Float_float_float(MIN_PHI, MAX_PHI)
+  }
+
+  Timestep(dt: number): void { this.ElapsedTime = fround(this.ElapsedTime + dt) }
+  Is_Expired(): boolean { return this.ElapsedTime >= this.Duration }
+
+  /**
+   * We want several different sinusiods, each with a different phase shift and frequency.  The frequency is a function of time as well, stretching the sine wave out.
+   * These waves are modulated based on the distance from the center of the "shake", the intensity of the shake, and based on the axis being affected.
+   *
+   * f(t) = intensity(t,pos) * sin( omega(t) * t + phi )
+   * intensity(t,pos) = intensity * (radius/distance) * timeremaing/totaltime
+   * omega(t) = start_omega + (end_omega - start_omega) * t
+   * phi = random(0..start_omega)
+   */
+  Compute_Rotations(pos: Vector3, set_angles: Vector3): void {
+    const { Position, Omega, Phi } = this
+    const dx = fround(pos.X - Position.X)
+    const dy = fround(pos.Y - Position.Y)
+    const dz = fround(pos.Z - Position.Z)
+    const len2 = fround(fround(fround(dx * dx) + fround(dy * dy)) + fround(dz * dz))
+
+    if (len2 > fround(this.Radius * this.Radius)) return
+
+    const intensity = fround(
+      fround(this.Intensity * fround(1 - fround(WWMath.Sqrt(len2) / this.Radius))) * fround(1 - fround(this.ElapsedTime / this.Duration)),
+    )
+    for (let i = 0; i < 3; i++) {
+      const omega = fround(Omega.at(i) + fround(fround(END_OMEGA - Omega.at(i)) * this.ElapsedTime))
+      set_angles.setAt(
+        i,
+        fround(set_angles.at(i) + fround(fround(AXIS_ROTATION.at(i) * intensity) * WWMath.Sin(fround(fround(omega * this.ElapsedTime) + Phi.at(i))))),
+      )
+
+      // Add in additional random fudge.  There seems to be a too mathematical pattern of shake with the above
+      const minor_intensity = fround(intensity * 0.5)
+      set_angles.X = fround(set_angles.X + WWMath.Random_Float_float_float(-minor_intensity, minor_intensity))
+      set_angles.Y = fround(set_angles.Y + WWMath.Random_Float_float_float(-minor_intensity, minor_intensity))
+      set_angles.Z = fround(set_angles.Z + WWMath.Random_Float_float_float(-minor_intensity, minor_intensity))
+    }
+  }
 }
+
+/** All of the logic and data needed to implement camera "shakes", which are used to simulate explosions, earthquakes, etc. */
+export class CameraShakeSystemClass {
+  readonly CameraShakerList: CameraShakeSystemClass_CameraShakerClass[] = []
+
+  destroy(): void { this.CameraShakerList.length = 0 }
+
+  /** Power is in degrees of amplitude. */
+  Add_Camera_Shake(position: Vector3, radius = 50, duration = 1.5, power = 1): void {
+    power = fround(fround(power * PI) / 180)
+    this.CameraShakerList.push(new CameraShakeSystemClass_CameraShakerClass(position, radius, duration, power))
+  }
+
+  IsCameraShaking(): boolean { return this.CameraShakerList.length > 0 }
+
+  /** Allow each camera shaker to timestep, and remove those that expired. */
+  Timestep(dt: number): void {
+    const list = this.CameraShakerList
+    let kept = 0
+    for (let i = 0; i < list.length; i++) {
+      const obj = list[i]!
+      obj.Timestep(dt)
+      if (!obj.Is_Expired()) list[kept++] = obj
+    }
+    list.length = kept
+  }
+
+  Update_Camera_Shaker(camera_position: Vector3, shaker_angles: Vector3): void {
+    // Accumulate the effects of any active camera shakers
+    angles.Set(0, 0, 0)
+    for (let i = 0; i < this.CameraShakerList.length; i++) this.CameraShakerList[i]!.Compute_Rotations(camera_position, angles)
+
+    // Clamp the result
+    for (let i = 0; i < 3; i++) shaker_angles.setAt(i, WWMath.Clamp(angles.at(i), -AXIS_ROTATION.at(i), AXIS_ROTATION.at(i)))
+  }
+}
+
+export const CameraShakerSystem = new CameraShakeSystemClass()
