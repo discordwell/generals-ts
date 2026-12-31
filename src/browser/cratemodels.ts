@@ -179,6 +179,7 @@ export class CrateModels {
   private free(tree: HTreeClass): HTreeClass {
     const copy = tree.clone()
     for (const pivot of this.pivots(copy)) pivot.IsCaptured = false
+    copy.Held_Bones = []
     return copy
   }
 

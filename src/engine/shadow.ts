@@ -51,6 +51,8 @@ export abstract class Shadow {
 
   /** if this is set, then no render will occur, even if enableShadowRender() is enabled. Used by Shroud. */
   enableShadowInvisible(isEnabled: boolean): void { this.m_isInvisibleEnabled = isEnabled }
+  /** So far from the object a part of the box can lie in which its shadow is looked for. Not in the C++. */
+  getExtent(): number { return 0 }
   enableShadowRender(isEnabled: boolean): void { this.m_isEnabled = isEnabled }
   /** release this shadow from suitable manager. */
   abstract release(): void

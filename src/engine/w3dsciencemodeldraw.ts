@@ -54,6 +54,8 @@ export class W3DScienceModelDraw extends W3DModelDraw {
     return data
   }
 
+  override placesAtDraw(): boolean { return false }
+
   /** checks a property on the local player before passing this up. The reference asks the player who is observed. */
   override doDrawModule(transformMtx: Matrix3D | null): void {
     const science = this.getW3DScienceModelDrawModuleData().m_requiredScience

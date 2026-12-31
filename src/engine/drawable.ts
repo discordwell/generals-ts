@@ -369,6 +369,8 @@ export class TintEnvelope extends Snapshot {
   override loadPostProcess(): void {}
 }
 
+/** So far its springs move a model from the place of its drawable */
+const SWAY = 5
 const anchor = new Matrix3D(true)
 /** What is drawn on the screen from here on goes with this object. */
 function tellAnchor(draw: Drawable, obj: Object): void {
@@ -505,6 +507,7 @@ export class Drawable extends Thing implements Snapshot {
   m_isLagging = false
   private m_canLag: boolean | null = null
   private m_isCatchingUp = false
+  private m_isDrawnNext = false
   /** Not in the C++: what setShadowsEnabled has said last to the draw modules, or null after one of them has decided otherwise. */
   m_hasShadows: boolean | null = null
   /** One of its draw modules leaves tracks on the ground. */
@@ -751,7 +754,10 @@ export class Drawable extends Thing implements Snapshot {
   isInstanceIdentity(): boolean { return this.m_instanceIsIdentity }
   /** get scale that will be applied to instance matrix */
   getInstanceScale(): number { return this.m_instanceScale }
-  setInstanceScale(value: number): void { this.m_instanceScale = value }
+  setInstanceScale(value: number): void {
+    this.m_instanceScale = value
+    this.forgetReach()
+  }
 
   getAmbientSoundEnabledFromScript(): boolean { return this.m_ambientSoundEnabledFromScript }
 
@@ -2275,6 +2281,7 @@ export class Drawable extends Thing implements Snapshot {
     const hasShadows = this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED
     if (this.m_hasShadows !== hasShadows && this.getObject() && !this.getObject()!.isEffectivelyDead()) this.setShadowsEnabled(hasShadows)
 
+    if (this.m_isLagging) this.catchUp(true)
     // call the database defined draw action method
     const transformMtx = (transforms[drawDepth++] ??= new Matrix3D())
     transformMtx.set(this.getTransformMatrix())
@@ -3125,10 +3132,31 @@ export class Drawable extends Thing implements Snapshot {
 
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
     this.tellPlace(this.m_cachedPos)
-    if (this.m_isCatchingUp) for (const dm of this.getDrawModulesNonDirty()) dm.followPlace()
+    if (this.m_isCatchingUp) {
+      for (const dm of this.getDrawModulesNonDirty()) if (!this.m_isDrawnNext || !dm.placesAtDraw()) dm.followPlace()
+    }
     else for (const dm of this.getDrawModules()) dm.reactToTransformChange(oldMtx, oldPos, oldAngle)
   }
   private tellPlace(pos: Coord3D): void { if (this.m_row >= 0) G.TheGameClient!.m_table.move(this.m_row, pos) }
+
+  forgetReach(): void { if (this.m_row >= 0) G.TheGameClient!.m_table.reach[this.m_row] = NaN }
+  /** So that whoever looks for what is in the picture passes by all others: DrawableTable.reach */
+  workOutReach(): void {
+    const { reach, shadowReach } = G.TheGameClient!.m_table, { Row } = this.m_instance
+    // A model with a scale is scaled three times over in HLodClass.Get_Bounding_Sphere.
+    const scale = Math.max(1, this.m_instanceScale) ** 3
+    let model = 0, shadow = 0
+    for (const dm of this.getDrawModulesNonDirty()) {
+      const robj = dm.getSceneObject()
+      if (!robj) continue
+      model = Math.max(model, dm.canLag() ? robj.Get_Reach() * scale : Infinity)
+      if (robj.Own_Shadow) shadow = Math.max(shadow, dm.canLag() ? robj.Own_Shadow.getExtent() : Infinity)
+    }
+    // The sway of a vehicle, and what is built or falls down
+    const aside = SWAY + (this.m_instanceIsIdentity ? 0 : Math.hypot(Row[3]!, Row[7]!, Row[11]!)) + (this.isKindOf(KindOfType.KINDOF_STRUCTURE) ? this.getDrawableGeometryInfo().getMaxHeightAbovePosition() : 0)
+    reach[this.m_row] = model + aside
+    shadowReach[this.m_row] = shadow === 0 ? 0 : shadow + aside
+  }
 
   /**
    * In a large battle, in place of setTransformMatrix: its object has moved. What stands in the scene for it goes there only when somebody asks where that is (RenderObjClass.Leader). Of thousands that move few are in the
@@ -3142,8 +3170,9 @@ export class Drawable extends Thing implements Snapshot {
     this.tellPlace(this.m_object!.getPosition())
     if (this.m_leavesTracks) for (const dm of modules) dm.leaveTracks()
   }
-  catchUp(): void {
+  catchUp(isDrawnNext = false): void {
     this.m_isLagging = false
+    this.m_isDrawnNext = isDrawnNext
     this.m_isCatchingUp = true
     super.setTransformMatrix(this.m_object!.getTransformMatrix())
     this.m_isCatchingUp = false
@@ -3227,6 +3256,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** Set the Drawable's instance transform. It defines the local transform of the Drawable, and is concatenated with the global transform. */
   setInstanceMatrix(instance: Matrix3D | null): void {
+    this.forgetReach()
     if (instance) {
       this.m_instance.set(instance)
       this.m_instanceIsIdentity = false

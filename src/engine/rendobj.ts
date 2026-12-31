@@ -55,6 +55,8 @@ export interface Leader {
   readonly m_isLagging: boolean
   catchUp(): void
   getPosition(): { x: number; y: number; z: number }
+  /** Something has changed that Get_Reach depends on. */
+  forgetReach(): void
 }
 
 /** An object of the 3D scene. The flags are numbers in the C++ and true or false here. */
@@ -243,7 +245,7 @@ export abstract class RenderObjClass implements MultiListObject {
     if (!(this.Bits & RenderObjClass_BOUNDING_VOLUMES_VALID)) this.Update_Cached_Bounding_Volumes()
     return this.CachedBoundingBox
   }
-  /** No point of its bounding sphere is ever farther than this from where it stands, whatever its animation does. Not in the C++. */
+  /** No point of its box is ever farther than this from where it stands, whatever its animation does. Not in the C++. */
   Get_Reach(): number { return Infinity }
   Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void {
     sphere.Center.Set(0, 0, 0)
@@ -280,7 +282,11 @@ export abstract class RenderObjClass implements MultiListObject {
   Scale(_scale: number): void {}
   Scale_float_float_float(_scalex: number, _scaley: number, _scalez: number): void {}
   /** set's a scale factor that's factored into transform matrix. */
-  Set_ObjectScale(scale: number): void { this.ObjectScale = scale }
+  Set_ObjectScale(scale: number): void {
+    if (scale === this.ObjectScale) return
+    this.ObjectScale = scale
+    this.Leader?.forgetReach()
+  }
   Get_ObjectScale(): number { return this.ObjectScale }
   /** the color that was used to modify the asset for player team color (for Generals). -MW */
   Set_ObjectColor(color: number): void { this.ObjectColor = color >>> 0 }
@@ -296,7 +302,19 @@ export abstract class RenderObjClass implements MultiListObject {
   Is_Not_Hidden_At_All(): boolean { return (this.Bits & RenderObjClass_IS_NOT_HIDDEN_AT_ALL) === RenderObjClass_IS_NOT_HIDDEN_AT_ALL }
   Set_Visible(onoff: boolean): void { this.flag(RenderObjClass_IS_VISIBLE, onoff) }
   Is_Hidden(): boolean { return !(this.Bits & RenderObjClass_IS_NOT_HIDDEN) }
-  Set_Hidden(onoff: boolean): void { this.flag(RenderObjClass_IS_NOT_HIDDEN, !onoff) }
+  Set_Hidden(onoff: boolean): void {
+    this.flag(RenderObjClass_IS_NOT_HIDDEN, !onoff)
+    if (this.Container !== null) this.Container.HiddenParts = -1
+  }
+  /** Which of the first 32 parts are hidden, a bit for each, or -1 if it has to be looked up again. Not in the C++. */
+  private HiddenParts = -1
+  Get_Hidden_Parts(): number {
+    if (this.HiddenParts < 0) {
+      this.HiddenParts = 0
+      for (let i = Math.min(this.Get_Num_Sub_Objects(), 32) - 1; i >= 0; i--) this.HiddenParts = 2 * this.HiddenParts + (this.Get_Sub_Object(i)!.Is_Hidden() ? 1 : 0)
+    }
+    return this.HiddenParts
+  }
   Is_Animation_Hidden(): boolean { return !(this.Bits & RenderObjClass_IS_NOT_ANIMATION_HIDDEN) }
   Set_Animation_Hidden(onoff: boolean): void { this.flag(RenderObjClass_IS_NOT_ANIMATION_HIDDEN, !onoff) }
   Is_Force_Visible(): boolean { return (this.Bits & RenderObjClass_IS_FORCE_VISIBLE) !== 0 }
@@ -333,6 +351,7 @@ export abstract class RenderObjClass implements MultiListObject {
     this.Validate_Cached_Bounding_Volumes()
   }
   protected Update_Sub_Object_Bits(): void {
+    this.HiddenParts = -1
     // this doesn't do anything for non-composite objects
     if (this.Get_Num_Sub_Objects() === 0) return
 

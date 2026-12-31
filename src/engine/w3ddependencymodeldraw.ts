@@ -64,6 +64,8 @@ export class W3DDependencyModelDraw extends W3DModelDraw {
     return data
   }
 
+  override placesAtDraw(): boolean { return false }
+
   /** All this does is stop the call path if we haven't been cleared to draw yet */
   override doDrawModule(transformMtx: Matrix3D | null): void {
     if (this.m_dependencyCleared) {

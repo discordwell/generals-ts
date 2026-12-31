@@ -73,6 +73,8 @@ export class HTreeClass {
   private Pivot: PivotClass[] = []
   /** Not in the C++: somebody has captured one of its bones, but for the root. */
   Is_Held = false
+  /** Which ones, but for the root, from the first to the last */
+  Held_Bones: number[] = []
   private ScaleFactor = 1
 
   Init_Default(): void {
@@ -91,6 +93,7 @@ export class HTreeClass {
     for (const pivot of copy.Pivot) if (pivot.Parent) pivot.Parent = copy.Pivot[pivot.Parent.Index]!
     copy.ScaleFactor = this.ScaleFactor
     copy.Is_Held = this.Is_Held
+    copy.Held_Bones = [...this.Held_Bones]
     return copy
   }
 
@@ -368,8 +371,15 @@ export class HTreeClass {
 
   // User control over a bone. While a bone is captured, you can over-ride the animation transform used by the bone.
   Capture_Bone(boneindex: number): void {
-    this.Pivot[boneindex]!.IsCaptured = true
-    if (boneindex > 0) this.Is_Held = true
+    const pivot = this.Pivot[boneindex]!
+    if (pivot.IsCaptured) return
+    pivot.IsCaptured = true
+    if (boneindex === 0) return
+    this.Is_Held = true
+    const { Held_Bones } = this
+    let at = Held_Bones.length
+    while (at > 0 && Held_Bones[at - 1]! > boneindex) at--
+    Held_Bones.splice(at, 0, boneindex)
   }
   Control_Bone(boneindex: number, relative_tm: Matrix3D, world_space_translation = false): void {
     this.Pivot[boneindex]!.WorldSpaceTranslation = world_space_translation

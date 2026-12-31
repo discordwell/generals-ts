@@ -20,7 +20,7 @@
 // and Granny's models.
 
 import {
-  BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
+  type AABoxClass, type Shadow, BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
   D3DCMP_NEVER, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DFVF_DIFFUSE,
   D3DFVF_XYZRHW, D3DPOINTER, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_AMBIENT, D3DRS_COLORWRITEENABLE, D3DRS_DESTBLEND, D3DRS_FILLMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE,
   D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC,
@@ -84,7 +84,8 @@ export class Outside {
   private readonly planes: number[]
 
   constructor(camera: CameraClass) { this.planes = camera.Get_Frustum().Planes.flatMap(({ D, N }) => [N.X, N.Y, N.Z, D]) }
-  has({ x, y, z }: { x: number; y: number; z: number }, reach: number): boolean {
+  has({ x, y, z }: { x: number; y: number; z: number }, reach: number): boolean { return this.hasPoint(x, y, z, reach) }
+  hasPoint(x: number, y: number, z: number, reach: number): boolean {
     const { planes } = this
     // The numbers of the exact test are rounded.
     for (let i = 0; i < planes.length; i += 4) if (x * planes[i]! + y * planes[i + 1]! + z * planes[i + 2]! - planes[i + 3]! > reach + 1) return true
@@ -218,14 +219,10 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     const newEndPoint = new Vector3()
     let hit = false
 
-    const it = new RefRenderObjListIterator(this.RenderList)
-    for (it.First(); !it.Is_Done(); ) {
-      const robj = it.Peek_Obj()
-      it.Next()
-
+    const meet = (robj: RenderObjClass): void => {
       // only intersect if it was visible or if we must test all
-      if (!(robj.Get_Collision_Type() & collisionType) || !(testAll || robj.Is_Really_Visible())) continue
-      if (rayMissesSphere(ray, robj.Get_Bounding_Sphere())) continue
+      if (!(robj.Get_Collision_Type() & collisionType) || !(testAll || robj.Is_Really_Visible())) return
+      if (rayMissesSphere(ray, robj.Get_Bounding_Sphere())) return
 
       // Do a more accurate test against object geometry
       if (robj.Cast_Ray(tempRayTest)) {
@@ -236,6 +233,15 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         ray.Set(raytest.Ray.Get_P0(), newEndPoint)
         // intersection point is at the end of shortened ray, so adjust fraction to 1.0
         result.Fraction = 1
+      }
+    }
+    if (Crate.rows && !testAll) this.forEachShown(meet)
+    else {
+      const it = new RefRenderObjListIterator(this.RenderList)
+      for (it.First(); !it.Is_Done(); ) {
+        const robj = it.Peek_Obj()
+        it.Next()
+        meet(robj)
       }
     }
 
@@ -266,31 +272,25 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         const draw = drawableInfoOf(robj)?.m_drawable
         robj.Set_Visible(robj.Is_Force_Visible() || ((!draw || draw.getDrawsInMirror()) && !camera.Cull_Sphere(robj.Get_Bounding_Sphere())))
       }
+      G.TheGameClient?.m_table.shown.fill(1)
     } else {
       const crate = this.m_customPassMode === SCENE_PASS_DEFAULT && this.Get_Extra_Pass_Polygon_Mode() === EXTRA_PASS_DISABLE ? Crate.rows : null
       crate?.begin(this)
       const outside = new Outside(camera)
-      // Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front of all the frustum planes, it is invisible.
-      for (it.First(); !it.Is_Done(); it.Next()) {
-        const robj = it.Peek_Obj()
+      // If the bounding sphere is not in front of all the frustum planes, it is invisible.
+      const look = (robj: RenderObjClass, isInSight: boolean | null = null): void => {
         if (robj.Is_Force_Visible()) {
           robj.Set_Visible(true)
           this.m_others.push(robj)
-          continue
-        }
-        const lagging = robj.Leader?.m_isLagging ? robj.Leader : null
-        if (lagging && outside.has(lagging.getPosition(), robj.Get_Reach() + (crate ? BESIDE : 0))) {
-          robj.In_Crate = false
-          robj.Set_Visible(false)
-          continue
+          return
         }
         if (Crate.rows) {
-          robj.In_Crate = crate !== null && this.goesToCrate(crate, robj, camera)
-          if (robj.In_Crate) continue
+          robj.In_Crate = crate !== null && this.goesToCrate(crate, robj, camera, isInSight)
+          if (robj.In_Crate) return
         }
         if (robj.Is_Hidden() || camera.Cull_Sphere(robj.Get_Bounding_Sphere())) {
           robj.Set_Visible(false)
-          continue
+          return
         }
 
         // need to keep track of occluders and ocludees for subsequent code.
@@ -300,7 +300,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
           drawInfo.m_flags = ERF_IS_NORMAL // clear any rendering flags that may be in effect.
           if (draw.isDrawableEffectivelyHidden() || draw.getFullyObscuredByShroud()) {
             robj.Set_Visible(false)
-            continue
+            return
           }
 
           if (draw.getEffectiveOpacity() !== 1 && this.m_translucentObjectsCount < TheGlobalData.m_maxVisibleTranslucentObjects) {
@@ -312,15 +312,91 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         robj.Set_Visible(true)
         this.m_others.push(robj)
       }
+      // Loop over all top-level RenderObjects in this scene.
+      if (Crate.rows) this.lookAtTable(outside, crate ? BESIDE : 0, look)
+      else for (it.First(); !it.Is_Done(); it.Next()) {
+        const robj = it.Peek_Obj()
+        if (robj.Leader?.m_isLagging && !robj.Is_Force_Visible() && outside.has(robj.Leader.getPosition(), Math.sqrt(3) * robj.Get_Reach())) robj.Set_Visible(false) // The sphere is one around a box around the box that turns.
+        else look(robj)
+      }
     }
 
     this.Visibility_Checked = true
     lockDirtyStuff.destroy()
   }
+  /** When the crate draws: all of the scene, but of those whose place and reach say that they are not in sight nothing is touched. */
+  private lookAtTable(outside: Outside, beside: number, look: (robj: RenderObjClass, isInSight?: boolean | null) => void): void {
+    const { drawables, places, reach, shown } = G.TheGameClient!.m_table
+    for (let row = drawables.length - 1; row >= 0; row--) {
+      const x = places[3 * row]!, y = places[3 * row + 1]!, z = places[3 * row + 2]!
+      let isOutside = outside.hasPoint(x, y, z, reach[row]! + beside)
+      if (isOutside && shown[row] === 0) continue
+      const draw = drawables[row]
+      if (!draw) continue
+      if (Number.isNaN(reach[row])) {
+        draw.workOutReach()
+        isOutside = outside.hasPoint(x, y, z, reach[row]! + beside)
+      }
+      // The place and the reach are enough for the crate, which looks for itself. What reaches nobody knows how far asks its sphere.
+      const isInSight = reach[row] === Infinity ? null : !outside.hasPoint(x, y, z, reach[row]!)
+      for (const dm of draw.getDrawModulesNonDirty()) {
+        const robj = dm.getSceneObject()
+        if (!robj || robj.Peek_Scene() !== this) continue
+        if (isOutside && !robj.Is_Force_Visible()) {
+          robj.In_Crate = false
+          robj.Set_Visible(false)
+        } else look(robj, isInSight)
+      }
+      shown[row] = isOutside ? 0 : 1
+    }
+    for (const robj of this.m_loose) look(robj)
+  }
+  private forEachShown(meet: (robj: RenderObjClass) => void): void {
+    const { drawables, shown } = G.TheGameClient!.m_table
+    for (let row = drawables.length - 1; row >= 0; row--) {
+      if (shown[row] === 0) continue
+      for (const dm of drawables[row]?.getDrawModulesNonDirty() ?? []) {
+        const robj = dm.getSceneObject()
+        if (robj && robj.Peek_Scene() === this) meet(robj)
+      }
+    }
+    for (const robj of this.m_loose) meet(robj)
+  }
+  /** The shadows of whoever stands so near to this box that a volume can reach into it. */
+  forEachShadow({ Center, Extent }: AABoxClass, update: (shadow: Shadow | null) => void): void {
+    const { drawables, places, reach, shadowReach } = G.TheGameClient!.m_table
+    for (let row = drawables.length - 1; row >= 0; row--) {
+      if (Number.isNaN(reach[row])) drawables[row]?.workOutReach()
+      const near = shadowReach[row]!
+      if (near === 0 || Math.abs(places[3 * row]! - Center.X) > Extent.X + near || Math.abs(places[3 * row + 1]! - Center.Y) > Extent.Y + near || Math.abs(places[3 * row + 2]! - Center.Z) > Extent.Z + near) continue
+      for (const dm of drawables[row]?.getDrawModulesNonDirty() ?? []) update(dm.getSceneObject()?.Own_Shadow ?? null)
+    }
+    for (const robj of this.m_loose) update(robj.Own_Shadow)
+  }
+  /** What stands in the scene without a drawable that it follows: tracks, lines, lights, what a player remembers. */
+  private readonly m_loose: RenderObjClass[] = []
+  override Add_Render_Object(obj: RenderObjClass): void {
+    super.Add_Render_Object(obj)
+    if (obj.Leader === null && !this.m_loose.includes(obj)) this.m_loose.push(obj)
+  }
+  override Remove_Render_Object(obj: RenderObjClass): void {
+    super.Remove_Render_Object(obj)
+    const at = obj.Leader === null ? this.m_loose.indexOf(obj) : -1
+    if (at >= 0) this.m_loose.splice(at, 1)
+  }
+  override Remove_All_Render_Objects(): void {
+    super.Remove_All_Render_Objects()
+    this.m_loose.length = 0
+  }
   /** Whether the crate draws it. Then it is only said here whether it is in sight. */
-  private goesToCrate(crate: Rows, robj: RenderObjClass, camera: CameraClass): boolean {
+  private goesToCrate(crate: Rows, robj: RenderObjClass, camera: CameraClass, isInSight: boolean | null): boolean {
     const info = drawableInfoOf(robj), draw = info && info.m_drawable
     if (!info || robj.Is_Hidden() || (draw && (draw.isDrawableEffectivelyHidden() || draw.getFullyObscuredByShroud()))) return false
+    if (isInSight !== null) {
+      if (!crate.takes(robj, draw)) return false
+      robj.Set_Visible(isInSight)
+      return true
+    }
     const sphere = robj.Get_Bounding_Sphere()
     sph.Center.set(sphere.Center)
     sph.Radius = sphere.Radius + BESIDE

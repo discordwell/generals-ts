@@ -10,8 +10,8 @@ const HEAD = 8, UNIT = 20, TURN_ABOUT_Z = 2
 function tank(angle: number): RenderObjClass {
   const CapTransform = new Matrix3D(true)
   CapTransform.Rotate_Z(angle)
-  const tree = { Pivot: [{ IsCaptured: false }, { IsCaptured: true, CapTransform }] }
-  return { Get_Transform: () => new Matrix3D(true), Get_HTree: () => tree, Get_Sub_Object: () => ({ Is_Hidden: () => false }), Get_ObjectColor: () => 0 } as unknown as RenderObjClass
+  const tree = { Pivot: [{ IsCaptured: false }, { IsCaptured: true, CapTransform }], Held_Bones: [1] }
+  return { Get_Transform: () => new Matrix3D(true), Get_HTree: () => tree, Get_Hidden_Parts: () => 0, Get_ObjectColor: () => 0 } as unknown as RenderObjClass
 }
 
 test('two tanks of one kind have a turret each', () => {

@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: DrawModule.h and DrawModule.cpp. Bones are given in lists whose elements the caller makes.
 
 import {
+  type RenderObjClass,
   type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType,
   type TerrainDecalType, type WeaponSlotType, type WhichTurretType, type Xfer, ref,
 } from './all.ts'
@@ -45,9 +46,13 @@ export abstract class DrawModule extends DrawableModule {
   isVisible(): boolean { return true }
   abstract reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void
   abstract reactToGeometryChange(): void
+  /** What Drawable.workOutReach asks: the model that it has in the scene. */
+  getSceneObject(): RenderObjClass | null { return null }
   /** Whether what it has in the scene stands where the drawable does, and may go there only when somebody asks (Drawable.lag). Then it has followPlace and leaveTracks. */
   canLag(): boolean { return false }
   followPlace(): void {}
+  /** doDrawModule puts it there in any case. */
+  placesAtDraw(): boolean { return false }
   leaveTracks(): void {}
   getObjectDrawInterface(): ObjectDrawInterface | null { return null }
   getDebrisDrawInterface(): DebrisDrawInterface | null { return null }

@@ -29,6 +29,7 @@
 // Left out: shadows of the terrain (DO_TERRAIN_SHADOW_VOLUMES), of ShdMeshClass, which the game does not load, and what only debug builds draw and count.
 
 import {
+  W3DDisplay,
   D3D8, AABoxClass, Animatable3DObjClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, Crate, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
   D3DCMP_LESSEQUAL, D3DCMP_NOTEQUAL, D3DCULL_CCW, D3DCULL_CW, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE,
   D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE,
@@ -800,6 +801,7 @@ export class W3DVolumetricShadow extends Shadow {
     robj.Own_Shadow = this
   }
   setRenderObjExtent(extent: Real): void { this.m_robjExtent = extent }
+  override getExtent(): number { return MAX_SHADOW_LENGTH_EXTRA_AIRBORNE_SCALE_FACTOR * this.m_robjExtent }
 
   /** The mesh of the render object, which can have changed its model since. */
   private Peek_Mesh(meshIndex: Int): MeshClass | null {
@@ -1320,9 +1322,11 @@ export class W3DVolumetricShadowManager {
     m_pDev.SetVertexShader(SHADOW_DYNAMIC_VOLUME_FVF)
 
     // step through each of our shadows and render
-    for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) {
-      if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled && !Crate.has(shadow.getRenderObject())) shadow.Update(m_pDev)
+    const update = (shadow: Shadow | null): void => {
+      if (shadow instanceof W3DVolumetricShadow && shadow.m_isEnabled && !shadow.m_isInvisibleEnabled && !Crate.has(shadow.getRenderObject())) shadow.Update(m_pDev)
     }
+    if (Crate.rows) W3DDisplay.m_3DScene!.forEachShadow(V.visibleBox, update)
+    else for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) update(shadow)
     drawVolumes(m_pDev)
 
     // change the stencil op to decrement

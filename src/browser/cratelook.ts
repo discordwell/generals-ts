@@ -118,7 +118,7 @@ export class RowWriter {
     writeTurn(Row, scale, i16, 2 * at + 8)
     u32[at + 6] = known.look! | (models.animation(known, motion) << 16)
     let hidden = known.others.length > 0 ? known.others[robj.Get_LOD_Level()]! : 0
-    if (tree) for (let i = 0; i < known.parts && i < MESHES_WITH_A_BIT; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) hidden |= 1 << i
+    if (tree) hidden |= robj.Get_Hidden_Parts()
     u32[at + 7] = hidden
     for (let i = 0; i < 3; i++) i16[2 * at + 16 + i] = tint[i]! * 8192
     i16[2 * at + 19] = Math.round(opacity * 65535)
@@ -141,7 +141,7 @@ export class RowWriter {
   private hold(tree: HTreeClass): void {
     const pivots = this.models.pivots(tree)
     // The original never asks whether the root is held.
-    for (let bone = 1; bone < pivots.length; bone++) if (pivots[bone]!.IsCaptured) this.control(bone, pivots[bone]!.CapTransform)
+    for (const bone of tree.Held_Bones) this.control(bone, pivots[bone]!.CapTransform)
   }
   /** A bone is moved, then turned about z, y and x. Nearly always it is one of these. */
   private control(bone: number, { Row }: Matrix3D): void {

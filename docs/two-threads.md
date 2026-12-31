@@ -60,6 +60,18 @@ A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of 
 
 Nothing else crosses the cut: the page sends mouse and keys to the engine's worker as before, and picking asks the camera and the models that the engine has.
 
+## What nobody sees
+
+In a battle of 1,000 against 1,000 some 400 units are in the picture. For the others the engine's worker only notes where they are.
+
+- **A table of all drawables** (`GameClient.m_table`, `src/engine/drawabletable.ts`): where each one is, and how far its models reach from there whatever their animations do (`Drawable.workOutReach`). Who is near the picture, below the mouse or throws
+  a shadow into it is read off these arrays, and none of the other objects is touched. What stands in the scene without a drawable of its own model, such as lines, tracks and what a player remembers, is in a short list beside it (`RTS3DScene.m_loose`).
+- **In a large battle a model follows its unit when somebody asks** (`Drawable.lag`). `Get_Transform`, `Get_Bounding_Sphere`, `Get_Bone_Transform_int` and all others of `RenderObjClass` let it catch up first, and so do the functions of `Drawable`. Whoever reads
+  one of their fields past these functions gets an old place.
+- **A particle system sleeps** until its next burst, or until somebody starts it, when it has no particles (`ParticleSystem.getRest`). When it wakes up its counters and its last place are what they would have been.
+- **How the shroud lies on a unit** is read off an array with a byte for each cell and player (`PartitionManager.m_cellShrouds`). As long as its cells lie the same the answer is the same.
+- **Draw modules** turn wheels and turrets and let guns recoil for whoever is at most some 120 away from what the camera sees, beside his own size. Who comes nearer goes on from where he stopped, as in the original, which has a larger box around the picture for that.
+
 ## One thread
 
 The engine draws by itself as long as the address of the page does not end in `?draw=new`, when the worker that draws has no WebGL 2 (its first letter says so), and for whoever needs the picture back at once, such as `judge/pictures.ts`. It is the same

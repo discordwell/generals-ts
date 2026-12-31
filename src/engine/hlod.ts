@@ -297,8 +297,7 @@ export class HLodClass extends Animatable3DObjClass {
     }
     const { Model, BoneIndex } = this.Lod[this.Lod.length - 1]!.Nodes[this.BoundingBoxIndex]!
     if (!(Model instanceof OBBoxRenderObjClass)) return Infinity
-    // A box that turns lies in one around it, no side of which is longer than the first from corner to corner.
-    return this.HTree!.Get_Reach(BoneIndex, motion) + Model.Get_Local_Center().Length() + Math.sqrt(3) * Model.Get_Local_Extent().Length()
+    return this.HTree!.Get_Reach(BoneIndex, motion) + Model.Get_Local_Center().Length() + Model.Get_Local_Extent().Length()
   }
   override Get_Bounding_Box(): AABoxClass {
     if (this.BoundingBoxIndex >= 0) {
@@ -419,6 +418,7 @@ export class HLodClass extends Animatable3DObjClass {
 
   override Set_Animation_HAnimClass_float_int(motion: HAnimClass | null, frame: number, mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {
     super.Set_Animation_HAnimClass_float_int(motion, frame, mode)
+    this.Leader?.forgetReach()
     this.Set_Sub_Object_Transforms_Dirty(true)
   }
 
@@ -504,6 +504,7 @@ export class HLodClass extends Animatable3DObjClass {
 
   override Update_Obj_Space_Bounding_Volumes(): void {
     this.ReachMotion = undefined
+    this.Leader?.forgetReach()
     // Do we still have a valid bounding box index?
     const high_lod = this.Lod.at(-1)!.Nodes
     if (high_lod[this.BoundingBoxIndex]?.Model.Class_ID() !== RenderObjClass_CLASSID_OBBOX) this.BoundingBoxIndex = -1

@@ -1006,11 +1006,14 @@ export class W3DModelDraw_WeaponRecoilInfo {
   m_shift = 0
   /** how fast the gun barrel is recoiling */
   m_recoilRate = 0
+  /** Not in the C++: the model whose muzzle flash is hidden already. */
+  m_flashHiddenIn: RenderObjClass | null = null
 
   clear(): void {
     this.m_state = IDLE
     this.m_shift = 0
     this.m_recoilRate = 0
+    this.m_flashHiddenIn = null
   }
 }
 
@@ -1237,12 +1240,14 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
   /** frees all shadow resources used by this module - used by Options screen. */
   override releaseShadows(): void {
+    this.getDrawable()!.forgetReach()
     if (this.m_shadow) this.m_shadow.release()
     this.m_shadow = null
   }
 
   /** create shadow resources if not already present. Used by Options screen. */
   override allocateShadows(): void {
+    this.getDrawable()!.forgetReach()
     const tmplate = this.getDrawable()!.getTemplate()!
 
     // Check if we don't already have a shadow but need one for this type of model.
@@ -1469,6 +1474,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
   /** The loop that stands in the C++ both in doHideShowSubObjs and in updateSubObjects. */
   private hideShowEach(vec: readonly ModelConditionInfo_HideShowSubObjInfo[]): void {
+    for (const recoils of this.m_weaponRecoilInfoVec) for (const recoil of recoils) recoil.m_flashHiddenIn = null
     const renderObject = this.m_renderObject!
     for (const it of vec) {
       const objIndex = ref(0)
@@ -1559,7 +1565,13 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       for (let i = 0; i < barrels.length; ++i) {
         const barrel = barrels[i]!
         const recoil = recoils[i]!
-        if (barrel.m_muzzleFlashBone !== 0) barrel.setMuzzleFlashHidden(this.m_renderObject, recoil.m_state !== RECOIL_START)
+        if (barrel.m_muzzleFlashBone !== 0) {
+          const isHidden = recoil.m_state !== RECOIL_START
+          if (!isHidden || recoil.m_flashHiddenIn !== this.m_renderObject) {
+            barrel.setMuzzleFlashHidden(this.m_renderObject, isHidden)
+            recoil.m_flashHiddenIn = isHidden ? this.m_renderObject : null
+          }
+        }
 
         const TINY_RECOIL = fround(0.01)
         if (barrel.m_recoilBone !== 0) {
@@ -1898,12 +1910,13 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
           }
         }
 
+        this.m_renderObject.Leader = draw
+        draw.forgetReach()
         // add render object to our scene
         if (W3DDisplay.m_3DScene !== null) W3DDisplay.m_3DScene.Add_Render_Object(this.m_renderObject)
 
         // tie in our drawable as the user data pointer in the render object
         this.m_renderObject.Set_User_Data(draw.getDrawableInfo())
-        this.m_renderObject.Leader = draw
 
         this.setTerrainDecal(draw.getTerrainDecalType())
 
@@ -2143,6 +2156,8 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     this.followPlace()
     this.leaveTracks()
   }
+  override getSceneObject(): RenderObjClass | null { return this.m_renderObject }
+  override placesAtDraw(): boolean { return true }
   override canLag(): boolean { return this.getW3DModelDrawModuleData().m_attachToDrawableBone === '' }
   /** set the position of our render object */
   override followPlace(): void {
@@ -2214,6 +2229,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       }
       const recoil = this.m_weaponRecoilInfoVec[wslot]![specificBarrelToUse]!
       recoil.m_state = RECOIL_START
+      recoil.m_flashHiddenIn = null
       recoil.m_recoilRate = this.getW3DModelDrawModuleData().m_initialRecoil
       if (info.m_muzzleFlashBone !== 0) info.setMuzzleFlashHidden(this.m_renderObject, false)
     }

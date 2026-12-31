@@ -14,12 +14,17 @@ export class DrawableTable {
   turn = 1
   /** Whether its models do not show its conditions yet (m_isModelDirty) */
   dirty = new Uint8Array(1024)
+  /** No point of its models is ever farther from its place than this, and no shadow of a volume begins farther. NaN: Drawable.workOutReach has to say it. */
+  reach = new Float32Array(1024)
+  shadowReach = new Float32Array(1024)
+  /** Whether one of its models can be marked as in sight, or as drawn by the crate */
+  shown = new Uint8Array(1024)
   private holes = 0
 
   add(draw: Drawable): number {
     const row = this.drawables.push(draw) - 1
     if (row === this.dirty.length) {
-      const { before, dirty, movedIn, places } = this
+      const { before, dirty, movedIn, places, reach, shadowReach, shown } = this
       this.dirty = new Uint8Array(2 * row)
       this.dirty.set(dirty)
       this.places = new Float32Array(6 * row)
@@ -28,7 +33,15 @@ export class DrawableTable {
       this.before.set(before)
       this.movedIn = new Int32Array(2 * row)
       this.movedIn.set(movedIn)
+      this.reach = new Float32Array(2 * row)
+      this.reach.set(reach)
+      this.shadowReach = new Float32Array(2 * row)
+      this.shadowReach.set(shadowReach)
+      this.shown = new Uint8Array(2 * row)
+      this.shown.set(shown)
     }
+    this.reach[row] = NaN
+    this.shown[row] = 1
     this.dirty[row] = 0
     this.movedIn[row] = 0
     return row
@@ -61,7 +74,7 @@ export class DrawableTable {
 
   /** Nobody may be on his way through the rows. */
   closeHoles(): void {
-    const { before, dirty, drawables, movedIn, places } = this
+    const { before, dirty, drawables, movedIn, places, reach, shadowReach, shown } = this
     if (this.holes < 256 || this.holes < drawables.length / 4) return
     let to = 0
     for (let from = 0; from < drawables.length; from++) {
@@ -71,6 +84,9 @@ export class DrawableTable {
       draw.m_row = to
       dirty[to] = dirty[from]!
       movedIn[to] = movedIn[from]!
+      reach[to] = reach[from]!
+      shadowReach[to] = shadowReach[from]!
+      shown[to] = shown[from]!
       places.copyWithin(3 * to, 3 * from, 3 * from + 3)
       before.copyWithin(3 * to, 3 * from, 3 * from + 3)
       to++
