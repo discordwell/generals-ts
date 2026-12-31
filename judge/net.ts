@@ -1,10 +1,12 @@
 /**
  * Proves the relay and the clients (src/net) without the game: robots play hours of games over invented lines in invented time, and everybody has to have the same frames.
  *
- *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes
+ *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes. With --write the rows of the usual line go into docs/multiplayer.md
  *   node judge/net.ts --random 1000 [--seed 1]                    so many short games in which anything happens at any time: afterwards all have the same frames, and nobody stands still
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
@@ -95,26 +97,26 @@ function difference(robots: Robot[]): number | null {
   return null
 }
 
-const socket = (roundTrip: number, loss = 0, more: Partial<LineKind> = {}): LineKind => ({ roundTrip, loss, jitter: 10, isReliable: true, ...more })
-const loose = (roundTrip: number, loss = 0, more: Partial<LineKind> = {}): LineKind => ({ roundTrip, loss, jitter: 10, isReliable: false, ...more })
+const lineOf = (sockets: number) => (roundTrip: number, loss = 0, more: Partial<LineKind> = {}): LineKind => ({ roundTrip, loss, jitter: 10, sockets, ...more })
+const usual = lineOf(3)
+/** The first is the usual one. */
+const WAYS: [string, ReturnType<typeof lineOf>][] = [['', usual], [', one WebSocket', lineOf(1)], [', packets that get lost', lineOf(0)]]
 const scenes: Scene[] = [
-  ...[loose, socket].flatMap(kind => [50, 150, 300].flatMap(roundTrip => [0, 0.01, 0.05, 0.2].map((loss): Scene => ({
-    name: `2 players, ${roundTrip} ms, ${loss * 100} % lost, ${kind === socket ? 'WebSocket' : 'packets that may be lost'}`,
-    players: [{ line: kind(roundTrip, loss) }, { line: kind(roundTrip, loss) }],
+  ...WAYS.flatMap(([way, kind]) => [50, 150, 300].flatMap(roundTrip => [0, 0.01, 0.05, 0.2].map((loss): Scene => ({
+    name: `2 players, ${roundTrip} ms, ${loss * 100} % lost${way}`, players: [{ line: kind(roundTrip, loss) }, { line: kind(roundTrip, loss) }],
   })))),
-  { name: '2 players, 50 ms, very uneven (100 ms)', players: [{ line: loose(50, 0.01, { jitter: 100 }) }, { line: loose(50, 0.01, { jitter: 100 }) }] },
-  { name: '8 players from 30 to 300 ms, 2 watch, 1 % lost', players: [30, 50, 80, 100, 120, 150, 200, 300, 50, 150].map((roundTrip, index) => ({ line: loose(roundTrip, 0.01), isWatching: index > 7 })) },
-  { name: '8 players from 30 to 300 ms, 2 watch, 1 % lost, WebSocket', players: [30, 50, 80, 100, 120, 150, 200, 300, 50, 150].map((roundTrip, index) => ({ line: socket(roundTrip, 0.01), isWatching: index > 7 })) },
-  ...[loose, socket].map((kind): Scene => ({ name: `3 players, the line of one breaks off for 20 s${kind === socket ? ', WebSocket' : ''}`, players: [{ line: kind(50) }, { line: kind(50) }, { line: kind(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }] })),
+  { name: '2 players, 50 ms, very uneven (100 ms)', players: [{ line: usual(50, 0.01, { jitter: 100 }) }, { line: usual(50, 0.01, { jitter: 100 }) }] },
+  { name: '8 players from 30 to 300 ms, 2 watch, 1 % lost', players: [30, 50, 80, 100, 120, 150, 200, 300, 50, 150].map((roundTrip, index) => ({ line: usual(roundTrip, 0.01), isWatching: index > 7 })) },
+  { name: '3 players, the line of one breaks off for 20 s', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }] },
   {
     name: '3 players, the line of one breaks off for 20 s, the others go on without him',
-    players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }],
-    events: [[2 * MINUTE + 8 * SECOND, ({ robots }) => robots.slice(0, 2).forEach(({ client }) => client.tell({ kind: 'without', slot: 2, is: true }))]],
+    players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }],
+    events: [[2 * MINUTE + 8 * SECOND, ({ robots }) => robots.slice(0, 2).forEach(({ client }) => client.tell({ kind: 'without', slot: robots[2]!.client.slot, is: true }))]],
   },
-  { name: '2 players, one loads his page again after 3 minutes', players: [{ line: socket(50) }, { line: socket(50), reloads: 3 * MINUTE }] },
-  { name: '3 players, one machine at half speed', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), machine: { frame: 66 } }] },
-  { name: '3 players, one machine at nine tenths', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), machine: { frame: 37 } }] },
-  { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), comes: 2 * MINUTE }], rules: { watch: 60 } },
+  { name: '2 players, one loads his page again after 3 minutes', players: [{ line: usual(50) }, { line: usual(50), reloads: 3 * MINUTE }] },
+  { name: '3 players, one machine at half speed', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 66 } }] },
+  { name: '3 players, one machine at nine tenths', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 37 } }] },
+  { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), comes: 2 * MINUTE }], rules: { watch: 60 } },
 ]
 
 /** A game in which lines break off, pages are loaded again, players pause, leave and are left behind. The last minute is quiet. */
@@ -130,7 +132,7 @@ function anything(seed: number): { scene: Scene; time: number; gone: Set<number>
       const at = from(20 * SECOND, quiet)
       return [at, Math.min(quiet, at + from(0.2, is(0.2) ? 40 : 8) * SECOND)]
     })
-    const player: Player = { line: { roundTrip: from(5, 400), loss: [0, 0, 0.01, 0.05][Math.floor(from(0, 4))]!, jitter: from(0, 60), isReliable: is(0.5), breaks }, machine: { frame: from(1, 25), load: from(500, 6000) } }
+    const player: Player = { line: { roundTrip: from(5, 400), loss: [0, 0, 0.01, 0.05][Math.floor(from(0, 4))]!, jitter: from(0, 60), sockets: [0, 1, 3][Math.floor(from(0, 3))]!, breaks }, machine: { frame: from(1, 25), load: from(500, 6000) } }
     if (index > 0 && is(0.15)) player.reloads = from(20 * SECOND, quiet - 10 * SECOND)
     if (index > 1 && is(0.2)) player.isWatching = true
     return player
@@ -211,11 +213,11 @@ function attack(count: number, seed: number): void {
       const come = (): void => {
         let packets = 0, at = 0
         const token = world.bytes(16)
-        const connection = line(world, relay, { roundTrip: 20, loss: 0, isReliable: true }, `attacker ${index}`)({
+        const connection = line(world, relay, { roundTrip: 20, loss: 0, sockets: 1 }, `attacker ${index}`)({
           opened: () => say(),
           packet(bytes) {
             const { closed } = fromBytes(downPacket, bytes)
-            if (closed) reasons.set(`${WAYS[way]}: ${closed}`, (reasons.get(`${WAYS[way]}: ${closed}`) ?? 0) + 1)
+            if (closed) reasons.set(`${NONSENSE[way]}: ${closed}`, (reasons.get(`${NONSENSE[way]}: ${closed}`) ?? 0) + 1)
           },
           closed() {},
         })
@@ -237,23 +239,23 @@ function attack(count: number, seed: number): void {
       world.at(begin + world.random() * (time - begin - 20 * SECOND), come)
     }
   }]
-  const { robots, relay } = play({ name: 'attack', players: Array.from({ length: 4 }, () => ({ line: socket(50) })), events: [start] }, time, seed)
+  const { robots, relay } = play({ name: 'attack', players: Array.from({ length: 4 }, () => ({ line: usual(50) })), events: [start] }, time, seed)
   const honest = robots.slice(0, 2)
   const frame = difference(honest)
   const frames = honest.map(robot => robot.states.length - 1)
   console.log(`${count} attackers: ${frames.join(' and ')} frames, ${frame === null ? 'the same' : `DIFFERENT in frame ${frame}`}, stood still ${honest.flatMap(robot => robot.stalls).length} times, waited ${Math.round(honest[0]!.held / 1000)} s`, relay.counts, Object.fromEntries([...reasons].sort()))
   if (frame !== null || frames.some(count => count < (time - begin) * 0.029)) process.exitCode = 1
 }
-const WAYS = ['noise', 'spoilt', 'cut off', 'nonsense']
+const NONSENSE = ['noise', 'spoilt', 'cut off', 'nonsense']
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, random: { type: 'string' } } })
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, random: { type: 'string' }, write: { type: 'boolean', default: false } } })
 if (values.random) many(Number(values.random), Number(values.seed))
 else if (values.attack) attack(Number(values.attack), Number(values.seed))
 else {
-  console.log('| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB/s up, down | The same |')
-  console.log('|---|---|---|---|---|---|')
+  const rows = ['| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |', '|---|---|---|---|---|---|']
+  console.log(rows.join('\n'))
   for (const scene of scenes) {
-    if (!scene.name.includes(values.only)) continue
+    if (!scene.name.includes(values.only) || (values.write && WAYS.slice(1).some(([way]) => scene.name.endsWith(way)))) continue
     const time = Number(values.minutes) * MINUTE
     const { robots, traffic } = play(scene, time, Number(values.seed))
     const frame = difference(robots)
@@ -263,10 +265,16 @@ else {
       const delays = some.flatMap(robot => robot.delays), stalls = some.flatMap(robot => robot.stalls)
       const hours = some.length * time / (60 * MINUTE), seconds = robots.length * time / SECOND
       const kilobytes = (['up', 'down'] as const).map(direction => (traffic.reduce((sum, one) => sum + one[direction], 0) / seconds / 1000).toFixed(1)).join(', ')
-      console.log(`| ${name} | ${Math.round(part(delays, 0.5))}, ${Math.round(part(delays, 0.95))} | ${Math.round(stalls.length / hours)}, ${Math.round(part(stalls, 1))} | ${(some[0]!.held / 1000).toFixed(1)} | ${kilobytes} | ${frame !== null ? `NO, frame ${frame}` : isShort ? 'NOT ALL' : 'yes'} |`)
+      const delay = delays.length > 0 ? `${Math.round(part(delays, 0.5))}, ${Math.round(part(delays, 0.95))}` : ''
+      rows.push(`| ${name} | ${delay} | ${Math.round(stalls.length / hours)}, ${Math.round(part(stalls, 1))} | ${(some[0]!.held / 1000).toFixed(1)} | ${kilobytes} | ${frame !== null ? `NO, frame ${frame}` : isShort ? 'NOT ALL' : 'yes'} |`)
+      console.log(rows.at(-1))
     }
     const special = robots.filter((_, index) => scene.players[index]!.machine || scene.players[index]!.reloads || scene.players[index]!.line.breaks || scene.players[index]!.comes)
     row(scene.name, robots.filter(robot => !special.includes(robot)))
     if (special.length > 0) row('- this one himself', special)
+  }
+  if (values.write) {
+    const file = fileURLToPath(new URL('../docs/multiplayer.md', import.meta.url))
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/(<!-- judge\/net.ts writes from here -->\n)[^]*(\n<!-- judge\/net.ts to here -->)/, (_, begin: string, end: string) => `${begin}\n${rows.join('\n')}\n${end}`))
   }
 }

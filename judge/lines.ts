@@ -85,8 +85,8 @@ export interface LineKind {
   loss: number
   /** Milliseconds that a packet may be late at most. So packets come out of order. */
   jitter?: number
-  /** Like a WebSocket: a lost packet is sent again after a round trip, and all behind it wait. */
-  isReliable: boolean
+  /** WebSockets side by side, as in abreast.ts. In each a lost packet is sent again after a round trip, and all behind it wait. 0: packets get lost. */
+  sockets: number
   /** Nothing goes through from the first time to the second. */
   breaks?: [number, number][]
   /** Is counted up: bytes to the relay and from it, with 28 for the headers of each packet of the network, 44 for a WebSocket. */
@@ -95,18 +95,19 @@ export interface LineKind {
 
 /** A line to the relay. */
 export function line(world: World, relay: Relay, kind: LineKind, address = 'a'): Connect {
-  const { roundTrip, loss, jitter = 0, isReliable, breaks = [] } = kind
+  const { roundTrip, loss, jitter = 0, sockets, breaks = [] } = kind
   const brokenUntil = (time: number): number => breaks.find(([from, to]) => time >= from && time < to)?.[1] ?? 0
   return events => {
     let isClosed = false
     /** One direction. */
     const way = (direction: 'up' | 'down', arrive: (packet: Uint8Array) => void): ((packet: Uint8Array) => void) => {
-      let last = 0
+      const last = new Array<number>(sockets).fill(0)
+      let turn = 0
       return packet => {
         if (isClosed) return
-        if (kind.traffic) kind.traffic[direction] += packet.length + (isReliable ? 44 : 28)
+        if (kind.traffic) kind.traffic[direction] += packet.length + (sockets > 0 ? 44 : 28)
         const time = roundTrip / 2 + world.random() ** 3 * jitter
-        if (!isReliable) {
+        if (sockets === 0) {
           if (brokenUntil(world.now) || world.random() < loss) return
           world.at(world.now + time, () => arrive(packet))
           if (world.random() < 0.01) world.at(world.now + time + world.random() * 100, () => arrive(packet))
@@ -114,13 +115,14 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
         }
         let sent = world.now
         for (let wait = roundTrip + 100; brokenUntil(sent) || world.random() < loss; wait *= 2) sent += wait
-        last = Math.max(last, sent + time)
-        world.at(last, () => arrive(packet))
+        turn = (turn + 1) % sockets
+        last[turn] = Math.max(last[turn]!, sent + time)
+        world.at(last[turn]!, () => arrive(packet))
       }
     }
     const connection: Connection = {
-      most: isReliable ? 0x4000 : 1200,
-      repeats: isReliable ? 0 : Infinity,
+      most: sockets > 0 ? 0x4000 : 1200,
+      repeats: sockets > 0 ? sockets - 1 : Infinity,
       send: way('down', packet => void (isClosed || events.packet(packet))),
       close: () => close(true),
     }

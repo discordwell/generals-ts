@@ -9,13 +9,16 @@ wait for the slowest. Here a relay stands in the middle.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
 - A player never waits for another one. The delay of his orders is his own way to the relay and back, half a frame, and a cushion against uneven lines. The cushion is what the line has needed in the last
   half minute, but for one bad moment. What the player's own machine takes does not count.
-- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him.
+- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him, when more than half of them want it.
+- A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
 
 ## Every packet can be lost
 
-Orders are numbered by their sender, frames by the relay. Each side repeats what the other has not confirmed, so a packet that comes twice or never, a new connection, and another kind of transport make no difference.
+What a player says is one stream of bytes, what the relay says to him another, and the frames of the game are a third (`src/net/protocol.ts`). A packet carries pieces of them, each with its place, and says how far the other side's
+streams have come. Each side repeats what the other has not confirmed, so a packet that comes twice or never, a new connection, and another kind of transport make no difference. A frame without orders is one byte. The first block of the
+stream of a game is the room as it was at the start: whoever has the stream needs nothing else.
 
 The packets go over three WebSockets side by side (`src/net/abreast.ts`). Over a single one a lost packet holds up all that come behind it until it has come again, and with 1 of 100 lost the game would stand still or every order come
 later by the way there and back. With three, each packet goes over the next one and carries again what the two before it brought. So the loss holds up one of them, and the others have it already. That is nearly as good as packets that may
@@ -32,6 +35,45 @@ All players have to come to the same state, whatever browser and processor they 
 the original separates them, and `judge` proves it by playing one stream for each player of the game and comparing the states. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the whole state; with the sums of another machine also across processors.
 Before a game starts the room compares the program, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.
+
+## Tried in invented time
+
+`node judge/net.ts --minutes 60 --write` plays hours with the real relay and the real clients, but with invented time, invented lines and nothing of the game. Each player's frames have to be the same byte for byte. A lost packet comes a round
+trip and a tenth of a second later. Orders are given 90 times a minute, some of them 4 KB long, and pictures are drawn 60 times a second. Stood still means: no frame for more than two and a half.
+`--random 1000` plays short games in which anything happens at any time: lines break off, pages are loaded again, players pause, leave and are left behind. `--attack 1000` sends nonsense to the relay while others play.
+
+<!-- judge/net.ts writes from here -->
+
+| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |
+|---|---|---|---|---|---|
+| 2 players, 50 ms, 0 % lost | 100, 100 | 0, 0 | 0.0 | 1.1, 3.3 | yes |
+| 2 players, 50 ms, 1 % lost | 117, 133 | 1, 167 | 0.0 | 1.1, 3.3 | yes |
+| 2 players, 50 ms, 5 % lost | 150, 183 | 39, 167 | 0.0 | 1.1, 3.3 | yes |
+| 2 players, 50 ms, 20 % lost | 300, 517 | 169, 3817 | 0.3 | 1.2, 3.4 | yes |
+| 2 players, 150 ms, 0 % lost | 200, 200 | 0, 0 | 0.0 | 1.2, 3.4 | yes |
+| 2 players, 150 ms, 1 % lost | 217, 250 | 4, 250 | 0.0 | 1.2, 3.3 | yes |
+| 2 players, 150 ms, 5 % lost | 267, 350 | 101, 533 | 0.0 | 1.3, 3.4 | yes |
+| 2 players, 150 ms, 20 % lost | 517, 733 | 413, 3300 | 3.5 | 1.2, 3.4 | yes |
+| 2 players, 300 ms, 0 % lost | 333, 350 | 0, 0 | 0.0 | 1.2, 3.3 | yes |
+| 2 players, 300 ms, 1 % lost | 367, 400 | 10, 400 | 0.0 | 1.3, 3.4 | yes |
+| 2 players, 300 ms, 5 % lost | 450, 650 | 188, 867 | 0.0 | 1.2, 3.4 | yes |
+| 2 players, 300 ms, 20 % lost | 817, 1561 | 790, 4933 | 34.7 | 1.2, 3.3 | yes |
+| 2 players, 50 ms, very uneven (100 ms) | 183, 233 | 1, 150 | 0.0 | 1.2, 3.5 | yes |
+| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 167, 217 | 2, 400 | 0.0 | 0.8, 6.1 | yes |
+| 3 players, the line of one breaks off for 20 s | 100, 100 | 0, 0 | 17.3 | 1.1, 4.0 | yes |
+| - this one himself | 100, 100 | 0, 0 | 0.5 | 1.1, 4.0 | yes |
+| 3 players, the line of one breaks off for 20 s, the others go on without him | 100, 100 | 0, 0 | 4.1 | 1.1, 4.0 | yes |
+| - this one himself | 83, 100 | 1, 20567 | 0.0 | 1.1, 4.0 | yes |
+| 2 players, one loads his page again after 3 minutes | 100, 100 | 0, 0 | 26.6 | 1.1, 3.3 | yes |
+| - this one himself | 83, 100 | 0, 0 | 10.2 | 1.1, 3.3 | yes |
+| 3 players, one machine at half speed | 100, 133 | 0, 0 | 0.0 | 0.9, 2.3 | yes |
+| - this one himself | 528, 660 | 507, 528 | 0.0 | 0.9, 2.3 | yes |
+| 3 players, one machine at nine tenths | 83, 100 | 0, 0 | 0.0 | 0.9, 3.2 | yes |
+| - this one himself | 296, 444 | 2345, 296 | 0.0 | 0.9, 3.2 | yes |
+| 2 players, one watches a minute behind and comes after 2 minutes | 100, 100 | 0, 0 | 0.0 | 0.8, 3.2 | yes |
+| - this one himself |  | 0, 0 | 0.0 | 0.8, 3.2 | yes |
+
+<!-- judge/net.ts to here -->
 
 ## Tried by robots
 

@@ -20,7 +20,7 @@ class Table {
   }
   page(token: Uint8Array, kind: Partial<LineKind> = {}): Client {
     const code = this.robots[0]?.client.room?.code ?? ''
-    return new Client({ connect: line(this.world, this.relay, { roundTrip: 60, loss: 0, isReliable: true, ...kind }), code, token, name: `P${this.robots.length}`, now: () => this.world.now, life: Math.floor(this.world.random() * 1e9) })
+    return new Client({ connect: line(this.world, this.relay, { roundTrip: 60, loss: 0, sockets: 3, ...kind }), code, token, name: `P${this.robots.length}`, now: () => this.world.now, life: Math.floor(this.world.random() * 1e9) })
   }
   join(kind: Partial<LineKind> = {}, machine: Partial<Machine> = {}): Robot {
     const token = this.world.bytes(16)
@@ -175,7 +175,7 @@ test('the frame in which the states differ is told once, to all', () => {
 })
 
 test('a file goes from the host to those who lack it, over a line that loses packets', () => {
-  const table = new Table(3, { isReliable: false, loss: 0.05, jitter: 20 })
+  const table = new Table(3, { sockets: 0, loss: 0.05, jitter: 20 })
   const map = table.world.bytes(700_000)
   const [host, b, c] = table.robots.map(robot => robot.client)
   host!.offer('my map', map)
