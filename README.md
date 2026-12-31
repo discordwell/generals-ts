@@ -19,13 +19,13 @@ EA has not endorsed and does not support this product.
 
 1. Get [this ZIP](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) and unpack it.
 2. **Windows:** double-click `host.cmd`. **Mac and Linux:** open a terminal, type `sh` and a space, drag the file `host.sh` into the window, press Enter.
-3. Open http://localhost:8080 in Chrome, Edge or Firefox, choose your game folder, and play.
+3. It looks for your game and opens the page in your browser. Press Play Zero Hour or Play Generals.
 
 ## Play against others
 
-1. One of you starts the same thing. The window shows a link for the others.
-2. Does somebody live elsewhere? Press <kbd>T</kbd> in the window first. Then the link works from everywhere.
-3. Everybody opens the link, chooses their own game folder and joins.
+1. One of you starts the same thing and presses <kbd>1</kbd> in its window. The window also shows a link for the others.
+2. Does somebody live elsewhere? Press <kbd>T</kbd> there first. Then the link works from everywhere.
+3. The others open the link, press Find my game, choose the folder where theirs is, and join.
 
 <div align="center">
 
@@ -37,7 +37,7 @@ Two of the maps for 64. Each red square is a place to start.
 
 ## What is new
 
-- **Two ways to play.** Optimized: [thousands of units](docs/large-battles.md), and the [known faults](docs/repairs.md) of the game repaired. Original: the game of 2003 to the bit.
+- **Two ways to play.** Optimized: [thousands of units](docs/large-battles.md), and the [known faults](docs/repairs.md) of the game repaired. Original: the game as it was in 2003, limits and faults included.
 - **[Large maps](docs/maps.md):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
 - **[Pro rules](docs/pro-rules.md):** no superweapons, no aircraft, a truce at the start. You agree before the game, and the game sees to it.
 - **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.

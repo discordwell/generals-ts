@@ -22,7 +22,7 @@ While you play, the settings are in the corner as long as the game's Escape menu
 
 ## Rules and maps
 
-- **Rules: Optimized or Original.** Beside the menu of a skirmish or a room. "Optimized" has room for thousands of units, better paths, and the known faults of the game repaired: [large-battles.md](large-battles.md), [repairs.md](repairs.md). "Original" is the game of 2003 to the bit. Missions are always Original. Recordings, saved games, maps and mods work with it; rooms of the old program or of Generals Online do not.
+- **Rules: Optimized or Original.** Beside the menu of a skirmish or a room. "Optimized" has room for thousands of units, better paths, and the known faults of the game repaired: [large-battles.md](large-battles.md), [repairs.md](repairs.md). "Original" is the game as it was in 2003, with its limits and its faults. Missions are always Original. Recordings, saved games, maps and mods work with it; rooms of the old program or of Generals Online do not.
 - **Pro rules.** What players agree on, such as no superweapons, is a choice beside the menu of a skirmish or a room. [pro-rules.md](pro-rules.md)
 - **Large maps.** Seven of our own stand among the maps of the game, with room for 16, 32 and 64. Eight can play on them today. [maps.md](maps.md) shows how to make one.
 
