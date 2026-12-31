@@ -58,7 +58,7 @@ export function GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool
 
 export function GadgetListBoxSetSelected(listbox: GameWindow | null, selectIndex: number): void { return untranslated('GadgetListBoxSetSelected') }
 
-export function GadgetListBoxSetSelected_GameWindow_Int_Int(listbox: GameWindow | null, selectList: number | null, selectCount?: number): void { return untranslated('GadgetListBoxSetSelected_GameWindow_Int_Int') }
+export function GadgetListBoxSetSelected_GameWindow_Int_Int(listbox: GameWindow | null, selectList: readonly number[] | null, selectCount?: number): void { return untranslated('GadgetListBoxSetSelected_GameWindow_Int_Int') }
 
 export function GadgetListBoxGetSelected(listbox: GameWindow | null, selectList: Ref<number> | null): void { return untranslated('GadgetListBoxGetSelected') }
 
