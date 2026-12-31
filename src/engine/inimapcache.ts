@@ -40,7 +40,33 @@ class MapMetaDataReader {
   readonly m_supplyPositions: Coord3D[] = []
   readonly m_techPositions: Coord3D[] = []
 
-  getFieldParse(): readonly FieldParse<MapMetaDataReader>[] { return m_mapFieldParseTable }
+  /** the parse table for INI definition */
+  static readonly m_mapFieldParseTable: readonly FieldParse<MapMetaDataReader>[] = [
+    ['isOfficial', INI.parseBool, null, 'm_isOfficial'],
+    ['isMultiplayer', INI.parseBool, null, 'm_isMultiplayer'],
+    ['extentMin', INI.parseCoord3D, null, 'm_extent.lo'],
+    ['extentMax', INI.parseCoord3D, null, 'm_extent.hi'],
+    ['numPlayers', INI.parseInt, null, 'm_numPlayers'],
+    ['fileSize', INI.parseUnsignedInt, null, 'm_filesize'],
+    ['fileCRC', INI.parseUnsignedInt, null, 'm_CRC'],
+    ['timestampLo', INI.parseUnsignedInt, null, 'm_timestamp.m_lowTimeStamp'],
+    ['timestampHi', INI.parseUnsignedInt, null, 'm_timestamp.m_highTimeStamp'],
+    ['displayName', INI.parseAsciiString, null, 'm_asciiDisplayName'],
+    ['nameLookupTag', INI.parseAsciiString, null, 'm_asciiNameLookupTag'],
+    ['supplyPosition', parseSupplyPositionCoord3D, null, 0],
+    ['techPosition', parseTechPositionsCoord3D, null, 0],
+    ['Player_1_Start', INI.parseCoord3D, null, 'm_waypoints.0'],
+    ['Player_2_Start', INI.parseCoord3D, null, 'm_waypoints.1'],
+    ['Player_3_Start', INI.parseCoord3D, null, 'm_waypoints.2'],
+    ['Player_4_Start', INI.parseCoord3D, null, 'm_waypoints.3'],
+    ['Player_5_Start', INI.parseCoord3D, null, 'm_waypoints.4'],
+    ['Player_6_Start', INI.parseCoord3D, null, 'm_waypoints.5'],
+    ['Player_7_Start', INI.parseCoord3D, null, 'm_waypoints.6'],
+    ['Player_8_Start', INI.parseCoord3D, null, 'm_waypoints.7'],
+    ['InitialCameraPosition', INI.parseCoord3D, null, 'm_initialCameraPosition'],
+    [null, null, null, 0],
+  ]
+  getFieldParse(): readonly FieldParse<MapMetaDataReader>[] { return MapMetaDataReader.m_mapFieldParseTable }
 }
 
 function parseSupplyPositionCoord3D(ini: INI, instance: MapMetaDataReader, store: Ref<unknown>, userData: unknown): void {
@@ -56,33 +82,6 @@ function parseTechPositionsCoord3D(ini: INI, instance: MapMetaDataReader, store:
   INI.parseCoord3D(ini, null, ref(coord3d), null)
   mmdr.m_techPositions.unshift(coord3d)
 }
-
-/** MapMetaDataReader::m_mapFieldParseTable */
-const m_mapFieldParseTable: readonly FieldParse<MapMetaDataReader>[] = [
-  ['isOfficial', INI.parseBool, null, 'm_isOfficial'],
-  ['isMultiplayer', INI.parseBool, null, 'm_isMultiplayer'],
-  ['extentMin', INI.parseCoord3D, null, 'm_extent.lo'],
-  ['extentMax', INI.parseCoord3D, null, 'm_extent.hi'],
-  ['numPlayers', INI.parseInt, null, 'm_numPlayers'],
-  ['fileSize', INI.parseUnsignedInt, null, 'm_filesize'],
-  ['fileCRC', INI.parseUnsignedInt, null, 'm_CRC'],
-  ['timestampLo', INI.parseUnsignedInt, null, 'm_timestamp.m_lowTimeStamp'],
-  ['timestampHi', INI.parseUnsignedInt, null, 'm_timestamp.m_highTimeStamp'],
-  ['displayName', INI.parseAsciiString, null, 'm_asciiDisplayName'],
-  ['nameLookupTag', INI.parseAsciiString, null, 'm_asciiNameLookupTag'],
-  ['supplyPosition', parseSupplyPositionCoord3D, null, 0],
-  ['techPosition', parseTechPositionsCoord3D, null, 0],
-  ['Player_1_Start', INI.parseCoord3D, null, 'm_waypoints.0'],
-  ['Player_2_Start', INI.parseCoord3D, null, 'm_waypoints.1'],
-  ['Player_3_Start', INI.parseCoord3D, null, 'm_waypoints.2'],
-  ['Player_4_Start', INI.parseCoord3D, null, 'm_waypoints.3'],
-  ['Player_5_Start', INI.parseCoord3D, null, 'm_waypoints.4'],
-  ['Player_6_Start', INI.parseCoord3D, null, 'm_waypoints.5'],
-  ['Player_7_Start', INI.parseCoord3D, null, 'm_waypoints.6'],
-  ['Player_8_Start', INI.parseCoord3D, null, 'm_waypoints.7'],
-  ['InitialCameraPosition', INI.parseCoord3D, null, 'm_initialCameraPosition'],
-  [null, null, null, 0],
-]
 
 /** INI::parseMapCacheDefinition */
 export function parseMapCacheDefinition(ini: INI): void {
