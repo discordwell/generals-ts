@@ -1,5 +1,5 @@
 // Bad lines on one Linux machine, made by the kernel itself: one place for the relay and one for each player, every one with a network of its own, and between them a delay, losses and breaks.
-// Needs sudo without a password, for ip and tc. For tools/loss.ts and tools/netrobot.ts.
+// Needs sudo without a password, for ip and tc. For tools/loss.ts, tools/netrobot.ts and tools/netpages.ts.
 
 import { execFileSync } from 'node:child_process'
 import { userInfo } from 'node:os'
@@ -18,20 +18,25 @@ const sudo = (...words: string[]): string => execFileSync('sudo', ['-n', ...word
 export class Network {
   private readonly name: string
   readonly lines: Line[]
+  private readonly here: number | null
 
-  /** One line for each player. They are taken down with close(), also what an earlier run with this name has left. */
-  constructor(name: string, lines: Line[]) {
+  /**
+   * One line for each player. They are taken down with close(), also what an earlier run with this name has left. With `here` the players have no networks of their own: whoever calls the relay by the address of
+   * a player goes over that one's line. The number is another one for each run on this machine, eight apart.
+   */
+  constructor(name: string, lines: Line[], here: number | null = null) {
     this.name = name
     this.lines = lines
+    this.here = here
     this.close()
     sudo('ip', 'netns', 'add', this.place('relay'))
     this.inside('relay', 'ip', 'link', 'set', 'lo', 'up')
     for (const [player, line] of lines.entries()) {
       const place = this.place(player), here = `${name}r${player}`, there = `${name}p${player}`
-      sudo('ip', 'netns', 'add', place)
+      if (here === null) sudo('ip', 'netns', 'add', place)
       sudo('ip', 'link', 'add', here, 'type', 'veth', 'peer', 'name', there)
       sudo('ip', 'link', 'set', here, 'netns', this.place('relay'))
-      sudo('ip', 'link', 'set', there, 'netns', place)
+      if (here === null) sudo('ip', 'link', 'set', there, 'netns', place)
       this.inside('relay', 'ip', 'addr', 'add', `${this.address(player)}/24`, 'dev', here)
       this.inside(player, 'ip', 'addr', 'add', `${this.net(player)}.2/24`, 'dev', there)
       this.inside('relay', 'ip', 'link', 'set', here, 'up')
@@ -42,13 +47,13 @@ export class Network {
   }
 
   private place(who: number | 'relay'): string { return `${this.name}-${who}` }
-  private net(player: number): string { return [198, 18, player].join('.') }
+  private net(player: number): string { return [198, 18, (this.here ?? 0) + player].join('.') }
   /** The relay, as this player sees it. */
   address(player: number): string { return `${this.net(player)}.1` }
 
   /** The words before a command that shall run there, as the user who runs this. */
   words(who: number | 'relay'): string[] { return ['sudo', '-n', '-E', 'ip', 'netns', 'exec', this.place(who), 'sudo', '-n', '-E', '-u', userInfo().username, 'env', `PATH=${process.env.PATH}`] }
-  private inside(who: number | 'relay', ...words: string[]): string { return sudo('ip', 'netns', 'exec', this.place(who), ...words) }
+  private inside(who: number | 'relay', ...words: string[]): string { return this.here !== null && who !== 'relay' ? sudo(...words) : sudo('ip', 'netns', 'exec', this.place(who), ...words) }
 
   /** Another line from now on. A loss of 100 is a line that is broken. */
   set(player: number, { delay, loss, uneven = 0 }: Line): void {

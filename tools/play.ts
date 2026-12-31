@@ -64,6 +64,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isByHand?: boolean
   /** The link of a room, from a server that is there already (tools/page.ts). */
   link?: string
+  /** The address of its relay, when that is not beside the page. */
+  line?: string
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }
@@ -193,7 +195,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   page.on('console', message => onMessage(message.text()))
   page.on('pageerror', error => onMessage(String(error)))
   const begun = page.waitForEvent('worker')
-  const start: Partial<Start> = { ...more, width, height }
+  const start: Partial<Start> & { line?: string } = { ...more, width, height }
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
@@ -202,7 +204,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     const play = page.locator(more.isGenerals ? '#first' : '#play')
     await play.waitFor({ timeout: 120_000 })
     if (isByHand) await play.click()
-    else await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
+    else await page.evaluate(more => (window as unknown as { play(more: object): void }).play(JSON.parse(more) as object), JSON.stringify(start))
   }
   const worker = await begun
 

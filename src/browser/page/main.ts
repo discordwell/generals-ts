@@ -365,8 +365,11 @@ function play(more: Partial<Start> = {}): void {
   canvas.focus()
 }
 
-/** For tools: what they do not say is as in the original. */
-const playAsTold = async (start: Partial<Start>): Promise<void> => play({ rooms: await openRooms(), ...start, settings: start.settings ?? {} })
+/** For tools: what they do not say is as in the original. `line` is the address of another relay than the one beside this page. */
+const playAsTold = async ({ line, ...start }: Partial<Start> & { line?: string }): Promise<void> => {
+  const rooms = await openRooms()
+  play({ rooms: rooms && { ...rooms, ...(line && { address: line }) }, ...start, settings: start.settings ?? {} })
+}
 
 for (const isGenerals of [false, true]) {
   element(isGenerals ? 'first' : 'play').addEventListener('click', async () => {
