@@ -88,8 +88,12 @@ const DRAWABLE = 'GeneralsMD/Code/GameEngine/Source/GameClient/Drawable.cpp'
 const drawable = read(reference, DRAWABLE)
 const sway = 'void Drawable::applyPhysicsXform(' // generals-ts: how a vehicle rocks and sways, not a frame later
 write(DRAWABLE, put(drawable, [functionOf(drawable, sway), modern(functionOf(read(original, 'GameEngine/Source/GameClient/Drawable.cpp'), sway))],
+  ['atan2(vel->z, sqrt(', 'WWMath::Atan2f(vel->z, sqrtf('], ['* sin( m_loco', '* WWMath::Sinf( m_loco'], ['* cos( m_loco', '* WWMath::Cosf( m_loco'],	// the deterministic mathematics
   [/\tPhysicsXformInfo physicsXform;\n\tif \(calcPhysicsXform\(physicsXform\)\)\n\t\{[^]*?\n\t\}\n/g, ''])) // and not before it has been seen
-change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''])
+change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''],
+  ['= atan2(', '= WWMath::Atan2f('], ['* cos(angle)', '* WWMath::Cosf(angle)'], ['* sin(angle)', '* WWMath::Sinf(angle)'])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DTankDraw.cpp', ['\tW3DModelDraw::doDrawModule(transformMtx);\n',
+  '\tif (getRenderObject() && getDrawable()->getObject() && getDrawable()->getObject()->getPhysics())\n\t\tcreateTreadEmitters();\t\t// generals-ts: before the smoke of the model, as in the original\n\tW3DModelDraw::doDrawModule(transformMtx);\n'])
 change('GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp',
   ['getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );', 'pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );\t\t// generals-ts: the place itself, as in the original'],
   ['pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, ClientRandomValueClass() );', ''])
