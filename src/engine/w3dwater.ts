@@ -1212,9 +1212,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     ShaderClass.Invalidate()
   }
 
-  /** set min/max height values alllowed in grid */
-  setGridHeightClamps(minz: number, maxz: number): void {}
-
   /** Calls it for each point of the grid that lies no farther than m_gridChangeMaxRange from (gx, gy), in both directions. */
   private forGridRange(gx: number, gy: number, change: (point: number, x: number, y: number) => void): void {
     // find extents of influence, clamp extent to fall within box

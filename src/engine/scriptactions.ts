@@ -413,8 +413,7 @@ export class ScriptActions extends ScriptActionsInterface {
         this.doPlayerEnableUnitConstruction(pAction.getParameter(0)!.getString())
         return
       case ScriptAction_ScriptActionType.CAMERA_MOVE_HOME:
-        this.doCameraMoveHome()
-        return
+        return // Nobody has written it in the C++ either.
       case ScriptAction_ScriptActionType.BUILD_TEAM:
         this.doBuildTeam(pAction.getParameter(0)!.getString())
         return
@@ -577,8 +576,7 @@ export class ScriptActions extends ScriptActionsInterface {
         this.doTeamAvailableForRecruitment(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
         return
       case ScriptAction_ScriptActionType.TEAM_COLLECT_NEARBY_FOR_TEAM:
-        this.doCollectNearbyForTeam(pAction.getParameter(0)!.getString())
-        return
+        return // Nobody has written it in the C++ either.
       case ScriptAction_ScriptActionType.TEAM_MERGE_INTO_TEAM:
         this.doMergeTeamIntoTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
         return
@@ -681,8 +679,7 @@ export class ScriptActions extends ScriptActionsInterface {
         this.doMilitaryCaption(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
         return
       case ScriptAction_ScriptActionType.CAMERA_SET_AUDIBLE_DISTANCE:
-        this.doCameraSetAudibleDistance(pAction.getParameter(0)!.getReal())
-        return
+        return // Nobody has written it in the C++ either.
       case ScriptAction_ScriptActionType.SET_STOPPING_DISTANCE:
         this.doSetStoppingDistance(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
         return
@@ -2349,7 +2346,6 @@ export class ScriptActions extends ScriptActionsInterface {
   doMilitaryCaption(briefing: string, duration: number): void {
     G.TheInGameUI!.militarySubtitle(briefing, duration)
   }
-  doCameraSetAudibleDistance(audibleDistance: number): void {}
   doNamedSetHeld(unit: string, held: boolean): void {
     const theObj = G.TheScriptEngine!.getUnitNamed(unit)
     if (theObj) theObj.setDisabledUntil(DisabledType.DISABLED_HELD, held ? FOREVER : NEVER)
@@ -2922,7 +2918,6 @@ export class ScriptActions extends ScriptActionsInterface {
 
     pPlayer.setCanBuildUnits(true)
   }
-  doCameraMoveHome(): void {}
   doBuildTeam(teamName: string): void {
     const theTeamProto = G.TheTeamFactory!.findTeamPrototype(teamName)
     if (theTeamProto) {
@@ -3305,7 +3300,6 @@ export class ScriptActions extends ScriptActionsInterface {
 
     theTeam.setRecruitable(availability)
   }
-  doCollectNearbyForTeam(teamName: string): void {}
   doMergeTeamIntoTeam(teamSrcName: string, teamDestName: string): void {
     const teamSrc = G.TheScriptEngine!.getTeamNamed(teamSrcName)
     let teamDest = G.TheScriptEngine!.getTeamNamed(teamDestName)

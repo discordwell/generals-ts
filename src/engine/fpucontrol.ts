@@ -18,5 +18,3 @@
 
 // Translated to TypeScript and changed: FPUControl.h, and setFPMode of GameLogic.cpp.
 
-/** The original sets the processor to floats of 24 bits, rounded to the nearest. Here each float is rounded with Math.fround, so there is nothing to set. */
-export function setFPMode(): void {}

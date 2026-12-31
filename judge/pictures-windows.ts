@@ -155,7 +155,6 @@ export function prepareWindowOrders(): void {
     for (const module of obj.getBehaviorModules()) module.getCreate()?.onBuildComplete()
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
     if (obj.isKindOf(Engine.KindOfType.KINDOF_STRUCTURE)) {
-      player.onStructureCreated(null, obj)
       player.onStructureConstructionComplete(null, obj, false)
     } else player.onUnitCreated(null, obj)
   }

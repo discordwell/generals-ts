@@ -197,8 +197,6 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
 
     const myTracker = G.TheCaveSystem!.getTunnelTrackerForCaveIndex(this.m_caveIndex)!
 
-    G.TheCaveSystem!.unregisterCave(this.m_caveIndex)
-
     myTracker.onTunnelDestroyed(this.getObject())
   }
 
@@ -223,7 +221,6 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
   tryToSetCaveIndex(newIndex: number): void {
     if (G.TheCaveSystem!.canSwitchIndexToIndex(this.m_caveIndex, newIndex)) {
       const myOldTracker = G.TheCaveSystem!.getTunnelTrackerForCaveIndex(this.m_caveIndex)!
-      G.TheCaveSystem!.unregisterCave(this.m_caveIndex)
       myOldTracker.onTunnelDestroyed(this.getObject())
 
       this.m_caveIndex = newIndex

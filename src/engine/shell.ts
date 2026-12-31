@@ -134,8 +134,6 @@ export class Shell extends SubsystemInterface {
       // Update the animate window manager
       this.m_animateWindowManager!.update()
 
-      this.m_schemeManager!.update()
-
       // mark last time we ran the updates
       ShellFile.lastUpdate = now
     }

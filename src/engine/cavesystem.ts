@@ -73,11 +73,6 @@ export class CaveSystem extends SubsystemInterface implements Snapshot {
     if (needToCreate) this.m_tunnelTrackerVector[theIndex] = new TunnelTracker()
   }
 
-  unregisterCave(theIndex: number): void {
-    // Doesn't need to do a thing.  ContainModule logic knows how to say goodbye, and a TunnelTracker
-    // knows how to exist while having no entry points.
-  }
-
   getTunnelTrackerForCaveIndex(theIndex: number): TunnelTracker | null {
     let theTracker: TunnelTracker | null = null
     if (theIndex >>> 0 < this.m_tunnelTrackerVector.length) {

@@ -34,7 +34,7 @@ import {
   Debug_Statistics, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type HRESULT,
   type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8, type IndexBufferClass, type LightEnvironmentClass,
   MIP_LEVELS_1, type Matrix3D, Matrix4x4, MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass,
-  SortingIndexBufferClass, SortingRendererClass, SortingVertexBufferClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer, To_D3DMATRIX,
+  SortingIndexBufferClass, SortingRendererClass, SortingVertexBufferClass, TextureBaseClass, TextureClass, TextureFilterClass, TheDX8MeshRenderer, To_D3DMATRIX,
   To_D3DMATRIX_Matrix4x4, Vector3, Vector4, type VertexBufferClass, VertexMaterialClass, WW3D, WW3DFormat, WW3DFormat_To_D3DFormat, type WW3DZFormat, WW3DZFormat_To_D3DFormat,
   WinMainFile, ZTextureClass, dynamic_fvf_type, gm_powf, ref,
 } from './all.ts'
@@ -185,8 +185,6 @@ const depth_surface = ref<IDirect3DSurface8 | null>(null)
 function Retry_If_Out_Of_Memory(create: () => HRESULT): HRESULT {
   const result = create()
   if (result !== D3DERR_OUTOFVIDEOMEMORY) return result
-  // Free all textures that haven't been used in the last 5 seconds
-  TextureBaseClass.Invalidate_Old_Unused_Textures(5000)
   // Invalidate the mesh cache
   WW3D._Invalidate_Mesh_Cache()
   return create()
@@ -278,10 +276,8 @@ export class DX8Wrapper {
     // Initalize any other subsystems inside of WW3D
     MissingTexture._Init()
     TextureFilterClass._Init_Filters(WW3D.Get_Texture_Filter())
-    TheDX8MeshRenderer.Init()
     VertexMaterialClass.Init()
     PointGroupClass._Init() // This needs the VertexMaterialClass to be initted
-    TextureLoader.Init()
 
     DX8Wrapper.Set_Default_Global_Render_States()
   }
@@ -289,7 +285,6 @@ export class DX8Wrapper {
   static Do_Onetime_Device_Dependent_Shutdowns(): void {
     DX8Wrapper.Release_Render_State()
 
-    TextureLoader.Deinit()
     SortingRendererClass.Deinit()
     DynamicVBAccessClass._Deinit()
     DynamicIBAccessClass._Deinit()

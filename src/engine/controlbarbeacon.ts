@@ -47,7 +47,6 @@ export class ControlBar_Beacon {
     buttonWin?.winHide(!isOurs)
   }
 
-  updateContextBeacon(): void {}
 }
 mixin(ControlBar, ControlBar_Beacon)
 

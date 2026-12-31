@@ -20,8 +20,8 @@
 // updateSeismicSimulations and addSeismicSimulation are not compiled (DO_SEISMIC_SIMULATIONS), so nobody makes a SeismicSimulationNode.
 
 import {
-  type Coord3D, type Drawable, G, type GeometryInfo, ICoord2D, type Matrix3D, type Object, type RGBColor, type Ref, Snapshot, SubsystemInterface, type TerrainType,
-  type ThingTemplate, type WaterHandle, type WorldHeightMap, type Xfer, mixin, ref,
+  type Coord3D, type Drawable, type GeometryInfo, ICoord2D, type Matrix3D, type Object, type RGBColor, type Ref, Snapshot, SubsystemInterface, type TerrainType, type ThingTemplate,
+  type WaterHandle, type WorldHeightMap, type Xfer, mixin, ref,
 } from './all.ts'
 
 /** Device independent implementation for visual terrain */
@@ -31,7 +31,6 @@ export abstract class TerrainVisual extends Snapshot implements SubsystemInterfa
 
   constructor() {
     super()
-    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this) // SubsystemInterface::SubsystemInterface
   }
   override destroy(): void {
     SubsystemInterface.prototype.destroy.call(this)

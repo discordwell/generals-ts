@@ -54,7 +54,7 @@
 import {
   BUFFER_TYPE_DX8, BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_SORTING, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_TEX2, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DLOCK_NOSYSLOCK,
   D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DUSAGE_DYNAMIC, D3DUSAGE_NPATCHES, D3DUSAGE_SOFTWAREPROCESSING, D3DUSAGE_WRITEONLY, DX8Wrapper, DX8_ErrorCode, FVFInfoClass,
-  type IDirect3DVertexBuffer8, RefCountClass, SUCCEEDED, TextureBaseClass, WW3D, ref,
+  type IDirect3DVertexBuffer8, RefCountClass, SUCCEEDED, WW3D, ref,
 } from './all.ts'
 
 export const dynamic_fvf_type = D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX2 | D3DFVF_DIFFUSE
@@ -165,9 +165,6 @@ export class DX8VertexBufferClass extends VertexBufferClass {
     let result = create()
     if (!SUCCEEDED(result)) {
       // Vertex buffer creation failed, so try releasing least used textures and flushing the mesh cache.
-
-      // Free all textures that haven't been used in the last 5 seconds
-      TextureBaseClass.Invalidate_Old_Unused_Textures(5000)
 
       // Invalidate the mesh cache
       WW3D._Invalidate_Mesh_Cache()

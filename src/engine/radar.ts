@@ -141,7 +141,6 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
 
   constructor() {
     super()
-    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this) // SubsystemInterface::SubsystemInterface
 
     // clear the radar events
     this.clearAllEvents()

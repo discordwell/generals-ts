@@ -124,7 +124,6 @@ export class FireWeaponWhenDeadBehavior extends BehaviorModule implements Upgrad
   override loadPostProcess(): void {
     super.loadPostProcess()
 
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(FireWeaponWhenDeadBehavior, UpgradeMux)

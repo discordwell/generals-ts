@@ -23,11 +23,12 @@
 
 import {
   CRC, CachedFileInputStream, type ChunkInputStream, Coord3D, type DataChunkInfo, DataChunkInput, Dict, Dict_DataType, FileInfo, File_access, File_seekMode, G,
-  GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxAddEntryText, GadgetListBoxGetBottomVisibleEntry, GadgetListBoxGetColumnWidth, GadgetListBoxGetNumColumns,
-  GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected_GameWindow_Int_Int, GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D,
-  INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, Region2D, Region3D,
-  SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition, TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, setFPMode,
-  startsWithNoCase, toInt, toLower, translate_AsciiString, RTS, UnicodeStringToQuotedPrintable,
+  GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxAddEntryText, GadgetListBoxGetBottomVisibleEntry, GadgetListBoxGetColumnWidth,
+  GadgetListBoxGetNumColumns, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected_GameWindow_Int_Int,
+  GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D, INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4,
+  K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, Region2D, Region3D, SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition,
+  TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, startsWithNoCase, toInt, toLower, translate_AsciiString,
+  RTS, UnicodeStringToQuotedPrintable,
 } from './all.ts'
 
 const fround = Math.fround
@@ -328,8 +329,6 @@ export class MapCache extends Map<string, MapMetaData> {
   }
 
   updateCache(): void {
-    setFPMode()
-
     G.TheFileSystem!.createDirectory(this.getUserMapDir())
 
     if (this.loadUserMaps()) this.writeCacheINI(true)

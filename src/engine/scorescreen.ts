@@ -25,8 +25,8 @@ import {
   BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA, BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA,
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText, GameMakeColor,
   GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom, KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND,
-  MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player, PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship,
-  SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, setFPMode, RTS,
+  MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player, PlayerType, PopupReplayUpdate, RecorderModeType, type Ref,
+  Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -336,7 +336,6 @@ function PlayMovieAndBlock(movieTitle: string, behind: () => void): void {
     videoBuffer.destroy()
     videoStream.close()
 
-    setFPMode()
     behind()
   })
 }

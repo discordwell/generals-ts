@@ -237,7 +237,6 @@ export abstract class UpgradeMux extends UpgradeModuleInterface {
     xfer!.xferBool(refTo(this as UpgradeMux, 'm_upgradeExecuted'))
   }
 
-  upgradeMuxLoadPostProcess(): void {}
 }
 
 export class UpgradeModuleData extends BehaviorModuleData {
@@ -305,7 +304,6 @@ export abstract class UpgradeModule extends BehaviorModule implements UpgradeMux
   override loadPostProcess(): void {
     super.loadPostProcess()
 
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(UpgradeModule, UpgradeMux)

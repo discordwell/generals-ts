@@ -334,7 +334,6 @@ export class AutoHealBehavior extends UpdateModule implements UpgradeMux, Damage
   override loadPostProcess(): void {
     super.loadPostProcess()
 
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(AutoHealBehavior, UpgradeMux)

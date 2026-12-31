@@ -130,7 +130,6 @@ export class XferDeepCRC extends XferCRC {
     super.xferImplementation(data, dataSize)
   }
 
-  override xferMarkerLabel(_asciiStringData: string): void {}
   override xferAsciiString(asciiStringData: Ref<string>): void {
     if (asciiStringData.value.length > 16385) throw new Error('XFER_STRING_ERROR')
 

@@ -3091,7 +3091,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
           }
 
           case 0x06: {
-            _reloadTextures()
             busyWait = false
             break
           }
@@ -4065,11 +4064,6 @@ function _updateCurrentParticleCount(): void {
   }
 
   proc(G.TheParticleSystemManager!.getParticleCount())
-}
-
-function _reloadTextures(): void {
-  // Need no interaction with the particle editor now.
-  // The C++ calls ReloadAllTextures() of W3DDevice. Textures belong to the drawing, which the engine does not call.
 }
 
 theTypeTable.ScriptAction = ScriptEngine.parseScriptAction

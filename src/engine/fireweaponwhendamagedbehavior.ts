@@ -224,7 +224,6 @@ export class FireWeaponWhenDamagedBehavior extends UpdateModule implements Upgra
   override loadPostProcess(): void {
     super.loadPostProcess()
 
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(FireWeaponWhenDamagedBehavior, UpgradeMux)

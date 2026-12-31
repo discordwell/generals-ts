@@ -27,8 +27,8 @@
 //     lock.destroy()
 
 import {
-  BUFFER_TYPE_DX8, BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_SORTING, D3DFMT_INDEX16, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DUSAGE_DYNAMIC,
-  D3DUSAGE_NPATCHES, D3DUSAGE_SOFTWAREPROCESSING, D3DUSAGE_WRITEONLY, DX8Wrapper, DX8_ErrorCode, type IDirect3DIndexBuffer8, RefCountClass, SUCCEEDED, TextureBaseClass, WW3D, ref,
+  BUFFER_TYPE_DX8, BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_SORTING, D3DFMT_INDEX16, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_MANAGED,
+  D3DUSAGE_DYNAMIC, D3DUSAGE_NPATCHES, D3DUSAGE_SOFTWAREPROCESSING, D3DUSAGE_WRITEONLY, DX8Wrapper, DX8_ErrorCode, type IDirect3DIndexBuffer8, RefCountClass, SUCCEEDED, WW3D, ref,
 } from './all.ts'
 
 const DEFAULT_IB_SIZE = 5000
@@ -125,9 +125,6 @@ export class DX8IndexBufferClass extends IndexBufferClass {
     let result = create()
     if (!SUCCEEDED(result)) {
       // Index buffer creation failed, so try releasing least used textures and flushing the mesh cache.
-
-      // Free all textures that haven't been used in the last 5 seconds
-      TextureBaseClass.Invalidate_Old_Unused_Textures(5000)
 
       // Invalidate the mesh cache
       WW3D._Invalidate_Mesh_Cache()

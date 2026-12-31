@@ -115,8 +115,6 @@ export abstract class GameEngine extends SubsystemInterface {
 
     G.TheSubsystemList = new SubsystemInterfaceList()
 
-    G.TheSubsystemList.addSubsystem(this)
-
     // initialize the random number system
     InitRandom(Math.floor(Clock.now().getTime() / 1000))
 

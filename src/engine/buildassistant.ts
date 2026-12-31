@@ -288,9 +288,6 @@ export class BuildAssistant extends SubsystemInterface {
       G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
 
       if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
-        // this is a cheat since this method is currently used by the solo AI to make
-        // buildings out of thin air
-        owningPlayer.onStructureCreated(constructorObject, obj)
         owningPlayer.onStructureConstructionComplete(constructorObject, obj, false)
       } else {
         owningPlayer.onUnitCreated(constructorObject, obj)

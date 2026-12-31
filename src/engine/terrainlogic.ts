@@ -738,7 +738,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
 
   constructor() {
     super()
-    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this) // SubsystemInterface::SubsystemInterface
   }
   override destroy(): void {
     TerrainLogic.prototype.reset.call(this) // just in case. In a destructor of the C++ no derived class answers.

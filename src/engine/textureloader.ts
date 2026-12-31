@@ -313,11 +313,6 @@ const Power_Of_Two = (size: number, max: number): number => {
 }
 
 export class TextureLoader {
-  static Init(): void {}
-  static Deinit(): void {}
-  /** Whatever was asked for is there already. */
-  static Flush_Pending_Load_Tasks(): void {}
-  static Update(_network_callback: (() => void) | null = null): void {}
 
   /** Modify given texture size to nearest valid size on current hardware. */
   static Validate_Texture_Size(width: Ref<number>, height: Ref<number>, depth: Ref<number>): void {

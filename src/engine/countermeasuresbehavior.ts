@@ -321,7 +321,6 @@ export class CountermeasuresBehavior extends UpdateModule implements UpgradeMux,
 
   override loadPostProcess(): void {
     super.loadPostProcess()
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(CountermeasuresBehavior, UpgradeMux)

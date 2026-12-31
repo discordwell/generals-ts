@@ -3337,7 +3337,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           }
         }
 
-        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
         this.m_isTunneling = false
         // construct and return path
         const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, blocked)
@@ -3390,9 +3389,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     if (closesetCell) {
-      // success - found a path to near the goal
-      if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
-
       this.m_isTunneling = false
       rawTo!.x = fround(fround(closesetCell.getXIndex() * PATHFIND_CELL_SIZE_F) + PATHFIND_CELL_SIZE_F / 2)
       rawTo!.y = fround(fround(closesetCell.getYIndex() * PATHFIND_CELL_SIZE_F) + PATHFIND_CELL_SIZE_F / 2)
@@ -3541,8 +3537,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F * 0.5)) viewBlocked = true
         }
         if (!viewBlocked) {
-          // success - found a path to the goal
-          if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
           // put parent cell onto closed list - its evaluation is finished
           if (!RTS.GENERALS) parentCell.putOnClosedList(this.m_closedList)
           // construct and return path
@@ -3698,8 +3692,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         }
       }
       if (ok && this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
-        // success - found a path to the goal
-        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
         // construct and return path
         const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), obj!.getPosition(), parentCell, centerInCell, false)
         if (!AIPathfind.s_useFixedPathfinding) {
@@ -3831,8 +3823,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         }
       }
       if (found) {
-        // success - found a path to the goal
-        if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
         this.m_isTunneling = false
         // construct and return path
         const path = Path.newInstance()
@@ -5864,9 +5854,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
       if (parentCell === goalCell) {
         // success - found a path to the goal
-        const show = G.TheWritableGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS
-        if (show) this.debugShowSearch(true)
-
         this.m_isTunneling = false
         // construct and return path
         const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), from, goalCell, centerInCell, false)
@@ -7917,8 +7904,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.forceCleanCells()
     }
   }
-  /** Show all cells touched in the last search: only in a debug build. */
-  debugShowSearch(pathFound: boolean): void {}
   static validLocomotorSurfacesForCellType(t: PathfindCell_CellType): number {
     if (t === PathfindCell_CellType.CELL_OBSTACLE) {
       return LocomotorSurfaceType.LOCOMOTORSURFACE_AIR

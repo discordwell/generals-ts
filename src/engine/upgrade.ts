@@ -42,7 +42,6 @@ export class Upgrade extends Snapshot {
   /** get the upgrade template for this instance */
   getTemplate(): UpgradeTemplate | null { return this.m_template }
 
-  getStatus(): UpgradeStatusType { return this.m_status }
   setStatus(status: UpgradeStatusType): void { this.m_status = status }
 
   friend_setNext(next: Upgrade | null): void { this.m_next = next }

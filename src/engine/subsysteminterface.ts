@@ -18,18 +18,16 @@
 
 // Translated to TypeScript and changed: SubsystemInterface.h and SubsystemInterface.cpp.
 
-import { G, INI, INILoadType, type Xfer } from './all.ts'
+import { INI, INILoadType, type Xfer } from './all.ts'
 
 /** The base of all parts of the engine. TheSubsystemList knows them only where times are measured (DUMP_PERF_STATS), which a release does not do. */
 export abstract class SubsystemInterface {
   m_name: string = ''
 
   constructor() {
-    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this)
   }
 
   destroy(): void {
-    if (G.TheSubsystemList) G.TheSubsystemList.removeSubsystem(this)
   }
 
   /** Assign any default values to data required for the class */
@@ -56,8 +54,6 @@ export class SubsystemInterfaceList {
     this.shutdownAll()
   }
 
-  addSubsystem(sys: SubsystemInterface): void {}
-  removeSubsystem(sys: SubsystemInterface): void {}
 
   /** A part that this machine does not have is null: the reference passes over it. */
   initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null, name = ''): void {

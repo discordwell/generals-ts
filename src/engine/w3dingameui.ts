@@ -50,7 +50,6 @@ export class W3DInGameUI extends InGameUI {
     if (G.TheDisplay) {
       for (let view = G.TheDisplay.getFirstView(); view; view = G.TheDisplay.getNextView(view)) {
         this.drawMoveHints(view)
-        this.drawAttackHints(view)
 
         // draw placement angle selection if needed
         this.drawPlaceAngle(view)
@@ -115,9 +114,6 @@ export class W3DInGameUI extends InGameUI {
       }
     }
   }
-
-  /** Draw visual back for clicking to attack a unit in the world. Empty in the C++ too. */
-  drawAttackHints(view: View | null): void {}
 
   /** Draw the angle selection for placing building if needed */
   drawPlaceAngle(view: View | null): void {

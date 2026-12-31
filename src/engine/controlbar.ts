@@ -868,7 +868,6 @@ export class ControlBar extends SubsystemInterface {
         this.updateContextStructureInventory()
         break
       case ControlBarContext.CB_CONTEXT_BEACON:
-        this.updateContextBeacon()
         break
       case ControlBarContext.CB_CONTEXT_UNDER_CONSTRUCTION:
         this.updateContextUnderConstruction()

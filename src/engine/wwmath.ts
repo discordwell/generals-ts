@@ -102,8 +102,6 @@ export class WWMath {
     }
   }
 
-  static Shutdown(): void {}
-
   /** Of doubles, but it goes through the function for float. */
   static Pow(x: number, y: number): number { return gm_powf(fround(x), fround(y)) }
   static Powf(x: number, y: number): number { return gm_powf(x, y) }

@@ -179,7 +179,6 @@ export class FireOCLAfterWeaponCooldownUpdate extends UpdateModule implements Up
 
   override loadPostProcess(): void {
     super.loadPostProcess()
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(FireOCLAfterWeaponCooldownUpdate, UpgradeMux)

@@ -404,7 +404,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_treeBuffer?.freeTreeBuffers()
     this.m_bibBuffer?.freeBibBuffers()
     this.m_bridgeBuffer?.freeBridgeBuffers()
-    this.m_waypointBuffer?.freeWaypointBuffers()
     // We need to save the map.
     const pMap = this.m_map
     pMap?.Add_Ref()

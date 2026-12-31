@@ -435,10 +435,6 @@ export class MilesAudioManager extends AudioManager {
     this.releaseHandleToKill(this.m_playingStreams, audioEvent)
   }
 
-  pauseAudioEvent(_handle: number): void {
-    // pause audio
-  }
-
   loadFileForRead(eventToLoadFrom: AudioEventRTS): Uint8Array | null { return this.m_audioCache!.openFile(eventToLoadFrom) }
   closeFile(fileRead: Uint8Array | null): void { this.m_audioCache!.closeFile(fileRead) }
 
@@ -1469,7 +1465,6 @@ export class MilesAudioManager extends AudioManager {
         this.playAudioEvent(req.m_pendingEvent!)
         break
       case RequestType.AR_Pause:
-        this.pauseAudioEvent(req.m_handleToInteractOn)
         break
       case RequestType.AR_Stop:
         this.stopAudioEvent(req.m_handleToInteractOn)

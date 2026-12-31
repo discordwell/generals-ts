@@ -23,7 +23,7 @@
 import {
   AudioEventRTS, AudioHandleSpecialValues, Clock, G, GadgetProgressBarSetEnabledBarColor, GadgetProgressBarSetProgress, GadgetStaticTextGetText, GadgetStaticTextSetText,
   GameClient, type GameInfo, type GameWindow, type GeneralPersona, type Image, MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, type PlayerTemplate, type VideoBuffer,
-  type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager, WindowVideoPlayType, compareNoCase, getMapPreviewImage, playMovieAndWait, positionStartSpots, setFPMode,
+  type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager, WindowVideoPlayType, compareNoCase, getMapPreviewImage, playMovieAndWait, positionStartSpots,
   updateMapStartSpots, RTS,
 } from './all.ts'
 
@@ -83,7 +83,6 @@ export abstract class LoadScreen {
     // redraw all views, update the GUI
     G.TheDisplay!.draw()
 
-    setFPMode()
   }
   abstract processProgress(playerId: number, percentage: number): void
 
@@ -299,7 +298,6 @@ export class SinglePlayerLoadScreen extends LoadScreen {
 
     const behind = (): void => {
       G.TheDisplay!.draw()
-      setFPMode()
       this.m_percent!.winHide(true)
       this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
     }
@@ -628,8 +626,6 @@ export class ChallengeLoadScreen extends LoadScreen {
 
     const wndVideoManager = this.m_wndVideoManager
     const behind = (): void => {
-      setFPMode()
-
       const event = new AudioEventRTS(generalOpponent.getRandomTauntSound())
       G.TheAudio!.addAudioEvent(event)
 

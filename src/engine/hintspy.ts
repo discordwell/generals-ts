@@ -84,12 +84,10 @@ export class HintSpyTranslator extends GameMessageTranslator {
         break
 
       case GameMessage_Type.MSG_DO_ATTACK_OBJECT:
-        G.TheInGameUI!.createAttackHint(msg)
         break
 
       case GameMessage_Type.MSG_DO_FORCE_ATTACK_GROUND:
       case GameMessage_Type.MSG_DO_FORCE_ATTACK_OBJECT:
-        G.TheInGameUI!.createForceAttackHint(msg)
         break
 
       case GameMessage_Type.MSG_ENTER:

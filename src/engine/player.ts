@@ -451,7 +451,6 @@ export class Player extends Snapshot {
   /** A PlayerMaskType has 16 bits. */
   getPlayerMask(): number { return (1 << this.m_playerIndex) & 0xffff }
   getCompletedUpgradeMask(): UpgradeMaskType { return this.m_upgradesCompleted }
-  onUpgradeRemoved(): void {}
   getNumBattlePlansActive(): number { return this.m_bombardBattlePlans + this.m_holdTheLineBattlePlans + this.m_searchAndDestroyBattlePlans }
   getDefaultTeam(): Team | null { return this.m_defaultTeam }
   getBuildList(): BuildListInfo | null { return this.m_pBuildList }
@@ -1137,8 +1136,6 @@ export class Player extends Snapshot {
     // The original keeps the pointer to the team that is gone.
     if (this.m_defaultTeam === team) this.m_defaultTeam = null
   }
-
-  onStructureCreated(_builder: Object | null, _structure: Object | null): void {}
 
   /** a structure that was under construction has become completed */
   onStructureConstructionComplete(builder: Object | null, object: Object | null, isRebuild: boolean): void {
@@ -1874,7 +1871,6 @@ export class Player extends Snapshot {
       this.m_upgradesInProgress.clear_BitFlags(oldMask)
       this.m_upgradesCompleted.clear_BitFlags(oldMask)
 
-      if (upgrade.getStatus() === UpgradeStatusType.UPGRADE_STATUS_COMPLETE) this.onUpgradeRemoved()
       upgrade.destroy()
 
       if (G.ThePlayerList!.getLocalPlayer() === this) G.TheControlBar!.markUIDirty()

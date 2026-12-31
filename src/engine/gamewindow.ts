@@ -22,7 +22,7 @@ import {
   AudioEventRTS, type DisplayString, G, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT, GadgetComboBoxSetDisabledTextColors,
   GadgetComboBoxSetEnabledTextColors, GadgetComboBoxSetFont, GadgetComboBoxSetHiliteTextColors, GadgetComboBoxSetIMECompositeTextColors, GadgetGameMessage, GadgetListBoxSetFont,
   GadgetStaticTextSetFont, GadgetTextEntrySetFont, type GameFont, GameWindowMessage, ICoord2D, IRegion2D, type Image, MAX_DRAW_DATA, type Ref, type TransitionWindow,
-  WIN_ERR_INVALID_PARAMETER, WIN_ERR_OK, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_NONE, WIN_STATUS_NO_FLUSH, WinInstanceData, type WindowLayout, WindowMsgHandledType, ref,
+  WIN_ERR_INVALID_PARAMETER, WIN_ERR_OK, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_NONE, WinInstanceData, type WindowLayout, WindowMsgHandledType, ref,
 } from './all.ts'
 
 /**
@@ -297,13 +297,6 @@ export abstract class GameWindow {
   /** Hide or show a window based on the hide parameter. A hidden window can't be seen and accepts no input. */
   winHide(hide: boolean): number {
     if (hide) {
-      //
-      // if we're running in small game window mode and this window becomes
-      // invisible then there's a good chance that the black border around
-      // the game window needs redrawing
-      //
-      if (!(this.m_status & WIN_STATUS_NO_FLUSH)) this.freeImages()
-
       this.m_status |= WIN_STATUS_HIDDEN
 
       // notify the window manger we are hiding
@@ -640,8 +633,6 @@ export abstract class GameWindow {
 
   winGetEditData(): GameWindowEditData | null { return this.m_editData }
 
-  /** 'images' should be taken care of when we hide ourselves or are destroyed */
-  freeImages(): void {}
 }
 
 export class ModalWindow {

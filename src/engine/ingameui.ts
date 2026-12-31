@@ -1093,12 +1093,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     if (this.m_nextMoveHint === InGameUI_MAX_MOVE_HINTS) this.m_nextMoveHint = 0
   }
 
-  /** An attack command has occurred, start graphical "hint". Empty in the C++ too. */
-  createAttackHint(msg: GameMessage): void {}
-
-  /** A force attack command has occurred, start graphical "hint". Empty in the C++ too. */
-  createForceAttackHint(msg: GameMessage): void {}
-
   /**
    * Details of what is mouse hovered over right now are in this message.  Terrain might result
    * in just a tooltip.  An object might get a tooltip and show its hit points.

@@ -118,7 +118,6 @@ function placeNetworkBuildingsForPlayer(pSlot: GameSlot, pPlayer: Player, pTempl
   const conYard = placeObjectAtPosition(buildingTemplateName, pos, pPlayer)
   if (!conYard) return
 
-  pPlayer.onStructureCreated(null, conYard)
   pPlayer.onStructureConstructionComplete(null, conYard, false)
 
   pos.y = fround(pos.y - fround(conYard.getGeometryInfo().getBoundingSphereRadius() / 2))

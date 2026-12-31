@@ -196,7 +196,6 @@ export abstract class Xfer {
   xferAsciiString(asciiStringData: Ref<string>): void {
     this.xferImplementation(asciiBytes(asciiStringData.value), asciiStringData.value.length)
   }
-  xferMarkerLabel(_asciiStringData: string): void {}
   xferUnicodeString(unicodeStringData: Ref<string>): void {
     this.xferImplementation(wideBytes(unicodeStringData.value), 2 * unicodeStringData.value.length)
   }

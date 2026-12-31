@@ -106,7 +106,6 @@ export class ShellMenuSchemeManager {
     ini.load('Data\\INI\\Default\\ShellMenuScheme.ini', INILoadType.INI_LOAD_OVERWRITE, null)
     ini.load('Data\\INI\\ShellMenuScheme.ini', INILoadType.INI_LOAD_OVERWRITE, null)
   }
-  update(): void {}
   setShellMenuScheme(name: string): void {
     if (name === '') {
       this.m_currentScheme = null

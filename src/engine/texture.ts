@@ -112,8 +112,6 @@ export abstract class TextureBaseClass extends RefCountClass {
     this.D3DTexture = null
     this.Initialized = false
   }
-  /** The C++ does this only with thumbnails. */
-  static Invalidate_Old_Unused_Textures(_inactive_time_override: number): void {}
 
   Peek_D3D_Base_Texture(): IDirect3DBaseTexture8 | null { return this.D3DTexture }
   /** Loads the pictures if Invalidate has let them go: some hand this to Direct3D themselves, without Apply. */

@@ -71,8 +71,6 @@ export class W3DWaypointBuffer {
     this.m_line.destroy()
   }
 
-  freeWaypointBuffers(): void {}
-
   setDefaultLineStyle(): void {
     if (this.m_texture) this.m_line.Set_Texture(this.m_texture)
     this.m_line.Set_Shader(lineShader) // pick the alpha blending mode you want - see shader.h for others.

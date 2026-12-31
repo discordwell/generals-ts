@@ -698,7 +698,6 @@ export class DX8MeshRendererClass {
   private texture_category_container_lists_rigid: DX8FVFCategoryContainer[][] = []
   private texture_category_container_list_skin: DX8FVFCategoryContainer[] = []
 
-  Init(): void {}
   Shutdown(): void {
     this.Invalidate()
     this.Clear_Pending_Delete_Lists()

@@ -904,7 +904,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     if (window.m_status & WIN_STATUS_DESTROYED) return WIN_ERR_OK
 
     window.m_status |= WIN_STATUS_DESTROYED
-    window.freeImages()
 
     if (this.m_mouseCaptor === window) this.winRelease(window)
 

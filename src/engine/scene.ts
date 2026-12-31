@@ -69,8 +69,6 @@ export abstract class SceneClass extends RefCountClass {
 
   /** Only for WW3D. */
   Render(rinfo: RenderInfoClass): void {
-    this.Pre_Render_Processing(rinfo)
-
     DX8Wrapper.Set_Fog(this.FogEnabled, this.FogColor, this.FogStart, this.FogEnd)
     const mode = this.Get_Extra_Pass_Polygon_Mode()
     if (mode === SceneClass_ExtraPassPolyRenderType.EXTRA_PASS_DISABLE) this.Customized_Render(rinfo)
@@ -89,7 +87,6 @@ export abstract class SceneClass extends RefCountClass {
     this.Post_Render_Processing(rinfo)
   }
   protected abstract Customized_Render(rinfo: RenderInfoClass): void
-  protected Pre_Render_Processing(_rinfo: RenderInfoClass): void {}
   protected Post_Render_Processing(_rinfo: RenderInfoClass): void {}
 }
 

@@ -419,7 +419,6 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
   override loadPostProcess(): void {
     BehaviorModule.prototype.loadPostProcess.call(this)
 
-    this.upgradeMuxLoadPostProcess()
   }
 }
 mixin(GenerateMinefieldBehavior, UpgradeMux)

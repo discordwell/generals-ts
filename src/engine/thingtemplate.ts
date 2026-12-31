@@ -716,7 +716,6 @@ export class ThingTemplate extends Overridable {
       }
     }
 
-    this.validateAudio()
   }
 
   /** The version that does not take an Object argument is labeled friend for use by WorldBuilder. All game requests for CommandSet must use Object::getCommandSetString. */
@@ -878,8 +877,6 @@ export class ThingTemplate extends Overridable {
   getUpgradeCameoName(n: number): string { return this.m_upgradeCameoUpgradeNames[n]! }
   getBuildCost(): number { return this.m_buildCost }
   getBuildTime(): number { return this.m_buildTime }
-  /** Only a debug build looks at the names of the sounds. */
-  validateAudio(): void {}
   getAudio(t: number): AudioEventRTS { return this.m_audioarray.m_audio[t]?.m_event ?? ThingTemplate.s_audioEventNoSound }
 
   static parseArmorTemplateSet(ini: INI, self: ThingTemplate): void {

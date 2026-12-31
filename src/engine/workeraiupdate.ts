@@ -420,9 +420,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     // Note - very important that we add to map AFTER we flatten terrain. jba.
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
 
-    // "callback" event for structure created (note that it's not yet "complete")
-    owningPlayer.onStructureCreated(this.getObject(), obj)
-
     // set a construction percent for the new object to zero and a status for under construction
     obj.setConstructionPercent(0)
 

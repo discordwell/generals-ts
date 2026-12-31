@@ -983,9 +983,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       }
     }
   }
-  privateCommandButtonPosition(commandButton: CommandButton | null, pos: Coord3D | null, cmdSource: CommandSourceType): void {
-    // Electronic Arts looks the button up here as privateCommandButton does, and then has no command that it could give.
-  }
   privateCommandButtonObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void {
     // The second is the reference's repair: a stored command can name an object that is gone.
     if (!commandButton || !obj) {
@@ -1348,8 +1345,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
         this.privateCommandButtonObject(p.m_commandButton, p.m_obj, p.m_cmdSource)
         break
       case AICommandType.AICMD_COMMANDBUTTON_POS:
-        this.privateCommandButtonPosition(p.m_commandButton, p.m_pos, p.m_cmdSource)
-        break
+        break // Electronic Arts looks the button up here, and then has no command that it could give.
       case AICommandType.AICMD_WANDER:
         this.privateWander(p.m_waypoint, p.m_cmdSource)
         break

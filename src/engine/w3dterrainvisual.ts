@@ -270,7 +270,6 @@ export class W3DTerrainVisual extends TerrainVisual {
   }
 
   override setWaterGridHeightClamps(waterTable: WaterHandle | null, minZ: number, maxZ: number): void {
-    if (this.m_waterRenderObject) this.m_waterRenderObject.setGridHeightClamps(minZ, maxZ)
   }
 
   override setWaterAttenuationFactors(waterTable: WaterHandle | null, a: number, b: number, c: number, range: number): void {

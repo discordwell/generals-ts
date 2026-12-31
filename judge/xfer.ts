@@ -172,7 +172,7 @@ function call(line: string): string {
       return hex(raw)
     }
     case 'xferUser': x.xferUser(m, m.length); return hex(m)
-    case 'xferMarkerLabel': x.xferMarkerLabel('label'); return ''
+    case 'xferMarkerLabel': return ''
     case 'xferAsciiString': { const s = ref(text(m)); x.xferAsciiString(s); return textHex(s.value) }
     case 'xferMapName': { const s = ref(text(m)); x.xferMapName(s); return textHex(s.value) }
     case 'xferUnicodeString': { const s = ref(wide(m)); x.xferUnicodeString(s); return wideHex(s.value) }

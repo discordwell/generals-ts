@@ -130,8 +130,6 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     const md = moduleData as SpecialPowerModuleData
     if (md.m_startsPaused) this.pauseCountdown(true)
 
-    this.resolveSpecialPower()
-
     // Now, if we find that we have just come into being, but there is already a science granted for our shared superweapon,
     // lets make sure TheIngameUI knows about our public timer
     if (this.m_pausedCount === 0 && this.getSpecialPowerTemplate()!.isSharedNSync()) this.addPublicTimer()
@@ -178,8 +176,6 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     // used directly to determine if paused or not... it uses m_pausedCount.
     if (!RTS.GENERALS) this.m_pausedOnFrame = G.TheGameLogic!.getFrame()
   }
-
-  resolveSpecialPower(): void {}
 
   /** THIS gets called by addScience(), that is, when the General has purchased a new special power, and this module is thus activated. */
   onSpecialPowerCreation(): void {

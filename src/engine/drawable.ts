@@ -1001,7 +1001,6 @@ export class Drawable extends Thing implements Snapshot {
   friend_clearSelected(): void {
     if (this.isSelected()) {
       this.m_selected = 0
-      this.onUnselected()
     }
   }
 
@@ -1051,11 +1050,6 @@ export class Drawable extends Thing implements Snapshot {
         contain.clientVisibleContainedFlashAsSelected()
       }
     }
-  }
-
-  /** Gathering point for all things besides actual selection that must happen on deselection */
-  onUnselected(): void {
-    // nothing
   }
 
   /** get FX color value to add to ALL LIGHTS when drawing */

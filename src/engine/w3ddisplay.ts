@@ -152,7 +152,6 @@ export class W3DDisplay extends Display {
     W3DDisplay.m_assetManager?.destroy()
     W3DDisplay.m_assetManager = null
     WW3D.Shutdown()
-    WWMath.Shutdown()
     this.m_TheW3DFileSystem?.destroy()
     this.m_TheW3DFileSystem = null
     super.destroy()
@@ -280,7 +279,6 @@ export class W3DDisplay extends Display {
       this.setBitDepth(16)
       if (WW3D.Set_Render_Device(0, this.getWidth(), this.getHeight(), this.getBitDepth(), this.getWindowed() ? 1 : 0, true) !== WW3DErrorType.WW3D_ERROR_OK) {
         WW3D.Shutdown()
-        WWMath.Shutdown()
         throw new Error('ERROR_INVALID_D3D') // failed to initialize.
       }
     }
