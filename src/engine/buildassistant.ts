@@ -40,7 +40,8 @@ const TOTAL_FRAMES_TO_SELL_OBJECT = fround(LOGICFRAMES_PER_SECOND * 3)
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
 
-export type IterateFootprintFunc = (samplePoint: Coord3D, userData: unknown) => void
+/** Not as in the C++: it says whether the next point is wanted, too. */
+export type IterateFootprintFunc = (samplePoint: Coord3D, userData: unknown) => boolean
 
 export class ObjectSellInfo {
   /** id of object to sell */
@@ -70,14 +71,9 @@ class SampleBuildData {
   loZ = 0
 }
 
-/** Checks the build conditions at the sample point. */
-function checkSampleBuildLocation(samplePoint: Coord3D, userData: unknown): void {
+/** Checks the build conditions at the sample point. One point that prevents building is enough. */
+function checkSampleBuildLocation(samplePoint: Coord3D, userData: unknown): boolean {
   const sampleData = userData as SampleBuildData
-
-  const terrain = G.TheTerrainVisual!.getTerrainTile(samplePoint.x, samplePoint.y)
-  if (terrain) {
-    if (terrain.getRestrictConstruction()) sampleData.terrainRestricted = true
-  }
 
   const cellX = REAL_TO_INT_FLOOR(fround(samplePoint.x / PATHFIND_CELL_SIZE))
   const cellY = REAL_TO_INT_FLOOR(fround(samplePoint.y / PATHFIND_CELL_SIZE))
@@ -109,6 +105,9 @@ function checkSampleBuildLocation(samplePoint: Coord3D, userData: unknown): void
       sampleData.terrainRestricted = true
     }
   }
+
+  if (!sampleData.terrainRestricted && G.TheTerrainVisual!.getTerrainTile(samplePoint.x, samplePoint.y)?.getRestrictConstruction()) sampleData.terrainRestricted = true
+  return !sampleData.terrainRestricted
 }
 
 export class BuildAssistant_TileBuildInfo {
@@ -362,7 +361,7 @@ export class BuildAssistant extends SubsystemInterface {
       for (let x = -halfFootprintWidth; x < fround(halfFootprintWidth + sampleResolution); x = fround(x + sampleResolution)) {
         if (x > halfFootprintWidth) x = halfFootprintWidth
 
-        v.Set(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
+        v.Set(x, y, 0) // The C++ takes the height of the ground at x, y, which is another place, and nobody reads it.
         Matrix3D.Transform_Vector(transform, v, v)
 
         // for circular geometries we must actually be within the circle
@@ -376,7 +375,7 @@ export class BuildAssistant extends SubsystemInterface {
         samplePos.x = v.X
         samplePos.y = v.Y
         samplePos.z = G.TheTerrainLogic!.getGroundHeight(samplePos.x, samplePos.y)
-        func(samplePos, funcUserData)
+        if (!func(samplePos, funcUserData)) return
       }
     }
   }

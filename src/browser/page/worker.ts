@@ -3,7 +3,7 @@
 import * as Engine from '../../engine/all.ts'
 import {
   Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
-  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry, setUnsignedIntInRegistry,
+  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
@@ -331,6 +331,7 @@ link.on<Tick>('tick', ({ time, step }) => {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)
     if (frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
+    while (engine && performance.now() < begun + step / 2 && readAhead());
   } catch (error) {
     failed(error)
   }

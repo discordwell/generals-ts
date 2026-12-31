@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString, SleepyUpdate } from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, startReadingAhead, translate_UnicodeString, SleepyUpdate } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -1238,6 +1238,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         G.TheGameClient!.preloadAssets(TheGlobalData.m_timeOfDay)
       }
     }
+    startReadingAhead()
 
     // put this here somewhat randomly.
     G.TheControlBar!.hideCommunicator(false)

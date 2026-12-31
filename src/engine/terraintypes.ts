@@ -71,6 +71,8 @@ export class TerrainType {
 export class TerrainTypeCollection extends SubsystemInterface {
   /** List of available terrain types. */
   m_terrainList: TerrainType | null = null
+  /** Not in the C++, which walks the list: a computer that looks for a place to build asks thousands of times in a frame. */
+  private readonly m_byName = new Map<string, TerrainType>()
 
   override destroy(): void {
     // delete all the type instances
@@ -93,12 +95,7 @@ export class TerrainTypeCollection extends SubsystemInterface {
 
   /** Find a terrain type given the name */
   findTerrain(name: string): TerrainType | null {
-    for (let terrain = this.m_terrainList; terrain; terrain = terrain.friend_getNext()) {
-      if (terrain.getName() === name) return terrain
-    }
-
-    // not found
-    return null
+    return this.m_byName.get(name) ?? null
   }
 
   /** Allocate a new type, assign the name, and tie to type list */
@@ -116,6 +113,7 @@ export class TerrainTypeCollection extends SubsystemInterface {
     // tie to list
     terrain.friend_setNext(this.m_terrainList)
     this.m_terrainList = terrain
+    this.m_byName.set(name, terrain)
 
     // return the new terrain
     return terrain

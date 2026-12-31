@@ -264,6 +264,12 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     // validateStuff(NULL, getDrawable()->getScale());
   }
 
+  /** Not in the C++: reads the files that validateCachedBones needs. */
+  readFiles(scale: number): void {
+    if (this.m_modelName !== '') W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(this.m_modelName, scale, 0)
+    this.m_animations[0]?.getAnimHandle()
+  }
+
   addPublicBone(boneName: string): void {
     if (boneName === '' || isNone(boneName)) return
 
@@ -591,11 +597,12 @@ export class W3DModelDrawModuleData extends ModuleData {
 
     this.m_validated |= mode
 
-    for (const c of this.m_conditionStates) {
-      if (!c.matchesMode(false, false) && !c.matchesMode(night, snowy)) continue
+    for (const info of this.getStatesForTimeAndWeather(night, snowy)) info.validateStuff(null, draw!.getScale(), this.m_extraPublicBones)
+  }
 
-      c.validateStuff(null, draw!.getScale(), this.m_extraPublicBones)
-    }
+  /** The states and transitions that can be seen then. */
+  getStatesForTimeAndWeather(night: boolean, snowy: boolean): ModelConditionInfo[] {
+    const states = this.m_conditionStates.filter(c => c.matchesMode(false, false) || c.matchesMode(night, snowy))
 
     for (const [sig, transition] of this.getTransitions()) {
       // here's the tricky part: only want to load the anims for this one if there is at least one
@@ -611,8 +618,9 @@ export class W3DModelDrawModuleData extends ModuleData {
         if (!b && c.m_transitionKey === dst && c.matchesMode(night, snowy)) b = true
       }
       // srj sez: hm, this doesn't make sense; I think we really do need to validate transition states.
-      if (a && b) transition.validateStuff(null, draw!.getScale(), this.m_extraPublicBones)
+      if (a && b) states.push(transition)
     }
+    return states
   }
 
   static override buildFieldParse(p: MultiIniFieldParse): void {
