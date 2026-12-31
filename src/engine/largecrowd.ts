@@ -46,8 +46,8 @@ const SAME_SIDE = 0.15
 /** Who is on his way and has come nearer within so many frames goes on, also when he has to turn or to wait for a moment: the others follow him and do not go around him. */
 const GOING = 15
 /**
- * Several can lock each other for ever where their ways meet. As in the original who is stuck goes through others then: whoever has not come nearer for so many frames goes for a moment through those of his side who want to go
- * elsewhere and have farther to go than he, so one of them is always free.
+ * Several can lock each other for ever where their ways meet. As in the original who is stuck goes through others then: whoever has not come nearer for so many frames goes for a moment through those of his side who are on
+ * their way too and have farther to go than he, so one of them is always free.
  */
 const LOCKED = 90
 const THROUGH = 45
@@ -154,10 +154,8 @@ export class LargeCrowd {
   private goesY = new Float64Array(0)
   /** Until when it goes through others: LOCKED */
   private through = new Float64Array(0)
-  // `nearest` and `wish` as they were at the end of the last frame
+  /** `nearest` as it was at the end of the last frame */
   private farOff = new Float64Array(0)
-  private wantX = new Float64Array(0)
-  private wantY = new Float64Array(0)
   private nearest = new Float64Array(0)
   private nearestIn = new Float64Array(0)
   // Who stands and lets somebody pass: the place to which he moves aside or back again, the place where he stood, when he was asked last
@@ -257,8 +255,6 @@ export class LargeCrowd {
     this.goesY = larger(this.goesY, size)
     this.through = larger(this.through, size)
     this.farOff = larger(this.farOff, size)
-    this.wantX = larger(this.wantX, size)
-    this.wantY = larger(this.wantY, size)
     this.nearest = larger(this.nearest, size)
     this.nearestIn = larger(this.nearestIn, size)
     this.asideX = larger(this.asideX, size)
@@ -323,8 +319,6 @@ export class LargeCrowd {
       this.goesX[i] = goes ? this.wishX[i]! : this.goneX[i]!
       this.goesY[i] = goes ? this.wishY[i]! : this.goneY[i]!
       this.farOff[i] = this.nearest[i]!
-      this.wantX[i] = this.wishX[i]!
-      this.wantY[i] = this.wishY[i]!
     }
     this.frame++
     this.debris = Math.min(DEBRIS_AT_ONCE, this.debris + DEBRIS_IN_A_FRAME)
@@ -457,7 +451,7 @@ export class LargeCrowd {
       const j = near[n]!
       if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
       if ((kind[i]! & kind[j]! & SWARMS) !== 0) continue
-      if (isLocked && this.letsThrough(i, j, wayX, wayY)) continue
+      if (isLocked && this.letsThrough(i, j)) continue
       // Whoever can be run over is no obstacle.
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue
       if (target !== ObjectID.INVALID_ID) {
@@ -564,12 +558,10 @@ export class LargeCrowd {
     return speed
   }
 
-  /** LOCKED: does unit `j`, too, want to go somewhere, but elsewhere, and is it `i` who goes first? */
-  private letsThrough(i: number, j: number, wayX: number, wayY: number): boolean {
-    const { farOff, wantX, wantY, onWay, frame } = this
-    if (onWay[j]! < frame - 1 || farOff[j]! < farOff[i]! || (farOff[j] === farOff[i] && j < i)) return false
-    const x = wantX[j]!, y = wantY[j]!
-    if (x * wayX + y * wayY > 0.5 * Math.sqrt(x * x + y * y)) return false
+  /** LOCKED: is unit `j` on its way, too, and is it `i` who goes first? */
+  private letsThrough(i: number, j: number): boolean {
+    const { farOff } = this
+    if (this.onWay[j]! < this.frame - 1 || farOff[j]! < farOff[i]! || (farOff[j] === farOff[i] && j < i)) return false
     return this.player[i] === this.player[j] || this.objects[i]!.getRelationship(this.objects[j]!) === Relationship.ALLIES
   }
 
