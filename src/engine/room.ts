@@ -35,6 +35,8 @@ import { GAME, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 const PATIENCE = 1500
 /** The same while the map loads, which takes longer here than there. */
 const LOADING = 20_000
+/** The same after this player's own line has been gone: often the others had the same trouble, and are on their way back too. */
+const RETURNING = 8000
 /** So long the relay may take for its first answer. */
 const NO_ANSWER = 15_000
 
@@ -104,10 +106,10 @@ export class LANRoom {
   private m_hasMap = false
   /** The number of the game in this room that this machine has begun. */
   private m_begun = 0
-  /** Since when nothing comes from the relay, or 0, and whether the player knows it. */
-  private m_lostSince = 0
   private m_isOver = false
-  private m_hasSaidLost = false
+  private m_isLost = false
+  /** When this player was last gone himself. */
+  private m_returnedAt = -Infinity
   /** Since when the clock stands still for a slot, or 0. */
   private readonly m_missingSince = new Array<number>(SLOTS).fill(0)
   private m_gameStartTime = 0
@@ -167,11 +169,9 @@ export class LANRoom {
   }
 
   private lookAtLine(): void {
-    const now = Clock.timeGetTime()
-    this.m_lostSince = this.m_lobby.isLost ? this.m_lostSince || now : 0
-    const isLost = this.m_lostSince !== 0 && now - this.m_lostSince > PATIENCE
-    if (isLost !== this.m_hasSaidLost) this.say(isLost ? 'Reconnecting' : 'Connected')
-    this.m_hasSaidLost = isLost
+    const { isLost } = this.m_lobby
+    if (isLost !== this.m_isLost) this.say(isLost ? 'Reconnecting' : 'Connected')
+    this.m_isLost = isLost
   }
 
   /** A map of the host's own goes to those who lack it. Its checksum is the name of the file. */
@@ -286,7 +286,7 @@ export class LANRoom {
     if (this.m_room!.me < SLOTS) this.m_lobby.tell({ kind: 'pause', is: !isAsked })
   }
   /** It happens when more than half of the others want it. */
-  RequestGoOnWithout(slot: number): void { this.m_lobby.tell({ kind: 'without', slot, is: true }) }
+  RequestGoOnWithout(slot: number): void { if (!this.m_isLost) this.m_lobby.tell({ kind: 'without', slot, is: true }) }
   QuitGame(): void { G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA) }
 
   private mySeat(): Seat | undefined { return this.m_room!.seats.find(({ place }) => place === this.m_room!.me) }
@@ -490,10 +490,16 @@ export class LANRoom {
     const isLoading = phase === 'loading'
     const isMissing = ({ place, kind, loaded, isLetGo, isOut }: Seat): boolean =>
       place < SLOTS && place !== me && (isLoading ? this.mySeat()?.loaded === 100 && kind === 'player' && loaded < 100 && !isLetGo && !isOut : held !== null && held.reason !== 'pause' && (held.slots & (1 << place)) !== 0)
+    // Whoever is gone himself, or has to catch up, is told only that.
+    if (this.m_isLost || (held !== null && held.reason !== 'pause' && (held.slots & (1 << me)) !== 0)) {
+      this.m_returnedAt = now
+      this.m_missingSince.fill(0)
+    }
+    const patience = isLoading ? LOADING : now - this.m_returnedAt < RETURNING ? RETURNING : PATIENCE
     const missing = seats.filter(seat => {
       if (seat.place >= SLOTS) return false
-      const since = (this.m_missingSince[seat.place] = isMissing(seat) ? this.m_missingSince[seat.place] || now : 0)
-      return since !== 0 && now - since > (isLoading ? LOADING : PATIENCE)
+      const since = (this.m_missingSince[seat.place] = this.m_returnedAt !== now && isMissing(seat) ? this.m_missingSince[seat.place] || now : 0)
+      return since !== 0 && now - since > patience
     })
     if (missing.length === 0 || !G.TheGameLogic!.isInMultiplayerGame()) menu.hideScreen()
     else {

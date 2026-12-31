@@ -50,10 +50,12 @@ const HEARS = 10
 const STUCK = 40
 const PINGS = 1000
 const PACKETS_AT_ONCE = 16
-/** A line on which nothing has come for so long is dead. */
-const SILENT = 6000
+/** Milliseconds without a word from the relay after which the player is told, and after which another connection is tried. The relay answers at least each second. */
+const LOST = 2000
+const SILENT = 4000
+/** From one try to the next. One that has not come about after the longest will not: the network waits longer and longer before it knocks again. */
 const RETRY = 200
-const LONGEST_RETRY = 4000
+const LONGEST_RETRY = 3000
 const WAITING = 0x10000
 /** Bytes that `hello` needs. */
 const HELLO = 220
@@ -79,11 +81,13 @@ export class Client implements Line {
   private line: Transport | null = null
   private isOpen = false
   private isAnswered = false
+  /** When the last connection was tried, or when the next one will be. */
   private comesAt: number = 0
   private retry: number = RETRY
   private steppedAt: number = 0
-  /** Milliseconds without a word from the relay. The time in which this machine was busy itself does not count. */
+  /** Milliseconds without a word from the relay, over this connection and at all. The time in which this machine was busy itself does not count. */
   private silent: number = 0
+  private lostFor: number = 0
   private sentAt: number = -Infinity
   private confirmedAt: number = -Infinity
   private owesConfirm = false
@@ -166,7 +170,7 @@ export class Client implements Line {
   }
   /** Nothing comes from the relay any more, and this end tries again. */
   get isLost(): boolean {
-    return this.room !== null && (!this.isAnswered || this.silent > SILENT / 2)
+    return this.room !== null && !this.closed && this.lostFor > LOST + this.roundTrip * 2
   }
   /** How far this player is: frames that he has run, and that the relay has closed. */
   get progress(): { ran: number; closed: number } {
@@ -249,19 +253,22 @@ export class Client implements Line {
   step(): void {
     const now = this.now()
     this.called(now)
-    this.silent += Math.min(now - this.steppedAt, 200)
+    const passed = Math.min(now - this.steppedAt, 200)
+    this.silent += passed
+    this.lostFor += passed
     this.steppedAt = now
     if (this.closed) return
     if (!this.line) {
       if (now >= this.comesAt) this.open()
       return
     }
-    if (this.silent > SILENT) return this.lost()
+    if (this.silent > (this.isAnswered ? SILENT : LONGEST_RETRY)) return this.lost()
     if (!this.isOpen || now - this.sentAt < TICK) return
     this.feed()
     this.flush(now)
   }
   private open(): void {
+    this.comesAt = this.now()
     this.silent = 0
     this.isOpen = this.isAnswered = false
     this.pingAt = 0
@@ -287,7 +294,7 @@ export class Client implements Line {
   private lost(): void {
     this.line?.close()
     this.line = null
-    this.comesAt = this.now() + this.retry
+    this.comesAt = Math.max(this.now(), this.comesAt + this.retry)
     this.retry = Math.min(this.retry * 2, LONGEST_RETRY)
   }
   private flush(now: number): void {
@@ -316,7 +323,7 @@ export class Client implements Line {
   private receive(bytes: Uint8Array): void {
     const now = this.now()
     this.called(now)
-    this.silent = 0
+    this.silent = this.lostFor = 0
     this.isAnswered = true
     this.retry = RETRY
     try {

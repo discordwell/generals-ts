@@ -199,6 +199,7 @@ test('a line that breaks off while a player catches up, and all wait for him, do
   table.robots[1]!.isStopped = true
   table.robots[1]!.client['line']!.close()
   const back = table.robots[1] = new Robot(table.world, table.page(table.tokens[1]!))
+  back['isReloaded'] = true
   table.wait(6)
   const frame = table.frame()
   assert.ok(table.frame(1) < frame && table.room().held)
@@ -377,4 +378,21 @@ test('a player who never says anything cannot hold up a letter of another, and o
   assert.ok(seen.length < 40)
   table.wait(30)
   assert.deepEqual(seen, orders.map(order => order[0]))
+})
+
+test('a vote that is cast while the own line is gone does not count: when both lines were gone the game goes on with both', () => {
+  const table = new Table(2)
+  table.start()
+  const from = table.world.now
+  table.robots.forEach(({ client }) => client['line']!.close())
+  const away: [number, number][] = [[from, from + 8000]]
+  table.robots.forEach((robot, i) => (robot.client['options'].connect = line(table.world, table.relay, { roundTrip: 60 + i * 200, loss: 0, sockets: 3, breaks: away })))
+  table.wait(6)
+  const frame = table.frame()
+  const stood = table.robots.map(({ client }) => client.isLost)
+  table.robots.forEach(({ client }, i) => client.tell({ kind: 'without', slot: 1 - i, is: true }))
+  table.wait(12)
+  const { held, seats } = table.room()
+  assert.deepEqual([stood, held, seats.slice(0, 2).map(({ isLetGo, without }) => [isLetGo, without])], [[true, true], null, [[false, 0], [false, 0]]])
+  assert.ok(table.frame() > frame + 100 && table.frame(1) > frame + 100)
 })

@@ -129,6 +129,11 @@ export class Game {
       }
     } else if (connection ? behind > this.rules.wait * FRAMES_PER_SECOND : now - player.goneAt > GONE) player.isWaitedFor = true
     else if (connection && behind <= CLOSE) player.isWaitedFor = false
+    // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time.
+    if (player.isWaitedFor && seat.without !== 0) {
+      seat.without = 0
+      this.isChanged = true
+    }
   }
   private vote(player: Member, now: number): void {
     const { seat } = player
@@ -138,7 +143,7 @@ export class Game {
       if (this.players.some(isAgainst)) this.forgetVotes(player)
       return
     }
-    const others = this.players.filter(other => other !== player && other.connection && !other.seat.isLetGo)
+    const others = this.players.filter(other => other !== player && other.connection && !other.isWaitedFor && !other.seat.isLetGo)
     if (others.filter(isAgainst).length * 2 <= others.length) return
     seat.isLetGo = player.isWaitedFor || isSlow
     player.letGoAt = now
