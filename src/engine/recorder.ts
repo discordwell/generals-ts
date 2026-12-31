@@ -190,6 +190,7 @@ export class RecorderClass extends SubsystemInterface {
   }
 
   override destroy(): void {
+    this.m_gameInfo.destroy()
     super.destroy()
   }
 

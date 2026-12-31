@@ -385,10 +385,24 @@ const s_GlobalDataFieldParseTable: readonly FieldParse<GlobalData>[] = [
   [null, null, null, 0], // keep this last
 ]
 
+/** A struct or an array is copied, a pointer (WeaponBonusSet, the next GlobalData) is not. */
+const copied = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(copied)
+  if (v instanceof Money) return new Money().set(v)
+  return typeof v === 'object' && v !== null && 'clone' in v ? (v.clone as () => unknown).call(v) : v
+}
+
 export class GlobalData_TerrainLighting {
   ambient = new RGBColor()
   diffuse = new RGBColor()
   lightPos = new Coord3D()
+  clone(): GlobalData_TerrainLighting {
+    const copy = new GlobalData_TerrainLighting()
+    copy.ambient.set(this.ambient)
+    copy.diffuse.set(this.diffuse)
+    copy.lightPos.set(this.lightPos)
+    return copy
+  }
 }
 
 function makeLighting(): GlobalData_TerrainLighting[][] {
@@ -790,10 +804,11 @@ export class GlobalData extends SubsystemInterface {
   }
 
   /**
-   * Copies nothing: the original's operator= is a stub. So where the map.ini of a map has a GameData block, all that the block does not name has the values of the constructor in that game,
-   * and not those of GameData.ini. The reference copies.
+   * Copies all fields, as the C++ of the reference does. The original's operator= is a stub that copies nothing, so where the map.ini of a map has a GameData block, all that
+   * the block does not name would have the values of the constructor in that game. None of the game's own maps has such a block, and those of players expect the copy.
    */
-  set(_that: GlobalData): this {
+  set(that: GlobalData): this {
+    for (const key of Object.keys(that) as (keyof GlobalData)[]) (this as Record<string, unknown>)[key] = copied(that[key])
     return this
   }
 

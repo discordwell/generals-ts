@@ -164,7 +164,8 @@ export abstract class GameEngine extends SubsystemInterface {
     initSubsystem('TheTerrainRoads', new TerrainRoadCollection(), xferCRC, 'Data\\INI\\Default\\Roads.ini', 'Data\\INI\\Roads.ini')
     initSubsystem('TheGlobalLanguageData', new GlobalLanguage(), null) // must be before the game text
     initSubsystem('TheAudio', this.createAudioManager(), null)
-    if (!G.TheAudio!.isMusicAlreadyLoaded()) this.setQuitting(true)
+    // A run without a screen plays no music, and its files may be missing: as in the reference.
+    if (!G.TheWritableGlobalData!.m_headless && !G.TheAudio!.isMusicAlreadyLoaded()) this.setQuitting(true)
     G.TheNameKeyGenerator.syncNameKeyID()
 
     initSubsystem('TheFunctionLexicon', this.createFunctionLexicon(), null)
