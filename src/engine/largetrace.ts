@@ -8,8 +8,8 @@ export const ENDLESS = 0x7fffffff
 /** One search over the gates serves all goals in a square of 1 << 3 cells, or for the places of a group of 1 << 4. */
 export const GOAL_SHIFT = 3
 export const GROUP_SHIFT = 4
-/** So many costs of gates are kept in all searches together, which is some 600 of them on a large map of the original. */
-const KEPT = 2000000
+/** So many costs of gates are kept in all searches together, which is some 1200 of them on a large map of the original and 80 on one of 1900 cells. */
+const KEPT = 4000000
 /** Up to here a way is searched cell by cell, in the square around both ends and so many cells more. */
 export const NEAR = 24
 const MARGIN = 16
@@ -182,7 +182,11 @@ export function gateWays(ground: LargeGround, goal: number, from: number, shift:
   const key = ((tile * 4 + (place >> 4 + shift) * 2 + ((place & 15) >> shift)) * 2 + shift - GOAL_SHIFT) * 64 + slot
   if (counts) return counts.find(ground, key, tile, middleOf(ground, tile, place, slot, shift))
   const old = mine.ways.get(key)
-  if (old && isFinal(ground, old.cost, from, old.final)) return old
+  if (old) mine.ways.delete(key) // It becomes the last one again, so that those go first for which nobody has asked for the longest time.
+  if (old && isFinal(ground, old.cost, from, old.final)) {
+    mine.ways.set(key, old)
+    return old
+  }
   if (!old && mine.ways.size * ground.gateCount >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
   const ways = searchGates(ground, tile, middleOf(ground, tile, place, slot, shift), old ? -1 : from)
   mine.ways.set(key, ways)
