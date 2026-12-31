@@ -1804,7 +1804,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       pos.z = localVictimPos.z
       this.m_path.prependNode(pos, PathfindLayerEnum.LAYER_GROUND)
       this.m_path.getFirstNode()!.setNextOptimized(this.m_path.getFirstNode()!.getNext())
-      if (G.TheGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
+      if (G.TheWritableGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
     } else {
       // destroy previous path
       this.destroyPath()
@@ -2060,7 +2060,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       this.m_path.prependNode(pos, this.getObject()!.getLayer())
       this.m_path.getFirstNode()!.setNextOptimized(this.m_path.getFirstNode()!.getNext())
 
-      if (G.TheGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
+      if (G.TheWritableGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
     }
 
     // timestamp when the path was created
@@ -2787,7 +2787,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (in_) {
       const tmp = in_.clone()
       if (cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
-        let fudge = fround(G.TheGlobalData!.m_partitionCellSize * 0.5)
+        let fudge = fround(G.TheWritableGlobalData!.m_partitionCellSize * 0.5)
         if (this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT) && this.getObject()!.isSignificantlyAboveTerrain() && this.m_curLocomotor !== null) {
           // aircraft must stay further away from the map edges, to prevent getting "lost"
           fudge = Math.max(fudge, this.m_curLocomotor.getPreferredHeight())
