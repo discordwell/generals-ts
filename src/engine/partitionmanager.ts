@@ -22,7 +22,7 @@ import {
   ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType,
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
   type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
-  ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
+  ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PartitionFilterRelationship_RelationshipAllowTypes, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
   SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
 
@@ -514,28 +514,28 @@ class PartitionContactListNode {
   m_other: PartitionData | null = null
 }
 
-const PartitionContactList_SOCKET_COUNT = 5381
+const PartitionContactList_SOCKET_COUNT = 16381 // 5381 in the C++
 
 /** The C++ makes a new one in each frame. Here one serves for all, and its nodes with it. */
 class PartitionContactList {
   m_contactHash: (PartitionContactListNode | null)[] = Array.from({ length: PartitionContactList_SOCKET_COUNT }, () => null)
   m_contactList: PartitionContactListNode | null = null
   m_freeNodes: PartitionContactListNode | null = null
+  /** Not in the C++: counts the lists, one for each frame, and the modules that were added with all that lies around them. */
+  m_listNumber: number = 0
+  m_addNumber: number = 0
 
-  /** Adds a pair of objects. If the pair is already present (in either this order or reverse order), nothing is done. */
-  addToContactList(obj: PartitionData | null, other: PartitionData | null): void {
-    if (obj === other || obj === null || other === null) return
-
-    const obj_obj = obj.getObject()
-    const other_obj = other.getObject()
-    if (obj_obj === null || other_obj === null) return
-
+  /**
+   * Adds a pair of objects. If the pair is already present (in either this order or reverse order), nothing is done.
+   * Only one of the two can have brought it, when it was added itself, so `isNew` says that neither was.
+   */
+  addToContactList(obj: PartitionData, other: PartitionData, isNew: boolean): void {
     // compute hash index based on object's ids.
-    let hashValue = hash2ints(obj_obj.getID(), other_obj.getID())
+    let hashValue = hash2ints(obj.getObject()!.getID(), other.getObject()!.getID())
     hashValue %= PartitionContactList_SOCKET_COUNT
 
     // make sure given hit has not already been recorded
-    for (let cd = this.m_contactHash[hashValue]!; cd; cd = cd.m_nextHash!) {
+    if (!isNew) for (let cd = this.m_contactHash[hashValue]!; cd; cd = cd.m_nextHash!) {
       if ((cd.m_obj === obj && cd.m_other === other) || (cd.m_obj === other && cd.m_other === obj)) {
         // already noted
         return
@@ -579,6 +579,7 @@ class PartitionContactList {
 
     this.m_contactHash.fill(null)
     this.m_contactList = null
+    ++this.m_listNumber
   }
 
   /** Determines for all pairs if they truly collide, based on their geometry. If so, calls the collide actions for each object in the pair. */
@@ -629,6 +630,11 @@ class PartitionContactList {
 
 const updateContactList = new PartitionContactList()
 
+/** No point that the tests of collisions look at is farther from the centre: a circle that meets a rect is taken for a square. */
+function reachOf(geom: GeometryInfo): number {
+  return geom.getGeomType() === GeometryType.GEOMETRY_BOX ? geom.getBoundingCircleRadius() : 1.5 * geom.getMajorRadius()
+}
+
 /** [a,b] always hashes to the same value as [b,a]. */
 function hash2ints(a: Int, b: Int): UnsignedInt {
   if (a < b) return ((a << 16) + b) >>> 0
@@ -652,6 +658,22 @@ function calcHeights(world: Region3D, cellSize: Real, x: Int, y: Int, loZ: Ref<R
   }
 }
 
+/** Not in the C++: whose the object of a PartitionData is, the index of a player or this for what belongs to nobody. */
+const NO_PLAYER = MAX_PLAYER_COUNT
+const PLAYERS = MAX_PLAYER_COUNT + 1
+const ALL_PLAYERS = (1 << PLAYERS) - 1
+
+/** The players, a bit for each, of whom something can be an enemy of the object. More than one filter needs to ask Object::getRelationship, but never less. */
+export function possibleEnemies(obj: Object): number {
+  const team = obj.getTeam()
+  if (!team) return 0
+  const player = team.getControllingPlayer()!
+  if (team.m_teamRelations.m_map.size !== 0 || team.m_playerRelations.m_map.size !== 0 || player.m_teamRelations.m_map.size !== 0) return ALL_PLAYERS
+  let players = 0
+  for (let i = 0; i < MAX_PLAYER_COUNT; ++i) if (player.m_playerRelations.m_map.get(i) === Relationship.ENEMIES) players |= 1 << i
+  return players
+}
+
 export class CellAndObjectIntersection {
   /** the cell being touched */
   m_cell: PartitionCell | null = null
@@ -663,7 +685,10 @@ export class CellAndObjectIntersection {
   addCoverage(cell: PartitionCell, module: PartitionData): void {
     if (this.m_module !== null && this.m_module !== module) return
 
-    if (this.m_cell === null) cell.friend_addToCellList(this)
+    if (this.m_cell === null) {
+      cell.friend_addToCellList(this)
+      cell.addPlayer(module.m_player)
+    }
 
     this.m_cell = cell
     this.m_module = module
@@ -673,6 +698,7 @@ export class CellAndObjectIntersection {
     if (this.m_module === null) return
 
     this.m_cell!.friend_removeFromCellList(this)
+    this.m_cell!.removePlayer(this.m_module.m_player)
     this.m_cell = null
     this.m_module = null
   }
@@ -763,14 +789,16 @@ export class PartitionCell extends Snapshot {
   /** Coordinates of this cell within the Partition Mgr (NOT in world coords) */
   m_cellX: number = 0
   m_cellY: number = 0
-  /** Not in the C++: the place of this cell in PartitionManager.m_cells and m_isTouched. */
+  /** Not in the C++: the place of this cell in PartitionManager.m_cells, m_cellPlayers and m_cellCounts. */
   declare readonly m_index: number
-  declare readonly m_isTouched: Uint8Array
+  declare readonly m_cellPlayers: Uint32Array
+  declare readonly m_cellCounts: Uint16Array
 
-  constructor(index: number, isTouched: Uint8Array) {
+  constructor(index: number, cellPlayers: Uint32Array, cellCounts: Uint16Array) {
     super()
     this.m_index = index
-    this.m_isTouched = isTouched
+    this.m_cellPlayers = cellPlayers
+    this.m_cellCounts = cellCounts
     for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
       // Default is "passive shroud".  1,0.
       this.m_shroudLevel[2 * i] = 1
@@ -911,7 +939,6 @@ export class PartitionCell extends Snapshot {
       coi.friend_addToCellList(coiListHead)
       this.m_firstCoiInCell = coiListHead.value
       ++this.m_coiCount
-      this.m_isTouched[this.m_index] = 1
     }
   }
 
@@ -921,8 +948,18 @@ export class PartitionCell extends Snapshot {
       coi.friend_removeFromCellList(coiListHead)
       this.m_firstCoiInCell = coiListHead.value
       --this.m_coiCount
-      this.m_isTouched[this.m_index] = this.m_firstCoiInCell ? 1 : 0
     }
+  }
+
+  addPlayer(player: number): void {
+    ++this.m_cellCounts[this.m_index * PLAYERS + player]!
+    this.m_cellPlayers[this.m_index]! |= 1 << player
+  }
+
+  removePlayer(player: number): void {
+    const at = this.m_index * PLAYERS + player
+    --this.m_cellCounts[at]!
+    if (this.m_cellCounts[at] === 0) this.m_cellPlayers[this.m_index]! &= ~(1 << player)
   }
 }
 
@@ -949,6 +986,25 @@ export class PartitionData {
   m_everSeenByPlayer: boolean[] = Array.from({ length: MAX_PLAYER_COUNT }, () => false)
   /** The last cell I thought my center was in. */
   m_lastCell: PartitionCell | null = null
+  /** Not in the C++: the index of the player who controls the object, or NO_PLAYER. */
+  m_player: number = NO_PLAYER
+
+  /** After the object has got another team, or its team another player. */
+  updatePlayer(): void {
+    const player = this.m_object?.getControllingPlayer()?.getPlayerIndex() ?? NO_PLAYER
+    if (player === this.m_player) return
+    for (let i = 0; i < this.m_coiArrayCount; ++i) {
+      const cell = this.m_coiArray[i]!.getCell()
+      if (!cell) continue
+      cell.removePlayer(this.m_player)
+      cell.addPlayer(player)
+    }
+    if (this.m_coiInUseCount > 0) {
+      --G.ThePartitionManager!.m_touching[this.m_player]!
+      ++G.ThePartitionManager!.m_touching[player]!
+    }
+    this.m_player = player
+  }
 
   destroy(): void {
     this.removeAllTouchedCells()
@@ -993,7 +1049,7 @@ export class PartitionData {
   }
 
   removeAllTouchedCells(): void {
-    if (this.m_coiInUseCount > 0 && G.ThePartitionManager) --G.ThePartitionManager.m_touchingModules
+    if (this.m_coiInUseCount > 0 && G.ThePartitionManager) --G.ThePartitionManager.m_touching[this.m_player]!
     for (let i = 0; i < this.m_coiArrayCount; ++i) {
       const coi = this.m_coiArray[i]!
       if (coi.getModule()) {
@@ -1045,7 +1101,7 @@ export class PartitionData {
         }
       }
     }
-    if (this.m_coiInUseCount > 0) ++G.ThePartitionManager!.m_touchingModules
+    if (this.m_coiInUseCount > 0) ++G.ThePartitionManager!.m_touching[this.m_player]!
 
     G.ThePartitionManager!.worldToCell(pos.x, pos.y, cellX1, cellY1)
     const currentCell = G.ThePartitionManager!.getCellAt(cellX1.value, cellY1.value)
@@ -1162,7 +1218,13 @@ export class PartitionData {
     const thisObj = this.getObject()!
     const thatObj = that.getObject()!
 
-    if (thisObj.isKindOf(KindOfType.KINDOF_NO_COLLIDE) || thatObj.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) return false // A collision extent of zero size is still a point and can collide, but we don't always want to.
+    // A collision extent of zero size is still a point and can collide, but we don't always want to.
+    if (thisObj.isKindOf(KindOfType.KINDOF_NO_COLLIDE) || thatObj.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) return false
+
+    // Not in the C++: most of those that share a cell are too far from each other for any of the tests below.
+    const reach = reachOf(thisObj.getGeometryInfo()) + reachOf(thatObj.getGeometryInfo()) + 1
+    const dx = thisObj.getPosition()!.x - thatObj.getPosition()!.x, dy = thisObj.getPosition()!.y - thatObj.getPosition()!.y
+    if (dx * dx + dy * dy > reach * reach) return false
 
     thisInfo.set(thisObj.getPosition()!, thisObj.getGeometryInfo(), thisObj.getOrientation())
     thatInfo.set(thatObj.getPosition()!, thatObj.getGeometryInfo(), thatObj.getOrientation())
@@ -1187,6 +1249,7 @@ export class PartitionData {
   attachToObject(object: Object): void {
     // remember who contains us
     this.m_object = object
+    this.updatePlayer()
 
     // we only snapshot things that are immobile and have something to draw.  Don't need ghostobjects for others.
     if (object.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
@@ -1223,6 +1286,7 @@ export class PartitionData {
 
     // no longer attached to object
     this.m_object = null
+    this.updatePlayer()
     G.TheGhostObjectManager!.removeGhostObject(this.m_ghostObject)
     this.m_ghostObject = null
   }
@@ -1372,20 +1436,35 @@ export class PartitionData {
     return i
   }
 
+  /** Not in the C++: the numbers of the last contact list to which this was added with all that lies around it, and of the last module that found it there. */
+  m_inList: number = -1
+  m_foundBy: number = -1
+
   addPossibleCollisions(ctList: PartitionContactList): void {
+    // collidesWith would say no to each
+    if (this.m_object!.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) return
+
+    const number = ++ctList.m_addNumber
+    const isNew = this.m_inList !== ctList.m_listNumber
+    this.m_foundBy = number
     for (let i = 0; i < this.m_coiInUseCount; ++i) {
       const cell = this.m_coiArray[i]!.getCell()!
       if (cell.getCoiCount() < 2) continue
 
       for (let coi = cell.getFirstCoiInCell(); coi; coi = coi.getNextCoi()) {
-        const that = coi.getModule()
-        if (this !== that) ctList.addToContactList(this, that)
+        const that = coi.getModule()!
+        if (that.m_foundBy === number) continue
+        that.m_foundBy = number
+        const other = that.m_object
+        if (other === null || other.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) continue
+        ctList.addToContactList(this, that, isNew && that.m_inList !== ctList.m_listNumber)
       }
     }
+    this.m_inList = ctList.m_listNumber
   }
 
   getObject(): Object | null { return this.m_object }
-  friend_setObject(object: Object | null): void { this.m_object = object }
+  friend_setObject(object: Object | null): void { this.m_object = object; this.updatePlayer() }
   getGhostObject(): GhostObject | null { return this.m_ghostObject }
   friend_setGhostObject(object: GhostObject | null): void { this.m_ghostObject = object }
 
@@ -1431,7 +1510,7 @@ const CELLS_ONE_BY_ONE = 3000
 let touchedCells = new Int32Array(0)
 
 /** A search asks this number of each object that it meets, so that it takes none twice. */
-export const getClosestObjects_statics = { theIterFlag: 1 }
+export const getClosestObjects_statics = { theIterFlag: 1, /** Not in the C++: how many searches are at work. */ depth: 0 }
 
 // Used again and again, so that no garbage arises. Each is read before a function is called that could write to it.
 const refX: Ref<number> = ref(0)
@@ -1457,6 +1536,8 @@ const ringSpacing = 5
 export abstract class PartitionFilter {
   /** The object is never null. */
   abstract allow(objOther: Object): boolean
+  /** Not in the C++: a bit for each player, and one for nobody, of whose objects the filter can allow any. */
+  getPlayers(): number { return ALL_PLAYERS }
 }
 
 /** Reject any objects that aren't currently flying. */
@@ -1542,6 +1623,8 @@ export class PartitionFilterRelationship extends PartitionFilter {
 
     return (this.m_flags & (1 << r)) !== 0
   }
+
+  override getPlayers(): number { return this.m_obj && this.m_flags === PartitionFilterRelationship_RelationshipAllowTypes.ALLOW_ENEMIES ? possibleEnemies(this.m_obj) : super.getPlayers() }
 }
 
 /** Reject any objects that aren't on the specific squad. */
@@ -2091,9 +2174,13 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_cellCountY: number = 0
   m_totalCellCount: number = 0
   m_cells: PartitionCell[] = []
-  /** Not in the C++: 1 for each cell that something touches, and how many modules touch a cell. With them getClosestObjects passes by what is empty, and ends when it has met everything. */
-  m_isTouched: Uint8Array = new Uint8Array(0)
-  m_touchingModules: number = 0
+  /**
+   * Not in the C++: for each cell the players who have something in it, a bit for each, and how much that is, and for each player how many of his modules touch a cell.
+   * With them getClosestObjects passes by what is empty or belongs to nobody it looks for, and ends when it has met everything.
+   */
+  m_cellPlayers: Uint32Array = new Uint32Array(0)
+  m_cellCounts: Uint16Array = new Uint16Array(0)
+  readonly m_touching: Int32Array = new Int32Array(PLAYERS)
   m_dirtyModules: PartitionData | null = null
   /** Used to force a return of OBJECTSHROUD_INVALID before update has been called. */
   m_updatedSinceLastReset: boolean = false
@@ -2145,9 +2232,20 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     // has met is met again.
     const statics = getClosestObjects_statics
     const theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
-    const { m_cells, m_isTouched, m_cellCountX, m_cellCountY, m_radiusVec } = this
-    let notYetMet = this.m_touchingModules
-    if (obj && obj.friend_getPartitionData() && obj.friend_getPartitionData()!.m_coiInUseCount > 0) --notYetMet
+    const { m_cells, m_cellPlayers, m_cellCountX, m_cellCountY, m_radiusVec } = this
+    // A search that a filter has started leaves traces in the one that goes on, so it meets everybody.
+    let players = ALL_PLAYERS
+    if (filters && statics.depth === 0) {
+      for (const filter of filters) {
+        const wanted = filter ? filter.getPlayers() : ALL_PLAYERS
+        players &= wanted
+        if (wanted === ALL_PLAYERS) break
+      }
+    }
+    let notYetMet = 0
+    for (let i = 0; i < PLAYERS; ++i) if (players & (1 << i)) notYetMet += this.m_touching[i]!
+    const own = obj ? obj.friend_getPartitionData() : null
+    if (own && own.m_coiInUseCount > 0 && players & (1 << own.m_player)) --notYetMet
     let touched: Int32Array | null = null
 
     /*
@@ -2158,7 +2256,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     for (let next = 0; notYetMet > 0; ++next) {
       let it = next
       if (next >= CELLS_ONE_BY_ONE) {
-        if (touched === null) touched = this.getTouchedCells(cellCenterX, cellCenterY, next)
+        if (touched === null) touched = this.getTouchedCells(cellCenterX, cellCenterY, next, players)
         if (next - CELLS_ONE_BY_ONE >= touched.length) break
         it = touched[next - CELLS_ONE_BY_ONE]!
       }
@@ -2168,10 +2266,11 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       const y = cellCenterY + m_radiusVec[2 * it + 1]!
       if (x < 0 || y < 0 || x >= m_cellCountX || y >= m_cellCountY) continue
       const thisCell = y * m_cellCountX + x
-      if (m_isTouched[thisCell] === 0) continue
+      if ((m_cellPlayers[thisCell]! & players) === 0) continue
 
       for (let thisCoi = m_cells[thisCell]!.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
         const thisMod = thisCoi.getModule()!
+        if ((players & (1 << thisMod.m_player)) === 0) continue
 
         const thisObj = thisMod.getObject()
 
@@ -2188,7 +2287,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
         const thisDistSqr = distSqr.value
         const { x: foundX, y: foundY, z: foundZ } = foundVec
 
+        ++statics.depth
         const allowed = filtersAllow(filters, thisObj)
+        --statics.depth
         if (statics.theIterFlag !== theIterFlag) notYetMet = Infinity // there was another search: nobody knows
         if (!allowed) continue
 
@@ -2227,8 +2328,8 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     return closestObj // might be null...
   }
   /** Not in the C++: the places in m_radiusVec, from `first` on and in their order, of the cells that something touches, as seen from a cell. */
-  private getTouchedCells(centerX: number, centerY: number, first: number): Int32Array {
-    const { m_isTouched, m_cellCountX, m_cellCountY, m_radiusPlace } = this
+  private getTouchedCells(centerX: number, centerY: number, first: number, players: number): Int32Array {
+    const { m_cellPlayers, m_cellCountX, m_cellCountY, m_radiusPlace } = this
     const width = 2 * m_cellCountX - 1
     const fromX = Math.max(0, centerX - m_cellCountX + 1)
     const toX = Math.min(m_cellCountX, centerX + m_cellCountX)
@@ -2239,7 +2340,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       const row = y * m_cellCountX
       const places = (y - centerY + m_cellCountY - 1) * width + m_cellCountX - 1 - centerX
       for (let x = fromX; x < toX; ++x) {
-        if (m_isTouched[row + x] === 0) continue
+        if ((m_cellPlayers[row + x]! & players) === 0) continue
         const place = m_radiusPlace[places + x]!
         if (place >= first) touchedCells[count++] = place
       }
@@ -2627,8 +2728,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCountX = REAL_TO_INT_CEIL(fround(this.m_worldExtents.width() * this.m_cellSizeInv))
       this.m_cellCountY = REAL_TO_INT_CEIL(fround(this.m_worldExtents.height() * this.m_cellSizeInv))
       this.m_totalCellCount = Math.imul(this.m_cellCountX, this.m_cellCountY)
-      this.m_isTouched = new Uint8Array(this.m_totalCellCount)
-      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_isTouched))
+      this.m_cellPlayers = new Uint32Array(this.m_totalCellCount)
+      this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
+      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts))
       const loZ = ref(0)
       const hiZ = ref(0)
       for (let x = 0; x < this.m_cellCountX; x++) {

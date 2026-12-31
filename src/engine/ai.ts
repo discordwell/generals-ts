@@ -25,7 +25,7 @@ import {
   MoodMatrixParameters, Object, ObjectID, ObjectStatusTypes, PartitionFilter, PartitionFilterAlive, PartitionFilterFreeOfFog, PartitionFilterInsignificantBuildings,
   PartitionFilterLineOfSight, PartitionFilterPossibleToAttack, PartitionFilterRejectBuildings, PartitionFilterRejectByObjectStatus, PartitionFilterRelationship,
   PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterRepulsor, PartitionFilterSameMapStatus, PartitionFilterStealthedAndUndetected, Path, Pathfinder,
-  PolygonTrigger, REAL_TO_INT, type Ref, Relationship, ScienceType, Snapshot, SubsystemInterface, Team, Waypoint, WaypointID, WeaponSlotType, Xfer, XferMode, XferType, ref, refTo,
+  PolygonTrigger, REAL_TO_INT, type Ref, Relationship, ScienceType, Snapshot, SubsystemInterface, Team, Waypoint, WaypointID, WeaponSlotType, Xfer, XferMode, XferType, possibleEnemies, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -277,6 +277,8 @@ class PartitionFilterLiveMapEnemies extends PartitionFilter {
 
     return this.m_obj.getRelationship(objOther) === Relationship.ENEMIES
   }
+
+  override getPlayers(): number { return possibleEnemies(this.m_obj) }
 }
 
 class PartitionFilterWithinAttackRange extends PartitionFilter {

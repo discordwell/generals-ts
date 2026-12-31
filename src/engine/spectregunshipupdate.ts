@@ -23,7 +23,7 @@ import {
   GameLogicRandomValue, GunshipStatus, INI, IterOrderType, LocomotorSetType, MAKE_DISABLED_MASK, ModelConditionFlagType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
   ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, PartitionFilter, PartitionFilterFreeOfFog, PartitionFilterPossibleToAttack, PartitionFilterStealthedAndUndetected, PlayerType, RadiusDecal,
   RadiusDecalTemplate, Region3D, Relationship, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey, type Thing, UpdateModule,
-  UpdateSleepTime, type Waypoint, type WeaponTemplate, type Xfer, XferType, ref, refTo,
+  UpdateSleepTime, type Waypoint, type WeaponTemplate, type Xfer, XferType, possibleEnemies, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -114,6 +114,8 @@ class PartitionFilterLiveMapEnemies extends PartitionFilter {
 
     return true
   }
+
+  override getPlayers(): number { return possibleEnemies(this.m_obj) }
 }
 
 /** Handles weapon firing of the SpectreGunship Generals special power. */

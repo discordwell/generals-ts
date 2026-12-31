@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CellAndObjectIntersection, Coord3D, DistanceCalculationType, type Object, PartitionCell, PartitionData, PartitionFilter, PartitionManager } from '../src/engine/all.ts'
+import { CellAndObjectIntersection, Coord3D, DistanceCalculationType, MAX_PLAYER_COUNT, type Object, PartitionCell, PartitionData, PartitionFilter, PartitionManager } from '../src/engine/all.ts'
 
 /** A row of three cells, ten wide, and what stands in them. */
 function rowOf(...cellsOfEach: number[][]): { manager: PartitionManager, things: Object[] } {
@@ -9,12 +9,13 @@ function rowOf(...cellsOfEach: number[][]): { manager: PartitionManager, things:
   manager.m_cellSizeInv = Math.fround(0.1)
   manager.m_cellCountX = 3
   manager.m_cellCountY = 1
-  manager.m_isTouched = new Uint8Array(3)
-  manager.m_cells = Array.from({ length: 3 }, (_, i) => new PartitionCell(i, manager.m_isTouched))
+  manager.m_cellPlayers = new Uint32Array(3)
+  manager.m_cellCounts = new Uint16Array(3 * manager.m_touching.length)
+  manager.m_cells = Array.from({ length: 3 }, (_, i) => new PartitionCell(i, manager.m_cellPlayers, manager.m_cellCounts))
   manager.m_maxGcoRadius = 2
   manager.m_radiusVec = Int32Array.of(0, 0, -1, 0, 1, 0, -2, 0, 2, 0)
   manager.m_radiusEnd = Int32Array.of(1, 3, 5)
-  manager.m_touchingModules = cellsOfEach.length
+  manager.m_touching[MAX_PLAYER_COUNT] = cellsOfEach.length // they belong to nobody
   const things = cellsOfEach.map(cells => {
     const place = new Coord3D()
     place.x = cells[0]! * 10 + 5

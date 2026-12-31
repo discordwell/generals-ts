@@ -3034,6 +3034,7 @@ export class Object extends Thing implements Snapshot {
 
     // Switch
     this.m_team = team
+    this.m_partitionData?.updatePlayer()
 
     // After Switch
     if (this.m_team) {

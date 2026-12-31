@@ -1323,6 +1323,13 @@ export class TeamPrototype extends Snapshot {
   /** this is intended for use ONLY by class Player. */
   friend_setOwningPlayer(p: Player | null): void {
     this.m_owningPlayer = p
+    this.updatePlayerOfMembers()
+  }
+  /** Not in the C++: the partition manager keeps whose an object is. */
+  private updatePlayerOfMembers(): void {
+    for (let team = this.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
+      for (let obj = team.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) obj.friend_getPartitionData()?.updatePlayer()
+    }
   }
   setAttackPriorityName(name: string): void {
     this.m_attackPriorityName = name
@@ -1377,6 +1384,7 @@ export class TeamPrototype extends Snapshot {
 
     // impossible to get here with a null pointer.
     this.m_owningPlayer.addTeamToList(this)
+    this.updatePlayerOfMembers()
   }
 
   countObjectsByThingTemplate(numTmplates: number, things: readonly (ThingTemplate | null)[], ignoreDead: boolean, counts: number[], ignoreUnderConstruction = true): void {
@@ -1592,6 +1600,7 @@ export class TeamPrototype extends Snapshot {
     if (xfer.getXferMode() === XferMode.XFER_SAVE) owningPlayerIndex.value = this.m_owningPlayer!.getPlayerIndex()
     xfer.xferInt(owningPlayerIndex)
     this.m_owningPlayer = G.ThePlayerList!.getNthPlayer(owningPlayerIndex.value)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) this.updatePlayerOfMembers()
 
     if (version.value >= 2) {
       xfer.xferAsciiString(refTo(this, 'm_attackPriorityName'))
