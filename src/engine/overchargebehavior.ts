@@ -220,6 +220,8 @@ export class OverchargeBehavior extends UpdateModule implements DamageModuleInte
     super.loadPostProcess()
 
     // Our effect is a fire and forget effect, not an upgrade state that is itself saved, so need to re-fire.
-    if (this.m_overchargeActive && this.getObject()!.getControllingPlayer()) this.getObject()!.getControllingPlayer()!.addPowerBonus(this.getObject())
+    // In the original a disabled building gets it here and once more when it works again.
+    const player = this.getObject()!.getControllingPlayer()
+    if (this.m_overchargeActive && player && !this.getObject()!.isDisabled()) player.addPowerBonus(this.getObject())
   }
 }

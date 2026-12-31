@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   AIStateMachine, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
-  GameMessage_Type, KindOfType, QuitMenuFile, QuitMenuSystem, RandomValue, type State, StateMachine, StateReturnType, type WindowLayout,
+  GameMessage_Type, KindOfType, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue, type State, StateMachine, StateReturnType, type WindowLayout,
 } from '../src/engine/all.ts'
 
 /** A part of the engine that does nothing but this. */
@@ -62,6 +62,17 @@ test('a temporary state that puts another one into its place leaves that alone, 
   assert.deepEqual(updateWith(other), [StateReturnType.STATE_CONTINUE, other])
   assert.deepEqual(updateWith(null), [StateReturnType.STATE_SUCCESS, null])
   assert.equal(ends, 0)
+})
+
+test('a power plant that is switched off when the game is loaded gives its power only when it works again', () => {
+  for (const [module, state] of [[PowerPlantUpgrade, { isAlreadyUpgraded: () => true }], [OverchargeBehavior, { m_overchargeActive: true }]] as const) {
+    for (const isDisabled of [true, false]) {
+      let bonuses = 0
+      const object = { isDisabled: () => isDisabled, getControllingPlayer: () => ({ addPowerBonus: () => void bonuses++ }) }
+      Object.assign(Object.create(module.prototype), { getObject: () => object, ...state }).loadPostProcess()
+      assert.equal(bonuses, isDisabled ? 0 : 1)
+    }
+  }
 })
 
 test('the music of the credits waits until the game behind the menu has ended, which would take it along', t => {

@@ -131,6 +131,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_objectToGuard: ObjectID = ObjectID.INVALID_ID
   m_areaToGuard: PolygonTrigger | null = null
   m_attackInfo: AttackPriorityInfo | null = null
+  /** Read from a saved game, looked up in loadPostProcess. */
+  m_xferAttackInfoName = ''
   m_waypointQueue: (Coord3D)[] = Array.from({ length: AIUpdateInterface_MAX_WAYPOINTS }, () => new Coord3D())
   m_waypointCount: number = 0
   m_waypointIndex: number = 0
@@ -273,10 +275,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (this.m_attackInfo) attackName.value = this.m_attackInfo.getName()
     x.xferAsciiString(attackName)
     if (x.getXferMode() === XferMode.XFER_LOAD) {
-      if (attackName.value !== '') {
-        // The script engine is loaded later, so this finds the infos from before the loading, or the default one. The reference repairs that.
-        this.m_attackInfo = G.TheScriptEngine!.getAttackInfo(attackName.value)
-      }
+      // The original looks it up here, before the script engine is loaded, and finds the default one.
+      this.m_xferAttackInfoName = attackName.value
+      this.m_attackInfo = null
     }
 
     x.xferInt(refTo(this, 'm_waypointCount'))
@@ -396,6 +397,11 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   override loadPostProcess(): void {
     super.loadPostProcess()
+
+    if (this.m_xferAttackInfoName !== '') {
+      this.m_attackInfo = G.TheScriptEngine!.getAttackInfo(this.m_xferAttackInfoName)
+      this.m_xferAttackInfoName = ''
+    }
 
     if (this.m_fixLocoInPostProcess && this.m_curLocomotorSet !== LocomotorSetType.LOCOMOTORSET_INVALID) {
       this.m_fixLocoInPostProcess = false

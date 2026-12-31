@@ -590,17 +590,6 @@
 +	// generals-ts: Electronic Arts does not make the flight path anew, so a shell in flight detonates in its next update.
  
  }
---- a/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-+++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-@@ -322,7 +322,7 @@
- 		Object* obj = getObject();
- 		Player* player = obj->getControllingPlayer();
- 
--		if (player && !obj->isDisabled())
-+		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
- 		{
- 			player->addPowerBonus(obj);
- 		}
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 @@ -351,7 +351,7 @@
@@ -857,50 +846,6 @@
  }
  
  // ------------------------------------------------------------------------------------------------
---- a/Generals/Code/GameEngine/Source/GameLogic/Object/Object.cpp
-+++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Object.cpp
-@@ -3752,6 +3752,20 @@
- 	// private status
- 	xfer->xferUnsignedByte( &m_privateStatus );
- 
-+	// OK, now that we have xferred our status bits, it's safe to set the team...
-+	// generals-ts: before the disabled data, as in Electronic Arts' code, so a disabled power plant gives its power.
-+	if( xfer->getXferMode() == XFER_LOAD )
-+	{
-+		Team *team = TheTeamFactory->findTeamByID( teamID );
-+		if( team == nullptr )
-+		{
-+			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
-+			throw SC_INVALID_DATA;
-+		}
-+		const Bool restoring = true;
-+		setOrRestoreTeam( team, restoring );
-+	}
-+
- 	// geometry info
- 	xfer->xferSnapshot( &m_geometryInfo );
- 
-@@ -3834,20 +3848,6 @@
- 		xfer->xferUnsignedInt(&m_disabledTillFrame[DISABLED_SCRIPT_UNDERPOWERED]);
- 	}
- 
--	// OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
--	// TheSuperHackers @todo Refactor so that this code can be moved to loadPostProcess.
--	if( xfer->getXferMode() == XFER_LOAD )
--	{
--		Team *team = TheTeamFactory->findTeamByID( teamID );
--		if( team == nullptr )
--		{
--			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
--			throw SC_INVALID_DATA;
--		}
--		const Bool restoring = true;
--		setOrRestoreTeam( team, restoring );
--	}
--
- 	// special model condition until
- 	xfer->xferUnsignedInt( &m_smcUntil );
- 
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 @@ -1829,10 +1829,8 @@
@@ -994,23 +939,7 @@
  #ifdef ALLOW_DEMORALIZE
  
  	// if we are demoralized, then we can not have horde and nationalism effects
-@@ -4914,10 +4928,11 @@
- 	xfer->xferAsciiString(&attackName);
- 	if (xfer->getXferMode() == XFER_LOAD)
- 	{
--		// TheSuperHackers @bugfix elephancy 10/12/2026 Defer AttackPriorityInfo lookup to loadPostProcess
--		// because CHUNK_GameLogic loads before CHUNK_ScriptEngine.
--		m_xferAttackInfoName = attackName;
--		m_attackInfo = nullptr;
-+		// generals-ts: Electronic Arts looks it up here, before the script engine is loaded.
-+		if (attackName.isNotEmpty())
-+		{
-+			m_attackInfo = TheScriptEngine->getAttackInfo(attackName);
-+		}
- 	}
- 
- 	xfer->xferInt(&m_waypointCount);
-@@ -5134,11 +5149,7 @@
+@@ -5134,11 +5148,7 @@
  		}
  	}
  
@@ -1020,30 +949,6 @@
 -		TheAI->pathfinder()->queueForPath(getObject()->getID());
 -	}
 +	// generals-ts: Electronic Arts does not queue a unit again that waited for its path.
- 
- }
- 
---- a/Generals/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-+++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-@@ -607,7 +607,7 @@
- 		// Vector of Bool gets packed as bitfield internally
- 		Bool unpack = m_approachPositionReached[vectorIndex];
- 		xfer->xferBool( &unpack );
--		m_approachPositionReached[vectorIndex] = unpack;
-+		// generals-ts: not written back, as in Electronic Arts' code
- 	}
- 
- 	// active docker
-@@ -633,11 +633,7 @@
- 	// call base class
- 	UpdateModule::loadPostProcess();
- 
--	// TheSuperHackers @bugfix bobtista 30/09/2026 Restore the unsaved approach bone count.
--	if( m_positionsLoaded )
--	{
--		loadDockPositions();
--	}
-+	// generals-ts: Electronic Arts does not restore the unsaved approach bone count.
  
  }
  
@@ -1153,17 +1058,6 @@
  		const Matrix3D *instMatrix = building->getDrawable()->getInstanceMatrix();
  		Matrix3D newInstMatrix;
  		newInstMatrix = *instMatrix;
---- a/Generals/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-+++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-@@ -172,7 +172,7 @@
- 		Object* obj = getObject();
- 		Player* player = obj->getControllingPlayer();
- 
--		if (player && !obj->isDisabled())
-+		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
- 		{
- 			player->addPowerBonus(obj);
- 		}
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 @@ -901,7 +901,11 @@

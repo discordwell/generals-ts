@@ -33,7 +33,8 @@ Everything else is as in the original, its faults too: a comment says where one 
 - A recording gives the orders of its first frame when the map is loaded, as it was when it was made (`RecorderClass.updatePlayback`).
 - The credits have their music when they are opened from the main menu (`creditsmenu.ts`). In the original the end of the game behind the menu takes it along.
 - A temporary state that is replaced during its own update is not ended in the place of the new one (`AIStateMachine.updateStateMachine`).
-- After loading a game the last carriage of a train does not take its own locomotive for one more (`RailroadBehavior.pulls`).
+- After loading a game: units know again whom a mission's script told them to attack first (`AIUpdateInterface.loadPostProcess`); a power plant that is switched off gives no power (`Object.xfer`, `PowerPlantUpgrade`,
+  `OverchargeBehavior`); who has reached his place at a dock has reached it (`DockUpdate`); the last carriage of a train does not take its own locomotive (`RailroadBehavior.pulls`).
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 
 ## Numbers

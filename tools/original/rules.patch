@@ -856,19 +856,6 @@ index cd917b4a2..f3cc8aae0 100644
  	const GrantStealthBehaviorModuleData *d = getGrantStealthBehaviorModuleData();
  	// setup scan filters
  	PartitionFilterRelationship relationship( self, PartitionFilterRelationship::ALLOW_ALLIES );
-diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-index ddcebf776..8965cd1a4 100644
---- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-+++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-@@ -322,7 +322,7 @@ void OverchargeBehavior::loadPostProcess()
- 		Object* obj = getObject();
- 		Player* player = obj->getControllingPlayer();
- 
--		if (player && !obj->isDisabled())
-+		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
- 		{
- 			player->addPowerBonus(obj);
- 		}
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 index 8e5c38baf..f667ac318 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
@@ -1145,51 +1132,9 @@ index ce85a632d..2ec7f533d 100644
  
  // ------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
-index 0cdf0dcaa..08115aa78 100644
+index 0cdf0dcaa..68f7e0877 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
-@@ -4219,6 +4219,20 @@ void Object::xfer( Xfer *xfer )
- 	// private status
- 	xfer->xferUnsignedByte( &m_privateStatus );
- 
-+	// OK, now that we have xferred our status bits, it's safe to set the team...
-+	// generals-ts: before the disabled data, as in Electronic Arts' code, so a disabled power plant gives its power.
-+	if( xfer->getXferMode() == XFER_LOAD )
-+	{
-+		Team *team = TheTeamFactory->findTeamByID( teamID );
-+		if( team == nullptr )
-+		{
-+			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
-+			throw SC_INVALID_DATA;
-+		}
-+		const Bool restoring = true;
-+		setOrRestoreTeam( team, restoring );
-+	}
-+
- 	// geometry info
- 	xfer->xferSnapshot( &m_geometryInfo );
- 
-@@ -4307,20 +4321,6 @@ void Object::xfer( Xfer *xfer )
- 		xfer->xferUnsignedInt(&m_disabledTillFrame[DISABLED_SCRIPT_UNDERPOWERED]);
- 	}
- 
--	// OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
--	// TheSuperHackers @todo Refactor so that this code can be moved to loadPostProcess.
--	if( xfer->getXferMode() == XFER_LOAD )
--	{
--		Team *team = TheTeamFactory->findTeamByID( teamID );
--		if( team == nullptr )
--		{
--			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
--			throw SC_INVALID_DATA;
--		}
--		const Bool restoring = true;
--		setOrRestoreTeam( team, restoring );
--	}
--
- 	// special model condition until
- 	xfer->xferUnsignedInt( &m_smcUntil );
- 
 @@ -5760,11 +5760,6 @@ void Object::doCommandButtonAtObject( const CommandButton *commandButton, Object
  				return;
  			case GUI_COMMAND_SPECIAL_POWER:
@@ -1243,7 +1188,7 @@ index 2a96a9c11..811a3e4a7 100644
  	}
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
-index a1708d20a..f51c3e536 100644
+index a1708d20a..f12e4b317 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 @@ -4769,6 +4769,20 @@ Bool AIUpdateInterface::hasFanaticism() const
@@ -1267,23 +1212,7 @@ index a1708d20a..f51c3e536 100644
  #ifdef ALLOW_DEMORALIZE
  
  	// if we are demoralized, then we can not have horde and nationalism effects
-@@ -5176,10 +5190,11 @@ void AIUpdateInterface::xfer( Xfer *xfer )
- 	xfer->xferAsciiString(&attackName);
- 	if (xfer->getXferMode() == XFER_LOAD)
- 	{
--		// TheSuperHackers @bugfix elephancy 10/12/2026 Defer AttackPriorityInfo lookup to loadPostProcess
--		// because CHUNK_GameLogic loads before CHUNK_ScriptEngine.
--		m_xferAttackInfoName = attackName;
--		m_attackInfo = nullptr;
-+		// generals-ts: Electronic Arts looks it up here, before the script engine is loaded.
-+		if (attackName.isNotEmpty())
-+		{
-+			m_attackInfo = TheScriptEngine->getAttackInfo(attackName);
-+		}
- 	}
- 
- 	xfer->xferInt(&m_waypointCount);
-@@ -5397,11 +5412,7 @@ void AIUpdateInterface::loadPostProcess()
+@@ -5397,11 +5411,7 @@ void AIUpdateInterface::loadPostProcess()
  		}
  	}
  
@@ -1421,32 +1350,6 @@ index 95decc6f6..7e03d37e5 100644
  		{
  
        const Object *owner = getObject();
-diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-index 99561c705..6228da540 100644
---- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-+++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-@@ -622,7 +622,7 @@ void DockUpdate::xfer( Xfer *xfer )
- 		// Vector of Bool gets packed as bitfield internally
- 		Bool unpack = m_approachPositionReached[vectorIndex];
- 		xfer->xferBool( &unpack );
--		m_approachPositionReached[vectorIndex] = unpack;
-+		// generals-ts: not written back, as in Electronic Arts' code
- 	}
- 
- 	// active docker
-@@ -648,11 +648,7 @@ void DockUpdate::loadPostProcess()
- 	// call base class
- 	UpdateModule::loadPostProcess();
- 
--	// TheSuperHackers @bugfix bobtista 30/09/2026 Restore the unsaved approach bone count.
--	if( m_positionsLoaded )
--	{
--		loadDockPositions();
--	}
-+	// generals-ts: Electronic Arts does not restore the unsaved approach bone count.
- 
- }
- 
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp
 index 3173a1a1c..177fae5cd 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp
@@ -1554,19 +1457,6 @@ index e0be10a55..47494da29 100644
  	}
  
  	if( data->m_particleBeamLaserName.isNotEmpty() )
-diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-index 3d6bff1fd..b2ef64a68 100644
---- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-+++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-@@ -172,7 +172,7 @@ void PowerPlantUpgrade::loadPostProcess()
- 		Object* obj = getObject();
- 		Player* player = obj->getControllingPlayer();
- 
--		if (player && !obj->isDisabled())
-+		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
- 		{
- 			player->addPowerBonus(obj);
- 		}
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
 index 010f5ba43..7d0dd545f 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp

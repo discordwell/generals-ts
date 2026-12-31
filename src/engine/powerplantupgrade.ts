@@ -86,12 +86,11 @@ export class PowerPlantUpgrade extends UpgradeModule {
 
     // Most upgrade modules have state change effects that are themselves saved. This one is a fire and forget.
     // So we need to re-fire on load if we are turned on.
-    // The original also does so for a building that is disabled; the reference does not.
     if (this.isAlreadyUpgraded()) {
       const player = this.getObject()!.getControllingPlayer()
 
-      // add the new power production to the object
-      if (player) player.addPowerBonus(this.getObject())
+      // add the new power production to the object. In the original a disabled building gets it here and once more when it works again.
+      if (player && !this.getObject()!.isDisabled()) player.addPowerBonus(this.getObject())
     }
   }
 }

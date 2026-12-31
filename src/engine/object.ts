@@ -3238,15 +3238,6 @@ export class Object extends Thing implements Snapshot {
     // private status
     xfer.xferUnsignedByte(refTo(this, 'm_privateStatus'))
 
-    // OK, now that we have xferred our status bits, it's safe to set the team...
-    // A fault of the C++: m_disabledMask is not read yet, so a disabled power plant gives its power after loading. The reference sets the team behind it.
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
-      const team = G.TheTeamFactory!.findTeamByID(teamID.value)
-      if (team === null) throw new Error('SC_INVALID_DATA')
-      const restoring = true
-      this.setOrRestoreTeam(team, restoring)
-    }
-
     // geometry info
     xfer.xferSnapshot(this.m_geometryInfo)
 
@@ -3283,6 +3274,15 @@ export class Object extends Thing implements Snapshot {
 
     // disabled till frame
     for (let i = 0; i < DisabledType.DISABLED_COUNT; i++) if (!RTS.GENERALS || i < DisabledType.DISABLED_AWESTRUCK || i >= DisabledType.DISABLED_SCRIPT_DISABLED) xfer.xferUnsignedInt(refTo(this.m_disabledTillFrame, i))
+
+    // OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
+    // The original sets it before the disabled data, so a disabled power plant gave its power after loading.
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      const team = G.TheTeamFactory!.findTeamByID(teamID.value)
+      if (team === null) throw new Error('SC_INVALID_DATA')
+      const restoring = true
+      this.setOrRestoreTeam(team, restoring)
+    }
 
     // special model condition until
     xfer.xferUnsignedInt(refTo(this, 'm_smcUntil'))

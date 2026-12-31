@@ -439,7 +439,6 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     }
   }
 
-  /** The original does not save m_numberApproachPositionBones: after loading it is -1, and a building without bones no longer biases towards the caller. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -462,13 +461,21 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     xfer!.xferInt(vectorSize)
     resize(this.m_approachPositionReached, vectorSize.value, () => false)
     for (let vectorIndex = 0; vectorIndex < vectorSize.value; ++vectorIndex) {
-      // The original does not write it back: after loading, nobody has reached his position.
       const unpack = ref(this.m_approachPositionReached[vectorIndex]!)
       xfer!.xferBool(unpack)
+      // The original forgets it: after loading nobody has reached his position, and who waited there waits on.
+      this.m_approachPositionReached[vectorIndex] = unpack.value
     }
     xfer!.xferObjectID(refTo(this, 'm_activeDocker'))
     xfer!.xferBool(refTo(this, 'm_dockerInside'))
     xfer!.xferBool(refTo(this, 'm_dockCrippled'))
     xfer!.xferBool(refTo(this, 'm_dockOpen'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+
+    // m_numberApproachPositionBones is not saved. In the original it stays -1 after loading, so at a building without bones dockers no longer wait on the side that they come from.
+    if (this.m_positionsLoaded) this.loadDockPositions()
   }
 }
