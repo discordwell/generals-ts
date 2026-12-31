@@ -198,7 +198,7 @@ const COLOR_KEY = ALPHA_KEY + 2 * MAX_KEYFRAMES
 const ROW = COLOR_KEY + 4 * MAX_KEYFRAMES
 
 /** The rows of all particles. Particle.m_row says where one begins. */
-export const ParticleRows = { f32: new Float32Array(1024 * ROW), POS, ANGLE_Z, ANGULAR_RATE_Z, SIZE, ALPHA, COLOR, SHOWN }
+export const ParticleRows = { f32: new Float32Array(1024 * ROW), ROW, POS, ANGLE_Z, ANGULAR_RATE_Z, SIZE, ALPHA, COLOR, SHOWN }
 const freeRows: number[] = []
 let usedRows = 0
 function takeRow(): number {
@@ -224,6 +224,12 @@ function getCoord3D(at: number, to: Coord3D): Coord3D {
   return to
 }
 const particlePos = new Coord3D()
+/** From ALPHA on: what of a row updateColors changes, but for the frames of the keys */
+const SHADE = VEL_DAMPING - ALPHA
+const shade = new Float32Array(SHADE)
+/** Whoever is not gone after so many lives as long as it says. */
+const MOST_UPDATES = 2000
+const BY_ITSELF = -1
 
 /** An individual particle created by a ParticleSystem. NOTE: Particles cannot exist without a parent particle system. */
 export class Particle extends Snapshot {
@@ -252,6 +258,14 @@ export class Particle extends Snapshot {
   m_inOverallList: boolean = false
   /** the particle system attached to this particle (not the system that created us) */
   m_systemUnderControl: ParticleSystem | null = null
+  // Not in the C++: somebody else moves it, who got all its numbers once (ParticleSystem.sendAway). Its numbers here stay as they were then.
+  /** 0 while it is moved here */
+  m_awayNumber = 0
+  /** Which update was the last one here, and how old it was then */
+  private m_awaySince = 0
+  private m_awayAge = 0
+  /** The update in which it dies by itself, 0 for never, or BY_ITSELF: it does so now. */
+  m_diesAt = 0
 
   /** Compute alpha rate to get to next key on given frame */
   computeAlphaRate(): void {
@@ -360,6 +374,7 @@ export class Particle extends Snapshot {
   }
 
   override destroy(): void {
+    if (this.m_awayNumber !== 0) G.TheParticleSystemManager!.friend_goneAway(this)
     // tell the particle system that this particle is gone
     this.m_system.removeParticle(this)
 
@@ -377,7 +392,7 @@ export class Particle extends Snapshot {
   }
 
   /** Update the behavior of an individual particle. Return false if dead. `gravity` is the only force that anybody applies, so there is no acceleration that is kept. */
-  update(gravity: number): boolean {
+  update(gravity: number, age = this.getAge()): boolean {
     const { f32 } = ParticleRows
     const row = this.m_row
     const system = this.m_system
@@ -415,12 +430,19 @@ export class Particle extends Snapshot {
     f32[row + SIZE]! += f32[row + SIZE_RATE]!
     f32[row + SIZE_RATE]! *= f32[row + SIZE_RATE_DAMPING]!
 
-    const age = (G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0
+    return this.updateColors(age)
+  }
+  getAge(): number { return (G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0 }
+
+  /** The second half of `update`. Return false if dead. */
+  private updateColors(age: number): boolean {
+    const { f32 } = ParticleRows
+    const row = this.m_row
 
     //
     // Update alpha (if used)
     //
-    if (system.getShaderType() !== ParticleSystemInfo_ParticleShaderType.ADDITIVE) {
+    if (this.m_system.getShaderType() !== ParticleSystemInfo_ParticleShaderType.ADDITIVE) {
       let alpha = fround(f32[row + ALPHA]! + f32[row + ALPHA_RATE]!)
 
       const alphaFrame = f32[row + ALPHA_FRAME]!
@@ -475,6 +497,55 @@ export class Particle extends Snapshot {
     // if we've gone totally invisible, destroy ourselves
     if (this.isInvisible()) return false
     return true
+  }
+
+  /** In how many updates it dies by itself, 0 for never. Only its colours and its age decide that. */
+  private getUpdatesLeft(age: number): number {
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    const { m_alphaTargetKey, m_colorTargetKey, m_lifetimeLeft } = this
+    for (let i = 0; i < SHADE; i++) shade[i] = f32[row + ALPHA + i]!
+    const alphaFrame = f32[row + ALPHA_FRAME]!
+    const colorFrame = f32[row + COLOR_FRAME]!
+    const hasNoAlpha = this.m_system.getShaderType() === ParticleSystemInfo_ParticleShaderType.ADDITIVE
+    let count = 1
+    while (this.updateColors(age + count)) {
+      // Behind the last keys nothing changes any more.
+      const isDone = (hasNoAlpha || (f32[row + ALPHA_FRAME] === 0 && f32[row + ALPHA_RATE] === 0)) && f32[row + COLOR_FRAME] === 0 && f32[row + COLOR_SCALE] === 0 &&
+        f32[row + COLOR_RATE] === 0 && f32[row + COLOR_RATE + 1] === 0 && f32[row + COLOR_RATE + 2] === 0
+      if (isDone || count === MOST_UPDATES) {
+        count = this.m_lifetimeLeft === 0 ? 0 : count + this.m_lifetimeLeft
+        break
+      }
+      count++
+    }
+    for (let i = 0; i < SHADE; i++) f32[row + ALPHA + i] = shade[i]!
+    f32[row + ALPHA_FRAME] = alphaFrame
+    f32[row + COLOR_FRAME] = colorFrame
+    this.m_alphaTargetKey = m_alphaTargetKey
+    this.m_colorTargetKey = m_colorTargetKey
+    this.m_lifetimeLeft = m_lifetimeLeft
+    return count
+  }
+  /** From now on nobody moves it here. The result is that of getUpdatesLeft. */
+  sendAway(number: number): number {
+    this.m_awayAge = this.getAge()
+    this.m_awaySince = G.TheParticleSystemManager!.m_updates
+    this.m_awayNumber = number
+    const left = this.getUpdatesLeft(this.m_awayAge)
+    this.m_diesAt = left === 0 ? 0 : this.m_awaySince + left
+    return left
+  }
+  /** It is as if it had been moved here all the time. */
+  comeBack(): void {
+    if (this.m_awayNumber === 0) return
+    G.TheParticleSystemManager!.friend_goneAway(this)
+    this.m_awayNumber = this.m_diesAt = 0
+    const missed = G.TheParticleSystemManager!.m_updates - this.m_awaySince
+    for (let i = 1; i <= missed; i++) this.update(this.m_system.m_gravity, this.m_awayAge + i)
+    this.m_createTimestamp = G.TheGameClient!.getFrame() - this.m_awayAge - missed
+    putCoord3D(this.m_row + SHOWN, this.getPosition())
+    ParticleRows.f32[this.m_row + SHOWN + 3] = ParticleRows.f32[this.m_row + SIZE]!
   }
 
   /** Do wind motion as specified by the particle system template, if present */
@@ -1161,6 +1232,8 @@ const REST_IN_SHROUD = 4
 export class ParticleSystem extends ParticleSystemInfo {
   m_systemParticlesHead: Particle | null = null
   m_systemParticlesTail: Particle | null = null
+  /** Not in the C++: the first of those that are moved here. All behind it are, too. */
+  m_firstHere: Particle | null = null
   /** current count of particles for this system */
   m_particleCount: number = 0
   /** unique id given to this system from the particle system manager */
@@ -1369,8 +1442,11 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** So many updates would do nothing but count, and look where that is to which it is attached. */
   getRest(): number {
+    if (this.m_firstHere !== null) return 0
+    // It is over when the last one in the air dies, which wakes it (removeParticle).
+    if (this.m_systemParticlesHead !== null && (this.m_isDestroyed || (!this.m_isForever && this.m_systemLifetimeLeft === 0 && this.m_delayLeft === 0))) return LONGEST_REST
     if (
-      this.m_systemParticlesHead !== null || !this.m_isForever || this.m_isDestroyed || this.m_delayLeft !== 0 || this.m_masterSystem !== null || this.m_controlParticle !== null ||
+      !this.m_isForever || this.m_isDestroyed || this.m_delayLeft !== 0 || this.m_masterSystem !== null || this.m_controlParticle !== null ||
       this.m_windMotion !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED || this.getRow() < 0
     ) return 0
     return this.m_isStopped ? LONGEST_REST : this.m_isInShroud ? REST_IN_SHROUD : this.m_burstDelayLeft
@@ -2028,7 +2104,7 @@ export class ParticleSystem extends ParticleSystemInfo {
     //
     // Update all particles in the system
     //
-    let p = this.m_systemParticlesHead
+    let p = this.m_firstHere
     while (p) {
       if (p.update(this.m_gravity) === false) {
         const oldParticle: Particle = p
@@ -2146,6 +2222,7 @@ export class ParticleSystem extends ParticleSystemInfo {
       this.m_systemParticlesHead = particleToAdd
       G.TheParticleSystemManager!.friend_hasParticles(this, true)
     }
+    this.m_firstHere ??= particleToAdd
 
     if (this.m_systemParticlesTail) {
       this.m_systemParticlesTail.m_systemNext = particleToAdd
@@ -2173,11 +2250,30 @@ export class ParticleSystem extends ParticleSystemInfo {
     // update head & tail if neccessary
     if (particleToRemove === this.m_systemParticlesHead) this.m_systemParticlesHead = particleToRemove.m_systemNext
     if (particleToRemove === this.m_systemParticlesTail) this.m_systemParticlesTail = particleToRemove.m_systemPrev
+    if (particleToRemove === this.m_firstHere) this.m_firstHere = particleToRemove.m_systemNext
 
     particleToRemove.m_systemNext = particleToRemove.m_systemPrev = null
     particleToRemove.m_inSystemList = false
     --this.m_particleCount
-    if (!this.m_systemParticlesHead) G.TheParticleSystemManager!.friend_hasParticles(this, false)
+    if (!this.m_systemParticlesHead) {
+      G.TheParticleSystemManager!.friend_hasParticles(this, false)
+      this.wakeUp()
+    }
+  }
+
+  /** Whether its particles need nobody here once they are born: no wind blows from it, and no system hangs on them. */
+  canSendAway(): boolean { return this.m_windMotion === ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED && this.m_attachedSystemName === '' }
+  /** Gives those that are still moved here away: `each` gets their numbers for whoever moves them from now on. */
+  sendAway(each: (particle: Particle, left: number) => void): void {
+    const manager = G.TheParticleSystemManager!
+    for (let p = this.m_firstHere; p; p = p.m_systemNext) each(p, manager.friend_sendAway(p))
+    this.m_firstHere = null
+  }
+  /** All of its particles are moved here again. */
+  takeBack(): void {
+    if (this.m_firstHere === this.m_systemParticlesHead) return
+    for (let p = this.m_systemParticlesHead; p; p = p.m_systemNext) p.comeBack()
+    this.m_firstHere = this.m_systemParticlesHead
   }
 
   /**
@@ -2393,7 +2489,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   private m_wakesAt = new Int32Array(1024)
   private m_hasParticles = new Uint8Array(1024)
   /** Not in the C++: how many updates there were. The one that runs now counts already. */
-  private m_updates = 0
+  m_updates = 0
   /** The place in the list of the one at hand, or behind the end */
   private m_updating = Infinity
   private readonly m_drawn: ParticleSystem[] = []
@@ -2408,6 +2504,11 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   m_lastLogicFrameUpdate: number = 0
   /** used to tell particle systems which particles can be skipped due to player shroud status */
   m_localPlayerIndex: number = 0
+  /** Not in the C++: how many particles are moved by somebody else, those that are gone before their time since he was told last, and in which update the others die. */
+  m_awayCount = 0
+  m_goneAway: number[] = []
+  private m_awayNumber = 0
+  private readonly m_deaths = new Map<number, Particle[]>()
   /** a hash map of all particle system templates */
   m_templateMap: Map<string, ParticleSystemTemplate> = new Map()
 
@@ -2437,6 +2538,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     this.m_particleSystemCount = 0
 
     this.m_uniqueSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+    this.m_deaths.clear()
 
     this.m_lastLogicFrameUpdate = 0xffffffff
     // leave templates as-is
@@ -2450,7 +2552,14 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     this.m_lastLogicFrameUpdate = G.TheGameLogic!.getFrame()
 
     this.closeHoles()
-    const now = ++this.m_updates
+    const now = this.m_updates + 1
+    for (const particle of this.m_deaths.get(now) ?? []) {
+      if (particle.m_diesAt !== now) continue
+      particle.m_diesAt = BY_ITSELF
+      particle.destroy()
+    }
+    this.m_deaths.delete(now)
+    this.m_updates = now
     for (let it = 0; it < this.m_allParticleSystemList.length; ++it) {
       if (this.m_wakesAt[it]! > now) continue
       const sys = this.m_allParticleSystemList[it]
@@ -2575,6 +2684,22 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     ++this.m_particleCount
   }
 
+  friend_sendAway(particle: Particle): number {
+    this.m_awayCount++
+    const left = particle.sendAway(++this.m_awayNumber)
+    const { m_diesAt } = particle
+    const others = this.m_deaths.get(m_diesAt)
+    if (others) others.push(particle)
+    else if (m_diesAt !== 0) this.m_deaths.set(m_diesAt, [particle])
+    return left
+  }
+  /** It has died, or is moved here again. */
+  friend_goneAway(particle: Particle): void {
+    this.m_awayCount--
+    if (particle.m_diesAt !== BY_ITSELF) this.m_goneAway.push(particle.m_awayNumber)
+    particle.m_diesAt = 0
+  }
+
   /** Remove a particle from the global particle list. */
   removeParticle(particleToRemove: Particle): void {
     if (!particleToRemove.m_inOverallList) return
@@ -2690,6 +2815,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
       // iterate each particle system
       for (const system of this.getAllParticleSystems()) {
         system.wakeUp()
+        system.takeBack()
         // ignore destroyed systems and non-saveable systems
         if (!isSaved(system)) {
           xfer.xferAsciiString(ref('')) // write null string as key for destroyed system.

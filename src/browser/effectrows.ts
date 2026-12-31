@@ -6,12 +6,16 @@ import {
 } from '../engine/all.ts'
 
 const MAGIC = 0x62757201
-/** Words of a Puff and of a Joint */
-const ROW = 12
+/** Words of a Puff and of a Joint, and of a Born with its row of ParticleRows */
+const ROW = 12, BORN_HEAD = 16
+const BORN = BORN_HEAD + ParticleRows.ROW
+const NEVER = 0xffffffff
 const { ADDITIVE, ALPHA, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
 const HEAT = 5
 // Marks of a Puff
 const FLAT = 1, DEEP = 2
+/** Mark of a Born that is a point of a band */
+const BAND = 4
 /** Mark of a Joint */
 const BEGINS = 1
 /** Of a system, as in w3dparticlesys.ts */
@@ -28,22 +32,26 @@ const FIRST_ROOM = 1 << 14
 const channel = (value: number): number => (value > 0 ? (value < 1 ? value * 255 : 255) : 0)
 const colourOf = (red: number, green: number, blue: number, alpha: number): number => channel(red) | (channel(green) << 8) | (channel(blue) << 16) | (channel(alpha) << 24)
 
+/** A list of rows of so many words each. */
 class Rows {
+  private readonly size: number
   u32 = new Uint32Array(FIRST_ROOM)
   f32 = new Float32Array(this.u32.buffer)
   count = 0
+  constructor(size: number) { this.size = size }
+  /** Room for so many more. The place of the first word. */
   room(rows: number): number {
-    const at = this.count * ROW
+    const at = this.count * this.size
     this.count += rows
-    if (this.count * ROW > this.u32.length) {
-      const more = new Uint32Array(2 * this.count * ROW)
+    if (this.count * this.size > this.u32.length) {
+      const more = new Uint32Array(2 * this.count * this.size)
       more.set(this.u32)
       this.u32 = more
       this.f32 = new Float32Array(more.buffer)
     }
     return at
   }
-  get used(): Uint32Array { return this.u32.subarray(0, this.count * ROW) }
+  get used(): Uint32Array { return this.u32.subarray(0, this.count * this.size) }
 }
 
 function isIn({ Center, Extent }: AABoxClass, row: number, beside: number): boolean {
@@ -59,8 +67,13 @@ const size = new SurfaceClass_SurfaceDescription()
 const FIRST_SKIN = 1 << 30
 
 export class EffectRows {
-  private readonly puffs = new Rows()
-  private readonly joints = new Rows()
+  /** Particles that are moved here. All others go to the crate once, when they are born, and it moves them until they die. */
+  private readonly puffs = new Rows(ROW)
+  private readonly joints = new Rows(ROW)
+  private readonly born = new Rows(BORN)
+  /** The crate has moved its particles so often as the engine had when it was told last. */
+  private updates = 0
+  private hasTakenBack = false
   private snows = new Float32Array(0)
   private snowTime = 0
   private readonly pictures = new Map<string, number>()
@@ -81,16 +94,19 @@ export class EffectRows {
     this.frames = Math.min(Math.max(frame - this.frame, 0), MOST_FRAMES)
     this.frame = frame
     this.serial++
-    this.puffs.count = this.joints.count = 0
+    this.puffs.count = this.joints.count = this.born.count = 0
     this.snows = NOTHING
   }
   /** The parts of the block. */
   end(): Uint32Array[] {
-    const pictures = this.newPictures
+    const pictures = this.newPictures, manager = G.TheParticleSystemManager!, gone = manager.m_goneAway
     this.newPictures = []
-    return [new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, this.snows.length > 0 ? 1 : 0, 0, 0, ...pictures]), this.puffs.used, this.joints.used, new Uint32Array(this.snows.buffer)]
+    manager.m_goneAway = []
+    const head = new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, this.snows.length > 0 ? 1 : 0, this.born.count, gone.length, manager.m_updates - this.updates, 0, 0, 0, ...pictures])
+    this.updates = manager.m_updates
+    return [head, this.puffs.used, this.joints.used, new Uint32Array(this.snows.buffer), this.born.used, new Uint32Array(gone.sort((a, b) => a - b))]
   }
-  get isEmpty(): boolean { return this.puffs.count + this.joints.count + this.snows.length === 0 }
+  get isEmpty(): boolean { return this.puffs.count + this.joints.count + this.snows.length + G.TheParticleSystemManager!.m_awayCount === 0 }
 
   private picture(name: string, texture: TextureClass | null): number {
     let number = this.pictures.get(name)
@@ -110,27 +126,61 @@ export class EffectRows {
 
   /** `box` is around all that is in sight. How many particles are there, and how many of those of whose number on the screen there is a limit. */
   particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } {
+    // The crate that begins anew knows none of those that were given away before.
+    if (!this.hasTakenBack) {
+      this.hasTakenBack = true
+      for (const system of systems) system.takeBack()
+      G.TheParticleSystemManager!.m_goneAway = []
+      this.updates = G.TheParticleSystemManager!.m_updates
+    }
     const hasHeat = G.TheSmudgeManager?.getHardwareSupport() === true && G.TheWritableGlobalData!.m_useHeatEffects
     let field = 0
     for (const system of systems) {
-      const first = system.getFirstParticle()
-      if (first === null || system.isUsingDrawables()) continue
+      if (system.getFirstParticle() === null || system.isUsingDrawables()) continue
+      const isField = !system.shouldBillboard() && system.getPriority() === ParticlePriorityType.AREA_EFFECT
+      if (isField) for (let p = system.getFirstParticle(); p; p = p.m_systemNext) if (isIn(box, p.m_row, 0)) field++
+      if (system.m_firstHere === null) continue
       const name = system.getParticleTypeName()
       const isHot = name.startsWith('SMUD')
       if (isHot && !hasHeat) continue
       const way = isHot ? HEAT : system.getShaderType() || ADDITIVE
       const picture = isHot ? 0 : this.picture(name, null)
+      if (system.canSendAway()) {
+        const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0) | (system.isUsingStreak() ? BAND : 0)
+        this.sendAway(system, (picture | (way << 16) | (marks << 24)) >>> 0)
+        continue
+      }
       if (system.isUsingStreak()) {
         this.streak(system, picture | (way << 16))
         continue
       }
-      if (!system.shouldBillboard() && system.getPriority() === ParticlePriorityType.AREA_EFFECT) {
-        for (let p = system.getFirstParticle(); p; p = p.m_systemNext) if (isIn(box, p.m_row, 0)) field++
-      }
       const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
       this.system(system, (picture | (way << 16) | (marks << 24)) >>> 0, box)
     }
-    return { all: this.puffs.count, field }
+    return { all: this.puffs.count + G.TheParticleSystemManager!.m_awayCount, field }
+  }
+
+  /** `Born` of effects.rs */
+  private sendAway(system: ParticleSystem, look: number): void {
+    const { x, y, z } = system.getDriftVelocity(), number = system.getSystemID()
+    system.sendAway((p, left) => {
+      const to = this.born.room(1), { f32, u32 } = this.born, { f32: from, ROW: size } = ParticleRows
+      u32[to] = p.m_awayNumber
+      u32[to + 1] = left === 0 ? NEVER : left
+      u32[to + 2] = p.getAge()
+      u32[to + 3] = look
+      u32[to + 4] = p.m_alphaTargetKey
+      u32[to + 5] = p.m_colorTargetKey
+      u32[to + 6] = number
+      u32[to + 7] = p.getPersonality()
+      f32[to + 8] = x
+      f32[to + 9] = y
+      f32[to + 10] = z
+      f32[to + 11] = system.m_gravity
+      u32[to + 12] = p.m_particleUpTowardsEmitter ? 1 : 0
+      u32[to + 13] = system.getParticleCount() > MOST_PARTICLES ? 1 : 0
+      for (let i = 0; i < size; i++) f32[to + BORN_HEAD + i] = from[p.m_row + i]!
+    })
   }
 
   private system(system: ParticleSystem, look: number, box: AABoxClass): void {

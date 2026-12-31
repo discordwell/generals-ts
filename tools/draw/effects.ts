@@ -97,9 +97,14 @@ async function compare(data: EffectsOrder): Promise<void> {
     display.DRAW = () => manager.update() // Only the last round of each is wanted.
     for (let frame = 1; frame <= Math.max(...data.frames); frame++) {
       round()
+      rows.begin()
+      rows.particles(manager.getAllParticleSystems(), everywhere)
+      drawing.takeEffects(...rows.end())
       if (!data.frames.includes(frame)) continue
       const particles = manager.getParticleCount()
       if (particles === 0) continue
+      // The crate has moved them since they were born, and now the engine does it for itself.
+      for (const system of manager.getAllParticleSystems()) system.takeBack()
       if (!data.hasGround) terrain.Render = () => {}
       // Nothing but the particles, as they are now
       const hidden = new Set<Engine.RenderObjClass>()
@@ -114,9 +119,6 @@ async function compare(data: EffectsOrder): Promise<void> {
       for (const robj of hidden) robj.Set_Hidden(false)
       Reflect.deleteProperty(terrain, 'Render')
 
-      rows.begin()
-      rows.particles(manager.getAllParticleSystems(), everywhere)
-      drawing.takeEffects(...rows.end())
       drawing.gl.clearColor(...BACKGROUND, 1)
       drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)
       drawing.draw(view(width, height, 1, WW3D.Get_Sync_Time()))

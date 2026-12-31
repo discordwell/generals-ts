@@ -37,9 +37,11 @@ as much as at its middle.
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
 in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
 
-**What burns, smokes, sparks and shines** (`effects.rs`): a row of 48 bytes for each particle, and for each point of a laser, a stream, a tracer or the trail of a rocket. For each picture the crate puts them where they are on their way
-between two frames, sorts them from the back to the front and draws all of them in one call: their pictures are copied into the layers of one texture, small ones into the levels where they have their own size, and what shines and what covers
-are blended in the same way, by colours that come multiplied by their opacity. Only what is all or nothing in a point, what multiplies and the hot air of an explosion have calls of their own. Snow has no rows: where each flake is follows from the time, in the vertex shader.
+**What burns, smokes, sparks and shines** (`effects.rs`): a particle is handed over once, with all its numbers, when it is born, and from then on it goes by itself (`particle.rs`), by the original's own steps, one for each frame of the
+logic, until it dies. For each picture the crate puts all of them where they are on their way between two frames, sorts them from the back to the front and draws them in one call: their pictures are copied into the layers of one texture, small
+ones into the levels where they have their own size, and what shines and what covers are blended in the same way, by colours that come multiplied by their opacity. Only what is all or nothing in a point, what multiplies and the hot air of an
+explosion have calls of their own. Lasers, streams and tracers come as a row for each of their points, and so do the few particles that wind moves or another system hangs on. Snow has no rows: where each flake is follows from the time, in the
+vertex shader. The particles are not moved there too, since whoever sorts them needs their places: 10,000 cost the worker that draws 0.3 ms for each frame of the logic and as much for each picture.
 
 ## In the game of today
 
@@ -48,7 +50,8 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 - `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
   All else stays on the tape, so nothing is ever missing.
 - What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
-- It draws the effects so far (`src/browser/effectrows.ts` writes their rows). The engine still moves the particles, since a saved game holds them and what hangs on one asks where it is.
+- It draws the effects (`src/browser/effectrows.ts`). The engine makes the particles and knows in which frame each will die, for the limits of the settings, but moves none of them. Whoever needs to know where one is, such as a saved game,
+  takes it back: then the engine makes up for all the steps in between.
 - **The ground** goes another way, since roads, marks, bridges and shores lie on it at the same depth. `heightmap.ts` sets all states and textures as ever, and only where it would draw it asks `Crate.ground`. That is `GROUND` on the tape, a draw
   like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`).
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.

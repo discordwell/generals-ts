@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use crate::enhance_light::{FAR_AT, Light};
 use crate::format::{Plain, rows};
 use crate::gl;
+use crate::particle::{Particle, Particles};
 use crate::pose::{Vector, add, cross, dot};
 use crate::scene::View;
 use crate::shader::{self, GLOWS, Program, Traits};
@@ -17,7 +18,7 @@ use crate::store::Skin;
 /// "burn", and the number of this format.
 pub const MAGIC: u32 = 0x6275_7201;
 
-/// The rows follow it: first the pictures that are new, then the puffs, the joints and the snow.
+/// The rows follow it: first the pictures that are new, then the puffs, the joints, the snow, the particles that are born (`Particle`), and numbers of those that are gone before their time.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct EffectsHead {
@@ -29,7 +30,11 @@ pub struct EffectsHead {
     pub pictures: u32,
     /// 0 or 1
     pub snows: u32,
-    pub spare: [u32; 2],
+    pub born: u32,
+    pub gone: u32,
+    /// So many frames of the logic have moved the particles since the block before.
+    pub steps: u32,
+    pub spare: [u32; 3],
 }
 impl Plain for EffectsHead {}
 
@@ -127,6 +132,8 @@ pub const HEAT: u8 = 5;
 pub const FLAT: u8 = 1;
 /// Is drawn several times, each time a little nearer to the camera: smoke seems to have a volume.
 pub const DEEP: u8 = 2;
+/// Of a `Particle`: it is a point of a band.
+pub const BAND: u8 = 4;
 /// The first point of a band
 pub const BEGINS: u8 = 1;
 
@@ -369,6 +376,7 @@ pub struct Effects {
     pub puffs: Vec<Puff>,
     pub joints: Vec<Joint>,
     pub snow: Option<Snow>,
+    pub particles: Particles,
     frame: u32,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
@@ -395,6 +403,7 @@ impl Default for Effects {
             puffs: Vec::new(),
             joints: Vec::new(),
             snow: None,
+            particles: Particles::default(),
             frame: 0,
             turns,
             programs: None,
@@ -475,12 +484,16 @@ impl Effects {
         }
         let (puffs, rest) = rows::<Puff>(rest, head.puffs as usize)?;
         let (joints, rest) = rows::<Joint>(rest, head.joints as usize)?;
-        self.snow = rows::<Snow>(rest, head.snows as usize)?.0.first().copied();
+        let (snows, rest) = rows::<Snow>(rest, head.snows as usize)?;
+        let (born, rest) = rows::<Particle>(rest, head.born as usize)?;
+        self.snow = snows.first().copied();
+        self.particles.go_on(head.steps, rest.get(..head.gone as usize)?, born);
         self.frame = head.frame;
         self.puffs.clear();
         self.puffs.extend_from_slice(puffs);
         self.joints.clear();
         self.joints.extend_from_slice(joints);
+        self.particles.show(head.steps, &mut self.puffs, &mut self.joints);
         Some(())
     }
 

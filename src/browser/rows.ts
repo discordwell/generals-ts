@@ -123,20 +123,19 @@ export class CrateRows implements Rows {
     })
   }
 
-  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } | null { return isMirror() ? null : this.effects.particles(systems, box) }
+  // What water mirrors shows the same effects, which the crate gets to know with the picture itself.
+  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } { return isMirror() ? { all: 0, field: 0 } : this.effects.particles(systems, box) }
   snow(manager: SnowManager): boolean {
-    if (isMirror()) return false
-    this.effects.snow(manager)
+    if (!isMirror()) this.effects.snow(manager)
     return true
   }
-  line(line: SegmentedLineClass | Line3DClass): boolean { return !isMirror() && this.effects.line(line) }
+  line(line: SegmentedLineClass | Line3DClass): boolean { return isMirror() || this.effects.line(line) }
 
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
-    if (isMirror()) return
     if (stage === Stage.EFFECTS) {
       if (this.effects.isEmpty) return
-      this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
-    } else if (stage === Stage.GROUND || this.taken.length === 0) return
+      if (!isMirror()) this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
+    } else if (isMirror() || stage === Stage.GROUND || this.taken.length === 0) return
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
   darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }

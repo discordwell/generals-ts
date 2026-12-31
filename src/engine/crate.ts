@@ -36,10 +36,10 @@ export interface Rows {
   /** An animation of a model that it has learnt. */
   learnAnimation(robj: RenderObjClass, anim: HAnimClass): void
   /**
-   * The crate draws the particles of these systems, as they are now. `box` is around all that is in sight. The answer: how many there are, and how many of those whose number on the screen has a limit. Null for a picture in which
-   * it has no part.
+   * The crate draws the particles of these systems, as they are now. `box` is around all that is in sight.
+   * The answer: how many there are, and how many of those whose number on the screen has a limit.
    */
-  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } | null
+  particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number }
   /** Does the crate draw this snow? */
   snow(manager: SnowManager): boolean
   /** Does the crate draw this laser, stream, rope or tracer? Then it has seen how it looks now. */
