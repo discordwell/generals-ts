@@ -18,18 +18,23 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/AI.h. Take this line away when the file is translated.
 
-import { AICommandType, AttackPriorityInfo, AttitudeType, BuildListInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, FormationID, GUICommandType, GuardMode, INI, Object, ObjectID, PartitionFilter, Path, Pathfinder, Player, PolygonTrigger, Snapshot, SpecialPowerType, SubsystemInterface, Team, type UpgradeTemplate, Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, blank, untranslated } from './all.ts'
+import { AICommandType, AttackPriorityInfo, AttitudeType, BuildListInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, FormationID, GUICommandType, GuardMode, INI, MAX_AI_UPGRADES, Object, ObjectID, PartitionFilter, Path, Pathfinder, Player, PolygonTrigger, ScienceType, Snapshot, SpecialPowerType, SubsystemInterface, Team, type UpgradeTemplate, Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, blank, untranslated } from './all.ts'
+
+export class TSkillSet {
+  m_numSkills = 0
+  m_skills: ScienceType[] = Array.from({ length: MAX_AI_UPGRADES }, () => 0)
+}
 
 export class AISideInfo {
   m_side: string = ''
   m_easy: number = 0
   m_normal: number = 0
   m_hard: number = 0
-  m_skillSet1: unknown = null
-  m_skillSet2: unknown = null
-  m_skillSet3: unknown = null
-  m_skillSet4: unknown = null
-  m_skillSet5: unknown = null
+  m_skillSet1: TSkillSet = new TSkillSet()
+  m_skillSet2: TSkillSet = new TSkillSet()
+  m_skillSet3: TSkillSet = new TSkillSet()
+  m_skillSet4: TSkillSet = new TSkillSet()
+  m_skillSet5: TSkillSet = new TSkillSet()
   m_baseDefenseStructure1: string = ''
   m_next: AISideInfo | null = null
   constructor() {  }

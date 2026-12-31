@@ -29,8 +29,14 @@ export class TeamRelationMap extends Snapshot {
   override loadPostProcess(): void { return untranslated('TeamRelationMap::loadPostProcess') }
 }
 
+export class TCreateUnitsInfo {
+  minUnits = 0
+  maxUnits = 0
+  unitThingName = ''
+}
+
 export class TeamTemplateInfo extends Snapshot {
-  m_unitsInfo: (unknown)[] = Array.from({ length: 7 }, () => null)
+  m_unitsInfo: TCreateUnitsInfo[] = Array.from({ length: 7 }, () => new TCreateUnitsInfo())
   m_numUnitsInfo: number = 0
   m_homeLocation: Coord3D = blank(() => new Coord3D())
   m_hasHomeLocation: boolean = false
@@ -143,7 +149,7 @@ export class Team extends Snapshot {
   removeOverrideTeamRelationship(teamID: number): boolean { return untranslated('Team::removeOverrideTeamRelationship') }
   setOverridePlayerRelationship(playerIndex: number, r: Relationship): void { return untranslated('Team::setOverridePlayerRelationship') }
   removeOverridePlayerRelationship(playerIndex: number): boolean { return untranslated('Team::removeOverridePlayerRelationship') }
-  countObjectsByThingTemplate(numTmplates: number, things: ThingTemplate | null, ignoreDead: boolean, counts: Ref<number> | null, ignoreUnderConstruction?: boolean): void { return untranslated('Team::countObjectsByThingTemplate') }
+  countObjectsByThingTemplate(numTmplates: number, things: readonly (ThingTemplate | null)[], ignoreDead: boolean, counts: number[], ignoreUnderConstruction?: boolean): void { return untranslated('Team::countObjectsByThingTemplate') }
   countBuildings(): number { return untranslated('Team::countBuildings') }
   countObjects(setMask: KindOfMaskType, clearMask: KindOfMaskType): number { return untranslated('Team::countObjects') }
   healAllObjects(): void { return untranslated('Team::healAllObjects') }
@@ -203,7 +209,7 @@ export class TeamPrototype extends Snapshot {
   findTeamByID(teamID: number): Team | null { return untranslated('TeamPrototype::findTeamByID') }
   setControllingPlayer(newController: Player | null): void { return untranslated('TeamPrototype::setControllingPlayer') }
   evaluateProductionCondition(): boolean { return untranslated('TeamPrototype::evaluateProductionCondition') }
-  countObjectsByThingTemplate(numTmplates: number, things: ThingTemplate | null, ignoreDead: boolean, counts: Ref<number> | null, ignoreUnderConstruction?: boolean): void { return untranslated('TeamPrototype::countObjectsByThingTemplate') }
+  countObjectsByThingTemplate(numTmplates: number, things: readonly (ThingTemplate | null)[], ignoreDead: boolean, counts: number[], ignoreUnderConstruction?: boolean): void { return untranslated('TeamPrototype::countObjectsByThingTemplate') }
   countBuildings(): number { return untranslated('TeamPrototype::countBuildings') }
   countObjects(setMask: KindOfMaskType, clearMask: KindOfMaskType): number { return untranslated('TeamPrototype::countObjects') }
   healAllObjects(): void { return untranslated('TeamPrototype::healAllObjects') }
