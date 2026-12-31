@@ -18,10 +18,12 @@ pub struct Way {
 const THINGS: Way = Way { name: "things-3", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.25, crisp: 0.4 };
 /// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
 const TOWNS: Way = Way { name: "towns-1", nets: &[("general", 1.0)], grain: 0.3, crisp: 0.3 };
-/// Ground, water, sky, windows with their small pictures, puffs
+/// The ground: `make` gives it back the grain that the net takes for noise.
+const GROUND: Way = Way { name: "ground-1", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
+/// Water, sky, windows with their small pictures, puffs
 const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
 
-pub const ALL: [&Way; 3] = [&THINGS, &TOWNS, &REST];
+pub const ALL: [&Way; 4] = [&THINGS, &TOWNS, &GROUND, &REST];
 /// The net that makes the outlines of holes larger
 pub const FOR_COVER: &str = "general";
 
@@ -38,6 +40,8 @@ pub fn of(row: &Row) -> (&'static Way, usize) {
         &THINGS
     } else if row.is("model") {
         &TOWNS
+    } else if row.is("TerrainType") {
+        &GROUND
     } else {
         &REST
     };

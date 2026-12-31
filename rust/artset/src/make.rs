@@ -81,6 +81,9 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
                 .for_each(|((to, is), soft)| *to = (is + way.crisp * (is - soft) + 0.5).clamp(0.0, 255.0) as u8);
         }
     }
+    if row.is("TerrainType") {
+        grain_of_itself(source, &mut points, row.goes);
+    }
     if row.takes_colour() {
         // The player's colour comes or does not: there is nothing between.
         points.iter_mut().for_each(|point| point[3] = if point[3] < 128 { 0 } else { 255 });
@@ -99,6 +102,48 @@ fn colours_of(picture: &Picture) -> Sheet {
     }
     sheet
 }
+
+/// The ground's grain: what a net has smoothed away as noise comes back as fine as it would be at this size, half as large as in the player's picture and out of that picture itself, only where it is missing and only as strong as
+/// it was. It goes on beyond the edges, since it is laid twice along each side.
+fn grain_of_itself(source: &Picture, points: &mut [[u8; 4]], goes: [bool; 2]) {
+    let (width, height) = (source.width, source.height);
+    let was = colours_of(source);
+    let mut is = Sheet::new(width, height, 3);
+    for (at, point) in points.iter().enumerate() {
+        let to = is.point_mut(at % (4 * width) / 4, at / (4 * width) / 4);
+        to.iter_mut().zip(point).for_each(|(sum, number)| *sum += *number as f32 / 16.0);
+    }
+    let light = |sheet: &Sheet, soft: &Sheet, x: usize, y: usize| (0..3).map(|part| sheet.point(x, y)[part] - soft.point(x, y)[part]).sum::<f32>() / 3.0;
+    let fine = |sheet: &Sheet| {
+        let soft = plain::blur(sheet, goes);
+        let mut fine = Sheet::new(width, height, 1);
+        (0..width * height).for_each(|at| fine.point_mut(at % width, at / width)[0] = light(sheet, &soft, at % width, at / width));
+        fine
+    };
+    let strength = |fine: &Sheet| {
+        let mut squares = fine.clone();
+        (0..width * height).for_each(|at| squares.point_mut(at % width, at / width)[0] = fine.point(at % width, at / width)[0].powi(2));
+        (0..6).fold(squares, |squares, _| plain::blur(&squares, goes))
+    };
+    let [fine_was, fine_is] = [&was, &is].map(fine);
+    let [strength_was, strength_is] = [&fine_was, &fine_is].map(strength);
+    let mut missing = Sheet::new(width, height, 1);
+    let mut even = Sheet::new(width, height, 1);
+    for at in 0..width * height {
+        let (x, y) = (at % width, at / width);
+        let left = strength_was.point(x, y)[0] - strength_is.point(x, y)[0];
+        missing.point_mut(x, y)[0] = GRAIN * left.max(0.0).sqrt();
+        even.point_mut(x, y)[0] = fine_was.point(x, y)[0] / (strength_was.point(x, y)[0] + 1.0).sqrt();
+    }
+    let [missing, even] = [(&missing, 4), (&even, 2)].map(|(sheet, by)| plain::bicubic(sheet, by, goes));
+    for (at, point) in points.iter_mut().enumerate() {
+        let (x, y) = (at % (4 * width), at / (4 * width));
+        let more = missing.point(x, y)[0] * even.point(x % (2 * width), y % (2 * height))[0];
+        point.iter_mut().take(3).for_each(|number| *number = (*number as f32 + more + 0.5).clamp(0.0, 255.0) as u8);
+    }
+}
+/// All of it would be as rough as the files, which were sharpened too much.
+const GRAIN: f32 = 0.6;
 
 /// Below this the original throws a point away where a model has holes.
 const THROWN_AWAY: u8 = 0x60;
