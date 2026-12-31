@@ -21,7 +21,7 @@
 // In the original each round of the loop draws one picture and runs one frame of the logic, 30 a second, and what moves on the screen moves by the picture. With m_between the logic keeps
 // that pace and everything that counts pictures stays with it. In the rounds between, only the camera scrolls, and what moves is drawn on its way. When a picture takes too long, the logic catches up.
 
-import { type Drawable, G, Matrix3D, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
+import { type Drawable, FilterTypes, G, Matrix3D, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
 
@@ -49,11 +49,11 @@ export class FramePacer {
   private readonly m_objects: RenderObjClass[] = []
   private readonly m_places: Matrix3D[] = []
 
-  /** Does each round draw one picture and run one frame of the logic? Films, fast forward and what scripts do with the camera count on it. */
+  /** Does each round draw one picture and run one frame of the logic? Films, fast forward, fades and the text of a film scene count pictures, and so does what scripts do with the camera. */
   isCoupled(): boolean {
     const view = G.TheTacticalView!
     return !this.m_between || G.TheNetwork !== null || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() || G.TheScriptEngine!.isTimeFast() ||
-      G.TheDisplay!.isMoviePlaying() || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
+      G.TheDisplay!.isMoviePlaying() || view.getViewFilterType() !== FilterTypes.FT_VIEW_DEFAULT || G.TheDisplay!.m_cinematicTextFrames !== 0 || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
   /** Before each round: so much time has passed since the last one. */
