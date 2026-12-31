@@ -671,6 +671,11 @@ export class AISkirmishPlayer extends AIPlayer {
     if (!foundStart) {
       return
     }
+    this.layOut(list, startPos)
+  }
+
+  /** The rest of adjustBuildList. It is a function of its own for takeover.ts, where the command center stays. */
+  layOut(list: BuildListInfo | null, startPos: Coord3D): void {
     // Find the location of the command center in the build list. Without one it stays 0.
     const buildPos = new Coord3D()
     let cur = list

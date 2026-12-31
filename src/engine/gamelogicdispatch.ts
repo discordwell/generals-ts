@@ -22,7 +22,7 @@ import {
   type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
   Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType,
-  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin,
+  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver,
 } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
@@ -176,6 +176,7 @@ export class GameLogic_Dispatch {
   logicMessageDispatcher(this: GameLogic, msg: GameMessage, _userData: unknown): void {
     const thisPlayer = G.ThePlayerList!.getNthPlayer(msg.getPlayerIndex())
     if (thisPlayer === null) return // repair
+    if (isOrderOfAbsent(thisPlayer, msg.getType())) return
 
     let currentlySelectedGroup: AIGroup | null = null
 
@@ -975,6 +976,16 @@ export class GameLogic_Dispatch {
         } else {
           thisPlayer.killPlayer()
         }
+        break
+      }
+
+      case MSG_TAKE_OVER: {
+        takeOver(thisPlayer, msg.getArgument(0)!.integer as GameDifficulty)
+        break
+      }
+
+      case MSG_HAND_BACK: {
+        handBack(thisPlayer)
         break
       }
 
