@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
 
-import { GameWindow, WinInstanceData, WindowLayout, untranslated } from './all.ts'
+import { GameWindow, WinInstanceData, untranslated } from './all.ts'
 
 export function W3DLeftHUDDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DLeftHUDDraw') }
 
@@ -27,26 +27,6 @@ export function W3DCameoMovieDraw(window: GameWindow | null, instData: WinInstan
 export function W3DRightHUDDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DRightHUDDraw') }
 
 export function W3DPowerDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DPowerDraw') }
-
-export function W3DMainMenuDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMainMenuDraw') }
-
-export function W3DMainMenuFourDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMainMenuFourDraw') }
-
-export function W3DMetalBarMenuDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMetalBarMenuDraw') }
-
-export function W3DCreditsMenuDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DCreditsMenuDraw') }
-
-export function W3DClockDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DClockDraw') }
-
-export function W3DMainMenuMapBorder(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMainMenuMapBorder') }
-
-export function W3DMainMenuButtonDropShadowDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMainMenuButtonDropShadowDraw') }
-
-export function W3DMainMenuRandomTextDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DMainMenuRandomTextDraw') }
-
-export function W3DThinBorderDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DThinBorderDraw') }
-
-export function W3DShellMenuSchemeDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DShellMenuSchemeDraw') }
 
 export function W3DCommandBarGridDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DCommandBarGridDraw') }
 
@@ -63,5 +43,3 @@ export function W3DCommandBarTopDraw(window: GameWindow | null, instData: WinIns
 export function W3DNoDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DNoDraw') }
 
 export function W3DDrawMapPreview(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('W3DDrawMapPreview') }
-
-export function W3DMainMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('W3DMainMenuInit') }

@@ -95,6 +95,14 @@ export const unlitShader = SHADE_CNST(S.PASS_LEQUAL, S.DEPTH_WRITE_DISABLE, S.CO
 /** VertexMaterialClass::PresetType. The colour of a vertex is its light. */
 export const VertexMaterialClass_PRELIT_DIFFUSE = 0
 
+export const D3DTS_WORLD = 256
+export const D3DRS_COLORWRITEENABLE = 168
+export const D3DCOLORWRITEENABLE_RED = 1
+export const D3DCOLORWRITEENABLE_GREEN = 2
+export const D3DCOLORWRITEENABLE_BLUE = 4
+export const D3DCOLORWRITEENABLE_ALPHA = 8
+export const D3DTSS_TEXCOORDINDEX = 11
+
 export interface DX8_CleanupHook_StandIn {
   ReleaseResources(): void
   ReAcquireResources(): void

@@ -20,26 +20,6 @@
 
 import { GameWindow, WinInstanceData, WindowLayout, WindowMsgHandledType, untranslated } from './all.ts'
 
-export function MainMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('MainMenuInit') }
-
-export function MainMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('MainMenuUpdate') }
-
-export function MainMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('MainMenuShutdown') }
-
-export function MainMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MainMenuSystem') }
-
-export function MainMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MainMenuInput') }
-
-export function SinglePlayerMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('SinglePlayerMenuInit') }
-
-export function SinglePlayerMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('SinglePlayerMenuUpdate') }
-
-export function SinglePlayerMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('SinglePlayerMenuShutdown') }
-
-export function SinglePlayerMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SinglePlayerMenuSystem') }
-
-export function SinglePlayerMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SinglePlayerMenuInput') }
-
 export function OptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuInit') }
 
 export function OptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuUpdate') }
@@ -69,16 +49,6 @@ export function ReplayMenuShutdown(layout: WindowLayout | null, userData: void |
 export function ReplayMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuSystem') }
 
 export function ReplayMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayMenuInput') }
-
-export function CreditsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('CreditsMenuInit') }
-
-export function CreditsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('CreditsMenuUpdate') }
-
-export function CreditsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('CreditsMenuShutdown') }
-
-export function CreditsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('CreditsMenuSystem') }
-
-export function CreditsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('CreditsMenuInput') }
 
 export function ScoreScreenInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('ScoreScreenInit') }
 
@@ -132,16 +102,6 @@ export function SkirmishMapSelectMenuSystem(window: GameWindow | null, msg: numb
 
 export function SkirmishMapSelectMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('SkirmishMapSelectMenuInput') }
 
-export function ChallengeMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('ChallengeMenuInit') }
-
-export function ChallengeMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('ChallengeMenuUpdate') }
-
-export function ChallengeMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('ChallengeMenuShutdown') }
-
-export function ChallengeMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ChallengeMenuSystem') }
-
-export function ChallengeMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ChallengeMenuInput') }
-
 export function KeyboardOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuInit') }
 
 export function KeyboardOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuUpdate') }
@@ -155,12 +115,6 @@ export function KeyboardOptionsMenuInput(window: GameWindow | null, msg: number,
 export function GameInfoWindowInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('GameInfoWindowInit') }
 
 export function GameInfoWindowSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameInfoWindowSystem') }
-
-export function DifficultySelectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('DifficultySelectInit') }
-
-export function DifficultySelectSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DifficultySelectSystem') }
-
-export function DifficultySelectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DifficultySelectInput') }
 
 export function InGamePopupMessageInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('InGamePopupMessageInit') }
 
@@ -201,8 +155,6 @@ export function ToggleQuitMenu(): void { return untranslated('ToggleQuitMenu') }
 export function HideQuitMenu(): void { return untranslated('HideQuitMenu') }
 
 export function QuitMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMenuSystem') }
-
-export function MOTDSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MOTDSystem') }
 
 export function MessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MessageBoxSystem') }
 
