@@ -90,8 +90,8 @@ for a frame of the logic, in the middle and for 95 of 100.
 | | 1,000 | 82 | 459 | 43 / 65 | 999 | 4 | 44 / 70 |
 | | 2,000 | 88 | 1,576 | 59 / 80 | 1,962 | 73 | 77 / 96 |
 
-By the original's rules most of the 2,000 stand and cost little. Before this work, when all of 1,000 against 1,000 stood in each other's way, a frame took 151 ms in the middle and 350 for 95 of 100 on such a machine; now 48 and 64.
-4,000 that stand take 5 ms.
+By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 35 / 76
+as a large battle. 4,000 that stand take 5 ms.
 
 ## Fixed numbers of the original
 
