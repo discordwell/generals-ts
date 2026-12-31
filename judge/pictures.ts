@@ -1,6 +1,6 @@
 // Holds our pictures against the reference's.
 //
-//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--pass] [--browser chromium]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--pass] [--draws] [--browser chromium]   takes from our page what the reference was asked for, and compares
 //   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
 //
 // REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
@@ -8,6 +8,7 @@
 //
 // For each picture and for each of its twelve parts (A to D from left to right, 1 to 3 from above) it writes the mean difference of a colour, 0 to 255. "far" is the share of points in which a colour differs by more
 // than 32. The line below, if there is one, says what the engines themselves have otherwise: the frame, the clocks, the number of random numbers that the picture took, the camera.
+// --draws writes client-draws.txt as the reference does: who asked for random numbers of the client between two pictures.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,12 +22,12 @@ declare const Engine: typeof import('../src/engine/all.ts')
 // ----------------------------------------------------------- what runs in the worker
 
 interface Order { moment: string, when: number, what: string, rest: string }
-interface Shot { name: string, line: string, width: number, height: number, bgra: string }
+interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
 interface Player { step(milliseconds: number): { shots: Shot[], frame: number, isDone: boolean } }
 declare let picturePlayer: Player
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
-function preparePlayer({ orders, recording }: { orders: Order[], recording: string | null }): void {
+function preparePlayer({ orders, recording, named }: { orders: Order[], recording: string | null, named: boolean }): void {
   const { G, Clock, WinMainFile, W3DView, Vector3, Matrix3D, DX8Wrapper, WW3D } = Engine
   const shots: Shot[] = []
   let next = 0
@@ -98,9 +99,10 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
     const place = [...(G.TheTacticalView as InstanceType<typeof W3DView>).m_3DCamera!.Get_Transform().Row]
     shots.push({
-      name, width: desc.Width, height: desc.Height, bgra: btoa(text),
+      name, drawers: [...drawers], width: desc.Width, height: desc.Height, bgra: btoa(text),
       line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
     })
+    drawers.clear()
   }
 
   const post = (message: number, wParam: number, [x, y]: [number, number]): void => Engine.PostMessage(message, wParam, ((y & 0xffff) << 16) | (x & 0xffff), Clock.timeGetTime())
@@ -154,6 +156,20 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     else throw new Error(`no such order here: ${what}`)
   }
 
+  // Who asks for the client's random numbers: each request reads this field once.
+  const drawers = new Map<string, number>()
+  const seed = Engine.RandomValue.theGameClientSeed
+  if (named) {
+    Object.defineProperty(Engine.RandomValue, 'theGameClientSeed', {
+      get() {
+        const callers = new Error().stack!.split('\n').slice(2, 5).map(line => /at (?:new )?(\S+)/.exec(line)?.[1] ?? '')
+        const caller = callers.filter(name => !/Random/.test(name)).slice(0, 2).join(' < ')
+        if (caller) drawers.set(caller, (drawers.get(caller) ?? 0) + 1)
+        return seed
+      },
+    })
+  }
+
   let isDrawing = true
   let drawnAt = 0
   const drawn = (): void => {
@@ -167,7 +183,8 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
   const data = G.TheWritableGlobalData!
   data.m_playIntro = data.m_playSizzle = false
   data.m_afterIntro = true
-  Clock.timeGetTime = () => (frame === 0 ? 0 : 100000 + Math.floor((frame * 1000) / 30))
+  post(Engine.WM_MOUSEMOVE, 0, (mouse = [400, 10])) // Out of the way, and not at an edge, where the view would move.
+  Clock.timeGetTime = () => 100000 + Math.floor((frame * 1000) / 30)
   if (recording !== null) {
     const bytes = Uint8Array.from(atob(recording), letter => letter.charCodeAt(0))
     Engine.mountFolder(G.TheRecorder!.getReplayDir(), {
@@ -230,6 +247,8 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
 
 export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'pass' | 'onMessage'> {
   game: string
+  /** Whether client-draws.txt says who asks for the client's random numbers, as the reference's does. */
+  named?: boolean
 }
 
 /** The orders of a folder that tools of the reference have written, carried out in our page. */
@@ -244,12 +263,14 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   const recording = words!.includes('game.rep') && existsSync(file) ? readFileSync(file).toString('base64') : null
   const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], held: true })
   const lines: string[] = []
+  const drawers: string[] = []
   try {
     await game.until(0)
-    await game.worker.evaluate(preparePlayer, { orders, recording })
+    await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false })
     for (;;) {
       const { shots, isDone } = await game.ask(() => picturePlayer.step(1000))
-      for (const { name, line, width, height, bgra } of shots) {
+      for (const { name, line, drawers: of, width, height, bgra } of shots) {
+        drawers.push(name, ...of.toSorted((a, b) => b[1] - a[1]).map(([who, count]) => `  ${count} ${who}`))
         const bytes = Buffer.from(bgra, 'base64')
         const rgb = new Uint8Array(width * height * 3)
         for (let i = 0, o = 0; o < rgb.length; i += 4, o += 3) {
@@ -264,6 +285,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
     }
     if (options.pass) console.log('not translated yet:', (await game.missing()).join(', '))
   } finally {
+    if (options.named) writeFileSync(join(out, 'client-draws.txt'), drawers.map(line => `${line}\n`).join(''))
     writeFileSync(join(out, 'pictures.txt'), lines.map(line => `${line}\n`).join(''))
     await game.close()
   }
@@ -362,7 +384,7 @@ function comparePictures(reference: string, out: string): void {
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' } } })
 const [reference, out] = positionals
 if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
 mkdirSync(out, { recursive: true })
@@ -370,7 +392,7 @@ const said = new Set<string>()
 try {
   if (values.game) {
     await takePictures(reference, out, {
-      game: values.game, pass: values.pass, browser: values.browser as NonNullable<GameOptions['browser']>,
+      game: values.game, pass: values.pass, named: values.draws, browser: values.browser as NonNullable<GameOptions['browser']>,
       onMessage(message) {
         if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
         said.add(message)

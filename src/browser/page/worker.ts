@@ -33,7 +33,7 @@ export interface Start {
   pass?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
-  /** Stands still before its first frame, as with a window that is put away. judge/pictures.ts goes on by itself. */
+  /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
   held?: boolean
   /** Pictures a second. Above 30 some come between the frames of the logic. */
   pictures?: number
@@ -97,7 +97,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   startDesktop(link)
   startBink(link)
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
-  Clock.timeGetTime = () => performance.now() >>> 0
+  Clock.timeGetTime = held ? () => 100000 : () => performance.now() >>> 0
   Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => new Date()
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'

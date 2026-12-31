@@ -21,18 +21,40 @@ index 471aca2c9..8e632dd7b 100644
  
  	if (TheGameLogic != nullptr)
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index 53923b52e..11602e4d7 100644
+index a8c6e25c8..363c87c14 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -60,6 +60,7 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -57,6 +57,29 @@ static UnsignedInt theGameClientSeed[6] =
  };
  
  UnsignedInt TheJudgeLogicDraws = 0;
 +UnsignedInt TheJudgeClientDraws = 0;
- // With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
- std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
- static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
-@@ -116,7 +117,7 @@ void InitRandom()
++
++// Who asked for the client's random numbers since the last call, one line each: how often, file and line.
++#include <map>
++#include <string>
++static std::map<std::pair<std::string, int>, int> theClientDrawers;
++static UnsignedInt countClientDraw( const char *file, int line )
++{
++	static const bool wanted = getenv( "GENERALS_PICTURES" ) != nullptr;
++	if( wanted )
++		++theClientDrawers[ { file ? file : "?", line } ];
++	return ++TheJudgeClientDraws;
++}
++void JudgeWriteClientDrawers( FILE *out )
++{
++	for( const auto &drawer : theClientDrawers )
++	{
++		const size_t slash = drawer.first.first.find_last_of( "/\\" );
++		fprintf( out, "  %d %s:%d\n", drawer.second, drawer.first.first.substr( slash == std::string::npos ? 0 : slash + 1 ).c_str(), drawer.first.second );
++	}
++	theClientDrawers.clear();
++}
++
+ static UnsignedInt theGameLogicSeed[6] =
+ {
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+@@ -104,7 +127,7 @@ void InitRandom()
  	seedRandom(0, theGameLogicSeed);
  	theGameLogicBaseSeed = 0;
  #else
@@ -41,7 +63,7 @@ index 53923b52e..11602e4d7 100644
  
  	seedRandom(seconds, theGameAudioSeed);
  	seedRandom(seconds, theGameClientSeed);
-@@ -135,6 +136,7 @@ void InitRandom( UnsignedInt seed )
+@@ -123,6 +146,7 @@ void InitRandom( UnsignedInt seed )
  	seedRandom(seed, theGameClientSeed);
  	seedRandom(seed, theGameLogicSeed);
  	theGameLogicBaseSeed = seed;
@@ -49,21 +71,27 @@ index 53923b52e..11602e4d7 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(("InitRandom %08lx", seed));
-@@ -244,7 +246,7 @@ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
- 	if (delta == 0)
- 		return hi;
- 
+@@ -227,11 +251,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+ //
+ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ {
+-	if (lo >= hi)
+-		return hi;
+-
+ 	const UnsignedInt delta = hi - lo + 1;
 -	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
-+	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
++	if (delta == 0)
++		return hi;
++	const Int rval = ((Int)(countClientDraw( file, line ), randomValue(theGameClientSeed) % delta)) + lo;
  
  #ifdef DEBUG_RANDOM_CLIENT
  	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
-@@ -264,7 +266,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+@@ -251,7 +274,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
  		return hi;
  
  	const Real delta = hi - lo;
 -	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
-+	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
++	const Real rval = ((Real)(countClientDraw( file, line ), randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
  
  #ifdef DEBUG_RANDOM_CLIENT
  	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
@@ -223,7 +251,7 @@ index ebea1beeb..87d884076 100644
  
  
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 21ad56fd5..e957a660c 100644
+index 21ad56fd5..ba6bae50c 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 @@ -839,11 +839,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
@@ -262,7 +290,15 @@ index 21ad56fd5..e957a660c 100644
  	{
  		updateCameraTransform();
  		m_recalcCamera = false;
-@@ -4086,7 +4101,7 @@ void W3DView::updateTerrain()
+@@ -2393,6 +2408,7 @@ void W3DView::setCameraHeightAboveGroundLimitsToDefault(Real heightScale)
+ 	}
+ 
+ 	aspectRatioScale *= horPlus.heightScale;
++	aspectRatioScale = 1.0f;		// generals-ts: as high as in the original
+ 
+ 	m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * aspectRatioScale * heightScale;
+ 	m_minHeightAboveGround = TheGlobalData->m_minCameraHeight * aspectRatioScale;
+@@ -4086,7 +4102,7 @@ void W3DView::updateTerrain()
  		// GeneralsX @bugfix ClaudeCode 22/11/2026 Enlarge the draw size to cover the visible ground on
  		// wide views and high cameras. setTerrainDrawSize() bounds it by the map extent.
  		ICoord2D footprintSize;
@@ -300,15 +336,23 @@ index 899529924..2e1f72c34 100644
      gettimeofday(&tv, nullptr);
      return (DWORD)((tv.tv_sec * 1000) + (tv.tv_usec / 1000));
 diff --git a/Core/GeneralsX/CompatLib/Source/time_compat.cpp b/Core/GeneralsX/CompatLib/Source/time_compat.cpp
-index e1296da4a..ca044555b 100644
+index e1296da4a..d9ae16c46 100644
 --- a/Core/GeneralsX/CompatLib/Source/time_compat.cpp
 +++ b/Core/GeneralsX/CompatLib/Source/time_compat.cpp
-@@ -9,8 +9,18 @@
+@@ -2,6 +2,7 @@
+ #include "types_compat.h"
+ #include "time_compat.h"
+ 
++#include <stdlib.h>
+ #include <time.h>
+ 
+ // GeneralsX @feature BenderAI 24/02/2026 Phase 5 macOS timer support (CLOCK_BOOTTIME -> CLOCK_UPTIME)
+@@ -9,8 +10,18 @@
  #include <mach/mach_time.h>
  #endif
  
 +// The judge's pictures: a clock that goes on with the pictures and not with the time. Whoever waits for it long enough gets it to move all the same.
-+extern "C" { unsigned int ThePictureClock = 0; }
++extern "C" { unsigned int ThePictureClock = getenv("GENERALS_PICTURES") ? 100000 : 0; }
 +
  DWORD timeGetTime(void)
  {
@@ -324,10 +368,10 @@ index e1296da4a..ca044555b 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..c43ef8887
+index 000000000..0b89cc786
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,297 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -335,7 +379,8 @@ index 000000000..c43ef8887
 +//   game N    the first picture of a running game whose logic frame is N or later        shell N   the same for the game behind the main menu
 +//   load N    the N-th picture of loading screens                                        draw N    the N-th picture at all
 +// and goes on with
-+//   picture NAME                               writes NAME.png into GENERALS_PICTURES_OUT, and a line about it into pictures.txt there
++//   picture NAME                               writes NAME.png into GENERALS_PICTURES_OUT, and a line about it into pictures.txt there. client-draws.txt says
++//                                              who asked for the client's random numbers since the picture before
 +//   camera X Y ANGLE PITCH DISTANCE            looks from now on at the ground at X Y, angles in degrees; "camera off" gives the camera back
 +//   move X Y, down BUTTON, up BUTTON, wheel N  the mouse; buttons 1 left, 2 middle, 3 right
 +//   key NAME, release NAME                     the keyboard, with SDL's names of keys
@@ -370,6 +415,7 @@ index 000000000..c43ef8887
 +extern SDL_Window *TheSDL3Window;
 +extern void (*ThePictureHook)();							// ww3d.cpp: called before a finished picture is shown
 +extern UnsignedInt TheJudgeLogicDraws, TheJudgeClientDraws;	// RandomValue.cpp
++void JudgeWriteClientDrawers( FILE *out );
 +extern "C" int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
 +
 +namespace {
@@ -432,6 +478,10 @@ index 000000000..c43ef8887
 +			fprintf( list, " %.9g", camera[ row ][ column ] );
 +	fputc( '\n', list );
 +	fflush( list );
++	static FILE *drawers = fopen( ( std::string( pictureOut() ) + "/client-draws.txt" ).c_str(), "w" );
++	fprintf( drawers, "%s\n", name.c_str() );
++	JudgeWriteClientDrawers( drawers );
++	fflush( drawers );
 +}
 +
 +void pushMouse( Uint32 type, int button )
@@ -593,6 +643,9 @@ index 000000000..c43ef8887
 +			_exit( 1 );
 +		ThePictureHook = picturesDrawn;
 +		TheFramePacer->enableLogicTimeScale( FALSE );		// one logic frame for each picture, as the original
++		s_mouseX = 400;		// out of the way, and not at an edge, where the view would move
++		s_mouseY = 10;
++		pushMouse( SDL_EVENT_MOUSE_MOTION, 0 );
 +	}
 +	const PictureOrder &next = s_orders[ s_next ];
 +	TheGameClient->setDrawingEnabled( next.moment == "draw" || next.moment == "load" || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() != ( next.moment == "shell" ) ||
