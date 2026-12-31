@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: View.h and View.cpp, with ViewDummy of the reference.
 
 import {
-  Coord2D, Coord3D, DEFAULT_VIEW_HEIGHT, DEFAULT_VIEW_ORIGIN_X, DEFAULT_VIEW_ORIGIN_Y, DEFAULT_VIEW_WIDTH, type Drawable, type FilterModes, type FilterTypes, G, ICoord2D, type IRegion2D, ObjectID, PI,
+  Comfort, Coord2D, Coord3D, DEFAULT_VIEW_HEIGHT, DEFAULT_VIEW_ORIGIN_X, DEFAULT_VIEW_ORIGIN_Y, DEFAULT_VIEW_WIDTH, type Drawable, type FilterModes, type FilterTypes, G, ICoord2D, type IRegion2D, ObjectID, PI,
   type Ref, Snapshot, View_CameraLockType, type View_CameraShakeType, View_WorldToScreenReturn, type Waypoint, type Xfer, ref, refTo,
 } from './all.ts'
 
@@ -202,8 +202,13 @@ export abstract class View extends Snapshot {
   setZoom(z: number): void {}
   getHeightAboveGround(): number { return this.m_heightAboveGround }
   setHeightAboveGround(z: number): void { this.m_heightAboveGround = z }
-  zoomIn(): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() - 10)) }
-  zoomOut(): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() + 10)) }
+  zoomIn(): void { this.zoomBy(-10) }
+  zoomOut(): void { this.zoomBy(10) }
+  zoomBy(height: number): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() + height)) }
+  /** How far the camera goes with a notch of the wheel. */
+  getWheelStep(): number { return Comfort.m_wheelSteps === 0 ? 10 : (this.m_maxHeightAboveGround - this.m_minHeightAboveGround) / Comfort.m_wheelSteps }
+  /** When the picture has another shape, or the player other wishes. */
+  limitHeight(): void {}
   setZoomToDefault(): void {}
   getMaxZoom(): number { return this.m_maxZoom }
   setOkToAdjustHeight(val: boolean): void { this.m_okToAdjustHeight = val }

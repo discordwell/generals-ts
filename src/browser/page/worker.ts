@@ -16,8 +16,10 @@ import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
+import { applyComfort } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import type { GameFile } from './folders.ts'
+import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
 
@@ -36,7 +38,9 @@ export interface Start {
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
   held?: boolean
-  /** Pictures a second. Above 30 some come between the frames of the logic. */
+  /** What is not said is as in the original. */
+  settings?: Partial<Settings>
+  /** Pictures a second, as in the settings. */
   pictures?: number
 }
 
@@ -83,7 +87,7 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, ...more }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
   XferDisk.files = kept
@@ -121,6 +125,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   // WinMain
   G.TheVersion = new Version()
   G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
+  applyComfort(settings, isFull)
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
@@ -143,9 +148,22 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   times.ready = performance.now() - began
   link.send('ready', { milliseconds: times.ready })
   isFast = fast ?? false
-  pictures = more.pictures ?? 30
-  G.TheFramePacer!.m_between = pictures > 30 && !isFast
+  applySettings()
 }
+
+/** What the player has chosen beside the game's options. It can change while the game runs. */
+let settings = ORIGINAL
+/** Whether the page fills the screen. */
+let isFull = false
+function applySettings(): void {
+  applyComfort(settings, isFull)
+  G.TheFramePacer!.m_between = settings.pictures > 30 && !isFast
+}
+link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
+  ;({ settings, isFull } = now)
+  if (engine) applySettings()
+  focus(hasFocus)
+})
 
 /** So many times are kept, of the last ten seconds and more. */
 const KEPT = 600
@@ -162,8 +180,6 @@ function measure<K extends string>(object: Record<K, () => void>, name: K, list:
 }
 
 let isFast = false
-/** Pictures a second at most when they come between the frames of the logic too. */
-let pictures = 30
 let due = 0
 let last = 0
 
@@ -181,7 +197,7 @@ function isDue(now: number): boolean {
     due = now
     return true
   }
-  const perSecond = G.TheFramePacer!.isCoupled() ? engine!.getFramesPerSecondLimit() : pictures
+  const perSecond = G.TheFramePacer!.isCoupled() ? engine!.getFramesPerSecondLimit() : settings.pictures
   // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
   if (now < due - Math.min(4, 250 / perSecond)) return false
   const step = 1000 / perSecond
@@ -213,14 +229,18 @@ const FILLED = 12
 const isHurried = (): boolean => isUnlimited() || (G.TheFramePacer!.isCoupled() && engine!.getFramesPerSecondLimit() > 60)
 
 let hasFocus = false
+/** WM_ACTIVATE gives the sound and takes it away. */
+let isHeard = false
 /** Windows tells of each change once. */
-function focus(isActive: boolean): void {
-  if (isActive === hasFocus) return
-  hasFocus = isActive
+function focus(isActive: boolean, isHidden = WinMainFile.IsIconic): void {
+  const mayBeHeard = isActive || (settings.soundBehind && !isHidden)
+  const isChanged = isActive !== hasFocus
   const time = Clock.timeGetTime()
-  PostMessage(WM_ACTIVATEAPP, isActive ? 1 : 0, 0, time)
-  PostMessage(WM_ACTIVATE, isActive ? WA_ACTIVE : WA_INACTIVE, 0, time)
-  PostMessage(isActive ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0, time)
+  hasFocus = isActive
+  if (isChanged) PostMessage(WM_ACTIVATEAPP, isActive ? 1 : 0, 0, time)
+  if (mayBeHeard !== isHeard) PostMessage(WM_ACTIVATE, mayBeHeard ? WA_ACTIVE : WA_INACTIVE, 0, time)
+  isHeard = mayBeHeard
+  if (isChanged) PostMessage(isActive ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0, time)
 }
 
 /** An error ends the engine: what is left of the game is of no use. */
@@ -252,9 +272,9 @@ link.on('tick', () => {
   } catch (error) {
     failed(error)
   }
-  link.send('ticked')
+  link.send('ticked', engine && G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame() ? G.TheGameLogic!.getFrame() : null)
 })
-link.on<boolean>('focus', focus)
+link.on<boolean>('focus', isActive => focus(isActive))
 /** The size that the window has now, until the picture has it too. */
 let wanted: { width: number; height: number } | null = null
 link.on<{ width: number; height: number }>('size', size => {
@@ -263,7 +283,7 @@ link.on<{ width: number; height: number }>('size', size => {
 link.on<boolean>('hidden', isHidden => {
   if (isHidden && engine) {
     // No tick comes while nobody sees the page. As in the C++, the engine learns that it is put away and runs once more before it waits, and so the sound falls silent.
-    focus(false)
+    focus(false, true)
     try {
       engine.serviceWindowsOS()
       engine.update()
@@ -272,4 +292,5 @@ link.on<boolean>('hidden', isHidden => {
     }
   }
   WinMainFile.IsIconic = isHidden
+  focus(hasFocus)
 })

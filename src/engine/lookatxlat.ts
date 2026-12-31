@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: LookAtXlat.h and LookAtXlat.cpp.
 
 import {
-  Coord2D, DrawableID, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
+  Comfort, Coord2D, DrawableID, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
   LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE, Mouse_MouseCursor,
   ViewLocation, format,
 } from './all.ts'
@@ -186,12 +186,12 @@ export class LookAtTranslator extends GameMessageTranslator {
           if (this.m_isScrolling) {
             if (
               this.m_scrollType === LookAtTranslator_SCROLL_SCREENEDGE &&
-              x >= edgeScrollSize && y >= edgeScrollSize && y >>> 0 < (height - edgeScrollSize) >>> 0 && x >>> 0 < (width - edgeScrollSize) >>> 0
+              (!Comfort.m_edgeScroll || (x >= edgeScrollSize && y >= edgeScrollSize && y >>> 0 < (height - edgeScrollSize) >>> 0 && x >>> 0 < (width - edgeScrollSize) >>> 0))
             ) {
               this.stopScrolling()
             }
           } else {
-            if (x < edgeScrollSize || y < edgeScrollSize || y >>> 0 >= (height - edgeScrollSize) >>> 0 || x >>> 0 >= (width - edgeScrollSize) >>> 0) {
+            if (Comfort.m_edgeScroll && (x < edgeScrollSize || y < edgeScrollSize || y >>> 0 >= (height - edgeScrollSize) >>> 0 || x >>> 0 >= (width - edgeScrollSize) >>> 0)) {
               this.setScrolling(LookAtTranslator_SCROLL_SCREENEDGE)
             }
           }
@@ -220,9 +220,11 @@ export class LookAtTranslator extends GameMessageTranslator {
         this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
 
         let spin = msg.getArgument(1).integer
+        const step = G.TheTacticalView!.getWheelStep()
 
-        if (spin > 0) for (; spin > 0; spin--) G.TheTacticalView!.zoomIn()
-        else for (; spin < 0; spin++) G.TheTacticalView!.zoomOut()
+        if (spin > 0) for (; spin > 0; spin--) G.TheTacticalView!.zoomBy(-step)
+        else for (; spin < 0; spin++) G.TheTacticalView!.zoomBy(step)
+        if (Comfort.m_wheelSteps > 0) break
       }
       // The C++ has no break here: the wheel ends the scrolling too.
       case GameMessage_Type.MSG_META_OPTIONS: {

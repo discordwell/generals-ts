@@ -36,6 +36,17 @@
   canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
   .fault { position: absolute; top: 0; right: 0; display: flex; align-items: baseline; gap: .8rem; padding: .4rem .7rem; background: #131310cc; color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums }
   .fault button { padding: 0; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: .2em }
+  .clock { position: absolute; top: 0; right: 0; padding: .3rem .7rem; background: #13131080; color: var(--ink); font-size: .8rem; font-variant-numeric: tabular-nums; pointer-events: none }
+  .fault:not([hidden]) ~ .clock { display: none }
+  dialog { box-sizing: border-box; width: min(40rem, 100vw - 2rem); max-height: calc(100vh - 2rem); padding: clamp(1rem, 4vw, 2rem); border: 1px solid #5b594b; border-radius: 4px; background: var(--plate); color: var(--ink) }
+  dialog::backdrop { background: #000a }
+  dialog label { display: grid; grid-template-columns: 5fr 7fr; align-items: center; gap: .6rem; margin: .5rem 0 }
+  dialog label:has(input) { grid-template-columns: auto 1fr }
+  dialog select { min-width: 0 }
+  dialog input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--mark) }
+  dialog dl { gap: .15rem 1.2rem; margin: .4rem 0 1.4rem; padding: 0 0 0 1.7rem; border: 0; font-size: .9rem }
+  dialog p { font-size: .9rem }
+  h2 { margin: 0 0 .4rem; font-size: 1.4rem; line-height: 1.2 }
   #stage p { position: absolute; margin: 0; inset: auto 0 12vh; max-width: none; text-align: center; color: #bbb }
 </style>
 <main id="start">
@@ -57,11 +68,7 @@
         <button id="play" type="button" disabled>Play</button>
         <button id="full" type="button" disabled>Play in full screen</button>
         <button id="first" type="button" disabled>Play Generals, the first game</button>
-        <label class="or">Pictures a second <select id="pictures">
-          <option value="30">30, as in the original</option>
-          <option value="60">60</option>
-          <option value="240">as many as the screen shows</option>
-        </select></label>
+        <button id="choices" type="button">Settings</button>
       </div>
       <p id="note" role="status"></p>
       <p class="or">Something is wrong in the game? <b>F10</b> (on a Mac fn and F10), or the link in the corner while the game’s Escape menu is open, saves one file on your disk with which the game can be played again up to there. Nothing is sent anywhere.</p>
@@ -71,6 +78,51 @@
   <footer>The engine of a game of 2003, translated from the source that Electronic Arts published, and changed. This page is not made or supported by Electronic Arts.
   It is free software under the <a href="LICENSE.md">GPL v3 with additional terms</a> and comes without warranty.</footer>
 </main>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 id="settingsTitle">Settings of this page</h2>
+    <p>What the options of the game itself do not have. You can change it while you play, too: the link is in the corner while the game’s Escape menu is open. Only the size of the text waits for the next start.</p>
+    <label>Pictures a second <select name="pictures">
+      <option value="30">30, as in the original</option>
+      <option value="60">60</option>
+      <option value="240">as many as the screen shows</option>
+    </select></label>
+    <label>How high the camera goes <select name="camera">
+      <option value="original">as in the original, a wide screen shows less</option>
+      <option value="wide">so that a wide screen shows more</option>
+      <option value="far">half as high again</option>
+    </select></label>
+    <label>The wheel zooms <select name="wheel">
+      <option value="original">in small steps, as in the original</option>
+      <option value="quick">in large steps</option>
+    </select></label>
+    <label>Text of the game <select name="text">
+      <option value="original">stays small in a large picture, as in the original</option>
+      <option value="large">grows with the picture</option>
+    </select></label>
+    <label>The mouse at the edge scrolls <select name="edge">
+      <option value="always">always</option>
+      <option value="full">in full screen only</option>
+      <option value="never">never</option>
+    </select></label>
+    <label><input type="checkbox" name="holdMouse"> The mouse stays in the picture, for two screens</label>
+    <label><input type="checkbox" name="soundBehind"> The sound goes on while another window is in front</label>
+    <label><input type="checkbox" name="showClock"> Time, length of the game and pictures a second in the corner</label>
+    <label><input type="checkbox" name="moreKeys"> More keys</label>
+    <dl>
+      <dt>Ctrl I</dt><dd>the next worker without work</dd>
+      <dt>Ctrl + and Ctrl −</dt><dd>the game runs faster, slower</dd>
+      <dt>Shift P</dt><dd>pause. You can look around and give orders meanwhile</dd>
+      <dt>Ctrl Shift ← →</dt><dd>the camera turns by an eighth of a circle, with ↓ back again</dd>
+      <dt>F12</dt><dd>saves the picture</dd>
+    </dl>
+    <div class="buttons">
+      <button class="main">Done</button>
+      <button type="button" data-all="best">What plays best</button>
+      <button type="button" data-all="original">All as in the original</button>
+    </div>
+  </form>
+</dialog>
 <div id="stage" hidden><canvas tabindex="0"></canvas><p id="progress">Reading the game …</p></div>
 <script>
   // The program did not come, or the browser is too old to read it.

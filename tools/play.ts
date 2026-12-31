@@ -11,6 +11,7 @@
 //   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
+//   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
 //
@@ -33,6 +34,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit, type Page, type Worker } from 'playwright'
+import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
 import { serve } from './page.ts'
@@ -306,6 +308,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       pass: { type: 'boolean', default: false },
       fast: { type: 'boolean', default: false },
       pictures: { type: 'string', default: '30' },
+      settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },
       out: { type: 'string', default: '.audit/play' },
     },
@@ -317,7 +320,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, pictures: Number(values.pictures), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, pictures: Number(values.pictures),
+    settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

@@ -1,13 +1,15 @@
 // The page: the player chooses the folders, and a worker runs the game. This thread shows the worker's pictures and tells it what the player does.
 
 import { attachBink } from '../bink-page.ts'
-import { attachDesktop } from '../desktop-page.ts'
-import { attachInput } from '../input-page.ts'
+import { attachDesktop, saveFile } from '../desktop-page.ts'
+import { attachInput, type Input } from '../input-page.ts'
 import { linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
+import { watchClock } from './clock.ts'
 import { watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
+import { bindSettings, ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -104,10 +106,13 @@ async function offerLastFolders(): Promise<void> {
   })
 }
 
-const PICTURES = 'generals-ts pictures'
-const pictures = element<HTMLSelectElement>('pictures')
-pictures.value = localStorage.getItem(PICTURES) ?? '30'
-pictures.addEventListener('change', () => localStorage.setItem(PICTURES, pictures.value))
+const dialog = element<HTMLDialogElement>('settings')
+// What is done in it is not for the game.
+for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
+element('choices').addEventListener('click', () => dialog.showModal())
+/** Of the game that runs. */
+let applySettings = (): void => {}
+const chosen = bindSettings(dialog.querySelector('form')!, () => applySettings())
 
 /** The original draws no smaller picture than 800 by 600. */
 function sizeOfPicture(): { width: number; height: number } {
@@ -131,14 +136,29 @@ function play(more: Partial<Start> = {}): void {
   const miles = attachMiles(link)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], pictures: Number(pictures.value), ...more }
-  const faults = watchFaults(link, worker, canvas, start)
+  // Tools say themselves what they want otherwise than in the original.
+  const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], ...more, settings }
+  let isMenuOpen = false
+  const change = document.createElement('button')
+  change.type = 'button'
+  change.textContent = 'Settings'
+  change.addEventListener('click', () => dialog.showModal())
+  const faults = watchFaults(link, worker, canvas, start, change, isOpen => {
+    isMenuOpen = isOpen
+    applySettings()
+  })
   const screen = canvas.getContext('bitmaprenderer')!
-  let detachInput = (): void => {}
+  const clock = watchClock()
+  let input: Input | null = null
   let hasEnded = false
+  const ended = new AbortController()
   const end = (message: string, details: string): void => {
     hasEnded = true
-    detachInput()
+    applySettings = () => {}
+    ended.abort()
+    input?.end()
+    clock.end()
     worker.terminate()
     miles.close()
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -158,6 +178,7 @@ function play(more: Partial<Start> = {}): void {
       canvas.height = picture.height
     }
     screen.transferFromImageBitmap(picture)
+    clock.count()
   })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
   link.on<string>('unable', message => end(message, ''))
@@ -177,7 +198,10 @@ function play(more: Partial<Start> = {}): void {
   }
 
   let isAnswered = true
-  link.on('ticked', () => void (isAnswered = true))
+  link.on<number | null>('ticked', frame => {
+    isAnswered = true
+    clock.show(settings.showClock ? frame : null)
+  })
   const tick = (): void => {
     if (hasEnded) return
     if (isAnswered) {
@@ -206,10 +230,26 @@ function play(more: Partial<Start> = {}): void {
 
   canvas.width = start.width
   canvas.height = start.height
-  detachInput = attachInput(link, canvas)
+  input = attachInput(link, canvas)
+  applySettings = () => {
+    link.send('settings', { settings, isFull: document.fullscreenElement !== null })
+    input!.holdMouse(settings.holdMouse && !isMenuOpen)
+  }
+  applySettings()
+  document.addEventListener('fullscreenchange', applySettings, { signal: ended.signal })
+  addEventListener('keydown', event => {
+    if (event.code !== 'F12' || !settings.moreKeys) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const name = `generals-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.png`
+    if (!event.repeat) canvas.toBlob(picture => picture && saveFile(name, picture))
+  }, { capture: true, signal: ended.signal })
   link.send('start', start)
   canvas.focus()
 }
+
+/** For tools: what they do not say is as in the original. */
+const playAsTold = (start: Partial<Start>): void => play({ ...start, settings: start.settings ?? {} })
 
 element('play').addEventListener('click', () => play())
 element('first').addEventListener('click', () => play({ isGenerals: true }))
@@ -230,12 +270,12 @@ async function playFromServer(): Promise<boolean> {
   const isWhole = show()
   if (location.hash.length > 1) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
-    if (isWhole || start.isGenerals) play(start)
+    if (isWhole || start.isGenerals) playAsTold(start)
   }
   return true
 }
 
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
-if (DEVELOPMENT) Object.assign(window, { play })
+if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
 if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()

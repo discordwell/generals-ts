@@ -27,7 +27,8 @@ const Modes = ['mission', 'network', 'skirmish', 'recording', 'battle behind the
 function describe(file: FaultFile): void {
   const { details, browser } = file
   console.log(`${file.time}, program ${file.program}, by the ${file.reason}${file.isGenerals ? ', the first game' : ''}`)
-  console.log(`${browser.name}, ${details?.graphics || 'graphics card unknown'}, picture ${details?.width}x${details?.height}, ${browser.pictures} pictures a second`)
+  console.log(`${browser.name}, ${details?.graphics || 'graphics card unknown'}, picture ${details?.width}x${details?.height}`)
+  console.log(`settings of the page: ${JSON.stringify(browser.settings)}`)
   if (details) {
     const times = details.times.toSorted((a, b) => a - b)
     console.log(`milliseconds of a frame: middle ${times[times.length >> 1] ?? '-'}, longest ${times.at(-1) ?? '-'}${details.memory === null ? '' : `, memory ${Math.round(details.memory / 1e6)} MB`}`)

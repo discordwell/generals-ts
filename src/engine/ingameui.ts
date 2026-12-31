@@ -20,7 +20,7 @@
 
 import {
   AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
-  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D,
+  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, Comfort, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D,
   Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
   GadgetGameMessage, GadgetStaticTextSetText, type GameFont, GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage,
   GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules,
@@ -800,20 +800,24 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       if (this.m_windowLayouts[i] === layout) i++
     }
 
-    //Handle keyboard camera rotations
+    this.moveCameraByKeys()
+  }
+
+  /** The last part of update, also for the pictures between two frames of the logic. */
+  moveCameraByKeys(): void {
     const view = G.TheTacticalView!
-    if (this.m_cameraRotatingLeft && !this.m_cameraRotatingRight) {
-      //Keyboard rotate left
-      view.setAngle(fround(view.getAngle() - G.TheWritableGlobalData!.m_keyboardCameraRotateSpeed))
-    }
-    if (this.m_cameraRotatingRight && !this.m_cameraRotatingLeft) {
-      //Keyboard rotate right
-      view.setAngle(fround(view.getAngle() + G.TheWritableGlobalData!.m_keyboardCameraRotateSpeed))
-    }
+    const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+    //Handle keyboard camera rotations
+    const rotateAngle = fround(G.TheWritableGlobalData!.m_keyboardCameraRotateSpeed * fpsRatio)
+    //Keyboard rotate left
+    if (this.m_cameraRotatingLeft && !this.m_cameraRotatingRight) view.setAngle(fround(view.getAngle() - rotateAngle))
+    //Keyboard rotate right
+    if (this.m_cameraRotatingRight && !this.m_cameraRotatingLeft) view.setAngle(fround(view.getAngle() + rotateAngle))
     //Keyboard zoom in
-    if (this.m_cameraZoomingIn && !this.m_cameraZoomingOut) view.zoomIn()
+    if (this.m_cameraZoomingIn && !this.m_cameraZoomingOut) view.zoomBy(-10 * fpsRatio)
     //Keyboard zoom out
-    if (this.m_cameraZoomingOut && !this.m_cameraZoomingIn) view.zoomOut()
+    if (this.m_cameraZoomingOut && !this.m_cameraZoomingIn) view.zoomBy(10 * fpsRatio)
+    Comfort.m_translator?.update()
   }
 
   /** Reset the in game user interface */

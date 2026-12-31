@@ -2,6 +2,7 @@
 // A round is one call of GameLogic::update. While a script holds the time, rounds pass and the frame stays.
 
 import { RandomValue } from '../../engine/randomvalue.ts'
+import type { Settings } from './settings.ts'
 
 /** So the names of these files end. .gitignore has it, since they hold a picture and texts of the game. */
 export const ENDING = '.fault'
@@ -86,7 +87,7 @@ export interface FaultFile {
   error: { message: string; details: string } | null
   /** Errors and warnings of the page and the worker. */
   said: string[]
-  browser: { name: string; language: string; processors: number; memory: number | null; ratio: number; pictures: number }
+  browser: { name: string; language: string; processors: number; memory: number | null; ratio: number; settings: Settings }
   /** They say which version the player has. */
   archives: { name: string; size: number; time: string }[]
   details: Details | null

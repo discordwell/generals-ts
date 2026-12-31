@@ -1,0 +1,138 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**	Copyright 2025 TheSuperHackers
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// What a player of today expects beside the original. Written anew after W3DView.cpp, LookAtXlat.cpp, GlobalLanguage.cpp, MetaEvent.cpp and CommandXlat.cpp of GeneralsX.
+//
+// Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
+
+import {
+  G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType, LOGICFRAMES_PER_SECOND, PI,
+} from './all.ts'
+
+const fround = Math.fround
+
+/** The original's behaviour. */
+export const Comfort = {
+  /** The camera may stand higher before a picture wider than 4:3, so that it shows as much from its top to its bottom as one of 4:3. The original shows less. */
+  m_fitWideScreens: false,
+  /** By this number is multiplied how high the camera may stand. */
+  m_cameraHeight: 1,
+  /** With so many notches the wheel goes from the lowest camera to the highest. 0: each is a step of 10, as in the original. */
+  m_wheelSteps: 0,
+  /** The view scrolls when the mouse is at the edge of the picture. */
+  m_edgeScroll: true,
+  /** Text grows with the picture. In the original it ends at twice its size, which is small in a large picture. */
+  m_largeText: false,
+  /** The keys of ComfortTranslator. */
+  m_moreKeys: false,
+  m_translator: null as ComfortTranslator | null,
+}
+
+/** How much higher than in the original the camera may stand. */
+export function cameraHeightFactor(): number {
+  const { m_fitWideScreens, m_cameraHeight } = Comfort
+  const wide = m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * 3) / (G.TheDisplay!.getHeight() * 4)) : 1
+  return fround(wide * m_cameraHeight)
+}
+
+/** Frames of the logic a second, from one press of the key to the next. */
+const SPEEDS = [15, 20, 30, 45, 60, 90]
+
+function changeSpeed(way: number): void {
+  const now = G.TheGameEngine!.getFramesPerSecondLimit()
+  const speed = way > 0 ? SPEEDS.find(speed => speed > now) : SPEEDS.findLast(speed => speed < now)
+  if (speed !== undefined) G.TheGameEngine!.setFramesPerSecondLimit(speed)
+  G.TheInGameUI!.message(`Speed ${Math.round(((speed ?? now) / LOGICFRAMES_PER_SECOND) * 100) / 100}`)
+}
+
+/** One can look around meanwhile. What is ordered is done afterwards. */
+function pause(): void {
+  if (G.TheInGameUI!.isQuitMenuVisible()) return
+  const isPaused = !G.TheGameLogic!.isGamePaused()
+  const isInputEnabled = G.TheInGameUI!.getInputEnabled()
+  G.TheGameLogic!.setGamePaused(isPaused, false)
+  if (isPaused && isInputEnabled) G.TheInGameUI!.setInputEnabled(true)
+  G.TheInGameUI!.message(isPaused ? 'Pause' : 'The game goes on')
+}
+
+/** So many frames at 30 a second does an eighth of a circle take. */
+const TURN_FRAMES = 12
+
+/**
+ * Keys that the original does not have: control and I the next worker without work, control and + or - the speed of the game, shift and P a pause, control and 4 or 6 of the number pad, or control, shift and an arrow,
+ * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first.
+ */
+export class ComfortTranslator extends GameMessageTranslator {
+  /** What is left of the turn. */
+  private m_turn = 0
+  private m_turnPerFrame = 0
+
+  constructor() {
+    super()
+    Comfort.m_translator = this
+  }
+
+  override translateGameMessage(msg: GameMessage): GameMessageDisposition {
+    const logic = G.TheGameLogic!
+    if (!Comfort.m_moreKeys || msg.getType() !== GameMessage_Type.MSG_RAW_KEY_DOWN || !logic.isInGame() || logic.isInShellGame() || G.TheGameClient!.getFrame() < 1) return GameMessageDisposition.KEEP_MESSAGE
+    const state = msg.getArgument(1).integer
+    const act = state & KEY_STATE_ALT ? null : this.actOf(msg.getArgument(0).integer & 0xff, (state & KEY_STATE_CONTROL) !== 0, (state & KEY_STATE_SHIFT) !== 0)
+    // While a script has the camera, only the pause is the player's.
+    if (act === null || (act !== pause && !G.TheInGameUI!.getInputEnabled())) return GameMessageDisposition.KEEP_MESSAGE
+    if (!(state & KEY_STATE_AUTOREPEAT)) act()
+    return GameMessageDisposition.DESTROY_MESSAGE
+  }
+
+  private actOf(key: number, isControl: boolean, isShift: boolean): (() => void) | null {
+    const K = KeyDefType
+    if (!isControl) return isShift && key === K.KEY_P ? pause : null
+    switch (key) {
+      case K.KEY_I: return isShift ? null : () => G.TheInGameUI!.selectNextIdleWorker()
+      case K.KEY_EQUAL:
+      case K.KEY_KPPLUS: return () => changeSpeed(1)
+      case K.KEY_MINUS:
+      case K.KEY_KPMINUS: return () => changeSpeed(-1)
+      case K.KEY_KP4: return () => this.turn(-1)
+      case K.KEY_KP6: return () => this.turn(1)
+      case K.KEY_LEFT: return isShift ? () => this.turn(-1) : null
+      case K.KEY_RIGHT: return isShift ? () => this.turn(1) : null
+      case K.KEY_DOWN: return isShift ? () => this.turnBack() : null
+    }
+    return null
+  }
+
+  private turn(way: number): void {
+    this.m_turn += (way * PI) / 4
+    this.m_turnPerFrame = Math.abs(this.m_turn) / TURN_FRAMES
+  }
+
+  /** As the key 5 of the number pad does. */
+  private turnBack(): void {
+    this.m_turn = 0
+    G.TheInGameUI!.resetCamera()
+  }
+
+  /** With each picture. */
+  update(): void {
+    if (this.m_turn === 0) return
+    const step = Math.min(Math.abs(this.m_turn), this.m_turnPerFrame * G.TheFramePacer!.getBaseOverUpdateFpsRatio()) * Math.sign(this.m_turn)
+    this.m_turn -= step
+    G.TheTacticalView!.setAngle(fround(G.TheTacticalView!.getAngle() + step))
+  }
+}

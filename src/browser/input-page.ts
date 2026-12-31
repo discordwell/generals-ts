@@ -92,54 +92,89 @@ class Wheel {
   }
 }
 
+/** One picture of a pointer. */
+interface Look {
+  /** Of the picture alone. Empty for the pointer of the system. */
+  url: string
+  hotSpotX: number
+  hotSpotY: number
+}
+
 /** Shows the pointers of the game as those of the page. */
 class Pointer {
-  private readonly loaded = new Map<number, { css: string; milliseconds: number }[]>()
+  private readonly loaded = new Map<number, { look: Look; milliseconds: number }[]>()
   private timer: number | undefined
   private readonly element: HTMLElement
+  /** While the browser holds the mouse it shows no pointer, and this picture lies in its place. */
+  private readonly drawn = new Image()
+  private look: Look | null = null
 
   constructor(element: HTMLElement) {
     this.element = element
+    this.drawn.style.cssText = 'position: absolute; left: 0; top: 0; pointer-events: none'
+    this.drawn.hidden = true
+    element.after(this.drawn)
   }
 
   load(id: number, cursor: Cursor | null): void {
-    const css = cursor?.images.map(cssOf) ?? ['default']
+    const looks = cursor?.images.map(lookOf) ?? [{ url: '', hotSpotX: 0, hotSpotY: 0 }]
     const steps = cursor?.steps ?? [{ image: 0, jiffies: 0 }]
-    this.loaded.set(id, steps.map(({ image, jiffies }) => ({ css: css[image]!, milliseconds: (jiffies * 1000) / 60 })))
+    this.loaded.set(id, steps.map(({ image, jiffies }) => ({ look: looks[image]!, milliseconds: (jiffies * 1000) / 60 })))
+  }
+
+  /** Where the picture of a held mouse lies, in pixels of the page. null: the mouse is not held. */
+  place(at: { x: number; y: number } | null): void {
+    this.drawn.hidden = at === null || this.look === null
+    if (at === null || this.look === null) return
+    this.drawn.style.transform = `translate(${Math.round(at.x) - this.look.hotSpotX}px, ${Math.round(at.y) - this.look.hotSpotY}px)`
   }
 
   show(id: number | null): void {
     clearTimeout(this.timer)
     const steps = id === null ? undefined : this.loaded.get(id)
-    if (!steps) this.element.style.cursor = id === null ? 'none' : 'default'
-    else this.step(steps, 0)
+    if (!steps) {
+      this.look = null
+      this.element.style.cursor = id === null ? 'none' : 'default'
+    } else this.step(steps, 0)
   }
 
-  private step(steps: readonly { css: string; milliseconds: number }[], i: number): void {
-    const { css, milliseconds } = steps[i]!
-    this.element.style.cursor = css
+  private step(steps: readonly { look: Look; milliseconds: number }[], i: number): void {
+    const { look, milliseconds } = steps[i]!
+    this.look = look
+    this.element.style.cursor = look.url === '' ? 'default' : `url(${look.url}) ${look.hotSpotX} ${look.hotSpotY}, default`
+    this.drawn.src = look.url || ARROW
     if (steps.length > 1) this.timer = window.setTimeout(() => this.step(steps, (i + 1) % steps.length), milliseconds)
   }
 
   end(): void {
     clearTimeout(this.timer)
     this.element.style.cursor = ''
+    this.drawn.remove()
   }
 }
 
-function cssOf({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): string {
+/** For a held mouse whose pointer is the system's. */
+const ARROW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="21"><path d="M1 1v16l4-4 3 7 3-1-3-7h5z" fill="#fff" stroke="#000"/></svg>')}`
+
+function lookOf({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): Look {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), width, height), 0, 0)
-  return `url(${canvas.toDataURL()}) ${hotSpotX} ${hotSpotY}, default`
+  return { url: canvas.toDataURL(), hotSpotX, hotSpotY }
+}
+
+export interface Input {
+  end(): void
+  /** Whether the mouse shall stay in the picture, so that it scrolls at the edges when there is a second screen beside this one. */
+  holdMouse(isWanted: boolean): void
 }
 
 /**
- * Sends mouse and keyboard to the worker until the function that it returns is called. `canvas` shows the game's picture with its width and height, whatever size it has on the page,
+ * Sends mouse and keyboard to the worker until end() is called. `canvas` shows the game's picture with its width and height, whatever size it has on the page,
  * and as object-fit: contain does.
  */
-export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
+export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   const ended = new AbortController()
   const { signal } = ended
   const send = (message: InputMessage): void => link.send('input', message)
@@ -223,6 +258,18 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
     const scale = Math.min(width / canvas.width, height / canvas.height)
     if (scale > 0) hold((clientX - left - width / 2) / scale + canvas.width / 2, (clientY - top - height / 2) / scale + canvas.height / 2)
   }
+  /** Where a held mouse is: x and y, but not cut off to whole pixels. */
+  let heldX = x
+  let heldY = y
+  const isHeld = (): boolean => document.pointerLockElement === canvas
+  const moveHeld = ({ movementX, movementY }: MouseEvent): void => {
+    const { left, top, width, height } = canvas.getBoundingClientRect()
+    const scale = Math.min(width / canvas.width, height / canvas.height)
+    heldX = Math.max(0, Math.min(canvas.width - 1, heldX + movementX / scale))
+    heldY = Math.max(0, Math.min(canvas.height - 1, heldY + movementY / scale))
+    hold(heldX, heldY)
+    pointer.place({ x: left + width / 2 + (heldX - canvas.width / 2) * scale, y: top + height / 2 + (heldY - canvas.height / 2) * scale })
+  }
   const hold = (toX: number, toY: number): void => {
     const rim = document.hasFocus() ? 0 : 3
     x = Math.max(rim, Math.min(canvas.width - 1 - rim, Math.floor(toX)))
@@ -231,14 +278,16 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
 
   const move = (event: MouseEvent): void => {
     look(event)
-    point(event)
+    if (isHeld()) moveHeld(event)
+    else point(event)
     send({ kind: 'move', x, y, time: timeOf(event) })
   }
 
   const buttonDown = (event: MouseEvent): void => {
     event.preventDefault()
     look(event)
-    point(event)
+    if (!isHeld()) point(event)
+    takeHold()
     // Firefox on a Mac calls control and a click the right button. That the left one is down it says all the same.
     const pressed = event.button === 2 && event.buttons === 1 ? 0 : event.button
     let button = [Button.LEFT, Button.MIDDLE, Button.RIGHT][pressed]
@@ -256,7 +305,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
 
   const buttonUp = (event: MouseEvent): void => {
     event.preventDefault()
-    point(event)
+    if (!isHeld()) point(event)
     const released = held.has(event.button) ? event.button : event.button === 2 ? 0 : -1
     const button = held.get(released)
     if (button === undefined) return
@@ -267,7 +316,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
   const turn = (event: WheelEvent): void => {
     event.preventDefault() // Two fingers on a trackpad would go back to the page before, or zoom this one.
     const notches = wheel.turn(event)
-    point(event)
+    if (!isHeld()) point(event)
     if (notches !== 0) send({ kind: 'wheel', notches, x, y, time: timeOf(event) })
   }
 
@@ -279,6 +328,31 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
     for (const button of held.values()) send({ kind: 'button', button, action: 'up', x, y, time: timeOf(event) })
     held.clear()
     send({ kind: 'move', x, y, time: timeOf(event) })
+  }
+
+  /** Whether the page wants to hold the mouse. The browser gives it after a click only, and takes it away with Escape. */
+  let isHoldWanted = false
+  const takeHold = (): void => {
+    if (isHoldWanted && !isHeld()) void Promise.resolve(canvas.requestPointerLock()).catch(() => {}) // With the next click then.
+  }
+  let wasHeld = false
+  const holdChanged = (): void => {
+    if (isHeld()) {
+      ;[heldX, heldY] = [x, y]
+      moveHeld(new MouseEvent('mousemove'))
+    } else {
+      pointer.place(null)
+      if (wasHeld && isHoldWanted) escape()
+    }
+    wasHeld = isHeld()
+  }
+  /** A browser that cannot hand over Escape has taken it to leave full screen or to let go of the mouse. The game gets it all the same, once, and opens its menu. */
+  let escaped = -Infinity
+  const escape = (): void => {
+    if (isLocked || !document.hasFocus() || performance.now() - escaped < 300) return
+    escaped = performance.now()
+    press('Escape', true)
+    press('Escape', false)
   }
 
   // Text -------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -325,11 +399,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
     if (isFull) keyboard?.lock?.(lockable).then(() => void (isLocked = true), () => {})
     else {
       keyboard?.unlock?.()
-      // A browser that cannot hand over Escape has taken it to leave full screen. The game gets it all the same, and opens its menu.
-      if (wasFull && !isLocked && document.hasFocus()) {
-        press('Escape', true)
-        press('Escape', false)
-      }
+      if (wasFull) escape()
     }
     wasFull = isFull
     if (!isFull) isLocked = false
@@ -359,11 +429,21 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
   addEventListener('wheel', turn, { signal, passive: false })
   addEventListener('gesturestart', prevent, { signal, passive: false }) // In Safari two fingers zoom with this.
   document.addEventListener('fullscreenchange', full, { signal })
+  document.addEventListener('pointerlockchange', holdChanged, { signal })
 
-  return () => {
-    ended.abort()
-    pointer.end()
-    line.remove()
-    keyboard?.unlock?.()
+  const holdMouse = (isWanted: boolean): void => {
+    isHoldWanted = isWanted
+    if (isWanted) takeHold()
+    else if (isHeld()) document.exitPointerLock()
+  }
+  return {
+    end() {
+      ended.abort()
+      if (isHeld()) document.exitPointerLock()
+      pointer.end()
+      line.remove()
+      keyboard?.unlock?.()
+    },
+    holdMouse,
   }
 }

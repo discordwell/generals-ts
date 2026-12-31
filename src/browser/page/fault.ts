@@ -4,6 +4,7 @@
 import type { Link } from '../link.ts'
 import { type Beginning, type Details, ENDING, type FaultFile, listen, type Log, toBase64 } from './faultfile.ts'
 import type { Piece } from './faultlog.ts'
+import { ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
 
 /** The commit of the program: tools/page.ts puts it in. */
@@ -42,7 +43,8 @@ function button(text: string, act: () => void): HTMLButtonElement {
   return element
 }
 
-export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElement, start: Start): Faults {
+/** `more` stands in the corner beside the link. `onMenu` hears when the game's Escape menu opens and closes. */
+export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElement, start: Start, more: HTMLElement, onMenu: (isOpen: boolean) => void): Faults {
   document.querySelector('#offer')?.remove() // of the game before
   const games: Game[] = []
   let details: Details | null = null
@@ -75,7 +77,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   corner.hidden = true
   const words = document.createElement('span')
   const save = button('Save this for a fault report', () => void keep('link'))
-  corner.append(words, save)
+  corner.append(words, save, more)
   canvas.after(corner)
   // What is done here is not for the game.
   for (const kind of ['mousedown', 'mouseup', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
@@ -87,12 +89,13 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   const show = (message = ''): void => {
     clearTimeout(told)
     words.textContent = message !== '' ? message : isSilent ? 'The game does not answer any more.' : `frame ${frame} · ${timeOf(frame)}`
-    save.hidden = message !== ''
+    save.hidden = more.hidden = message !== ''
     corner.hidden = message === '' && !isMenuOpen && !isSilent
     if (message !== '') told = setTimeout(show, 8000)
   }
   link.on<number | null>('fault menu', now => {
     isMenuOpen = now !== null
+    onMenu(isMenuOpen)
     frame = now ?? frame
     if (save.hidden && !corner.hidden) return // The words that are there go by themselves.
     show()
@@ -120,7 +123,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
       form: 1, program: COMMIT, reason, time: new Date().toISOString(), isGenerals: start.isGenerals ?? false, error, said,
       browser: {
         name: navigator.userAgent, language: navigator.language, processors: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null, ratio: devicePixelRatio,
-        pictures: start.pictures ?? 30,
+        settings: { ...ORIGINAL, ...start.settings },
       },
       archives: [...start.zeroHour, ...start.generals].filter(({ path }) => /\.big$/i.test(path)).map(({ path, size, time }) => ({ name: path.split('/').at(-1)!, size, time: new Date(time).toISOString() })),
       details, games: await Promise.all(games.map(async game => ({ ...game, seeds: toBase64(new Uint8Array(await new Blob(game.seeds as BlobPart[]).arrayBuffer())) }))),

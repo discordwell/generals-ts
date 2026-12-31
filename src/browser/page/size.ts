@@ -2,6 +2,7 @@
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
 import { G, type GameWindow, InGameUIFile, ref } from '../../engine/all.ts'
+import { limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
 export function changeSize(width: number, height: number): boolean {
@@ -19,6 +20,7 @@ export function changeSize(width: number, height: number): boolean {
   G.TheMouse!.setMouseLimits()
   scaleWindows(width / before.width, height / before.height, G.TheGlobalLanguageData!.adjustFontSize(1000) / fontScale)
 
+  limitCamera()
   G.TheInGameUI!.recreateControlBar()
   if (G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame()) {
     const player = G.ThePlayerList!.getLocalPlayer()

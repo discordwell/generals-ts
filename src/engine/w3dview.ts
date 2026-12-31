@@ -28,6 +28,7 @@ import {
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
+  cameraHeightFactor,
 } from './all.ts'
 
 const fround = Math.fround
@@ -305,6 +306,8 @@ export class W3DView extends View implements SubsystemInterface {
   m_useRealZoomCam: boolean = false
   m_cameraSlaveObjectName: string = ''
   m_cameraSlaveObjectBoneName: string = ''
+  /** maxHeight of setDefaultView */
+  private m_heightScale = 1
 
   constructor() {
     super()
@@ -766,45 +769,7 @@ export class W3DView extends View implements SubsystemInterface {
     // Process New C3 Camera Shaker system
     if (CameraShakerSystem.IsCameraShaking()) recalcCamera = true
 
-    /*
-     * In order to have the camera follow the terrain in a non-dizzying way, we will have a
-     * "desired height" value that the user sets.  While scrolling, the actual height (set by
-     * zoom) will not get updated unless we are scrolling uphill and our view either goes
-     * underground or higher than the max allowed height.  When the camera is at rest (not
-     * scrolling), the zoom will move toward matching the desired height.
-     */
-    this.m_terrainHeightUnderCamera = getHeightAroundPos(this.m_pos.x, this.m_pos.y)
-    this.m_currentHeightAboveGround = fround(fround(this.m_cameraOffset.z * this.m_zoom) - this.m_terrainHeightUnderCamera)
-    if (G.TheInGameUI && this.m_okToAdjustHeight && !TheGameLogic.isGamePaused()) {
-      const desiredHeight = fround(this.m_terrainHeightUnderCamera + this.m_heightAboveGround)
-      const desiredZoom = fround(desiredHeight / this.m_cameraOffset.z)
-      if (didScriptedMovement || (TheGameLogic.isInReplayGame() && TheGlobalData.m_useCameraInReplay)) {
-        // if we are in a scripted camera movement, take its height above ground as our desired height.
-        this.m_heightAboveGround = this.m_currentHeightAboveGround
-      }
-      if (G.TheInGameUI.isScrolling()) {
-        // if scrolling, only adjust if we're too close or too far
-        if (
-          this.m_scrollAmount.length() < this.m_scrollAmountCutoff ||
-          this.m_currentHeightAboveGround < this.m_minHeightAboveGround ||
-          (TheGlobalData.m_enforceMaxCameraHeight && this.m_currentHeightAboveGround > this.m_maxHeightAboveGround)
-        ) {
-          const zoomAdj = fround(fround(desiredZoom - this.m_zoom) * TheGlobalData.m_cameraAdjustSpeed)
-          if (Math.abs(zoomAdj) >= 0.0001) {
-            // only do positive
-            this.m_zoom = fround(this.m_zoom + zoomAdj)
-            recalcCamera = true
-          }
-        }
-      } else {
-        // we're not scrolling; settle toward desired height above ground
-        const zoomAdj = fround(fround(this.m_zoom - desiredZoom) * TheGlobalData.m_cameraAdjustSpeed)
-        if (Math.abs(zoomAdj) >= 0.0001 && !didScriptedMovement) {
-          this.m_zoom = fround(this.m_zoom - zoomAdj)
-          recalcCamera = true
-        }
-      }
-    }
+    if (this.adjustHeight(didScriptedMovement)) recalcCamera = true
     if (TheScriptEngine.isTimeFast()) return // don't draw - makes it faster :) jba.
 
     // if m_isCameraSlaved then force the camera to update each frame
@@ -820,8 +785,58 @@ export class W3DView extends View implements SubsystemInterface {
     }
   }
 
+  /** A part of update(). Says whether the camera has moved. */
+  private adjustHeight(didScriptedMovement: boolean): boolean {
+    const TheGameLogic = G.TheGameLogic!
+    const TheGlobalData = G.TheWritableGlobalData!
+    let recalcCamera = false
+    /*
+     * In order to have the camera follow the terrain in a non-dizzying way, we will have a
+     * "desired height" value that the user sets.  While scrolling, the actual height (set by
+     * zoom) will not get updated unless we are scrolling uphill and our view either goes
+     * underground or higher than the max allowed height.  When the camera is at rest (not
+     * scrolling), the zoom will move toward matching the desired height.
+     */
+    this.m_terrainHeightUnderCamera = getHeightAroundPos(this.m_pos.x, this.m_pos.y)
+    this.m_currentHeightAboveGround = fround(fround(this.m_cameraOffset.z * this.m_zoom) - this.m_terrainHeightUnderCamera)
+    if (G.TheInGameUI && this.m_okToAdjustHeight && !TheGameLogic.isGamePaused()) {
+      const desiredHeight = fround(this.m_terrainHeightUnderCamera + this.m_heightAboveGround)
+      const desiredZoom = fround(desiredHeight / this.m_cameraOffset.z)
+      const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+      const adjustSpeed = fpsRatio === 1 ? TheGlobalData.m_cameraAdjustSpeed : 1 - (1 - TheGlobalData.m_cameraAdjustSpeed) ** fpsRatio
+      if (didScriptedMovement || (TheGameLogic.isInReplayGame() && TheGlobalData.m_useCameraInReplay)) {
+        // if we are in a scripted camera movement, take its height above ground as our desired height.
+        this.m_heightAboveGround = this.m_currentHeightAboveGround
+      }
+      if (G.TheInGameUI.isScrolling()) {
+        // if scrolling, only adjust if we're too close or too far
+        if (
+          this.m_scrollAmount.length() < this.m_scrollAmountCutoff ||
+          this.m_currentHeightAboveGround < this.m_minHeightAboveGround ||
+          (TheGlobalData.m_enforceMaxCameraHeight && this.m_currentHeightAboveGround > this.m_maxHeightAboveGround)
+        ) {
+          const zoomAdj = fround(fround(desiredZoom - this.m_zoom) * adjustSpeed)
+          if (Math.abs(zoomAdj) >= 0.0001) {
+            // only do positive
+            this.m_zoom = fround(this.m_zoom + zoomAdj)
+            recalcCamera = true
+          }
+        }
+      } else {
+        // we're not scrolling; settle toward desired height above ground
+        const zoomAdj = fround(fround(this.m_zoom - desiredZoom) * adjustSpeed)
+        if (Math.abs(zoomAdj) >= 0.0001 && !didScriptedMovement) {
+          this.m_zoom = fround(this.m_zoom - zoomAdj)
+          recalcCamera = true
+        }
+      }
+    }
+    return recalcCamera
+  }
+
   /** For a picture between two frames of the logic. */
   updateBetween(): void {
+    if (this.adjustHeight(this.getCameraLock() !== ObjectID.INVALID_ID)) this.setCameraTransform()
     if (G.TheTerrainRenderObject!.doesNeedFullUpdate()) updateTerrainCenter(this.m_3DCamera!)
     this.getAxisAlignedViewRegion(update_region)
     G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, moveBetween, this)
@@ -1113,8 +1128,15 @@ export class W3DView extends View implements SubsystemInterface {
   override setDefaultView(pitch: number, angle: number, maxHeight: number): void {
     // MDC - we no longer want to rotate maps (design made all of them right to begin with)
     this.m_defaultPitchAngle = pitch
-    this.m_maxHeightAboveGround = fround(G.TheWritableGlobalData!.m_maxCameraHeight * maxHeight)
+    this.m_heightScale = maxHeight
+    this.limitHeight()
+  }
+
+  override limitHeight(): void {
+    const factor = cameraHeightFactor()
+    this.m_maxHeightAboveGround = fround(fround(G.TheWritableGlobalData!.m_maxCameraHeight * this.m_heightScale) * factor)
     if (this.m_minHeightAboveGround > this.m_maxHeightAboveGround) this.m_maxHeightAboveGround = this.m_minHeightAboveGround
+    this.m_maxZoom = fround(fround(1.3) * factor)
   }
 
   override setHeightAboveGround(z: number): void {
