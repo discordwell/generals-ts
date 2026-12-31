@@ -2,8 +2,8 @@
 
 import {
   AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, Large, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
-  type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
-  ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, type Xfer, XferMode,
+  type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, type Ref, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
+  ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, WeaponAffectsMaskType, WeaponSlotType, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
   TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, CommandSourceType,
 } from './all.ts'
@@ -18,6 +18,9 @@ export const MSG_HAND_BACK = 1801 as GameMessage_Type
 const STAYS = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_DOZER, KindOfType.KINDOF_HARVESTER, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_IGNORED_IN_GUI)
 const key_pilotFindVehicle = new StaticNameKey('PilotFindVehicleUpdate')
 
+const Need = { NOTHING: 0, CENTER: 1, GATHERER: 2 } as const
+type Need = (typeof Need)[keyof typeof Need]
+
 /** A computer player in the place of somebody who has gone. He knows what is there already and counts it as built when his scripts ask for it. */
 export class StandInPlayer extends AISkirmishPlayer {
   /** What install has added. It makes them again when a saved game is loaded. */
@@ -30,14 +33,66 @@ export class StandInPlayer extends AISkirmishPlayer {
   /** The clock of the scripts stands at 0 when they begin. In the second round it is put where a computer would have it that has played from the start. */
   m_rounds = 0
 
+  /** What he lacks to have an income. */
+  m_need: Need = Need.NOTHING
   /** The frames in which those whom no team wants may be sent again: to help, and against the enemy. */
   m_nextHelp = 0
   m_nextStrike = 0
 
   override update(): void {
-    if (this.m_rounds < 2 && ++this.m_rounds === 2) windClock(this)
+    const isTurn = G.TheGameLogic!.getFrame() % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()
+    if (isTurn || this.m_rounds === 0) this.seeToSupplies()
+    if (this.m_rounds === 0) this.m_rounds = 1
+    else if (this.m_rounds === 1 && this.m_need !== Need.CENTER) {
+      this.m_rounds = 2
+      windClock(this)
+    }
     super.update()
-    if (G.TheGameLogic!.getFrame() % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()) this.leadRest()
+    if (isTurn) this.leadRest()
+  }
+
+  /** Without supplies nothing lasts. As long as he has no building for them, or nobody who brings them, that comes before all else. */
+  private seeToSupplies(): void {
+    this.m_need = Need.NOTHING
+    let center: Object | null = null, gatherers = 0
+    for (const obj of objectsOf(this.m_player)) {
+      if (obj.isKindOf(KindOfType.KINDOF_HARVESTER)) {
+        const truck = obj.getAI()?.getSupplyTruckAIInterface()
+        if (truck?.isCurrentlyFerryingSupplies() || truck?.isForcedIntoWantingState()) gatherers++
+      } else if (bringsSupplies(obj.getTemplate()!)) center = obj
+    }
+    if (center) {
+      if (gatherers === 0 && !center.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) this.m_need = Need.GATHERER
+      return
+    }
+    if (!this.findSupplyCenter(1000)) return
+    let thing = G.TheThingFactory!.firstTemplate()
+    while (thing && !(thing.getDefaultOwningSide() === this.m_player.getSide() && thing.isKindOf(KindOfType.KINDOF_STRUCTURE) && bringsSupplies(thing))) thing = thing.friend_getNextTemplate()
+    if (!thing) return
+    this.m_need = Need.CENTER
+    const isMissing = (info: BuildListInfo): boolean => G.TheGameLogic!.findObjectByID(info.getObjectID()) === null
+    if (!this.find(info => info.getTemplateName() === thing.getName() && isMissing(info))) super.buildBySupplies(10000, thing.getName())
+    const first = this.m_player.canBuild(thing) ? this.find(info => info.getTemplateName() === thing.getName() && isMissing(info))
+      : this.find(info => G.TheThingFactory!.findTemplate(info.getTemplateName())?.isKindOf(KindOfType.KINDOF_FS_POWER) === true && isMissing(info)) // The only thing that a building for supplies asks for.
+    if (!first) return
+    first.markPriorityBuild()
+    this.takeOut(first)
+    first.setNextBuildList(this.m_player.m_pBuildList)
+    this.m_player.m_pBuildList = first
+  }
+  private find(is: (info: BuildListInfo) => boolean): BuildListInfo | null {
+    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) if (is(info)) return info
+    return null
+  }
+  private takeOut(info: BuildListInfo): void {
+    const before = this.find(other => other.getNext() === info)
+    if (before) before.setNextBuildList(info.getNext())
+    else this.m_player.m_pBuildList = info.getNext()
+    info.setNextBuildList(null)
+  }
+  override doTeamBuilding(): void {
+    if (this.m_need === Need.NOTHING) super.doTeamBuilding()
+    else if (this.m_need === Need.GATHERER && G.TheGameLogic!.getFrame() % LOGICFRAMES_PER_SECOND === 0) this.queueSupplyTruck()
   }
 
   /**
@@ -45,16 +100,18 @@ export class StandInPlayer extends AISkirmishPlayer {
    * time all of them together go for the nearest building of the enemy, when they are enough.
    */
   private leadRest(): void {
-    const frame = G.TheGameLogic!.getFrame(), rest: Object[] = [], middle = new Coord3D()
+    const frame = G.TheGameLogic!.getFrame(), rest: Object[] = [], alone: Object[] = [], middle = new Coord3D()
     let strength = 0
     for (let obj = this.m_player.getDefaultTeam()!.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
       const ai = obj.getAI()
       if (!ai || obj.isAnyKindOf(STAYS) || obj.getContainedBy() || !obj.isMobile() || obj.isEffectivelyDead() || !ai.isIdle()) continue
       ai.setIsRecruitable(true) // He is back from where leadRest has sent him.
       if (ai.getHackInternetAIInterface()) ai.aiHackInternet(CommandSourceType.CMD_FROM_AI)
-      else if (obj.isAbleToAttack()) {
+      else if (!obj.isAbleToAttack()) continue
+      else if (goesAlone(obj)) alone.push(obj)
+      else {
         rest.push(obj)
-        strength += obj.getTemplate()!.calcCostToBuild(this.m_player)
+        strength += worthOf(obj)
         middle.x = Math.fround(middle.x + obj.getPosition()!.x)
         middle.y = Math.fround(middle.y + obj.getPosition()!.y)
       }
@@ -67,6 +124,8 @@ export class StandInPlayer extends AISkirmishPlayer {
     for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
       const owner = obj.getControllingPlayer()
       if (obj.isEffectivelyDead()) continue
+      const isFighter = obj.isAbleToAttack() && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE)
+      if (isFighter && owner === enemy) against += worthOf(obj)
       if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
         if (owner === enemy) {
           if (obj.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY) && (!target || near(obj.getPosition()!, middle) < near(target.getPosition()!, middle))) target = obj
@@ -77,40 +136,52 @@ export class StandInPlayer extends AISkirmishPlayer {
           attacker = by
           isOwn = owner === this.m_player
         }
-      } else if (obj.isAbleToAttack() && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
-        if (owner === this.m_player) own += obj.getTemplate()!.calcCostToBuild(owner)
-        else if (owner === enemy) against += obj.getTemplate()!.calcCostToBuild(enemy)
+      } else if (isFighter) {
+        if (owner === this.m_player) own += worthOf(obj)
         if (!isOwn && this.isIntruder(obj, base)) {
           attacker = obj
           isOwn = true
         }
       }
     }
-    if (own < against) this.trainAnybody()
-    if (rest.length === 0) return
+    if (own < against && this.m_need === Need.NOTHING) this.trainAnybody()
     if (attacker) {
       if (frame < this.m_nextHelp) return
       this.m_nextHelp = frame + 10 * LOGICFRAMES_PER_SECOND
-      const at = attacker.getPosition()!
-      send(rest.filter(obj => near(obj.getPosition()!, at) > 200 * 200), at)
-    } else if (target && frame >= this.m_nextStrike && strength >= Math.max(1500, against / 2)) {
+      const at = attacker.getPosition()!, helpers = this.enoughAgainst(at, rest, isOwn)
+      if (helpers.length > 0) send(helpers, at)
+    } else if (target && frame >= this.m_nextStrike && strength >= Math.max(2000, against)) {
       this.m_nextStrike = frame + [240, 120, 60][this.getAIDifficulty()]! * LOGICFRAMES_PER_SECOND
       send(rest, target.getPosition()!)
-      for (const obj of rest) obj.getAI()!.setIsRecruitable(false)
+      for (const obj of alone) obj.getAI()!.aiHunt(CommandSourceType.CMD_FROM_SCRIPT)
+      for (const obj of [...rest, ...alone]) obj.getAI()!.setIsRecruitable(false)
     }
+  }
+  /** The nearest ones, twice as strong as those whom they go against. For an ally nobody goes when they are too few. */
+  private enoughAgainst(at: Coord3D, rest: Object[], isOwn: boolean): Object[] {
+    let threat = 0
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      if (near(obj.getPosition()!, at) < 350 * 350 && obj.isAbleToAttack() && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE) && this.m_player.getRelationship(obj.getTeam()) === Relationship.ENEMIES) threat += worthOf(obj)
+    }
+    const helpers: Object[] = []
+    let strength = 0
+    for (const obj of rest.map(obj => ({ obj, far: near(obj.getPosition()!, at) })).sort((a, b) => a.far - b.far || a.obj.getID() - b.obj.getID())) {
+      if (strength > 2 * threat + 500) break
+      strength += worthOf(obj.obj)
+      if (obj.far > 200 * 200) helpers.push(obj.obj)
+    }
+    return isOwn || strength > threat ? helpers : []
   }
 
   /** One more of these is there than the scripts have asked for. */
   private hasMore(thingName: string): boolean {
     const plan = G.TheThingFactory!.findTemplate(thingName)
     if (plan?.isKindOf(KindOfType.KINDOF_FS_POWER) && !this.m_player.getEnergy().hasSufficientPower()) return false
-    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
-      if (info.getTemplateName() !== thingName || info.isPriorityBuild() || G.TheGameLogic!.findObjectByID(info.getObjectID()) === null) continue
-      info.markPriorityBuild()
-      return true
-    }
-    return false
+    const more = this.find(info => info.getTemplateName() === thingName && !info.isPriorityBuild() && G.TheGameLogic!.findObjectByID(info.getObjectID()) !== null)
+    more?.markPriorityBuild()
+    return more !== null
   }
+
   /** The scripts build nothing where such a one stands about. */
   private isIntruder(obj: Object, base: number): boolean {
     return near(obj.getPosition()!, this.m_baseCenter) < Math.fround(base * base) && this.m_player.getRelationship(obj.getTeam()) === Relationship.ENEMIES && !obj.isKindOf(KindOfType.KINDOF_AIRCRAFT)
@@ -137,16 +208,11 @@ export class StandInPlayer extends AISkirmishPlayer {
     const building = super.buildStructureWithDozer(plan, info)
     if (building || this.m_player.getMoney().countMoney() < plan.calcCostToBuild(this.m_player) || !this.findDozer(info.getLocation())) return building
     this.bringHome(plan, info)
-    let last = this.m_player.getBuildList()!, before: BuildListInfo | null = null
-    for (let next = last.getNext(); next; next = last.getNext()) {
-      if (next === info) before = last
-      last = next
+    const last = this.find(other => other.getNext() === null)!
+    if (last !== info) {
+      this.takeOut(info)
+      last.setNextBuildList(info)
     }
-    if (last === info) return null
-    if (before) before.setNextBuildList(info.getNext())
-    else this.m_player.m_pBuildList = info.getNext()
-    info.setNextBuildList(null)
-    last.setNextBuildList(info)
     return null
   }
   /** What brings money or guards it stays where it was meant to be. */
@@ -173,6 +239,7 @@ export class StandInPlayer extends AISkirmishPlayer {
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildUnits'))
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildBase'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_rounds'))
+    xfer.xferInt(refTo(this as StandInPlayer, 'm_need') as Ref<number>)
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextHelp'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextStrike'))
   }
@@ -203,16 +270,21 @@ export function takeOver(player: Player, level: GameDifficulty): void {
   learnUnits(ai)
 }
 
-/** All in one group, so that the slow ones are not left behind. Aircraft look for something themselves. */
+/** All in one group, so that the slow ones are not left behind. */
 function send(who: Object[], to: Coord3D): void {
   const group = G.TheAI!.createGroup()!
-  for (const obj of who) {
-    if (obj.isKindOf(KindOfType.KINDOF_AIRCRAFT)) obj.getAI()!.aiHunt(CommandSourceType.CMD_FROM_SCRIPT)
-    else group.add(obj)
-  }
+  for (const obj of who) group.add(obj)
   if (group.isEmpty()) G.TheAI!.destroyGroup(group)
   else group.groupAttackMoveToPosition(to, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_SCRIPT)
 }
+/** Aircraft, and whoever blows himself up: he would take his neighbours along. */
+function goesAlone(obj: Object): boolean {
+  if (obj.isKindOf(KindOfType.KINDOF_AIRCRAFT)) return true
+  const isBomb = (one: Object | null): boolean => ((one?.getWeaponInWeaponSlot(WeaponSlotType.PRIMARY_WEAPON)?.getTemplate()?.getAffectsMask() ?? 0) & WeaponAffectsMaskType.WEAPON_KILLS_SELF) !== 0
+  return isBomb(obj) || (obj.getContain()?.getContainedItemsList()?.some(isBomb) ?? false)
+}
+const worthOf = (obj: Object): number => obj.getTemplate()!.calcCostToBuild(obj.getControllingPlayer())
+const bringsSupplies = (thing: ThingTemplate): boolean => thing.isKindOf(KindOfType.KINDOF_CASH_GENERATOR) && thing.getBehaviorModuleInfo().m_info.some(({ first }) => first === 'SupplyCenterDockUpdate')
 
 /** The player is his own master again. His units keep the order that they have. */
 export function handBack(player: Player): void {

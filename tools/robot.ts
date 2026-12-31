@@ -13,11 +13,12 @@
 //   --frames N        a game that lasts longer than this is given up through the menu
 //   --peace           builds and trains, and leaves everybody to himself
 //   --visit           in the middle of each game: pause, options, save and load
+//   --away 9000,5400  in this frame a computer takes his place for so many frames, and he looks on. Then he plays on
 //   --drill           no battle but each way to select, order, look and cancel, one after the other
 //   --powers          no battle but every science and every special power of an army, for which the robot gets a rank and money for nothing
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
-//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score, fault
+//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
@@ -34,7 +35,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -206,7 +207,7 @@ class Robot {
     await this.wait(3)
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
     this.count(`picture ${name}`)
-    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault'].includes(name) ? taken : ''}.png`))
+    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away'].includes(name) ? taken : ''}.png`))
     if (every > 1) await this.ask(every => eyes.drawEvery(every), every)
   }
 
@@ -688,6 +689,7 @@ class Robot {
           if (options.visit) await this.visit()
         }
       }
+      if (options.away && now.frame > Number(options.away.split(',')[0]) && !this.did.has('away')) await this.goAway(Number(options.away.split(',')[1] ?? 5400), home)
       if (options.aim === 'wait') {
         await this.key('MSG_META_VIEW_LAST_RADAR_EVENT')
         await this.wait(200)
@@ -705,6 +707,26 @@ class Robot {
       }
       await this.wait(10)
     }
+  }
+
+  /** Somebody else has his army meanwhile. He can look at it, and no order of his counts. */
+  private async goAway(frames: number, home: Thing): Promise<void> {
+    this.count('away')
+    const tell = ({ frame, money, earned, mine, enemies }: Look): void => this.say(`${frame}: money ${money}, earned ${earned}, ${mine.length} of ours, ${enemies.length} of theirs`)
+    const until = (await this.look()).frame + frames
+    await this.bring(home.x, home.y)
+    await this.shot('away')
+    await this.ask(() => eyes.away(1), null)
+    for (let now = await this.look(); now.isInGame && now.frame < until; now = await this.look()) {
+      tell(now)
+      await this.bring(home.x, home.y)
+      await this.wait(600)
+      await this.shot('away')
+    }
+    await this.ask(() => eyes.away(null), null)
+    await this.wait(60)
+    tell(await this.look())
+    await this.shot('away')
   }
 
   private async checkTexts(): Promise<void> {

@@ -488,6 +488,12 @@ export function makeEyes() {
       return holds
     },
 
+    /** What the relay says of somebody who has gone: a computer takes his place, with this strength, or gives it back. */
+    away(level: number | null): void {
+      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(level === null ? Engine.MSG_HAND_BACK : Engine.MSG_TAKE_OVER)
+      if (level !== null) msg.appendIntegerArgument(level)
+    },
+
     /** Resolves when the engine has the mouse at this pixel. */
     mouseAt({ x, y }: { x: number; y: number }): Promise<boolean> {
       const { pos } = G.TheMouse!.getMouseStatus()!
