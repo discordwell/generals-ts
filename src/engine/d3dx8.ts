@@ -1,16 +1,14 @@
 // The helpers of D3DX that the C++ calls: matrices, sizes of vertices, and pictures by way of LockRect. Without a graphics card these run as well.
 
 import {
-  type D3DCOLOR, D3DERR_INVALIDCALL, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_POSITION_MASK, D3DFVF_PSIZE, D3DFVF_SPECULAR, D3DFVF_TEXCOUNT_MASK, D3DFVF_TEXCOUNT_SHIFT,
-  D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCKED_RECT, D3DLOCK_READONLY, type D3DFORMAT, type D3DMATRIX, type D3DPOOL, D3DSURFACE_DESC, D3D_OK, type DWORD, type HRESULT,
-  type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVolumeTexture8, type RECT,
-  type UINT, D3DRTYPE_CUBETEXTURE, D3DRTYPE_TEXTURE,
+  type D3DCOLOR, D3DERR_INVALIDCALL, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_POSITION_MASK, D3DFVF_PSIZE, D3DFVF_SPECULAR, D3DFVF_TEXCOUNT_MASK,
+  D3DFVF_TEXCOUNT_SHIFT, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCKED_RECT, D3DLOCK_READONLY, type D3DFORMAT, type D3DMATRIX, type D3DPOOL, D3DSURFACE_DESC, D3D_OK,
+  type DWORD, type HRESULT, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8,
+  type RECT, type UINT, D3DRTYPE_CUBETEXTURE, D3DRTYPE_TEXTURE,
 } from './d3d8.ts'
 import { formatInfo, packRow, unpackDXT, unpackRow } from './d3dformat.ts'
-import { gm_cosf, gm_sinf } from './gamemath.ts'
 import type { Ref } from './ref.ts'
 
-export const D3DX_PI = Math.fround(3.141592654)
 export const D3DX_DEFAULT = 0xffffffff
 export const D3DX_FILTER_NONE = 1, D3DX_FILTER_POINT = 2, D3DX_FILTER_LINEAR = 3, D3DX_FILTER_TRIANGLE = 4, D3DX_FILTER_BOX = 5
 
@@ -41,14 +39,6 @@ export function D3DXMatrixTranslation(pOut: D3DXMATRIX, x: number, y: number, z:
   pOut[12] = x
   pOut[13] = y
   pOut[14] = z
-  return pOut
-}
-
-export function D3DXMatrixRotationZ(pOut: D3DXMATRIX, Angle: number): D3DXMATRIX {
-  D3DXMatrixIdentity(pOut)
-  pOut[0] = pOut[5] = gm_cosf(Angle)
-  pOut[1] = gm_sinf(Angle)
-  pOut[4] = -pOut[1]!
   return pOut
 }
 
@@ -101,12 +91,6 @@ export function D3DXMatrixInverse(pOut: D3DXMATRIX, pDeterminant: Ref<number> | 
   return pOut
 }
 
-/** (V, 1) * M, four numbers. A Vector3 of WWMath fits for pV with X, Y and Z given. */
-export function D3DXVec3Transform(pOut: D3DXVECTOR4, x: number, y: number, z: number, pM: D3DXMATRIX): D3DXVECTOR4 {
-  for (let j = 0; j < 4; j++) pOut[j] = x * pM[j]! + y * pM[4 + j]! + z * pM[8 + j]! + pM[12 + j]!
-  return pOut
-}
-
 // ---- vertices
 
 export function D3DXGetFVFVertexSize(FVF: DWORD): UINT {
@@ -128,14 +112,6 @@ const size = (n: UINT): UINT => (n === D3DX_DEFAULT ? 256 : Math.max(1, n))
 
 export function D3DXCreateTexture(pDevice: IDirect3DDevice8, Width: UINT, Height: UINT, MipLevels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppTexture: Ref<IDirect3DTexture8 | null>): HRESULT {
   return pDevice.CreateTexture(size(Width), size(Height), levels(MipLevels), Usage, Format, Pool, ppTexture)
-}
-
-export function D3DXCreateCubeTexture(pDevice: IDirect3DDevice8, Size: UINT, MipLevels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppCubeTexture: Ref<IDirect3DCubeTexture8 | null>): HRESULT {
-  return pDevice.CreateCubeTexture(size(Size), levels(MipLevels), Usage, Format, Pool, ppCubeTexture)
-}
-
-export function D3DXCreateVolumeTexture(pDevice: IDirect3DDevice8, Width: UINT, Height: UINT, Depth: UINT, MipLevels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppVolumeTexture: Ref<IDirect3DVolumeTexture8 | null>): HRESULT {
-  return pDevice.CreateVolumeTexture(size(Width), size(Height), size(Depth), levels(MipLevels), Usage, Format, Pool, ppVolumeTexture)
 }
 
 /** Half as wide and half as high, each pixel the mean of four, channel by channel in their own bits; a single bit is set where two of the four have it. */
