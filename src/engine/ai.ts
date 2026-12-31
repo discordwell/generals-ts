@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/AI.h. Take this line away when the file is translated.
 
-import { AICommandType, AttackPriorityInfo, AttitudeType, BuildListInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, FormationID, GUICommandType, GuardMode, INI, MAX_AI_UPGRADES, Object, ObjectID, PartitionFilter, Path, Pathfinder, Player, PolygonTrigger, ScienceType, Snapshot, SpecialPowerType, SubsystemInterface, Team, type UpgradeTemplate, Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, blank, untranslated } from './all.ts'
+import { AICommandType, AIGroup, AttackPriorityInfo, AttitudeType, BuildListInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, FormationID, GUICommandType, GuardMode, INI, MAX_AI_UPGRADES, Object, ObjectID, PartitionFilter, Path, Pathfinder, Player, PolygonTrigger, ScienceType, Snapshot, SpecialPowerType, SubsystemInterface, Team, type UpgradeTemplate, Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, blank, untranslated } from './all.ts'
 
 export class TSkillSet {
   m_numSkills = 0
@@ -233,98 +233,4 @@ export class AICommandInterface {
   aiWander(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AICommandInterface::aiWander') }
   aiWanderInPlace(cmdSource: CommandSourceType): void { return untranslated('AICommandInterface::aiWanderInPlace') }
   aiPanic(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AICommandInterface::aiPanic') }
-}
-
-export class AIGroup extends Snapshot {
-  m_memberList: (Object | null)[] = []
-  m_memberListSize: number = 0
-  m_speed: number = 0
-  m_dirty: boolean = false
-  m_id: number = 0
-  m_groundPath: Path | null = null
-  m_lastRequestedIDList: (ObjectID)[] = []
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  groupAttackObjectPrivate(forced: boolean, victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackObjectPrivate') }
-  override crc(xfer: Xfer | null): void { return untranslated('AIGroup::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AIGroup::xfer') }
-  override loadPostProcess(): void { return untranslated('AIGroup::loadPostProcess') }
-  groupMoveToPosition(pos: Coord3D | null, addWaypoint: boolean, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupMoveToPosition') }
-  groupMoveToAndEvacuate(pos: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupMoveToAndEvacuate') }
-  groupMoveToAndEvacuateAndExit(pos: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupMoveToAndEvacuateAndExit') }
-  groupIdle(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupIdle') }
-  groupScatter(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupScatter') }
-  groupCreateFormation(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupCreateFormation') }
-  groupTightenToPosition(pos: Coord3D | null, addWaypoint: boolean, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupTightenToPosition') }
-  groupFollowWaypointPath(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupFollowWaypointPath') }
-  groupFollowWaypointPathAsTeam(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupFollowWaypointPathAsTeam') }
-  groupFollowWaypointPathExact(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupFollowWaypointPathExact') }
-  groupFollowWaypointPathAsTeamExact(way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupFollowWaypointPathAsTeamExact') }
-  groupFollowPath(path: (Coord3D)[] | null, ignoreObject: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupFollowPath') }
-  groupAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackObject') }
-  groupForceAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupForceAttackObject') }
-  groupAttackTeam(team: Team | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackTeam') }
-  groupAttackPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackPosition') }
-  groupAttackMoveToPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackMoveToPosition') }
-  groupHunt(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupHunt') }
-  groupRepair(obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupRepair') }
-  groupResumeConstruction(obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupResumeConstruction') }
-  groupGetHealed(healDepot: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGetHealed') }
-  groupGetRepaired(repairDepot: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGetRepaired') }
-  groupEnter(obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupEnter') }
-  groupDock(obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupDock') }
-  groupExit(objectToExit: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupExit') }
-  groupEvacuate(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupEvacuate') }
-  groupExecuteRailedTransport(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupExecuteRailedTransport') }
-  groupGoProne(damageInfo: DamageInfo | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGoProne') }
-  groupGuardPosition(pos: Coord3D | null, guardMode: GuardMode, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGuardPosition') }
-  groupGuardObject(objToGuard: Object | null, guardMode: GuardMode, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGuardObject') }
-  groupGuardArea(areaToGuard: PolygonTrigger | null, guardMode: GuardMode, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupGuardArea') }
-  groupAttackArea(areaToGuard: PolygonTrigger | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupAttackArea') }
-  groupHackInternet(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupHackInternet') }
-  groupDoSpecialPower(specialPowerID: number, commandOptions: number): void { return untranslated('AIGroup::groupDoSpecialPower') }
-  groupDoSpecialPowerAtObject(specialPowerID: number, object: Object | null, commandOptions: number): void { return untranslated('AIGroup::groupDoSpecialPowerAtObject') }
-  groupDoSpecialPowerAtLocation(specialPowerID: number, location: Coord3D | null, angle: number, object: Object | null, commandOptions: number): void { return untranslated('AIGroup::groupDoSpecialPowerAtLocation') }
-  groupCheer(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupCheer') }
-  groupSell(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupSell') }
-  groupToggleOvercharge(cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupToggleOvercharge') }
-  groupCombatDrop(target: Object | null, pos: Coord3D, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupCombatDrop') }
-  groupDoCommandButton(commandButton: CommandButton | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupDoCommandButton') }
-  groupDoCommandButtonAtPosition(commandButton: CommandButton | null, pos: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupDoCommandButtonAtPosition') }
-  groupDoCommandButtonUsingWaypoints(commandButton: CommandButton | null, way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupDoCommandButtonUsingWaypoints') }
-  groupDoCommandButtonAtObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupDoCommandButtonAtObject') }
-  groupSetEmoticon(name: string, duration: number): void { return untranslated('AIGroup::groupSetEmoticon') }
-  groupOverrideSpecialPowerDestination(spType: SpecialPowerType, loc: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::groupOverrideSpecialPowerDestination') }
-  setAttitude(tude: AttitudeType): void { return untranslated('AIGroup::setAttitude') }
-  getAttitude(): AttitudeType { return untranslated('AIGroup::getAttitude') }
-  isIdle(): boolean { return untranslated('AIGroup::isIdle') }
-  isBusy(): boolean { return untranslated('AIGroup::isBusy') }
-  isGroupAiDead(): boolean { return untranslated('AIGroup::isGroupAiDead') }
-  getSpecialPowerSourceObject(specialPowerID: number): Object | null { return untranslated('AIGroup::getSpecialPowerSourceObject') }
-  getCommandButtonSourceObject(type: GUICommandType): Object | null { return untranslated('AIGroup::getCommandButtonSourceObject') }
-  isMember(obj: Object | null): boolean { return untranslated('AIGroup::isMember') }
-  getSpeed(): number { return untranslated('AIGroup::getSpeed') }
-  getCenter(center: Coord3D | null): boolean { return untranslated('AIGroup::getCenter') }
-  getMinMaxAndCenter(min: Coord2D | null, max: Coord2D | null, center: Coord3D | null): boolean { return untranslated('AIGroup::getMinMaxAndCenter') }
-  computeIndividualDestination(dest: Coord3D | null, groupDest: Coord3D | null, obj: Object | null, center: Coord3D | null, isFormation: boolean): void { return untranslated('AIGroup::computeIndividualDestination') }
-  getCount(): number { return untranslated('AIGroup::getCount') }
-  isEmpty(): boolean { return untranslated('AIGroup::isEmpty') }
-  queueUpgrade(upgrade: UpgradeTemplate | null): void { return untranslated('AIGroup::queueUpgrade') }
-  add(obj: Object | null): void { return untranslated('AIGroup::add') }
-  remove(obj: Object | null): boolean { return untranslated('AIGroup::remove') }
-  containsAnyObjectsNotOwnedByPlayer(ownerPlayer: Player | null): boolean { return untranslated('AIGroup::containsAnyObjectsNotOwnedByPlayer') }
-  removeAnyObjectsNotOwnedByPlayer(ownerPlayer: Player | null): boolean { return untranslated('AIGroup::removeAnyObjectsNotOwnedByPlayer') }
-  getID(): number { return untranslated('AIGroup::getID') }
-  getAllIDs(): (ObjectID)[] { return untranslated('AIGroup::getAllIDs') }
-  recomputeGroupSpeed(): void { return untranslated('AIGroup::recomputeGroupSpeed') }
-  setMineClearingDetail(set: boolean): void { return untranslated('AIGroup::setMineClearingDetail') }
-  setWeaponLockForGroup(weaponSlot: WeaponSlotType, lockType: WeaponLockType): boolean { return untranslated('AIGroup::setWeaponLockForGroup') }
-  releaseWeaponLockForGroup(lockType: WeaponLockType): void { return untranslated('AIGroup::releaseWeaponLockForGroup') }
-  setWeaponSetFlag(wst: WeaponSetType): void { return untranslated('AIGroup::setWeaponSetFlag') }
-  override destroy(): void { return untranslated('AIGroup::~AIGroup') }
-  internalRemove(iterToRemove: unknown): unknown { return untranslated('AIGroup::internalRemove') }
-  friend_moveInfantryToPos(pos: Coord3D | null, cmdSource: CommandSourceType): boolean { return untranslated('AIGroup::friend_moveInfantryToPos') }
-  friend_moveVehicleToPos(pos: Coord3D | null, cmdSource: CommandSourceType): boolean { return untranslated('AIGroup::friend_moveVehicleToPos') }
-  friend_moveFormationToPos(pos: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIGroup::friend_moveFormationToPos') }
-  friend_computeGroundPath(pos: Coord3D | null, cmdSource: CommandSourceType): boolean { return untranslated('AIGroup::friend_computeGroundPath') }
-  recompute(): void { return untranslated('AIGroup::recompute') }
 }

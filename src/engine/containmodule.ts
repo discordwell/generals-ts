@@ -61,7 +61,7 @@ export class ContainModuleInterface {
   isDisplayedOnControlBar(): boolean { return untranslated('ContainModuleInterface::isDisplayedOnControlBar = 0') }
   getExtraSlotsInUse(): number { return untranslated('ContainModuleInterface::getExtraSlotsInUse = 0') }
   isKickOutOnCapture(): boolean { return untranslated('ContainModuleInterface::isKickOutOnCapture = 0') }
-  iterateContained(func: ((...args: any[]) => any) | null, userData: void | null, reverse: boolean): void { return untranslated('ContainModuleInterface::iterateContained = 0') }
+  iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void { return untranslated('ContainModuleInterface::iterateContained = 0') }
   getContainCount(): number { return untranslated('ContainModuleInterface::getContainCount = 0') }
   getContainedItemsList(): (Object | null)[] | null { return untranslated('ContainModuleInterface::getContainedItemsList = 0') }
   friend_getRider(): Object | null { return untranslated('ContainModuleInterface::friend_getRider = 0') }
