@@ -1,12 +1,12 @@
 // The list of the open rooms, for whoever looks for one. It has lines of its own beside those of the rooms, one for each who looks: all of it once, and then what has changed, the same bytes for all of them.
-// Nobody's address is in it, and nothing but what people have chosen themselves. looker.ts is the other end.
+// Nobody's address is in it: only what people have chosen themselves, and the checksums of the host's files. looker.ts is the other end.
 
 import type { Single } from './abreast.ts'
 import { blob, flag, fromBytes, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo } from './bytes.ts'
 import { LISTED, MOST, SLOTS, type Values } from './protocol.ts'
 
 /** Both sides have to have the same. It goes up with each change of what they say to each other here. */
-export const LISTING = 1
+export const LISTING = 2
 
 /** The game's values, and that of the host's machine, that everybody may see. The program is no question: a relay has only rooms of the one that it hands out. */
 export const SHOWN = [LISTED, 'map', 'rules', 'pro'] as const
