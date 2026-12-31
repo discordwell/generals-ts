@@ -33,8 +33,8 @@ function make(): Scene {
       bases.push({ front, back, at, side: isMirrored ? -1 : 1 })
       make.floor([front], { width: 1060, level: STREET, blend: 80, firm: 6 })
       make.floor([back], { width: 1060, level: STREET + 6, blend: 80, firm: 6 })
-      make.start(front, k >> 1, [[at(4700, 1), at(HIGHWAY, 3), front], [at(VILLAGE, 0), at(VILLAGE, 5), front], [at(VILLAGE, 16), at(VILLAGE, 11), front]])
-      make.start(back, k >> 1, [[at(VILLAGE, 0), at(VILLAGE, 5), back], [at(VILLAGE, 16), at(VILLAGE, 11), back], [at(8600, 0), at(8500, 5), back]])
+      make.start(front, [[at(4700, 1), at(HIGHWAY, 3), front], [at(VILLAGE, 0), at(VILLAGE, 5), front], [at(VILLAGE, 16), at(VILLAGE, 11), front]])
+      make.start(back, [[at(VILLAGE, 0), at(VILLAGE, 5), back], [at(VILLAGE, 16), at(VILLAGE, 11), back], [at(8600, 0), at(8500, 5), back]])
     }
   }
   // Woods on heaps between the boroughs, with a gap in the middle, and lower ones inside each.

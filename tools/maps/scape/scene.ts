@@ -4,7 +4,7 @@ import type { MapThing, Value } from '../mapfile.ts'
 import type { GroundName } from './grounds.ts'
 import { CELL } from './land.ts'
 import { Making } from './making.ts'
-import { between, clamp, type Line, mix, nearest, type Noise, noise, pieces, type Place, simple, soft } from './shape.ts'
+import { between, clamp, type Line, nearest, type Noise, noise, pieces, type Place, simple } from './shape.ts'
 
 /** What takes a cell. */
 export const Taken = { road: 1, house: 2, base: 4, wet: 8, goods: 16, field: 32 } as const
@@ -13,9 +13,9 @@ export const Taken = { road: 1, house: 2, base: 4, wet: 8, goods: 16, field: 32 
 export interface House { name: string; long: number; deep: number; turn?: number }
 export interface Trees { kinds: readonly string[]; density: Noise; apart?: number }
 
-const POINT1 = 2, POINT2 = 4, ANGLED = 8, BRIDGE1 = 16, BRIDGE2 = 32, TIGHT = 64
+const POINT1 = 2, POINT2 = 4, ANGLED = 8, BRIDGE1 = 16, BRIDGE2 = 32
 
-interface Lane { kind: string; points: Place[]; isAngled: boolean; isTight: boolean }
+interface Lane { kind: string; points: Place[]; isAngled: boolean }
 
 export class Scene extends Making {
   readonly taken = new Uint8Array(this.land.across * this.land.up)
@@ -135,8 +135,8 @@ export class Scene extends Making {
   // ----------------------------------------------------------- roads
 
   /** A road along a line, with a bridge wherever it meets water. `width` is that of what can be driven on. */
-  road(kind: string, line: Line, { width = 40, bridge = 'EuropeanBridgeWide', shoulder = 8, worn = 'worn', isAngled = false, isTight = false, side = 50, off = 3.5, nodes = [] }:
-  { width?: number; bridge?: string; shoulder?: number; worn?: 'worn' | 'yard' | GroundName | null; isAngled?: boolean; isTight?: boolean; side?: number; off?: number; nodes?: readonly Place[] } = {}): void {
+  road(kind: string, line: Line, { width = 40, bridge = 'EuropeanBridgeWide', shoulder = 8, worn = 'worn', isAngled = false, side = 50, off = 3.5, nodes = [] }:
+  { width?: number; bridge?: string; shoulder?: number; worn?: 'worn' | 'yard' | GroundName | null; isAngled?: boolean; side?: number; off?: number; nodes?: readonly Place[] } = {}): void {
     const { land } = this, all = pieces(line, 10), last = all.length - 1
     // Where other roads meet this one it has a corner.
     const corners: number[] = []
@@ -163,7 +163,7 @@ export class Scene extends Making {
       if (a - from >= 3) {
         const part = all.slice(from, a + 1)
         land.pave(part, width, { ends: [start, Number.isNaN(deck) ? null : deck], side })
-        this.lanes.push({ kind, points: simple(part, off, 65, corners.filter(k => k >= from && k <= a).map(k => k - from)), isAngled, isTight })
+        this.lanes.push({ kind, points: simple(part, off, 65, corners.filter(k => k >= from && k <= a).map(k => k - from)), isAngled })
         for (const at of this.near(part, width / 2 + 6)) this.taken[at] = this.taken[at]! | Taken.road
         if (worn) this.stripe(part, width + 2 * shoulder, worn)
       }
@@ -182,7 +182,7 @@ export class Scene extends Making {
     let part: Place[] = []
     const others = lanes.filter(lane => !lane.kind.startsWith('Side'))
     const end = (): void => {
-      if (part.length > 6) lanes.push({ kind, points: simple(part, 4), isAngled: true, isTight: false })
+      if (part.length > 6) lanes.push({ kind, points: simple(part, 4), isAngled: true })
       part = []
     }
     for (const p of all) {
@@ -207,6 +207,9 @@ export class Scene extends Making {
           if (other === lane || other.kind !== lane.kind) continue
           const near = nearest(other.points, p)
           if (near.far > 45) continue
+          // Two that run beside each other lie over each other: the game has no piece for a join so flat.
+          const q = lane.points[end === 0 ? 1 : end - 1]!, a = other.points[near.after]!, b = other.points[near.after + 1] ?? a
+          if (Math.abs((q[0] - p[0]) * (b[1] - a[1]) - (q[1] - p[1]) * (b[0] - a[0])) < 0.5 * between(p, q) * between(a, b)) continue
           const corner = other.points.findIndex(q => between(q, near.place) < 40)
           if (corner >= 0) lane.points[end] = other.points[corner]!
           else {
@@ -217,8 +220,8 @@ export class Scene extends Making {
         }
       }
     }
-    for (const { kind, points, isAngled, isTight } of lanes) {
-      const more = (isAngled ? ANGLED : 0) | (isTight ? TIGHT : 0)
+    for (const { kind, points, isAngled } of lanes) {
+      const more = isAngled ? ANGLED : 0
       for (let k = 1; k < points.length; k++) {
         if (between(points[k - 1]!, points[k]!) < 1) continue
         this.thing(kind, points[k - 1]!, 0, {}, 'team', POINT1 | more)
@@ -270,13 +273,6 @@ export class Scene extends Making {
     }
     return count
   }
-  /** Some of a kind close together, as rocks and bushes lie. */
-  cluster(place: Place, kinds: readonly string[], count: number, reach: number): void {
-    for (let k = 0; k < count; k++) {
-      const p: Place = [place[0] + this.dice.from(-1, 1) * reach, place[1] + this.dice.from(-1, 1) * reach], at = this.land.index(...p)
-      if (!(this.taken[at]! & ~Taken.base) && this.land.water[at]! < 0) this.thing(this.dice.pick(kinds), p, this.dice.from(0, 6.28))
-    }
-  }
   /** One after another along a line, such as an avenue, a hedge or a fence. */
   row(line: Line, each: number, kinds: readonly string[], { by = 0, but = 255, turn = 0, loose = 0 }: { by?: number; but?: number; turn?: number; loose?: number } = {}): void {
     const all = pieces(line, each)
@@ -287,4 +283,3 @@ export class Scene extends Making {
     }
   }
 }
-export { mix, soft }

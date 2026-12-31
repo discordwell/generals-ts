@@ -7,10 +7,9 @@ import type { Scene } from './scene.ts'
 import { Dice, layers, type Line, type Noise, noise, type Place } from './shape.ts'
 
 export interface Water { name: string; points: Line; level: number }
-export interface Road { kind: string; points: Line; corner?: 'broad' | 'tight' | 'angled' }
 export interface Bridge { kind: string; from: Place; to: Place }
-/** `approaches`: ways into the base, from about 1500 away to its middle. `team`: those with the same number stand together. */
-export interface Start { x: number; y: number; team: number; approaches: Line[] }
+/** `approaches`: ways into the base, from about 1500 away to its middle. */
+export interface Start { x: number; y: number; approaches: Line[] }
 export interface Plan {
   /** The name of the map, also of its folder. */
   name: string
@@ -37,7 +36,6 @@ export class Making {
   readonly dice: Dice
   readonly seed: number
   readonly waters: Water[] = []
-  readonly roads: Road[] = []
   readonly bridges: Bridge[] = []
   readonly things: MapThing[] = []
   readonly starts: Start[] = []
@@ -67,9 +65,9 @@ export class Making {
   /** A floor by the places of the plan. */
   floor(line: Line, more: Omit<Floor, 'line'>): void { this.land.floor({ line: this.line(line), ...more }) }
   ridge(line: Line, width: number | ((way: number) => number)): void { this.land.ridge(this.line(line), width) }
-  start(place: Place, team: number, approaches: Line[] = []): void {
+  start(place: Place, approaches: Line[] = []): void {
     const [x, y] = this.place(place)
-    this.starts.push({ x, y, team, approaches: approaches.map(this.line) })
+    this.starts.push({ x, y, approaches: approaches.map(this.line) })
   }
   /** How far a place of the map is from a place of the plan. */
   from(place: Place): Noise {

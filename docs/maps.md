@@ -26,7 +26,7 @@ says how it is painted and lit. `maps/plans/whitehorn.ts` is a good one to begin
 1. **Where one can go** (`land.ts`): `make.floor(line, { width, level })` for basins, valleys and passes, `make.ridge(line, width)` for what parts them, `land.field(...)` for a whole plain. Then `land.raise(edge, rise)` lets everything else rise, as mountains, table
    lands or wooded heaps (`rises.ts`), and `land.wear(...)` lets rain run over it. So it is always clear where somebody can go.
 2. **Water**: `land.flood(line, width, level)` for rivers, `land.sea(shore, level)` for lakes and the sea, `land.ford(...)` for a bar of gravel. `make.waters` gets an outline that lies outside of all shores.
-3. **What counts**: `make.start(place, team, ways)`, `make.base(...)` with its supplies, `make.dock`, `piles`, `derrick`, `tech`. They stand in a loop over the turns of the map, so each start gets the same.
+3. **What counts**: `make.start(place, ways)`, `make.base(...)` with its supplies, `make.dock`, `piles`, `derrick`, `tech`. They stand in a loop over the turns of the map, so each start gets the same.
 4. **Roads**: `make.road(kind, line, { width })` cuts itself into the slopes and gets a bridge where it meets water. Ends snap to the road that they meet.
 5. **What only looks**: `make.houses(street, kinds)`, `build`, `plant`, `row`, and `dress.ts` with cars, fields, yards and sounds. They ask what is free.
 6. **Paint** (`paint.ts`): a palette for each kind of country says which textures lie on open ground, at the foot of rocks, on cliffs, at the shore.

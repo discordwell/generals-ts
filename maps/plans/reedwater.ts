@@ -24,8 +24,8 @@ function make(): Scene {
       bases.push([front, back])
       make.floor([front], { width: 1060, level: 31, blend: 80, firm: 6 })
       make.floor([back], { width: 1060, level: 31, blend: 80, firm: 6 })
-      make.start(front, k, [[at(polar(LAKESIDE - 100, 20)), at(polar(LAKESIDE, 12)), front], [at(polar(MIDDLE, 22)), at(polar(MIDDLE, 11)), front], [at(polar(MIDDLE, 0)), at(polar(MIDDLE, 7)), front]])
-      make.start(back, k, [[at(polar(MIDDLE, 22)), at(polar(MIDDLE, 11)), back], [at(polar(MIDDLE, 0)), at(polar(MIDDLE, 7)), back], [at(polar(6000, 19)), at(polar(5900, 13)), back]])
+      make.start(front, [[at(polar(LAKESIDE - 100, 20)), at(polar(LAKESIDE, 12)), front], [at(polar(MIDDLE, 22)), at(polar(MIDDLE, 11)), front], [at(polar(MIDDLE, 0)), at(polar(MIDDLE, 7)), front]])
+      make.start(back, [[at(polar(MIDDLE, 22)), at(polar(MIDDLE, 11)), back], [at(polar(MIDDLE, 0)), at(polar(MIDDLE, 7)), back], [at(polar(6000, 19)), at(polar(5900, 13)), back]])
     }
     // A wooded rise parts the bases in front from those behind.
     for (const [from, to] of [[-13.5, -9], [-3.5, 3.5], [9, 13.5]] as const) make.ridge(curve([from, (from + to) / 2, to].map(degrees => turn(k * 45 + 22.5)(polar(4080 + dice.from(-50, 50), degrees))), 40), way => 110 + 40 * Math.sin(way / 90 + k))

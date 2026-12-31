@@ -116,15 +116,6 @@ export function beside(line: Line, by: number | ((part: number) => number)): Pla
   })
 }
 
-export function isInside(area: Line, [x, y]: Place): boolean {
-  let inside = false
-  for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
-    const [ax, ay] = area[i]!, [bx, by] = area[j]!
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
-  }
-  return inside
-}
-
 /** Numbers by chance, the same ones for the same seed. */
 export class Dice {
   private state: number

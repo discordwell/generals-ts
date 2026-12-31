@@ -18,8 +18,6 @@ export interface Floor {
   blend?: number
   /** How much this one counts against its neighbours. */
   firm?: number
-  /** Only sets heights, opens nothing. */
-  isShut?: boolean
 }
 
 /** Heights at places along a way, in between evenly: levels([0, 20], [600, 45]) */
@@ -114,7 +112,7 @@ export class Land {
     }
   }
 
-  floor({ line, width, level, blend = 60, firm = 1, isShut = false }: Floor): void {
+  floor({ line, width, level, blend = 60, firm = 1 }: Floor): void {
     let widest = typeof width === 'number' ? width : 0
     if (typeof width !== 'number') {
       let length = 0
@@ -123,16 +121,12 @@ export class Land {
     }
     this.brush(line, widest / 2 + 2 * blend, (at, far, way) => {
       const inside = (typeof width === 'number' ? width : width(way)) / 2 - far
-      if (!isShut && inside > this.open[at]!) this.open[at] = inside
+      if (inside > this.open[at]!) this.open[at] = inside
       const share = firm * soft(-2 * blend, blend * 0.5, inside)
       if (share <= 0) return
       this.level[at] = this.level[at]! + share * (typeof level === 'number' ? level : level(way))
       this.weight[at] = this.weight[at]! + share
     })
-  }
-
-  basin(place: Place, radius: number, level: number, more: Partial<Floor> = {}): void {
-    this.floor({ line: [place], width: 2 * radius, level, blend: 80, firm: 4, ...more })
   }
 
   /** Open wherever `inside`, the distance to its edge, is more than 0. */

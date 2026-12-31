@@ -52,7 +52,7 @@ function make(): Scene {
     for (let i = 0; i < 8; i++) {
       const place = at(RING, i * 45 + 22.5), gate = Math.round((i * 45 + 22.5) / 90) * 90, other = i * 45 + 22.5 + Math.sign(i * 45 + 22.5 - gate) * 22.5
       make.floor([place], { width: 1070, level: FLOOR + 4, blend: 60, firm: 5 })
-      make.start(place, k, [[at(560, i * 45 + 22.5), place], [at(1560, gate), place], [at(1000, other), at(1200, i * 45 + 22.5), place]])
+      make.start(place, [[at(560, i * 45 + 22.5), place], [at(1560, gate), place], [at(1000, other), at(1200, i * 45 + 22.5), place]])
     }
     // The gates: to the inland sea, to both neighbours, and out to the edge of the world.
     const way = (points: Place[], width: number, level: (way: number) => number): void => {

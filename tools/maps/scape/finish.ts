@@ -30,11 +30,16 @@ export function makeScape(plan: Plan): MapFile {
     for (let j = 0; j < up - 1; j++) out.set(all.subarray(j * across, j * across + across - 1), j * (across - 1))
     return out
   }
+  // Neighbours have numbers that follow each other, so teams are blocks of them.
+  const teams = Object.fromEntries([2, 4, 8, 16].filter(count => plan.players / count >= 2).map(count => {
+    const each = plan.players / count
+    return [`teams${count}`, Array.from({ length: count }, (_, team) => Array.from({ length: each }, (_, k) => team * each + k + 1).join(' ')).join(', ')]
+  }))
   const file: MapFile = {
     width: across - 1, height: up - 1, border, heights: cut(land.bytes()), kinds: cut(kinds), textures: grounds, things: scene.things, links: [],
     areas: waters.map(({ name, points, level }) => ({ name, isWater: true, points: points.map(point => [...inside(point), level] as const) })),
     starts: starts.map(({ x, y }, k) => ({ number: k + 1, at: inside([x, y]), front: inside(scene.middle) })),
-    world: { weather: look.isSnowing ? 1 : 0, compression: 1 }, timeOfDay: look.time, lights: [look.lights, look.lights, look.lights, look.lights], shadow: 0x7fa0a0a0,
+    world: { weather: look.isSnowing ? 1 : 0, compression: 1, ...teams }, timeOfDay: look.time, lights: [look.lights, look.lights, look.lights, look.lights], shadow: 0x7fa0a0a0,
   }
   const ways = waysFor(file, ({ number }) => starts[number - 1]!.approaches.map(line => {
     // From the edge of the base outward.

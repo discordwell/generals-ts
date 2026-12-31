@@ -44,7 +44,7 @@ function make(): Scene {
       const up = curve([start, polar(4260, 7.5), polar(4500, 3.6), polar(4560, 0)].map(at), 40)
       ups.push(up)
       make.floor(up, { width: 200, level: levels([420, 60], [900, 98]), blend: 40, firm: 2 })
-      make.start(at(start), k, [[at(polar(2500, 14)), at(polar(SHORE, 12)), at(start)], [at(polar(START - 60, 33)), at(polar(3420, 22.5)), at(start)], [...up].reverse()])
+      make.start(at(start), [[at(polar(2500, 14)), at(polar(SHORE, 12)), at(start)], [at(polar(START - 60, 33)), at(polar(3420, 22.5)), at(start)], [...up].reverse()])
     }
   }
   make.floor(curve(Array.from({ length: 48 }, (_, k) => polar(SHORE, k * 7.5)), 60, true), { width: 330, level: 36, blend: 60 })

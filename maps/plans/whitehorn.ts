@@ -43,7 +43,7 @@ function make(): Scene {
     const up = curve([place, at(alp - side * 0.3, 640), at(alp - side * 0.13, 930), high], 40)
     ups.push(up)
     make.floor(up, { width: 190, level: levels([420, 46], [1000, 98]), blend: 40, firm: 2 })
-    make.start(place, k >> 1, [[at(k + 0.5 + side, 0), place], [at(k + 0.5 - side, 0), place], [...up].reverse()])
+    make.start(place, [[at(k + 0.5 + side, 0), place], [at(k + 0.5 - side, 0), place], [...up].reverse()])
   }
   // The bowl under the peak and the four passes.
   make.floor(curve([[-2350, 60], [-1200, -90], [0, 60], [1200, 90], [2350, -60]], 60), { width: 1050, level: 104, blend: 80, firm: 3 })

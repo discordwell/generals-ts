@@ -21,7 +21,7 @@ function make(): Scene {
   for (const side of [-1, 1]) {
     const at = (x: number, y: number): Place => [side * x, side * y]
     for (let c = 0; c < 8; c++) {
-      const x = (c - 3.5) * PITCH, inner = c % 2 ? -1 : 1, front = at(x, FRONT), back = at(x + inner * -60, BACK), canyon = x + inner * (PITCH / 2), team = (side > 0 ? 0 : 4) + (c >> 1)
+      const x = (c - 3.5) * PITCH, inner = c % 2 ? -1 : 1, front = at(x, FRONT), back = at(x + inner * -60, BACK), canyon = x + inner * (PITCH / 2)
       bases.push({ front, back, canyon, inner, side, at, x })
       make.floor([front], { width: 1120, level: 44, blend: 60, firm: 5 })
       make.floor([back], { width: 1120, level: 52, blend: 60, firm: 5 })
@@ -38,8 +38,8 @@ function make(): Scene {
       track([front, at(x + inner * dice.from(20, 130), (FRONT + BACK) / 2), back], 190, levels([500, 44], [1200, 52]))
       // Its own way down into the river bed.
       track([front, at(x - inner * 60 + dice.from(-60, 60), FRONT - 700), at(x - inner * 120 + dice.from(-80, 80), 1700), at(x - inner * 60, 900)], 240, levels([480, 44], [1500, BED]))
-      make.start(front, team, [[at(x, 1200), at(x - inner * 100, 1700), front], [at(canyon, 3300), at(canyon, FRONT + 200), front], [at(canyon, 1500), at(canyon, FRONT + 200), front]])
-      make.start(back, team, [[at(canyon, 3300), at(canyon, BACK + 60), back], [at(x - inner * PITCH, BACK), back], [at(canyon, 3300), at(canyon, BACK + 60), back]])
+      make.start(front, [[at(x, 1200), at(x - inner * 100, 1700), front], [at(canyon, 3300), at(canyon, FRONT + 200), front], [at(canyon, 1500), at(canyon, FRONT + 200), front]])
+      make.start(back, [[at(canyon, 3300), at(canyon, BACK + 60), back], [at(x - inner * PITCH, BACK), back], [at(canyon, 3300), at(canyon, BACK + 60), back]])
       // Ways to the neighbours on the other side.
       if (inner < 0 && c < 7) {
         track([front, at(x + PITCH / 2, FRONT + dice.from(120, 260)), at(x + PITCH, FRONT)], 210, 44)
