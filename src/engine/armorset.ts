@@ -16,19 +16,42 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/ArmorSet.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ArmorSet.h, and ArmorTemplateSet::parseArmorTemplateSet of ThingTemplate.cpp.
 
-import { ArmorSetFlags, ArmorTemplate, DamageFX, INI, untranslated } from './all.ts'
+import { ArmorSetFlags, type ArmorTemplate, type DamageFX, type FieldParse, INI } from './all.ts'
+
+const myFieldParse: readonly FieldParse<ArmorTemplateSet>[] = [
+  ['Conditions', ArmorSetFlags.parseFromINI, null, 'm_types'],
+  ['Armor', INI.parseArmorTemplate, null, 'm_template'],
+  ['DamageFX', INI.parseDamageFX, null, 'm_fx'],
+  [null, null, null, 0],
+]
 
 export class ArmorTemplateSet {
-  m_types: ArmorSetFlags = null as unknown as ArmorSetFlags
+  m_types = new ArmorSetFlags()
   m_template: ArmorTemplate | null = null
   m_fx: DamageFX | null = null
-  constructor() {  }
-  clear(): void { return untranslated('ArmorTemplateSet::clear') }
-  getArmorTemplate(): ArmorTemplate | null { return untranslated('ArmorTemplateSet::getArmorTemplate') }
-  getDamageFX(): DamageFX | null { return untranslated('ArmorTemplateSet::getDamageFX') }
-  getConditionsYesCount(): number { return untranslated('ArmorTemplateSet::getConditionsYesCount') }
-  getNthConditionsYes(i: number): ArmorSetFlags { return untranslated('ArmorTemplateSet::getNthConditionsYes') }
-  parseArmorTemplateSet(ini: INI | null): void { return untranslated('ArmorTemplateSet::parseArmorTemplateSet') }
+
+  clone(): ArmorTemplateSet {
+    const set = new ArmorTemplateSet()
+    set.m_types.assign(this.m_types)
+    set.m_template = this.m_template
+    set.m_fx = this.m_fx
+    return set
+  }
+
+  clear(): void {
+    this.m_types.clear()
+    this.m_template = null
+    this.m_fx = null
+  }
+
+  getArmorTemplate(): ArmorTemplate | null { return this.m_template }
+  getDamageFX(): DamageFX | null { return this.m_fx }
+  getConditionsYesCount(): number { return 1 }
+  getNthConditionsYes(i: number): ArmorSetFlags { return this.m_types }
+
+  parseArmorTemplateSet(ini: INI): void {
+    ini.initFromINI(this, myFieldParse)
+  }
 }

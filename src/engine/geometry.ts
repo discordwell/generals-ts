@@ -29,15 +29,27 @@ export class GeometryInfo extends Snapshot {
   m_boundingCircleRadius: number = 0
   m_boundingSphereRadius: number = 0
   constructor(type: GeometryType, isSmall: boolean, height: number, majorRadius: number, minorRadius: number) { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('GeometryInfo::GeometryInfo') }
+  /** operator= */
+  assign(that: GeometryInfo): this {
+    this.m_type = that.m_type
+    this.m_isSmall = that.m_isSmall
+    this.m_height = that.m_height
+    this.m_majorRadius = that.m_majorRadius
+    this.m_minorRadius = that.m_minorRadius
+    this.m_boundingCircleRadius = that.m_boundingCircleRadius
+    this.m_boundingSphereRadius = that.m_boundingSphereRadius
+    return this
+  }
+  clone(): GeometryInfo { return new GeometryInfo(this.m_type, this.m_isSmall, this.m_height, this.m_majorRadius, this.m_minorRadius).assign(this) }
   calcBoundingStuff(): void { return untranslated('GeometryInfo::calcBoundingStuff') }
   override crc(xfer: Xfer | null): void { return untranslated('GeometryInfo::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('GeometryInfo::xfer') }
   override loadPostProcess(): void { return untranslated('GeometryInfo::loadPostProcess') }
-  static parseGeometryType(ini: INI | null, arg1: void | null, store: void | null, arg3: void | null): void { return untranslated('GeometryInfo::parseGeometryType') }
-  static parseGeometryIsSmall(ini: INI | null, arg1: void | null, store: void | null, arg3: void | null): void { return untranslated('GeometryInfo::parseGeometryIsSmall') }
-  static parseGeometryHeight(ini: INI | null, arg1: void | null, store: void | null, arg3: void | null): void { return untranslated('GeometryInfo::parseGeometryHeight') }
-  static parseGeometryMajorRadius(ini: INI | null, arg1: void | null, store: void | null, arg3: void | null): void { return untranslated('GeometryInfo::parseGeometryMajorRadius') }
-  static parseGeometryMinorRadius(ini: INI | null, arg1: void | null, store: void | null, arg3: void | null): void { return untranslated('GeometryInfo::parseGeometryMinorRadius') }
+  static parseGeometryType(ini: INI, arg1: unknown, store: Ref<GeometryInfo>, arg3: unknown): void { return untranslated('GeometryInfo::parseGeometryType') }
+  static parseGeometryIsSmall(ini: INI, arg1: unknown, store: Ref<GeometryInfo>, arg3: unknown): void { return untranslated('GeometryInfo::parseGeometryIsSmall') }
+  static parseGeometryHeight(ini: INI, arg1: unknown, store: Ref<GeometryInfo>, arg3: unknown): void { return untranslated('GeometryInfo::parseGeometryHeight') }
+  static parseGeometryMajorRadius(ini: INI, arg1: unknown, store: Ref<GeometryInfo>, arg3: unknown): void { return untranslated('GeometryInfo::parseGeometryMajorRadius') }
+  static parseGeometryMinorRadius(ini: INI, arg1: unknown, store: Ref<GeometryInfo>, arg3: unknown): void { return untranslated('GeometryInfo::parseGeometryMinorRadius') }
   set(type: GeometryType, isSmall: boolean, height: number, majorRadius: number, minorRadius: number): void { return untranslated('GeometryInfo::set') }
   setMajorRadius(majorRadius: number): void { return untranslated('GeometryInfo::setMajorRadius') }
   setMinorRadius(minorRadius: number): void { return untranslated('GeometryInfo::setMinorRadius') }

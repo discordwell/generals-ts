@@ -25,6 +25,13 @@ export class ProductionPrerequisite {
   m_prereqSciences: (ScienceType)[] = []
   constructor() {  }
   destroy(): void { return untranslated('ProductionPrerequisite::~ProductionPrerequisite') }
+  /** What the C++ does when it copies a list of these. */
+  clone(): ProductionPrerequisite {
+    const prereq = new ProductionPrerequisite()
+    prereq.m_prereqUnits = this.m_prereqUnits.map(rec => globalThis.Object.assign(new ProductionPrerequisite_PrereqUnitRec(), rec))
+    prereq.m_prereqSciences = [...this.m_prereqSciences]
+    return prereq
+  }
   init(): void { return untranslated('ProductionPrerequisite::init') }
   resetSciences(): void { return untranslated('ProductionPrerequisite::resetSciences') }
   addSciencePrereq(science: ScienceType): void { return untranslated('ProductionPrerequisite::addSciencePrereq') }
@@ -35,7 +42,7 @@ export class ProductionPrerequisite {
   getRequiresList(player: Player | null): string { return untranslated('ProductionPrerequisite::getRequiresList') }
   isSatisfied(player: Player | null): boolean { return untranslated('ProductionPrerequisite::isSatisfied') }
   getExistingBuildFacilityTemplate(player: Player | null): ThingTemplate | null { return untranslated('ProductionPrerequisite::getExistingBuildFacilityTemplate') }
-  getAllPossibleBuildFacilityTemplates(tmpls: ThingTemplate | null, maxtmpls: number): number { return untranslated('ProductionPrerequisite::getAllPossibleBuildFacilityTemplates') }
+  getAllPossibleBuildFacilityTemplates(tmpls: (ThingTemplate | null)[], maxtmpls: number): number { return untranslated('ProductionPrerequisite::getAllPossibleBuildFacilityTemplates') }
   calcNumPrereqUnitsOwned(player: Player | null, counts: Ref<number> | null): number { return untranslated('ProductionPrerequisite::calcNumPrereqUnitsOwned') }
 }
 

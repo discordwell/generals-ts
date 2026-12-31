@@ -29,6 +29,18 @@ export class WeaponTemplateSet {
   m_isReloadTimeShared: boolean = false
   m_isWeaponLockSharedAcrossSets: boolean = false
   constructor() {  }
+  /** What the C++ does when it copies a list of these. */
+  clone(): WeaponTemplateSet {
+    const set = new WeaponTemplateSet()
+    set.m_thingTemplate = this.m_thingTemplate
+    set.m_types = this.m_types.clone()
+    set.m_template = [...this.m_template]
+    set.m_autoChooseMask = [...this.m_autoChooseMask]
+    set.m_preferredAgainst = this.m_preferredAgainst.map(mask => mask.clone())
+    set.m_isReloadTimeShared = this.m_isReloadTimeShared
+    set.m_isWeaponLockSharedAcrossSets = this.m_isWeaponLockSharedAcrossSets
+    return set
+  }
   static parseWeapon(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('WeaponTemplateSet::parseWeapon') }
   static parseAutoChoose(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('WeaponTemplateSet::parseAutoChoose') }
   static parsePreferredAgainst(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('WeaponTemplateSet::parsePreferredAgainst') }

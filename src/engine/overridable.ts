@@ -16,20 +16,48 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Overridable.h. Take this line away when the file is translated.
-
-import { untranslated } from './all.ts'
+// Translated to TypeScript and changed: Overridable.h.
 
 export class Overridable {
   m_nextOverride: Overridable | null = null
   m_isOverride: boolean = false
-  constructor() {  }
-  destroy(): void { return untranslated('Overridable::~Overridable') }
-  getNextOverride(): Overridable | null { return untranslated('Overridable::getNextOverride') }
-  getFinalOverride(): Overridable | null { return untranslated('Overridable::getFinalOverride') }
-  setNextOverride(nextOverridable: Overridable | null): void { return untranslated('Overridable::setNextOverride') }
-  friend_getNextOverride(): Overridable | null { return untranslated('Overridable::friend_getNextOverride') }
-  friend_getFinalOverride(): Overridable | null { return untranslated('Overridable::friend_getFinalOverride') }
-  markAsOverride(): void { return untranslated('Overridable::markAsOverride') }
-  deleteOverrides(): Overridable | null { return untranslated('Overridable::deleteOverrides') }
+
+  /** cleans up and dangling overrides. */
+  destroy(): void {
+    if (this.m_nextOverride) this.m_nextOverride.destroy()
+  }
+
+  /** null if there is no override */
+  getNextOverride(): Overridable | null { return this.m_nextOverride }
+
+  /** recursively ask if there is a next override, and if not, return this. */
+  getFinalOverride(): this {
+    if (this.m_nextOverride) return this.m_nextOverride.getFinalOverride() as this
+    return this
+  }
+
+  /** This currently makes no attempt to prevent leaks. */
+  setNextOverride(nextOverridable: Overridable | null): void { this.m_nextOverride = nextOverridable }
+
+  friend_getNextOverride(): Overridable | null { return this.m_nextOverride }
+
+  /** useful for the LocomotorStore to create an override dangling off the final override. */
+  friend_getFinalOverride(): this {
+    if (this.m_nextOverride) return this.m_nextOverride.friend_getFinalOverride() as this
+    return this
+  }
+
+  /** used by ini-parsing functions to mark specific Overridables as overrides */
+  markAsOverride(): void { this.m_isOverride = true }
+
+  /** used in factory reset() calls at the end of a game to clean up overrides. null if the first Overridable is itself an override */
+  deleteOverrides(): Overridable | null {
+    if (this.m_isOverride) {
+      this.destroy()
+      return null
+    } else if (this.m_nextOverride) {
+      this.m_nextOverride = this.m_nextOverride.deleteOverrides()
+    }
+    return this
+  }
 }
