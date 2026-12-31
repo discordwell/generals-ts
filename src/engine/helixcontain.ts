@@ -16,53 +16,302 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/HelixContain.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: HelixContain.cpp and HelixContain.h.
 
-import { BodyDamageType, DamageInfo, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ObjectID, OpenContain, Player, type Ref, Thing, TransportContain, TransportContainModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  BodyDamageType, ContainModuleInterface, Coord3D, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object,
+  ObjectID, ObjectStatusTypes, type OpenContain, type Player, type Ref, StaticNameKey, type Thing, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponBonusConditionType, type Xfer,
+  ref, refTo,
+} from './all.ts'
+
+const fround = Math.fround
+
+const { INVALID_ID } = ObjectID
+const { KINDOF_PORTABLE_STRUCTURE } = KindOfType
+
+const nk = new StaticNameKey('HelixContain')
 
 export class HelixContainModuleData extends TransportContainModuleData {
-  m_payloadTemplateNameData: (string)[] = []
-  m_drawPips: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof TransportContainModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('HelixContainModuleData::buildFieldParse') }
-  static override parseInitialPayload(ini: INI, instance: HelixContainModuleData): void { return untranslated('HelixContainModuleData::parseInitialPayload') }
+  m_payloadTemplateNameData: string[] = []
+  m_drawPips = true
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    TransportContainModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<HelixContainModuleData>[] = [
+  ['PayloadTemplateName', INI.parseAsciiStringVectorAppend, null, 'm_payloadTemplateNameData'],
+  ['ShouldDrawPips', INI.parseBool, null, 'm_drawPips'],
+  [null, null, null, 0],
+]
+
+const firePos = new Coord3D()
+
+/** A transport with one portable structure on it, which is not in the list of what it contains */
 export class HelixContain extends TransportContain {
-  m_portableStructureID: ObjectID = 0 as ObjectID
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof TransportContain>)); untranslated('HelixContain::HelixContain') }
-  override destroy(): void { return untranslated('HelixContain::~HelixContain') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('HelixContain::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('HelixContain::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('HelixContain::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('HelixContain::xfer') }
-  override loadPostProcess(): void { return untranslated('HelixContain::loadPostProcess') }
-  getHelixContainModuleData(): HelixContainModuleData | null { return untranslated('HelixContain::getHelixContainModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('HelixContain::friend_newModuleData') }
-  override onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('HelixContain::onBodyDamageStateChange') }
-  override asOpenContain(): OpenContain | null { return untranslated('HelixContain::asOpenContain') }
-  override isHealContain(): boolean { return untranslated('HelixContain::isHealContain') }
-  override isTunnelContain(): boolean { return untranslated('HelixContain::isTunnelContain') }
-  override isImmuneToClearBuildingAttacks(): boolean { return untranslated('HelixContain::isImmuneToClearBuildingAttacks') }
-  override isSpecialOverlordStyleContainer(): boolean { return untranslated('HelixContain::isSpecialOverlordStyleContainer') }
-  override onDie(damageInfo: DamageInfo | null): void { return untranslated('HelixContain::onDie') }
-  override onDelete(): void { return untranslated('HelixContain::onDelete') }
-  override onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('HelixContain::onCapture') }
-  override onObjectCreated(): void { return untranslated('HelixContain::onObjectCreated') }
-  override onContaining(obj: Object | null, wasSelected: boolean): void { return untranslated('HelixContain::onContaining') }
-  override onRemoving(obj: Object | null): void { return untranslated('HelixContain::onRemoving') }
-  override update(): UpdateSleepTime { return untranslated('HelixContain::update') }
-  override isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean { return untranslated('HelixContain::isValidContainerFor') }
-  override addToContain(obj: Object | null): void { return untranslated('HelixContain::addToContain') }
-  override addToContainList(obj: Object | null): void { return untranslated('HelixContain::addToContainList') }
-  override removeFromContain(obj: Object | null, exposeStealthUnits?: boolean): void { return untranslated('HelixContain::removeFromContain') }
-  override isEnclosingContainerFor(obj: Object | null): boolean { return untranslated('HelixContain::isEnclosingContainerFor') }
-  override isPassengerAllowedToFire(id?: ObjectID): boolean { return untranslated('HelixContain::isPassengerAllowedToFire') }
-  override friend_getRider(): Object | null { return untranslated('HelixContain::friend_getRider') }
-  override clientVisibleContainedFlashAsSelected(): void { return untranslated('HelixContain::clientVisibleContainedFlashAsSelected') }
-  override redeployOccupants(): void { return untranslated('HelixContain::redeployOccupants') }
-  override getContainerPipsToShow(numTotal: Ref<number>, numFull: Ref<number>): boolean { return untranslated('HelixContain::getContainerPipsToShow') }
-  override createPayload(): void { return untranslated('HelixContain::createPayload') }
-  parseInitialPayload(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('HelixContain::parseInitialPayload') }
-  getPortableStructure(): Object | null { return untranslated('HelixContain::getPortableStructure') }
+  m_portableStructureID: ObjectID = INVALID_ID
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.m_payloadCreated = false
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HelixContain(thing, moduleData) }
+
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  getHelixContainModuleData(): HelixContainModuleData | null { return this.getModuleData() as HelixContainModuleData | null }
+
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new HelixContainModuleData()
+    if (ini) ini.initFromINIMultiProc(data, HelixContainModuleData.buildFieldParse)
+    return data
+  }
+
+  override asOpenContain(): OpenContain | null { return this } // treat as open container
+  override isHealContain(): boolean { return false } // true when container only contains units while healing (not a transport!)
+  override isTunnelContain(): boolean { return false }
+  override isImmuneToClearBuildingAttacks(): boolean { return true }
+  override isSpecialOverlordStyleContainer(): boolean { return true }
+
+  override getContainerPipsToShow(numTotal: Ref<number>, numFull: Ref<number>): boolean {
+    if (this.getHelixContainModuleData()!.m_drawPips === false) {
+      numTotal.value = 0
+      numFull.value = 0
+      return false
+    }
+
+    return ContainModuleInterface.prototype.getContainerPipsToShow.call(this, numTotal, numFull)
+  }
+
+  override onObjectCreated(): void {
+    HelixContain.prototype.createPayload.call(this)
+  }
+
+  /** called once per frame */
+  override update(): UpdateSleepTime {
+    const portable = this.getPortableStructure()
+    if (portable) {
+      portable.setPosition(this.getObject()!.getPosition())
+      portable.setOrientation(this.getObject()!.getOrientation())
+    }
+
+    return super.update() // extend base
+  }
+
+  override redeployOccupants(): void {
+    const pos = this.getObject()!.getPosition()!
+    const x = pos.x
+    const y = pos.y
+    const z = fround(pos.z + 8)
+
+    for (const rider of this.m_containList) {
+      if (rider) {
+        // set anew for each, since a rider with riders of his own could come back here
+        firePos.set_Real_Real_Real(x, y, z)
+        rider.setPosition(firePos)
+      }
+    }
+  }
+
+  override createPayload(): void {
+    const self = this.getHelixContainModuleData()!
+
+    // Any number of different passengers can be loaded here at init time
+    const object = this.getObject()!
+    const contain = object.getContain()
+    if (contain) {
+      contain.enableLoadSounds(false)
+
+      for (const iter of self.m_payloadTemplateNameData) {
+        const temp = G.TheThingFactory!.findTemplate(iter)
+        if (temp) {
+          const payload = G.TheThingFactory!.newObject(temp, object.getTeam())
+
+          // A payload that does not fit stays in the world.
+          if (contain.isValidContainerFor(payload, true)) contain.addToContain(payload)
+        }
+      }
+
+      contain.enableLoadSounds(true)
+    }
+
+    this.m_payloadCreated = true
+  }
+
+  /** state change callback */
+  override onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void {
+    // Need to apply state change to the portable structure
+    const portable = this.getPortableStructure()
+    if (newState !== BodyDamageType.BODY_RUBBLE && portable) portable.getBodyModule()!.setDamageState(newState)
+  }
+
+  getPortableStructure(): Object | null {
+    return G.TheGameLogic!.findObjectByID(this.m_portableStructureID)
+  }
+
+  /** the die callback */
+  override onDie(damageInfo: DamageInfo | null): void {
+    const portable = this.getPortableStructure()
+    if (portable) portable.kill()
+
+    super.onDie(damageInfo) //extend base class
+  }
+
+  /** Last possible moment cleanup */
+  override onDelete(): void {
+    const portable = this.getPortableStructure()
+    if (portable) G.TheGameLogic!.destroyObject(portable)
+
+    super.onDelete()
+  }
+
+  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    // Need to setteam() the portable structure, that's all;
+    const portable = this.getPortableStructure()
+    if (portable) portable.setTeam(newOwner!.getDefaultTeam())
+  }
+
+  /** The part of AddToContain that inheritors can override (Can't do whole thing because of all the private stuff involved) */
+  override addToContainList(obj: Object | null): void {
+    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && this.m_portableStructureID === INVALID_ID) {
+      this.m_portableStructureID = obj!.getID()
+      obj!.friend_setContainedBy(this.getObject()) //fool portable into thinking my object is his container
+    } else super.addToContainList(obj)
+  }
+
+  /** add 'obj' to contain list */
+  override addToContain(obj: Object | null): void {
+    // As in the reference, without the search for an earlier portable structure to destroy: there is none when the ID is INVALID_ID.
+    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && this.m_portableStructureID === INVALID_ID) {
+      this.m_portableStructureID = obj!.getID()
+      obj!.friend_setContainedBy(this.getObject()) //fool portable into thinking my object is his container
+    } else super.addToContain(obj)
+  }
+
+  /** remove 'obj' from contain list */
+  override removeFromContain(obj: Object | null, exposeStealthUnits = false): void {
+    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && obj!.getID() === this.m_portableStructureID) {
+      const portable = this.getPortableStructure()
+      if (portable) this.m_portableStructureID = INVALID_ID
+    } else {
+      super.removeFromContain(obj, exposeStealthUnits)
+    }
+  }
+
+  override isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean {
+    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && INVALID_ID === this.m_portableStructureID) return true
+
+    return super.isValidContainerFor(obj, checkCapacity)
+  }
+
+  /** Damn.  The draw order dependency bug for riders means that our draw module needs to cheat to get around it. */
+  override friend_getRider(): Object | null {
+    if (this.m_portableStructureID !== INVALID_ID) {
+      const portableAsRider = G.TheGameLogic!.findObjectByID(this.m_portableStructureID)
+      return portableAsRider
+    }
+
+    return null
+  }
+
+  /** Does this type of Contain Visibly enclose its contents? */
+  override isEnclosingContainerFor(obj: Object | null): boolean {
+    if (this.m_portableStructureID === obj!.getID()) {
+      const portableAsRider = G.TheGameLogic!.findObjectByID(this.m_portableStructureID)
+      if (portableAsRider === obj) return false
+    }
+
+    return super.isEnclosingContainerFor(obj)
+  }
+
+  /** if my object gets selected, then my visible passengers should, too */
+  override clientVisibleContainedFlashAsSelected(): void {
+    if (this.m_portableStructureID !== INVALID_ID) {
+      const portable = this.getPortableStructure()
+      if (portable && portable.isKindOf(KINDOF_PORTABLE_STRUCTURE)) {
+        const draw = portable.getDrawable()
+        if (draw) draw.flashAsSelected() //WOW!
+      }
+    }
+  }
+
+  /** Hey, can I shoot out of this container? */
+  override isPassengerAllowedToFire(id: ObjectID = INVALID_ID): boolean {
+    // WHETHER WE ARE ALLOWED TO FIRE DEPENDS ON WHO WE ARE
+    // PASSENGERS (PROPER) MAY ONLY IF THE FLAG IS TRUE
+    // RIDERS ARE ALWAYS ALLOWED TO FIRE (GATTLING CANNONS)
+
+    // nested containment voids firing, always
+    if (this.getObject() && this.getObject()!.getContainedBy()) return false
+
+    if (this.m_portableStructureID !== INVALID_ID && this.m_portableStructureID === id) return true
+    else {
+      const rider = G.TheGameLogic!.findObjectByID(id)
+      if (rider && rider.isKindOf(KindOfType.KINDOF_INFANTRY)) return super.isPassengerAllowedToFire(id) //extend
+    }
+
+    return false
+  }
+
+  override onContaining(obj: Object | null, wasSelected: boolean): void {
+    // extend base class
+    super.onContaining(obj, wasSelected)
+
+    // give the object a garrisoned version of its weapon
+    obj!.setWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_GARRISONED)
+    obj!.setDisabled(DisabledType.DISABLED_HELD)
+
+    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
+      const myStealth = obj!.getStealth()
+      if (myStealth) {
+        myStealth.receiveGrant(true)
+        // note to anyone... once stealth is granted to this gattlingcannon ( or such )
+        // let its own stealthupdate govern the allowedtostealth cases
+        // a portable structure never gets removed, so...
+      }
+    }
+  }
+
+  override onRemoving(obj: Object | null): void {
+    // extend base class
+    super.onRemoving(obj)
+
+    // give the object back a regular weapon
+    obj!.clearWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_GARRISONED)
+    obj!.clearDisabled(DisabledType.DISABLED_HELD)
+  }
+
+  override crc(xfer: Xfer): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /**
+   * Xfer method
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 2
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    if (version.value >= 2) xfer.xferObjectID(refTo(this, 'm_portableStructureID'))
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }

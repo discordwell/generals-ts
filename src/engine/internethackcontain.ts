@@ -16,25 +16,76 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/InternetHackContain.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: InternetHackContain.cpp and InternetHackContain.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, TransportContain, TransportContainModuleData, Xfer, untranslated } from './all.ts'
+import {
+  CommandSourceType, type FieldParse, type INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, StaticNameKey, type Thing, TransportContain, TransportContainModuleData,
+  type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('InternetHackContain')
 
 export class InternetHackContainModuleData extends TransportContainModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof TransportContainModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('InternetHackContainModuleData::buildFieldParse') }
-  static parseRiderInfo(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('InternetHackContainModuleData::parseRiderInfo') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    TransportContainModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<InternetHackContainModuleData>[] = [
+  [null, null, null, 0],
+]
+
 export class InternetHackContain extends TransportContain {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof TransportContain>)); untranslated('InternetHackContain::InternetHackContain') }
-  override destroy(): void { return untranslated('InternetHackContain::~InternetHackContain') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('InternetHackContain::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('InternetHackContain::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('InternetHackContain::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('InternetHackContain::xfer') }
-  override loadPostProcess(): void { return untranslated('InternetHackContain::loadPostProcess') }
-  getInternetHackContainModuleData(): InternetHackContainModuleData | null { return untranslated('InternetHackContain::getInternetHackContainModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('InternetHackContain::friend_newModuleData') }
-  override onContaining(obj: Object | null, wasSelected: boolean): void { return untranslated('InternetHackContain::onContaining') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new InternetHackContain(thing, moduleData) }
+
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  getInternetHackContainModuleData(): InternetHackContainModuleData | null { return this.getModuleData() as InternetHackContainModuleData | null }
+
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new InternetHackContainModuleData()
+    if (ini) ini.initFromINIMultiProc(data, InternetHackContainModuleData.buildFieldParse)
+    return data
+  }
+
+  /** object now contains 'rider' */
+  override onContaining(rider: Object | null, wasSelected: boolean): void {
+    super.onContaining(rider, wasSelected)
+
+    if (rider!.getAI()) rider!.getAI()!.aiHackInternet(CommandSourceType.CMD_FROM_AI)
+  }
+
+  override crc(xfer: Xfer): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /**
+   * Xfer method
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }
