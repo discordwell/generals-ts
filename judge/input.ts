@@ -218,6 +218,7 @@ Object.assign(G, {
   TheDisplay: {
     getWidth: () => WinMainFile.clientWidth,
     getHeight: () => WinMainFile.clientHeight,
+    getUILayoutWidth: () => WinMainFile.clientWidth,
     drawFillRect: (...values: number[]) => put(23, ...values),
     drawOpenRect(x: number, y: number, width: number, height: number, line: number, color: number) {
       F32[0] = line

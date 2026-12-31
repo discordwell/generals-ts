@@ -355,7 +355,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
-      pass: { type: 'boolean', default: false },
       fast: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
       pictures: { type: 'string', default: '30' },
