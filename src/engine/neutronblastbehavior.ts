@@ -16,31 +16,137 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/NeutronBlastBehavior.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: NeutonBlastBehavior.cpp and NeutronBlastBehavior.h.
 
-import { DamageInfo, DieModuleInterface, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  CommandSourceType, type DamageInfo, type DieModuleInterface, DisabledType, DistanceCalculationType, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
+  type MultiIniFieldParse, type NameKeyType, type Object, PLAYERMASK_ALL, PartitionFilterAlive, PartitionFilterSameMapStatus, Relationship, StaticNameKey, TerrainDecalType, type Thing, UpdateModule, UpdateModuleData,
+  UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('NeutronBlastBehavior')
+
+const dataFieldParse: readonly FieldParse<NeutronBlastBehaviorModuleData>[] = [
+  ['BlastRadius', INI.parseReal, null, 'm_blastRadius'],
+  ['AffectAirborne', INI.parseBool, null, 'm_isAffectAirborne'],
+  ['AffectAllies', INI.parseBool, null, 'm_affectAllies'],
+  [null, null, null, 0],
+]
 
 export class NeutronBlastBehaviorModuleData extends UpdateModuleData {
-  m_blastRadius: number = 0
-  m_isAffectAirborne: boolean = false
-  m_affectAllies: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('NeutronBlastBehaviorModuleData::buildFieldParse') }
+  m_blastRadius: number = 10
+  m_isAffectAirborne: boolean = true
+  m_affectAllies: boolean = true
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
 export class NeutronBlastBehavior extends UpdateModule implements DieModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('NeutronBlastBehavior::NeutronBlastBehavior') }
-  override destroy(): void { return untranslated('NeutronBlastBehavior::~NeutronBlastBehavior') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('NeutronBlastBehavior::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('NeutronBlastBehavior::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('NeutronBlastBehavior::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('NeutronBlastBehavior::xfer') }
-  override loadPostProcess(): void { return untranslated('NeutronBlastBehavior::loadPostProcess') }
-  getNeutronBlastBehaviorModuleData(): NeutronBlastBehaviorModuleData | null { return untranslated('NeutronBlastBehavior::getNeutronBlastBehaviorModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('NeutronBlastBehavior::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('NeutronBlastBehavior::getInterfaceMask') }
-  override getDie(): DieModuleInterface | null { return untranslated('NeutronBlastBehavior::getDie') }
-  override update(): UpdateSleepTime { return untranslated('NeutronBlastBehavior::update') }
-  onDie(damageInfo: DamageInfo | null): void { return untranslated('NeutronBlastBehavior::onDie') }
-  neutronBlastToObject(obj: Object | null): void { return untranslated('NeutronBlastBehavior::neutronBlastToObject') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new NeutronBlastBehavior(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getNeutronBlastBehaviorModuleData(): NeutronBlastBehaviorModuleData { return this.getModuleData() as NeutronBlastBehaviorModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new NeutronBlastBehaviorModuleData()
+    if (ini) ini.initFromINIMultiProc(data, NeutronBlastBehaviorModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_DIE }
+  override getDie(): DieModuleInterface | null { return this }
+
+  onDie(damageInfo: DamageInfo | null): void {
+    // On death, perform the Neutron Blast!!
+    const self = this.getObject()
+    if (!self) return
+
+    const data = this.getNeutronBlastBehaviorModuleData()
+    const blastRadius = data.m_blastRadius
+    const hitAir = data.m_isAffectAirborne
+
+    // setup scan filters
+    const filterMapStatus = new PartitionFilterSameMapStatus(self)
+    const filterAlive = new PartitionFilterAlive()
+    const filters = [filterAlive, filterMapStatus]
+
+    // scan objects in our region
+    const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
+      self.getPosition(), blastRadius, DistanceCalculationType.FROM_CENTER_2D, filters,
+    )!
+
+    // Apply neutron blast to object
+    for (let obj = iter.first(); obj; obj = iter.next()) {
+      if (hitAir || (!obj.isKindOf(KindOfType.KINDOF_AIRCRAFT) && !obj.isAirborneTarget())) this.neutronBlastToObject(obj)
+    }
+
+    iter.destroy()
+  }
+
+  override update(): UpdateSleepTime { return UpdateSleepTime.UPDATE_SLEEP_FOREVER }
+
+  neutronBlastToObject(obj: Object | null): void {
+    // early exit check
+    if (!obj || obj === this.getObject()) return
+
+    // Check for allies and quick exit if we are not suppose to hurt our own.
+    const data = this.getNeutronBlastBehaviorModuleData()
+    if (!data.m_affectAllies && this.getObject()!.getRelationship(obj) === Relationship.ALLIES) return
+
+    // Kill if object is infantry
+    if (obj.isKindOf(KindOfType.KINDOF_INFANTRY)) obj.kill()
+
+    // Kill all contained if it is a container
+    const contain = obj.getContain()
+    if (contain) contain.killAllContained()
+
+    // Kill pilots of vehicles
+    if (obj.isKindOf(KindOfType.KINDOF_VEHICLE) && !obj.isKindOf(KindOfType.KINDOF_DRONE)) {
+      // If the vehicle is a combat bike, kill the whole thing
+      if (obj.isKindOf(KindOfType.KINDOF_CLIFF_JUMPER)) {
+        obj.kill()
+      } else {
+        // Just kill the pilot of the vehicle
+        // Make it unmanned, so units can easily check the ability to "take control of it"
+        obj.setDisabled(DisabledType.DISABLED_UNMANNED)
+
+        if (obj.getAI()) obj.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
+
+        G.TheGameLogic!.deselectObject(obj, PLAYERMASK_ALL, true)
+
+        // Clear any terrain decals here
+        const draw = obj.getDrawable()
+        if (draw) draw.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_NONE)
+
+        // Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
+        obj.setTeam(G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
+      }
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
