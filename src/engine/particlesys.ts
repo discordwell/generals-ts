@@ -234,6 +234,7 @@ export class ParticleSystem extends ParticleSystemInfo {
   setControlParticle(p: Particle | null): void { return untranslated('ParticleSystem::setControlParticle') }
   start(): void { return untranslated('ParticleSystem::start') }
   stop(): void { return untranslated('ParticleSystem::stop') }
+  destroy_ParticleSystem(): void { return untranslated('ParticleSystem::destroy') }
   setVelocityMultiplier(value: Coord3D | null): void { return untranslated('ParticleSystem::setVelocityMultiplier') }
   getVelocityMultiplier(): Coord3D | null { return untranslated('ParticleSystem::getVelocityMultiplier') }
   setBurstCountMultiplier(value: number): void { return untranslated('ParticleSystem::setBurstCountMultiplier') }

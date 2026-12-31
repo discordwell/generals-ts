@@ -217,7 +217,7 @@ export class Player extends Snapshot {
   hasAnyBuildFacility(): boolean { return untranslated('Player::hasAnyBuildFacility') }
   updateTeamStates(): void { return untranslated('Player::updateTeamStates') }
   healAllObjects(): void { return untranslated('Player::healAllObjects') }
-  iterateObjects(func: ((...args: any[]) => any) | null, userData: void | null): void { return untranslated('Player::iterateObjects') }
+  iterateObjects<T>(func: (obj: Object, userData: T) => void, userData: T): void { return untranslated('Player::iterateObjects') }
   getDefaultTeam(): Team | null { return untranslated('Player::getDefaultTeam') }
   setBuildList(pBuildList: BuildListInfo | null): void { return untranslated('Player::setBuildList') }
   getBuildList(): BuildListInfo | null { return untranslated('Player::getBuildList') }
