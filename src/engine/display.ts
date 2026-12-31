@@ -116,7 +116,7 @@ export abstract class Display extends SubsystemInterface {
   getWidth(): number { return this.m_width }
   getHeight(): number { return this.m_height }
   /** How wide the part of the screen is that windows are laid out for, after GeneralsX: all of it, unless they are to stand in the middle of a wide one. */
-  getUILayoutWidth(): number { return Comfort.m_centerWindows ? Math.min(this.m_width, Math.round((this.m_height * 16) / 9)) : this.m_width }
+  getUILayoutWidth(): number { return Comfort.m_centerWindows ? Math.min(this.m_width, Math.ceil((this.m_height * 16) / 9)) : this.m_width }
   /** Its left edge. */
   getUILayoutOriginX(): number { return (this.m_width - this.getUILayoutWidth()) >> 1 }
   setBitDepth(bitDepth: number): void { this.m_bitDepth = bitDepth }

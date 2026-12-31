@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage,
+  ProcessAnimateWindowSlideFromLeft, ProcessAnimateWindowSlideFromRight, type Ref,
+} from '../src/engine/all.ts'
+
+const SIZES = [[800, 600], [1024, 768], [1280, 720], [1366, 768], [1600, 1200], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160]] as const
+
+/** A screen of this size, laid out as the page does it with its best settings. */
+function screen(width: number, height: number): Display {
+  Comfort.m_largeText = Comfort.m_centerWindows = true
+  const display = Object.assign(Object.create(Display.prototype) as Display, { m_width: width, m_height: height })
+  G.TheDisplay = display
+  G.TheWritableGlobalData = { m_xResolution: width, m_yResolution: height } as typeof G.TheWritableGlobalData
+  return display
+}
+
+test('text never grows more than the windows in which it stands', () => {
+  const language = new GlobalLanguage()
+  for (const [width, height] of SIZES) {
+    const display = screen(width, height)
+    for (const points of [8, 10, 14, 20]) {
+      const grown = language.adjustFontSize(points) / points
+      assert.ok(grown <= height / 600 && grown <= display.getUILayoutWidth() / 800, `${points} points at ${width}x${height}`)
+    }
+  }
+})
+
+test('windows stand in the middle of a screen that is wider than 16:9', () => {
+  assert.deepEqual([screen(3440, 1440).getUILayoutWidth(), screen(3440, 1440).getUILayoutOriginX()], [2560, 440])
+  for (const [width, height] of SIZES.filter(([width]) => width !== 3440)) assert.deepEqual([screen(width, height).getUILayoutWidth(), screen(width, height).getUILayoutOriginX()], [width, 0])
+})
+
+test('a window that slides in ends at its place, and does not take longer on a larger screen', () => {
+  Clock.timeGetTime = () => 1000
+  const counts = SIZES.flatMap(([width, height]) => {
+    screen(width, height)
+    return [new ProcessAnimateWindowSlideFromRight(), new ProcessAnimateWindowSlideFromLeft()].map(process => {
+      const at = { x: 37, y: 12 }
+      const window = { winGetPosition: (x: Ref<number>, y: Ref<number>) => ((x.value = at.x), (y.value = at.y)), winSetPosition: (x: number, y: number) => ((at.x = x), (at.y = y)) }
+      const animation = new AnimateWindow()
+      animation.m_win = window as unknown as GameWindow
+      process.initAnimateWindow(animation)
+      let count = 0
+      while (!process.updateAnimateWindow(animation)) assert.ok(++count < 1000)
+      assert.deepEqual(at, { x: 37, y: 12 })
+      return count
+    })
+  })
+  assert.ok(Math.max(...counts) <= counts[0]! + 5, counts.join(' '))
+})
+
+test('a row of several lines of large text is as high as they are', () => {
+  G.TheWindowManager = new GameWindowManagerDummy()
+  G.TheDisplayStringManager = { newDisplayString: () => Object.assign(new DisplayStringDummy(), { getSize: (_width: null, height: Ref<number>) => void (height.value = 130) }) as DisplayString } as unknown as typeof G.TheDisplayStringManager
+  const box = new (class extends GameWindow { override winDrawBorder(): void {} })()
+  const list = new _ListboxData()
+  Object.assign(list, { listLength: 3, columns: 1, columnWidth: [100], displayHeight: 400, listData: Array.from({ length: 3 }, () => new _ListEntryRow()) })
+  box.winSetUserData(list)
+  box.winSetSystemFunc(GadgetListBoxSystem)
+  for (let row = 0; row < 2; row++) GadgetListBoxAddEntryText(box, 'text', 0, -1, 0)
+  assert.deepEqual(list.listData!.slice(0, 2).map(row => row.height), [130, 130])
+  assert.ok(list.totalHeight >= 260)
+})
