@@ -230,7 +230,7 @@ export class Drawable extends Thing implements Snapshot {
   getWheelInfo(): TWheelInfo | null { return untranslated('Drawable::getWheelInfo') }
   getLocoInfo(): DrawableLocoInfo | null { return untranslated('Drawable::getLocoInfo') }
   clientOnly_getFirstRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean { return untranslated('Drawable::clientOnly_getFirstRenderObjInfo') }
-  getPristineBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D | null, transforms: Matrix3D | null, maxBones: number): number { return untranslated('Drawable::getPristineBonePositions') }
+  getPristineBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number { return untranslated('Drawable::getPristineBonePositions') }
   getCurrentClientBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D | null, transforms: Matrix3D | null, maxBones: number): number { return untranslated('Drawable::getCurrentClientBonePositions') }
   getCurrentWorldspaceClientBonePositions(boneName: string | null, transform: Matrix3D): boolean { return untranslated('Drawable::getCurrentWorldspaceClientBonePositions') }
   getProjectileLaunchOffset(wslot: WeaponSlotType, specificBarrelToUse: number, launchPos: Matrix3D | null, tur: WhichTurretType, turretRotPos: Coord3D | null, turretPitchPos?: Coord3D | null): boolean { return untranslated('Drawable::getProjectileLaunchOffset') }

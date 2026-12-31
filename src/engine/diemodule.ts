@@ -30,7 +30,7 @@ export class DieMuxData {
   m_exemptStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
   m_requiredStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
   constructor() {  }
-  static getFieldParse(): FieldParse | null { return untranslated('DieMuxData::getFieldParse') }
+  static getFieldParse(): readonly FieldParse[] { return untranslated('DieMuxData::getFieldParse') }
   isDieApplicable(obj: Object | null, damageInfo: DamageInfo | null): boolean { return untranslated('DieMuxData::isDieApplicable') }
 }
 
