@@ -16,18 +16,53 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ArmorUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ArmorUpgrade.cpp and ArmorUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import { ArmorSetType, type Module, type ModuleData, type NameKeyType, StaticNameKey, TerrainDecalType, type Thing, UpgradeModule, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('ArmorUpgrade')
+
+/** An upgrade that sets the flag ARMORSET_PLAYER_UPGRADE, by which the object chooses its armor */
 export class ArmorUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('ArmorUpgrade::ArmorUpgrade') }
-  override destroy(): void { return untranslated('ArmorUpgrade::~ArmorUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ArmorUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ArmorUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ArmorUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ArmorUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('ArmorUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('ArmorUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('ArmorUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ArmorUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override upgradeImplementation(): void {
+    const obj = this.getObject()
+    if (!obj) return
+
+    const body = obj.getBodyModule()
+    if (body) body.setArmorSetFlag(ArmorSetType.ARMORSET_PLAYER_UPGRADE)
+
+    // Unique case for AMERICA to test for upgrade to set flag
+    if (this.isTriggeredBy('Upgrade_AmericaChemicalSuits')) {
+      obj.getDrawable()!.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_CHEMSUIT)
+    }
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

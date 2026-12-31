@@ -16,29 +16,100 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/CostModifierUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: CostModifierUpgrade.cpp and CostModifierUpgrade.h.
 
-import { INI, KindOfMaskType, Module, ModuleData, MultiIniFieldParse, NameKeyType, Player, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, KINDOFMASK_NONE, KindOfMaskType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Player, StaticNameKey, type Thing,
+  UpgradeModule, UpgradeModuleData, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('CostModifierUpgrade')
 
 export class CostModifierUpgradeModuleData extends UpgradeModuleData {
-  m_percentage: number = 0
-  m_kindOf: KindOfMaskType = null as unknown as KindOfMaskType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('CostModifierUpgradeModuleData::buildFieldParse') }
+  m_percentage = 0
+  m_kindOf: KindOfMaskType = KINDOFMASK_NONE.clone()
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<CostModifierUpgradeModuleData>[] = [
+  ['EffectKindOf', KindOfMaskType.parseFromINI, null, 'm_kindOf'],
+  ['Percentage', INI.parsePercentToReal, null, 'm_percentage'],
+  [null, null, null, 0],
+]
+
+/** Upgrade that modifies the cost by a certain percentage */
 export class CostModifierUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('CostModifierUpgrade::CostModifierUpgrade') }
-  override destroy(): void { return untranslated('CostModifierUpgrade::~CostModifierUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('CostModifierUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('CostModifierUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('CostModifierUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('CostModifierUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('CostModifierUpgrade::loadPostProcess') }
-  getCostModifierUpgradeModuleData(): CostModifierUpgradeModuleData | null { return untranslated('CostModifierUpgrade::getCostModifierUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('CostModifierUpgrade::friend_newModuleData') }
-  override onDelete(): void { return untranslated('CostModifierUpgrade::onDelete') }
-  override onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('CostModifierUpgrade::onCapture') }
-  override upgradeImplementation(): void { return untranslated('CostModifierUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('CostModifierUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CostModifierUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getCostModifierUpgradeModuleData(): CostModifierUpgradeModuleData { return this.getModuleData() as CostModifierUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new CostModifierUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, CostModifierUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override onDelete(): void {
+    // if we haven't been upgraded there is nothing to clean up
+    if (this.isAlreadyUpgraded() === false) return
+
+    const player = this.getObject()!.getControllingPlayer()
+    const data = this.getCostModifierUpgradeModuleData()
+    if (player) player.removeKindOfProductionCostChange(data.m_kindOf, data.m_percentage)
+
+    // this upgrade module is now "not upgraded"
+    this.setUpgradeExecuted(false)
+  }
+
+  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    // do nothing if we haven't upgraded yet
+    if (this.isAlreadyUpgraded() === false) return
+
+    const data = this.getCostModifierUpgradeModuleData()
+    if (oldOwner) {
+      oldOwner.removeKindOfProductionCostChange(data.m_kindOf, data.m_percentage)
+      this.setUpgradeExecuted(false)
+    }
+    if (newOwner) {
+      newOwner.addKindOfProductionCostChange(data.m_kindOf, data.m_percentage)
+      this.setUpgradeExecuted(true)
+    }
+  }
+
+  override upgradeImplementation(): void {
+    const player = this.getObject()!.getControllingPlayer()!
+
+    // update the player with another TypeOfProductionCostChange
+    const data = this.getCostModifierUpgradeModuleData()
+    player.addKindOfProductionCostChange(data.m_kindOf, data.m_percentage)
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

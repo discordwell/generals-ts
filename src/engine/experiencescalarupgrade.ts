@@ -16,26 +16,73 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ExperienceScalarUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ExperienceScalarUpgrade.cpp and ExperienceScalarUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import { type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, UpgradeModuleData, type Xfer, ref } from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('ExperienceScalarUpgrade')
 
 export class ExperienceScalarUpgradeModuleData extends UpgradeModuleData {
-  m_addXPScalar: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('ExperienceScalarUpgradeModuleData::buildFieldParse') }
+  m_addXPScalar = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<ExperienceScalarUpgradeModuleData>[] = [
+  ['AddXPScalar', INI.parseReal, null, 'm_addXPScalar'],
+  [null, null, null, 0],
+]
+
+/** UpgradeModule that adds a scalar to the object's experience gain */
 export class ExperienceScalarUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('ExperienceScalarUpgrade::ExperienceScalarUpgrade') }
-  override destroy(): void { return untranslated('ExperienceScalarUpgrade::~ExperienceScalarUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ExperienceScalarUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ExperienceScalarUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ExperienceScalarUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ExperienceScalarUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('ExperienceScalarUpgrade::loadPostProcess') }
-  getExperienceScalarUpgradeModuleData(): ExperienceScalarUpgradeModuleData | null { return untranslated('ExperienceScalarUpgrade::getExperienceScalarUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('ExperienceScalarUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('ExperienceScalarUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('ExperienceScalarUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ExperienceScalarUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getExperienceScalarUpgradeModuleData(): ExperienceScalarUpgradeModuleData { return this.getModuleData() as ExperienceScalarUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new ExperienceScalarUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, ExperienceScalarUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override upgradeImplementation(): void {
+    const data = this.getExperienceScalarUpgradeModuleData()
+
+    //Simply add the xp scalar to the xp tracker!
+    const obj = this.getObject()!
+    const xpTracker = obj.getExperienceTracker()
+    if (xpTracker) {
+      xpTracker.setExperienceScalar(fround(xpTracker.getExperienceScalar() + data.m_addXPScalar))
+    }
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

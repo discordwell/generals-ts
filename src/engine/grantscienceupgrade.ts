@@ -16,27 +16,78 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/GrantScienceUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GrantScienceUpgrade.cpp and GrantScienceUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, ScienceType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ScienceType, StaticNameKey, type Thing, UpgradeModule,
+  UpgradeModuleData, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('GrantScienceUpgrade')
 
 export class GrantScienceUpgradeModuleData extends UpgradeModuleData {
-  m_grantScienceName: string = ''
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('GrantScienceUpgradeModuleData::buildFieldParse') }
+  m_grantScienceName = ''
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<GrantScienceUpgradeModuleData>[] = [
+  ['GrantScience', INI.parseAsciiString, null, 'm_grantScienceName'],
+  [null, null, null, 0],
+]
+
+/** Grants specified science once requirements met (typically an upgrade) */
 export class GrantScienceUpgrade extends UpgradeModule {
-  m_scienceType: ScienceType = 0 as ScienceType
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('GrantScienceUpgrade::GrantScienceUpgrade') }
-  override destroy(): void { return untranslated('GrantScienceUpgrade::~GrantScienceUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('GrantScienceUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('GrantScienceUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('GrantScienceUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('GrantScienceUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('GrantScienceUpgrade::loadPostProcess') }
-  getGrantScienceUpgradeModuleData(): GrantScienceUpgradeModuleData | null { return untranslated('GrantScienceUpgrade::getGrantScienceUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('GrantScienceUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('GrantScienceUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('GrantScienceUpgrade::isSubObjectsUpgrade') }
+  m_scienceType: ScienceType = ScienceType.SCIENCE_INVALID
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new GrantScienceUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getGrantScienceUpgradeModuleData(): GrantScienceUpgradeModuleData { return this.getModuleData() as GrantScienceUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new GrantScienceUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, GrantScienceUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override upgradeImplementation(): void {
+    if (this.m_scienceType === ScienceType.SCIENCE_INVALID) {
+      const data = this.getGrantScienceUpgradeModuleData()
+      this.m_scienceType = G.TheScienceStore!.getScienceFromInternalName(data.m_grantScienceName)
+    }
+
+    const obj = this.getObject()!
+    const player = obj.getControllingPlayer()
+    if (player) {
+      player.grantScience(this.m_scienceType)
+    }
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,28 +16,95 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/CommandSetUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: CommandSetUpgrade.cpp and CommandSetUpgrade.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import { type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, UpgradeModuleData, type Xfer, ref } from './all.ts'
+
+const nk = new StaticNameKey('CommandSetUpgrade')
 
 export class CommandSetUpgradeModuleData extends UpgradeModuleData {
-  m_newCommandSet: string = ''
-  m_newCommandSetAlt: string = ''
-  m_triggerAlt: string = ''
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('CommandSetUpgradeModuleData::buildFieldParse') }
+  m_newCommandSet = ''
+  m_newCommandSetAlt = ''
+  m_triggerAlt = 'none'
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<CommandSetUpgradeModuleData>[] = [
+  ['CommandSet', INI.parseAsciiString, null, 'm_newCommandSet'],
+  ['CommandSetAlt', INI.parseAsciiString, null, 'm_newCommandSetAlt'],
+  ['TriggerAlt', INI.parseAsciiString, null, 'm_triggerAlt'],
+  [null, null, null, 0],
+]
+
+/** UpgradeModule that sets a new override string for Command Set look ups */
 export class CommandSetUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('CommandSetUpgrade::CommandSetUpgrade') }
-  override destroy(): void { return untranslated('CommandSetUpgrade::~CommandSetUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('CommandSetUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('CommandSetUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('CommandSetUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('CommandSetUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('CommandSetUpgrade::loadPostProcess') }
-  getCommandSetUpgradeModuleData(): CommandSetUpgradeModuleData | null { return untranslated('CommandSetUpgrade::getCommandSetUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('CommandSetUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('CommandSetUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('CommandSetUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CommandSetUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getCommandSetUpgradeModuleData(): CommandSetUpgradeModuleData { return this.getModuleData() as CommandSetUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new CommandSetUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, CommandSetUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override upgradeImplementation(): void {
+    const obj = this.getObject()!
+    const data = this.getCommandSetUpgradeModuleData()
+
+    const upgradeTemplate = G.TheUpgradeCenter!.findUpgrade(data.m_triggerAlt)
+
+    if (upgradeTemplate) {
+      const upgradeMask = upgradeTemplate.getUpgradeMask()
+
+      // See if upgrade is found in the player completed upgrades
+      const player = obj.getControllingPlayer()
+      if (player) {
+        if (player.getCompletedUpgradeMask().testForAny(upgradeMask)) {
+          obj.setCommandSetStringOverride(data.m_newCommandSetAlt)
+          G.TheControlBar!.markUIDirty() // Refresh the UI in case we are selected
+          return
+        }
+      }
+
+      // See if upgrade is found in the object completed upgrades
+      if (obj.getObjectCompletedUpgradeMask().testForAny(upgradeMask)) {
+        obj.setCommandSetStringOverride(data.m_newCommandSetAlt)
+        G.TheControlBar!.markUIDirty() // Refresh the UI in case we are selected
+        return
+      }
+    }
+
+    obj.setCommandSetStringOverride(data.m_newCommandSet)
+    G.TheControlBar!.markUIDirty() // Refresh the UI in case we are selected
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

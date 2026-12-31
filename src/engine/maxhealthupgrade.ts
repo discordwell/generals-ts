@@ -16,27 +16,78 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/MaxHealthUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: MaxHealthUpgrade.cpp and MaxHealthUpgrade.h.
 
-import { INI, MaxHealthChangeType, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpgradeModule, UpgradeModuleData, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, TheMaxHealthChangeTypeNames,
+  type Thing, UpgradeModule, UpgradeModuleData, type Xfer, ref,
+} from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('MaxHealthUpgrade')
 
 export class MaxHealthUpgradeModuleData extends UpgradeModuleData {
-  m_addMaxHealth: number = 0
-  m_maxHealthChangeType: MaxHealthChangeType = 0 as MaxHealthChangeType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpgradeModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('MaxHealthUpgradeModuleData::buildFieldParse') }
+  m_addMaxHealth = 0
+  m_maxHealthChangeType: MaxHealthChangeType = MaxHealthChangeType.SAME_CURRENTHEALTH
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpgradeModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<MaxHealthUpgradeModuleData>[] = [
+  ['AddMaxHealth', INI.parseReal, null, 'm_addMaxHealth'],
+  ['ChangeType', INI.parseIndexList, TheMaxHealthChangeTypeNames, 'm_maxHealthChangeType'],
+  [null, null, null, 0],
+]
+
+/** UpgradeModule that increases an object's maximum health */
 export class MaxHealthUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('MaxHealthUpgrade::MaxHealthUpgrade') }
-  override destroy(): void { return untranslated('MaxHealthUpgrade::~MaxHealthUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('MaxHealthUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('MaxHealthUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('MaxHealthUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('MaxHealthUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('MaxHealthUpgrade::loadPostProcess') }
-  getMaxHealthUpgradeModuleData(): MaxHealthUpgradeModuleData | null { return untranslated('MaxHealthUpgrade::getMaxHealthUpgradeModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('MaxHealthUpgrade::friend_newModuleData') }
-  override upgradeImplementation(): void { return untranslated('MaxHealthUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('MaxHealthUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new MaxHealthUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getMaxHealthUpgradeModuleData(): MaxHealthUpgradeModuleData { return this.getModuleData() as MaxHealthUpgradeModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new MaxHealthUpgradeModuleData()
+    if (ini) ini.initFromINIMultiProc(data, MaxHealthUpgradeModuleData.buildFieldParse)
+    return data
+  }
+
+  override upgradeImplementation(): void {
+    const data = this.getMaxHealthUpgradeModuleData()
+
+    const obj = this.getObject()!
+
+    const body = obj.getBodyModule()
+    if (body) {
+      body.setMaxHealth(fround(body.getMaxHealth() + data.m_addMaxHealth), data.m_maxHealthChangeType)
+    }
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

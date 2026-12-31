@@ -16,18 +16,45 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/LocomotorSetUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: LocomotorSetUpgrade.cpp and LocomotorSetUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import { type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('LocomotorSetUpgrade')
+
+/** An upgrade that makes the object use its upgraded locomotors */
 export class LocomotorSetUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('LocomotorSetUpgrade::LocomotorSetUpgrade') }
-  override destroy(): void { return untranslated('LocomotorSetUpgrade::~LocomotorSetUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('LocomotorSetUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('LocomotorSetUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('LocomotorSetUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('LocomotorSetUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('LocomotorSetUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('LocomotorSetUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('LocomotorSetUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new LocomotorSetUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override upgradeImplementation(): void {
+    const ai = this.getObject()!.getAIUpdateInterface()
+    if (ai) ai.setLocomotorUpgrade(true)
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
