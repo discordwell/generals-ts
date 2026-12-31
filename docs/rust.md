@@ -24,6 +24,7 @@ Milliseconds for the middle frame, in brackets for the slow one (95 of 100), all
 | Millions of instructions of the first thread there, with 1 thread and with 8 | 31 and 3.7 | 25 and 7.9 | 24 and 5.9 | 30 | |
 
 On one thread this shape does a third more work than the rows, since its batches are made for any class of modules. It makes up for that with threads: hardly anything is left that only one of them can do. With eight the times on workers as full as ours jump too much to be put down here.
+In Chromium a frame takes about a quarter longer than natively on the same worker, on one thread, with the same checksums: 1.42 ms for the first line, where natively it was 1.10 there.
 
 - **From the pools:** structs and names as in the C++, references that are numbers, a deed that has the whole world and reads like the original, and a translator from the TypeScript (it writes 94 of 100 statements).
 - **From the rows:** what somebody is told he does himself, side by side with others, and the cells are filled by all threads. With eight threads the first one then has 12 to 19 of 100 of the work, where with the pools alone it had 31 to 51.
