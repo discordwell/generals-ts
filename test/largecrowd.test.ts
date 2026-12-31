@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AIAttackMoveToState, type AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
+import { AIAttackMoveToState, AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, Large, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
 
 function unitAt(x: number, y: number, id: number, long = 12): GameObject {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, long, 8)
@@ -58,4 +58,12 @@ test('who attacks on his way is awake in the frame in which he may look for a ta
     return state.canRest()
   }
   assert.deepEqual([at(100), at(153), at(155), at(160), at(200)], [true, true, false, false, false])
+})
+
+test('two units in a large battle that touch while one of them leaves the map do not end the game', () => {
+  G.TheGameLogic = { getFrame: () => 1 } as unknown as typeof G.TheGameLogic
+  Large.on = true
+  const touches = (AIUpdateInterface.prototype.processCollision as (this: object, ...rest: unknown[]) => boolean).call({ isAiInDeadState: () => false, m_ignoreCollisionsUntil: 2 }, null, { friend_getPartitionData: () => null })
+  Large.on = false
+  assert.equal(touches, false)
 })

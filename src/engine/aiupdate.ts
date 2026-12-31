@@ -2112,7 +2112,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
    * Also determines whether objects are blocked, and if so, if they are stuck. jba.
    */
   processCollision(physics: PhysicsBehavior | null, other: Object | null): boolean {
-    if (Large.on && other!.friend_getPartitionData()!.m_place >= 0 && !this.isAiInDeadState()) return false // LargeCrowd.steer keeps them apart.
+    if (Large.on && (other!.friend_getPartitionData()?.m_place ?? -1) >= 0 && !this.isAiInDeadState()) return false // LargeCrowd.steer keeps them apart. Who has got in somewhere in this frame is no longer on the map.
     if (this.m_ignoreCollisionsUntil > G.TheGameLogic!.getFrame()) return false
 
     if (this.m_canPathThroughUnits) return false
