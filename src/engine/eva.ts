@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Eva.h. Take this line away when the file is translated.
 
-import { type AudioEventRTS, EvaMessage, type FieldParse, INI, Player, SubsystemInterface, untranslated } from './all.ts'
+import { type AudioEventRTS, EvaMessage, type FieldParse, INI, Player, type Ref, SubsystemInterface, untranslated } from './all.ts'
 
 export class EvaSideSounds {
   m_side: string = ''
@@ -69,7 +69,7 @@ export class Eva extends SubsystemInterface {
   getEvaCheckInfo(name: string): EvaCheckInfo | null { return untranslated('Eva::getEvaCheckInfo') }
   setShouldPlay(messageToPlay: EvaMessage): void { return untranslated('Eva::setShouldPlay') }
   setEvaEnabled(enabled: boolean): void { return untranslated('Eva::setEvaEnabled') }
-  static parseEvaMessageFromIni(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('Eva::parseEvaMessageFromIni') }
+  static parseEvaMessageFromIni(ini: INI, instance: unknown, store: Ref<EvaMessage>, userData: unknown): void { return untranslated('Eva::parseEvaMessageFromIni') }
   isTimeForCheck(messageToTest: EvaMessage, currentFrame: number): boolean { return untranslated('Eva::isTimeForCheck') }
   messageShouldPlay(messageToTest: EvaMessage, currentFrame: number): boolean { return untranslated('Eva::messageShouldPlay') }
   static shouldPlayLowPower(localPlayer: Player | null): boolean { return untranslated('Eva::shouldPlayLowPower') }
