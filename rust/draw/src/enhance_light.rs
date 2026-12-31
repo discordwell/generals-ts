@@ -681,7 +681,7 @@ fn passes() -> Passes {
 
 /// How deep the darkest place of a picture lies below the brightest one, in the world, and how strong the shine is.
 const DEEP: &str = "1.";
-const DEEP_GROUND: &str = "1.3";
+pub const DEEP_GROUND: &str = "1.3";
 const SHINE: &str = ".6";
 
 /// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.
@@ -751,8 +751,9 @@ vec3 bent(vec3 n, vec3 world, float beside, float above, float deep) {
 const ON_GROUND: &str = "
 uniform vec4 suns[7];
 uniform vec4 lights[3 * LIGHTS];
-vec3 onGround(vec3 light, float beside, float above) {
-  vec3 n = normalize(upward), uneven = bent(n, world, beside, above, DEEP), all = suns[0].rgb, there = all;
+// `n`: where the ground looks as a whole, `uneven`: where it does at this point
+vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
+  vec3 all = suns[0].rgb, there = all;
   for (int i = 0; i < 3; i++) {
     all += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, n), 0., 1.);
     there += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, uneven), 0., 1.5);
@@ -771,6 +772,10 @@ vec3 onGround(vec3 light, float beside, float above) {
     there += strength * (hue.rgb * clamp(dot(way, uneven), 0., 1.5) + lights[3 * i + 2].rgb);
   }
   return min(light, 1.) * there / max(all, .004);
+}
+vec3 onGround(vec3 light, float beside, float above) {
+  vec3 n = normalize(upward);
+  return lightAt(light, n, bent(n, world, beside, above, DEEP));
 }
 ";
 

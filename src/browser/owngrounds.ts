@@ -1,0 +1,101 @@
+// "Enhanced": which of the grounds that we have drawn ourselves (rust/paint) stands for a kind of ground of the player's game. It follows from the words by which his own rules name and class that kind, and from his picture of it
+// come only the middle colour, how far it goes from that and to which other colour. All of it is worked out here, on his machine.
+
+import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
+
+/** In the order of rust/paint/src/ground.rs */
+export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'rock', 'cliff', 'grass', 'tufts', 'snow', 'snowy rock', 'concrete', 'asphalt', 'cobbles', 'thaw'] as const
+type Kind = (typeof KINDS)[number]
+
+/** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
+const BY_WORDS: [RegExp, Kind | null][] = [
+  [/transition|blend|edge|parking|spill|toxic|wood|road|crop/i, null],
+  [/(cliff|rock).*snow|snow.*(cliff|rock)|snow_rugged/i, 'snowy rock'],
+  [/(sand|grass|dirt).*snow/i, 'thaw'],
+  [/snow/i, 'snow'],
+  [/cliff/i, 'cliff'],
+  [/rocky|gravel|pebble|rubble/i, 'gravel'],
+  [/cobble|pav(ing|ement)/i, 'cobbles'],
+  [/rock/i, 'rock'],
+  [/grassy/i, 'tufts'],
+  [/grass|lawn|meadow/i, 'grass'],
+  [/concrete|cement/i, 'concrete'],
+  [/asphalt|tarmac/i, 'asphalt'],
+  [/wavy|dune|ripple/i, 'dunes'],
+  [/dirt|mud|earth|soil/i, 'earth'],
+  [/sand|desert|beach/i, 'sand'],
+]
+/** For names that say nothing */
+const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, 'cliff'], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
+
+/** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
+const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], rock: [1, 0, -1], cliff: [1, 0, -1], dunes: [1, 0, -1] }
+
+function kindOf({ name }: TXTextureClass): number {
+  const found = BY_WORDS.find(([words]) => words.test(name)) ?? BY_CLASS.find(([words]) => words.test(terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0] ?? ''))
+  return found?.[1] ? KINDS.indexOf(found[1]) : 0xff
+}
+
+const bright = (r: number, g: number, b: number): number => 0.3 * r + 0.59 * g + 0.11 * b
+/** Points of a tile that are left out, where all of them are looked at */
+const STEP = 3
+
+/** All colours of a tile, at 64 or fewer points on a side */
+function coloursOf(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass, width: number, step: number): number[] {
+  const points: number[] = []
+  for (let tile = firstTile; tile < firstTile + numTiles; tile++) {
+    const bytes = map.getSourceTile(tile)?.getRGBDataForWidth(width)
+    for (let at = 0; bytes && at < bytes.length; at += 4 * step) points.push(bytes[at + 2]! / 255, bytes[at + 1]! / 255, bytes[at]! / 255)
+  }
+  return points
+}
+
+/** The middle colour, how far a point usually is from it as a part of it, and the colour to which it goes when its brightness is taken away. */
+function lookAt(points: number[], other: [number, number, number]): [middle: number[], contrast: number, tone: number[]] {
+  const sum = [0, 0, 0]
+  for (let at = 0; at < points.length; at++) sum[at % 3]! += points[at]!
+  const count = Math.max(1, points.length / 3), middle = sum.map(k => k / count), whole = Math.max(0.01, bright(middle[0]!, middle[1]!, middle[2]!))
+  const spread = new Float64Array(9)
+  let far = 0
+  for (let at = 0; at < points.length; at += 3) {
+    const k = bright(points[at]!, points[at + 1]!, points[at + 2]!) / whole, rest = middle.map((colour, i) => points[at + i]! - k * colour)
+    far += (k - 1) ** 2
+    for (let i = 0; i < 9; i++) spread[i]! += rest[i % 3]! * rest[Math.floor(i / 3)]! / count
+  }
+  // Which way they lie the farthest apart
+  let way: number[] = [...other]
+  for (let round = 0; round < 8; round++) {
+    const next = [0, 1, 2].map(i => spread[3 * i]! * way[0]! + spread[3 * i + 1]! * way[1]! + spread[3 * i + 2]! * way[2]!), long = Math.hypot(...next)
+    if (long < 1e-9) break
+    way = next.map(k => k / long)
+  }
+  const long = Math.hypot(...way), along = way.map(k => k / long), sign = along.reduce((all, k, i) => all + k * other[i]!, 0) < 0 ? -1 : 1
+  const wide = Math.sqrt(along.reduce((all, k, i) => all + k * [0, 1, 2].reduce((all, j) => all + spread[3 * i + j]! * along[j]!, 0), 0))
+  return [middle, Math.sqrt(far / count), along.map(k => sign * wide * k)]
+}
+
+/** Snow whose points lie so far apart has earth or grass in it. */
+const PATCHY = 0.12
+const PATCHY_KINDS: readonly Kind[] = ['thaw', 'snowy rock']
+
+/** What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. */
+export function ownGrounds(map: WorldHeightMap): Uint32Array {
+  const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
+  classes.forEach((tile, i) => {
+    let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff
+    const at = 12 * i
+    words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, 0xff], at)
+    if (kind === 0xff) return
+    // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
+    const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
+    const [middle, all] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
+    if (KINDS[kind] === 'snow' && all > PATCHY) kind = KINDS.indexOf('thaw')
+    words[at + 3] = kind
+    const most = (PATCHY_KINDS.includes(KINDS[kind]!) ? 0.4 : 0.12) * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
+    numbers.set(middle, at + 4)
+    numbers[at + 7] = Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
+    numbers.set(tone.map(k => Math.min(1, most) * k), at + 8)
+    numbers[at + 11] = Math.min(0.25, Math.max(0.03, broad))
+  })
+  return words
+}

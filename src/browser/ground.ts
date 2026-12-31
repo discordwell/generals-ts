@@ -5,8 +5,9 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
+import { ownGrounds } from './owngrounds.ts'
 
-const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4
+const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
 const SQUARE = 32
@@ -127,6 +128,9 @@ export class GroundTeller {
     const head = new Words()
     head.words([NEW, columns, rows, map.getBorderSizeInline()])
     head.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE, 1 / TEXTURE_WIDTH, 1 / map.m_terrainTexHeight])
+    const own = ownGrounds(map)
+    head.words([OWN, own.length / 12])
+    head.words(own)
     this.send(head.take())
     for (let y = 0; y < rows - 1; y += STRIP) this.tellCells(map, 0, y, columns - 1, Math.min(rows - 1, y + STRIP))
     this.tellThirds(map, 0, 0, columns, rows)

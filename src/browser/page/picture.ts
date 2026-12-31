@@ -6,6 +6,7 @@ import { graphicsOf } from '../d3d8.ts'
 import { CratePlayer } from '../crateplay.ts'
 import { Player } from '../d3d8play.ts'
 import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
+import { paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
 import { type Chosen, Graphics } from './graphics.ts'
@@ -25,6 +26,9 @@ const link = linkTo(self as unknown as Worker)
 const failed = (error: unknown): void => link.send('failed', error instanceof Error ? `${error.message}\n\n${error.stack}` : String(error))
 self.addEventListener('error', event => failed(event.error ?? event.message))
 self.addEventListener('unhandledrejection', event => failed(event.reason))
+
+// The worker that draws starts more of this script, which only paint.
+link.on<number[]>('paint', kinds => void crate?.then(module => module && paintHere(link, module, kinds)))
 
 const KEPT = 600
 /** Of the last pictures and tapes: milliseconds of a picture, until the card had drawn it, of taking a tape in, megabytes of a tape, draws. */

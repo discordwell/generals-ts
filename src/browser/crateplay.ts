@@ -3,6 +3,7 @@
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
+import { OwnGrounds } from './ownpaint.ts'
 
 export class CratePlayer implements CrateHere {
   private readonly gl: WebGL2RenderingContext
@@ -17,12 +18,17 @@ export class CratePlayer implements CrateHere {
   private isNew = true
   private enhance = 0
   private strength = 1
+  readonly own: OwnGrounds
 
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) {
     this.gl = gl
     this.module = module
+    this.own = new OwnGrounds(gl)
     new Drawing(gl, module).destroy() // Whoever cannot make one says so now.
   }
+
+  /** How many of our own pictures are still being drawn: ownpaint.ts */
+  get waiting(): number { return this.own.waiting }
 
   private get now(): Drawing | null { return this.gl.isContextLost() ? (this.drawing = null) : this.drawing }
 
@@ -34,7 +40,13 @@ export class CratePlayer implements CrateHere {
     this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
   }
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.now?.addTexture(number, texture, isFlat, filters) }
-  drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number): void { this.now?.drawGround(part, turn, numbers, phase) }
+  drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void {
+    const drawing = this.now
+    if (!drawing) return
+    drawing.setEnhance(enhance, strength)
+    if (enhance >> 8 >= 2) this.own.look(drawing)
+    drawing.drawGround(part, turn, numbers, phase)
+  }
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.now?.swapTexture(from, to) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     const drawing = this.now

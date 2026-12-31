@@ -27,6 +27,10 @@ interface Exports {
   begin(): number
   draw_part(part: number, kept: number): void
   draw_ground(part: number): void
+  own_grounds(): number
+  set_own_grounds(looks: number, slopes: number): void
+  paint_ground(kind: number, size: number): number
+  painted_slope(): number
 }
 
 /** Pictures of one size and kind, one for each colour of a player or a single one. */
@@ -62,13 +66,14 @@ export class Drawing {
   /** Those that somebody else has made. */
   private readonly borrowed = new Set<WebGLTexture>()
 
-  constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
-    this.gl = gl
-    gl.getExtension('WEBGL_compressed_texture_s3tc')
+  /** Without a card for whoever only wants `paintGround`. */
+  constructor(gl: WebGL2RenderingContext | null, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
+    this.gl = gl!
+    gl?.getExtension('WEBGL_compressed_texture_s3tc')
     let crate: Exports | null = null
     const memory = (): WebAssembly.Memory => crate!.memory
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
-    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects, onBound) })
+    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl!, memory, this.objects, onBound) })
     this.crate = crate = instance.exports as unknown as Exports
     crate._initialize?.()
   }
@@ -137,6 +142,19 @@ export class Drawing {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void {
     const number = this.objects.indexOf(from)
     if (number > 0) this.objects[number] = to
+  }
+  /** A bit for each kind of ground that the map has and that we have drawn ourselves: rust/paint */
+  ownGrounds(): number { return this.crate.own_grounds() }
+  /** Two arrays with them, and the layer of each kind, or -1: src/browser/ownpaint.ts */
+  setOwnGrounds(looks: WebGLTexture, slopes: WebGLTexture, layers: Int32Array): void {
+    this.borrowed.add(looks).add(slopes)
+    this.put(new Uint32Array(layers))
+    this.crate.set_own_grounds(this.numberOf(looks), this.numberOf(slopes))
+  }
+  /** Grain, tone, height and spots of each point, a byte each, and its two slopes: `Picture` of rust/paint/src/ground.rs */
+  paintGround(kind: number, size: number): [look: ArrayBuffer, slope: ArrayBuffer] {
+    const look = this.crate.paint_ground(kind, size), { buffer } = this.crate.memory
+    return [buffer.slice(look, look + 4 * size * size), buffer.slice(this.crate.painted_slope(), this.crate.painted_slope() + 2 * size * size)] as [ArrayBuffer, ArrayBuffer]
   }
   /** `Weather` of scene.rs */
   setWeather(weather: Float32Array): void {

@@ -1,0 +1,76 @@
+//! Lays the pictures of the crate out so that one can look at them: paint FOLDER [KIND...], a PPM for each.
+//!
+//! On the left as from the usual camera of the game on a screen with small points, 9 of them in a unit of the map, on the right from twice as far. A sun from above left, and a colour that the ground may have.
+#![allow(clippy::disallowed_methods)]
+
+use std::io::Write;
+use std::time::Instant;
+
+use paint::ground::{KINDS, Kind, Picture, paint};
+
+/// The middle colour, and what the tone does to it
+fn colours(kind: Kind) -> ([f32; 3], [f32; 3], f32) {
+    match kind {
+        Kind::Sand => ([0.70, 0.60, 0.46], [-0.05, 0.0, 0.10], 0.16),
+        Kind::Dunes => ([0.74, 0.62, 0.45], [0.04, 0.0, -0.05], 0.16),
+        Kind::Earth => ([0.50, 0.40, 0.29], [-0.04, 0.01, 0.10], 0.22),
+        Kind::Gravel => ([0.55, 0.49, 0.40], [-0.06, 0.0, 0.10], 0.24),
+        Kind::Rock => ([0.50, 0.45, 0.38], [0.05, 0.0, -0.06], 0.22),
+        Kind::Cliff => ([0.55, 0.45, 0.34], [0.08, 0.0, -0.10], 0.24),
+        Kind::Grass => ([0.32, 0.36, 0.18], [0.22, 0.10, 0.10], 0.28),
+        Kind::Tufts => ([0.60, 0.53, 0.36], [-0.16, 0.0, -0.18], 0.20),
+        Kind::Snow => ([0.84, 0.86, 0.90], [-0.05, -0.01, 0.03], 0.07),
+        Kind::SnowyRock => ([0.68, 0.69, 0.72], [0.02, -0.02, -0.06], 0.36),
+        Kind::Concrete => ([0.56, 0.55, 0.52], [0.02, 0.0, -0.04], 0.13),
+        Kind::Asphalt => ([0.30, 0.30, 0.31], [0.03, 0.0, -0.03], 0.20),
+        Kind::Thaw => ([0.62, 0.60, 0.58], [0.06, 0.0, -0.12], 0.30),
+        Kind::Cobbles => ([0.46, 0.43, 0.39], [0.05, 0.0, -0.06], 0.26),
+    }
+}
+
+fn point(kind: Kind, Picture { size, look, slope }: &Picture, x: usize, y: usize) -> [f32; 3] {
+    let at = y % size * size + x % size;
+    let (middle, other, contrast) = colours(kind);
+    let [fine, tone, _, broad] = look[at].map(|k| k as f32 / 127.5 - 1.0);
+    let [across, up] = slope[at].map(|k| k as f32 / 127.0);
+    let sun = (1.0 + 0.9 * (across * 0.7 - up * 0.7)).max(0.0) / (1.0 + across * across + up * up).sqrt();
+    let light = (1.0 + 2.9 * contrast * (0.7 * fine + 0.5 * broad)) * (0.6 + 0.4 * sun);
+    std::array::from_fn(|k| middle[k] * light * (1.0 + 2.0 * other[k] * tone))
+}
+
+fn main() -> std::io::Result<()> {
+    let mut words = std::env::args().skip(1);
+    let folder = words.next().expect("paint FOLDER [KIND...]");
+    let wanted: Vec<String> = words.map(|word| word.to_lowercase()).collect();
+    std::fs::create_dir_all(&folder)?;
+    for kind in KINDS {
+        let name = format!("{kind:?}").to_lowercase();
+        if !wanted.is_empty() && !wanted.contains(&name) {
+            continue;
+        }
+        let begun = Instant::now();
+        let picture = paint(kind, 1024);
+        println!("{name}: {} ms", begun.elapsed().as_millis());
+        let (width, height) = (1080, 720);
+        let step = 1024.0 / kind.extent();
+        let mut bytes = Vec::with_capacity(3 * width * height);
+        for y in 0..height {
+            for x in 0..width {
+                let (zoom, x) = if x < 720 { (step / 9.0, x) } else { (step / 4.5, x - 720) };
+                // As many points as fall into one of the screen
+                let many = 4;
+                let mut sum = [0.0; 3];
+                for i in 0..many * many {
+                    let [u, v] = [(x, i % many), (height - 1 - y, i / many)].map(|(k, part)| (k as f32 + (part as f32 + 0.5) / many as f32) * zoom);
+                    let colour = point(kind, &picture, u as usize, v as usize);
+                    sum = std::array::from_fn(|k| sum[k] + colour[k]);
+                }
+                bytes.extend(sum.map(|k| (k / (many * many) as f32 * 255.0).clamp(0.0, 255.0) as u8));
+            }
+        }
+        let mut file = std::fs::File::create(format!("{folder}/{name}.ppm"))?;
+        write!(file, "P6\n{width} {height}\n255\n")?;
+        file.write_all(&bytes)?;
+    }
+    Ok(())
+}

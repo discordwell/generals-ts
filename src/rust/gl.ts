@@ -116,6 +116,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     read_buffer: attachment => gl.readBuffer(attachment!),
     clear_color_buffer: index => gl.clearBufferfv(gl.COLOR, index!, [0, 0, 0, 0]),
     draw_buffers: count => gl.drawBuffers(Array.from({ length: count! }, (_, i) => gl.COLOR_ATTACHMENT0 + i)),
+    generate_mipmap: target => gl.generateMipmap(target!),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
     draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),
     draw_elements: (mode, count, kind, offset) => gl.drawElements(mode!, count!, kind!, offset!),

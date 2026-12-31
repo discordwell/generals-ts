@@ -34,6 +34,7 @@ pub const TEXTURE_WRAP_T: u32 = 0x2803;
 pub const NEAREST: u32 = 0x2600;
 pub const LINEAR: u32 = 0x2601;
 pub const LINEAR_MIPMAP_NEAREST: u32 = 0x2701;
+pub const LINEAR_MIPMAP_LINEAR: u32 = 0x2703;
 pub const REPEAT: u32 = 0x2901;
 pub const CLAMP_TO_EDGE: u32 = 0x812f;
 
@@ -152,6 +153,7 @@ functions! {
     draw_buffers(count: u32);
     read_buffer(attachment: u32);
     clear_color_buffer(index: i32);
+    generate_mipmap(target: u32);
     draw_arrays(mode: u32, first: u32, count: u32);
     draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);

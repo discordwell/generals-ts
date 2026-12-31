@@ -273,6 +273,14 @@ export async function drawBeside(numbers: number[]): Promise<string> {
   const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
   const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
   const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!
+  // Pictures that we have drawn ourselves are made when they are wanted for the first time.
+  for (const number of numbers) {
+    player.enhance = number
+    do {
+      player.draw(1)
+      await new Promise(resolve => setTimeout(resolve, 20))
+    } while (player.crate && player.crate.waiting > 0)
+  }
   let x = 0
   OffscreenCanvas.prototype.transferToImageBitmap = function () {
     const picture = own.call(this)

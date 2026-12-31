@@ -547,8 +547,7 @@ impl Scene {
         let pictures = [TILES, CLOUDS, NOISE, SHROUD].map(|number| self.skins[&number].texture);
         let View { camera, place, time, .. } = self.view;
         if let Some(ground) = &mut self.ground {
-            ground.is_fine = self.enhance.light >= enhance_light::FINE;
-            ground.draw_alone(camera, place, self.weather.shroud, time * 0.001 % 100.0, pictures, &self.frames.lights);
+            ground.draw_alone(camera, place, self.weather.shroud, time * 0.001 % 100.0, pictures, &self.frames.lights, self.enhance);
         }
     }
 

@@ -4,6 +4,7 @@
 pub mod effects;
 pub mod enhance;
 pub mod enhance_curves;
+pub mod enhance_ground;
 pub mod enhance_light;
 pub mod enhance_shapes;
 pub mod format;

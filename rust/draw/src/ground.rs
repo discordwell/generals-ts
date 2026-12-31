@@ -25,7 +25,9 @@
 
 use std::ops::Range;
 
-use crate::enhance_light;
+use crate::enhance::Enhance;
+use crate::enhance_ground::{self, Own};
+use crate::enhance_light::{self, FINE};
 use crate::format::{Light, Plain, words};
 use crate::gl;
 use crate::model::Words;
@@ -54,6 +56,7 @@ const SUN: u32 = 1; // a Sun and the lamps of the map, Lights
 const CELLS: u32 = 2; // the first column and row, how many of them; the heights of all their corners, a byte each, filled up to whole words; the cells
 const STRETCHED: u32 = 3; // the first one, how many; four places in the texture for each
 const THIRDS: u32 = 4; // how many; a Third for each, by rows. The old ones are gone.
+const OWN: u32 = 5; // how many tiles the map has; a Class of enhance_ground.rs for each. Before the cells
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -85,11 +88,27 @@ struct Sun {
     lamps: u32,
 }
 impl Plain for Sun {}
+impl Sun {
+    /// The way to the first sun, and how much of the light on level ground is its own
+    fn towards(&self) -> [f32; 4] {
+        let [way, colour] = self.suns[0];
+        let long = dot(way, way).sqrt();
+        if long == 0.0 {
+            return [0.0, 0.0, 1.0, 0.0];
+        }
+        let [x, y, z] = way.map(|k| k / long);
+        let bright = |colour: Vector| colour[0] + colour[1] + colour[2];
+        let (own, all) =
+            (bright(colour) * clamp(way[2]), self.suns.iter().map(|[way, colour]| bright(*colour) * clamp(way[2])).sum::<f32>() + bright(self.ambient));
+        [x, y, z, if all > 0.0 { own / all } else { 0.0 }]
+    }
+}
 
 /// A picture is a place in the texture of the ground: 15 bits for the column and, 16 further up, for the row of the point above left in a square of 32 points. With the highest bit it is the number of a stretched one.
 type Picture = u32;
 
-/// `first`, `second`, how much of the second one there is at each corner (below left, below right, above right, above left), and whether the cell is cut from below right to above left
+/// `first`, `second`, how much of the second one there is at each corner (below left, below right, above right, above left), and whether the cell is cut from below right to above left. Behind that bit, from the 8th and the
+/// 16th on, the classes of both in enhance_ground.rs.
 type Cell = [u32; 4];
 
 #[repr(C)]
@@ -136,8 +155,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said`, of the lights and of the suns in enhance_light.rs
-    places: [i32; 3],
+    /// Of `Said`, of the lights, of the suns in enhance_light.rs and of the sun in enhance_ground.rs
+    places: [i32; 4],
 }
 
 /// What a program is told: `said` in the shader
@@ -194,10 +213,9 @@ pub struct Ground {
     cuts: usize,
     rows_seen: Range<u32>,
     seen_by: Option<([[f32; 4]; 4], bool)>,
-    /// By into how many a cell is cut (not, or `CUTS`), `Part`, how many are thrown and `is_fine`
-    programs: [[[[Option<Program>; 2]; 3]; 3]; 3],
-    /// Light for each point: enhance_light.rs
-    pub is_fine: bool,
+    /// By into how many a cell is cut (not, or `CUTS`), `Part`, how many are thrown, whether each point has its light (enhance_light.rs), and whether what we have drawn ourselves is in it (enhance_ground.rs)
+    programs: [[[[[Option<Program>; 2]; 2]; 3]; 3]; 3],
+    pub own: Own,
 }
 
 impl Ground {
@@ -220,6 +238,7 @@ impl Ground {
                 CELLS => ground.take_cells(&mut from)?,
                 STRETCHED => ground.take_stretched(&mut from)?,
                 THIRDS => ground.take_thirds(&mut from)?,
+                OWN => ground.own.take(&mut from)?,
                 _ => return None,
             }
         }
@@ -243,16 +262,16 @@ impl Ground {
         let (corners, cells) = (texture(gl::RGBA8, columns, rows), texture(gl::RGBA32UI, columns - 1, rows - 1));
         let mut stretched = Table::new(STRETCHED_A_ROW as u32 * 2, gl::RGBA32F);
         stretched.grow(1);
-        let (arrays, [list_buffer, thirds_buffer], programs) = match old {
+        let (arrays, [list_buffer, thirds_buffer], programs, own) = match old {
             Some(old) => {
                 for texture in [old.corners, old.cells, old.stretched.texture] {
                     gl::delete_texture(texture);
                 }
-                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs)
+                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next())
             }
             None => {
                 let (arrays, buffers) = arrays();
-                (arrays, buffers, Default::default())
+                (arrays, buffers, Default::default(), Own::default())
             }
         };
 
@@ -279,7 +298,7 @@ impl Ground {
             follows: Vec::new(),
             is_smooth: false,
             programs,
-            is_fine: false,
+            own,
         })
     }
 
@@ -298,9 +317,12 @@ impl Ground {
             let at = (row * columns + left) as usize;
             self.heights[at..at + across].copy_from_slice(heights);
         }
-        let cells = from.rows::<Cell>((width * height) as usize)?;
+        let mut cells = from.rows::<Cell>((width * height) as usize)?.to_vec();
+        for cell in &mut cells {
+            cell[3] = cell[3] & 1 | self.class_of(cell[0]) << 8 | self.class_of(cell[1]) << 16;
+        }
         gl::bind_texture(gl::TEXTURE_2D, self.cells);
-        gl::fill_texture(gl::TEXTURE_2D, 0, left, below, 0, width, height, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(cells));
+        gl::fill_texture(gl::TEXTURE_2D, 0, left, below, 0, width, height, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(&cells[..]));
 
         let pieces_across = (columns - 1).div_ceil(PIECE);
         // A corner on the side of a piece belongs to the one before it too, and says how round the ground is at its neighbours.
@@ -342,7 +364,10 @@ impl Ground {
 
     fn take_thirds(&mut self, from: &mut Words) -> Option<()> {
         let count = from.word()? as usize;
-        let thirds = from.rows::<Third>(count)?;
+        let mut thirds = from.rows::<Third>(count)?.to_vec();
+        for third in &mut thirds {
+            third.is_flipped = third.is_flipped & 1 | self.class_of(third.picture) << 8;
+        }
         let mut at = 0;
         for (row, first) in self.thirds.iter_mut().enumerate() {
             while at < count && ((thirds[at].place >> 16) as usize) < row {
@@ -351,9 +376,20 @@ impl Ground {
             *first = at as u32;
         }
         gl::bind_buffer(gl::ARRAY_BUFFER, self.thirds_buffer);
-        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(thirds) as u32, gl::STATIC_DRAW);
-        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, thirds);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&thirds[..]) as u32, gl::STATIC_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &thirds);
         Some(())
+    }
+
+    /// Of which tile it is a part
+    fn class_of(&self, picture: Picture) -> u32 {
+        if picture < 1 << 31 {
+            return self.own.class_at(picture & 0xffff, picture >> 16);
+        }
+        let at = (picture & 0x7fff_ffff) as usize * 2;
+        let Some([one, two]) = self.places.get(at..at + 2) else { return 0 };
+        let [u, v] = [0, 1].map(|k| 0.25 * (one[k] + one[k + 2] + two[k] + two[k + 2]) / self.head.texel[k]);
+        self.own.class_at(u as u32, v as u32)
     }
 
     fn height(&self, column: u32, row: u32) -> f32 {
@@ -552,7 +588,7 @@ impl Ground {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
     }
 
-    pub fn draw(&mut self, part: Part, turn: &Turn, lights: &[Light]) {
+    pub fn draw(&mut self, part: Part, turn: &Turn, lights: &[Light], enhance: Enhance) {
         gl::active_texture(gl::TEXTURE0 + CORNERS);
         self.send_changed();
         self.look(&turn.camera);
@@ -563,7 +599,11 @@ impl Ground {
         }
         self.bind_tables();
         let thrown = turn.count.min(2);
-        let is_fine = self.is_fine && part != Part::Bare;
+        let is_fine = enhance.light >= FINE && part != Part::Bare;
+        let is_own = part != Part::Bare && self.own.is_on(enhance);
+        if is_own {
+            self.own.bind();
+        }
         let lights = &lights[..lights.len().min(LIGHTS)];
         let Head { border, cell, step, texel, .. } = self.head;
         let said = Said {
@@ -582,8 +622,12 @@ impl Ground {
             if is_thirds { [(self.is_smooth, thirds.clone()), (false, 0..0)] } else { [(false, 0..flat as u32), (true, flat as u32..self.list.len() as u32)] };
         for (is_smooth, range) in turns.into_iter().filter(|(_, range)| !range.is_empty()) {
             let cuts = if is_smooth { CUTS[self.cuts] } else { 1 };
-            let program = self.programs[if is_smooth { 1 + self.cuts } else { 0 }][part as usize][thrown as usize][is_fine as usize]
-                .get_or_insert_with(|| build(part, thrown, cuts, is_fine));
+            let programs = &mut self.programs[if is_smooth { 1 + self.cuts } else { 0 }][part as usize][thrown as usize][is_fine as usize];
+            if is_own {
+                // So that it is there when the step goes away.
+                programs[0].get_or_insert_with(|| build(part, thrown, cuts, is_fine, false));
+            }
+            let program = programs[is_own as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, is_own));
             gl::use_program(program.number);
             // SAFETY: a `Said` is nothing but rows of four numbers.
             gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
@@ -591,6 +635,9 @@ impl Ground {
                 let four = |[x, y, z]: Vector| [x, y, z, 0.0];
                 let [a, b, c] = self.sun.suns.map(|sun| sun.map(four));
                 gl::uniform4fv(program.places[2], &[four(self.sun.ambient), a[0], a[1], b[0], b[1], c[0], c[1]]);
+            }
+            if program.places[3] >= 0 {
+                gl::uniform4fv(program.places[3], &[self.sun.towards()]);
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
@@ -620,6 +667,7 @@ impl Ground {
         seconds: f32,
         [tiles, clouds, noise, veil]: [u32; 4],
         lights: &[Light],
+        enhance: Enhance,
     ) {
         let bind = |textures: &[u32]| {
             for (unit, &texture) in textures.iter().enumerate() {
@@ -635,18 +683,18 @@ impl Ground {
         gl::blend_func(gl::ONE, gl::ZERO);
         gl::depth_mask(1);
         bind(&[tiles, tiles, clouds, noise]);
-        self.draw(Part::Cells, &turn, lights);
+        self.draw(Part::Cells, &turn, lights, enhance);
         gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
         gl::depth_mask(0);
         bind(&[tiles, clouds, noise]);
-        self.draw(Part::Thirds, &turn, &[]);
+        self.draw(Part::Thirds, &turn, &[], enhance);
         turn.thrown[0] = [shroud[2], 0.0, 0.0, -shroud[0] * shroud[2]];
         turn.thrown[1] = [0.0, shroud[3], 0.0, -shroud[1] * shroud[3]];
         turn.count = 1;
         gl::blend_func(gl::ZERO, gl::SRC_COLOR);
         gl::depth_func(gl::EQUAL);
         bind(&[veil]);
-        self.draw(Part::Bare, &turn, &[]);
+        self.draw(Part::Bare, &turn, &[], enhance);
         gl::depth_func(gl::LEQUAL);
     }
 }
@@ -699,16 +747,18 @@ pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 
 /// `cuts`: into so many each cell is cut each way
-fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool) -> Program {
+fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Program {
     let pictures = match part {
         Part::Cells => 2,
         Part::Thirds => 1,
         Part::Bare => 0,
     };
     let head = format!(
-        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}{}",
+        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}{}{}{}",
         if part == Part::Thirds { "#define THIRDS\n" } else { "" },
         if is_fine { "#define FINE\n" } else { "" },
+        if is_own { "#define OWN\n" } else { "" },
+        if is_fine || is_own { "#define LEANS\n" } else { "" },
         if cuts > 1 {
             format!(
                 "#define SMOOTH\n#define CUTS {cuts}\n#define STEEP vec2({:.1}, {:.1})\n#define EDGED vec2({:.1}, {:.1})\n#define LOWER {LOWER:.1}\n",
@@ -718,29 +768,39 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool) -> Program {
             String::new()
         }
     );
-    let between = |way: &str| BETWEEN.replace("VARYING", way);
-    let vertex =
-        format!("{head}invariant gl_Position;\n{}{}", between("out"), VERTEX.replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string()));
-    let number = gl::program(&vertex, &format!("{head}{}{}{PIXEL}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
+    let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
+    let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
+    let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::VERTEX_HEAD);
+    let pixel = PIXEL.replace("OURS_HEAD", enhance_ground::PIXEL).replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
+    let number = gl::program(&vertex, &format!("{head}{}{}{pixel}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
     gl::use_program(number);
-    for (name, unit) in
-        [("first", 0), ("second", 1), ("clouds", pictures), ("noise", pictures + 1), ("corners", CORNERS), ("cells", CELLS_UNIT), ("stretched", STRETCHED_UNIT)]
-    {
+    let units = [
+        ("first", 0),
+        ("second", 1),
+        ("clouds", pictures),
+        ("noise", pictures + 1),
+        ("corners", CORNERS),
+        ("cells", CELLS_UNIT),
+        ("stretched", STRETCHED_UNIT),
+    ];
+    for (name, unit) in units.into_iter().chain(Own::UNITS) {
         let place = gl::uniform(number, name);
         if place >= 0 {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, places: [gl::uniform(number, "said"), gl::uniform(number, "lights"), gl::uniform(number, "suns")] }
+    Program { number, places: [gl::uniform(number, "said"), gl::uniform(number, "lights"), gl::uniform(number, "suns"), gl::uniform(number, "sun")] }
 }
 
 const BETWEEN: &str = "
 VARYING vec4 pictures;
 VARYING vec4 colour;
 VARYING vec4 thrown;
-#ifdef FINE
+#ifdef LEANS
 VARYING vec3 world;
 VARYING vec3 upward;
+#endif
+#ifdef FINE
 VARYING vec3 shone;
 flat VARYING int near;
 #endif
@@ -793,24 +853,29 @@ vec4 spline(float t) { float s = 1. - t; return vec4(s * s * s, 4. + 3. * t * t 
 struct Lit {
   vec3 colour;
 #ifdef FINE
-  vec3 shone, upward;
+  vec3 shone;
+#endif
+#ifdef LEANS
+  vec3 upward;
 #endif
 };
 Lit litAt(ivec2 at, vec3 place) {
   vec4 land = said[9];
   Lit lit;
   lit.colour = texelFetch(corners, at, 0).rgb;
+#ifdef LEANS
+  // The slope of a smooth surface through the heights, a B-spline
+  vec2 smoothSlope = vec2(0.);
+  for (int i = -1; i <= 1; i++) {
+    float weight = i == 0 ? .6666667 : .1666667;
+    smoothSlope += weight * vec2(heightAt(at + ivec2(1, i)) - heightAt(at + ivec2(-1, i)), heightAt(at + ivec2(i, 1)) - heightAt(at + ivec2(i, -1)));
+  }
+  lit.upward = vec3(-smoothSlope * land.z, 2. * land.y);
+#endif
 #ifdef FINE
   lit.shone = suns[0].rgb;
   vec3 usual = normalize(vec3(land.z * vec2(heightAt(at - ivec2(1, 0)) - heightAt(at + ivec2(1, 0)), heightAt(at - ivec2(0, 1)) - heightAt(at + ivec2(0, 1))), 2. * land.y));
   for (int i = 0; i < 3; i++) lit.shone += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, usual), 0., 1.);
-  // The slope of a smooth surface through the heights, a B-spline
-  vec2 slope = vec2(0.);
-  for (int i = -1; i <= 1; i++) {
-    float weight = i == 0 ? .6666667 : .1666667;
-    slope += weight * vec2(heightAt(at + ivec2(1, i)) - heightAt(at + ivec2(-1, i)), heightAt(at + ivec2(i, 1)) - heightAt(at + ivec2(i, -1)));
-  }
-  lit.upward = vec3(-slope * land.z, 2. * land.y);
 #else
   if (land.w > 0.) {
     // HeightMapRenderObjClass::doTheDynamicLight
@@ -872,7 +937,7 @@ void main() {
   ivec2 at = cell + ivec2(above);
   vec3 where = vec3((vec2(at) - land.x) * land.y, floor(texelFetch(corners, at, 0).a * 255. + .5) * land.z);
 #endif
-#ifdef FINE
+#ifdef LEANS
   world = where;
 #endif
   vec4 o = vec4(where, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
@@ -889,6 +954,8 @@ void main() {
   colour = vec4(0.);
 #ifdef FINE
   shone = vec3(0.);
+#endif
+#ifdef LEANS
   upward = vec3(0.);
 #endif
   for (int k = 0; k < 4; k++) {
@@ -899,6 +966,8 @@ void main() {
     colour += vec4(share * lit.colour, parts[k] * float((look.z >> (8 * k)) & 255u) / 255.);
 #ifdef FINE
     shone += share * lit.shone;
+#endif
+#ifdef LEANS
     upward += share * lit.upward;
 #endif
     if (parts[k] > 0.) pictures += parts[k] * vec4(pictureAt(look.x, k, there), pictureAt(look.y, k, there));
@@ -909,10 +978,13 @@ void main() {
   colour = vec4(lit.colour, float((look.z >> (8 * corner)) & 255u) / 255.);
 #ifdef FINE
   shone = lit.shone;
+#endif
+#ifdef LEANS
   upward = lit.upward;
 #endif
 #endif
 #endif
+OURS
 }
 ";
 
@@ -931,8 +1003,11 @@ vec3 pictureAt() { return texture(first, pictures.xy).rgb; }
 float brightAt(vec2 beside, float level) { return brightOf(textureLod(first, pictures.xy + beside, level).rgb); }
 #endif
 #endif
+OURS_HEAD
 void main() {
-#if PICTURES > 0 && defined(FINE)
+#ifdef OWN
+OURS
+#elif PICTURES > 0 && defined(FINE)
   vec2 size = vec2(textureSize(first, 0)), across = dFdx(pictures.xy), up = dFdy(pictures.xy);
   float level = softLevel(across * size, up * size);
   vec2 half2 = exp2(level - 1.) / size, x = vec2(half2.x, 0.), y = vec2(0., half2.y);

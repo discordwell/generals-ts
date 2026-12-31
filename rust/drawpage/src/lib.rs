@@ -5,7 +5,6 @@ mod larger;
 use std::cell::RefCell;
 
 use draw::enhance::Enhance;
-use draw::enhance_light::FINE;
 use draw::format::{Light, Plain, rows};
 use draw::gl;
 use draw::ground::{self, Turn};
@@ -14,6 +13,7 @@ use draw::pose::Pose;
 use draw::scene::{Part, Scene, View, Weather};
 use draw::shadow::Shadows;
 use draw::store::{Skin, SkinHead};
+use paint::ground::{KINDS, Picture, paint};
 
 struct Page {
     scene: Scene,
@@ -197,8 +197,7 @@ pub extern "C" fn draw_ground(part: usize) {
         match (part, &mut scene.ground, &mut scene.trees) {
             (0..=2, Some(ground), _) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
-                ground.is_fine = scene.enhance.light >= FINE;
-                ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, lights);
+                ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, lights, scene.enhance);
             }
             (3, _, Some(trees)) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
@@ -209,4 +208,35 @@ pub extern "C" fn draw_ground(part: usize) {
             _ => {}
         }
     });
+}
+
+/// A bit for each of the kinds of ground that this map has and that we have drawn ourselves: `Kind` of the crate paint
+#[unsafe(no_mangle)]
+pub extern "C" fn own_grounds() -> u32 {
+    with(|scene, _| scene.ground.as_ref().map_or(0, |ground| ground.own.wanted()))
+}
+
+/// They are on the card now, in two arrays. The block says for each kind in which layer it lies, or -1.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_own_grounds(looks: u32, slopes: u32) {
+    with(|scene, block| {
+        if let Some(ground) = &mut scene.ground {
+            ground.own.set_pictures([looks, slopes], block);
+        }
+    });
+}
+
+thread_local! { static PAINTED: RefCell<Picture> = const { RefCell::new(Picture { size: 0, look: Vec::new(), slope: Vec::new() }) }; }
+
+/// Draws a kind of ground. It lies there until the next one: four bytes for each point, and behind them, from `painted_slope` on, two.
+#[unsafe(no_mangle)]
+pub extern "C" fn paint_ground(kind: usize, size: usize) -> *const u8 {
+    PAINTED.with_borrow_mut(|painted| {
+        *painted = paint(KINDS[kind], size);
+        painted.look.as_ptr().cast()
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn painted_slope() -> *const u8 {
+    PAINTED.with_borrow(|painted| painted.slope.as_ptr().cast())
 }
