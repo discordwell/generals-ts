@@ -876,7 +876,7 @@ void main() {
   world = where;
 #endif
   vec4 o = vec4(where, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
-  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.xy = vec2(P.x + V.x * P.w, V.w * (P.y - V.y * P.w));
   P.z = 2. * P.z - P.w - V.z * P.w;
   gl_Position = P;
   thrown = vec4(dot(o, said[5]), dot(o, said[6]), dot(o, said[7]), dot(o, said[8]));

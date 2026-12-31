@@ -351,7 +351,7 @@ void main() {
   int way = 15 + int(sway);
   o = vec4(world + (world.z - foot.z) * mix(said[way].xyz, said[way + SWAYS].xyz, said[14].x), 1.);
   vec4 P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
-  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.xy = vec2(P.x + V.x * P.w, V.w * (P.y - V.y * P.w));
   P.z = 2. * P.z - P.w - V.z * P.w;
   gl_Position = P;
 }
@@ -396,7 +396,7 @@ void main() {
   vec3 world = vec3((vec2(cell) - land.x) * land.y, floor(texelFetch(corners, cell, 0).a * 255. + .5) * land.z + .01 * land.y);
   at = (world.xy - foot.xy) / own.x + .5;
   vec4 o = vec4(world, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
-  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.xy = vec2(P.x + V.x * P.w, V.w * (P.y - V.y * P.w));
   P.z = 2. * P.z - P.w - V.z * P.w;
   gl_Position = P;
 }
