@@ -23,8 +23,18 @@ function crc32(bytes: Uint8Array): number {
   return ~crc >>> 0
 }
 
-const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> =>
-  new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(stream)).arrayBuffer())
+/** Throws when more than `most` bytes come out. */
+const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most = Infinity): Promise<Uint8Array<ArrayBuffer>> => {
+  let size = 0
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform(piece, controller) {
+      size += piece.length
+      if (size > most) throw new RangeError('it is too large')
+      controller.enqueue(piece)
+    },
+  })
+  return new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(stream).pipeThrough(counted)).arrayBuffer())
+}
 
 const dayOf = (time: Date): number => ((time.getFullYear() - 1980) << 9) | ((time.getMonth() + 1) << 5) | time.getDate()
 const hourOf = (time: Date): number => (time.getHours() << 11) | (time.getMinutes() << 5) | (time.getSeconds() >> 1)
@@ -61,7 +71,8 @@ export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
 }
 
 /** Throws when it is none, or one of a kind that is not read here. */
-export async function readZip(archive: Blob): Promise<ZipFile[]> {
+/** Of an archive from somebody else no more than `most` bytes are unpacked. */
+export async function readZip(archive: Blob, most = Infinity): Promise<ZipFile[]> {
   const bytes = new Uint8Array(await archive.arrayBuffer())
   const damaged = new Error('this ZIP archive is damaged')
   const view = new DataView(bytes.buffer)
@@ -85,9 +96,10 @@ export async function readZip(archive: Blob): Promise<ZipFile[]> {
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
     const packed = bytes.slice(start, start + size)
     const time = new Date((day >> 9) + 1980, ((day >> 5) & 15) - 1, day & 31, hour >> 11, (hour >> 5) & 63, (hour & 31) * 2)
-    const content = method === 0 ? packed : await through(packed, new DecompressionStream('deflate-raw')).catch(() => null)
+    const content = method === 0 ? packed : await through(packed, new DecompressionStream('deflate-raw'), most).catch(() => null)
     if (content === null || crc32(content) !== sum) throw damaged
     files.push({ name, content, time })
+    most -= content.length
   }
   return files
 }

@@ -24,6 +24,7 @@ import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
+import { packMap, unpackMap } from './ownmap.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
@@ -216,16 +217,27 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 /** The line of a room runs from here to the relay. */
 function openLines({ address, token }: Rooms): void {
   LANRoomFile.program = COMMIT
+  LANRoomFile.packMap = map => packMap(kept, map)
+  LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name })
 }
+/** So many frames behind the others is worth a bar. */
+const BEHIND = 90
+let isBehind = false
 /** What the page has heard of it last. */
 let told = ''
 function tellRoom(): void {
-  const code = G.TheLAN?.m_lobby.room?.code ?? ''
+  const { room, file, progress, delay } = G.TheLAN?.m_lobby ?? {}
   const isPlaying = G.TheLAN?.GetMyGame().isGameInProgress() ?? false
-  if (told === `${code} ${isPlaying}`) return
-  told = `${code} ${isPlaying}`
-  link.send('room', { code, isPlaying } satisfies InRoom)
+  isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
+  const now: InRoom = {
+    code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
+    behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
+  }
+  const text = JSON.stringify(now)
+  if (text === told) return
+  told = text
+  link.send('room', now)
 }
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: LanGameOptionsMenu.cpp, and the enum PostToLanGameType of LANAPICallbacks.h. TheLAN is the room at the relay (room.ts).
 //
-// Left out: the tooltip of a player with his login and his machine, and the button for an emote, whose answer nobody needs to tell from a line of the chat.
+// Left out: emotes, which nobody has to tell from a line of the chat.
 // Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
 
 import {
@@ -77,6 +77,7 @@ export const LANGameOptionsMenuFile = {
   /** Whom the controls are laid out for. */
   localSlot: -1,
   hostSlot: -1,
+  myName: '',
 }
 const file = LANGameOptionsMenuFile
 
@@ -120,6 +121,13 @@ export function gameAcceptTooltip(window: GameWindow, _instData: WinInstanceData
   window.winGetScreenPosition(refTo(position, 'x'), refTo(position, 'y'))
   window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
   if (x > position.x && x < position.x + size.x && y > position.y && y < position.y + size.y) G.TheMouse!.setCursorTooltip(G.TheGameText!.fetch('TOOLTIP:GameAcceptance'), -1, null)
+}
+
+/** The original says a player's login and machine here. */
+function playerTooltip(window: GameWindow): void {
+  const slot = file.comboBoxPlayer.findIndex(combo => combo !== null && GadgetComboBoxGetEditBox(combo) === window)
+  const isHuman = slot >= 0 && G.TheLAN?.GetMyGame().getSlot(slot)!.isHuman()
+  G.TheMouse!.setCursorTooltip(isHuman ? `${G.TheLAN!.GetMyGame().getSlot(slot)!.getName()}\n${G.TheLAN!.delayOf(slot)} ms` : '')
 }
 
 function StartPressed(): void {
@@ -267,19 +275,32 @@ function handleLimitSuperweaponsClick(): void {
 /** The host has opened or closed a slot, or put a computer or nobody in place of a player. */
 function handlePlayerSelection(index: number): void {
   const myGame = G.TheLAN!.GetMyGame()
-  if (!myGame.amIHost()) return
   const pos = ref(-1)
   GadgetComboBoxGetSelectedPos(file.comboBoxPlayer[index]!, pos)
-  if (pos.value < 0 || pos.value === SlotState.SLOT_PLAYER || pos.value === myGame.getSlot(index)!.getState()) return
+  if (pos.value < 0 || pos.value === myGame.getSlot(index)!.getState()) return
+  if (!myGame.amIHost()) {
+    if (pos.value === SlotState.SLOT_PLAYER) G.TheLAN!.RequestSlot(index)
+    else lanUpdateSlotList()
+    return
+  }
+  if (pos.value === SlotState.SLOT_PLAYER) return
   G.TheLAN!.RequestSlotState(index, pos.value as SlotState)
 }
 
 export function lanUpdateSlotList(): void {
   if (!AreSlotListUpdatesEnabled() || file.s_isIniting || !file.parentLanGameOptions) return
   const myGame = G.TheLAN!.GetMyGame()
-  if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum()) layOutControls()
+  if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum() || file.myName !== G.TheLAN!.GetMyName()) layOutControls()
   UpdateSlotList(myGame, file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
   updateMapStartSpots(myGame, file.buttonMapStartPosition)
+  if (!G.TheLAN!.isOpen()) disableControls()
+  else for (let i = 0; i < MAX_SLOTS; ++i) if (i === file.localSlot || (!myGame.amIHost() && myGame.getSlot(i)!.getState() === SlotState.SLOT_OPEN)) file.comboBoxPlayer[i]!.winEnable(true)
+}
+
+/** While the others play. */
+function disableControls(): void {
+  for (const list of [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonMapStartPosition]) for (const win of list) win!.winEnable(false)
+  for (const win of [file.buttonStart, file.buttonSelectMap, file.checkboxLimitSuperweapons, file.comboBoxStartingCash]) win?.winEnable(false)
 }
 
 /** Initialize the Gadgets Options Menu */
@@ -316,6 +337,7 @@ function InitLanGameGadgets(): void {
   for (let i = 0; i < MAX_SLOTS; i++) {
     file.comboBoxPlayerID[i] = key(`ComboBoxPlayer${i}`)
     file.comboBoxPlayer[i] = find(file.comboBoxPlayerID[i]!)
+    GadgetComboBoxGetEditBox(file.comboBoxPlayer[i]!)!.winSetTooltipFunc(playerTooltip)
 
     file.comboBoxColorID[i] = key(`ComboBoxColor${i}`)
     file.comboBoxColor[i] = find(file.comboBoxColorID[i]!)
@@ -352,6 +374,7 @@ function layOutControls(): void {
   const amIHost = myGame.amIHost()
   const localSlot = (file.localSlot = myGame.getLocalSlotNum())
   file.hostSlot = myGame.getHostSlotNum()
+  file.myName = G.TheLAN!.GetMyName()
   const white = GameMakeColor(255, 255, 255, 255)
 
   EnableSlotListUpdates(false)
@@ -360,10 +383,12 @@ function layOutControls(): void {
     GadgetComboBoxReset(combo)
     const editBox = GadgetComboBoxGetEditBox(combo)!
     if (i === localSlot) {
-      GadgetComboBoxAddEntry(combo, G.TheLAN!.GetMyName(), white)
+      GadgetComboBoxAddEntry(combo, file.myName, white)
       editBox.winClearStatus(WIN_STATUS_NO_INPUT)
     } else {
       for (const label of ['GUI:Open', 'GUI:Closed', 'GUI:EasyAI', 'GUI:MediumAI', 'GUI:HardAI']) GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)
+      // Who is not the host can go into an open slot.
+      if (!amIHost) GadgetComboBoxAddEntry(combo, file.myName, white)
       GadgetComboBoxSetSelectedPos(combo, 0)
       editBox.winSetStatus(WIN_STATUS_NO_INPUT)
     }
@@ -372,6 +397,7 @@ function layOutControls(): void {
   }
   file.buttonStart!.winSetText(TheGameText.fetch(amIHost ? 'GUI:Start' : 'GUI:Accept'))
   file.buttonStart!.winEnable(localSlot >= 0)
+  file.buttonStart!.winHide(localSlot < 0)
   file.buttonSelectMap!.winEnable(amIHost)
   // Can look but only host can touch
   file.checkboxLimitSuperweapons?.winEnable(amIHost)

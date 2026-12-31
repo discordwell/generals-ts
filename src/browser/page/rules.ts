@@ -9,16 +9,13 @@ export interface RulesNow {
   isMine: boolean
 }
 
-export function watchRules(link: Link, canvas: HTMLElement): { end(): void } {
+export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement): void {
   const box = document.createElement('input')
   box.type = 'checkbox'
   const label = document.createElement('label')
-  label.className = 'rules'
   label.hidden = true
   label.append(box, 'Large battles')
-  canvas.after(label)
-  // What is done here is not for the game.
-  for (const kind of ['mousedown', 'wheel'] as const) label.addEventListener(kind, event => event.stopPropagation())
+  corner.append(label)
   box.addEventListener('change', () => {
     link.send('rules', box.checked ? RULES_LARGE_BATTLES : RULES_ORIGINAL)
     canvas.focus()
@@ -29,5 +26,4 @@ export function watchRules(link: Link, canvas: HTMLElement): { end(): void } {
     box.checked = now.rules === RULES_LARGE_BATTLES
     box.disabled = !now.isMine
   })
-  return { end: () => label.remove() }
 }

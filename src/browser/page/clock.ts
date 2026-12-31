@@ -3,8 +3,8 @@
 export interface Clock {
   /** With each picture. */
   count(): void
-  /** The frame of the logic, or null when there is no game or nobody wants to know. */
-  show(frame: number | null): void
+  /** The frame of the logic, or null when there is no game or nobody wants to know. In a game against others the milliseconds from an order to the frame in which it counts. */
+  show(frame: number | null, delay: number | null): void
   end(): void
 }
 
@@ -30,7 +30,7 @@ export function watchClock(): Clock {
   let since = performance.now()
   return {
     count: () => void pictures++,
-    show(frame) {
+    show(frame, delay) {
       const now = performance.now()
       if (now - since < 1000) return
       const perSecond = Math.round((pictures * 1000) / (now - since))
@@ -40,7 +40,7 @@ export function watchClock(): Clock {
       if (frame === null) return
       const time = new Date()
       const seconds = Math.floor(frame / 30)
-      line.textContent = `${two(time.getHours())}:${two(time.getMinutes())} · ${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)} · ${perSecond} fps`
+      line.textContent = `${two(time.getHours())}:${two(time.getMinutes())} · ${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)} · ${perSecond} fps${delay === null ? '' : ` · ${delay} ms`}`
     },
     end: () => line.remove(),
   }

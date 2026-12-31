@@ -4,6 +4,7 @@ import { readZip, writeZip } from '../../formats/zip.ts'
 import { linkTo } from '../link.ts'
 import { decodePath, encodePath, openNews, openStorage } from '../storage.ts'
 import { type GameFile, inShort } from './folders.ts'
+import { isOfMap } from './ownmap.ts'
 
 /** The name of the worker's script. */
 declare const WORKER: string
@@ -158,9 +159,6 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
   return ours!.every((byte, at) => byte === theirs![at])
 }
 
-/** What the game may ask for beside a map. */
-const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
-
 /** Lines of a name and a value, as UserPreferences writes them. */
 const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
@@ -222,7 +220,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
     const isGenerals = found ?? false
     const names = inside.map(({ path }) => path.slice(folder.length))
     // A map lies in a folder of its own name. Where it does not, what else is there belongs to it, or to several of them by the name.
-    const maps = names.filter(name => endingOf(name) === '.map' && BESIDE.test(name)).map(name => name.slice(0, -4))
+    const maps = names.filter(name => endingOf(name) === '.map' && isOfMap(name)).map(name => name.slice(0, -4))
     counts.Maps += maps.length
     for (const [i, { source }] of inside.entries()) {
       const name = names[i]!
@@ -252,7 +250,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
           break
         }
         counts[kind]++
-      } else if (BESIDE.test(name)) {
+      } else if (isOfMap(name)) {
         for (const map of maps) if (maps.length === 1 || name.toLowerCase().startsWith(map.toLowerCase())) place(`${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\Maps\\${map}\\${name}`, source)
       }
     }

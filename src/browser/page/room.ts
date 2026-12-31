@@ -59,39 +59,51 @@ export async function openRooms(): Promise<Rooms | null> {
   return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)) }
 }
 
-/** What the worker says of the room: its code, or '' outside, and whether a game runs. */
+/** What the worker says of the room. The code is '' outside. */
 export interface InRoom {
   code: string
   isPlaying: boolean
+  /** Milliseconds from an order of this player to the frame in which it counts. */
+  delay: number
+  /** How far the game has come here and at the relay, or a map from there: null when there is nothing to wait for. */
+  behind: { have: number; all: number } | null
 }
 
-/** Beside the window: the link of the room, which is the address of this page as long as the player is in it. */
-export function watchRoom(link: Link, canvas: HTMLElement, isGenerals: boolean): { end(): void } {
+/** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
+export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
     await navigator.clipboard.writeText(location.href)
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()
   })
-  const corner = document.createElement('div')
-  corner.className = 'fault'
-  corner.hidden = true
-  corner.append(copy)
-  canvas.after(corner)
-  for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
+  const distance = document.createElement('span')
+  const bar = document.createElement('progress')
+  copy.hidden = distance.hidden = bar.hidden = true
+  corner.append(distance, copy)
+  canvas.after(bar)
 
-  const leave = (): void => history.replaceState(null, '', new URL('/', location.href))
-  link.on<InRoom>('room', async ({ code, isPlaying }) => {
-    corner.hidden = code === '' || isPlaying
-    if (code === '') return leave()
-    history.replaceState(null, '', new URL(`/${code}${isGenerals ? '#generals' : ''}`, location.href))
-    const seat: Seat = [code, await token!]
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null }
+  link.on<InRoom>('room', async said => {
+    const { code } = now
+    now = said
+    copy.hidden = distance.hidden = now.code === '' || now.isPlaying
+    distance.textContent = `${now.delay} ms`
+    bar.hidden = now.behind === null
+    if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
+    if (now.code === code) return
+    history.replaceState(null, '', new URL(now.code === '' ? '/' : `/${now.code}${isGenerals ? '#generals' : ''}`, location.href))
+    if (now.code === '') return
+    const seat: Seat = [now.code, await token!]
     localStorage.setItem(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
   })
   return {
+    get delay() {
+      return now.isPlaying ? now.delay : null
+    },
     end() {
-      corner.remove()
-      if (RELAY) leave()
+      bar.remove()
+      if (RELAY) history.replaceState(null, '', new URL('/', location.href))
     },
   }
 }

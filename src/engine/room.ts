@@ -24,7 +24,7 @@
 import {
   AsciiStringToQuotedPrintable, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton, LANGameInfo,
   LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RULES_COUNT, RULES_ORIGINAL, ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, format,
-  lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame, strtoul, updateGameOptions,
+  lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame, startsWithNoCase, strtoul, updateGameOptions,
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
@@ -51,6 +51,9 @@ export const LANRoomFile = {
   enter: null as ((code: string, name: string) => Lobby) | null,
   /** What of the program has to be the same for all. */
   program: '',
+  /** All that lies in the folder of a map of the player's own, as one file, and back. */
+  packMap: null as ((map: string) => Promise<Uint8Array>) | null,
+  unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
 }
 
 /** Goes into a room, and shows it when the relay has answered. */
@@ -66,6 +69,14 @@ export class LANRoom {
   readonly m_currentGame = new LANGameInfo()
   private m_room: Room | null = null
   private m_isShown = false
+  /** The map is there now. */
+  private m_isStale = false
+  /** What the menu shows. */
+  private m_shown = ''
+  /** The map that this machine gives, and the one that it has asked for. */
+  private m_offeredMap = ''
+  private m_wantedMap = ''
+  private m_isMapHere = false
   /** The number of the game in this room that this machine has begun. */
   private m_begun = 0
   /** Since when the clock stands still for a slot, or 0. */
@@ -104,10 +115,13 @@ export class LANRoom {
     }
     if (!G.TheNetwork) for (const event of this.m_lobby.events()) this.OnEvent(event)
     if (this.m_currentGame.isGameInProgress()) this.OnGameState(old)
-    else if (old !== room) this.OnGameOptions(old)
-    if (room.phase !== 'room' && room.game !== this.m_begun && this.m_lobby.setup && LANGameOptionsMenuFile.parentLanGameOptions) {
+    else if (old !== room || this.m_isStale) this.OnGameOptions(old)
+    this.m_isStale = false
+    this.moveMap()
+    const { setup } = this.m_lobby
+    if (room.phase !== 'room' && setup?.game === room.game && room.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.hasMap()) {
       this.m_begun = room.game
-      this.OnGameStart()
+      this.OnGameStart(setup)
     }
 
     if (this.m_gameStartTime === 0 || this.m_gameStartTime > Clock.timeGetTime()) return
@@ -115,6 +129,32 @@ export class LANRoom {
     else {
       this.ResetGameStartTimer()
       this.RequestGameStart()
+    }
+  }
+
+  private hasMap(): boolean { return G.TheMapCache!.findMap(this.m_currentGame.getMap())?.m_CRC === this.m_currentGame.getMapCRC() }
+
+  /** A map of the host's own goes to those who lack it. Its checksum is the name of the file. */
+  private moveMap(): void {
+    const { m_currentGame: game, m_lobby: lobby } = this
+    const { packMap, unpackMap } = LANRoomFile
+    const map = game.getMap()
+    const name = this.m_room!.values.get('mapCRC')
+    if (!name || !packMap || !unpackMap || !startsWithNoCase(map, G.TheMapCache!.getUserMapDir())) return
+    if (this.hasMap()) {
+      if (!this.AmIHost() || name === this.m_offeredMap) return
+      this.m_offeredMap = name
+      packMap(map).then(bytes => lobby.offer(name, bytes)).catch(console.warn)
+    } else if (name !== this.m_wantedMap) {
+      this.m_wantedMap = name
+      this.m_isMapHere = false
+      lobby.fetch(name)
+    } else if (!this.m_isMapHere && lobby.file?.name === name && lobby.file.bytes) {
+      this.m_isMapHere = true
+      unpackMap(map, lobby.file.bytes).then(() => {
+        G.TheMapCache!.updateCache()
+        this.m_isStale = true
+      }).catch(console.warn)
     }
   }
 
@@ -151,7 +191,17 @@ export class LANRoom {
     else this.m_lobby.tell({ kind: 'ready', is: true })
   }
 
-  RequestNameChange(name: string): void { this.m_lobby.tell({ kind: 'rename', name }) }
+  RequestNameChange(name: string): void {
+    this.m_lobby.tell({ kind: 'rename', name })
+    const pref = new LANPreferences()
+    pref.set('UserName', UnicodeStringToQuotedPrintable(name))
+    pref.write()
+  }
+  /** To an open slot. */
+  RequestSlot(slot: number): void { this.m_lobby.tell({ kind: 'move', from: this.m_room!.me, to: slot }) }
+  /** Between two games. */
+  isOpen(): boolean { return this.m_room!.phase === 'room' }
+  delayOf(slot: number): number { return this.m_room!.seats[slot]!.delay }
   RequestChat(text: string, to = TO_ALL): void { this.m_lobby.tell({ kind: 'chat', to, text }) }
 
   RequestGameStartTimer(seconds: number): void {
@@ -216,6 +266,8 @@ export class LANRoom {
   OnGameJoin(): void {
     const { me } = this.m_room!
     const pref = new LANPreferences()
+    const name = this.GetMyName()
+    if (this.m_room!.seats.some(seat => seat.place !== me && seat.name === name)) this.m_lobby.tell({ kind: 'rename', name: `${name} ${me + 1}` })
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
     this.tellFact(me, 'program', LANRoomFile.program)
     this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
@@ -296,7 +348,11 @@ export class LANRoom {
 
   OnGameOptions(old: Room | null = null): void {
     const { m_currentGame: game } = this
-    const { seats, values, me } = this.m_room!
+    const { seats, values, me, host, phase } = this.m_room!
+    // How far somebody's line is changes all the time, and an open list of the menu would close.
+    const shown = JSON.stringify([me, host, phase, [...values], seats.map(({ place, kind, name, isReady, values }) => [place, kind, name, isReady, ...values])])
+    if (old && shown === this.m_shown && !this.m_isStale) return
+    this.m_shown = shown
     this.fillGame(this.m_room!)
 
     // The places on another map are others.
@@ -330,7 +386,6 @@ export class LANRoom {
     const pref = new LANPreferences()
     pref.set('PlayerTemplate', format('%d', slot.getPlayerTemplate()))
     pref.set('Color', format('%d', slot.getColor()))
-    pref.set('UserName', UnicodeStringToQuotedPrintable(slot.getName()))
     if (game.amIHost()) {
       pref.set('Map', AsciiStringToQuotedPrintable(game.getMap()))
       pref.setSuperweaponRestricted(game.getSuperweaponRestriction() > 0)
@@ -339,16 +394,12 @@ export class LANRoom {
     pref.write()
   }
 
-  OnGameStart(): void {
+  /** `setup` is what the room was when the game began, also for somebody who comes later. */
+  OnGameStart(setup: Room): void {
     const { m_currentGame: game } = this
-    // What the room was when the game began, also for somebody who comes later.
-    const { setup } = this.m_lobby
-    this.fillGame(setup!)
+    this.fillGame(setup)
     this.writePreferences()
-    game.setSeed(setup!.seed)
-
-    // see if we really have the map.  if not, back out.
-    if (G.TheMapCache!.findMap(game.getMap()) === null) return this.say(G.TheGameText!.fetch('GUI:CouldNotTransferMap'))
+    game.setSeed(setup.seed)
     startNetworkGame(game, game.getLocalSlotNum(), this.m_lobby)
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
   }
@@ -373,7 +424,7 @@ export class LANRoom {
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Pause' : 'The game goes on')
     else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
     for (const { place, name, isOut } of seats) {
-      if (isOut && place < SLOTS && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
+      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
     }
   }
 

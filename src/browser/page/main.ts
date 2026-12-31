@@ -224,8 +224,13 @@ function play(more: Partial<Start> = {}): void {
     isMenuOpen = isOpen
     applySettings()
   })
-  const rules = watchRules(link, canvas)
-  const room = watchRoom(link, canvas, start.isGenerals ?? false)
+  // Beside the windows of the game, whose own have no place for it.
+  const corner = document.createElement('div')
+  corner.className = 'beside'
+  for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
+  canvas.after(corner)
+  watchRules(link, canvas, corner)
+  const room = watchRoom(link, canvas, corner, start.isGenerals ?? false)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
@@ -237,7 +242,7 @@ function play(more: Partial<Start> = {}): void {
     ended.abort()
     input?.end()
     clock.end()
-    rules.end()
+    corner.remove()
     worker.terminate()
     prepared = prepare()
     miles.close()
@@ -301,7 +306,7 @@ function play(more: Partial<Start> = {}): void {
   let isAnswered = true
   link.on<number | null>('ticked', frame => {
     isAnswered = true
-    clock.show(settings.showClock ? frame : null)
+    clock.show(settings.showClock ? frame : null, room.delay)
   })
   // While somebody pulls at the window it has a new size all the time.
   let isPulled: ReturnType<typeof setTimeout> | undefined

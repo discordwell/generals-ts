@@ -11,7 +11,15 @@ export interface Lobby extends Line {
   readonly closed: Closed | null
   /** The room at the start of the game whose frames come, the same for all. Null until they come. */
   readonly setup: Room | null
+  /** Frames that have run here, and that the relay has closed. */
+  readonly progress: { ran: number; closed: number }
   tell(letter: UpLetter): void
+  /** Has a file for those who lack it, as the host. */
+  offer(name: string, bytes: Uint8Array): void
+  /** Asks for a file, which comes into `file`. */
+  fetch(name: string): void
+  /** `bytes` is null until all has come. */
+  readonly file: { name: string; size: number; have: number; bytes: Uint8Array | null } | null
   /** Out of the room for good. */
   quit(): void
   /** Hears what has come and sends what waits. */
