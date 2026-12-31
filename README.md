@@ -45,6 +45,15 @@ Computer players fight whole battles in the original C++ and in this port. The r
 The first game, Generals, is played by the same engine with its own files and rules.
 
 <!-- node judge/battles.ts <results> --generals --table writes from here -->
+| Battles | Number | The same to the end | Frames | Frames before a first difference |
+| --- | ---: | ---: | ---: | ---: |
+| Every side against every other, two players | 6 | 6 | 54,000 | 100 % |
+| Every map, as many players as it holds | 23 | 23 | 207,000 | 100 % |
+| To the end of the battle, two players | 12 | 12 | 480,000 | 100 % |
+| Any mixture, two to eight players, also with more or less money | 79 | 79 | 711,000 | 100 % |
+| **All** | 120 | 120 | 1,452,000 | 100 % |
+
+[Each battle](docs/battles-generals.md)
 <!-- to here -->
 
 ## How it is measured
