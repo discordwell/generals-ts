@@ -19,7 +19,7 @@ process.on('message', ({ kind, head }, socket) => {
 process.send({ kind: 'ready' })
 `
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'relay-')))
-const front = new Front(false, () => folder)
+const front = new Front([], () => folder)
 const line = (): Socket => connect((front.server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
 const ask = (path: string): Promise<string> => new Promise(resolve => {
   let said = ''

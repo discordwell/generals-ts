@@ -38,7 +38,7 @@ import {
   SaveLoadMenuUpdate, ScoreScreenInit, ScoreScreenInput, ScoreScreenShutdown, ScoreScreenSystem, ScoreScreenUpdate, SinglePlayerMenuInit, SinglePlayerMenuInput,
   SinglePlayerMenuShutdown, SinglePlayerMenuSystem, SinglePlayerMenuUpdate, SkirmishGameOptionsMenuInit, SkirmishGameOptionsMenuInput, SkirmishGameOptionsMenuShutdown,
   SkirmishGameOptionsMenuSystem, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuInit, SkirmishMapSelectMenuInput, SkirmishMapSelectMenuShutdown, SkirmishMapSelectMenuSystem,
-  SkirmishMapSelectMenuUpdate, SubsystemInterface, RTS, ZERO_HOUR_ADDED,
+  SkirmishMapSelectMenuUpdate, SubsystemInterface, RTS, WOLLobbyMenuInit, WOLLobbyMenuInput, WOLLobbyMenuShutdown, WOLLobbyMenuSystem, WOLLobbyMenuUpdate, ZERO_HOUR_ADDED,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -64,7 +64,7 @@ const gameWinSystemTable = functionTable({
   GadgetTextEntrySystem, MessageBoxSystem, QuitMessageBoxSystem, ExtendedMessageBoxSystem, MOTDSystem, MainMenuSystem, OptionsMenuSystem, SinglePlayerMenuSystem,
   QuitMenuSystem, MapSelectMenuSystem, ReplayMenuSystem, CreditsMenuSystem, LanLobbyMenuSystem: null, LanGameOptionsMenuSystem, LanMapSelectMenuSystem,
   SkirmishGameOptionsMenuSystem, SkirmishMapSelectMenuSystem, ChallengeMenuSystem, SaveLoadMenuSystem, PopupCommunicatorSystem, PopupBuddyNotificationSystem: null,
-  PopupReplaySystem, KeyboardOptionsMenuSystem, WOLLadderScreenSystem: null, WOLLoginMenuSystem: null, WOLLocaleSelectSystem: null, WOLLobbyMenuSystem: null,
+  PopupReplaySystem, KeyboardOptionsMenuSystem, WOLLadderScreenSystem: null, WOLLoginMenuSystem: null, WOLLocaleSelectSystem: null, WOLLobbyMenuSystem,
   WOLGameSetupMenuSystem: null, WOLMapSelectMenuSystem: null, WOLBuddyOverlaySystem: null, WOLBuddyOverlayRCMenuSystem: null, RCGameDetailsMenuSystem: null,
   GameSpyPlayerInfoOverlaySystem: null, WOLMessageWindowSystem: null, WOLQuickMatchMenuSystem: null, WOLWelcomeMenuSystem: null, WOLStatusMenuSystem: null,
   WOLQMScoreScreenSystem: null, WOLCustomScoreScreenSystem: null, NetworkDirectConnectSystem: null, PopupHostGameSystem: null, PopupJoinGameSystem: null,
@@ -78,7 +78,7 @@ const gameWinInputTable = functionTable({
   GadgetListBoxMultiInput, GadgetComboBoxInput, GadgetHorizontalSliderInput, GadgetVerticalSliderInput, GadgetStaticTextInput, GadgetTextEntryInput, MainMenuInput,
   MapSelectMenuInput, OptionsMenuInput, SinglePlayerMenuInput, LanLobbyMenuInput: null, ReplayMenuInput, CreditsMenuInput, KeyboardOptionsMenuInput, PopupCommunicatorInput,
   LanGameOptionsMenuInput, LanMapSelectMenuInput, SkirmishGameOptionsMenuInput, SkirmishMapSelectMenuInput, ChallengeMenuInput, WOLLadderScreenInput: null,
-  WOLLoginMenuInput: null, WOLLocaleSelectInput: null, WOLLobbyMenuInput: null, WOLGameSetupMenuInput: null, WOLMapSelectMenuInput: null, WOLBuddyOverlayInput: null,
+  WOLLoginMenuInput: null, WOLLocaleSelectInput: null, WOLLobbyMenuInput, WOLGameSetupMenuInput: null, WOLMapSelectMenuInput: null, WOLBuddyOverlayInput: null,
   GameSpyPlayerInfoOverlayInput: null, WOLMessageWindowInput: null, WOLQuickMatchMenuInput: null, WOLWelcomeMenuInput: null, WOLStatusMenuInput: null,
   WOLQMScoreScreenInput: null, WOLCustomScoreScreenInput: null, NetworkDirectConnectInput: null, PopupHostGameInput: null, PopupJoinGameInput: null,
   PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput, DisconnectControlInput, DiplomacyInput,
@@ -93,7 +93,7 @@ const gameWinTooltipTable = functionTable({
 const winLayoutInitTable = functionTable({
   MainMenuInit, OptionsMenuInit, SaveLoadMenuInit, SaveLoadMenuFullScreenInit, PopupCommunicatorInit, KeyboardOptionsMenuInit, SinglePlayerMenuInit, MapSelectMenuInit,
   LanLobbyMenuInit: null, ReplayMenuInit, CreditsMenuInit, LanGameOptionsMenuInit, LanMapSelectMenuInit, SkirmishGameOptionsMenuInit, SkirmishMapSelectMenuInit,
-  ChallengeMenuInit, WOLLadderScreenInit: null, WOLLoginMenuInit: null, WOLLocaleSelectInit: null, WOLLobbyMenuInit: null, WOLGameSetupMenuInit: null,
+  ChallengeMenuInit, WOLLadderScreenInit: null, WOLLoginMenuInit: null, WOLLocaleSelectInit: null, WOLLobbyMenuInit, WOLGameSetupMenuInit: null,
   WOLMapSelectMenuInit: null, WOLBuddyOverlayInit: null, WOLBuddyOverlayRCMenuInit: null, RCGameDetailsMenuInit: null, GameSpyPlayerInfoOverlayInit: null,
   WOLMessageWindowInit: null, WOLQuickMatchMenuInit: null, WOLWelcomeMenuInit: null, WOLStatusMenuInit: null, WOLQMScoreScreenInit: null, WOLCustomScoreScreenInit: null,
   NetworkDirectConnectInit: null, PopupHostGameInit: null, PopupJoinGameInit: null, PopupLadderSelectInit: null, InGamePopupMessageInit, GameInfoWindowInit: null, ScoreScreenInit,
@@ -103,7 +103,7 @@ const winLayoutInitTable = functionTable({
 const winLayoutUpdateTable = functionTable({
   MainMenuUpdate, OptionsMenuUpdate, SinglePlayerMenuUpdate, MapSelectMenuUpdate, LanLobbyMenuUpdate: null, ReplayMenuUpdate, SaveLoadMenuUpdate, CreditsMenuUpdate,
   LanGameOptionsMenuUpdate, LanMapSelectMenuUpdate, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuUpdate, ChallengeMenuUpdate, WOLLadderScreenUpdate: null,
-  WOLLoginMenuUpdate: null, WOLLocaleSelectUpdate: null, WOLLobbyMenuUpdate: null, WOLGameSetupMenuUpdate: null, PopupHostGameUpdate: null, WOLMapSelectMenuUpdate: null,
+  WOLLoginMenuUpdate: null, WOLLocaleSelectUpdate: null, WOLLobbyMenuUpdate, WOLGameSetupMenuUpdate: null, PopupHostGameUpdate: null, WOLMapSelectMenuUpdate: null,
   WOLBuddyOverlayUpdate: null, GameSpyPlayerInfoOverlayUpdate: null, WOLMessageWindowUpdate: null, WOLQuickMatchMenuUpdate: null, WOLWelcomeMenuUpdate: null,
   WOLStatusMenuUpdate: null, WOLQMScoreScreenUpdate: null, WOLCustomScoreScreenUpdate: null, NetworkDirectConnectUpdate: null, ScoreScreenUpdate, DownloadMenuUpdate: null,
   PopupReplayUpdate,
@@ -112,7 +112,7 @@ const winLayoutUpdateTable = functionTable({
 const winLayoutShutdownTable = functionTable({
   MainMenuShutdown, OptionsMenuShutdown, SaveLoadMenuShutdown, PopupCommunicatorShutdown, KeyboardOptionsMenuShutdown, SinglePlayerMenuShutdown, MapSelectMenuShutdown,
   LanLobbyMenuShutdown: null, ReplayMenuShutdown, CreditsMenuShutdown, LanGameOptionsMenuShutdown, LanMapSelectMenuShutdown, SkirmishGameOptionsMenuShutdown,
-  SkirmishMapSelectMenuShutdown, ChallengeMenuShutdown, WOLLadderScreenShutdown: null, WOLLoginMenuShutdown: null, WOLLocaleSelectShutdown: null, WOLLobbyMenuShutdown: null,
+  SkirmishMapSelectMenuShutdown, ChallengeMenuShutdown, WOLLadderScreenShutdown: null, WOLLoginMenuShutdown: null, WOLLocaleSelectShutdown: null, WOLLobbyMenuShutdown,
   WOLGameSetupMenuShutdown: null, WOLMapSelectMenuShutdown: null, WOLBuddyOverlayShutdown: null, GameSpyPlayerInfoOverlayShutdown: null, WOLMessageWindowShutdown: null,
   WOLQuickMatchMenuShutdown: null, WOLWelcomeMenuShutdown: null, WOLStatusMenuShutdown: null, WOLQMScoreScreenShutdown: null, WOLCustomScoreScreenShutdown: null,
   NetworkDirectConnectShutdown: null, ScoreScreenShutdown, DownloadMenuShutdown: null, PopupReplayShutdown,

@@ -1,10 +1,11 @@
-// The rooms of src/net/relay.ts on a web server: their lines are WebSockets at /line, or at /SIGN/line.
+// The rooms of src/net/relay.ts on a web server: their lines are WebSockets at /line, or at /SIGN/line, and whoever looks for a room has one at /rooms.
 
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Socket } from 'node:net'
 import { performance } from 'node:perf_hooks'
 import { Bundles } from '../../src/net/abreast.ts'
+import { Listing, type Told } from '../../src/net/listing.ts'
 import { closeWith } from '../../src/net/member.ts'
 import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
@@ -14,9 +15,24 @@ import { isUpgrade, WebSocketLine } from './websocket.ts'
 const LOOK = 2000
 /** With so much of the time at work there are no new rooms, for the sake of those that are there. */
 const BUSY = 0.75
+/** The longest that somebody says who only looks at the list. */
+const QUESTION = 100
+
+export interface RoomsOptions {
+  /** All codes begin with it, and all addresses. */
+  sign?: string
+  addressOf?: (request: IncomingMessage) => string
+  isOwner?: (request: IncomingMessage) => boolean
+  /** Whether there is a list of the rooms whose hosts want to be found. */
+  hasList?: boolean
+  /** Hears of the rooms in it, for other processes that hand out the same page. */
+  tell?: ((rooms: Told[]) => void) | null
+}
 
 export class Rooms {
   readonly relay: Relay
+  /** Null when whoever runs it wants none. */
+  readonly listing: Listing | null
   isShortOfMemory = false
   private readonly path: string
   private readonly addressOf: (request: IncomingMessage) => string
@@ -24,8 +40,9 @@ export class Rooms {
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
 
-  constructor(sign = '', addressOf = ({ socket }: IncomingMessage): string => socket.remoteAddress ?? '', isOwner: (request: IncomingMessage) => boolean = () => false) {
-    this.relay = new Relay(randomBytes, {}, sign)
+  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, hasList = true, tell = null }: RoomsOptions = {}) {
+    const relay = this.relay = new Relay(randomBytes, {}, sign)
+    this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
     this.isOwner = isOwner
@@ -38,6 +55,7 @@ export class Rooms {
       before = performance.eventLoopUtilization()
       this.relay.isFull = this.isShortOfMemory || utilization > BUSY
     }, LOOK).unref()
+    setInterval(() => this.listing?.step(performance.now()), 200).unref()
   }
   private step(): void {
     const now = performance.now()
@@ -50,11 +68,22 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host
-      const status = !isUpgrade(request) || !/^(\/[a-z0-9]+)?\/line(\/[0-9a-f]{33})?$/.test(request.url!) ? '400 Bad Request' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
-      if (status === null) return this.open(request, socket, head)
+      const [, isLook] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|(rooms))$/.exec(request.url!) ?? [null]
+      const status = !isUpgrade(request) || isLook === null ? '400 Bad Request' : isLook && !this.listing ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
+      if (status === null) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
       socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
     })
+  }
+  private look(listing: Listing, request: IncomingMessage, socket: Socket, head: Buffer): void {
+    const line = new WebSocketLine(request, socket, head, QUESTION, performance.now())
+    this.lines.add(line)
+    line.onGone = () => {
+      this.lines.delete(line)
+      listing.close(line)
+    }
+    line.onMessage = bytes => listing.receive(line, bytes, performance.now())
+    listing.open(line, this.addressOf(request))
   }
   private open(request: IncomingMessage, socket: Socket, head: Buffer): void {
     const { relay, lines } = this

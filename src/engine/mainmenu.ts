@@ -18,12 +18,12 @@
 
 // Translated to TypeScript and changed: MainMenu.cpp.
 //
-// Left out: what belongs to GameSpy, whose button can be seen and not pressed, and to the download of patches; the question for the CD, as in the reference.
+// Left out: what belongs to GameSpy, whose button leads to the list of rooms of our own (wollobbymenu.ts), and to the download of patches; the question for the CD, as in the reference.
 
 import {
   G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, LANRoomFile, MSG_BOX_CANCEL, MSG_BOX_OK, MessageBoxOk, NAMEKEY,
   NameKeyType, OptionPreferences, OptionsMenuFile, QuitMessageBoxYesNo, type Ref, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED,
-  SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
+  SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED, SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_SELECTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
   SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType, RTS, enterRoom,
 } from './all.ts'
 
@@ -63,6 +63,7 @@ export const MainMenuFile = {
   buttonChinaID: invalid(),
   buttonSinglePlayerID: invalid(),
   buttonMultiPlayerID: invalid(),
+  buttonOnlineID: invalid(),
   buttonNetworkID: invalid(),
   buttonMultiBackID: invalid(),
   buttonSingleBackID: invalid(),
@@ -219,6 +220,7 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
   file.buttonChinaID = NAMEKEY('MainMenu.wnd:ButtonChina')
   file.buttonSinglePlayerID = NAMEKEY('MainMenu.wnd:ButtonSinglePlayer')
   file.buttonMultiPlayerID = NAMEKEY('MainMenu.wnd:ButtonMultiplayer')
+  file.buttonOnlineID = NAMEKEY('MainMenu.wnd:ButtonOnline')
   file.buttonNetworkID = NAMEKEY('MainMenu.wnd:ButtonNetwork')
   file.buttonMultiBackID = NAMEKEY('MainMenu.wnd:ButtonMultiBack')
   file.buttonSingleBackID = NAMEKEY('MainMenu.wnd:ButtonSingleBack')
@@ -236,8 +238,8 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
   // get pointers to the windows
   const parentMainMenu = file.parentMainMenu = TheWindowManager.winGetWindowFromId(null, NAMEKEY('MainMenu.wnd:MainMenuParent'))
 
-  // there is no GameSpy, and not every page has a relay
-  find('MainMenu.wnd:ButtonOnline')?.winEnable(false)
+  // not every page has a relay, and not every relay a list of its rooms
+  find('MainMenu.wnd:ButtonOnline')?.winEnable(LANRoomFile.look !== null)
   find('MainMenu.wnd:ButtonNetwork')?.winEnable(LANRoomFile.enter !== null)
 
   file.dropDownWindows[DROPDOWN_SINGLE] = find('MainMenu.wnd:MapBorder')
@@ -535,6 +537,12 @@ export function MainMenuSystem(window: GameWindow, msg: number, mData1: unknown,
           break
         case file.buttonMultiPlayerID:
           openMenu(DROPDOWN_MULTIPLAYER, 'MainMenuMultiPlayerMenu')
+          break
+        case file.buttonOnlineID:
+          if (file.dontAllowTransitions) break
+          leaveMultiPlayerMenu(true)
+          signal(SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_SELECTED)
+          G.TheShell!.push('Menus/WOLCustomLobby.wnd')
           break
         case file.buttonNetworkID:
           // The room goes on to the next screen when the relay has answered.

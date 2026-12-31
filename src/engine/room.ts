@@ -25,11 +25,12 @@ import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
-  startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
+  startsWithNoCase, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate,
 } from './all.ts'
 import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { FIXED, GAME, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
+import type { Looker } from '../net/looker.ts'
+import { FIXED, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -59,6 +60,8 @@ function numberOf(text: string | undefined, least: number, end: number): number 
 export const LANRoomFile = {
   /** Makes a room, or goes into the one with that code. Null where there is no relay. */
   enter: null as ((code: string, name: string) => Lobby) | null,
+  /** Looks at the list of the open rooms. Null where there is none. */
+  look: null as (() => Looker) | null,
   /** Why this player is out of the room, as the label of a text of the game. */
   reason: '',
   /** All that lies in the folder of a map of the player's own, as one file, and back. */
@@ -86,18 +89,31 @@ function endIntro(): void {
 /** Whether the main menu has come. The room would stand below a film, where no button hears anything, and there would be nothing to go back to. */
 const isMenuThere = (): boolean => !G.TheWritableGlobalData!.m_playIntro && !G.TheWritableGlobalData!.m_afterIntro && G.TheShell!.top() !== null
 
-/** Goes into a room, at any moment, and shows it when the relay has answered and the main menu is there. */
-export function enterRoom(code: string): void {
+/** What this program and its files say of themselves: rooms compare them. */
+export const ownProgram = (): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join()
+export const ownFiles = (): string => `${G.TheWritableGlobalData!.m_iniCRC >>> 0} ${G.TheWritableGlobalData!.m_exeCRC >>> 0}`
+/** Which of the two games a room in the list is for. */
+export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')
+
+/** The menu from which this player has come, the main one or the list of rooms: he is in the room now, or did not get in. */
+function leaveMenu(isInRoom: boolean): void {
+  if (G.TheShell!.top()?.m_update === WOLLobbyMenuUpdate) WOLLobbyMenuFile.buttonPushed = isInRoom
+  else leaveMultiPlayerMenu(isInRoom)
+}
+
+/** Goes into a room, at any moment, and shows it when the relay has answered and the main menu is there. A new one is in the list when it is made there. */
+export function enterRoom(code: string, isMadeOnline = false): void {
   if (!LANRoomFile.enter) return
   endIntro()
   G.TheLAN?.destroy()
-  G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()))
+  G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()), isMadeOnline)
 }
 
 /** What the room says of all players and of the game that they agree on. */
 export class LANRoom {
   readonly m_lobby: Lobby
   readonly m_currentGame = new LANGameInfo()
+  readonly m_isMadeOnline: boolean
   private m_room: Room | null = null
   /** Since when only the relay is waited for, or 0. */
   private m_waitsSince = 0
@@ -128,8 +144,9 @@ export class LANRoom {
   private m_gameStartTime = 0
   private m_gameStartSeconds = 0
 
-  constructor(lobby: Lobby) {
+  constructor(lobby: Lobby, isMadeOnline = false) {
     this.m_lobby = lobby
+    this.m_isMadeOnline = isMadeOnline
     this.m_currentGame.enterGame()
   }
 
@@ -281,6 +298,10 @@ export class LANRoom {
   FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules,pro' }) }
   areRulesFixed(): boolean { return this.m_room!.values.has(FIXED) }
 
+  /** Whether everybody finds the room in the list, by the host. */
+  RequestListing(isListed: boolean): void { this.tellFact(GAME, LISTED, isListed ? titleOfGame() : '') }
+  isListed(): boolean { return (this.m_room!.values.get(LISTED) ?? '') !== '' }
+
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
 
@@ -393,16 +414,15 @@ export class LANRoom {
   /** What this program says of itself. An older one that does not know a rule of the room would play another game, so it is none that can play here. */
   tellProgram(): void {
     const { me, values } = this.m_room!
-    this.tellFact(me, 'program', readProRules(values.get('pro') ?? '') === null ? '?' : RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join())
+    this.tellFact(me, 'program', readProRules(values.get('pro') ?? '') === null ? '?' : ownProgram())
   }
 
   // What the room says.
 
   OnGameJoin(): void {
-    const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
     this.tellProgram()
-    this.tellFact(this.m_room!.me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
-    leaveMultiPlayerMenu(true)
+    this.tellFact(this.m_room!.me, 'files', ownFiles())
+    leaveMenu(true)
     G.TheShell!.push('Menus/LanGameOptionsMenu.wnd')
   }
 
@@ -422,7 +442,7 @@ export class LANRoom {
     if (LANGameOptionsMenuFile.parentLanGameOptions) {
       LANGameOptionsMenuFile.LANbuttonPushed = true
       G.TheShell!.pop()
-    } else if (!wasShown) leaveMultiPlayerMenu(false)
+    } else if (!wasShown) leaveMenu(false)
     sayWhyClosed()
   }
 

@@ -1,8 +1,10 @@
 // The relay for games against each other, and the page that plays them, on one port. docs/relay.md says how to run one.
 //
-//   node tools/relay.ts [PORT] [--proxy]            builds what is checked out here and hands it out (port 8080). --proxy: only a proxy on this machine reaches the port, and it says who comes
+//   node tools/relay.ts [PORT] [options]            builds what is checked out here and hands it out (port 8080)
 //   node tools/relay.ts update [COMMIT]             gets the newest version (or this one) and builds and tries it beside the running one. Then new rooms are on it, and the old ones go on
-//   node tools/relay.ts install [PORT] [--proxy]    the first, as a service of this user that systemd starts with the machine and after each fault
+//   node tools/relay.ts install [PORT] [options]    the first, as a service of this user that systemd starts with the machine and after each fault
+//
+// --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
 // rooms of a process and the addresses of its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the process that it is for, so no
@@ -14,6 +16,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { availableParallelism, homedir, totalmem, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Told } from '../src/net/listing.ts'
 import { Door, tell } from './relay/door.ts'
 
 /** What a process says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
@@ -35,7 +38,9 @@ export type ToVersion =
   | { kind: 'full'; is: boolean }
   /** The largest room has to go. */
   | { kind: 'shrink' }
-export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count }
+  /** The rooms that another process of this version has in its list, by the sign of that process. */
+  | { kind: 'rooms'; from: string; rooms: Told[] }
+export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count } | { kind: 'rooms'; rooms: Told[] }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const place = join(root, 'build/relay')
@@ -138,13 +143,16 @@ class Worker {
   private isRetired = false
   /** Pages that it has handed out since its last word. */
   visits: number = 0
+  /** Those in its list. */
+  rooms: Told[] = []
   private readonly child: ChildProcess
 
-  constructor(commit: string, folder: string, sign: string, isProxied: boolean) {
+  /** `options` are those of the command line. */
+  constructor(commit: string, folder: string, sign: string, options: readonly string[]) {
     this.commit = commit
     this.sign = sign
     // It can read its own folder and nothing else, write nothing, and start nothing.
-    this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, ...(isProxied ? ['--proxy'] : [])], {
+    this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, ...options], {
       cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
     this.child.on('error', () => {}) // What cannot be told to one that has just ended.
@@ -173,6 +181,15 @@ class Worker {
   onEnd(then: () => void): void {
     this.child.once('exit', then)
   }
+  /** When it can be told of the rooms of others, and when it has told of its own. */
+  onRooms(others: () => void, own: () => void): void {
+    this.child.on('message', (message: FromVersion) => {
+      if (message.kind === 'ready') others()
+      if (message.kind !== 'rooms') return
+      this.rooms = message.rooms
+      own()
+    })
+  }
   tell(message: ToVersion): void {
     if (this.child.connected) this.child.send(message)
   }
@@ -194,7 +211,7 @@ class Worker {
 export class Front {
   /** Somebody has to let it listen. */
   readonly server: Server = createServer(socket => this.receive(socket))
-  private readonly isProxied: boolean
+  private readonly options: readonly string[]
   private readonly folderOf: (commit: string) => string
   private readonly workers = new Map<string, Worker>()
   /** Signs of processes that have broken off and come again. Their pages have to wait for them: another one would say that they are of an old version. */
@@ -210,8 +227,8 @@ export class Front {
   private patience: number = 1
   private hour = { at: Date.now(), rooms: 0, before: new Map<Worker, Count>(), gone: { processor: 0, up: 0, down: 0 } }
 
-  constructor(isProxied: boolean, folder = folderOf) {
-    this.isProxied = isProxied
+  constructor(options: readonly string[], folder = folderOf) {
+    this.options = options
     this.folderOf = folder
   }
 
@@ -230,10 +247,20 @@ export class Front {
     log(`version ${commit.slice(0, 8)} is ready`)
   }
   private launch(commit: string, sign = this.signFor(commit)): Worker {
-    const worker = new Worker(commit, this.folderOf(commit), sign, this.isProxied)
+    const worker = new Worker(commit, this.folderOf(commit), sign, this.options)
+    worker.onRooms(() => {
+      for (const other of this.beside(worker)) worker.tell({ kind: 'rooms', from: other.sign, rooms: other.rooms })
+    }, () => this.tellBeside(worker))
     this.workers.set(worker.sign, worker)
     worker.onEnd(() => this.ended(worker))
     return worker
+  }
+  /** Whoever looks for a room at one process of a version sees those of all. */
+  private beside({ commit, sign }: Worker): Worker[] {
+    return [...this.workers.values()].filter(other => other.commit === commit && other.sign !== sign)
+  }
+  private tellBeside(worker: Worker): void {
+    for (const other of this.beside(worker)) other.tell({ kind: 'rooms', from: worker.sign, rooms: worker.rooms })
   }
   private signFor(commit: string): string {
     for (let number = parseInt(commit.slice(0, 8), 16); ; ++number) {
@@ -244,6 +271,8 @@ export class Front {
   private ended(worker: Worker): void {
     const { commit, count, sign } = worker
     this.workers.delete(sign)
+    worker.rooms = []
+    this.tellBeside(worker)
     for (const what of ['processor', 'up', 'down'] as const) this.hour.gone[what] += count[what] - (this.hour.before.get(worker)?.[what] ?? 0)
     if (this.newest?.workers.includes(worker)) {
       log(`version ${commit.slice(0, 8)} has broken off with ${count.rooms} rooms`)
@@ -380,10 +409,10 @@ async function knock(commit: string): Promise<string> {
 }
 const FAILED = 'It stays as it was: '
 
-async function serve(port: number, isProxied: boolean): Promise<void> {
-  const front = new Front(isProxied)
+async function serve(port: number, options: readonly string[]): Promise<void> {
+  const front = new Front(options)
   await new Door(root, commit => front.update(commit).catch(error => FAILED + reason(error))).open()
-  await listen(front.server, port, ...(isProxied ? ['127.0.0.1'] : []) as [string?])
+  await listen(front.server, port, ...(options.includes('--proxy') ? ['127.0.0.1'] : []) as [string?])
   log(`starts on port ${port}`)
   // Whatever goes wrong with one of them, the games of the others go on.
   process.on('uncaughtException', error => log(`a fault: ${reason(error)}`))
@@ -435,14 +464,14 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const words = process.argv.slice(2).filter(word => word !== '--proxy')
-  const isProxied = words.length < process.argv.length - 2
+  const isOption = (word: string): boolean => word === '--proxy' || word === '--no-list'
+  const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
     if (command === 'update') await update(more)
     else if (command === 'install') await install(process.argv.slice(3))
-    else if (/^\d+$/.test(command)) await serve(Number(command), isProxied)
-    else throw new Error('usage: node tools/relay.ts [PORT] [--proxy] | update [COMMIT] | install [PORT] [--proxy]')
+    else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
+    else throw new Error('usage: node tools/relay.ts [PORT] [--proxy] [--no-list] | update [COMMIT] | install [PORT] [--proxy] [--no-list]')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

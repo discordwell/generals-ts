@@ -169,7 +169,7 @@ if (values.relay) {
   const server = createServer()
   await handOutPage(server)
   server.on('upgrade', request => delete request.headers.origin) // The page comes from another server here.
-  new Rooms('', ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress)).take(server) // tools/relay/load.ts plays a crowd.
+  new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }).take(server) // tools/relay/load.ts plays a crowd.
   server.listen(Number(values.relay), '0.0.0.0', () => console.log(process.pid))
 }
 

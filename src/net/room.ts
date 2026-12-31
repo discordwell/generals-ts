@@ -2,9 +2,10 @@
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
+import { type Listed, SHOWN, SHOWN_OF_HOST } from './listing.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
 import { News } from './news.ts'
-import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, LISTED, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { HEAD } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -111,6 +112,18 @@ export class RelayRoom {
     const { code, phase, game } = this
     const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
     return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false) }
+  }
+
+  /** What everybody may see of it, when the host wants that and somebody is here. */
+  get listed(): Listed | null {
+    const { code, host, phase, slots, values } = this
+    if (!values.get(LISTED) || !this.members.some(({ connection }) => connection)) return null
+    const { name, values: ofHost } = this.members.find(({ seat }) => seat.place === host)!.seat
+    const used = slots.filter(({ kind }) => kind !== 'closed')
+    return {
+      code, name, hasBegun: phase !== 'room', canWatch: this.watchersPlace() !== null, places: used.length, taken: used.filter(({ kind }) => kind !== 'open').length,
+      players: used.filter(({ kind }) => kind === 'player').map(({ name }) => name), values: new Map([...SHOWN.map(name => [name, values.get(name) ?? ''] as const), ...SHOWN_OF_HOST.map(name => [name, ofHost.get(name) ?? ''] as const)]),
+    }
   }
 
   // Coming and going

@@ -2,7 +2,7 @@
 // src/engine/prorules.ts, with a dialog behind it that has each rule. Who may not choose sees the same.
 
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../engine/large.ts'
-import { PRO_RULES, PRO_SETS, type ProRule, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
+import { PRO_RULES, type ProRule, proSetsOf, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 
@@ -130,17 +130,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement)
     if (now === null) return
     box.checked = now.rules === RULES_LARGE_BATTLES
     box.disabled = sets.disabled = !canChange()
-    const known = new Map<string, string>()
-    for (const [name, rules] of PRO_SETS) {
-      const text = now.isGenerals ? setForGenerals(rules) : rules
-      if (!known.has(text)) known.set(text, name)
-    }
+    const known = proSetsOf(now.isGenerals)
     if (!known.has(now.proRules)) known.set(now.proRules, 'Own')
     sets.replaceChildren(...[...known].map(([text, name]) => new Option(name, text, false, text === now!.proRules)))
     lock.disabled = now.isFixed === true
     lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'
   })
 }
-
-/** The first game has one China, and none of the generals. */
-const setForGenerals = (rules: string): string => writeProRules(Object.fromEntries(Object.entries(readProRules(rules)!).filter(([rule]) => RULES_OF_GENERALS.has(rule))))

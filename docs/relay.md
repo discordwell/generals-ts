@@ -13,6 +13,7 @@ node tools/relay.ts update            gets the newest version, builds it and tri
 ```
 
 - **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`.
+- **ONLINE** in the game's menu shows the rooms here whose hosts want to be found. With `--no-list` there is no list, and only a link leads into a room.
 - **An update ends no game.** Each version runs from `build/relay/COMMIT` in processes of its own, one for each processor. The link of a room begins with the sign of its version, so whoever follows it gets the program
   that the others have. Whoever opens the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version changes nothing when
   it does not build, does not start, or when two invented players behind its own `tools/relay.ts` do not get the same in a game of five seconds, and the log says why. `update COMMIT` goes to any version, also back. When `tools/relay.ts` or `door.ts` has

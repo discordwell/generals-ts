@@ -1,6 +1,7 @@
 // The relay: rooms, and the connections of the players to them. Time, connections and random numbers are given to it.
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
+import type { Listed } from './listing.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket } from './protocol.ts'
 import { RelayRoom, type RoomNow } from './room.ts'
@@ -10,6 +11,8 @@ export const LIMITS = {
   /** For one address: a hall full of players may be behind it. */
   roomsOfAddress: 24,
   connectionsOfAddress: 120,
+  /** So many of them stand in the list. */
+  listedOfAddress: 8,
   /** Bytes of all games together. */
   bytes: 1 << 30,
   /** Milliseconds: a connection from which nothing comes, one that does not say who it is, a room with nobody in it, any room. */
@@ -73,6 +76,17 @@ export class Relay {
   /** For whoever runs it, about all rooms with somebody in them. */
   get list(): RoomNow[] {
     return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.now] : [])
+  }
+  /** What anybody may see: the rooms whose hosts want it, and the oldest of each address, so that nobody fills the list. */
+  get listed(): Listed[] {
+    const counts = new Map<string, number>()
+    return [...this.rooms.values()].flatMap(({ room, address }) => {
+      const count = counts.get(address) ?? 0
+      const listed = address === '' || count < this.limits.listedOfAddress ? room.listed : null
+      if (!listed) return []
+      counts.set(address, count + 1)
+      return [listed]
+    })
   }
   /** Of everybody in a room, as hexadecimal numbers. */
   tokensOf(code: string): string[] {

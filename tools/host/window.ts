@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads'
 import type { RoomNow } from '../../src/net/room.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
-import type { FromServer, ToServer } from './server.ts'
+import type { FromServer, HostOptions, ToServer } from './server.ts'
 import { missing, openTunnel, type Tunnel } from './tunnel.ts'
 
 /** Of the program, as tools/host.ts knows it. */
@@ -31,11 +31,13 @@ function addressIn(text: string): string {
 }
 
 export async function showWindow(program: URL): Promise<void> {
-  const { positionals: [own], values: { port: wanted, 'no-page': isQuiet } } = parseArgs({ allowPositionals: true, options: { port: { type: 'string', default: '8080' }, 'no-page': { type: 'boolean', default: false } } })
+  const { positionals: [own], values: { port: wanted, 'no-page': isQuiet, 'no-list': isUnlisted } } = parseArgs({
+    allowPositionals: true, options: { port: { type: 'string', default: '8080' }, 'no-page': { type: 'boolean', default: false }, 'no-list': { type: 'boolean', default: false } },
+  })
   const given = own === undefined ? null : addressIn(own)
   const folder = join(fileURLToPath(program), '..')
   const house = await ownAddresses()
-  const server = new Worker(program, { workerData: Number(wanted) })
+  const server = new Worker(program, { workerData: { port: Number(wanted), hasList: !isUnlisted } satisfies HostOptions })
   const tell = (message: ToServer): void => server.postMessage(message)
 
   let port = 0

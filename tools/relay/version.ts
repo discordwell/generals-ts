@@ -2,7 +2,7 @@
 //
 //   node tools/relay/version.ts build            writes dist/, and beside each file the same compressed
 //   node tools/relay/version.ts try              starts it, loads the page and its scripts, and lets two players give orders in a room for five seconds
-//   node tools/relay/version.ts serve SIGN [--proxy]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN
+//   node tools/relay/version.ts serve SIGN [--proxy] [--no-list]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo, Socket } from 'node:net'
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts'
-import { Page, relayServer } from './server.ts'
+import { NO_LIST, Page, relayServer } from './server.ts'
 import { tryPage } from './trial.ts'
 import { WebSocketLine } from './websocket.ts'
 
@@ -31,11 +31,11 @@ async function writeCompressed(): Promise<void> {
 
 const exit = (code = 0): void => process.exit(code)
 
-function serve(sign: string, isProxied: boolean): void {
-  const page = new Page(dist, sign)
-  const { server, rooms } = relayServer(page, sign, isProxied)
-  const { relay } = rooms
+function serve(sign: string, isProxied: boolean, hasList: boolean): void {
   const say = (message: FromVersion): void => void process.send!(message)
+  const page = new Page(dist, sign, hasList ? '' : NO_LIST)
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }) })
+  const { relay } = rooms
   const count = (): Count => {
     const { user, system } = process.cpuUsage()
     const { up, down } = WebSocketLine.traffic
@@ -51,6 +51,7 @@ function serve(sign: string, isProxied: boolean): void {
     if (message.kind === 'retire') relay.isRetired = true
     else if (message.kind === 'full') rooms.isShortOfMemory = message.is
     else if (message.kind === 'shrink') relay.endLargest()
+    else if (message.kind === 'rooms') rooms.listing?.hear(message.from, message.rooms)
     // It may have ended on its way.
     else if (socket) {
       socket.unshift(Buffer.from(message.head, 'latin1'))
@@ -70,7 +71,7 @@ async function tryOut(): Promise<void> {
     console.error('Error: no answer for a minute')
     exit(1)
   }, 60_000)
-  const front = new Front(false, () => fileURLToPath(new URL('../..', import.meta.url)))
+  const front = new Front([], () => fileURLToPath(new URL('../..', import.meta.url)))
   await front.start('0'.repeat(40))
   await new Promise<void>(resolve => front.server.listen(0, '127.0.0.1', resolve))
   front.look()
@@ -81,5 +82,5 @@ async function tryOut(): Promise<void> {
 const [command, sign = ''] = process.argv.slice(2)
 if (command === 'build') await writeCompressed()
 else if (command === 'try') await tryOut()
-else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, process.argv.includes('--proxy'))
+else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, process.argv.includes('--proxy'), !process.argv.includes('--no-list'))
 else throw new Error('usage: node tools/relay/version.ts build | try')

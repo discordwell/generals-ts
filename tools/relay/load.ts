@@ -1,7 +1,9 @@
 // Many games of invented players over a relay, to see what they cost it and how even its line is.
 //
 //   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd] [--single]
+//   node tools/relay/load.ts ADDRESS --lookers 1000 [--rooms 200] [--seconds 60] [--changes 10]
 //
+// The second line is for the list of open rooms: so many look at it, the rooms are in it, and nobody plays in them. So many times in a second somebody comes into one of them or goes.
 // ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it. --single: over one WebSocket and not over several side by side.
 
 import { fork, spawnSync } from 'node:child_process'
@@ -9,12 +11,14 @@ import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { abreast } from '../../src/net/abreast.ts'
 import { Client, type Connect } from '../../src/net/client.ts'
+import { Looker } from '../../src/net/looker.ts'
+import { GAME, LISTED } from '../../src/net/protocol.ts'
 import { webSocket } from '../../src/net/websocket.ts'
 
 const { positionals: [page], values } = parseArgs({
   allowPositionals: true, options: {
     rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
-    crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
+    lookers: { type: 'string', default: '0' }, changes: { type: 'string', default: '10' }, crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
   },
 })
 if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
@@ -33,12 +37,67 @@ interface Report {
   broken: number
 }
 
-async function play(): Promise<Report> {
+/** The address of the line of a room, as the page would open it. Each connection may come from another address. */
+async function findLine(): Promise<string> {
   const headers = (): { [name: string]: string } => ({ ...(COOKIE && { cookie: COOKIE }), ...(values.crowd && { 'x-forwarded-for': `10.${[...randomBytes(3)].join('.')}` }) })
   globalThis.WebSocket = class extends WebSocket { constructor(address: string) { super(address, { headers: headers() } as never) } } as typeof WebSocket
   const html = await (await fetch(page!, { headers: headers() })).text()
   const base = new URL(/<base href="([^"]+)"/.exec(html)?.[1] ?? '/', page)
-  const line = new URL('line', base).href.replace(/^http/, 'ws')
+  return new URL('line', base).href.replace(/^http/, 'ws')
+}
+
+/** What is said to those who look at the list. The processor that it takes says /health of the relay. */
+async function look(lookers: number, changes: number): Promise<void> {
+  const line = await findLine()
+  const down = { bytes: 0, packets: 0 }
+  const all = new Set<{ step(): void }>()
+  setInterval(() => all.forEach(one => one.step()), 100)
+  const connect = webSocket(line.replace(/line$/, 'rooms'))
+  const looks = Array.from({ length: lookers }, () => new Looker(events => connect({
+    ...events, packet(bytes) {
+      down.bytes += bytes.length
+      down.packets += 1
+      events.packet(bytes)
+    },
+  })))
+  for (const looker of looks) all.add(looker)
+  const enter = (code: string): Client => {
+    const client = new Client({ connect: abreast(line), code, token: randomBytes(16), name: 'Somebody' })
+    all.add(client)
+    return client
+  }
+  const until = async (what: string, is: () => boolean): Promise<void> => {
+    for (const end = now() + 60_000; !is(); await pause(20)) if (now() > end) throw new Error(`no ${what}`)
+  }
+  const hosts: Client[] = []
+  for (let i = 0; i < rooms; ++i) {
+    const host = enter('')
+    hosts.push(host)
+    for (const [name, value] of [['map', 'Maps\\A map with a name\\A map with a name.map'], ['rules', '1'], [LISTED, 'zerohour']] as const) host.tell({ kind: 'set', place: GAME, name, value })
+    await pause(20)
+  }
+  await until('rooms', () => hosts.every(({ room }) => room))
+  await until('list', () => looks.every(looker => looker.rooms.size >= Math.min(rooms, 500)))
+  console.log(`${lookers} look at ${looks[0]!.rooms.size} rooms. All of the list and the rooms on their way: ${Math.round(down.bytes / lookers)} bytes for each`)
+  await pause(5000)
+  down.bytes = down.packets = 0
+  const guests: Client[] = []
+  const end = now() + seconds * 1000
+  while (now() < end) {
+    const old = guests.length >= rooms ? guests.shift() : undefined
+    if (old) {
+      old.quit()
+      all.delete(old)
+    } else guests.push(enter(hosts[Math.floor(Math.random() * hosts.length)]!.room!.code))
+    await pause(1000 / changes)
+  }
+  const each = (count: number): number => count / lookers / seconds
+  console.log(`${changes} changes a second. Each who looks gets ${Math.round(each(down.bytes))} bytes in ${each(down.packets).toFixed(2)} packets a second, with the heads of all layers ${Math.round(each(down.bytes + down.packets * 76))}`)
+  console.log(`broken off: ${looks.filter(({ distance }) => distance === null).length}`)
+}
+
+async function play(): Promise<Report> {
+  const line = await findLine()
   const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0 }
   let isMeasuring = false
 
@@ -131,7 +190,10 @@ async function play(): Promise<Report> {
   return report
 }
 
-if (values.part) process.send!(await play(), () => process.exit())
+if (Number(values.lookers) > 0) {
+  await look(Number(values.lookers), Number(values.changes))
+  process.exit()
+} else if (values.part) process.send!(await play(), () => process.exit())
 else {
   // A page always comes from the relay that it talks to, and this program from a clone. Between two versions the letters may differ, and then nobody answers.
   const { versions } = await (await fetch(new URL('/health', page))).json().catch(() => ({})) as { versions?: { [commit: string]: number } }

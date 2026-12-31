@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { household, visitor, Visitors } from './limits.ts'
-import { Rooms } from './rooms.ts'
+import { Rooms, type RoomsOptions } from './rooms.ts'
 
 const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', map: 'application/octet-stream', tga: 'application/octet-stream', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm' }
 
@@ -83,8 +83,17 @@ const isLoopback = (address: string): boolean => /^(::ffff:)?127\.|^::1$/.test(a
 export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
   isLoopback(socket.remoteAddress ?? '') && headers['x-forwarded-for'] === undefined && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(headers.host ?? '')
 
-/** `isProxied`: whoever comes from this machine may be a proxy, which says who has come to it. `answer` is asked before the page, and says whether it has taken the request. */
-export function relayServer(page: Page, sign: string, isProxied: boolean, answer: (request: IncomingMessage, response: ServerResponse) => boolean = () => false): { server: Server; rooms: Rooms } {
+/** For the head of a page whose server has no list of rooms (src/browser/page/room.ts). */
+export const NO_LIST = '<meta name="no-list">'
+
+export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
+  sign: string
+  /** Whoever comes from this machine may be a proxy, which says who has come to it. */
+  isProxied: boolean
+  /** Is asked before the page, and says whether it has taken the request. */
+  answer?: (request: IncomingMessage, response: ServerResponse) => boolean
+}
+export function relayServer(page: Page, { sign, isProxied, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
   const visitors = new Visitors()
   setInterval(() => visitors.forget(performance.now()), 60_000)
   let connections = 0
@@ -106,7 +115,7 @@ export function relayServer(page: Page, sign: string, isProxied: boolean, answer
     if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
     else if (!answer(request, response)) page.answer(request, response)
   })
-  const rooms = new Rooms(sign, addressOf, isFromHere)
+  const rooms = new Rooms({ sign, addressOf, isOwner: isFromHere, ...list })
   rooms.take(server, comes)
   return { server, rooms }
 }

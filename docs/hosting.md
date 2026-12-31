@@ -24,6 +24,8 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 
 Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
 
+The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list.
+
 ## Which way
 
 | | House | Router | Tunnel |

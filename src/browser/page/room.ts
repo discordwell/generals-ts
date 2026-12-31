@@ -16,6 +16,8 @@ export interface Rooms {
   token: Uint8Array
   /** Whoever hosts keeps the recordings of all games (tools/host/recordings.ts). */
   keepsRecordings: boolean
+  /** Whether there is a list of the rooms that want to be found (tools/relay/rooms.ts). */
+  hasList: boolean
 }
 
 /** The link of a room is the address of the page with the code of the room behind it, and #generals for one of the first game. */
@@ -65,7 +67,7 @@ export async function openRooms(): Promise<Rooms | null> {
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   sessionStorage.setItem('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null }
 }
 
 /** What the worker says of the room. The code is '' outside. */
@@ -82,6 +84,8 @@ export interface InRoom {
   wait: Waiting | null
   players: number
   isHost: boolean
+  /** Whether everybody finds the room by ONLINE. Null: there is no list. */
+  isListed: boolean | null
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
   slow: { slot: number; name: string; time: string; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
@@ -171,6 +175,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('watch', watch.value === OFF ? null : Number(watch.value))
     canvas.focus()
   })
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  const online = document.createElement('label')
+  online.append(box, 'Online')
+  box.addEventListener('change', () => {
+    link.send('online', box.checked)
+    canvas.focus()
+  })
   const distance = document.createElement('span')
   const bar = document.createElement('progress')
   const slow = document.createElement('span')
@@ -180,11 +192,11 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('wait', chosen)
     canvas.focus()
   })
-  copy.hidden = distance.hidden = bar.hidden = watch.hidden = slow.hidden = without.hidden = wait.element.hidden = true
-  corner.append(wait.element, watch, distance, copy, slow, without)
+  copy.hidden = distance.hidden = bar.hidden = watch.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = true
+  corner.append(wait.element, watch, online, distance, copy, slow, without)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, slow: [], without: '' }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, slow: [], without: '' }
   link.on<InRoom>('room', async said => {
     const { code } = now
     if (JSON.stringify(said.slow) !== JSON.stringify(now.slow)) {
@@ -202,6 +214,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     without.textContent = said.without
     now = said
     copy.hidden = distance.hidden = watch.hidden = wait.element.hidden = now.code === '' || now.isPlaying
+    online.hidden = copy.hidden || now.isListed === null
+    box.checked = now.isListed === true
+    box.disabled = !now.isHost
     if (now.wait) wait.show(now.wait, now.players, now.isHost)
     watch.value = String(now.watch ?? OFF)
     watch.disabled = !now.isHost

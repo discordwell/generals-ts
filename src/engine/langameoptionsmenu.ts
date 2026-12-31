@@ -426,6 +426,7 @@ function setPreferredGame(): void {
   G.TheLAN!.RequestGameSetting('pro', pref.getProRules())
   G.TheLAN!.RequestWaiting(pref.getWaiting())
   G.TheLAN!.RequestMap(pref.getPreferredMap())
+  if (G.TheLAN!.m_isMadeOnline) G.TheLAN!.RequestListing(true)
 }
 
 /** Initialize the Lan Game Options Menu */
