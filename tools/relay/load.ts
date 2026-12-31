@@ -1,0 +1,149 @@
+// Many games of invented players over a relay, to see what they cost it and how even its line is.
+//
+//   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1]     ADDRESS is that of the page, --orders is for each player in a second
+//
+// A door that wants a cookie gets the one in COOKIE.
+
+import { fork } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { parseArgs } from 'node:util'
+import { Client, type Connect } from '../../src/net/client.ts'
+import { webSocket } from '../../src/net/websocket.ts'
+
+const { positionals: [page], values } = parseArgs({
+  allowPositionals: true, options: {
+    rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
+    part: { type: 'boolean', default: false },
+  },
+})
+if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
+const [rooms, players, seconds, orders, processes] = [values.rooms, values.players, values.seconds, values.orders, values.processes].map(Number) as [number, number, number, number, number]
+const { COOKIE } = process.env
+const now = (): number => performance.now()
+const pause = (time: number): Promise<void> => new Promise(resolve => setTimeout(resolve, time))
+
+interface Report {
+  /** Milliseconds from an order to the frame in which it counts, and from one packet of a player to the next. */
+  delays: number[]
+  gaps: number[]
+  /** Bytes and packets, without the heads of WebSocket, TLS and TCP. */
+  up: { bytes: number; packets: number }
+  down: { bytes: number; packets: number }
+  broken: number
+}
+
+async function play(): Promise<Report> {
+  const headers = COOKIE ? { cookie: COOKIE } : undefined
+  // Browsers send the cookie by themselves.
+  if (headers) globalThis.WebSocket = class extends WebSocket { constructor(address: string) { super(address, { headers } as never) } } as typeof WebSocket
+  const html = await (await fetch(page!, { headers })).text()
+  const base = new URL(/<base href="([^"]+)"/.exec(html)?.[1] ?? '/', page)
+  const line = new URL('line', base).href.replace(/^http/, 'ws')
+  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0 }
+  let isMeasuring = false
+
+  const counted: Connect = events => {
+    let last = 0
+    const { most, isReliable, send, close } = webSocket(line)({
+      opened: events.opened,
+      closed() {
+        if (isMeasuring) report.broken += 1
+        events.closed()
+      },
+      packet(bytes) {
+        const time = now()
+        if (isMeasuring) {
+          report.down.bytes += bytes.length
+          report.down.packets += 1
+          if (last > 0) report.gaps.push(time - last)
+        }
+        last = time
+        events.packet(bytes)
+      },
+    })
+    return {
+      most, isReliable, close,
+      send(bytes) {
+        if (isMeasuring) {
+          report.up.bytes += bytes.length
+          report.up.packets += 1
+        }
+        send(bytes)
+      },
+    }
+  }
+
+  const clients: Client[] = []
+  const sent = new Map<Client, number[]>()
+  const enter = (code: string): Client => {
+    const client = new Client({ connect: counted, code, token: randomBytes(16), name: 'x' })
+    clients.push(client)
+    sent.set(client, [])
+    return client
+  }
+  let at = now()
+  setInterval(() => {
+    const time = now()
+    const share = Math.min(1, (time - at) / 1000 * orders)
+    at = time
+    for (const client of clients) {
+      for (let frames = client.due(time, 10); frames > 0; --frames) {
+        const frame = client.progress.ran + 1
+        for (const entry of client.take(frame) ?? []) {
+          if (entry.slot !== client.slot) continue
+          const from = sent.get(client)!.shift()
+          if (from !== undefined && isMeasuring) report.delays.push(time - from)
+        }
+        client.ran(frame, frame % 100 === 0 ? frame : null)
+      }
+      if (client.progress.ran === 0 || Math.random() >= share) continue
+      sent.get(client)!.push(time)
+      // A move is short, a group that is chosen has a number for each unit.
+      client.send(randomBytes(Math.random() < 0.6 ? 16 : 10 + Math.floor(Math.random() * 80)))
+    }
+  }, 4)
+  const until = async (what: string, is: () => boolean): Promise<void> => {
+    for (const end = now() + 60_000; !is(); await pause(20)) if (now() > end) throw new Error(`no ${what}: ${clients.map(client => client.closed).filter(Boolean).join()}`)
+  }
+  await Promise.all(Array.from({ length: rooms }, async (_, number) => {
+    await pause(number * 50)
+    const host = enter('')
+    await until('room', () => host.room !== null)
+    const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
+    await until('players', () => guests.every(guest => guest.room !== null))
+    for (const guest of guests) guest.tell({ kind: 'ready', is: true })
+    await until('readiness', () => host.room!.seats.filter(seat => seat.isReady).length === guests.length)
+    host.tell({ kind: 'start' })
+    await until('game', () => [host, ...guests].every(client => client.setup !== null))
+    for (const client of [host, ...guests]) client.loaded(100)
+  }))
+  await pause(3000)
+  isMeasuring = true
+  await pause(seconds * 1000)
+  isMeasuring = false
+  return report
+}
+
+if (values.part) process.send!(await play(), () => process.exit())
+else {
+  const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
+  const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
+    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders)], { serialization: 'advanced' })
+      .once('message', resolve as (message: unknown) => void).once('exit', code => code !== 0 && reject(new Error('a part has failed')))
+  })))
+  const all = (what: 'delays' | 'gaps'): number[] => reports.flatMap(report => report[what]).sort((a, b) => a - b)
+  const parts = (sorted: number[]): string => [0.5, 0.95, 0.99, 1].map(part => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))] ?? NaN)).join(' / ')
+  const each = (what: 'up' | 'down'): string => {
+    const time = rooms * players * seconds
+    const { bytes, packets } = reports.reduce((sum, report) => ({ bytes: sum.bytes + report[what].bytes, packets: sum.packets + report[what].packets }), { bytes: 0, packets: 0 })
+    // Heads of WebSocket (2 or 4, and 4 more upwards), TLS 1.3 (22), TCP with its clock (32) and IP (20).
+    return `${Math.round(bytes / time)} bytes in ${(packets / time).toFixed(1)} packets a second, with the heads of all layers ${Math.round((bytes + packets * (what === 'up' ? 80 : 76)) / time)}`
+  }
+  const gaps = all('gaps')
+  console.log(`${rooms} rooms of ${players}, ${seconds} s, ${orders} orders a second. Milliseconds: middle / 95 of 100 / 99 of 100 / longest`)
+  console.log(`from an order to its frame: ${parts(all('delays'))}`)
+  console.log(`from packet to packet:      ${parts(gaps)}, over 100 ms ${(gaps.filter(gap => gap > 100).length / (rooms * players * seconds / 60)).toFixed(2)} times a minute for a player`)
+  console.log(`a player up:   ${each('up')}`)
+  console.log(`a player down: ${each('down')}`)
+  console.log(`lines broken off: ${reports.reduce((sum, { broken }) => sum + broken, 0)}`)
+}
