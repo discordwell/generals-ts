@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameLogic/AIStateMachine.h and GameLogic/AI/AIStates.cpp.
 
-import { AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT, AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE, AIIdleState_AIIdleTargetingType, AIInternalMoveToState_MIN_REPATH_TIME, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType, AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D, Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G, GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint, WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, blank, ref, refTo, sqr } from './all.ts'
+import { AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT, AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE, AIIdleState_AIIdleTargetingType, AIInternalMoveToState_MIN_REPATH_TIME, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType, AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D, Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G, GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint, WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, blank, ref, refTo, sqr } from './all.ts'
 
 const fround = Math.fround
 
@@ -1147,7 +1147,7 @@ export class AIMoveOutOfTheWayState extends AIInternalMoveToState {
   }
 
   override update(): StateReturnType {
-    if (this.getMachineOwner()!.isEffectivelyDead()) return StateReturnType.STATE_SUCCESS
+    if (!RTS.GENERALS && this.getMachineOwner()!.isEffectivelyDead()) return StateReturnType.STATE_SUCCESS
     return super.update()
   }
 
@@ -1392,7 +1392,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
               return StateReturnType.STATE_FAILURE
             }
           }
-        } else {
+        } else if (!RTS.GENERALS) {
           // Computer player.  Don't chase aircraft, unless we're hunting. jba [8/27/2003]
           const hunt = ai.getCurrentStateID() === AIStateType.AI_HUNT
           if (!hunt && victim.isKindOf(KindOfType.KINDOF_AIRCRAFT) && victim.isAirborneTarget()) {
@@ -1403,7 +1403,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
       if (canPursue(source, weapon, victim)) {
         return StateReturnType.STATE_SUCCESS // break out, and do the pursuit state.
       }
-    } else {
+    } else if (!RTS.GENERALS) {
       // Attacking a position.  For a varitey of reasons, we need to destroy any existing path or we spin. jba. [8/25/2003]
       ai.destroyPath()
     }
@@ -1420,6 +1420,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
     // find a good spot to shoot from
     if (this.computePath() === false) return StateReturnType.STATE_FAILURE
 
+    if (RTS.GENERALS) return super.onEnter()
     this.setAdjustsDestination(false)
     const ret = super.onEnter()
     this.setAdjustsDestination(true)
@@ -1530,6 +1531,10 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
 
       this.m_goalPosition.set(this.m_prevVictimPos)
       this.m_waitingForPath = true
+      if (RTS.GENERALS && ai.isBlockedAndStuck()) {
+        ai.requestPath(this.m_goalPosition, this.getAdjustsDestination())
+        return true
+      }
 
       const pos = attackCenter
       victim.getGeometryInfo().getCenterPosition(victim.getPosition()!, pos)
@@ -1588,7 +1593,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
     const weapon = source.getCurrentWeapon()
     const victim = this.getMachineGoalObject()
     if (victim) {
-      if (source.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
+      if (!RTS.GENERALS && source.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
         const hunt = ai.getCurrentStateID() === AIStateType.AI_HUNT
         // Computer player.  Don't chase aircraft unless hunting. jba [8/27/2003]
         if (!hunt && victim.isKindOf(KindOfType.KINDOF_AIRCRAFT) && victim.isAirborneTarget()) {
@@ -2003,7 +2008,7 @@ export class AIAttackMoveToState extends AIMoveToState {
     let shouldRepathThisFrame = false
 
     const jetAI = ai.getJetAIUpdate()
-    if (jetAI && jetAI.isOutOfSpecialReloadAmmo()) {
+    if (!RTS.GENERALS && jetAI && jetAI.isOutOfSpecialReloadAmmo()) {
       //We need to return to base to reload!
       return StateReturnType.STATE_SUCCESS
     }
@@ -2367,7 +2372,7 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
     }
     G.TheTerrainLogic!.getMaximumPathfindExtent(pathfindExtent)
 
-    if (pathfindExtent.isInRegionNoZ(waypointDest)) {
+    if (!RTS.GENERALS && pathfindExtent.isInRegionNoZ(waypointDest)) {
       // The waypoint is on the map.  Check & see if the adjusted position is off map [8/28/2003]
       if (!pathfindExtent.isInRegionNoZ(this.m_goalPosition)) {
         // clamp to in region. [8/28/2003]
@@ -3236,7 +3241,7 @@ export class AIAttackAimAtTargetState extends State {
     const containedBy = source.getContainedBy()
     const contain = containedBy ? containedBy.getContain() : null
 
-    if (containedBy && weapon && contain && contain.isEnclosingContainerFor(source)) {
+    if (containedBy && weapon && contain && (RTS.GENERALS || contain.isEnclosingContainerFor(source))) {
       // non enclosing garrison containers do not use firepoints. Lorenzen, 6/11/03
       if (victim) {
         inFiringRange = contain.attemptBestFirePointPosition(source, weapon, victim)
@@ -3351,7 +3356,8 @@ export class AIAttackAimAtTargetState extends State {
       const weapon = source.getCurrentWeapon()
 
       let inRange = false
-      if (this.m_isAttackingObject) inRange = weapon ? weapon.isWithinAttackRange(source, victim) : false
+      if (RTS.GENERALS && this.m_isAttackingObject) inRange = weapon ? weapon.isWithinAttackRange_Object_Coord3D(source, victim!.getPosition()) : false
+      else if (this.m_isAttackingObject) inRange = weapon ? weapon.isWithinAttackRange(source, victim) : false
       else inRange = weapon ? weapon.isWithinAttackRange_Object_Coord3D(source, this.getMachineGoalPosition()) : false
 
       // We're no longer in range, so exit with failure so we can automatically reacquire a closer target if possible.
@@ -3444,7 +3450,7 @@ export class AIAttackFireWeaponState extends State {
       obj.fireCurrentWeapon(victim)
 
       // The attack may have been transferred to another object, as from a building to the hole that it leaves.
-      if (victim !== obj.getAI()!.getCurrentVictim()) this.getMachine()!.setGoalObject(obj.getAI()!.getCurrentVictim())
+      if (!RTS.GENERALS && victim !== obj.getAI()!.getCurrentVictim()) this.getMachine()!.setGoalObject(obj.getAI()!.getCurrentVictim())
 
       // clear this, just in case.
       obj.clearStatus(STATUS_IGNORING_STEALTH)
@@ -3574,7 +3580,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
     if (this.m_attackParameters && this.m_attackParameters.shouldExit(this.getMachine())) return StateReturnType.STATE_SUCCESS
 
     // Don't allow units under construction to attack! This is an extra check to mitigate cheats.
-    if (source.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return StateReturnType.STATE_FAILURE
+    if (!RTS.GENERALS && source.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return StateReturnType.STATE_FAILURE
 
     // if all of our weapons are out of ammo, can't attack.
     // (this can happen for units which never auto-reload, like the Raptor)
@@ -3600,7 +3606,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
     // Something can happen to make none of our weapons work.  Return failure, or we will start shooting
     // our Primary (default pick) regardless of legality.
     const weaponPicked = this.chooseWeapon()
-    if (!weaponPicked) return StateReturnType.STATE_FAILURE
+    if (!weaponPicked && !RTS.GENERALS) return StateReturnType.STATE_FAILURE
 
     const curWeapon = source.getCurrentWeapon()
     if (curWeapon) {
@@ -3697,7 +3703,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
     // Something can happen to make none of our weapons work.  Return failure, or we will start shooting
     // our Primary (default pick) regardless of legality.
     const weaponPicked = this.chooseWeapon()
-    if (!weaponPicked) return StateReturnType.STATE_FAILURE
+    if (!weaponPicked && !RTS.GENERALS) return StateReturnType.STATE_FAILURE
 
     const curWeapon = source.getCurrentWeapon()
 
@@ -3750,7 +3756,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
     const source = this.getMachineOwner()!
     const ai = source.getAI()!
 
-    const found = source.chooseBestWeaponForTarget(victim, WeaponChoiceCriteria.PREFER_MOST_DAMAGE, ai.getLastCommandSource())
+    const found = (victim !== null || !RTS.GENERALS) && source.chooseBestWeaponForTarget(victim, WeaponChoiceCriteria.PREFER_MOST_DAMAGE, ai.getLastCommandSource())
 
     // Check if we need to update because of the weapon choice switch.
     source.adjustModelConditionForWeaponStatus()
@@ -4345,7 +4351,7 @@ export class AIGuardState extends State {
     // if all of our weapons are out of ammo, can't attack.
     // (this can happen for units which never auto-reload, like the Raptor)
     const owner = this.getMachineOwner()!
-    if (owner.getAI()!.getJetAIUpdate() && owner.isOutOfAmmo() && !owner.isKindOf(KindOfType.KINDOF_PROJECTILE) && !owner.getTemplate()!.isEnterGuard()) return StateReturnType.STATE_FAILURE
+    if ((RTS.GENERALS || owner.getAI()!.getJetAIUpdate()) && owner.isOutOfAmmo() && !owner.isKindOf(KindOfType.KINDOF_PROJECTILE) && !owner.getTemplate()!.isEnterGuard()) return StateReturnType.STATE_FAILURE
 
     this.getMachine()!.lock('AIGuardState::update') // We don't want to switch out of guard during the update.
     const ret = this.m_guardMachine.updateStateMachine()

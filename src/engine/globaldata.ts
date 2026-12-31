@@ -23,7 +23,7 @@
 import {
   AIDebugOptions, BodyDamageType, Coord2D, Coord3D, CRC, type FieldParse, File_access, FirewallHelperClass_tFirewallBehaviorType, G, GameDifficulty, GameMakeColor, GetStringFromRegistry,
   GlobalData_MAX_WATER_GRID_SETTINGS, INI, type INIFieldParseProc, INILoadType, LOGICFRAMES_PER_SECOND, MAX_GLOBAL_LIGHTS, Money, OptionPreferences, PlayerType, REAL_TO_INT, ref, type Ref, RGBColor,
-  SubsystemInterface, TerrainLODNames, TheBodyDamageTypeNames, TimeOfDay, TimeOfDayNames, VeterancyLevel, WeaponBonusSet, Weather, WeatherNames, _TerrainLOD,
+  SubsystemInterface, TerrainLODNames, TheBodyDamageTypeNames, TimeOfDay, TimeOfDayNames, VeterancyLevel, WeaponBonusSet, Weather, WeatherNames, _TerrainLOD, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -44,6 +44,7 @@ function parseIntAsShort(ini: INI, _instance: unknown, store: Ref<number>, _user
 }
 
 const s_GlobalDataFieldParseTable: readonly FieldParse<GlobalData>[] = [
+  ['UserDataLeafName', INI.parseQuotedAsciiString, null, 'm_userDataLeafName'], // in Generals only
   ['Windowed', INI.parseBool, null, 'm_windowed'],
   ['XResolution', INI.parseInt, null, 'm_xResolution'],
   ['YResolution', INI.parseInt, null, 'm_yResolution'],
@@ -713,6 +714,8 @@ export class GlobalData extends SubsystemInterface {
 
   /** the original global data instance (no overrides) */
   static m_theOriginal: GlobalData | null = null
+  /** Generals has the name of the folder in GameData.ini, Zero Hour in the registry. */
+  m_userDataLeafName = ''
   m_userDataDir = ''
   /** next instance (for overrides) */
   m_next: GlobalData | null = null
@@ -742,23 +745,25 @@ export class GlobalData extends SubsystemInterface {
 
     // Set user data directory based on registry settings instead of INI parameters. This allows us to
     // localize the leaf name.
-    const temp = GlobalDataFile.SHGetSpecialFolderPath()
-    if (temp !== null) {
-      let myDocumentsDirectory = temp
-      if (!myDocumentsDirectory.endsWith('\\')) myDocumentsDirectory += '\\'
-
+    if (!RTS.GENERALS) {
       const leafName = ref('')
       if (!GetStringFromRegistry('', 'UserDataLeafName', leafName)) {
         // Use something, anything
         leafName.value = 'Command and Conquer Generals Zero Hour Data'
       }
-
-      myDocumentsDirectory += leafName.value
-      if (!myDocumentsDirectory.endsWith('\\')) myDocumentsDirectory += '\\'
-
-      G.TheFileSystem!.createDirectory(myDocumentsDirectory)
-      this.m_userDataDir = myDocumentsDirectory
+      this.setUserDataDir(leafName.value)
     }
+  }
+
+  private setUserDataDir(leafName: string): void {
+    let directory = GlobalDataFile.SHGetSpecialFolderPath()
+    if (directory === null) return
+    if (!directory.endsWith('\\')) directory += '\\'
+    directory += leafName
+    if (!directory.endsWith('\\')) directory += '\\'
+
+    G.TheFileSystem!.createDirectory(directory)
+    this.m_userDataDir = directory
   }
 
   override destroy(): void {
@@ -854,6 +859,7 @@ export class GlobalData extends SubsystemInterface {
     // parse the ini weapon definition
     const data = G.TheWritableGlobalData
     ini.initFromINI(data, s_GlobalDataFieldParseTable)
+    if (RTS.GENERALS) data.setUserDataDir(data.m_userDataLeafName)
 
     // override INI values with user preferences
     const optionPref = new OptionPreferences()

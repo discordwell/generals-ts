@@ -28,7 +28,7 @@ import {
   ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, ResetInGameChat,
   RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate,
   theTypeTable, type ThingTemplate, TimeOfDay, untranslated, UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType,
-  WIN_STATUS_SEE_THRU, type WindowLayout, WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode,
+  WIN_STATUS_SEE_THRU, type WindowLayout, WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -68,7 +68,7 @@ const getFont = (name: string, pointSize: number, bold: boolean): GameFont | nul
   G.TheFontLibrary!.getFont(name, G.TheGlobalLanguageData!.adjustFontSize(pointSize), bold)
 
 /** How many frames a subtitle waits before its first letter and after a line. */
-const captionDelay = (): number => REAL_TO_INT(fround(fround(LOGICFRAMES_PER_SECOND * fround(G.TheGlobalLanguageData!.m_militaryCaptionDelayMS)) / 1000))
+const captionDelay = (): number => REAL_TO_INT(fround(fround(LOGICFRAMES_PER_SECOND * fround(RTS.GENERALS ? G.TheInGameUI!.m_militaryCaptionDelayMS : G.TheGlobalLanguageData!.m_militaryCaptionDelayMS)) / 1000))
 
 /** Puts a new key of a std::map in its place in the order of the names. */
 function insert<T>(map: Map<string, T>, name: string, value: T): void {
@@ -394,6 +394,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   m_militaryCaptionPointSize: number = 12
   m_militaryCaptionBold: boolean = false
   m_militaryCaptionRandomizeTyping: boolean = false
+  m_militaryCaptionDelayMS: number = 750
   m_militaryCaptionSpeed: number = 1
   m_radiusCursors: RadiusDecalTemplate[] = Array.from({ length: RadiusCursorType.RADIUSCURSOR_COUNT }, () => new RadiusDecalTemplate())
   m_curRadiusCursor: RadiusDecal = new RadiusDecal()
@@ -431,6 +432,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     ['MessagePointSize', INI.parseInt, null, 'm_messagePointSize'],
     ['MessageBold', INI.parseBool, null, 'm_messageBold'],
     ['MessageDelayMS', INI.parseInt, null, 'm_messageDelayMS'],
+    ['MilitaryCaptionDelayMS', INI.parseInt, null, 'm_militaryCaptionDelayMS'], // Zero Hour has it in Language.ini.
     ['MilitaryCaptionColor', INI.parseRGBAColorInt, null, 'm_militaryCaptionColor'],
     ['MilitaryCaptionPosition', INI.parseICoord2D, null, 'm_militaryCaptionPosition'],
     ['MilitaryCaptionTitleFont', INI.parseAsciiString, null, 'm_militaryCaptionTitleFont'],

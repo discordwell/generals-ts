@@ -617,6 +617,8 @@ export class ParticleSystemInfo extends Snapshot {
   /** if PARTICLE, texture filename, if DRAWABLE, Drawable name */
   m_particleTypeName: string = ''
   /** initial angle around Z axis */
+  /** In the data of Generals only. These four turn particles that are drawables, which Zero Hour gave up and the port does not show. */
+  readonly m_angleOfDrawable = new GameClientRandomVariable()
   m_angleZ: GameClientRandomVariable = new GameClientRandomVariable()
   m_angularRateZ: GameClientRandomVariable = new GameClientRandomVariable()
   /** angular velocity damping coefficient */
@@ -852,6 +854,7 @@ export class ParticleSystemTemplate extends ParticleSystemInfo {
     ['Shader', INI.parseIndexList, ParticleShaderTypeNames, 'm_shaderType'],
     ['Type', INI.parseIndexList, ParticleTypeNames, 'm_particleType'],
     ['ParticleName', INI.parseAsciiString, null, 'm_particleTypeName'],
+    ...['AngleX', 'AngleY', 'AngularRateX', 'AngularRateY'].map(name => [name, INI.parseGameClientRandomVariable, null, 'm_angleOfDrawable'] as const),
     ['AngleZ', INI.parseGameClientRandomVariable, null, 'm_angleZ'],
     ['AngularRateZ', INI.parseGameClientRandomVariable, null, 'm_angularRateZ'],
     ['AngularDamping', INI.parseGameClientRandomVariable, null, 'm_angularDamping'],

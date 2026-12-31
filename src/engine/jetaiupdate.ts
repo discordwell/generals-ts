@@ -26,7 +26,7 @@ import {
   ObjectStatusTypes, PI, ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
   PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Path, PathfindLayerEnum,
   type Real, type Ref, RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, State, StateExitType, StateMachine, StateReturnType, StaticNameKey, SuccessState,
-  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, blank, ref, refTo, sqr, stdAngleDiff, toInt,
+  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, blank, ref, refTo, sqr, stdAngleDiff, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -603,6 +603,12 @@ class JetTakeoffOrLandingState extends AIFollowPathState {
       // As it approaches the end of the runway, the plane will gain more lift, even if it's already
       // going quickly. Using speed for lift is bad in the case of the aircraft carrier, because
       // we don't want it to take off quickly.
+      if (RTS.GENERALS) {
+        const speed = fround(jet.getPhysics()!.getVelocityMagnitude() / fround(this.m_maxSpeed * jetAI.getJetAIUpdateModuleData().m_takeoffSpeedForMaxLift))
+        jetAI.getCurLocomotor()!.setMaxLift(fround(this.m_maxLift * (speed < 0 ? 0 : speed > 1 ? 1 : speed)))
+        return super.update()
+      }
+
       const ppinfo = scratchPPInfo
       // calcPPInfo sets nothing if the airfield has given our place away.
       ppinfo.runwayEnd.zero()
@@ -1137,6 +1143,8 @@ export class JetAIUpdateModuleData extends AIUpdateModuleData {
   m_outOfAmmoDamagePerSecond: Real = 0
   /** percent of distance from start (100%) to end (0%) that gives us max lift. Higher value lifts off sooner. */
   m_takeoffDistForMaxLift: Real = 0
+  /** in Generals only: percent of the top speed that gives us max lift */
+  m_takeoffSpeedForMaxLift: Real = 1
   /** how far off the ground to lift the drawable when taxiing */
   m_minHeight: Real = 0
   /** tweaking the park loc */
@@ -1179,6 +1187,7 @@ export class JetAIUpdateModuleData extends AIUpdateModuleData {
       ['NeedsRunway', INI.parseBool, null, 'm_needsRunway'],
       ['KeepsParkingSpaceWhenAirborne', INI.parseBool, null, 'm_keepsParkingSpaceWhenAirborne'],
       ['TakeoffDistForMaxLift', INI.parsePercentToReal, null, 'm_takeoffDistForMaxLift'],
+      ['TakeoffSpeedForMaxLift', INI.parsePercentToReal, null, 'm_takeoffSpeedForMaxLift'],
       ['TakeoffPause', INI.parseDurationUnsignedInt, null, 'm_takeoffPause'],
       ['MinHeight', INI.parseReal, null, 'm_minHeight'],
       ['ParkingOffset', INI.parseReal, null, 'm_parkingOffset'],
@@ -1771,7 +1780,7 @@ export class JetAIUpdate extends AIUpdateInterface {
       // don't just return, tho, in case we were (say) reloading during a guard stint.
       this.setFlag(HAS_PENDING_COMMAND, true)
       return
-    } else if (parms!.m_cmd === AICommandType.AICMD_IDLE && this.getObject()!.isAirborneTarget() && !this.getObject()!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
+    } else if (!RTS.GENERALS && parms!.m_cmd === AICommandType.AICMD_IDLE && this.getObject()!.isAirborneTarget() && !this.getObject()!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
       this.getStateMachine()!.clear()
       this.setLastCommandSource(CMD_FROM_AI)
       this.getStateMachine()!.setState(RETURNING_FOR_LANDING)

@@ -20,7 +20,7 @@
 
 import {
   type DamageInfo, type DieModuleInterface, type FieldParse, FXList, G, INI, ModelConditionFlagType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Player, StaticNameKey,
-  type Thing, UPDATE_SLEEP, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref,
+  type Thing, UPDATE_SLEEP, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, RTS,
 } from './all.ts'
 
 const { MODELCONDITION_CAPTURED } = ModelConditionFlagType
@@ -98,7 +98,7 @@ export class TechBuildingBehavior extends UpdateModule implements DieModuleInter
   onDie(_damageInfo: DamageInfo | null): void {
     // put us on the team of the neutral player so no player has any bonus from us
     const us = this.getObject()!
-    us.clearModelConditionState(MODELCONDITION_CAPTURED)
+    if (!RTS.GENERALS) us.clearModelConditionState(MODELCONDITION_CAPTURED)
     us.setTeam(G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
   }
 

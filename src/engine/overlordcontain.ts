@@ -20,7 +20,7 @@
 
 import {
   BodyDamageType, type ContainModuleInterface, type DamageInfo, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
-  ObjectStatusTypes, OpenContain, type Player, type Ref, StaticNameKey, type Thing, TransportContain, TransportContainModuleData, type Xfer, ref, refTo,
+  ObjectStatusTypes, OpenContain, type Player, type Ref, StaticNameKey, type Thing, TransportContain, TransportContainModuleData, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const nk = new StaticNameKey('OverlordContain')
@@ -269,7 +269,8 @@ export class OverlordContain extends TransportContain {
     if (this.getRedirectedContain() === null) {
       super.onContaining(obj, wasSelected)
 
-      if (obj!.isKindOf(KindOfType.KINDOF_PORTABLE_STRUCTURE)) {
+      if (RTS.GENERALS) this.activateRedirectedContain()
+      else if (obj!.isKindOf(KindOfType.KINDOF_PORTABLE_STRUCTURE)) {
         this.activateRedirectedContain() //Am now carrying something
 
         // And this contain style explicitly sucks XP from our little friend.
@@ -412,6 +413,7 @@ export class OverlordContain extends TransportContain {
 
   /** Hey, can I shoot out of this container? */
   override isPassengerAllowedToFire(id: ObjectID = ObjectID.INVALID_ID): boolean {
+    if (RTS.GENERALS) return super.isPassengerAllowedToFire()
     const passenger = G.TheGameLogic!.findObjectByID(id)
 
     if (passenger !== null) {

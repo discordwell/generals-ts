@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DISABLEDMASK_ALL, type DisabledMaskType, type FieldParse, G, GameLogicRandomValue, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectCreationList, ObjectStatusTypes,
-  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp,
+  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -102,7 +102,7 @@ export class OCLUpdate extends UpdateModule {
   }
 
   override update(): UpdateSleepTime {
-    if (this.getObject()!.isDisabled()) {
+    if (!RTS.GENERALS && this.getObject()!.isDisabled()) {
       this.m_nextCreationFrame = (this.m_nextCreationFrame + 1) >>> 0
       return UpdateSleepTime.UPDATE_SLEEP_NONE
     }
@@ -225,6 +225,7 @@ export class OCLUpdate extends UpdateModule {
 
     xfer!.xferUnsignedInt(refTo(this, 'm_nextCreationFrame'))
     xfer!.xferUnsignedInt(refTo(this, 'm_timerStartedFrame'))
+    if (RTS.GENERALS) return
     xfer!.xferBool(refTo(this, 'm_isFactionNeutral'))
     xfer!.xferInt(refTo(this, 'm_currentPlayerColor'))
   }

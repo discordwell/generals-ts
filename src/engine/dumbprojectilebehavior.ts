@@ -21,7 +21,7 @@
 import {
   BezierSegment, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D,
   type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PI, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing,
-  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt,
+  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -284,7 +284,7 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
   }
 
   detonate(): void {
-    if (this.m_hasDetonated) return
+    if (this.m_hasDetonated && !RTS.GENERALS) return
 
     const obj = this.getObject()!
     if (this.m_detonationWeaponTmpl) G.TheWeaponStore!.handleProjectileDetonation(this.m_detonationWeaponTmpl, obj, obj.getPosition(), this.m_extraBonusFlags)
@@ -349,7 +349,7 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
     // Otherwise, continue to force the flight path
     let flightStep = this.m_flightPath[this.m_currentFlightPathStep]!
 
-    if (d.m_orientToFlightPath && !d.m_tumbleRandomly) {
+    if (d.m_orientToFlightPath && !d.m_tumbleRandomly && (this.m_currentFlightPathStep > 0 || !RTS.GENERALS)) {
       let prevPos: Coord3D
       let curPos = flightStep
       if (this.m_currentFlightPathStep > 0) {

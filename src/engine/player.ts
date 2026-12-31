@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Player.h, Player.cpp.
 
-import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, ref, refTo } from './all.ts'
+import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -441,6 +441,9 @@ export class Player extends Snapshot {
   m_unitsShouldHunt = false
   /** Bools, which are saved in one piece. */
   readonly m_attackedBy = new Uint8Array(MAX_PLAYER_COUNT)
+  /** Who looks through this player's eyes: in Generals only. In Zero Hour each object has it. */
+  readonly m_visionSpiedBy: number[] = Array.from({ length: MAX_PLAYER_COUNT }, () => 0)
+  m_visionSpiedMask = 0
   m_attackedFrame = 0
   m_cashBountyPercent = 0
   m_scoreKeeper: ScoreKeeper = new ScoreKeeper()
@@ -555,7 +558,7 @@ export class Player extends Snapshot {
 
     if (pt) {
       this.m_side = pt.getSide()
-      this.m_baseSide = pt.getBaseSide()
+      this.m_baseSide = RTS.GENERALS ? this.m_side : pt.getBaseSide()
       this.m_productionCostChanges = new Map(pt.getProductionCostChanges())
       this.m_productionTimeChanges = new Map(pt.getProductionTimeChanges())
       this.m_productionVeterancyLevels = new Map(pt.getProductionVeterancyLevels())
@@ -569,7 +572,8 @@ export class Player extends Snapshot {
 
       if (this.m_money.countMoney() === 0) {
         // Takes over the player index of the starting cash too, so that this money's sounds and its income for the academy go to player 0.
-        this.m_money.set(G.TheGameInfo ? G.TheGameInfo.getStartingCash() : G.TheWritableGlobalData!.m_defaultStartingCash)
+        if (RTS.GENERALS) this.m_money.deposit(G.TheWritableGlobalData!.m_defaultStartingCash.countMoney(), false)
+        else this.m_money.set(G.TheGameInfo ? G.TheGameInfo.getStartingCash() : G.TheWritableGlobalData!.m_defaultStartingCash)
       }
 
       this.m_playerDisplayName = ''
@@ -748,7 +752,7 @@ export class Player extends Snapshot {
     // Update the academy stats (this only checks applicable things that require a polling method)
     this.getAcademyStats().update()
 
-    if (G.ThePlayerList!.getLocalPlayer() === this) {
+    if (!RTS.GENERALS && G.ThePlayerList!.getLocalPlayer() === this) {
       const now = G.TheGameLogic!.getFrame()
       // Only check and post the message once every second so we don't spam the message stream to account for lag.
       if (now % LOGICFRAMES_PER_SECOND === 0) {
@@ -951,6 +955,8 @@ export class Player extends Snapshot {
     this.m_teamRelations.m_map.clear()
 
     this.m_attackedBy.fill(0)
+    this.m_visionSpiedBy.fill(0)
+    this.m_visionSpiedMask = 0
 
     let c = d.getInt(TheKey_playerColor.key(), exists)
     if (exists.value) {
@@ -1207,6 +1213,8 @@ export class Player extends Snapshot {
 
     // This object may require us to play some EVA sounds.
     const localPlayer = G.ThePlayerList!.getLocalPlayer()!
+    // Generals warns of an enemy's only.
+    if (RTS.GENERALS && (localPlayer === structure.getControllingPlayer() || localPlayer.getRelationship(structure.getTeam()) !== Relationship.ENEMIES)) return
     const superweaponDetected = (own: EvaMessage, ally: EvaMessage, enemy: EvaMessage): void => {
       if (localPlayer === structure.getControllingPlayer()) G.TheEva!.setShouldPlay(own)
       else if (localPlayer.getRelationship(structure.getTeam()) !== Relationship.ENEMIES) G.TheEva!.setShouldPlay(ally)
@@ -1822,7 +1830,7 @@ export class Player extends Snapshot {
 
     if (!prereqsOK) return false
 
-    if (!this.canBuildMoreOfType(tmplate)) return false
+    if (!RTS.GENERALS && !this.canBuildMoreOfType(tmplate)) return false
 
     return true
   }
@@ -2274,6 +2282,14 @@ export class Player extends Snapshot {
   }
 
   setUnitsVisionSpied(setting: boolean, whichUnits: KindOfMaskType, byWhom: number): void {
+    if (RTS.GENERALS) {
+      const by = this.m_visionSpiedBy
+      by[byWhom]! += setting ? 1 : -1
+      if (by[byWhom] !== (setting ? 1 : 0)) return
+      this.m_visionSpiedMask = by.reduce((mask, count, i) => (count > 0 ? mask | 1 << i : mask), 0)
+      this.iterateObjects(obj => obj.handlePartitionCellMaintenance(), null)
+      return
+    }
     // Being spied is now a property of the unit, not us, since we can spy only a portion of the enemy.
     this.iterateObjects(iterator_setUnitsVisionSpied, { setting, whichUnits, byWhom })
   }
@@ -2526,6 +2542,10 @@ export class Player extends Snapshot {
 
     // attacked by
     xfer.xferUser(this.m_attackedBy, MAX_PLAYER_COUNT)
+    if (RTS.GENERALS) {
+      for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
+      xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
+    }
 
     // cash bounty percent
     xfer.xferReal(refTo(this, 'm_cashBountyPercent'))

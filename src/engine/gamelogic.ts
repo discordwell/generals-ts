@@ -21,7 +21,7 @@
 // Left out: the settings of the floating point unit (setFPMode), since every float is rounded by hand; the copy protection of frame 1024, as in the reference;
 // GameSpy; Sleep, since JavaScript cannot wait; validateSleepyUpdate, which is empty in a release build; and inCRCGen, which only the CRC's log reads.
 
-import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString } from './all.ts'
+import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -284,7 +284,7 @@ function populateRandomStartPosition(game: GameInfo | null): void {
     if (posIdx >= 0 && posIdx < numPlayers) continue // position already assigned
 
     // choose a starting position
-    const team = slot.getTeamNumber()
+    const team = RTS.GENERALS ? -1 : slot.getTeamNumber() // Generals does not ask who belongs together.
     if (!hasStartSpotBeenPicked) {
       // We're the first real spot.  Pick randomly.
       while (posIdx === -1) {
@@ -1153,7 +1153,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         }
         const isProp = thingTemplate.isKindOf(KindOfType.KINDOF_PROP)
         let isFluff = false
-        if (thingTemplate.isKindOf(KindOfType.KINDOF_CLEARED_BY_BUILD)) {
+        if (!RTS.GENERALS && thingTemplate.isKindOf(KindOfType.KINDOF_CLEARED_BY_BUILD)) {
           // Objects that are cleared by building, but aren't fences, are fluff. jba. [7/14/2003]
           if (thingTemplate.getFenceWidth() === 0) isFluff = true
         }
@@ -2372,7 +2372,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    */
   xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 10
+    const currentVersion = RTS.GENERALS ? 9 : 10
     const version = ref(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

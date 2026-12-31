@@ -27,7 +27,7 @@ import {
   type MultiIniFieldParse, NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterPossibleToAttack, PartitionFilterRelationship,
   PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PATHFIND_CELL_SIZE_F, type Player, PlayerType, RadarEventType, ref,
   refTo, sqr, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, StaticNameKey, type Thing, type ThingTemplate, UpdateSleepTime, Vector3, WeaponSetType,
-  WWMath, type Xfer, XferType,
+  WWMath, type Xfer, XferType, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -344,7 +344,7 @@ class DozerActionDoActionState extends State {
             goalObject.handlePartitionCellMaintenance()
 
             // UnderConstruction just cleared, so update our upgrades
-            goalObject.updateUpgradeModules()
+            if (!RTS.GENERALS) goalObject.updateUpgradeModules()
 
             if (dozer.isLocallyControlled()) {
               const formatText = G.TheGameText!.fetch('DOZER:ConstructionComplete')
@@ -1395,8 +1395,12 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         if (otherObj) otherIsDozer = otherObj.isKindOf(KindOfType.KINDOF_DOZER)
         // We only want to do this if we aren't busy doing dozer things. jba.
         // Or if the other guy is a dozer too.
-        if (!otherIsDozer && this.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) return // just ignore it.  jba.
-        super.aiDoCommand(parms)
+        if ((!otherIsDozer || RTS.GENERALS) && this.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) return // just ignore it.  jba.
+        if (RTS.GENERALS) {
+          // Without a break in the C++: it goes on as if it had to repair the other.
+          this.aiIdle(CommandSourceType.CMD_FROM_AI)
+          this.privateRepair(parms.m_obj, parms.m_cmdSource)
+        } else super.aiDoCommand(parms)
         break
       }
 

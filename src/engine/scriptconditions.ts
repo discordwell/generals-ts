@@ -24,7 +24,7 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByObjectStatus,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType, StaticNameKey, SubsystemInterface,
-  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, toInt,
+  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, toInt, PartitionFilterPolygonTrigger, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -53,6 +53,9 @@ function ObjectTypesTemp(): ObjectTypes {
   objectTypes.m_objectTypes.length = 0
   return objectTypes
 }
+
+/** How Generals asks whether something changed; Zero Hour keeps the frame of the last evaluation with the condition. */
+function justChanged(frame: number): boolean { return frame + 1 >= G.TheGameLogic!.getFrame() }
 
 /** rts::sum */
 function sum(vecOfValues: number[]): number {
@@ -275,7 +278,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     }
 
     // Objects were added/deleted last frame, so count could have changed.  jba.
-    if (G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
+    if (RTS.GENERALS ? justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
 
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
@@ -326,7 +329,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       }
     }
     // Objects were added/deleted since we cached, so count could have changed.  jba.
-    if (G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
+    if (RTS.GENERALS ? justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
       if (pCondition!.getCustomData() === 1) return true
@@ -347,7 +350,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
 
     const comparison = compare(count, pComparisonParm!.getInt(), pCountParm!.getInt())
     // A fault of the C++: the frame goes where the answer belongs, and the frame of the answer stays 0.
-    pCondition!.setCustomData(G.TheScriptEngine!.getFrameObjectCountChanged())
+    if (!RTS.GENERALS) pCondition!.setCustomData(G.TheScriptEngine!.getFrameObjectCountChanged())
     return comparison
   }
 
@@ -389,7 +392,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     const lastDamageInfo = theBodyModule.getLastDamageInfo()
     if (!lastDamageInfo) return false
 
-    const attackerTemplate = lastDamageInfo.in.m_sourceTemplate
+    const attackerTemplate = RTS.GENERALS ? null : lastDamageInfo.in.m_sourceTemplate
     if (attackerTemplate) {
       // New system... we don't care if the attacker is alive or dead... we just want the type right?
       const types = ObjectTypesTemp()
@@ -421,7 +424,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       const lastDamageInfo = theBodyModule.getLastDamageInfo()
       if (!lastDamageInfo) continue
 
-      const attackerTemplate = lastDamageInfo.in.m_sourceTemplate
+      const attackerTemplate = RTS.GENERALS ? null : lastDamageInfo.in.m_sourceTemplate
       if (attackerTemplate) {
         // New system... we don't care if the attacker is alive or dead... we just want the type right?
         if (types.isInSet_ThingTemplate(attackerTemplate)) return true
@@ -477,7 +480,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
   evaluateBuiltByPlayer(pCondition: Condition | null, pTypeParm: Parameter | null, pPlayerParm: Parameter | null): boolean {
     if (pCondition!.getCustomData() !== 0) {
       // We have a cached value.
-      if (G.TheScriptEngine!.getFrameObjectCountChanged() === pCondition!.getCustomFrame()) {
+      if (RTS.GENERALS ? !justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() === pCondition!.getCustomFrame()) {
         // object count hasn't changed.  Use cached value.
         if (pCondition!.getCustomData() === 1) return true
         if (pCondition!.getCustomData() === -1) return false
@@ -743,7 +746,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     let anyChanges = false
     if (pCondition!.getCustomData() === 0) anyChanges = true
     // Selection changed since we cached the value.  jba.
-    if (G.TheInGameUI!.getFrameSelectionChanged() !== pCondition!.getCustomFrame()) anyChanges = true
+    if (RTS.GENERALS ? justChanged(G.TheInGameUI!.getFrameSelectionChanged()) : G.TheInGameUI!.getFrameSelectionChanged() !== pCondition!.getCustomFrame()) anyChanges = true
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
       if (pCondition!.getCustomData() === 1) return true
@@ -931,7 +934,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
   evaluatePlayerUnitCondition(pCondition: Condition | null, pPlayerParm: Parameter | null, pComparisonParm: Parameter | null, pCountParm: Parameter | null, pUnitTypeParm: Parameter | null): boolean {
     if (pCondition!.getCustomData() !== 0) {
       // We have a cached value.
-      if (G.TheScriptEngine!.getFrameObjectCountChanged() === pCondition!.getCustomFrame()) {
+      if (RTS.GENERALS ? !justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() === pCondition!.getCustomFrame()) {
         // object count hasn't changed since we cached.  Use cached value.
         if (pCondition!.getCustomData() === 1) return true
         if (pCondition!.getCustomData() === -1) return false
@@ -1111,7 +1114,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       }
     }
     // Objects were added/deleted since we cached, so count could have changed.  jba.
-    if (G.TheScriptEngine!.getFrameObjectCountChanged() !== pCondition!.getCustomFrame()) anyChanges = true
+    if (RTS.GENERALS ? justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() !== pCondition!.getCustomFrame()) anyChanges = true
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
       if (pCondition!.getCustomData() === 1) return true
@@ -1294,11 +1297,20 @@ export class ScriptConditions extends ScriptConditionsInterface {
     }
 
     // Objects were added/deleted last frame, so count could have changed.  jba.
-    if (G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
+    if (RTS.GENERALS ? justChanged(G.TheScriptEngine!.getFrameObjectCountChanged()) : G.TheScriptEngine!.getFrameObjectCountChanged() > pCondition!.getCustomFrame()) anyChanges = true
 
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
       if (pCondition!.getCustomData() === 1) return true
+    }
+
+    if (RTS.GENERALS) {
+      const center = new Coord3D()
+      pTrig.getCenterPoint(center)
+      const filters = [new PartitionFilterPlayer(pPlayer, true), new PartitionFilterPolygonTrigger(pTrig), new PartitionFilterOnMap()]
+      const condition = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(center, pTrig.getRadius(), DistanceCalculationType.FROM_CENTER_2D, filters) !== null
+      pCondition!.setCustomData(condition ? 1 : -1)
+      return condition
     }
 
     let count = 0
@@ -1321,7 +1333,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
 
   evaluateSkirmishSupplySourceSafe(pCondition: Condition | null, pSkirmishPlayerParm: Parameter | null, pMinSupplyAmount: Parameter | null): boolean {
     // Trigger every 2*LOGICFRAMES_PER_SECOND. jba.
-    const anyChanges = G.TheGameLogic!.getFrame() > pCondition!.getCustomFrame()
+    const anyChanges = RTS.GENERALS ? (G.TheGameLogic!.getFrame() & 0x1f) === 0x1f : G.TheGameLogic!.getFrame() > pCondition!.getCustomFrame()
     if (!anyChanges) {
       if (pCondition!.getCustomData() === -1) return false
       if (pCondition!.getCustomData() === 1) return true

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Energy.h, Energy.cpp.
 
-import { G, type Object, type Player, Snapshot, type Xfer, XferMode, ref, refTo } from './all.ts'
+import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -114,7 +114,7 @@ export class Energy extends Snapshot {
   override crc(_xfer: Xfer): void {}
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 3
+    const currentVersion = RTS.GENERALS ? 2 : 3
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

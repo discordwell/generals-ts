@@ -23,7 +23,7 @@ import {
   type DynamicAudioEventRTS, type FieldParse, HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData,
   ModuleInterfaceType, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface,
   type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt, StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType,
-  GameLogicRandomValue, ref, refTo, sqr, sum2, sum3,
+  GameLogicRandomValue, ref, refTo, sqr, sum2, sum3, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -596,6 +596,8 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
         this.setAngles(yawAngle, pitchAngle, rollAngle)
       }
 
+      if (RTS.GENERALS) return true
+
       if (bounceForce!.z > 0) {
         this.testStunnedUnitForDestruction()
         return true
@@ -778,7 +780,7 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
         }
       }
 
-      if (gotBounceForce) {
+      if (gotBounceForce && !RTS.GENERALS) {
         // Right the object after the bounce since the pitch and roll may have been affected
         const yawAngle = this.getObject()!.getTransformMatrix()!.Get_Z_Rotation()
         this.setAngles(yawAngle, 0, 0)

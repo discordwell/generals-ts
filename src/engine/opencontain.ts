@@ -23,7 +23,7 @@ import {
   type DieModuleInterface, DieMuxData, DistanceCalculationType, type EvacDisposition, ExitDoorType, ExitInterface, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND,
   Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes,
   OpenContain_MAX_FIRE_POINTS, PI, type Player, type Ref, Relationship, Sin, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon, WhichTurretType, type Xfer,
-  XferMode, XferType, mixin, ref, refTo,
+  XferMode, XferType, mixin, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -465,7 +465,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
       this.addOrRemoveObjFromWorld(rider, true)
       rider.setPosition(this.getObject()!.getPosition())
       // if we are not enclosed, then just walk away from where we "are."
-    }
+    } else if (RTS.GENERALS) rider.setPosition(this.getObject()!.getPosition())
 
     /// place the object in the world at position of the container m_object
     rider.setLayer(this.getObject()!.getLayer())
@@ -1075,7 +1075,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
    */
   override xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

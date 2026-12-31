@@ -21,7 +21,7 @@
 import {
   Coord3D, type DamageInfo, type DieModuleInterface, DisabledType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, PI, type ParticleSystemTemplate, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RGBColor, Relationship, type SimpleObjectIterator, StaticNameKey, type Thing,
-  TheWeaponAffectsMaskNames, TintStatus, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponAffectsMaskType, type Xfer, ref, refTo, toInt,
+  TheWeaponAffectsMaskNames, TintStatus, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponAffectsMaskType, type Xfer, ref, refTo, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -176,7 +176,7 @@ export class EMPUpdate extends UpdateModule {
     let intendedVictim: Object | null = null
     let onlyEffectAirborne = false
     let intendedVictimProcessed = false
-    if (producer && producer.getAI()) {
+    if (!RTS.GENERALS && producer && producer.getAI()) {
       intendedVictim = producer.getAI()!.getCurrentVictim()
       if (intendedVictim && intendedVictim.isAirborneTarget()) onlyEffectAirborne = true
     }
@@ -204,7 +204,7 @@ export class EMPUpdate extends UpdateModule {
           continue
         } else if (curVictim.isKindOf(KindOfType.KINDOF_AIRCRAFT) && curVictim.isAirborneTarget()) {
           // is in the sky
-          if (curVictim.isKindOf(KindOfType.KINDOF_EMP_HARDENED)) continue
+          if (RTS.GENERALS ? curVictim.isKindOf(KindOfType.KINDOF_TRANSPORT) && curVictim.getRelationship(object) === Relationship.ALLIES : curVictim.isKindOf(KindOfType.KINDOF_EMP_HARDENED)) continue
 
           curVictim.kill()
           const drw = curVictim.getDrawable()

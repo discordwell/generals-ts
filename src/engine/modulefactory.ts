@@ -48,7 +48,7 @@ import {
   SupplyWarehouseCripplingBehavior, SupplyWarehouseDockUpdate, SwayClientUpdate, TechBuildingBehavior, TensileFormationUpdate, type Thing, ToppleUpdate,
   TransitionDamageFX, TransportAIUpdate, TransportContain, TunnelContain, UndeadBody, UnitCrateCollide, UnpauseSpecialPowerUpgrade, UpgradeDie,
   VeterancyCrateCollide, VeterancyGainCreate, WanderAIUpdate, WaveGuideUpdate, WeaponBonusUpdate, WeaponBonusUpgrade, WeaponSetUpgrade, WorkerAIUpdate,
-  type Xfer,
+  type Xfer, DeployStyleAIUpdate_Generals, RTS,
 } from './all.ts'
 
 export type NewModuleProc = (thing: Thing | null, moduleData: ModuleData | null) => Module | null
@@ -161,7 +161,7 @@ export class ModuleFactory extends SubsystemInterface implements Snapshot {
     this.addModule({ DeletionUpdate })
     this.addModule({ SmartBombTargetHomingUpdate })
     this.addModule({ DynamicShroudClearingRangeUpdate })
-    this.addModule({ DeployStyleAIUpdate })
+    this.addModule({ DeployStyleAIUpdate: RTS.GENERALS ? DeployStyleAIUpdate_Generals : DeployStyleAIUpdate })
     this.addModule({ AssaultTransportAIUpdate })
     this.addModule({ HordeUpdate })
     this.addModule({ ToppleUpdate })

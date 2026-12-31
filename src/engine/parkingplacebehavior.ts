@@ -22,7 +22,7 @@ import {
   type Bool, CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, type DieModuleInterface, ExitDoorType, ExitInterface, FOREVER, type FieldParse, G, INI, type Int, type JetAIUpdate,
   KindOfType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
   ObjectStatusTypes, type ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, type Real, type Ref, type RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, StaticNameKey, type Team,
-  type Thing, type ThingTemplate, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferMode, mixin, ref, refTo,
+  type Thing, type ThingTemplate, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferMode, mixin, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -626,7 +626,7 @@ export class ParkingPlaceBehavior extends UpdateModule implements DieModuleInter
         }
       }
       if (!movedToRallyPoint) {
-        if (!newObj!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
+        if (RTS.GENERALS || !newObj!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
           const exitPath = [ppinfo.parkingSpace.clone()]
           ai.aiFollowExitProductionPath(exitPath, this.getObject(), CMD_FROM_AI)
         } else {

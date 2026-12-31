@@ -20,7 +20,7 @@
 
 import {
   type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon,
-  WeaponSlotType, WeaponStatus, type WeaponTemplate, type Xfer, ref, refTo,
+  WeaponSlotType, WeaponStatus, type WeaponTemplate, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const nk = new StaticNameKey('FireWeaponUpdate')
@@ -91,7 +91,7 @@ export class FireWeaponUpdate extends UpdateModule {
     // Weapon is reloading
     if (this.m_weapon.getStatus() !== WeaponStatus.READY_TO_FIRE) return false
 
-    if (me.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
+    if (!RTS.GENERALS && me.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
 
     // Firing a real weapon suppresses this module
     if (data.m_exclusiveWeaponDelay > 0 && G.TheGameLogic!.getFrame() < (me.getLastShotFiredFrame() + data.m_exclusiveWeaponDelay) >>> 0) return false
@@ -104,7 +104,7 @@ export class FireWeaponUpdate extends UpdateModule {
   }
 
   override xfer(xfer: Xfer | null): void {
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 

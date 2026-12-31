@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType, KindOfType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
-  ObjectStatusTypes, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WeaponAntiMaskType, WeaponBonus, WeaponSlotType, type WeaponTemplate, type Xfer, ref, refTo,
+  ObjectStatusTypes, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WeaponAntiMaskType, WeaponBonus, WeaponSlotType, type WeaponTemplate, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -204,7 +204,7 @@ export class PointDefenseLaserUpdate extends UpdateModule {
 
       // Since we don't have an actual weapon or a weapon set, we lose all of the automatic checks.
       // "Borrow" the check for being an AA only laser to stop from shooting planes on airports.
-      if (!other.isAirborneTarget() && !(data.m_weaponTemplate!.getAntiMask() & WeaponAntiMaskType.WEAPON_ANTI_GROUND)) continue
+      if (!RTS.GENERALS && !other.isAirborneTarget() && !(data.m_weaponTemplate!.getAntiMask() & WeaponAntiMaskType.WEAPON_ANTI_GROUND)) continue
 
       // order matters: we want to know if I consider it to be an enemy, not vice versa
       if (this.getObject()!.getRelationship(other) !== Relationship.ENEMIES) {

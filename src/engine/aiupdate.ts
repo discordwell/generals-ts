@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, GUICommandType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, GUICommandType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -434,7 +434,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   privateMoveToPosition(pos: Coord3D | null, cmdSource: CommandSourceType): void {
     if (!this.getObject()!.isMobile()) return
 
-    if (!this.isIdle() && cmdSource === CommandSourceType.CMD_FROM_AI) {
+    if (!RTS.GENERALS && !this.isIdle() && cmdSource === CommandSourceType.CMD_FROM_AI) {
       // Our state could be the source of this command, so move for 20 seconds.
       this.setGoalPositionClipped(pos, cmdSource)
       this.m_blockedFrames = 0
@@ -907,6 +907,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   privateHackInternet(cmdSource: CommandSourceType): void {
     // We need to be able to hack in containers, so nobody asks isMobile() here.
+    if (RTS.GENERALS && !this.getObject()!.isMobile()) return
     this.getStateMachine()!.clear()
     this.setLastCommandSource(cmdSource)
 
@@ -1421,7 +1422,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   setLocomotorGoalNone(): void { this.m_locomotorGoalType = AIUpdateInterface_LocoGoalType.NONE }
   isDoingGroundMovement(): boolean {
     const obj = this.getObject()!
-    if (obj.isDisabledByType(DisabledType.DISABLED_UNMANNED) && obj.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) return true // an unmanned helicopter gets grounded, eventually.
+    if (!RTS.GENERALS && obj.isDisabledByType(DisabledType.DISABLED_UNMANNED) && obj.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) return true // an unmanned helicopter gets grounded, eventually.
 
     if (this.m_locomotorSet.getValidSurfaces() === LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return false // air only loco.
 
@@ -1753,7 +1754,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       if (this.m_path === null) return false
       let dx = fround(victimPos!.x - this.m_path.getLastNode()!.getPosition()!.x)
       let dy = fround(victimPos!.y - this.m_path.getLastNode()!.getPosition()!.y)
-      if (fround(sqr(dx) + sqr(dy)) < sqr(fround(PATHFIND_CELL_SIZE_F * 3))) this.m_path.updateLastNode(victimPos) // jam in the coordinates of the target.
+      if (fround(sqr(dx) + sqr(dy)) < sqr(fround(PATHFIND_CELL_SIZE_F * (RTS.GENERALS ? 2 : 3)))) this.m_path.updateLastNode(victimPos) // jam in the coordinates of the target.
       dx = fround(source.getPosition()!.x - this.m_path.getLastNode()!.getPosition()!.x)
       dy = fround(source.getPosition()!.y - this.m_path.getLastNode()!.getPosition()!.y)
       if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F)) {
@@ -1815,7 +1816,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       this.m_path = pathServices!.findAttackPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), victim, localVictimPos, weapon)
       if (this.m_path) {
         const goal = this.m_path.getLastNode()!.getPosition()!.clone()
-        if (!weapon.isGoalPosWithinAttackRange(this.getObject(), goal, victim, localVictimPos)) {
+        if (!RTS.GENERALS && !weapon.isGoalPosWithinAttackRange(this.getObject(), goal, victim, localVictimPos)) {
           // We didn't actually find a path we can attack from. [8/14/2003]
           // If the move is a short distance, just do a find closest path to our current
           // position.  This will unstack us if we are on top of another unit. jba.
@@ -1830,7 +1831,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
           if (this.m_path === null) return false
         }
         goal.set(this.m_path!.getLastNode()!.getPosition()!)
-        G.TheAI!.pathfinder()!.updateGoal(this.getObject(), goal, G.TheTerrainLogic!.getLayerForDestination(goal))
+        if (!RTS.GENERALS) G.TheAI!.pathfinder()!.updateGoal(this.getObject(), goal, G.TheTerrainLogic!.getLayerForDestination(goal))
         if (this.m_path!.getBlockedByAlly()) {
           // If I don't collide with things, I don't need to tell them to get out of the way
           if (!this.getObject()!.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) G.TheAI!.pathfinder()!.moveAllies(this.getObject(), this.m_path)
@@ -1947,7 +1948,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (this.m_pathTimestamp > (G.TheGameLogic!.getFrame() - 3) >>> 0) {
       /* Requesting path very quickly.  Can cause a spin. */
       this.setQueueForPathTime(2 * LOGICFRAMES_PER_SECOND)
-      this.setLocomotorGoalNone()
+      if (!RTS.GENERALS) this.setLocomotorGoalNone()
       return
     }
     G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
@@ -2014,6 +2015,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     const myPos = this.getObject()!.getPosition()
 
+    if (RTS.GENERALS) return G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(this.m_locomotorSet, myPos, destination)
     return G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExistForUI(this.m_locomotorSet, myPos, destination)
   }
   getNumFramesBlocked(): number { return this.m_blockedFrames }
@@ -2149,7 +2151,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
           if (other!.isKindOf(KindOfType.KINDOF_INFANTRY) && !this.getObject()!.isKindOf(KindOfType.KINDOF_INFANTRY)) {
             //Kris: Patch 1.01 -- November 5, 2003
             //Prevent busy units from being told to move out of the way!
-            if (other!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || (other!.getAI() && other!.getAI()!.isBusy())) return false
+            if (!RTS.GENERALS && (other!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || (other!.getAI() && other!.getAI()!.isBusy()))) return false
             aiOther.aiMoveAwayFromUnit(this.getObject(), CommandSourceType.CMD_FROM_AI)
             return false
           }
@@ -2268,8 +2270,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const other = otherAI!.getObject()!
 
     // Dozers have highest priority.
-    if (obj.isKindOf(KindOfType.KINDOF_DOZER) && !other.isKindOf(KindOfType.KINDOF_DOZER)) return true
-    if (!obj.isKindOf(KindOfType.KINDOF_DOZER) && other.isKindOf(KindOfType.KINDOF_DOZER)) return false
+    if (!RTS.GENERALS && obj.isKindOf(KindOfType.KINDOF_DOZER) && !other.isKindOf(KindOfType.KINDOF_DOZER)) return true
+    if (!RTS.GENERALS && !obj.isKindOf(KindOfType.KINDOF_DOZER) && other.isKindOf(KindOfType.KINDOF_DOZER)) return false
 
     // Vehicles always have higher priority than infantry.
     if (obj.isKindOf(KindOfType.KINDOF_VEHICLE) && other.isKindOf(KindOfType.KINDOF_INFANTRY)) return true
@@ -2520,7 +2522,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       if (teamVictim) {
         // Make sure we can attack the team victim.  Mixed teams can acquire aircraft, and units like toxin tractors shouldn't acquire aircraft.
         const result = obj.getAbleToAttackSpecificObject(AbleToAttackType.ATTACK_NEW_TARGET, teamVictim, CommandSourceType.CMD_FROM_AI)
-        if (result !== CanAttackResult.ATTACKRESULT_POSSIBLE && result !== CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING) {
+        if (!RTS.GENERALS && result !== CanAttackResult.ATTACKRESULT_POSSIBLE && result !== CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING) {
           teamVictim = null // Can't attack him.
         }
       }
@@ -2558,7 +2560,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       if (!bmi) return null
 
       // Do not allow units that healed me to get acquired! They are our friends!!!
-      if (bmi.getLastDamageInfo()!.in.m_damageType !== DamageType.DAMAGE_HEALING) {
+      if (RTS.GENERALS || bmi.getLastDamageInfo()!.in.m_damageType !== DamageType.DAMAGE_HEALING) {
         return G.TheGameLogic!.findObjectByID(bmi.getLastDamageInfo()!.in.m_sourceID)
       }
     }

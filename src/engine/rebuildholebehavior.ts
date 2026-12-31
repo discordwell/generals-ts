@@ -21,7 +21,7 @@
 import {
   CommandSourceType, DamageInfo, DamageType, DeathType, type DieModuleInterface, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData,
   ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, StaticNameKey, type StickyBombUpdate, type Thing, type ThingTemplate, UpdateModule,
-  UpdateModuleData, UpdateSleepTime, type Xfer, XferMode, ref, refTo,
+  UpdateModuleData, UpdateSleepTime, type Xfer, XferMode, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -139,7 +139,7 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
     this.m_spawnerObjectID = spawnerID
 
     // start the spawning process for a worker
-    const worker = G.TheGameLogic!.findObjectByID(this.m_workerID)
+    const worker = RTS.GENERALS ? null : G.TheGameLogic!.findObjectByID(this.m_workerID)
     this.newWorkerRespawnProcess(worker) // Kill the worker if we have one.
   }
 
@@ -223,7 +223,7 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
 
             // the hole is the producer, so that the attack goes back to the hole if the site dies.
             // The object has OBJECT_STATUS_RECONSTRUCTING which we check when the object dies.
-            reconstructing!.setProducer(hole)
+            if (!RTS.GENERALS) reconstructing!.setProducer(hole)
 
             // we want to prevent the player from selecting and doing things with this worker
             worker.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNSELECTABLE))

@@ -24,7 +24,7 @@ import {
   GarrisonContain_GARRISON_POINT_REALLY_DAMAGED, GarrisonContain_MAX_GARRISON_POINTS, GarrisonContain_MAX_GARRISON_POINT_CONDITIONS, GarrisonContain_SEARCH_FOR_REMOVE, INI, KindOfType,
   LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
   type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PathfindLayerEnum, type Player, Relationship, Sin, StaticNameKey, TEAM_ID_INVALID, type Team, type Thing, type ThingTemplate,
-  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr,
+  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -930,7 +930,7 @@ export class GarrisonContain extends OpenContain {
   }
 
   override onSelling(): void {
-    this.removeAllContained(false)
+    if (!RTS.GENERALS) this.removeAllContained(false)
     super.onSelling()
   }
 
@@ -1035,7 +1035,7 @@ export class GarrisonContain extends OpenContain {
       // if we are not enclosed, then just walk away from where we "are."
       if (this.isEnclosingContainerFor(exitObj)) {
         exitObj!.setPosition(startPosition) // correct for non-ground-level station points
-        exitObj!.setPositionZ(G.TheTerrainLogic!.getGroundHeight(startPosition.x, startPosition.y))
+        if (!RTS.GENERALS) exitObj!.setPositionZ(G.TheTerrainLogic!.getGroundHeight(startPosition.x, startPosition.y))
       }
 
       exitObj!.setOrientation(exitAngle)

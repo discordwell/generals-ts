@@ -23,7 +23,7 @@ import {
   GeometryType, GUICommandType, KindOfType, KINDOFMASK_NONE, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, Matrix3D,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PATHFIND_CELL_SIZE,
   PATHFIND_CELL_SIZE_F, PathfindCell_CellType, PathfindLayerEnum, PI, Player, PLAYERMASK_ALL, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, ref, refTo, Region3D, Relationship,
-  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode,
+  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -412,7 +412,7 @@ export class BuildAssistant extends SubsystemInterface {
 
       // Kris: Patch 1.01 - November 5, 2003
       // Prevent busy units (black lotus hacking from being moved by trying to place a building -- exploit).
-      if (rel === ALLIES) {
+      if (!RTS.GENERALS && rel === ALLIES) {
         if (them.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || (them.getAI() && them.getAI()!.isBusy())) {
           return LBC_OBJECTS_IN_THE_WAY
         }
@@ -440,7 +440,7 @@ export class BuildAssistant extends SubsystemInterface {
         return LBC_GENERIC_FAILURE
       }
 
-      if (them.isDisabled()) {
+      if (!RTS.GENERALS && them.isDisabled()) {
         // Kris: If object is disabled, it can't move out of the way, thus you can't build there.
         if (feedbackWithFailure) {
           G.TheTerrainVisual!.addFactionBib(them, true)
@@ -606,7 +606,7 @@ export class BuildAssistant extends SubsystemInterface {
     // any immobile objects, or an enemy object.  Friendly objects should politely
     // "move out of the way" when you build something where they're standing
     if (BitTest(options, NO_OBJECT_OVERLAP)) {
-      const code = this.isLocationClearOfObjects(worldPos, build, angle, builderObject, options, player)
+      const code = this.isLocationClearOfObjects(worldPos, build, angle, builderObject, RTS.GENERALS ? NO_OBJECT_OVERLAP : options, player)
       if (code !== LBC_OK) {
         return code
       }
@@ -614,7 +614,7 @@ export class BuildAssistant extends SubsystemInterface {
     // if NO_ENEMY_OBJECT_OVERLAP is set, we are not allowed to construct 'build' if it would overlap
     // any enemy objects.  Friendly objects are ignored.
     if (BitTest(options, NO_ENEMY_OBJECT_OVERLAP)) {
-      const code = this.isLocationClearOfObjects(worldPos, build, angle, builderObject, options, player)
+      const code = this.isLocationClearOfObjects(worldPos, build, angle, builderObject, RTS.GENERALS ? NO_ENEMY_OBJECT_OVERLAP : options, player)
       if (code !== LBC_OK) {
         return code
       }
@@ -638,14 +638,17 @@ export class BuildAssistant extends SubsystemInterface {
     }
 
     // if clear path is requested check to see if the builder object can get there (unless it's a structure)
-    if (BitTest(options, CLEAR_PATH) && builderObject && !builderObject.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+    if (BitTest(options, CLEAR_PATH) && builderObject && (RTS.GENERALS || !builderObject.isKindOf(KindOfType.KINDOF_IMMOBILE))) {
       const ai = builderObject.getAIUpdateInterface()
 
       // if there is no AI interface for this object, it cannot possible pass a clear path
       // check since it will never be able to move there
       if (ai === null) return LBC_NO_CLEAR_PATH
 
-      if (ai.isQuickPathAvailable(worldPos) === false) return LBC_NO_CLEAR_PATH
+      // Zero Hour always asks for the quick path.
+      if (RTS.GENERALS && !BitTest(options, USE_QUICK_PATHFIND)) {
+        if (ai.isPathAvailable(worldPos) === false) return LBC_NO_CLEAR_PATH
+      } else if (ai.isQuickPathAvailable(worldPos) === false) return LBC_NO_CLEAR_PATH
     }
 
     if (BitTest(options, TERRAIN_RESTRICTIONS)) {
@@ -829,7 +832,7 @@ export class BuildAssistant extends SubsystemInterface {
     // make sure we're not maxed out for this type of unit.
     // Warning: isPossibleToMakeUnit() now implicitly calls
     // canBuildMoreOfType(), so do this check first
-    if (player && !player.canBuildMoreOfType(whatToBuild)) return CanMakeType.CANMAKE_MAXED_OUT_FOR_PLAYER
+    if (!RTS.GENERALS && player && !player.canBuildMoreOfType(whatToBuild)) return CanMakeType.CANMAKE_MAXED_OUT_FOR_PLAYER
 
     if (!this.isPossibleToMakeUnit(builder, whatToBuild)) return CanMakeType.CANMAKE_NO_PREREQ
 
@@ -840,6 +843,7 @@ export class BuildAssistant extends SubsystemInterface {
 
     const money = player!.getMoney()!
     if (whatToBuild.calcCostToBuild(player) >>> 0 > money.countMoney()) return CanMakeType.CANMAKE_NO_MONEY
+    if (RTS.GENERALS && !player!.canBuildMoreOfType(whatToBuild)) return CanMakeType.CANMAKE_MAXED_OUT_FOR_PLAYER
 
     return CanMakeType.CANMAKE_OK
   }

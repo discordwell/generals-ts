@@ -27,7 +27,7 @@ import {
   PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags, PathfindCell_CellType,
   Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, untranslated, Weapon, WWMath, Xfer, XferMode,
-  XferType,
+  XferType, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -37,6 +37,9 @@ export const AIPathfind = {
   s_useFixedPathfinding: false,
   s_forceCleanCells: false,
 }
+
+/** The cells beside a bridge. */
+const OFF_BRIDGE = (): PathfindCell_CellType => RTS.GENERALS ? PathfindCell_CellType.CELL_CLIFF : PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE
 
 function IS_IMPASSABLE(type: PathfindCell_CellType): boolean {
   // Return true if cell is impassable to ground units. jba. [8/18/2003]
@@ -1958,7 +1961,7 @@ export class PathfindLayer {
               groundCell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID) // disconnect it.
             }
           }
-          cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+          cell.setType(RTS.GENERALS ? PathfindCell_CellType.CELL_IMPASSABLE : PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
         }
       }
     }
@@ -2148,7 +2151,7 @@ export class PathfindLayer {
       cell.setType(PathfindCell_CellType.CELL_CLEAR)
     } else {
       if (bridgeCount !== 0) {
-        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE) // it's off the bridge.
+        cell.setType(OFF_BRIDGE()) // it's off the bridge.
       }
 
       // check against the end lines.
@@ -2160,7 +2163,7 @@ export class PathfindLayer {
       cellBounds.hi.y = bottomRightCorner.y
 
       if (this.m_bridge!.isCellOnSide(cellBounds)) {
-        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+        cell.setType(OFF_BRIDGE())
       } else {
         if (this.m_bridge!.isCellOnEnd(cellBounds)) {
           cell.setType(PathfindCell_CellType.CELL_CLEAR)
@@ -2184,7 +2187,7 @@ export class PathfindLayer {
         if (fround(groundHeight + LAYER_Z_CLOSE_ENOUGH_F) > bridgeHeight) {
           const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)!
           if (!(groundCell.getType() === PathfindCell_CellType.CELL_OBSTACLE)) {
-            groundCell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+            groundCell.setType(RTS.GENERALS ? PathfindCell_CellType.CELL_IMPASSABLE : PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
           }
         }
       }
@@ -2226,7 +2229,7 @@ export class PathfindLayer {
       cell.setType(PathfindCell_CellType.CELL_CLEAR)
     } else {
       if (bridgeCount !== 0) {
-        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE) // it's off the bridge.
+        cell.setType(OFF_BRIDGE()) // it's off the bridge.
       }
     }
   }
@@ -2433,6 +2436,10 @@ export class PathfindZoneManager {
   needToCalculateZones(): boolean { return this.m_nextFrameToCalculateZones <= G.TheGameLogic!.getFrame() }
   /** Called when the zones need to be recalculated. */
   markZonesDirty(insert: boolean): void {
+    if (RTS.GENERALS) {
+      this.m_nextFrameToCalculateZones = 0
+      return
+    }
     if (G.TheGameLogic!.getFrame() < 2) {
       this.m_nextFrameToCalculateZones = 2
       return
@@ -2444,6 +2451,7 @@ export class PathfindZoneManager {
    * This can be done by just updating the equivalency arrays, without rezoning the map.
    */
   updateZonesForModify(map: PathfindCell[][], layers: PathfindLayer[], structureBounds: IRegion2D, globalBounds: IRegion2D): void {
+    if (RTS.GENERALS) return // It counts all zones anew in the same frame.
     const bounds = modifiedBounds.set(structureBounds)
     bounds.hi.x++
     bounds.hi.y++
@@ -2585,6 +2593,7 @@ export class PathfindZoneManager {
             if (cell.getZone() === 0) {
               cell.setZone(this.m_maxZone)
               this.m_maxZone++
+              if (RTS.GENERALS && this.m_maxZone >= maxZones) break
             }
             if (cell.getConnectLayer() > PathfindLayerEnum.LAYER_GROUND) {
               this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(true)
@@ -2693,7 +2702,8 @@ export class PathfindZoneManager {
         if (i > globalBounds.lo.x && r_thisCell.getZone() !== map[i - 1]![j]!.getZone()) {
           const r_leftCell = map[i - 1]![j]!
 
-          if (r_thisCell.getType() === r_leftCell.getType()) applyZone(r_thisCell, r_leftCell, hierarchicalZones, maxZone) //if this is true, skip all the ones below
+          if (RTS.GENERALS) this.combineZones(r_thisCell, r_leftCell)
+          else if (r_thisCell.getType() === r_leftCell.getType()) applyZone(r_thisCell, r_leftCell, hierarchicalZones, maxZone) //if this is true, skip all the ones below
           else {
             let notTerrainOrCrusher = true // if this is false, skip the if-else-ladder below
 
@@ -2718,7 +2728,8 @@ export class PathfindZoneManager {
         if (j > globalBounds.lo.y && r_thisCell.getZone() !== map[i]![j - 1]!.getZone()) {
           const r_topCell = map[i]![j - 1]!
 
-          if (r_thisCell.getType() === r_topCell.getType()) applyZone(r_thisCell, r_topCell, hierarchicalZones, maxZone)
+          if (RTS.GENERALS) this.combineZones(r_thisCell, r_topCell)
+          else if (r_thisCell.getType() === r_topCell.getType()) applyZone(r_thisCell, r_topCell, hierarchicalZones, maxZone)
           else {
             // Here the C++ does not skip the ladder below for terrain and crushers. None of the three holds then: one cell is an obstacle and the other clear.
             if (terrain(r_thisCell, r_topCell)) {
@@ -2761,6 +2772,15 @@ export class PathfindZoneManager {
     flattenZones(crusherZones, hierarchicalZones, this.m_maxZone)
 
     this.m_nextFrameToCalculateZones = 0xffffffff
+  }
+  /** What calculateZones of Generals does with two neighbours: it asks for all six kinds, where Zero Hour stops at the first. */
+  private combineZones(cell: PathfindCell, other: PathfindCell): void {
+    if (cell.getType() === other.getType()) applyZone(cell, other, this.m_hierarchicalZones!, this.m_maxZone)
+    if (waterGround(cell, other)) applyZone(cell, other, this.m_groundWaterZones!, this.m_maxZone)
+    if (groundRubble(cell, other)) applyZone(cell, other, this.m_groundRubbleZones!, this.m_maxZone)
+    if (groundCliff(cell, other)) applyZone(cell, other, this.m_groundCliffZones!, this.m_maxZone)
+    if (terrain(cell, other)) applyZone(cell, other, this.m_terrainZones!, this.m_maxZone)
+    if (crusherGround(cell, other)) applyZone(cell, other, this.m_crusherZones!, this.m_maxZone)
   }
   getEffectiveZone(acceptableSurfaces: number, crusher: boolean, zone: number): number {
     if (zone > this.m_maxZone) {
@@ -2820,7 +2840,7 @@ export class PathfindZoneManager {
       return 0
     }
     const zone = this.m_zoneBlocks![blockX][blockY].getEffectiveZone(acceptableSurfaces, crusher, map[cellX][cellY].getZone())
-    if (zone >= this.m_maxZone) {
+    if (RTS.GENERALS ? zone > this.m_maxZone : zone >= this.m_maxZone) {
       return PathfindZoneManager_UNINITIALIZED_ZONE
     }
     return zone
@@ -3277,6 +3297,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           // See if the goal is a valid destination.  If not, accept closest cell.
           if (closesetCell !== null && !canPathThroughUnits &&
             !this.checkDestination(obj, parentCell.getXIndex(), parentCell.getYIndex(), parentCell.getLayer(), radius, centerInCell)) {
+            if (RTS.GENERALS) break
             foundGoal = true
             // Continue processing the open list to find a possibly closer cell. jba. [8/25/2003]
             continue
@@ -3490,9 +3511,9 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           // success - found a path to the goal
           if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
           // put parent cell onto closed list - its evaluation is finished
-          parentCell.putOnClosedList(this.m_closedList)
+          if (!RTS.GENERALS) parentCell.putOnClosedList(this.m_closedList)
           // construct and return path
-          if (obj!.isKindOf(KindOfType.KINDOF_VEHICLE)) {
+          if (!RTS.GENERALS && obj!.isKindOf(KindOfType.KINDOF_VEHICLE)) {
             // Strip backwards.
             let lastBlocked: PathfindCell | null = null
             let cur: PathfindCell | null = parentCell
@@ -3544,6 +3565,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           }
           const path = this.buildActualPath(obj, locomotorSet.getValidSurfaces(), obj!.getPosition(), parentCell, centerInCell, false)
           if (!AIPathfind.s_useFixedPathfinding) {
+            if (RTS.GENERALS) parentCell.releaseInfo()
             if (goalCell.hasInfo() && !goalCell.getClosed() && !goalCell.getOpen()) goalCell.releaseInfo()
             this.cleanOpenAndClosedLists()
           } else {
@@ -3944,7 +3966,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     if (parentCell.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
       doingTerrainZone = true
-      if (zone1 === PathfindZoneManager_UNINITIALIZED_ZONE) {
+      if (!RTS.GENERALS && zone1 === PathfindZoneManager_UNINITIALIZED_ZONE) {
         // We are in a building that just got placed, and zones haven't been updated yet. [8/8/2003]
         // It is better to return a false positive than a false negative. jba.
         return true
@@ -4430,7 +4452,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     if (!ai.isDoingGroundMovement()) { // exception:sniped choppers are on ground
       const isUnmannedHelicopter = obj!.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD) && obj!.isDisabledByType(DisabledType.DISABLED_UNMANNED)
-      if (!isUnmannedHelicopter) {
+      if (RTS.GENERALS || !isUnmannedHelicopter) {
         this.updateAircraftGoal(obj, newGoalPos)
         return
       }
@@ -4683,11 +4705,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                 if (!path!.getBlockedByAlly()) continue
               }
               if (otherObj.getAI() && !otherObj.getAI()!.isMoving()) {
-                if (otherObj.getAI()!.isAttacking()) continue // Don't move units that are attacking. [8/14/2003]
+                if (!RTS.GENERALS && otherObj.getAI()!.isAttacking()) continue // Don't move units that are attacking. [8/14/2003]
 
                 //Kris: Patch 1.01 November 3, 2003
                 //Black Lotus exploit fix -- moving while hacking.
-                if (otherObj.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || otherObj.getAI()!.isBusy()) {
+                if (!RTS.GENERALS && (otherObj.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || otherObj.getAI()!.isBusy())) {
                   continue // Packing or unpacking objects for example
                 }
 
@@ -6250,17 +6272,17 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     if (scanCell.x < this.m_extent.lo.x || scanCell.x > this.m_extent.hi.x || scanCell.y < this.m_extent.lo.y || scanCell.y > this.m_extent.hi.y) {
       return
     }
-    if (parentZone === PathfindZoneManager_UNINITIALIZED_ZONE) {
+    if (!RTS.GENERALS && parentZone === PathfindZoneManager_UNINITIALIZED_ZONE) {
       return
     }
     if (parentZone === this.m_zoneManager.getBlockZone(LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND, crusher, scanCell.x, scanCell.y, this.m_map!)) {
       const newCell = this.getCell(PathfindLayerEnum.LAYER_GROUND, scanCell.x, scanCell.y)!
       // A fault of Zero Hour that stays: only a cell with a unit or an obstacle has an info here, so the search seldom leaves its first block.
-      if (!newCell.hasInfo()) {
+      if (!RTS.GENERALS && !newCell.hasInfo()) {
         return
       }
 
-      if (newCell.getOpen() || newCell.getClosed()) return // already looked at this one.
+      if (newCell.hasInfo() && (newCell.getOpen() || newCell.getClosed())) return // already looked at this one.
 
       adjacentCell.set(scanCell)
       if (parentZone !== newCell.getZone()) return
@@ -6285,6 +6307,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         }
       }
 
+      if (RTS.GENERALS) newCell.allocateInfo(scanCell)
       newCell.putOnClosedList(this.m_closedList)
 
       if (adjNewCell.allocateInfo(adjacentCell)) {
@@ -6386,7 +6409,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   checkForPossible(isCrusher: boolean, fromZone: number, center: boolean, locomotorSet: LocomotorSet, cellX: number, cellY: number, layer: PathfindLayerEnum, dest: Coord3D | null, startingInObstacle: boolean): boolean {
     const goalCell = this.getCell(layer, cellX, cellY)
     if (!goalCell) return false
-    if (IS_IMPASSABLE(goalCell.getType())) return false
+    if (RTS.GENERALS ? goalCell.getType() === PathfindCell_CellType.CELL_OBSTACLE : IS_IMPASSABLE(goalCell.getType())) return false
     let zone2 = this.m_zoneManager.getEffectiveZone(locomotorSet.getValidSurfaces(), isCrusher, goalCell.getZone())
     if (startingInObstacle) {
       zone2 = this.m_zoneManager.getEffectiveTerrainZone(zone2)
@@ -6456,7 +6479,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
             if (cell.isObstaclePresent(ignoreId)) continue
             return false
           }
-          if (IS_IMPASSABLE(cell.getType())) {
+          if (!RTS.GENERALS && IS_IMPASSABLE(cell.getType())) {
             return false
           }
           if (cell.getFlags() === PathfindCell_CellFlags.NO_UNITS) {
@@ -6565,6 +6588,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                 if (!unit.getAIUpdateInterface()) {
                   return false // can't path through not-idle units.
                 }
+                if (RTS.GENERALS && !unit.getAIUpdateInterface()!.isIdle()) return false
                 let found = false
                 for (let k = 0; k < numAlly; k++) {
                   if (allies[k] === unit.getID()) {
@@ -6792,7 +6816,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       newCell.setBlockedByAlly(false)
       if (info.allyFixedCount > 0) {
         if (!canPathThroughUnits) newCell.setBlockedByAlly(true)
-        newCostSoFar += 3 * COST_DIAGONAL
+        newCostSoFar += 3 * COST_DIAGONAL * (RTS.GENERALS ? info.allyFixedCount : 1)
       }
       let costRemaining = 0
       if (goalCell) {
@@ -7524,7 +7548,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       if (otherObj.getAI() && !otherObj.getAI()!.isMoving()) {
         //Kris: Patch 1.01 November 3, 2003
         //Black Lotus exploit fix -- moving while hacking.
-        if (otherObj.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || otherObj.getAI()!.isBusy()) {
+        if (!RTS.GENERALS && (otherObj.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || otherObj.getAI()!.isBusy())) {
           return 0 // Packing or unpacking objects for example
         }
         otherObj.getAI()!.aiMoveAwayFromUnit(d.obj, CommandSourceType.CMD_FROM_AI)
@@ -7734,11 +7758,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                 const pos = footprintCell
                 pos.x = cx
                 pos.y = cy
-                if (map[cx][cy].setTypeAsObstacle(obj, false, pos)) {
+                if (map[cx][cy].setTypeAsObstacle(obj, false, pos) && !RTS.GENERALS) {
                   map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
                 }
               } else {
-                if (map[cx][cy].removeObstacle(obj)) {
+                if (map[cx][cy].removeObstacle(obj) && !RTS.GENERALS) {
                   map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
                 }
               }
@@ -7782,11 +7806,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
                   const pos = footprintCell
                   pos.x = i
                   pos.y = j
-                  if (map[i][j].setTypeAsObstacle(obj, false, pos)) {
+                  if (map[i][j].setTypeAsObstacle(obj, false, pos) && !RTS.GENERALS) {
                     map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
                   }
                 } else {
-                  if (map[i][j].removeObstacle(obj)) {
+                  if (map[i][j].removeObstacle(obj) && !RTS.GENERALS) {
                     map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
                   }
                 }
@@ -7803,10 +7827,19 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     this.m_zoneManager.updateZonesForModify(map, this.m_layers, cellBounds, extent)
 
-    cellBounds.lo.x -= 2
-    cellBounds.lo.y -= 2
-    cellBounds.hi.x += 2
-    cellBounds.hi.y += 2
+    if (RTS.GENERALS) {
+      const objBounds = new Region2D()
+      obj.getGeometryInfo().get2DBounds(pos, obj.getOrientation(), objBounds)
+      cellBounds.lo.x = REAL_TO_INT_FLOOR(fround(objBounds.lo.x / PATHFIND_CELL_SIZE_F)) - 1
+      cellBounds.lo.y = REAL_TO_INT_FLOOR(fround(objBounds.lo.y / PATHFIND_CELL_SIZE_F)) - 1
+      cellBounds.hi.x = REAL_TO_INT_CEIL(fround(objBounds.hi.x / PATHFIND_CELL_SIZE_F)) + 1
+      cellBounds.hi.y = REAL_TO_INT_CEIL(fround(objBounds.hi.y / PATHFIND_CELL_SIZE_F)) + 1
+    } else {
+      cellBounds.lo.x -= 2
+      cellBounds.lo.y -= 2
+      cellBounds.hi.x += 2
+      cellBounds.hi.y += 2
+    }
     if (cellBounds.lo.x < extent.lo.x) {
       cellBounds.lo.x = extent.lo.x
     }
@@ -7945,12 +7978,12 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
             const pos = footprintCell
             pos.x = cx
             pos.y = cy
-            if (map[cx][cy].setTypeAsObstacle(obj, true, pos)) {
+            if (map[cx][cy].setTypeAsObstacle(obj, true, pos) && !RTS.GENERALS) {
               didAnything = true
               map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
             }
           } else {
-            if (map[cx][cy].removeObstacle(obj)) {
+            if (map[cx][cy].removeObstacle(obj) && !RTS.GENERALS) {
               didAnything = true
               map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
             }
@@ -7962,7 +7995,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         }
       }
     }
-    if (didAnything) {
+    if (didAnything || RTS.GENERALS) {
       this.m_zoneManager.markZonesDirty(insert)
       this.m_zoneManager.updateZonesForModify(map, this.m_layers, cellBounds, this.m_extent)
     }
@@ -8002,6 +8035,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     const path = new Path()
 
     this.prependCells(path, fromPos, goalCell, true)
+    if (RTS.GENERALS) return path
 
     // Expand the hierarchical path around the starting point. jba [8/24/2003]
     // This allows the unit to get around friendly units that may be near it.

@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, CampaignManager_INVALID_MISSION_NUMBER, type FieldParse, G, GameDifficulty, INI, INILoadType, MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, type Ref, SkirmishGameInfo, Snapshot, type Xfer,
-  XferMode, XferType, ref, refTo, theTypeTable, toLower,
+  XferMode, XferType, ref, refTo, theTypeTable, toLower, RTS,
 } from './all.ts'
 
 export class Mission {
@@ -265,7 +265,7 @@ export class CampaignManager extends Snapshot {
    */
   override xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 5
+    const currentVersion = RTS.GENERALS ? 3 : 5
     const version = ref(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

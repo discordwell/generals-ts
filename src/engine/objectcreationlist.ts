@@ -24,7 +24,7 @@ import {
   type Int, INVALID_ANGLE, KindOfType, type LifetimeUpdate, Matrix3D, MultiIniFieldParse, NAMEKEY, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit, parseStaticGameLODLevel,
   PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, PI, type RadiusDecalUpdate, RadiusDecalTemplate, type Real, REAL_TO_INT, type Ref, ref, SECONDS_PER_LOGICFRAME_REAL, ShadowType,
   Sin, Sqrt, StaticGameLODLevel, StaticNameKey, stricmp, SubsystemInterface, TheShadowNames, theTypeTable, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, toInt, type UnsignedInt, Vector3,
-  WeaponLockType, WeaponSlotType, type WeaponTemplate, WWMath,
+  WeaponLockType, WeaponSlotType, type WeaponTemplate, WWMath, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -729,7 +729,7 @@ class GenericObjectCreationNugget extends ObjectCreationNugget {
       // Since the sneak attack is a structure created with an ocl, it bypasses a lot of the
       // goodness that it would have gotten from dozerAI::build( the normal way to make structures )
       // but, since it is a building... lets stamp it down in the pathfind map, here.
-      if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+      if (!RTS.GENERALS && obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
         // Flatten the terrain underneath the object, then adjust to the flattened height. jba.
         G.TheTerrainLogic!.flattenTerrain(obj)
         const adjustedPos = obj.getPosition()!.clone()

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIGroup.cpp, and the class AIGroup of AI.h.
 
-import { AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DamageInfo, DisabledType, FormationID, G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority, MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, REAL_TO_INT, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath, Waypoint, WeaponLockType, WeaponSetFlags, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr } from './all.ts'
+import { AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DamageInfo, DisabledType, FormationID, G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority, MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath, Waypoint, WeaponLockType, WeaponSetFlags, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr } from './all.ts'
 
 const fround = Math.fround
 
@@ -67,6 +67,7 @@ const clampExtent = new Region3D()
 
 /** Clamps to the player's current visible map area. */
 function clampToMap(dest: Coord3D, pt: PlayerType): void {
+  if (RTS.GENERALS) return
   const extent = clampExtent
   if (pt === PlayerType.PLAYER_COMPUTER) {
     // AI gets to operate inside the pathable shrouded area.
@@ -1352,7 +1353,12 @@ export class AIGroup extends Snapshot {
     for (let i = this.m_memberList.first; i; i = i.next) {
       const groupMember = i.obj
 
-      if (groupMember.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) { //helicopter
+      if (RTS.GENERALS) {
+        if (groupMember.getAI() && !groupMember.getAI()!.isDoingGroundMovement()) {
+          tightenGroup = false
+          isFormation = false
+        }
+      } else if (groupMember.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) { //helicopter
         isFormation = false
         extraMargin = Math.max(groupMember.getGeometryInfo().getMajorRadius(), extraMargin)
       } else if (groupMember.isKindOf(KindOfType.KINDOF_AIRCRAFT)) { // fixed wing aircraft only
@@ -1366,7 +1372,7 @@ export class AIGroup extends Snapshot {
     }
 
     const margin = REAL_TO_INT(fround(STD_WAYPOINT_CLAMP_MARGIN + extraMargin))
-    clampWaypointPosition(position, margin)
+    if (!RTS.GENERALS) clampWaypointPosition(position, margin)
 
     if (tightenGroup) {
       isFormation = false
@@ -1545,7 +1551,7 @@ export class AIGroup extends Snapshot {
     for (let theUnit = iter.first(); theUnit; theUnit = iter.next()) {
       const ai = theUnit.getAIUpdateInterface()!
       if (!addWaypoint) {
-        if (theUnit.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) {
+        if (!RTS.GENERALS && theUnit.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) {
           const heliOffs = pos!.clone()
           getHelicopterOffset(heliOffs, heliIdx++)
           ai.aiTightenToPosition(heliOffs, CommandSourceType.CMD_FROM_AI)

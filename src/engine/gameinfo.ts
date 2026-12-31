@@ -23,7 +23,7 @@
 import {
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
-  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString,
+  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS,
 } from './all.ts'
 
 // Network.cpp
@@ -1122,7 +1122,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     }
   }
 
-  if (optionsOk && sawMap && sawMapCRC && sawMapSize && sawSeed && sawSlotlist && sawCRC && sawUseStats && sawSuperweaponRestriction && sawStartingCash && sawOldFactions) {
+  if (optionsOk && sawMap && sawMapCRC && sawMapSize && sawSeed && sawSlotlist && sawCRC && (RTS.GENERALS || (sawUseStats && sawSuperweaponRestriction && sawStartingCash && sawOldFactions))) {
     // We were setting the Global Data directly here, but Instead, I'm now
     // first setting the data in game.  We'll set the global data when
     // we start a game.

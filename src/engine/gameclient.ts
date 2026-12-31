@@ -29,6 +29,7 @@ import {
   KindOfType, LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID, ObjectShroudStatus, PlaceEventTranslator,
   type RayEffectData, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager, SubsystemInterface, TRANSLATOR_ID_INVALID, TerrainDecalType,
   type TerrainVisual, type ThingTemplate, type TimeOfDay, UpdateDiplomacyBriefingText, type VideoPlayerInterface, WindowTranslator, type Xfer, XferMode, createChallengeGenerals, createLanguageFilter, ref, refTo,
+  RTS,
 } from './all.ts'
 
 const DRAWABLE_HASH_SIZE = 8192
@@ -332,7 +333,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
       G.TheInGameUI.setName('TheInGameUI')
     }
 
-    G.TheChallengeGenerals = createChallengeGenerals()
+    G.TheChallengeGenerals = RTS.GENERALS ? null : createChallengeGenerals()
     if (G.TheChallengeGenerals) {
       G.TheChallengeGenerals.init()
     }

@@ -24,7 +24,7 @@ import {
   CommandSourceType, Coord3D, DistanceCalculationType, ExitConditions_ExitConditionsEnum, G, GameLogicRandomValue, GuardMode, type Object, ObjectID, PATHFIND_CELL_SIZE_F,
   type PartitionFilter, PartitionFilterIsFlying, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type PolygonTrigger, Relationship, STATE_SLEEP, State,
-  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, blank, ref, refTo, sqr,
+  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, blank, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -115,12 +115,15 @@ export class AIGuardMachine extends StateMachine {
     // Kris: Except that guard return is more like an attack move, and will acquire targets while moving there.
     // This breaks deployAI units because they have to completely unpack before realizing that there is a target in range.
     // So I'm making AI_GUARD_INNER the first state.
-    this.defineState(AI_GUARD_INNER, new AIGuardInnerState(this), AI_GUARD_OUTER, AI_GUARD_OUTER, attackAggressors)
+    // The state that is defined first is the one to begin with: in Generals AI_GUARD_RETURN.
+    if (!RTS.GENERALS) this.defineState(AI_GUARD_INNER, new AIGuardInnerState(this), AI_GUARD_OUTER, AI_GUARD_OUTER, attackAggressors)
     this.defineState(AI_GUARD_RETURN, new AIGuardReturnState(this), AI_GUARD_IDLE, AI_GUARD_INNER, attackAggressors)
     this.defineState(AI_GUARD_IDLE, new AIGuardIdleState(this), AI_GUARD_INNER, AI_GUARD_RETURN, attackAggressors)
+    if (RTS.GENERALS) this.defineState(AI_GUARD_INNER, new AIGuardInnerState(this), AI_GUARD_OUTER, AI_GUARD_OUTER)
     this.defineState(AI_GUARD_OUTER, new AIGuardOuterState(this), AI_GUARD_GET_CRATE, AI_GUARD_GET_CRATE)
     this.defineState(AI_GUARD_GET_CRATE, new AIGuardPickUpCrateState(this), AI_GUARD_RETURN, AI_GUARD_RETURN)
-    this.defineState(AI_GUARD_ATTACK_AGGRESSOR, new AIGuardAttackAggressorState(this), AI_GUARD_INNER, AI_GUARD_INNER)
+    const afterwards = RTS.GENERALS ? AI_GUARD_RETURN : AI_GUARD_INNER
+    this.defineState(AI_GUARD_ATTACK_AGGRESSOR, new AIGuardAttackAggressorState(this), afterwards, afterwards)
   }
 
   findTargetToGuardByID(): Object | null { return G.TheGameLogic!.findObjectByID(this.m_targetToGuard) }
@@ -602,7 +605,7 @@ export class AIGuardAttackAggressorState extends State {
     this.m_exitConditions.m_center.set(pos)
     this.m_exitConditions.m_radiusSqr = sqr(AIGuardMachine.getStdGuardRange(this.getMachineOwner()))
     this.m_exitConditions.m_attackGiveUpFrame = (G.TheGameLogic!.getFrame() + G.TheAI!.getAiData()!.m_guardChaseUnitFrames) >>> 0
-    this.m_exitConditions.m_conditionsToConsider = ATTACK_ExitIfExpiredDuration | ATTACK_ExitIfNoUnitFound | ATTACK_ExitIfOutsideRadius
+    this.m_exitConditions.m_conditionsToConsider = ATTACK_ExitIfExpiredDuration | ATTACK_ExitIfNoUnitFound | (RTS.GENERALS ? 0 : ATTACK_ExitIfOutsideRadius)
 
     this.m_attackState = new AIAttackState(this.getMachine(), true, true, false, this.m_exitConditions)
     this.m_attackState.getMachine()!.setGoalObject(nemesis)

@@ -21,7 +21,7 @@
 import {
   DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, type Module, ModuleData, type MultiIniFieldParse,
   type NameKeyType, type Object, PartitionFilter, Relationship, type SimpleObjectIterator, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime,
-  WeaponBonusConditionType, type Xfer, ref, refTo, sqr,
+  WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -263,7 +263,7 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
 
             if (obj.testWeaponBonusCondition(WEAPONBONUSCONDITION_NATIONALISM) === true) {
               if (obj.testWeaponBonusCondition(WEAPONBONUSCONDITION_FANATICISM) === true) nuType = TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE
-              else nuType = TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE
+              else nuType = RTS.GENERALS ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE_VEHICLE : TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE
             } else nuType = TERRAIN_DECAL_HORDE_VEHICLE
 
             if (nuType !== draw.getTerrainDecalType()) draw.setTerrainDecal(nuType)

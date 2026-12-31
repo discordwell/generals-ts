@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: StealthUpgrade.cpp and StealthUpgrade.h.
 
 import {
-  KindOfType, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpgradeModule, type Xfer, ref,
+  KindOfType, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpgradeModule, type Xfer, ref, RTS,
 } from './all.ts'
 
 const nk = new StaticNameKey('StealthUpgrade')
@@ -45,7 +45,7 @@ export class StealthUpgrade extends UpgradeModule {
     me.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH))
 
     // Grant stealth to spawns if applicable.
-    if (me.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+    if (!RTS.GENERALS && me.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
       const sbInterface = me.getSpawnBehaviorInterface()
       if (sbInterface) sbInterface.giveSlavesStealthUpgrade(true)
     }

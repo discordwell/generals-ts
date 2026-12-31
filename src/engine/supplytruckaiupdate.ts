@@ -23,7 +23,7 @@ import {
   AIStateMachine, AIStateType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, CommandSourceType, Coord3D, DistanceCalculationType, type FieldParse, FindPositionOptions, G,
   GET_STATE_SLEEP_FRAMES, INI, IS_STATE_SLEEP, KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
   PlayerType, ST_BUSY, ST_DOCKING, ST_IDLE, ST_REGROUPING, ST_WANTING, State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, StaticNameKey, type Thing, UPDATE_SLEEP,
-  UpdateSleepTime, type Xfer, ref, refTo,
+  UpdateSleepTime, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -130,7 +130,7 @@ export class SupplyTruckStateMachine extends StateMachine {
     ]
 
     const regroupingConditions = [
-      new StateConditionInfo(ownerPlayerCommanded, ST_BUSY, null),
+      ...(RTS.GENERALS ? busyConditions : [new StateConditionInfo(ownerPlayerCommanded, ST_BUSY, null)]),
     ]
 
     const dockingConditions = [
@@ -248,7 +248,7 @@ export class SupplyTruckWantsToPickUpOrDeliverBoxesState extends State {
 
     // We can only force Wanting for one go at Wanting.  It could fail and we would be stuck forever.
     // So a force means one try at the wanting state, then back to normal.
-    update.setForceWantingState(false)
+    if (!RTS.GENERALS) update.setForceWantingState(false)
 
     return STATE_CONTINUE
   }
@@ -318,13 +318,16 @@ export class RegroupingState extends State {
     const update = owner.getAIUpdateInterface()!.getSupplyTruckAIInterface()
     if (!update) return STATE_FAILURE
 
+    // If we are forced to regroup, and we have boxes, we want to wait for the player to rebuild a supply center & go to it.
+    if (RTS.GENERALS) update.setForceWantingState(update.getNumberBoxes() > 0)
+
     // can't do best supply center of the player's resource brain, because that adds canTransfer checks.
     let destinationObject = ownerPlayer.findClosestByKindOf(owner, CASH_GENERATOR, KINDOFMASK_NONE)
     if (!destinationObject) destinationObject = ownerPlayer.findClosestByKindOf(owner, COMMANDCENTER, KINDOFMASK_NONE)
     if (!destinationObject) destinationObject = ownerPlayer.findClosestByKindOf(owner, STRUCTURE, KINDOFMASK_NONE)
     if (!destinationObject) return STATE_FAILURE
 
-    if (G.ThePartitionManager!.getDistanceSquared(owner, destinationObject, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D) < REGROUP_SUCCESS_DISTANCE_SQUARED) {
+    if (!RTS.GENERALS && G.ThePartitionManager!.getDistanceSquared(owner, destinationObject, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D) < REGROUP_SUCCESS_DISTANCE_SQUARED) {
       return STATE_CONTINUE // Don't say Success so we don't spin the machine.  After one update we'll go back.
     }
 
@@ -340,7 +343,7 @@ export class RegroupingState extends State {
   override update(): StateReturnType {
     const owner = this.getMachineOwner()!
 
-    if (owner.getAI()!.isIdle()) return STATE_SUCCESS // Once we have regrouped, chill with the regrouping.  We will succeed to Wanting, which can handle Busy.
+    if (!RTS.GENERALS && owner.getAI()!.isIdle()) return STATE_SUCCESS // Once we have regrouped, chill with the regrouping.  We will succeed to Wanting, which can handle Busy.
 
     return STATE_CONTINUE
   }

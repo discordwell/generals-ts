@@ -22,7 +22,7 @@ import {
   AudioEventRTS, CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, Matrix3D, ModelConditionFlagType,
   type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilter, PhysicsBehavior, PhysicsBehaviorModuleData,
   RailroadBehavior_ConductorState, RailroadBehavior_StationTask, type Ref, Relationship, Sin, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WWMath, type Waypoint, WaypointID, type Xfer,
-  XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum2, sum3,
+  XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum2, sum3, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -435,8 +435,8 @@ export class RailroadBehavior extends PhysicsBehavior {
     const themRadius = other.getGeometryInfo().getMajorRadius()
     let overlap = fround(fround(fround(usRadius + themRadius) - dist) + 1) // the plus 1 makes them go just outside of me.
     dlt.normalize()
-    if (!victimIsInfantry) {
-      overlap = fround(overlap / 4)
+    if (!victimIsInfantry || RTS.GENERALS) {
+      if (!victimIsInfantry) overlap = fround(overlap / 4)
 
       dlt.scale(overlap)
       const newPos = onCollide_newPos
@@ -446,7 +446,12 @@ export class RailroadBehavior extends PhysicsBehavior {
       other.setPosition(newPos)
     }
 
-    if (this.m_conductorState === WAIT_AT_STATION || (this.m_conductorState === COAST && this.m_pullInfo.speed < modData.m_runningGarrisonSpeedMax) || !this.m_isLocomotive) {
+    const boarding = this.m_conductorState === WAIT_AT_STATION || (this.m_conductorState === COAST && this.m_pullInfo.speed < modData.m_runningGarrisonSpeedMax)
+    if (RTS.GENERALS) {
+      other.getAI()?.aiIdle(CommandSourceType.CMD_FROM_AI) // this eliminates yadda by telling them to stop driving into me
+      const contain = obj.getContain()
+      if (boarding && (contain ? contain.isValidContainerFor(other, false) : victimIsInfantry)) return // let them out, and those trying to board pass through
+    } else if (boarding || !this.m_isLocomotive) {
       return // let those trying to board pass through unhindered
     }
 
@@ -660,6 +665,7 @@ export class RailroadBehavior extends PhysicsBehavior {
   }
 
   makeAWallOutOfThisTrain(on: boolean): void {
+    if (RTS.GENERALS) return
     if (on) G.TheAI!.pathfinder()!.createAWallFromMyFootprint(this.getObject()) // Temporarily treat this object as an obstacle.
     else G.TheAI!.pathfinder()!.removeWallFromMyFootprint(this.getObject()) // Undo createAWallFromMyFootprint.
 
@@ -690,7 +696,7 @@ export class RailroadBehavior extends PhysicsBehavior {
     if (this.m_isLocomotive) {
       if (this.m_conductorState === APPLY_BRAKES) {
         conductor.speed = fround(conductor.speed * modData.m_braking)
-        if (Math.abs(conductor.speed) < fround(0.1)) {
+        if (Math.abs(conductor.speed) < fround(RTS.GENERALS ? 0.01 : 0.1)) {
           conductor.speed = 0
 
           this.m_waitAtStationTimer = modData.m_waitAtStationTime | 0
@@ -1096,7 +1102,7 @@ export class RailroadBehavior extends PhysicsBehavior {
    * m_track and m_trackDataLoaded are indeed NOT xferred, since these are inited afresh within the update module.
    */
   override xfer(xfer: Xfer | null): void {
-    const currentVersion = 3
+    const currentVersion = RTS.GENERALS ? 2 : 3
     const version = ref(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 

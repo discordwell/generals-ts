@@ -23,7 +23,7 @@ import {
   DeliverPayloadAIUpdate_DiveState, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValueReal, type GenerateMinefieldBehavior, HEAD_OFF_MAP, INI, INVALID_STATE_ID,
   ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, PhysicsTurningType, REAL_TO_INT_CEIL, RECOVER_FROM_OFF_MAP, RadiusDecal,
   RadiusDecalTemplate, type Ref, Region3D, type SmartBombTargetHomingUpdate, State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, StaticNameKey, TheWeaponSlotTypeNamesLookupList,
-  type Thing, type ThingTemplate, UpdateSleepTime, WWMath, WeaponLockType, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, XferType, format, ref, refTo, sqr,
+  type Thing, type ThingTemplate, UpdateSleepTime, WWMath, WeaponLockType, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, XferType, format, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -110,7 +110,7 @@ export class ApproachState extends State {
 
     if (ai.getAIStateType() !== AI_MOVE_TO) {
       // Because something outside us has told us to IDLE, so geez, ignore it and try our approach again
-      if (ai.getAIStateType() === AI_IDLE) return STATE_FAILURE
+      if (!RTS.GENERALS && ai.getAIStateType() === AI_IDLE) return STATE_FAILURE
       else ai.aiMoveToPosition(ai.getMoveToPos(), CMD_FROM_AI)
     }
 
@@ -540,7 +540,7 @@ export class HeadOffMapState extends State {
       const facing = this.facingDirectionUponDelivery
       const dot = fround(fround(fround(facing.x * currentDirection.x) + fround(facing.y * currentDirection.y)) + fround(facing.z * currentDirection.z))
 
-      if (dot < fround(0.3)) owner.kill()
+      if (!RTS.GENERALS && dot < fround(0.3)) owner.kill()
     }
 
     return STATE_CONTINUE
@@ -959,7 +959,7 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
    * 5: Whoops version.  preOpenDistance just wasn't saved.
    */
   override xfer(xfer: Xfer): void {
-    const currentVersion = 5
+    const currentVersion = RTS.GENERALS ? 3 : 5
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

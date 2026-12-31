@@ -24,7 +24,7 @@ import {
   ObjectStatusMaskType, ObjectStatusTypes, PI, Parameter_EQUAL, Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN,
   Parameter_NOT_EQUAL, Parameter_ParameterType, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL, RadarEventType,
   ScriptAction_ScriptActionType, ShakeIntensities, Snapshot, Surfaces, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, View_CameraShakeType, type Xfer,
-  compareNoCase, format, ref, refTo,
+  compareNoCase, format, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -96,7 +96,7 @@ export class ScriptGroup extends Snapshot {
    */
   override xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
@@ -662,7 +662,7 @@ export class ScriptAction {
         break
     }
 
-    if (at!.getNumParameters() !== pScriptAction.getNumParameters()) {
+    if (!RTS.GENERALS && at!.getNumParameters() !== pScriptAction.getNumParameters()) {
       // Invalid script
       pScriptAction.m_actionType = ScriptAction_ScriptActionType.NO_OP
       pScriptAction.m_numParms = 0
@@ -1480,7 +1480,7 @@ export class Condition {
         }
         break
     }
-    if (ct!.getNumParameters() !== pCondition.getNumParameters()) {
+    if (!RTS.GENERALS && ct!.getNumParameters() !== pCondition.getNumParameters()) {
       // Invalid script
       pCondition.m_conditionType = Condition_ConditionType.CONDITION_FALSE
       pCondition.m_numParms = 0

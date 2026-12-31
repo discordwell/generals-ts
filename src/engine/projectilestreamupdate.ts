@@ -20,6 +20,7 @@
 
 import {
   Coord3D, G, KindOfType, MAX_PROJECTILE_STREAM, type Module, type ModuleData, type NameKeyType, ObjectID, type Ref, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, type Vector3, type Xfer, ref, refTo,
+  RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -69,7 +70,9 @@ export class ProjectileStreamUpdate extends UpdateModule {
     if (this.m_owningObject === ObjectID.INVALID_ID) this.m_owningObject = sourceID
 
     // Keep track of target, and insert a hole if the target has changed
-    if (victimID !== ObjectID.INVALID_ID) {
+    if (RTS.GENERALS) {
+      // Its stream has no holes.
+    } else if (victimID !== ObjectID.INVALID_ID) {
       // Object shot
       if (victimID !== this.m_targetObject) {
         // Changed targets, insert a hole to break the stream
@@ -168,7 +171,7 @@ export class ProjectileStreamUpdate extends UpdateModule {
   }
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

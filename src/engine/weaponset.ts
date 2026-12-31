@@ -23,7 +23,7 @@ import {
   AbleToAttackType, CanAttackResult, CLEAR_KINDOFMASK, CommandSourceType, Coord3D, DamageType, DamageTypeFlags, type FieldParse, G, INI, isForcedAttack, KINDOFMASK_ANY_SET, KINDOFMASK_NONE,
   KindOfMaskType, KindOfType, ModelConditionFlags, ModelConditionFlagType, Object, ObjectScriptStatusBit, ObjectStatusTypes, ref, refTo, Relationship, Snapshot, TheCommandSourceMaskNames,
   TheWeaponSlotTypeNames, ThingTemplate, Weapon, WeaponAntiMaskType, WeaponChoiceCriteria, WeaponLockType, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus,
-  WeaponTemplate, Xfer, XferMode, XferType,
+  WeaponTemplate, Xfer, XferMode, XferType, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -232,11 +232,12 @@ export class WeaponSet extends Snapshot {
     xfer.xferUser_Ref(refTo(this, 'm_curWeaponLockedStatus'), XferType.Enum)
     xfer.xferUnsignedInt(refTo(this, 'm_filledWeaponSlotMask'))
     xfer.xferInt(refTo(this, 'm_totalAntiMask'))
+    if (RTS.GENERALS) xfer.xferUnsignedInt(ref(this.m_totalDamageTypeMask.m_bits[0] >>> 0))
     // Twice in the C++ too, so m_hasPitchLimit is not saved.
     xfer.xferBool(refTo(this, 'm_hasDamageWeapon'))
     xfer.xferBool(refTo(this, 'm_hasDamageWeapon'))
 
-    this.m_totalDamageTypeMask.xfer(xfer)
+    if (!RTS.GENERALS) this.m_totalDamageTypeMask.xfer(xfer)
   }
 
   override loadPostProcess(): void {}
@@ -282,6 +283,7 @@ export class WeaponSet extends Snapshot {
   }
 
   weaponSetOnWeaponBonusChange(source: Object | null): void {
+    if (RTS.GENERALS) return
     for (let i = 0; i < WEAPONSLOT_COUNT; i++) {
       const weapon = this.m_weapons[i]
       if (weapon) weapon.onWeaponBonusChange(source)
@@ -325,7 +327,7 @@ export class WeaponSet extends Snapshot {
       // force-attack allows you to attack disguised things, which also happen to be stealthed.
       // since we normally disallow attacking stealthed things (even via force-fire), we check
       // for disguised and explicitly ignore stealth in that case
-      if (victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)) allowStealthToPreventAttacks = false
+      if (RTS.GENERALS ? victim.getStealth()?.isDisguised() : victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)) allowStealthToPreventAttacks = false
     }
 
     // If an object is stealthed and hasn't been detected yet, then it is not a valid target to fire on.
@@ -473,7 +475,7 @@ export class WeaponSet extends Snapshot {
         if (weapon && weapon.estimateWeaponDamage(source, victim) !== 0) {
           // Kris: Aug 22, 2003
           // Surgical fix so Jarmen Kell doesn't get a targeting cursor on enemy vehicles unless he is in snipe mode.
-          if (weapon.getDamageType() === DamageType.DAMAGE_KILLPILOT && source.isKindOf(KindOfType.KINDOF_HERO) && this.m_curWeapon === PRIMARY_WEAPON && specificSlot === -1) continue
+          if (!RTS.GENERALS && weapon.getDamageType() === DamageType.DAMAGE_KILLPILOT && source.isKindOf(KindOfType.KINDOF_HERO) && this.m_curWeapon === PRIMARY_WEAPON && specificSlot === -1) continue
 
           return okResult
         }
@@ -518,6 +520,7 @@ export class WeaponSet extends Snapshot {
    * another weapon that could be fired: readiness trumps criteria. The AI is recomputing this choice every frame.
    */
   chooseBestWeaponForTarget(obj: Object, victim: Object | null, criteria: WeaponChoiceCriteria, cmdSource: CommandSourceType): boolean {
+    if (RTS.GENERALS && victim === null) return false
     if (this.isCurWeaponLocked()) return true // I have been forced into choosing a specific weapon, so it is right until someone says otherwise
 
     if (victim === null) {
@@ -550,8 +553,10 @@ export class WeaponSet extends Snapshot {
       const okSrcs = this.m_curWeaponTemplateSet!.getNthCommandSourceMask(i as WeaponSlotType)
       if ((okSrcs & (1 << cmdSource)) === 0) {
         // The C++ forgot the shift: this 4 is the bit of CMD_FROM_AI.
-        if (!(okSrcs & CommandSourceType.CMD_DEFAULT_SWITCH_WEAPON)) continue
+        if (RTS.GENERALS || !(okSrcs & CommandSourceType.CMD_DEFAULT_SWITCH_WEAPON)) continue
       }
+
+      if (RTS.GENERALS && !weapon.isWithinAttackRange(obj, victim)) continue
 
       // weapon out of ammo.
       if (weapon.getStatus() === WeaponStatus.OUT_OF_AMMO && !weapon.getAutoReloadsClip()) continue

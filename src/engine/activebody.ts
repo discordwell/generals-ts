@@ -23,7 +23,7 @@ import {
   CanAttackResult, CommandSourceType, ConvertDurationFromMsecsToFrames, Coord3D, type DamageFX, DamageInfo, type DamageInfoInput, DamageType, DisabledType, DistanceCalculationType, type FieldParse, G, GameClientRandomValue,
   GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
   ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
-  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr,
+  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -311,7 +311,7 @@ export class ActiveBody extends BodyModule {
             obj.setDisabled(DisabledType.DISABLED_UNMANNED)
             G.TheGameLogic!.deselectObject(obj, PLAYERMASK_ALL, true)
 
-            if (obj.getAI()) obj.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
+            if (!RTS.GENERALS && obj.getAI()) obj.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
 
             // Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
             obj.setTeam(G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
@@ -1086,7 +1086,7 @@ export class ActiveBody extends BodyModule {
 
     xfer.xferReal(refTo(this, 'm_currentHealth'))
 
-    xfer.xferReal(refTo(this, 'm_currentSubdualDamage'))
+    if (!RTS.GENERALS) xfer.xferReal(refTo(this, 'm_currentSubdualDamage'))
 
     xfer.xferReal(refTo(this, 'm_prevHealth'))
 

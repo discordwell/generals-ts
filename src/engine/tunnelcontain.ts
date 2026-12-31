@@ -21,7 +21,7 @@
 import {
   CommandSourceType, Coord3D, Cos, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
   type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, PI, type Player, Relationship, Sin, StaticNameKey,
-  type Thing, UpdateSleepTime, type Xfer, ref, refTo,
+  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -191,7 +191,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
     obj!.getControllingPlayer()!.getAcademyStats()!.recordUnitEnteredTunnelNetwork()
 
-    obj!.handlePartitionCellMaintenance()
+    if (!RTS.GENERALS) obj!.handlePartitionCellMaintenance()
   }
 
   override onRemoving(obj: Object | null): void {
@@ -318,6 +318,10 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   onCreate(): void {}
 
   override onObjectCreated(): void {
+    if (!RTS.GENERALS) this.register()
+  }
+
+  register(): void {
     //Kris: July 29, 2003
     //Added this function to support the sneak attack (which doesn't call onBuildComplete).
     if (!this.shouldDoOnBuildComplete()) return
@@ -333,10 +337,13 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     this.m_isCurrentlyRegistered = true
   }
 
-  onBuildComplete(): void {} // Obsolete -- onObjectCreated handles it before this function gets called.
+  /** Zero Hour has done it in onObjectCreated before this function gets called. */
+  onBuildComplete(): void {
+    if (RTS.GENERALS) this.register()
+  }
 
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
-    if (this.m_isCurrentlyRegistered) {
+    if (this.m_isCurrentlyRegistered && !RTS.GENERALS) {
       const oldTunnelTracker = oldOwner!.getTunnelSystem()
       if (oldTunnelTracker) oldTunnelTracker.onTunnelDestroyed(this.getObject())
 

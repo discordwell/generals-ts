@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData, type MultiIniFieldParse,
-  type Object, PlayerType, ScienceType, type Thing, WorldAnimationOptions, type Xfer, ref,
+  type Object, PlayerType, ScienceType, type Thing, WorldAnimationOptions, type Xfer, ref, RTS,
 } from './all.ts'
 
 const dataFieldParse: readonly FieldParse<CrateCollideModuleData>[] = [
@@ -149,7 +149,7 @@ export abstract class CrateCollide extends CollideModule {
     // Science required to pick this up
     if (md.m_pickupScience !== ScienceType.SCIENCE_INVALID && other.getControllingPlayer() && !other.getControllingPlayer()!.hasScience(md.m_pickupScience)) return false
 
-    if (other.isKindOf(KindOfType.KINDOF_PARACHUTE)) return false
+    if (!RTS.GENERALS && other.isKindOf(KindOfType.KINDOF_PARACHUTE)) return false
 
     return true
   }

@@ -24,6 +24,7 @@ import {
   ObjectStatusMaskType, ObjectStatusTypes, PI, type Player, type Ref, Relationship, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_FIRING_PRIMARY, STEALTH_NOT_WHILE_FIRING_SECONDARY, STEALTH_NOT_WHILE_FIRING_TERTIARY,
   STEALTH_NOT_WHILE_FIRING_WEAPON, STEALTH_NOT_WHILE_MOVING, STEALTH_NOT_WHILE_RIDERS_ATTACKING, STEALTH_NOT_WHILE_TAKING_DAMAGE, STEALTH_NOT_WHILE_USING_ABILITY, STEALTH_ONLY_WITH_BLACK_MARKET, Sin, StaticNameKey,
   StealthLookType, TheStealthLevelNames, type Thing, type ThingTemplate, TimeOfDay, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, XferMode, ref, refTo,
+  RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -252,7 +253,7 @@ export class StealthUpdate extends UpdateModule {
 
     // With regards to slaves that stealth with us, we need to all be stealthed or not at all. If
     // any of the slaves can't stealth, then reveal everyone!
-    if (self.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+    if (!RTS.GENERALS && self.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
       const sbInterface = self.getSpawnBehaviorInterface()
       if (sbInterface) {
         if (!sbInterface.areAllSlavesStealthed()) {
@@ -318,7 +319,7 @@ export class StealthUpdate extends UpdateModule {
     const containedBy = self.getContainedBy()
     if (containedBy) {
       const contain = containedBy.getContain()
-      if (contain && !contain.isGarrisonable()) return false
+      if (!RTS.GENERALS && contain && !contain.isGarrisonable()) return false
     }
 
     if (flags & STEALTH_NOT_WHILE_RIDERS_ATTACKING) {
@@ -499,6 +500,9 @@ export class StealthUpdate extends UpdateModule {
         }
       }
     }
+
+    // If the object is unable to Stealth, don't bother trying.
+    if (RTS.GENERALS && !self.getStatusBits().test(OBJECT_STATUS_CAN_STEALTH)) return this.calcSleepTime()
 
     // Deal with temporary stealth.
     if (this.m_framesGranted > 0) {
@@ -715,8 +719,10 @@ export class StealthUpdate extends UpdateModule {
       FXList.doFXPos(data.m_disguiseFX, self.getPosition())
 
       this.m_disguised = true
-      self.setStatus(DISGUISED)
-      self.setModelConditionState(ModelConditionFlagType.MODELCONDITION_DISGUISED)
+      if (!RTS.GENERALS) {
+        self.setStatus(DISGUISED)
+        self.setModelConditionState(ModelConditionFlagType.MODELCONDITION_DISGUISED)
+      }
 
       // Did the player ever build a "disguisable" unit and never used the disguise ability?
       self.getControllingPlayer()!.getAcademyStats()!.recordVehicleDisguised()
@@ -762,8 +768,10 @@ export class StealthUpdate extends UpdateModule {
 
       FXList.doFXPos(data.m_disguiseRevealFX, self.getPosition())
       this.m_disguised = false
-      self.clearStatus(DISGUISED)
-      self.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_DISGUISED)
+      if (!RTS.GENERALS) {
+        self.clearStatus(DISGUISED)
+        self.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_DISGUISED)
+      }
     }
 
     // Reset the radar (determines color on add)
@@ -779,7 +787,7 @@ export class StealthUpdate extends UpdateModule {
   }
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

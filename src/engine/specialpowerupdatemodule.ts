@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: SpecialPowerUpdateModule.cpp and SpecialPowerUpdateModule.h.
 
-import { type CommandButton, type CommandOption, type Coord3D, type Object, ScienceType, type SpecialPowerTemplate, UpdateModule, type Waypoint, type Xfer, ref } from './all.ts'
+import { type CommandButton, type CommandOption, type Coord3D, type Object, RTS, ScienceType, type SpecialPowerTemplate, UpdateModule, type Waypoint, type Xfer, ref } from './all.ts'
 
 export abstract class SpecialPowerUpdateInterface {
   abstract doesSpecialPowerUpdatePassScienceTest(): boolean
@@ -62,6 +62,7 @@ export abstract class SpecialPowerUpdateModule extends UpdateModule implements S
   }
 
   override xfer(xfer: Xfer | null): void {
+    if (RTS.GENERALS) return super.xfer(xfer) // It lacks this class.
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
 

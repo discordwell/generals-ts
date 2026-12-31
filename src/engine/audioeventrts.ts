@@ -20,7 +20,7 @@
 
 import {
   AudioControl, type AudioEventInfo, AudioPriority, AudioType, Coord3D, DrawableID, GameAudioRandomValue, GameAudioRandomValueReal, GameLogicRandomValue,
-  GetRegistryLanguage, ObjectID, OwnerType, PortionToPlay, type Ref, SoundType, TimeOfDay, refTo,
+  GetRegistryLanguage, ObjectID, OwnerType, PortionToPlay, type Ref, SoundType, TimeOfDay, refTo, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -570,6 +570,7 @@ export class AudioEventRTS {
   }
 
   adjustForLocalization(strToAdjust: Ref<string>): void {
+    if (RTS.GENERALS && G.TheFileSystem!.doesFileExist(strToAdjust.value)) return
     const str = strToAdjust.value.lastIndexOf('\\')
     if (str < 0) return
 
@@ -579,7 +580,7 @@ export class AudioEventRTS {
     const filename = strToAdjust.value.slice(str) // With its backslash, so the path has two in a row.
     localizedFilePath += filename
 
-    if (G.TheFileSystem!.doesFileExist(localizedFilePath)) strToAdjust.value = localizedFilePath
+    if (RTS.GENERALS || G.TheFileSystem!.doesFileExist(localizedFilePath)) strToAdjust.value = localizedFilePath
     // else there was no localized version, so leave the path we received unchanged
   }
 }

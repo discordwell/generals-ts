@@ -23,6 +23,7 @@ import {
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, PartitionFilterSamePlayer,
   PartitionFilterStealthedAndUndetected, Relationship, SpecialPowerType, StaticNameKey, UPDATE_SLEEP, UpdateModule, UpdateSleepTime, WWMath, WeaponLockType, XferMode, ref, refTo, toInt,
   type AIUpdateInterface, type AttackPriorityInfo, type CommandButton, type FieldParse, type Module, type MultiIniFieldParse, type NameKeyType, type Object, type PartitionFilter, type Thing, type Xfer,
+  RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -129,6 +130,7 @@ export class CommandButtonHuntUpdate extends UpdateModule {
       case GUICommandType.GUICOMMANDMODE_HIJACK_VEHICLE:
       case GUICommandType.GUICOMMANDMODE_CONVERT_TO_CARBOMB:
       case GUICommandType.GUICOMMANDMODE_SABOTAGE_BUILDING:
+        if (RTS.GENERALS) return UpdateSleepTime.UPDATE_SLEEP_FOREVER
         return this.huntEnter(ai)
       default:
         return UpdateSleepTime.UPDATE_SLEEP_FOREVER
@@ -198,7 +200,7 @@ export class CommandButtonHuntUpdate extends UpdateModule {
     const filterTeam = new PartitionFilterRelationship(me, relationship)
     const filterStealthed = new PartitionFilterStealthedAndUndetected(me, false)
 
-    const filters: (PartitionFilter | null)[] = [aliveFilter, filterMapStatus, filterStealthed, filterTeam, null]
+    const filters: (PartitionFilter | null)[] = [aliveFilter, filterMapStatus, RTS.GENERALS ? aliveFilter : filterStealthed, filterTeam, null]
 
     let isBlackLotusVehicleHack = false
     let isCaptureBuilding = false

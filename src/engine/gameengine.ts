@@ -20,7 +20,7 @@
 //
 // Left out: what belongs to Windows (timeBeginPeriod, the module of COM, TheSystemIsUnicode), TheCDManager, and TheGameResultsQueue, which reports finished games to GameSpy.
 
-import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
+import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -153,8 +153,11 @@ export abstract class GameEngine extends SubsystemInterface {
     // read the water settings from INI (must do prior to initing GameClient, apparently)
     ini.load('Data\\INI\\Default\\Water.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
     ini.load('Data\\INI\\Water.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
-    ini.load('Data\\INI\\Default\\Weather.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
-    ini.load('Data\\INI\\Weather.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
+    if (RTS.GENERALS) G.TheWeatherSetting = new WeatherSetting() // It knows no weather: it never snows.
+    else {
+      ini.load('Data\\INI\\Default\\Weather.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
+      ini.load('Data\\INI\\Weather.ini', INILoadType.INI_LOAD_OVERWRITE, xferCRC)
+    }
 
     initSubsystem('TheGameText', CreateGameTextInterface(), null)
 
@@ -225,13 +228,13 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheNetwork = null
 
     // for fingerprinting, we need to ensure the presence of these files
-    let dirName = G.TheArchiveFileSystem!.getArchiveFilenameForFile('generalsbzh.sec')
-    if (compareNoCase(dirName, 'genseczh.big') !== 0) this.m_quitting = true
+    let dirName = G.TheArchiveFileSystem!.getArchiveFilenameForFile(RTS.GENERALS ? 'generalsb.sec' : 'generalsbzh.sec')
+    if (compareNoCase(dirName, RTS.GENERALS ? 'gensec.big' : 'genseczh.big') !== 0) this.m_quitting = true
 
-    dirName = G.TheArchiveFileSystem!.getArchiveFilenameForFile('generalsazh.sec')
+    dirName = G.TheArchiveFileSystem!.getArchiveFilenameForFile(RTS.GENERALS ? 'generalsa.sec' : 'generalsazh.sec')
     const noPath = dirName.lastIndexOf('\\')
     if (noPath !== -1) dirName = dirName.slice(noPath + 1)
-    if (compareNoCase(dirName, 'musiczh.big') !== 0) this.m_quitting = true
+    if (compareNoCase(dirName, RTS.GENERALS ? 'music.big' : 'musiczh.big') !== 0) this.m_quitting = true
 
     // initialize the MapCache
     G.TheMapCache = new MapCache()

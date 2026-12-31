@@ -2,20 +2,24 @@
  * Plays a recording in the port, without a screen, and writes a dump as the judge does.
  *
  *   node judge/port.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> [--dump file] [--detail 77-79] [--last 100]
+ *   node judge/port.ts --generals <folder of Generals> <recording.rep> ...
  */
 import { basename, dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, HeadlessGameEngine, mountFolder, RecorderModeType, setStringInRegistry } from '../src/engine/all.ts'
+import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { dump: { type: 'string' }, detail: { type: 'string' }, last: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, last: { type: 'string' } } })
 const [game, recording] = positionals
 if (!game || !recording) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> [--dump file] [--detail 77-79] [--last 100]')
 
 mountFolder('', nodeFolder(resolve(game)))
-mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
-setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+if (values.generals) playGenerals()
+else {
+  mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
 
 const start = performance.now()
 const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`

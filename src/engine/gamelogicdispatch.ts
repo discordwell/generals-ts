@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameLogicDispatch.cpp.
 
-import { type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage, GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, LocomotorSet, MAX_SLOTS, type Mouse_MouseCursor, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, PlayerType, type ProductionID, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType, type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin } from './all.ts'
+import { type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage, GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, MAX_SLOTS, type Mouse_MouseCursor, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, PlayerType, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType, type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
 
@@ -383,17 +383,18 @@ export class GameLogic_Dispatch {
         const targetCoord = msg.getArgument(1)!.location.clone()
 
         // Angle argument 3 is the orientation of the special power (if applicable)
-        const angle = msg.getArgument(2)!.real
+        const angle = RTS.GENERALS ? INVALID_ANGLE : msg.getArgument(2)!.real
+        const next = RTS.GENERALS ? 2 : 3 // Generals sends no angle.
 
         // Object in way -- if applicable (some specials care, others don't)
-        const objectID = msg.getArgument(3)!.objectID
+        const objectID = msg.getArgument(next)!.objectID
         const objectInWay = G.TheGameLogic!.findObjectByID(objectID)
 
         // Command button options -- special power may care about variance options
-        const options = msg.getArgument(4)!.integer >>> 0
+        const options = msg.getArgument(next + 1)!.integer >>> 0
 
         // check for possible specific source, ignoring selection.
-        const sourceID = msg.getArgument(5)!.objectID
+        const sourceID = msg.getArgument(next + 2)!.objectID
         const source = G.TheGameLogic!.findObjectByID(sourceID)
         if (source !== null) {
           const theGroup = G.TheAI!.createGroup()!

@@ -21,7 +21,7 @@
 import {
   AudioEventRTS, type CommandButton, type CommandOption, type Coord3D, type FieldParse, FXList, G, INI, MissileLauncherBuildingUpdate_DoorStateType, ModelConditionFlags, ModelConditionFlagType, type Module,
   type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface,
-  SpecialPowerUpdateModule, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Waypoint, type Xfer, XferType, ref, refTo,
+  SpecialPowerUpdateModule, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Waypoint, type Xfer, XferType, ref, refTo, RTS,
 } from './all.ts'
 
 type DoorStateType = MissileLauncherBuildingUpdate_DoorStateType
@@ -182,7 +182,7 @@ export class MissileLauncherBuildingUpdate extends SpecialPowerUpdateModule {
       return false
     }
 
-    if (this.m_specialPowerModule.getSpecialPowerTemplate() !== specialPowerTemplate) return false
+    if (!RTS.GENERALS && this.m_specialPowerModule.getSpecialPowerTemplate() !== specialPowerTemplate) return false
 
     this.switchToState(DOOR_WAITING_TO_CLOSE)
     return true

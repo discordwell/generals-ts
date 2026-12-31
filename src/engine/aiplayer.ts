@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIPlayer.h and AIPlayer.cpp.
 
-import { AIPlayer_MAX_STRUCTURES_TO_REPAIR, AllowPlayerRelationship, BodyDamageType, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CommandSourceType, Coord2D, Coord3D, Dict, DistanceCalculationType, DLINK_ITERATOR, DozerTask, format, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KEYNAME, KINDOFMASK_NONE, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterInsignificantBuildings, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByKindOf, PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship, Snapshot, SpecialPowerTemplate, SpecialPowerType, sqr, StaticNameKey, SupplyWarehouseDockUpdate, Team, TEAM_ID_INVALID, TeamPrototype, TheKey_objectInitialHealth, TheKey_objectName, TheKey_objectScriptAttachment, TheKey_objectUnsellable, ThingTemplate, TSkillSet, UpgradeType, Waypoint, Xfer, XferMode, XferType } from './all.ts'
+import { AIPlayer_MAX_STRUCTURES_TO_REPAIR, AllowPlayerRelationship, BodyDamageType, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CommandSourceType, Coord2D, Coord3D, Dict, DistanceCalculationType, DLINK_ITERATOR, DozerTask, format, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KEYNAME, KINDOFMASK_NONE, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterInsignificantBuildings, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByKindOf, PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship, RTS, Snapshot, SpecialPowerTemplate, SpecialPowerType, sqr, StaticNameKey, SupplyWarehouseDockUpdate, Team, TEAM_ID_INVALID, TeamPrototype, TheKey_objectInitialHealth, TheKey_objectName, TheKey_objectScriptAttachment, TheKey_objectUnsellable, ThingTemplate, TSkillSet, UpgradeType, Waypoint, Xfer, XferMode, XferType } from './all.ts'
 
 const fround = Math.fround
 const { INVALID_ID } = ObjectID
@@ -396,7 +396,7 @@ export class AIPlayer extends Snapshot {
       bldg.clearStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION, ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING))
 
       // UnderConstruction just cleared, so update our upgrades
-      bldg.updateUpgradeModules()
+      if (!RTS.GENERALS) bldg.updateUpgradeModules()
 
       G.TheScriptEngine!.addObjectToCache(bldg)
       G.TheScriptEngine!.runObjectScript(info.getScript(), bldg)
@@ -667,7 +667,7 @@ export class AIPlayer extends Snapshot {
       bldg.clearStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION, ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING))
 
       // UnderConstruction just cleared, so update our upgrades
-      bldg.updateUpgradeModules()
+      if (!RTS.GENERALS) bldg.updateUpgradeModules()
 
       if (G.TheWritableGlobalData!.m_debugAI) {
         G.TheScriptEngine!.AppendDebugMessage(`${bldgPlan.getName()} - Building completed.`, false)
@@ -1103,7 +1103,7 @@ export class AIPlayer extends Snapshot {
     const bounds = new Region2D()
     AIPlayer.getPlayerStructureBounds(bounds, playerNdx)
 
-    if (bounds.hi.x === 0 && bounds.lo.x === 0 && bounds.hi.y === 0 && bounds.lo.y === 0) {
+    if (!RTS.GENERALS && bounds.hi.x === 0 && bounds.lo.x === 0 && bounds.hi.y === 0 && bounds.lo.y === 0) {
       const bounds3D = new Region3D()
       // Degenerate bounds because he has no buildings.  Don't give up, scan the whole map for the leftovers.
       G.TheTerrainLogic!.getExtent(bounds3D)
@@ -1146,7 +1146,7 @@ export class AIPlayer extends Snapshot {
 
     // Randomize which way we iterate the grid. We don't always want to start in the bottom left corner incase
     // of a bad calculation, it'll would always end up there.
-    switch (GameLogicRandomValue(1, 4)) {
+    switch (RTS.GENERALS ? 1 : GameLogicRandomValue(1, 4)) {
       case 1:
         // x min to max, y min to max
         xDelta = 1, yDelta = 1
@@ -1199,7 +1199,8 @@ export class AIPlayer extends Snapshot {
     for (let x = 0; x < xCount; x++) {
       for (let y = 0; y < yCount; y++) {
         pos.x = fround(bestPos.x + fround((x - 5) * fround(weaponRadius / 10)))
-        pos.y = fround(bestPos.y + fround((x - 5) * fround(weaponRadius / 10))) // x here too: it only looks along the diagonal, eleven times at each place.
+        // Zero Hour has x here too: it only looks along the diagonal, eleven times at each place.
+        pos.y = fround(bestPos.y + fround(((RTS.GENERALS ? y : x) - 5) * fround(weaponRadius / 10)))
         pos.z = 0
         const curCash = AIPlayer.getPlayerSuperweaponValue(pos, playerNdx, weaponRadius, targetMilitaryUnits)
         if (curCash > cash) {
@@ -1264,7 +1265,7 @@ export class AIPlayer extends Snapshot {
               if (!includeMilitaryUnits) value = fround(value * 5) // Command centers are prime targets for sneak attacks.
               else value = fround(value / 10) // Command centers cannot be killed by any superweapon, so we don't want to target them as highly. jba.
             }
-            if (pObj.isKindOf(KindOfType.KINDOF_FS_SUPERWEAPON)) {
+            if (RTS.GENERALS ? value > 3000 : pObj.isKindOf(KindOfType.KINDOF_FS_SUPERWEAPON)) {
               if (!includeMilitaryUnits) value = fround(value * 5) // Superweapons are prime targets for sneak attacks.
               else value = fround(value / 10) // Superweapons cannot be killed by any superweapon, so we don't want to target them as highly. jba.
             }
@@ -1686,7 +1687,7 @@ export class AIPlayer extends Snapshot {
             if (valid) break
             newPos.y = fround(yPos + posOffset)
             valid = G.TheBuildAssistant!.isLocationLegalToBuild(newPos, tTemplate, angle, CLEAR_PATH | TERRAIN_RESTRICTIONS | NO_OBJECT_OVERLAP, null, this.m_player) === LBC_OK
-            if (valid) break
+            if (valid && !RTS.GENERALS) break // Generals goes on, and the last place on the line counts.
           }
           if (valid) break
           xPos = fround(location.x - offset)
@@ -1697,7 +1698,7 @@ export class AIPlayer extends Snapshot {
             if (valid) break
             newPos.x = fround(xPos + posOffset)
             valid = G.TheBuildAssistant!.isLocationLegalToBuild(newPos, tTemplate, angle, CLEAR_PATH | TERRAIN_RESTRICTIONS | NO_OBJECT_OVERLAP, null, this.m_player) === LBC_OK
-            if (valid) break
+            if (valid && !RTS.GENERALS) break // Generals goes on, and the last place on the line counts.
           }
           if (valid) break
         }

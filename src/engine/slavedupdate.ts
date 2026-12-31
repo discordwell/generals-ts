@@ -21,7 +21,7 @@
 import {
   CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, DisabledType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, GameLogicRandomValueReal, INI, LOGICFRAMES_PER_SECOND, LocomotorSetType,
   MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PI, Relationship, RepairStates, SLAVED_UPDATE_RATE, Sin,
-  type SlavedUpdateInterface, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponBonusConditionType, type Xfer, XferType, ref, refTo, sqr, toInt,
+  type SlavedUpdateInterface, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponBonusConditionType, type Xfer, XferType, ref, refTo, sqr, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -200,7 +200,7 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
       // Let's disable the drone so it crashes instead of killing it!
       // Added special case code in physics falling to ensure death.
       me.setDisabled(DisabledType.DISABLED_UNMANNED)
-      if (me.getAI()) me.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
+      if (!RTS.GENERALS && me.getAI()) me.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
 
       return UpdateSleepTime.UPDATE_SLEEP_NONE
     } else {

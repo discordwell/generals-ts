@@ -21,7 +21,7 @@
 import {
   AudioEventRTS, BehaviorModule, BehaviorModuleData, type Coord3D, type DeletionUpdate, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, Relationship, type ScienceType, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, type Thing, type ThingTemplate,
-  type Waypoint, type Xfer, ref, refTo,
+  type Waypoint, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -229,7 +229,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
 
   /** Get the percentage ready a special power is to use: 1 is ready now, 0.5 is 50% ready */
   getPercentReady(): number {
-    if (this.m_pausedCount > 0 && this.m_pausedPercent === 1) return PERCENT_WHILE_PAUSED // Don't consider it ready if paused.
+    if (!RTS.GENERALS && this.m_pausedCount > 0 && this.m_pausedPercent === 1) return PERCENT_WHILE_PAUSED // Don't consider it ready if paused.
 
     // easy case ... is ready
     if (this.isReady()) return 1
@@ -297,7 +297,10 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
       if (spu) {
         // Validate that we are calling the correct module!
         if (this.isModuleForPower(this.getSpecialPowerModuleData().m_specialPowerTemplate)) {
-          if (spu.doesSpecialPowerUpdatePassScienceTest()) {
+          if (RTS.GENERALS) {
+            spu.initiateIntentToDoSpecialPower(this.getSpecialPowerModuleData().m_specialPowerTemplate, targetObj, targetPos, way, commandOptions)
+            valid = true
+          } else if (spu.doesSpecialPowerUpdatePassScienceTest()) {
             if (spu.initiateIntentToDoSpecialPower(this.getSpecialPowerModuleData().m_specialPowerTemplate, targetObj, targetPos, way, commandOptions)) {
               // We have executed the special power, so don't try to execute any more. Else multi-level spectres
               // launch 2 or 3 at once.
@@ -375,7 +378,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     // All players need to hear these warnings, but there are different Eva messages depending on who launched
     const warnings = LAUNCH_WARNINGS.find(w => w.types.includes(type))
     if (warnings) {
-      if (localPlayer === this.getObject()!.getControllingPlayer()) G.TheEva!.setShouldPlay(warnings.own)
+      if (RTS.GENERALS || localPlayer === this.getObject()!.getControllingPlayer()) G.TheEva!.setShouldPlay(warnings.own)
       else if (localPlayer.getRelationship(this.getObject()!.getTeam()) !== Relationship.ENEMIES) G.TheEva!.setShouldPlay(warnings.ally) // Note: counting relationship NEUTRAL as ally.
       else G.TheEva!.setShouldPlay(warnings.enemy)
     }

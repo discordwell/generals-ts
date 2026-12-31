@@ -67,6 +67,8 @@ export class MultiplayerColorDefinition {
 export class MultiplayerSettings extends SubsystemInterface {
   /** The parse table for INI definition. */
   static readonly m_multiplayerSettingsFieldParseTable: readonly FieldParse<MultiplayerSettings>[] = [
+    ['InitialCreditsMin', INI.parseInt, null, 'm_initialCreditsMin'], // The first two are in Generals only.
+    ['InitialCreditsMax', INI.parseInt, null, 'm_initialCreditsMax'],
     ['StartCountdownTimer', INI.parseInt, null, 'm_startCountdownTimerSeconds'],
     ['MaxBeaconsPerPlayer', INI.parseInt, null, 'm_maxBeaconsPerPlayer'],
     ['UseShroud', INI.parseBool, null, 'm_isShroudInMultiplayer'],

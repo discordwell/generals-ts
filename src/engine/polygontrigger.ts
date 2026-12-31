@@ -20,7 +20,7 @@
 
 import {
   type Coord3D, type DataChunkInfo, type DataChunkInput, type DataChunkOutput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
-  MAP_XY_FACTOR, Snapshot, type Xfer, ref, refTo, toInt,
+  MAP_XY_FACTOR, Snapshot, type Xfer, ref, refTo, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -139,7 +139,7 @@ export class PolygonTrigger extends Snapshot {
         loc.z = file.readInt()
         pTrig.addPoint(loc)
       }
-      if (numPoints < 2) {
+      if (!RTS.GENERALS && numPoints < 2) {
         pTrig.destroy()
         continue
       }

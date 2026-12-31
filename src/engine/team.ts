@@ -31,7 +31,7 @@ import {
   TheKey_teamUnitMaxCount4, TheKey_teamUnitMaxCount5, TheKey_teamUnitMaxCount6, TheKey_teamUnitMaxCount7, TheKey_teamUnitMinCount1, TheKey_teamUnitMinCount2, TheKey_teamUnitMinCount3,
   TheKey_teamUnitMinCount4, TheKey_teamUnitMinCount5, TheKey_teamUnitMinCount6, TheKey_teamUnitMinCount7, TheKey_teamUnitType1, TheKey_teamUnitType2, TheKey_teamUnitType3, TheKey_teamUnitType4,
   TheKey_teamUnitType5, TheKey_teamUnitType6, TheKey_teamUnitType7, TheKey_teamVeterancy,
-  ThingTemplate, VeterancyLevel, Waypoint, Xfer, XferMode, XferType, ref, refTo, sum2, toInt,
+  ThingTemplate, VeterancyLevel, Waypoint, Xfer, XferMode, XferType, ref, refTo, sum2, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -555,7 +555,7 @@ export class Team extends Snapshot {
     if (target && target.getContainedBy()) {
       target = null // target entered a building or vehicle, so stop targeting.
     }
-    if (target && target.isKindOf(KindOfType.KINDOF_AIRCRAFT)) {
+    if (!RTS.GENERALS && target && target.isKindOf(KindOfType.KINDOF_AIRCRAFT)) {
       // It is just generally bad to have an aircraft as the team target.
       // Let team members acquire aircraft individually.  jba. [8/27/2003]
       target = null

@@ -22,12 +22,13 @@
 //   setStringInRegistry('HKEY_CURRENT_USER', ZERO_HOUR_REGISTRY_PATH, 'Language', 'german')
 // The C++ asks for the language once and keeps the answer. Here nothing is saved by that, and a second engine may have another language.
 
+import { RTS } from './basetype.ts'
 import { ref, type Ref } from './ref.ts'
 
 type HKEY = 'HKEY_LOCAL_MACHINE' | 'HKEY_CURRENT_USER'
 
-export const GENERALS_REGISTRY_PATH = 'SOFTWARE\\Electronic Arts\\EA Games\\Generals'
 export const ZERO_HOUR_REGISTRY_PATH = 'SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour'
+export const GENERALS_REGISTRY_PATH = 'SOFTWARE\\Electronic Arts\\EA Games\\Generals'
 
 /** Texts and whole numbers by root, path and key. */
 export const Registry = new Map<string, string | number>()
@@ -68,7 +69,7 @@ export function GetStringFromGeneralsRegistry(path: string, key: string, val: Re
 
 /** Get a string from the registry */
 export function GetStringFromRegistry(path: string, key: string, val: Ref<string>): boolean {
-  const fullPath = ZERO_HOUR_REGISTRY_PATH + path
+  const fullPath = (RTS.GENERALS ? GENERALS_REGISTRY_PATH : ZERO_HOUR_REGISTRY_PATH) + path
   if (getStringFromRegistry('HKEY_LOCAL_MACHINE', fullPath, key, val)) return true
 
   return getStringFromRegistry('HKEY_CURRENT_USER', fullPath, key, val)
@@ -76,7 +77,7 @@ export function GetStringFromRegistry(path: string, key: string, val: Ref<string
 
 /** Get an unsigned int from the registry */
 export function GetUnsignedIntFromRegistry(path: string, key: string, val: Ref<number>): boolean {
-  const fullPath = ZERO_HOUR_REGISTRY_PATH + path
+  const fullPath = (RTS.GENERALS ? GENERALS_REGISTRY_PATH : ZERO_HOUR_REGISTRY_PATH) + path
   if (getUnsignedIntFromRegistry('HKEY_LOCAL_MACHINE', fullPath, key, val)) return true
 
   return getUnsignedIntFromRegistry('HKEY_CURRENT_USER', fullPath, key, val)

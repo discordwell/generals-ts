@@ -20,7 +20,7 @@
 
 import {
   ClientUpdateModule, Coord3D, DrawableID, type FieldParse, G, INI, Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ParticleSystemID, StaticNameKey,
-  type Thing, Vector3, type Xfer, XferType, ref, refTo,
+  type Thing, Vector3, type Xfer, XferType, ref, refTo, RTS, WhichTurretType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -41,6 +41,8 @@ const dataFieldParse: readonly FieldParse<LaserUpdateModuleData>[] = [
   ['MuzzleParticleSystem', INI.parseAsciiString, null, 'm_particleSystemName'],
   ['TargetParticleSystem', INI.parseAsciiString, null, 'm_targetParticleSystemName'],
   ['PunchThroughScalar', INI.parseReal, null, 'm_punchThroughScalar'],
+  ['ParentFireBoneName', INI.parseAsciiString, null, 'm_parentFireBoneName'], // in Generals only, as the next one
+  ['ParentFireBoneOnTurret', INI.parseAsciiString, null, 'm_parentFireBoneOnTurret'],
   [null, null, null, 0],
 ]
 
@@ -51,6 +53,10 @@ export class LaserUpdateModuleData extends ModuleData {
   m_targetParticleSystemName = ''
   /** If non-zero, length modifier when we used to have a target object and now don't */
   m_punchThroughScalar = 0
+  /** The bone of whoever fires that the beam comes from. Zero Hour has it in the weapon. */
+  m_parentFireBoneName = ''
+  /** The C++ reads a text into this flag and then asks whether its first byte is 0. So it holds whenever the data names it, also with No. */
+  m_parentFireBoneOnTurret = ''
 
   static override buildFieldParse(p: MultiIniFieldParse): void {
     ModuleData.buildFieldParse(p)
@@ -244,7 +250,15 @@ export class LaserUpdate extends ClientUpdateModule {
     this.m_parentBoneName = parentBoneName
 
     // Record IDs if we have them, then figure out starting points
-    if (parent) {
+    if (RTS.GENERALS && parent && data.m_parentFireBoneName !== '') {
+      const found = data.m_parentFireBoneOnTurret !== ''
+        ? parent.getSingleLogicalBonePositionOnTurret(WhichTurretType.TURRET_MAIN, data.m_parentFireBoneName, this.m_startPos, null)
+        : parent.getSingleLogicalBonePosition(data.m_parentFireBoneName, this.m_startPos, null)
+      if (!found) {
+        G.TheGameClient!.destroyDrawable(this.getDrawable())
+        return
+      }
+    } else if (parent && !RTS.GENERALS) {
       // If a source object, use it
       if (parent.getDrawable()) this.m_parentID = parent.getDrawable()!.getID()
 
@@ -277,7 +291,7 @@ export class LaserUpdate extends ClientUpdateModule {
       const localPlayer = G.ThePlayerList!.getLocalPlayer()!
 
       // Make sure the laser flare is visible to the player. If no parent, assume laser owner will handle it.
-      if (!parent || parent.getShroudedStatus(localPlayer.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) {
+      if (!parent || RTS.GENERALS || parent.getShroudedStatus(localPlayer.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) {
         // If we don't have a particle system for the lense flare (muzzle flare), create it.
         if (data.m_particleSystemName !== '') {
           const tmp = G.TheParticleSystemManager!.findTemplate(data.m_particleSystemName)
@@ -313,7 +327,7 @@ export class LaserUpdate extends ClientUpdateModule {
     // it probably won't get rendered!!!
     // And as a client update, we cannot set the logic position.
     const posToUse = scratch.posToUse
-    if (parent === null) {
+    if (parent === null || RTS.GENERALS) {
       posToUse.set(startPos!)
       posToUse.add(endPos!)
       posToUse.scale(0.5)
@@ -323,6 +337,7 @@ export class LaserUpdate extends ClientUpdateModule {
 
     const draw = this.getDrawable()
     if (draw) draw.setPosition(posToUse)
+    if (RTS.GENERALS) draw?.getObject()?.setPosition(posToUse)
 
     this.m_dirty = true
   }
@@ -369,6 +384,7 @@ export class LaserUpdate extends ClientUpdateModule {
     xfer!.xferUser_Ref(refTo(this, 'm_particleSystemID'), XferType.Enum)
     xfer!.xferUser_Ref(refTo(this, 'm_targetParticleSystemID'), XferType.Enum)
     this.m_laserRadius.xfer(xfer!)
+    if (RTS.GENERALS) return
     xfer!.xferDrawableID(refTo(this, 'm_parentID'))
     xfer!.xferDrawableID(refTo(this, 'm_targetID'))
     xfer!.xferAsciiString(refTo(this, 'm_parentBoneName'))

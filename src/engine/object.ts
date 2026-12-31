@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Object.cpp, Object.h, and the table of WeaponSet.h that stands under DEFINE_WEAPONCONDITIONMAP.
 
-import { AIGroup, AIUpdateInterface, AbleToAttackType, AllowPlayerRelationship, ArmorSetType, AttitudeType, AudioControl, AudioEventRTS, AudioPriority, AutoHealBehavior, BehaviorModule, BodyModuleInterface, COMMAND_OPTION_NEED_OBJECT_TARGET, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandOption, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, OverchargeBehavior, PLAYERMASK_ALL, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, PowerPlantUpgrade, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RadarEventType, RadarObject, RadarPriorityType, RadarUpgrade, RebuildHoleBehavior, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEAM_ID_INVALID, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, TheKey_objectAggressiveness, TheKey_objectEnabled, TheKey_objectGrantUpgrade, TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectMaxHPs, TheKey_objectName, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectSelectable, TheKey_objectShroudClearingDistance, TheKey_objectSoundAmbient, TheKey_objectSoundAmbientCustomized, TheKey_objectSoundAmbientEnabled, TheKey_objectSoundAmbientLoopCount, TheKey_objectSoundAmbientLooping, TheKey_objectSoundAmbientMaxRange, TheKey_objectSoundAmbientMinRange, TheKey_objectSoundAmbientMinVolume, TheKey_objectSoundAmbientPriority, TheKey_objectSoundAmbientVolume, TheKey_objectStoppingDistance, TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode, XferType, ref, refTo } from './all.ts'
+import { AIGroup, AIUpdateInterface, AbleToAttackType, AllowPlayerRelationship, ArmorSetType, AttitudeType, AudioControl, AudioEventRTS, AudioPriority, AutoHealBehavior, BehaviorModule, BodyModuleInterface, COMMAND_OPTION_NEED_OBJECT_TARGET, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandOption, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, OverchargeBehavior, PLAYERMASK_ALL, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, PowerPlantUpgrade, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RTS, RadarEventType, RadarObject, RadarPriorityType, RadarUpgrade, RebuildHoleBehavior, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEAM_ID_INVALID, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, TTAUDIO_soundDie, TTAUDIO_soundDieFire, TTAUDIO_soundDieToxin, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, TheKey_objectAggressiveness, TheKey_objectEnabled, TheKey_objectGrantUpgrade, TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectMaxHPs, TheKey_objectName, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectSelectable, TheKey_objectShroudClearingDistance, TheKey_objectSoundAmbient, TheKey_objectSoundAmbientCustomized, TheKey_objectSoundAmbientEnabled, TheKey_objectSoundAmbientLoopCount, TheKey_objectSoundAmbientLooping, TheKey_objectSoundAmbientMaxRange, TheKey_objectSoundAmbientMinRange, TheKey_objectSoundAmbientMinVolume, TheKey_objectSoundAmbientPriority, TheKey_objectSoundAmbientVolume, TheKey_objectStoppingDistance, TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode, XferType, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -76,6 +76,7 @@ const NO_SLOT = -1 as number as WeaponSlotType
 
 // Masks that the C++ makes at each use. Nobody changes them.
 const MASK_UNSELECTABLE = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNSELECTABLE)
+const FACTION_STRUCTURE_OF_GENERALS = MAKE_KINDOF_MASK(KindOfType.KINDOF_FS_POWER, KindOfType.KINDOF_FS_FACTORY, KindOfType.KINDOF_FS_BASE_DEFENSE, KindOfType.KINDOF_FS_TECHNOLOGY)
 const MASK_MASKED = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_MASKED)
 const MASK_MASKED_UNSELECTABLE = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_MASKED, ObjectStatusTypes.OBJECT_STATUS_UNSELECTABLE)
 const MASK_SPECIAL_CHEERING = MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_SPECIAL_CHEERING)
@@ -332,7 +333,7 @@ export class Object extends Thing implements Snapshot {
     curB.push(this.m_smcHelper)
 
     // Inactive bodies can't take special damage since they can't take damage
-    let isInactiveBody = false
+    let isInactiveBody = RTS.GENERALS // It has neither of the two helpers.
     for (let infoIndex = 0; infoIndex < mi.getCount(); ++infoIndex) {
       const modName = mi.getNthName(infoIndex)
       if (modName === '') continue
@@ -389,11 +390,13 @@ export class Object extends Thing implements Snapshot {
       this.m_firingTracker = new FiringTracker(this, statics.firingTrackerModuleData)
       curB.push(this.m_firingTracker)
 
-      const tempWeaponBonusHelperModuleDataTagNameKey = key_ModuleTag_TempWeaponBonusHelper.key()
-      statics.tempWeaponBonusModuleData ??= new TempWeaponBonusHelperModuleData()
-      statics.tempWeaponBonusModuleData.setModuleTagNameKey(tempWeaponBonusHelperModuleDataTagNameKey)
-      this.m_tempWeaponBonusHelper = new TempWeaponBonusHelper(this, statics.tempWeaponBonusModuleData)
-      curB.push(this.m_tempWeaponBonusHelper)
+      if (!RTS.GENERALS) {
+        const tempWeaponBonusHelperModuleDataTagNameKey = key_ModuleTag_TempWeaponBonusHelper.key()
+        statics.tempWeaponBonusModuleData ??= new TempWeaponBonusHelperModuleData()
+        statics.tempWeaponBonusModuleData.setModuleTagNameKey(tempWeaponBonusHelperModuleDataTagNameKey)
+        this.m_tempWeaponBonusHelper = new TempWeaponBonusHelper(this, statics.tempWeaponBonusModuleData)
+        curB.push(this.m_tempWeaponBonusHelper)
+      }
     }
 
     // behaviors are always done first, so they get into the publicModule arrays
@@ -547,6 +550,12 @@ export class Object extends Thing implements Snapshot {
   initObject(): void {
     // Weapons & Damage
     // The flags are constructed to empty, and between then and now they may be set in valid ways by onCreate modules.
+    if (RTS.GENERALS) {
+      // It clears them once more, so an object that is born as a veteran has the weapons of one only after its next promotion.
+      this.m_curWeaponSetFlags.clear()
+      this.m_weaponSet.updateWeaponSet(this)
+      this.m_weaponBonusCondition = 0
+    }
     for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; ++i) this.m_lastWeaponCondition[i] = WeaponSetConditionType.WSF_INVALID
 
     // If I have a valid team assigned, I can run through my Upgrade modules with his flags
@@ -578,7 +587,7 @@ export class Object extends Thing implements Snapshot {
     }
 
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
-    this.m_weaponSet.updateWeaponSet(this)
+    if (!RTS.GENERALS) this.m_weaponSet.updateWeaponSet(this)
 
     if (this.isKindOf(KindOfType.KINDOF_MINE) || this.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || this.isKindOf(KindOfType.KINDOF_DEMOTRAP)) {
       G.ThePlayerList!.getNeutralPlayer()!.getAcademyStats()!.recordMine()
@@ -1107,6 +1116,7 @@ export class Object extends Thing implements Snapshot {
 
     this.handlePartitionCellMaintenance()
     if (this.m_team) this.m_team.notifyTeamOfObjectDeath()
+    if (RTS.GENERALS) this.playSoundOfDeath(damageInfo!.in.m_deathType)
 
     if (this.isLocallyControlled() && !selfInflicted) { // wasLocallyControlled? :-)
       if (this.isKindOf(KindOfType.KINDOF_STRUCTURE) && this.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)) {
@@ -1124,7 +1134,7 @@ export class Object extends Thing implements Snapshot {
 
     //When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to
     //tell anyone attacking it to transfer the attack to the hole that still exists.
-    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)) {
+    if (!RTS.GENERALS && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)) {
       const hole = G.TheGameLogic!.findObjectByID(this.getProducerID())
       if (hole) {
         // set the information in the hole about what to build
@@ -1142,6 +1152,23 @@ export class Object extends Thing implements Snapshot {
         }
       }
     }
+  }
+  /** Object::onDie of Generals. Zero Hour has the sounds in its effects. */
+  private playSoundOfDeath(deathType: DeathType): void {
+    const tmplate = this.getTemplate()!
+    let deathSound = tmplate.getAudio(TTAUDIO_soundDie)
+    // If we were killed by fire, or by poison, we should play those die sounds instead of the usual sound
+    if (deathType === DeathType.DEATH_BURNED) deathSound = tmplate.getAudio(TTAUDIO_soundDieFire)
+    else if (deathType === DeathType.DEATH_POISONED || deathType === DeathType.DEATH_POISONED_BETA) deathSound = tmplate.getAudio(TTAUDIO_soundDieToxin)
+
+    // If we didn't actually have a specialized die sound we should use the generic death sound
+    if (!G.TheAudio!.isValidAudioEvent(deathSound)) deathSound = tmplate.getAudio(TTAUDIO_soundDie)
+
+    // Use the position. Next frame, when this unit is gone, this sound will be clipped because we can no longer automatically find its position. - jkmcd
+    deathSound = deathSound.clone()
+    deathSound.setPosition(this.getPosition())
+    deathSound.setPlayerIndex(this.getControllingPlayer()?.getPlayerIndex() ?? 0)
+    G.TheAudio!.addAudioEvent(deathSound)
   }
   attemptDamage(damageInfo: DamageInfo | null): void {
     const body = this.getBodyModule()
@@ -1256,7 +1283,7 @@ export class Object extends Thing implements Snapshot {
     damageInfo.in.m_deathType = deathType
     damageInfo.in.m_sourceID = ObjectID.INVALID_ID
     damageInfo.in.m_amount = this.getBodyModule()!.getMaxHealth()
-    damageInfo.in.m_kill = true // Triggers object to die no matter what.
+    damageInfo.in.m_kill = !RTS.GENERALS // Triggers object to die no matter what.
     this.attemptDamage(damageInfo)
   }
   healCompletely(): void { this.attemptHealing(HUGE_DAMAGE_AMOUNT, null) }
@@ -1675,9 +1702,9 @@ export class Object extends Thing implements Snapshot {
   }
   clearStatus(objectStatus: ObjectStatusMaskType): void { this.setStatus(objectStatus, false) }
   updateUpgradeModules(): void {
-    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return // No upgrade can run if we are under construction.  The three places that clear UnderConstruction will re-update us.
+    if (!RTS.GENERALS && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return // No upgrade can run if we are under construction.  The three places that clear UnderConstruction will re-update us.
 
-    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)) return // Patch 1.03 -- Fixes crash when you upgrade a fake GLA command center to a real one if (toxic or demo).
+    if (!RTS.GENERALS && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)) return // Patch 1.03 -- Fixes crash when you upgrade a fake GLA command center to a real one if (toxic or demo).
 
     if (this.getControllingPlayer() === null) return // This can only happen in game teardown.  No upgrades for you without a player.  Weird crashes are bad.
 
@@ -1735,6 +1762,8 @@ export class Object extends Thing implements Snapshot {
   }
   isSelectable(): boolean {
     if (this.getTemplate()!.isKindOf(KindOfType.KINDOF_ALWAYS_SELECTABLE)) return true
+
+    if (RTS.GENERALS && this.isKindOf(KindOfType.KINDOF_DRONE)) return false
 
     if (this.m_isSelectable && !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNSELECTABLE) && !this.isEffectivelyDead()) return true
 
@@ -2065,14 +2094,14 @@ export class Object extends Thing implements Snapshot {
     this.m_containedBy = containedBy
     this.m_containedByFrame = G.TheGameLogic!.getFrame()
 
-    this.handlePartitionCellMaintenance() // which should unlook me now that I am contained
+    if (!RTS.GENERALS) this.handlePartitionCellMaintenance() // which should unlook me now that I am contained
   }
   onRemovedFrom(removedFrom: Object | null): void {
     this.clearStatus(MASK_MASKED_UNSELECTABLE)
     this.m_containedBy = null
     this.m_containedByFrame = 0
 
-    this.handlePartitionCellMaintenance() // get a clean look, now that I am outdoors, again
+    if (!RTS.GENERALS) this.handlePartitionCellMaintenance() // get a clean look, now that I am outdoors, again
   }
   getTransportSlotCount(): number {
     let count = this.getTemplate()!.getRawTransportSlotCount()
@@ -2169,7 +2198,8 @@ export class Object extends Thing implements Snapshot {
 
         case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
           if (ai) {
-            if ((commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) === 0 && (commandButton.getOptions() & CommandOption.NEED_TARGET_POS) === 0) {
+            if (RTS.GENERALS) this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
+            else if ((commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) === 0 && (commandButton.getOptions() & CommandOption.NEED_TARGET_POS) === 0) {
               this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
               //LOCATION BASED FIRE WEAPON
               // Electronic Arts' code hands over NULL here, which aiAttackPosition copies from.
@@ -2212,7 +2242,7 @@ export class Object extends Thing implements Snapshot {
           break
 
         case GUICommandType.GUI_COMMAND_SELL:
-          G.TheBuildAssistant!.sellObject(this)
+          if (!RTS.GENERALS) G.TheBuildAssistant!.sellObject(this)
           return
 
         //Feel free to implement object based command buttons.
@@ -2246,7 +2276,7 @@ export class Object extends Thing implements Snapshot {
 
         case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
           if (ai) {
-            if ((commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) !== 0) {
+            if (!RTS.GENERALS && (commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) !== 0) {
               //OBJECT BASED FIRE WEAPON
               if (!obj) break
 
@@ -2266,6 +2296,7 @@ export class Object extends Thing implements Snapshot {
         case GUICommandType.GUICOMMANDMODE_HIJACK_VEHICLE:
         case GUICommandType.GUICOMMANDMODE_CONVERT_TO_CARBOMB:
         case GUICommandType.GUICOMMANDMODE_SABOTAGE_BUILDING:
+          if (RTS.GENERALS && commandButton.getCommandType() === GUICommandType.GUICOMMANDMODE_CONVERT_TO_CARBOMB) return
           if (ai) ai.aiEnter(obj, cmdSource)
           return
 
@@ -2307,7 +2338,7 @@ export class Object extends Thing implements Snapshot {
 
         case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
           if (ai) {
-            if ((commandButton.getOptions() & CommandOption.NEED_TARGET_POS) !== 0) {
+            if (!RTS.GENERALS && (commandButton.getOptions() & CommandOption.NEED_TARGET_POS) !== 0) {
               //LOCATION BASED FIRE WEAPON
               if (!pos) break
               this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
@@ -2356,6 +2387,7 @@ export class Object extends Thing implements Snapshot {
     for (let buttonIndex = 0; buttonIndex < MAX_COMMANDS_PER_SET; buttonIndex++) {
       const button = set.getCommandButton(buttonIndex)
       // getUpgradeTemplate only returns something if it is actually an upgrade
+      if (RTS.GENERALS && button && button.getCommandType() !== GUICommandType.GUI_COMMAND_PLAYER_UPGRADE && button.getCommandType() !== GUICommandType.GUI_COMMAND_OBJECT_UPGRADE) continue
       if (button && button.getUpgradeTemplate() && button.getUpgradeTemplate() === upgrade) return true
     }
 
@@ -2728,7 +2760,7 @@ export class Object extends Thing implements Snapshot {
       if (rider && this.m_disabledTillFrame[type] === FOREVER) rider.clearDisabled(type)
     }
 
-    if (this.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+    if (!RTS.GENERALS && this.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
       const sbi = this.getSpawnBehaviorInterface()
       // Kris: Patch 1.02 - December 17, 2003
       // Make sure slaves can recover from being disabled by subdual (stinger site soldier case)
@@ -2808,7 +2840,7 @@ export class Object extends Thing implements Snapshot {
         if (rider) rider.setDisabledUntil(type, frame)
       }
 
-      if (this.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+      if (!RTS.GENERALS && this.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
         const sbi = this.getSpawnBehaviorInterface()
         // Kris: Patch 1.01 - November 12, 2003
         // Actually, we want to disable the slaves, not order them to go idle! This fix was made to
@@ -2982,7 +3014,7 @@ export class Object extends Thing implements Snapshot {
     }
   }
   isStructure(): boolean { return this.isKindOf(KindOfType.KINDOF_STRUCTURE) }
-  isFactionStructure(): boolean { return this.isAnyKindOf(KINDOFMASK_FS) }
+  isFactionStructure(): boolean { return this.isAnyKindOf(RTS.GENERALS ? FACTION_STRUCTURE_OF_GENERALS : KINDOFMASK_FS) }
   isNonFactionStructure(): boolean { return this.isStructure() && !this.isFactionStructure() }
   isHero(): boolean {
     const contain = this.getContain()
@@ -3073,11 +3105,11 @@ export class Object extends Thing implements Snapshot {
   }
   onDisabledEdge(becomingDisabled: boolean): void {
     // rip through the behavior modules and call the onDisabledEdge for any modules that care
-    for (const module of this.m_behaviors) module.onDisabledEdge(becomingDisabled)
+    if (!RTS.GENERALS) for (const module of this.m_behaviors) module.onDisabledEdge(becomingDisabled)
 
     // The reference has this in DozerAIUpdate::onDisabledEdge and WorkerAIUpdate::onDisabledEdge.
     const dozerAI = this.getAI() ? this.getAI()!.getDozerAIInterface() : null
-    if (becomingDisabled && dozerAI) {
+    if (!RTS.GENERALS && becomingDisabled && dozerAI) {
       // Have to say goodbye to the thing we might be building or repairing so someone else can do it.
       if (dozerAI.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) dozerAI.cancelTask(dozerAI.getCurrentTask())
     }
@@ -3160,7 +3192,7 @@ export class Object extends Thing implements Snapshot {
    */
   xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 9
+    const currentVersion = RTS.GENERALS ? 7 : 9
     const versionData = ref<number>(currentVersion)
     xfer.xferVersion(versionData, currentVersion)
     const version = versionData.value
@@ -3214,6 +3246,8 @@ export class Object extends Thing implements Snapshot {
     else {
       //We are loading an old version, so we must convert it from a 32-bit int to a bitflag
       const oldStatus = ref(0)
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) for (let i = 0; i < 28; i++) if (this.m_status.test(i + 1)) oldStatus.value |= 1 << i
+      oldStatus.value >>>= 0
       xfer.xferUnsignedInt(oldStatus)
 
       //Clear our status
@@ -3254,11 +3288,11 @@ export class Object extends Thing implements Snapshot {
     // sighting info, last shroud - must be saved cause we save PartitionCell::m_shroudLevel
     xfer.xferSnapshot(this.m_partitionLastShroud)
 
-    // vision spied by
-    for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
+    // vision spied by. In Generals this belongs to the player.
+    if (!RTS.GENERALS) for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
 
     // vision spied by mask
-    xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
+    if (!RTS.GENERALS) xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
 
     // vision range
     xfer.xferReal(refTo(this, 'm_visionRange'))
@@ -3277,7 +3311,7 @@ export class Object extends Thing implements Snapshot {
     else this.m_singleUseCommandUsed = false
 
     // disabled till frame
-    for (let i = 0; i < DisabledType.DISABLED_COUNT; i++) xfer.xferUnsignedInt(refTo(this.m_disabledTillFrame, i))
+    for (let i = 0; i < DisabledType.DISABLED_COUNT; i++) if (!RTS.GENERALS || i < DisabledType.DISABLED_AWESTRUCK || i >= DisabledType.DISABLED_SCRIPT_DISABLED) xfer.xferUnsignedInt(refTo(this.m_disabledTillFrame, i))
 
     // special model condition until
     xfer.xferUnsignedInt(refTo(this, 'm_smcUntil'))
@@ -3587,7 +3621,7 @@ export class Object extends Thing implements Snapshot {
       // Some things get Destroyed directly without hitting Death.
       if (!this.isDestroyed() && !this.isEffectivelyDead()) {
         const contain = this.getContainedBy() ? this.getContainedBy()!.getContain() : null
-        if (contain && !contain.isGarrisonable()) return // dont look, 'cause you are in a tunnel, now
+        if (!RTS.GENERALS && contain && !contain.isGarrisonable()) return // dont look, 'cause you are in a tunnel, now
         // GS 10-20 Need to expand that exception to all transports or else you get a perma reveal where
         // you entered the transport.  Remember, this hackiness is caused by the fact that we never realized that
         // garrisoned buildings weren't looking, we were just seeing the leftover last look of the guy inside.
@@ -3608,7 +3642,7 @@ export class Object extends Thing implements Snapshot {
             }
 
             // Other players can also be looking through our eyes.
-            lookingMask |= this.m_visionSpiedMask
+            lookingMask |= RTS.GENERALS ? controller.m_visionSpiedMask : this.m_visionSpiedMask
           }
 
           const pos = this.getPosition()!

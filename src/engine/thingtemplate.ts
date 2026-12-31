@@ -24,7 +24,7 @@ import {
   type INIFieldParseProc, INILoadType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_UPGRADE_CAMEO_UPGRADES, type ModuleData,
   ModuleInterfaceType, ModuleParseMode, ModuleType, NameKeyGenerator, NameKeyType, Overridable, type Player, ProductionPrerequisite, RadarPriorityNames, RadarPriorityType, type Ref,
   ref, ShadowType, SparseMatchFinder, SparseMatchFinderFlags_NoCopy, stricmp, TheShadowNames, ThingTemplateAudioType, toInt, translate_AsciiString, VeterancyLevel,
-  type WeaponSetFlags, WeaponTemplateSet,
+  type WeaponSetFlags, WeaponTemplateSet, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -40,11 +40,15 @@ const theStatus: Ref<BuildableStatus> = ref(BuildableStatus.BSTATUS_YES)
 const theTemplate: (ThingTemplate | null)[] = [null]
 const theCount: number[] = [0]
 
+/** The places behind TTAUDIO_COUNT for the sounds that only Generals has: there an object dies with a sound of its own, in Zero Hour with an effect. */
+export const TTAUDIO_soundDie = TTAUDIO_COUNT, TTAUDIO_soundCrush = TTAUDIO_COUNT + 1, TTAUDIO_soundDieFire = TTAUDIO_COUNT + 2, TTAUDIO_soundDieToxin = TTAUDIO_COUNT + 3
+const AUDIO_PLACES = TTAUDIO_COUNT + 4
+
 export class AudioArray {
-  m_audio: (DynamicAudioEventRTS | null)[] = Array.from({ length: TTAUDIO_COUNT }, () => null)
+  m_audio: (DynamicAudioEventRTS | null)[] = Array.from({ length: AUDIO_PLACES }, () => null)
 
   destroy(): void {
-    for (let i = 0; i < TTAUDIO_COUNT; ++i) this.m_audio[i]?.destroy()
+    for (let i = 0; i < AUDIO_PLACES; ++i) this.m_audio[i]?.destroy()
   }
 
   clone(): AudioArray {
@@ -54,7 +58,7 @@ export class AudioArray {
   /** operator= */
   set(that: AudioArray): this {
     if (this !== that) {
-      for (let i = 0; i < TTAUDIO_COUNT; ++i) {
+      for (let i = 0; i < AUDIO_PLACES; ++i) {
         const theirs = that.m_audio[i]!
         if (theirs) {
           if (this.m_audio[i]) this.m_audio[i]!.m_event.set(theirs.m_event)
@@ -152,7 +156,7 @@ export class ModuleInfo {
       const nugget = this.m_info[it]!
       if ((nugget.interfaceMask & interfaceMask) !== 0 && nugget.copiedFromDefault) {
         if (nugget.inheritable) {
-          if (nugget.m_moduleTag === 'ModuleTag_DefaultAutoHealBehavior' && !fullTemplate.isTrainable()) {
+          if (!RTS.GENERALS && nugget.m_moduleTag === 'ModuleTag_DefaultAutoHealBehavior' && !fullTemplate.isTrainable()) {
             // Don't inherit this module if it is entirely useless to us.
             this.m_info.splice(it, 1)
             ret = true
@@ -344,6 +348,10 @@ export class ThingTemplate extends Overridable {
     ['SoundMoveStartDamaged', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundMoveStartDamaged}`],
     ['SoundMoveLoop', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundMoveLoop}`],
     ['SoundMoveLoopDamaged', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundMoveLoopDamaged}`],
+    ['SoundDie', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${TTAUDIO_soundDie}`], // This one and the next three are in Generals only.
+    ['SoundCrush', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${TTAUDIO_soundCrush}`],
+    ['SoundDieFire', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${TTAUDIO_soundDieFire}`],
+    ['SoundDieToxin', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${TTAUDIO_soundDieToxin}`],
     ['SoundAmbient', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundAmbient}`],
     ['SoundAmbientDamaged', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundAmbientDamaged}`],
     ['SoundAmbientReallyDamaged', INI.parseDynamicAudioEventRTS, null, `m_audioarray.m_audio.${ThingTemplateAudioType.TTAUDIO_soundAmbientReallyDamaged}`],
@@ -897,7 +905,7 @@ export class ThingTemplate extends Overridable {
   getAllPerUnitSounds(): Map<string, AudioEventRTS> { return this.m_perUnitSounds }
   /** Only a debug build looks at the names of the sounds. */
   validateAudio(): void {}
-  getAudio(t: ThingTemplateAudioType): AudioEventRTS { return this.m_audioarray.m_audio[t]?.m_event ?? ThingTemplate.s_audioEventNoSound }
+  getAudio(t: number): AudioEventRTS { return this.m_audioarray.m_audio[t]?.m_event ?? ThingTemplate.s_audioEventNoSound }
   hasAudio(t: ThingTemplateAudioType): boolean { return this.m_audioarray.m_audio[t] !== null }
 
   static parseArmorTemplateSet(ini: INI, self: ThingTemplate): void {

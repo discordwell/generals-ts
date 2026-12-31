@@ -21,7 +21,7 @@
 import {
   AbleToAttackType, CanAttackResult, CanEnterType, CellShroudStatus, CommandSourceType, Coord3D, DamageType, DisabledType, DockUpdateInterface, DozerTask, G,
   KindOfType, Object, ObjectShroudStatus, ObjectStatusTypes, Player, PlayerType, RailedTransportDockUpdate, RailroadBehavior, Region3D, Relationship,
-  SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate, WeaponSlotType,
+  SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate, WeaponSlotType, RTS,
 } from './all.ts'
 
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
@@ -64,7 +64,7 @@ export class ActionManager extends SubsystemInterface {
     const r = obj.getRelationship(repairDest)
     if (r !== Relationship.ALLIES) return false
     if (obj.isEffectivelyDead()) return false
-    if (!obj.isMobile()) return false
+    if (!RTS.GENERALS && !obj.isMobile()) return false
     if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) ||
       repairDest.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
     if (repairDest.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD)) return false
@@ -236,7 +236,7 @@ export class ActionManager extends SubsystemInterface {
     if (!obj.isAbleToAttack()) return CanAttackResult.ATTACKRESULT_NOT_POSSIBLE
     let result = obj.getAbleToAttackSpecificObject(attackType, objectToAttack, commandSource)
     if (result !== CanAttackResult.ATTACKRESULT_NOT_POSSIBLE) {
-      if (commandSource === CommandSourceType.CMD_FROM_PLAYER) {
+      if (!RTS.GENERALS && commandSource === CommandSourceType.CMD_FROM_PLAYER) {
         let anyValidWeapon = false
         for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; i++) {
           const cmdSourceMask = obj.getWeaponInWeaponSlotCommandSourceMask(i as WeaponSlotType)
@@ -261,7 +261,7 @@ export class ActionManager extends SubsystemInterface {
           result = slave.getAbleToAttackSpecificObject(attackType, objectToAttack, commandSource)
           if (result !== CanAttackResult.ATTACKRESULT_NOT_POSSIBLE) return result
         }
-      } else if (result === CanAttackResult.ATTACKRESULT_NOT_POSSIBLE) {
+      } else if (!RTS.GENERALS && result === CanAttackResult.ATTACKRESULT_NOT_POSSIBLE) {
         const contain = obj.getContain()
         if (contain) {
           const rider = contain.getClosestRider(objectToAttack.getPosition())
@@ -295,7 +295,7 @@ export class ActionManager extends SubsystemInterface {
     if (r !== Relationship.ENEMIES) return false
     if (!objectToHijack.isKindOf(KindOfType.KINDOF_VEHICLE)) return false
     if (objectToHijack.isKindOf(KindOfType.KINDOF_AIRCRAFT)) return false
-    if (objectToHijack.isKindOf(KindOfType.KINDOF_DRONE)) return false
+    if (!RTS.GENERALS && objectToHijack.isKindOf(KindOfType.KINDOF_DRONE)) return false
     for (const m of obj.getBehaviorModules()) {
       const collide = m.getCollide()
       if (!collide) continue
@@ -433,7 +433,7 @@ export class ActionManager extends SubsystemInterface {
     const r = obj.getRelationship(objectToSnipe)
     if (r === Relationship.ENEMIES) {
       if (!objectToSnipe.isKindOf(KindOfType.KINDOF_VEHICLE)) return false
-      if (objectToSnipe.isKindOf(KindOfType.KINDOF_DRONE)) return false
+      if (!RTS.GENERALS && objectToSnipe.isKindOf(KindOfType.KINDOF_DRONE)) return false
       if (objectToSnipe.isAirborneTarget()) return false
       if (objectToSnipe.isDisabledByType(DisabledType.DISABLED_UNMANNED)) return false
       return true
@@ -506,7 +506,7 @@ export class ActionManager extends SubsystemInterface {
         case SpecialPowerType.SPECIAL_RADAR_VAN_SCAN:
         case SpecialPowerType.SPECIAL_SPY_DRONE:
         case SpecialPowerType.SPECIAL_HELIX_NAPALM_BOMB:
-          return isPointOnMap(loc!)
+          return RTS.GENERALS || isPointOnMap(loc!)
         case SpecialPowerType.SPECIAL_LAUNCH_BAIKONUR_ROCKET:
           return true
         case SpecialPowerType.SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES:
@@ -746,7 +746,7 @@ export class ActionManager extends SubsystemInterface {
     const weapon = obj.getWeaponInWeaponSlot(slot)
     if (!weapon) return false
     let sniper = false
-    if (weapon.getDamageType() === DamageType.DAMAGE_KILLPILOT) {
+    if (!RTS.GENERALS && weapon.getDamageType() === DamageType.DAMAGE_KILLPILOT) {
       if (!this.canSnipeVehicle(obj, target, commandSource)) return false
       sniper = true
     }

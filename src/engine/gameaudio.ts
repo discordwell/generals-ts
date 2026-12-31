@@ -20,7 +20,7 @@
 
 import {
   AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, MAX_HW_PROVIDERS, Matrix3D, MiscAudio, MusicManager,
-  OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable,
+  OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -541,7 +541,7 @@ export abstract class AudioManager extends SubsystemInterface {
     if (this.m_sound3DVolume < 0) this.m_sound3DVolume = 0
     if (this.m_sound3DVolume > 1) this.m_sound3DVolume = 1
 
-    if (!this.has3DSensitiveStreamsPlaying()) this.m_volumeHasChanged = true
+    if (RTS.GENERALS || !this.has3DSensitiveStreamsPlaying()) this.m_volumeHasChanged = true
   }
 
   abstract has3DSensitiveStreamsPlaying(): boolean

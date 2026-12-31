@@ -23,7 +23,7 @@ import {
   type FieldParse, G, GameClientRandomValue, GameLogicRandomValue, INI, IntensityTypes, LOGICFRAMES_PER_SECOND, LaserRadiusUpdate, LaserStatus, type LaserUpdate, MAKE_DISABLED_MASK, MAKE_MODELCONDITION_MASK,
   MAX_OUTER_NODES, Matrix3D, ModelConditionFlagType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ObjectStatusTypes, PI, PUCStatus, PartitionFilterAlive,
   ParticleSystemID, ScienceType, Scorches, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey, TWO_PI, TheDeathNames,
-  type Thing, UpdateModule, UpdateSleepTime, Vector2, Vector3, WWMath, type Waypoint, WaypointID, type Xfer, XferMode, XferType, ref, refTo,
+  type Thing, UpdateModule, UpdateSleepTime, Vector2, Vector3, WWMath, type Waypoint, WaypointID, type Xfer, XferMode, XferType, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -623,7 +623,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
     } else if (this.m_status === STATUS_READY_TO_FIRE) {
       // The particle cannon timer has been reset (sabotaged?)
       // If so, when ready, pack it up again.
-      this.setLogicalStatus(STATUS_PACKING)
+      if (!RTS.GENERALS) this.setLogicalStatus(STATUS_PACKING)
     }
 
     if (this.m_status === STATUS_FIRING) {
@@ -1076,7 +1076,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
   override xfer(xfer: Xfer): void {
     const data = this.getParticleUplinkCannonUpdateModuleData()
 
-    const currentVersion = 3
+    const currentVersion = RTS.GENERALS ? 2 : 3
     const version = ref(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

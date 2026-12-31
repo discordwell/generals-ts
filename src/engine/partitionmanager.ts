@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameLogic/PartitionManager.h and GameLogic/Object/PartitionManager.cpp.
 
-import { ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType, DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL, type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectID, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PointInsideArea2D_Coord3D_Coord3D_Int, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel, SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, Team, ThingTemplate, type UnsignedInt, ValueOrThreat, Vector3, WWMath, Xfer, XferMode, XferType, blank, ref, refTo, sqr, sum3 } from './all.ts'
+import { ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType, DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL, type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectID, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PointInsideArea2D_Coord3D_Coord3D_Int, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel, SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, Team, ThingTemplate, type UnsignedInt, ValueOrThreat, Vector3, WWMath, Xfer, XferMode, XferType, blank, ref, refTo, sqr, sum3 } from './all.ts'
 
 export class FindPositionOptions {
   /** flags for finding the legal position */
@@ -964,6 +964,7 @@ export class PartitionData {
   }
 
   calcMaxCoiForShape(geom: GeometryType, majorRadius: number, minorRadius: number, isSmall: boolean): number {
+    if (RTS.GENERALS && isSmall) return 4
     // The C++ lacks a break behind its case for spheres and cylinders, so that they are counted like a box.
     const diagonal = WWMath.Sqrtf(fround(fround(majorRadius * majorRadius) + fround(minorRadius * minorRadius)))
     const cells = G.ThePartitionManager!.worldToCellDist(fround(diagonal * 2)) + 1
@@ -1728,7 +1729,7 @@ export class PartitionFilterStealthedAndUndetected extends PartitionFilter {
       if (!objOther.isKindOf(KindOfType.KINDOF_DISGUISER)) {
         //We have a stealthed & undetected object.
         return this.m_allow
-      } else if (disguised) {
+      } else if (disguised || RTS.GENERALS) {
         //Exception case -- bomb trucks can't be considered stealthed units when they are disguised as the enemy.
 
         const update = objOther.getStealth()

@@ -23,7 +23,7 @@ import {
   DisabledType, type Drawable, DrawableID, ExitDoorType, type FieldParse, FindPositionOptions, G, GameClientRandomValueReal, GameLogicRandomValue, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type ParkingPlaceBehaviorInterface,
   PathfindLayerEnum, RGBColor, Region3D, State, type StateExitType, type StateMachine, StateReturnType, StaticNameKey, SupplyTruckAIUpdate, SupplyTruckAIUpdateModuleData, type Thing, type UpdateSleepTime,
-  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr,
+  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Sqrt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -125,8 +125,20 @@ class ChinookHeadOffMapState extends State {
     const owner = this.getMachineOwner()!
     const ai = owner.getAIUpdateInterface() as ChinookAIUpdate
 
-    owner.setStatus(RIDER8)
-    ai.aiMoveToPosition(ai.getOriginalPosition(), CMD_FROM_AI)
+    if (RTS.GENERALS) {
+      // just keep moving straight ahead till we exit the map.
+      const exitCoord = owner.getPosition()!.clone()
+      const dir = owner.getUnitDirectionVector2D()!
+      const terrainExtent = new Region3D()
+      G.TheTerrainLogic!.getExtent(terrainExtent)
+      const distance = fround(fround(1.2) * Sqrt(fround(sqr(fround(terrainExtent.hi.x - terrainExtent.lo.x)) + sqr(fround(terrainExtent.hi.y - terrainExtent.lo.y)))))
+      exitCoord.x = fround(exitCoord.x + fround(dir.x * distance))
+      exitCoord.y = fround(exitCoord.y + fround(dir.y * distance))
+      ai.aiMoveToPosition(exitCoord, CMD_FROM_AI)
+    } else {
+      owner.setStatus(RIDER8)
+      ai.aiMoveToPosition(ai.getOriginalPosition(), CMD_FROM_AI)
+    }
     ai.getCurLocomotor()!.setAllowInvalidPosition(true)
 
     return STATE_CONTINUE
@@ -770,7 +782,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     if (!super.isAvailableForSupplying()) return false
 
     const contain = this.getObject()!.getContain()
-    if (!contain || contain.hasObjectsWantingToEnterOrExit() || contain.getContainCount() !== 0 || contain.isSpecialOverlordStyleContainer()) return false
+    if (!contain || contain.hasObjectsWantingToEnterOrExit() || contain.getContainCount() !== 0 || !RTS.GENERALS && contain.isSpecialOverlordStyleContainer()) return false
 
     return true
   }
@@ -778,7 +790,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   override isAllowedToAdjustDestination(): boolean {
     if (this.m_flightStatus === CHINOOK_LANDED) return false
 
-    if (this.getCurLocomotor()!.isInvalidPositionAllowed()) return false
+    if (!RTS.GENERALS && this.getCurLocomotor()!.isInvalidPositionAllowed()) return false
 
     return super.isAllowedToAdjustDestination()
   }
@@ -842,7 +854,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
         }
       }
 
-      if (G.TheGameLogic!.getFrame() % 10 === 1) {
+      if (!RTS.GENERALS && G.TheGameLogic!.getFrame() % 10 === 1) {
         const victim = this.getCurrentVictim()
         if (victim) {
           // If we are attacking something, lets make sure our passengers follow suit
@@ -961,7 +973,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
           passItThru = false
         } else {
           // do this INSTEAD of the standard stuff
-          this.setMyState(parms.m_cmd === AICommandType.AICMD_MOVE_TO_POSITION_AND_EVACUATE ? MOVE_TO_AND_EVAC : MOVE_TO_AND_EVAC_AND_EXIT_INIT, null, parms.m_pos, CMD_FROM_AI)
+          this.setMyState(parms.m_cmd === AICommandType.AICMD_MOVE_TO_POSITION_AND_EVACUATE ? MOVE_TO_AND_EVAC : RTS.GENERALS ? MOVE_TO_AND_EVAC_AND_EXIT : MOVE_TO_AND_EVAC_AND_EXIT_INIT, null, parms.m_pos, CMD_FROM_AI)
           passItThru = false
         }
         break
@@ -1002,7 +1014,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   }
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
     // extend base class
@@ -1022,6 +1034,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
 
   /** Enter idle state. */
   override privateIdle(cmdSource: CommandSourceType): void {
+    if (RTS.GENERALS) return super.privateIdle(cmdSource)
     // Just an extra step, here, before extending idle to parent classes.
     // Living in you own privateIdle-ho.
     const contain = this.getObject()!.getContain()
@@ -1038,6 +1051,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
 
   /** Attack given object */
   override privateAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    if (RTS.GENERALS) return super.privateAttackObject(victim, maxShotsToFire, cmdSource)
     if (!this.getObject()!.isKindOf(KindOfType.KINDOF_CAN_ATTACK)) return
 
     const contain = this.getObject()!.getContain()
@@ -1076,6 +1090,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
 
   /** Attack given object */
   override privateForceAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    if (RTS.GENERALS) return super.privateForceAttackObject(victim, maxShotsToFire, cmdSource)
     if (!this.getObject()!.isKindOf(KindOfType.KINDOF_CAN_ATTACK)) return
 
     const contain = this.getObject()!.getContain()
@@ -1107,6 +1122,7 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
 
   /** Attack given position */
   override privateAttackPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    if (RTS.GENERALS) return super.privateAttackPosition(pos, maxShotsToFire, cmdSource)
     if (!this.getObject()!.isKindOf(KindOfType.KINDOF_CAN_ATTACK)) return
 
     const contain = this.getObject()!.getContain()

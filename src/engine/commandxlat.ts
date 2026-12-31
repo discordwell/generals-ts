@@ -25,7 +25,7 @@ import {
   CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, GuardMode,
   ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object, ObjectID,
   ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType,
-  getPickTypesForContext,
+  getPickTypesForContext, RTS,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -828,7 +828,7 @@ export class CommandTranslator extends GameMessageTranslator {
         const msg = appendMessage(msgType)
         msg.appendIntegerArgument(specialPowerTemplate.getID())
         msg.appendLocationArgument(pos!)
-        msg.appendRealArgument(INVALID_ANGLE) //We don't use the angle (unless we're using a construction special in PlaceEventTranslator).
+        if (!RTS.GENERALS) msg.appendRealArgument(INVALID_ANGLE) //We don't use the angle (unless we're using a construction special in PlaceEventTranslator).
         //Object in way.... some specials care, others don't
         const targetID = target && target.getObject() ? target.getObject()!.getID() : ObjectID.INVALID_ID
         msg.appendObjectIDArgument(targetID)

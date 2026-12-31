@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AISkirmishPlayer.h and AISkirmishPlayer.cpp.
 
-import { AIPlayer, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CanMakeType, CommandSourceType, Coord2D, Coord3D, DisabledType, G, GameLogicRandomValue, HUGE_DIST, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, Object, ObjectID, ObjectStatusTypes, PI, Player, PlayerType, REAL_TO_INT, RebuildHoleBehavior, ref, refTo, Region2D, Region3D, Relationship, SKIRMISH_BACKDOOR, SKIRMISH_CENTER, SKIRMISH_FLANK, SpecialPowerTemplate, SpecialPowerType, sqr, Team, TeamInQueue, TeamPrototype, ThingTemplate, Waypoint, WorkOrder, WWMath, Xfer } from './all.ts'
+import { AIPlayer, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CanMakeType, CommandSourceType, Coord2D, Coord3D, DisabledType, G, GameLogicRandomValue, HUGE_DIST, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, Object, ObjectID, ObjectStatusTypes, PI, Player, PlayerType, REAL_TO_INT, RebuildHoleBehavior, ref, refTo, Region2D, Region3D, Relationship, RTS, SKIRMISH_BACKDOOR, SKIRMISH_CENTER, SKIRMISH_FLANK, SpecialPowerTemplate, SpecialPowerType, sqr, Team, TeamInQueue, TeamPrototype, ThingTemplate, Waypoint, WorkOrder, WWMath, Xfer } from './all.ts'
 
 const fround = Math.fround
 const { INVALID_ID } = ObjectID
@@ -109,7 +109,7 @@ export class AISkirmishPlayer extends AIPlayer {
                 const builder = bldg.getBuilderID()
                 let myDozer = G.TheGameLogic!.findObjectByID(builder)
 
-                if (myDozer && (myDozer.getControllingPlayer() !== this.m_player || myDozer.isDisabledByType(DisabledType.DISABLED_UNMANNED))) {
+                if (!RTS.GENERALS && myDozer && (myDozer.getControllingPlayer() !== this.m_player || myDozer.isDisabledByType(DisabledType.DISABLED_UNMANNED))) {
                   // I don't expect this dozer to work well with me.
                   myDozer = null
                   bldg.setBuilder(null)

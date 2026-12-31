@@ -22,7 +22,7 @@ import {
   BehaviorModule, BehaviorModuleData, Coord3D, Cos, type DamageInfo, type DieModuleInterface, FXList, type FieldParse, G, GameLogicRandomValueReal, type GeometryInfo, GeometryType, INI, KindOfType,
   Matrix3D, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, PI, PathfindLayerEnum, REAL_TO_INT_CEIL, Sin,
   StaticNameKey, type Team, type Thing, type ThingTemplate, UpdateModule, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, Vector3, WWMath, type Xfer,
-  XferMode, mixin, ref, refTo, sqr,
+  XferMode, mixin, ref, refTo, sqr, RTS, UpdateModuleInterface,
 } from './all.ts'
 
 const fround = Math.fround
@@ -122,7 +122,9 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
     return data
   }
 
-  static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_DIE | ModuleInterfaceType.MODULEINTERFACE_UPGRADE }
+  static override getInterfaceMask(): number { return (RTS.GENERALS ? 0 : UpdateModule.getInterfaceMask()) | ModuleInterfaceType.MODULEINTERFACE_DIE | ModuleInterfaceType.MODULEINTERFACE_UPGRADE }
+  /** In Generals this module has no update. */
+  override getUpdate(): UpdateModuleInterface | null { return RTS.GENERALS ? null : this }
   override getDie(): DieModuleInterface | null { return this }
   override getUpgrade(): UpgradeModuleInterface | null { return this }
 
@@ -397,9 +399,10 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
 
     xfer!.xferBool(refTo(this, 'm_generated'))
     xfer!.xferBool(refTo(this, 'm_hasTarget'))
-    xfer!.xferBool(refTo(this, 'm_upgraded'))
+    if (!RTS.GENERALS) xfer!.xferBool(refTo(this, 'm_upgraded'))
 
     xfer!.xferCoord3D(this.m_target)
+    if (RTS.GENERALS) return
 
     const spacesCount = ref(this.m_mineList.length & 0xff)
     xfer!.xferUnsignedByte(spacesCount)

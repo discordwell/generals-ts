@@ -23,7 +23,7 @@ import {
   AI_TN_GUARD_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface,
   AttackStateMachine_StateType, CanAttackResult, CommandSourceType, Coord3D, DistanceCalculationType, G, GameLogicRandomValue, GuardMode, Object, ObjectID,
   PartitionFilterPossibleToAttack, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, Relationship,
-  STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo,
+  STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -497,11 +497,11 @@ export class AITNGuardReturnState extends AIEnterState {
     const now = G.TheGameLogic!.getFrame()
     this.m_nextReturnScanTime = (now + GameLogicRandomValue(0, G.TheAI!.getAiData()!.m_guardEnemyReturnScanRate)) >>> 0
 
-    if (this.getMachineOwner()!.getContainedBy()) {
+    if (!RTS.GENERALS && this.getMachineOwner()!.getContainedBy()) {
       // we are already inside our tunnel.  Return success. jba [8/24/2003]
       return STATE_SUCCESS
     }
-    if (this.getMachineOwner()!.getTeam()) {
+    if (!RTS.GENERALS && this.getMachineOwner()!.getTeam()) {
       const teamVictim = this.getMachineOwner()!.getTeam()!.getTeamTargetObject()
       if (teamVictim) {
         // We have a team target.  Go attack it rather than returning to the tunel. jba [8/24/2003]

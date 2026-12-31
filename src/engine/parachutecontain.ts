@@ -22,7 +22,7 @@ import {
   AudioEventRTS, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DisabledType, ExitDoorType, type FieldParse, FindPositionFlags, FindPositionOptions, G, GameLogicRandomValueReal,
   HUGE_DAMAGE_AMOUNT, INI, KindOfType, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse,
   type NameKeyType, type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, REAL_TO_INT, StaticNameKey, type Thing,
-  UpdateSleepTime, type Xfer, ref, refTo,
+  UpdateSleepTime, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -285,7 +285,7 @@ export class ParachuteContain extends OpenContain {
           }
           parachuteAI.aiMoveToPosition(target, CommandSourceType.CMD_FROM_AI)
         }
-      } else if (rider) {
+      } else if (rider && !RTS.GENERALS) {
         rider.clearAndSetModelConditionState(MODELCONDITION_PARACHUTING, MODELCONDITION_FREEFALL)
       }
     }
@@ -424,7 +424,7 @@ export class ParachuteContain extends OpenContain {
       } else {
         let hasRallyPoint = false
         // Get the transport of the rider
-        const transport = G.TheGameLogic!.findObjectByID(rider!.getProducerID())
+        const transport = RTS.GENERALS ? null : G.TheGameLogic!.findObjectByID(rider!.getProducerID())
         if (transport) {
           // Get the building that produced the transport
           const transportProducer = G.TheGameLogic!.findObjectByID(transport.getProducerID())
@@ -459,6 +459,8 @@ export class ParachuteContain extends OpenContain {
       damageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT
       rider!.attemptDamage(damageInfo)
     }
+
+    if (RTS.GENERALS) return
 
     // Kill if we landed on impassable ground
     const cellX = REAL_TO_INT(fround(rider!.getPosition()!.x / PATHFIND_CELL_SIZE))

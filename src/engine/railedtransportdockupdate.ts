@@ -21,6 +21,7 @@
 import {
   CommandSourceType, Coord2D, Coord3D, DisabledType, DistanceCalculationType, DockUpdate, type DockUpdateInterface, DockUpdateModuleData, type FieldParse, G, INI, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType,
   type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PLAYERMASK_ALL, type Ref, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, refTo, sqr,
+  RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -148,7 +149,7 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
       const modData = this.getRailedTransportDockUpdateModuleData()
 
       // Are we close enough to even be able to get sucked in?
-      if (mag <= modData.m_toleranceDistance) {
+      if (RTS.GENERALS || mag <= modData.m_toleranceDistance) {
         this.m_dockingObjectID = docker.getID()
 
         // don't let the user interact with this object anymore

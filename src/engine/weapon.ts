@@ -29,7 +29,7 @@ import {
   Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
   TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
   VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
-  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType,
+  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -376,40 +376,8 @@ export class WeaponTemplate {
     }
 
     const projectileDestination = victimPos.clone() //Need to copy this, as we have a pointer to their actual position
-    let scatterRadius = 0
-    if (this.m_scatterRadius > 0 || (this.m_infantryInaccuracyDist > 0 && victimObj && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY))) {
-      // This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
-      // and find a random point within the radius to shoot at as victimPos
-      scatterRadius = this.m_scatterRadius
-
-      // if it's an object, aim at the center, not the ground part (srj)
-      let targetLayer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
-      if (victimObj) {
-        if (victimObj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
-          victimObj.getGeometryInfo().getCenterPosition(victimObj.getPosition()!, projectileDestination)
-        }
-        if (this.m_infantryInaccuracyDist > 0 && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY)) {
-          scatterRadius = fround(scatterRadius + this.m_infantryInaccuracyDist)
-        }
-        targetLayer = victimObj.getLayer()
-      }
-
-      //Randomize the scatter radius (sometimes it can be more accurate than others)
-      scatterRadius = GameLogicRandomValueReal(0, scatterRadius)
-      const scatterAngleRadian = GameLogicRandomValueReal(0, fround(2 * PI))
-
-      const firingOffsetX = fround(scatterRadius * Cos(scatterAngleRadian))
-      const firingOffsetY = fround(scatterRadius * Sin(scatterAngleRadian))
-
-      projectileDestination.x = fround(projectileDestination.x + firingOffsetX)
-      projectileDestination.y = fround(projectileDestination.y + firingOffsetY)
-
-      //What's suddenly become crucially important is to FIRE at the ground at this location!!!
-      //If we aim for the center point of our target and miss, the shot will go much farther than
-      //we expect!
-      // srj sez: we should actually fire at the layer the victim is on, if possible, in case it is on a bridge...
-      projectileDestination.z = G.TheTerrainLogic!.getLayerHeight(projectileDestination.x, projectileDestination.y, targetLayer)
-    }
+    // In Generals only a projectile scatters, once it exists.
+    let scatterRadius = RTS.GENERALS ? 0 : this.scatter(victimObj, projectileDestination)
 
     if (this.getProjectileTemplate() === null || isProjectileDetonation) {
       // see if we need to be called back at a later point to deal the damage.
@@ -421,7 +389,8 @@ export class WeaponTemplate {
 
       let damageID = this.getDamageDealtAtSelfPosition() ? ObjectID.INVALID_ID : victimID
 
-      if (firingWeapon.isLaser()) {
+      if (firingWeapon.isLaser() && RTS.GENERALS) firingWeapon.createLaser(sourceObj, victimObj, victimPos)
+      else if (firingWeapon.isLaser()) {
         if (scatterRadius <= this.getPrimaryDamageRadius(bonus) || scatterRadius <= this.getSecondaryDamageRadius(bonus)) {
           //The laser is close enough to damage the object, so just hit it directly. Some victim objects
           //adjust the laser's position to prevent it from hitting the ground.
@@ -487,6 +456,11 @@ export class WeaponTemplate {
       }
 
       firingWeapon.newProjectileFired(sourceObj, projectile, victimObj, victimPos) //The actual logic weapon needs to know this was created.
+      let scatters = scatterRadius > 0
+      if (RTS.GENERALS) {
+        scatterRadius = this.scatter(victimObj, projectileDestination)
+        scatters = this.m_scatterRadius > 0 || (this.m_infantryInaccuracyDist > 0 && victimObj !== null && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY))
+      }
 
       let pui: ProjectileUpdateInterface | null = null
       for (const u of projectile.getBehaviorModules()) {
@@ -494,7 +468,7 @@ export class WeaponTemplate {
       }
       if (pui) {
         const v = sourceObj.getVeterancyLevel()
-        if (scatterRadius > 0) {
+        if (scatters) {
           //With a scatter radius, don't follow the victim (overriding the intent).
           pui.projectileLaunchAtObjectOrPosition(null, projectileDestination, sourceObj, wslot, specificBarrelToUse, this, this.m_projectileExhausts[v]!)
         } else {
@@ -515,6 +489,44 @@ export class WeaponTemplate {
 
       return 0
     }
+  }
+
+  /** Part of fireWeaponTemplate in the C++. Moves `projectileDestination` beside the target and gives how far. */
+  private scatter(victimObj: Object | null, projectileDestination: Coord3D): number {
+    if (!(this.m_scatterRadius > 0 || (this.m_infantryInaccuracyDist > 0 && victimObj && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY)))) return 0
+
+    // This weapon scatters, so clear the victimObj, as we are no longer shooting it directly,
+    // and find a random point within the radius to shoot at as victimPos
+    let scatterRadius = this.m_scatterRadius
+
+    // if it's an object, aim at the center, not the ground part (srj)
+    let targetLayer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
+    if (victimObj) {
+      if (victimObj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+        victimObj.getGeometryInfo().getCenterPosition(victimObj.getPosition()!, projectileDestination)
+      }
+      if (this.m_infantryInaccuracyDist > 0 && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+        scatterRadius = fround(scatterRadius + this.m_infantryInaccuracyDist)
+      }
+      targetLayer = victimObj.getLayer()
+    }
+
+    //Randomize the scatter radius (sometimes it can be more accurate than others)
+    scatterRadius = GameLogicRandomValueReal(0, scatterRadius)
+    const scatterAngleRadian = GameLogicRandomValueReal(0, fround(2 * PI))
+
+    const firingOffsetX = fround(scatterRadius * Cos(scatterAngleRadian))
+    const firingOffsetY = fround(scatterRadius * Sin(scatterAngleRadian))
+
+    projectileDestination.x = fround(projectileDestination.x + firingOffsetX)
+    projectileDestination.y = fround(projectileDestination.y + firingOffsetY)
+
+    //What's suddenly become crucially important is to FIRE at the ground at this location!!!
+    //If we aim for the center point of our target and miss, the shot will go much farther than
+    //we expect!
+    // srj sez: we should actually fire at the layer the victim is on, if possible, in case it is on a bridge...
+    projectileDestination.z = G.TheTerrainLogic!.getLayerHeight(projectileDestination.x, projectileDestination.y, targetLayer)
+    return scatterRadius
   }
 
   /**
@@ -543,7 +555,7 @@ export class WeaponTemplate {
     }
 
     // hmm.. must be shooting a firebase or such, if there is noone home to take the bullet, return 0!
-    if (victimObj.isKindOf(KindOfType.KINDOF_STRUCTURE) && damageType === DamageType.DAMAGE_SNIPER) {
+    if (!RTS.GENERALS && victimObj.isKindOf(KindOfType.KINDOF_STRUCTURE) && damageType === DamageType.DAMAGE_SNIPER) {
       if (victimObj.getContain()) {
         if (victimObj.getContain()!.getContainCount() === 0) return 0
       }
@@ -560,7 +572,7 @@ export class WeaponTemplate {
       if (victimObj.isKindOf(KindOfType.KINDOF_MINE) || victimObj.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || victimObj.isKindOf(KindOfType.KINDOF_DEMOTRAP)) {
         return 1
       }
-      return 0
+      if (!RTS.GENERALS) return 0
     }
     if (damageType === DamageType.DAMAGE_DEPLOY && !victimObj.isAirborneTarget()) {
       return 1
@@ -828,7 +840,7 @@ export class WeaponTemplate {
         curVictim = primaryVictim
         curVictimDistSqr.value = 0
 
-        if (affects & WeaponAffectsMaskType.WEAPON_KILLS_SELF) {
+        if (!RTS.GENERALS && affects & WeaponAffectsMaskType.WEAPON_KILLS_SELF) {
           const damageInfo = new DamageInfo()
           damageInfo.in.m_damageType = damageType
           damageInfo.in.m_deathType = deathType
@@ -849,7 +861,8 @@ export class WeaponTemplate {
           if (curVictim !== primaryVictim) {
             if (affects & WeaponAffectsMaskType.WEAPON_KILLS_SELF && source === curVictim) {
               killSelf = true
-            } else {
+            }
+            if (!killSelf || RTS.GENERALS) {
               // should object ever be allowed to damage themselves? methinks not...
               // exception: a few weapons allow this (eg, for suicide bombers).
               if ((affects & WeaponAffectsMaskType.WEAPON_AFFECTS_SELF) === 0) {
@@ -882,7 +895,7 @@ export class WeaponTemplate {
               else if (r === Relationship.ENEMIES) requiredMask = WeaponAffectsMaskType.WEAPON_AFFECTS_ENEMIES
               /* r == NEUTRAL */ else requiredMask = WeaponAffectsMaskType.WEAPON_AFFECTS_NEUTRALS
 
-              if (!(affects & requiredMask)) {
+              if (!killSelf && !(affects & requiredMask)) {
                 continue
               }
             }
@@ -1758,7 +1771,7 @@ export class Weapon extends Snapshot {
       const update = draw.findClientUpdateModule(key_LaserUpdate.key()) as LaserUpdate | null
       if (update) {
         const pos = victimPos!.clone()
-        if (victimObj && !victimObj.isKindOf(KindOfType.KINDOF_PROJECTILE) && !victimObj.isAirborneTarget()) {
+        if (victimObj && !victimObj.isKindOf(KindOfType.KINDOF_PROJECTILE) && (RTS.GENERALS || !victimObj.isAirborneTarget())) {
           //Targets are positioned on the ground, so raise the beam up so we're not shooting their feet.
           //Projectiles are a different story, target their exact position.
           pos.z = fround(pos.z + 10)

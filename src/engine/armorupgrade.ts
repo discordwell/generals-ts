@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ArmorUpgrade.cpp and ArmorUpgrade.h.
 
-import { ArmorSetType, type Module, type ModuleData, type NameKeyType, StaticNameKey, TerrainDecalType, type Thing, UpgradeModule, type Xfer, ref } from './all.ts'
+import { ArmorSetType, type Module, type ModuleData, type NameKeyType, RTS, StaticNameKey, TerrainDecalType, type Thing, UpgradeModule, type Xfer, ref } from './all.ts'
 
 const nk = new StaticNameKey('ArmorUpgrade')
 
@@ -43,7 +43,7 @@ export class ArmorUpgrade extends UpgradeModule {
     if (body) body.setArmorSetFlag(ArmorSetType.ARMORSET_PLAYER_UPGRADE)
 
     // Unique case for AMERICA to test for upgrade to set flag
-    if (this.isTriggeredBy('Upgrade_AmericaChemicalSuits')) {
+    if (!RTS.GENERALS && this.isTriggeredBy('Upgrade_AmericaChemicalSuits')) {
       obj.getDrawable()!.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_CHEMSUIT)
     }
   }

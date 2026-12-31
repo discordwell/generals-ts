@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RecorderModeType, SYSTEMTIME, SubsystemInterface } from './all.ts'
+import { Clock, Coord3D, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -313,7 +313,7 @@ export class RecorderClass extends SubsystemInterface {
       if (
         msg.getType() === GameMessage_Type.MSG_NEW_GAME &&
         msg.getArgument(0)!.integer !== GAME_SHELL &&
-        msg.getArgument(0)!.integer !== GAME_SINGLE_PLAYER && // Due to the massive amount of scripts that use <local player> in GC and single player, replays have been cut for them.
+        (RTS.GENERALS || msg.getArgument(0)!.integer !== GAME_SINGLE_PLAYER) && // Due to the massive amount of scripts that use <local player> in GC and single player, replays have been cut for them.
         msg.getArgument(0)!.integer !== GAME_NONE
       ) {
         this.m_originalGameMode = msg.getArgument(0)!.integer

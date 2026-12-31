@@ -24,7 +24,7 @@ import {
   NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptByKindOf, PartitionFilterLineOfSight, PartitionFilterSamePlayer,
   type ParticleSystemTemplate, RGBColor, Relationship, SPECIAL_ABILITY_HUGE_DISTANCE, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
   SpecialPowerUpdateModule, StaticNameKey, type StickyBombUpdate, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, type Waypoint, type Xfer, XferType, format, ref, refTo,
-  toInt,
+  toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -232,7 +232,7 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
       this.onExit(false)
       return this.calcSleepTime()
     }
-    if (ai.isMoving() && this.isPowerCurrentlyInUse() && !this.m_facingInitiated) {
+    if (!RTS.GENERALS && ai.isMoving() && this.isPowerCurrentlyInUse() && !this.m_facingInitiated) {
       // Capture is broken by movement just as if we had been given a direct command (above check).
       // However, the time of Facing the target is considered isPowerCurrentlyInUse, but isMoving.  So let that slide.
       switch (data.m_specialPowerTemplate!.getSpecialPowerType()) {
@@ -261,26 +261,27 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
             case SpecialPowerType.SPECIAL_HACKER_DISABLE_BUILDING:
               // it's been captured by a colleague! we should stop.
               if (target.getTeam() === this.getObject()!.getTeam()) shouldAbort = true
+              if (RTS.GENERALS) break // It asks nothing else in any case.
             // deliberately falling through...
             case SpecialPowerType.SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
             case SpecialPowerType.SPECIAL_BOOBY_TRAP:
-              if (target.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
+              if (!RTS.GENERALS && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
                 if (!this.isPreparationComplete()) shouldAbort = true
               }
               break
             case SpecialPowerType.SPECIAL_REMOTE_CHARGES:
             case SpecialPowerType.SPECIAL_TIMED_CHARGES:
-              if (!this.needToUnpack()) {
+              if (!RTS.GENERALS && !this.needToUnpack()) {
                 if (target.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
                   if (!this.isPreparationComplete()) shouldAbort = true
                 }
               }
               break
             case SpecialPowerType.SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES:
-              if (target.isKindOf(KindOfType.KINDOF_STRUCTURE)) shouldAbort = true
+              if (!RTS.GENERALS && target.isKindOf(KindOfType.KINDOF_STRUCTURE)) shouldAbort = true
             // deliberately falling through
             case SpecialPowerType.SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
-              if (target.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
+              if (!RTS.GENERALS && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && target.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
                 // where'd my target go? 'Twas here just a second ago.
                 shouldAbort = true
               }
@@ -433,7 +434,7 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
     this.disableOther(SpecialPowerType.SPECIAL_BLACKLOTUS_CAPTURE_BUILDING)
     this.disableOther(SpecialPowerType.SPECIAL_REMOTE_CHARGES)
     this.disableOther(SpecialPowerType.SPECIAL_TIMED_CHARGES)
-    this.disableOther(SpecialPowerType.SPECIAL_INFANTRY_CAPTURE_BUILDING)
+    if (!RTS.GENERALS) this.disableOther(SpecialPowerType.SPECIAL_INFANTRY_CAPTURE_BUILDING)
     this.disableOther(SpecialPowerType.SPECIAL_BOOBY_TRAP)
 
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
@@ -1190,14 +1191,14 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
         this.m_specialObjectEntries++
         specialObject.setPosition(this.getObject()!.getPosition())
 
-        specialObject.setOrientation(this.getObject()!.getOrientation())
+        if (!RTS.GENERALS) specialObject.setOrientation(this.getObject()!.getOrientation())
 
         // So we can get experience from it when it blows up (if applicable). Making us its producer would cause it to be an enemy.
         const xpTracker = specialObject.getExperienceTracker()
         if (xpTracker) xpTracker.setExperienceSink(this.getObject()!.getID())
 
         const specialObjectPhysics = specialObject.getPhysics()
-        if (specialObjectPhysics) {
+        if (specialObjectPhysics && !RTS.GENERALS) {
           const pitchRate = specialObjectPhysics.getCenterOfMassOffset()
           specialObjectPhysics.setPitchRate(pitchRate)
           specialObjectPhysics.setAllowAirborneFriction(false)

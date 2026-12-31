@@ -20,7 +20,7 @@
 // Whoever asks getDamageTypeFlag(flags, dt) in the C++ asks flags.test(dt) here.
 
 import {
-  Coord3D, DamageType, DamageTypeFlags, DeathType, G, ObjectID, ObjectStatusTypes, Snapshot, type ThingTemplate, type Xfer, XferMode, XferType, ref, refTo,
+  Coord3D, DamageType, DamageTypeFlags, DeathType, G, ObjectID, ObjectStatusTypes, Snapshot, type ThingTemplate, type Xfer, XferMode, XferType, ref, refTo, RTS,
 } from './all.ts'
 
 export const DAMAGE_TYPE_FLAGS_NONE = new DamageTypeFlags()
@@ -41,6 +41,7 @@ export function initDamageTypeFlags(): void {
 
 /** Instead of checking against a single damage type, gather the question here so we can have more than one */
 export function IsSubdualDamage(type: DamageType): boolean {
+  if (RTS.GENERALS) return false
   switch (type) {
     case DamageType.DAMAGE_SUBDUAL_MISSILE:
     case DamageType.DAMAGE_SUBDUAL_VEHICLE:
@@ -121,7 +122,7 @@ export class DamageInfoInput extends Snapshot {
 
   /** Version 2: damage FX override. */
   override xfer(xfer: Xfer): void {
-    const currentVersion = 3
+    const currentVersion = RTS.GENERALS ? 1 : 3
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
@@ -133,7 +134,8 @@ export class DamageInfoInput extends Snapshot {
     xfer.xferReal(refTo(this, 'm_amount'))
 
     // kill no matter what (old versions default to false). A fault of the C++: it asks for the current version, so it always reads.
-    if (currentVersion >= 2) xfer.xferBool(refTo(this, 'm_kill'))
+    if (RTS.GENERALS) return
+    xfer.xferBool(refTo(this, 'm_kill'))
 
     xfer.xferUser_Ref(refTo(this, 'm_damageStatusType'), XferType.Enum)
 

@@ -25,7 +25,7 @@ import {
   DistanceCalculationType, FOREVER, type FieldParse, G, GET_STATE_SLEEP_FRAMES, GameLogicRandomValue, GameLogicRandomValueReal, INI, IS_STATE_SLEEP, KindOfType, LOGICFRAMES_PER_SECOND,
   ModelConditionFlagType, MoodActionAdjustment, MoodMatrixAction, type MultiIniFieldParse, type NotifyWeaponFiredInterface, type Object, ObjectStatusTypes, type Ref, STATE_SLEEP, Snapshot,
   State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, TBridgeAttackInfo, type Team, TheWeaponSlotTypeNames, TurretStateType, TurretTargetType, UPDATE_SLEEP,
-  UpdateSleepTime, WeaponChoiceCriteria, WeaponSlotType, WhichTurretType, type Xfer, XferType, normalizeAngle, outOfWeaponRangeObject, ref, refTo,
+  UpdateSleepTime, WeaponChoiceCriteria, WeaponSlotType, WhichTurretType, type Xfer, XferType, normalizeAngle, outOfWeaponRangeObject, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -189,7 +189,7 @@ export class TurretAIIdleScanState extends TurretState {
   /** Rotate the owner's turret to its scan orientation. */
   override update(): StateReturnType {
     // under-construction base-defenses do not idle-scan
-    if (this.getMachineOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return STATE_CONTINUE
+    if (!RTS.GENERALS && this.getMachineOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return STATE_CONTINUE
 
     const angleAligned = this.getTurretAI().friend_turnTowardsAngle(fround(this.getTurretAI().getNaturalTurretAngle() + this.m_desiredAngle), 0.5, 0)
     const pitchAligned = this.getTurretAI().friend_turnTowardsPitch(this.getTurretAI().getNaturalTurretPitch(), 0.5)
@@ -407,7 +407,7 @@ export class TurretAIRecenterTurretState extends TurretState {
   /** Rotate the owner's turret to its home orientation. */
   override update(): StateReturnType {
     // under-construction base-defenses do not re-center
-    if (this.getMachineOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return STATE_CONTINUE
+    if (!RTS.GENERALS && this.getMachineOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return STATE_CONTINUE
 
     const turret = this.getTurretAI()
     const angleAligned = turret.friend_turnTowardsAngle(turret.getNaturalTurretAngle(), 0.5, 0)
@@ -842,7 +842,7 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
 
   isTurretInNaturalPosition(): boolean {
     // under-construction base-defenses do not re-center
-    if (this.getOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return true
+    if (!RTS.GENERALS && this.getOwner()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return true
 
     if (this.getNaturalTurretAngle() === this.getTurretAngle() && this.getNaturalTurretPitch() === this.getTurretPitch()) return true
     return false

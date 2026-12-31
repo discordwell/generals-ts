@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, CommandSourceType, CrateCollide, CrateCollideModuleData, DozerTask, EvaMessage, G, type HijackerUpdate, type INI, KindOfType, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type MultiIniFieldParse,
-  type NameKeyType, type Object, ObjectStatusTypes, Relationship, StaticNameKey, type Thing, type VeterancyLevel, type Xfer, ref,
+  type NameKeyType, type Object, ObjectStatusTypes, Relationship, StaticNameKey, type Thing, type VeterancyLevel, type Xfer, ref, RTS,
 } from './all.ts'
 
 const nk = new StaticNameKey('ConvertToHijackedVehicleCrateCollide')
@@ -55,13 +55,13 @@ export class ConvertToHijackedVehicleCrateCollide extends CrateCollide {
     if (other!.isEffectivelyDead()) return false
 
     // Kris: Patch 1.03 -- Prevent hijackers from being able to hijack battle buses.
-    if (other!.isKindOf(KindOfType.KINDOF_IMMUNE_TO_CAPTURE)) return false
+    if (!RTS.GENERALS && other!.isKindOf(KindOfType.KINDOF_IMMUNE_TO_CAPTURE)) return false
 
     // Can't hijack planes and boats!
     if (other!.isKindOf(KindOfType.KINDOF_AIRCRAFT) || other!.isKindOf(KindOfType.KINDOF_BOAT)) return false
 
     // Can't hijack drones!
-    if (other!.isKindOf(KindOfType.KINDOF_DRONE)) return false
+    if (!RTS.GENERALS && other!.isKindOf(KindOfType.KINDOF_DRONE)) return false
 
     // oops, sorry, I'll jack the next one.
     if (other!.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_HIJACKED)) return false

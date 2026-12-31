@@ -20,7 +20,7 @@
 
 import {
   type FieldParse, G, INI, KINDOFMASK_NONE, KindOfMaskType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Player, Relationship, StaticNameKey, type Thing,
-  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref, refTo,
+  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref, refTo, RTS,
 } from './all.ts'
 
 const UINT_MAX = 0xffffffff
@@ -127,7 +127,7 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
   }
 
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
-    if (this.m_currentlyActive) {
+    if (this.m_currentlyActive && !RTS.GENERALS) {
       // If on, flick the switch real fast to get everything to update for the new owner
       this.doActivationWork(oldOwner, false)
       this.doActivationWork(newOwner, true)
@@ -212,7 +212,7 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
 
   /** Whether the upgrade was executed is not saved, as in the original. */
   override xfer(xfer: Xfer | null): void {
-    const currentVersion = 2
+    const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 
@@ -220,7 +220,8 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
 
     xfer!.xferUnsignedInt(refTo(this, 'm_deactivateFrame'))
 
-    xfer!.xferBool(refTo(this, 'm_currentlyActive'))
+    if (RTS.GENERALS) this.m_currentlyActive = this.m_deactivateFrame !== 0
+    else xfer!.xferBool(refTo(this, 'm_currentlyActive'))
 
     if (version.value >= 2) {
       xfer!.xferBool(refTo(this, 'm_resetTimersNextUpdate'))

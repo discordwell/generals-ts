@@ -23,6 +23,7 @@ import {
   type BoneFXUpdate, type Coord3D, type DamageInfo, type DieModuleInterface, DieMuxData, FXList, type FieldParse, G, GameClientRandomValueReal, GameLogicRandomValue, INI, Matrix3D, ModelConditionFlagType,
   type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, ObjectCreationList, PLAYERMASK_ALL, StaticNameKey, StructureCollapsePhaseType,
   StructureCollapseUpdate_StructureCollapseStateType, TheStructureCollapsePhaseNames, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, type Xfer, XferType, ref, refTo,
+  INVALID_ANGLE, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -268,7 +269,7 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
       buildNonDupRandomIndexList(listSize, count, idxList)
       for (let i = 0; i < count; ++i) {
         const ocl = d.m_ocls[scphase]![idxList[i]!]!
-        ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(ocl, this.getObject(), target, null, this.getObject()!.getOrientation())
+        ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(ocl, this.getObject(), target, null, RTS.GENERALS ? INVALID_ANGLE : this.getObject()!.getOrientation())
       }
     }
   }

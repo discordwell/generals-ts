@@ -22,14 +22,14 @@ import {
   AIUpdateInterface, AIUpdateModuleData, BodyDamageType, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, MissileAIUpdate_MissileStateType, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes,
   PATHFIND_CELL_SIZE_F, ParticleSystemID, type ParticleSystemTemplate, PathfindLayerEnum, type PhysicsBehavior, type ProjectileUpdateInterface, StaticNameKey, type Thing, UpdateSleepTime, Vector3, Weapon,
-  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt,
+  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
 
 const { PRELAUNCH, LAUNCH, IGNITION, ATTACK_NOTURN, ATTACK, DEAD, KILL, KILL_SELF } = MissileAIUpdate_MissileStateType
 const { CMD_FROM_AI } = CommandSourceType
-const { FROM_CENTER_2D, FROM_BOUNDINGSPHERE_3D } = DistanceCalculationType
+const { FROM_CENTER_2D, FROM_CENTER_3D, FROM_BOUNDINGSPHERE_3D } = DistanceCalculationType
 const { LAYER_GROUND } = PathfindLayerEnum
 const { INVALID_ID } = ObjectID
 const { INVALID_PARTICLE_SYSTEM_ID } = ParticleSystemID
@@ -267,7 +267,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
       this.m_victimID = INVALID_ID
     }
 
-    this.setCurrentVictim(victim) // extending access to the victim via the parent class
+    if (!RTS.GENERALS) this.setCurrentVictim(victim) // extending access to the victim via the parent class
     this.m_prevPos.set(this.getObject()!.getPosition()!)
   }
 
@@ -355,7 +355,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
 
     this.switchToState(KILL_SELF)
 
-    obj.setStatus(missileKillingSelf)
+    if (!RTS.GENERALS) obj.setStatus(missileKillingSelf)
   }
 
   doPrelaunchState(): void {
@@ -497,7 +497,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
         const curLoco = this.getCurLocomotor()
         let closeEnough = 1
         if (curLoco) closeEnough = curLoco.getMaxSpeedForCondition(BodyDamageType.BODY_PRISTINE)
-        const distanceToTargetSq = G.ThePartitionManager!.getDistanceSquared(this.getObject(), this.getGoalObject(), FROM_BOUNDINGSPHERE_3D)
+        const distanceToTargetSq = G.ThePartitionManager!.getDistanceSquared(this.getObject(), this.getGoalObject(), RTS.GENERALS ? FROM_CENTER_3D : FROM_BOUNDINGSPHERE_3D)
         if (distanceToTargetSq < fround(closeEnough * closeEnough)) {
           goalPos.set(this.getGoalObject()!.getPosition()!)
           this.getObject()!.setPosition(goalPos)
@@ -665,7 +665,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
   }
 
   override xfer(xfer: Xfer | null): void {
-    const currentVersion = 6
+    const currentVersion = RTS.GENERALS ? 4 : 6
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 

@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BattlePlanStatus, type CommandButton, CommandOption, CommandSourceType, type Coord3D, DisabledType, type FieldParse, G, INI, KindOfMaskType, MaxHealthChangeType, ModelConditionFlagType, type Module, ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, RadarEventType, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey,
   type StealthDetectorUpdate, TheMaxHealthChangeTypeNames, type Thing, TransitionStatus, UpdateModule, UpdateSleepTime, type Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, WhichTurretType, type Xfer, XferType, ref,
-  refTo,
+  refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -457,6 +457,7 @@ export class BattlePlanUpdate extends SpecialPowerUpdateModule {
       case TRANSITIONSTATUS_UNPACKING:
         // play a radar blip showing the battle plan change
         G.TheRadar!.createPlayerEvent(obj.getControllingPlayer(), obj.getPosition(), RadarEventType.RADAR_EVENT_BATTLE_PLAN)
+        if (RTS.GENERALS) this.createVisionObject()
 
         switch (this.m_currentPlan) {
           case PLANSTATUS_BOMBARDMENT:

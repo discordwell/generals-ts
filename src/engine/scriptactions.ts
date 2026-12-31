@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, RGBColor, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, ref, toInt, translate_UnicodeString } from './all.ts'
+import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, ref, toInt, translate_UnicodeString } from './all.ts'
 
 const fround = Math.fround
 
@@ -2457,6 +2457,9 @@ export class ScriptActions extends ScriptActionsInterface {
     const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(player)
     if (pPlayer === null) return
 
+    const location = new Coord3D()
+    if (RTS.GENERALS) pPlayer.computeSuperweaponTarget(power, location, enemyNdx, radius)
+
     for (const it of pPlayer.getPlayerTeams()!) {
       for (const iter = it!.iterate_TeamInstanceList(); !iter.done(); iter.advance()) {
         const team = iter.cur()
@@ -2468,9 +2471,13 @@ export class ScriptActions extends ScriptActionsInterface {
 
           const mod = pObj.getSpecialPowerModule(power)
           if (mod) {
+            if (RTS.GENERALS) {
+              mod.doSpecialPowerAtLocation(location, INVALID_ANGLE, CommandOption.COMMAND_FIRED_BY_SCRIPT)
+              break
+            }
             if (!mod.isReady()) continue
 
-            const location = new Coord3D()
+            location.zero()
             let locationFound = false
 
             locationFound = pPlayer.computeSuperweaponTarget(power, location, enemyNdx, radius)
@@ -3156,6 +3163,7 @@ export class ScriptActions extends ScriptActionsInterface {
     speech.setUninterruptable(!allowOverlap)
     G.TheAudio!.addAudioEvent(speech)
 
+    if (RTS.GENERALS) return
     const subtitleLabel = `DIALOGEVENT:${speechName}Subtitle`
 
     // Found is important, because a failure will return a valid "Missing: 'Label'" string.
@@ -3859,6 +3867,21 @@ export class ScriptActions extends ScriptActionsInterface {
     }
     if (!teamObj) return
 
+    if (RTS.GENERALS) {
+      const templ = G.TheThingFactory!.findTemplate(objectType)
+      if (!templ) return
+      for (let obj = team.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
+        const ai = obj.getAIUpdateInterface()
+        if (!ai) continue
+        const filters = [new PartitionFilterThing(templ, true), new PartitionFilterPolygonTrigger(trig), new PartitionFilterSameMapStatus(obj)]
+        const dest = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(obj.getPosition(), REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+        if (!dest) return
+        ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+        ai.aiMoveToObject(dest, CommandSourceType.CMD_FROM_SCRIPT)
+      }
+      return
+    }
+
     const teamPos = team.getEstimateTeamPosition()!.clone()
     const filterMapStatus = new PartitionFilterSameMapStatus(teamObj)
     const acceptWithin = new PartitionFilterPolygonTrigger(trig)
@@ -4259,7 +4282,8 @@ export class ScriptActions extends ScriptActionsInterface {
       if (commandButton.isValidToUseOn(obj, null, null, CommandSourceType.CMD_FROM_SCRIPT)) objList.push(obj)
     }
 
-    const numObjs = toInt(fround(fround(percentage / 100) * objList.length))
+    const wanted = fround(fround(percentage / 100) * objList.length)
+    const numObjs = RTS.GENERALS ? REAL_TO_INT_CEIL(wanted) : toInt(wanted)
     let count = 0
     for (const obj of objList) {
       if (count >= numObjs) return
