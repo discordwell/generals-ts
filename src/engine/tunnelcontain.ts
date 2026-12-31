@@ -95,10 +95,10 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   shouldDoOnBuildComplete(): boolean { return this.m_needToRunOnBuildComplete }
 
   override addToContainList(obj: Object | null): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()!
-    if (!owningPlayer.getTunnelSystem()) return
+    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    if (!tunnelSystem) return
 
-    owningPlayer.getTunnelSystem()!.addToContainList(obj)
+    tunnelSystem.addToContainList(obj)
   }
 
   /**
@@ -123,26 +123,25 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     const owningPlayer = this.getObject()!.getControllingPlayer()
     if (owningPlayer === null) return //game tear down.  We do the onRemove* stuff first because this is allowed to fail but that still needs to be done
 
-    if (!owningPlayer.getTunnelSystem()) return
+    const tunnelSystem = owningPlayer.getTunnelSystem()
+    if (!tunnelSystem) return
 
-    if (!owningPlayer.getTunnelSystem()!.isInContainer(obj)) return
+    if (!tunnelSystem.isInContainer(obj)) return
 
-    owningPlayer.getTunnelSystem()!.removeFromContain(obj, exposeStealthUnits)
+    tunnelSystem.removeFromContain(obj, exposeStealthUnits)
   }
 
   /** Force all contained objects in the contained list to exit, and kick them in the pants on the way out */
   override harmAndForceExitAllContained(info: DamageInfo | null): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()!
-    if (!owningPlayer.getTunnelSystem()) return
-
-    const fullList = owningPlayer.getTunnelSystem()!.getContainedItemsList()!
+    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    if (!tunnelSystem) return
 
     //Kris: Patch 1.01 -- November 6, 2003
     //No longer advances the iterator and saves it. The iterator is fetched from the beginning after
     //each loop. This is to prevent a crash where dropping a bunker buster on a tunnel network containing
     //multiple units (if they have the suicide bomb upgrade - demo general).
-    while (fullList.length > 0) {
-      const obj = fullList[0]!
+    while (tunnelSystem.getContainedItemsList()!.length > 0) {
+      const obj = tunnelSystem.getContainedItemsList()![0]!
       this.removeFromContain(obj, true)
       obj.attemptDamage(info)
     }
@@ -153,11 +152,11 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
    * The list is emptied before the first one dies, as in the reference: an occupant whose death destroys this very tunnel would change the list that is walked here.
    */
   override killAllContained(): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()!
-    if (!owningPlayer.getTunnelSystem()) return
+    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    if (!tunnelSystem) return
 
     const list: (Object | null)[] = []
-    owningPlayer.getTunnelSystem()!.swapContainedItemsList(list)
+    tunnelSystem.swapContainedItemsList(list)
 
     for (const obj of list) {
       this.removeFromContain(obj, true)
@@ -167,21 +166,21 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Remove all contained objects from the contained list */
   override removeAllContained(exposeStealthUnits = false): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()!
-    if (!owningPlayer.getTunnelSystem()) return
+    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    if (!tunnelSystem) return
 
     const list: (Object | null)[] = []
-    owningPlayer.getTunnelSystem()!.swapContainedItemsList(list)
+    tunnelSystem.swapContainedItemsList(list)
 
     for (const obj of list) this.removeFromContain(obj, exposeStealthUnits)
   }
 
   /** Iterate the contained list and call the callback on each of the objects */
   override iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()!
-    if (!owningPlayer.getTunnelSystem()) return
+    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    if (!tunnelSystem) return
 
-    owningPlayer.getTunnelSystem()!.iterateContained(func, userData, reverse)
+    tunnelSystem.iterateContained(func, userData, reverse)
   }
 
   override onContaining(obj: Object | null, wasSelected: boolean): void {
@@ -233,27 +232,23 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   }
 
   override isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (owningPlayer && owningPlayer.getTunnelSystem()) return owningPlayer.getTunnelSystem()!.isValidContainerFor(obj, checkCapacity)
-    return false
+    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    return tunnelSystem ? tunnelSystem.isValidContainerFor(obj, checkCapacity) : false
   }
 
   override getContainCount(): number {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (owningPlayer && owningPlayer.getTunnelSystem()) return owningPlayer.getTunnelSystem()!.getContainCount()
-    return 0
+    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    return tunnelSystem ? tunnelSystem.getContainCount() : 0
   }
 
   override getContainMax(): number {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (owningPlayer && owningPlayer.getTunnelSystem()) return owningPlayer.getTunnelSystem()!.getContainMax()
-    return 0
+    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    return tunnelSystem ? tunnelSystem.getContainMax() : 0
   }
 
   override getContainedItemsList(): (Object | null)[] | null {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (owningPlayer && owningPlayer.getTunnelSystem()) return owningPlayer.getTunnelSystem()!.getContainedItemsList()
-    return null
+    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    return tunnelSystem ? tunnelSystem.getContainedItemsList() : null
   }
 
   override scatterToNearbyPosition(obj: Object | null): void {
@@ -355,16 +350,14 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** The reference's own: without a TunnelTracker there is no list to walk. */
   override orderAllPassengersToExit(commandSource: CommandSourceType, instantly: boolean): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (!owningPlayer || !owningPlayer.getTunnelSystem()) return
+    if (!this.getObject()!.getControllingPlayer()?.getTunnelSystem()) return
 
     super.orderAllPassengersToExit(commandSource, instantly)
   }
 
   /** The reference's own, as above. */
   override orderAllPassengersToIdle(commandSource: CommandSourceType): void {
-    const owningPlayer = this.getObject()!.getControllingPlayer()
-    if (!owningPlayer || !owningPlayer.getTunnelSystem()) return
+    if (!this.getObject()!.getControllingPlayer()?.getTunnelSystem()) return
 
     super.orderAllPassengersToIdle(commandSource)
   }
