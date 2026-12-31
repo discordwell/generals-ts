@@ -81,8 +81,7 @@ export class SparseMatchFinder<MATCHABLE extends Matchable<BITSET>, BITSET exten
   }
 
   findBestInfo(v: readonly MATCHABLE[], bits: BITSET): MATCHABLE | null {
-    let sum = 0
-    for (let w = 0; w < bits.m_bits.length; w++) sum = (Math.imul(sum, 31) + bits.m_bits[w]!) | 0
+    const sum = bits.sum()
     const first = this.m_bestMatches.get(sum)
     for (let match = first; match; match = match.next) if (match.bits.equals(bits)) return match.info
     const info = this.findBestInfoSlow(v, bits)

@@ -51,14 +51,26 @@ function bitCount(w: number): number {
 export class BitFlags {
   declare readonly NUMBITS: number
   declare readonly s_bitNameList: readonly string[]
-  /** 64 bits a word in the reference, so always an even number of these. */
-  declare readonly m_bits: Int32Array
+  // Thirty bits each, up to 150: a number with more is an object of its own in some browsers. They are fields and not an array, since hardly anything is asked more often.
+  private m_0 = 0
+  private m_1 = 0
+  private m_2 = 0
+  private m_3 = 0
+  private m_4 = 0
 
   constructor(NUMBITS: number, s_bitNameList: readonly string[]) {
     this.NUMBITS = NUMBITS
     this.s_bitNameList = s_bitNameList
-    this.m_bits = new Int32Array(((NUMBITS + 63) >> 6) * 2)
   }
+
+  /** A copy as the C++ has them in memory: 64 bits a word in the reference, so always an even number of these. */
+  get m_bits(): Int32Array {
+    const { m_0, m_1, m_2, m_3, m_4 } = this
+    return Int32Array.of(m_0 | (m_1 << 30), (m_1 >> 2) | (m_2 << 28), (m_2 >> 4) | (m_3 << 26), (m_3 >> 6) | (m_4 << 24)).subarray(0, ((this.NUMBITS + 63) >> 6) * 2)
+  }
+
+  /** Equal flags have equal sums. */
+  sum(): number { return Math.imul(Math.imul(Math.imul(Math.imul(this.m_0, 31) + this.m_1, 31) + this.m_2, 31) + this.m_3, 31) + this.m_4 | 0 }
 
   clone(): this {
     return new (this.constructor as new () => this)().assign(this)
@@ -66,13 +78,16 @@ export class BitFlags {
 
   /** operator= */
   assign(that: this): this {
-    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w] = that.m_bits[w]!
+    this.m_0 = that.m_0
+    this.m_1 = that.m_1
+    this.m_2 = that.m_2
+    this.m_3 = that.m_3
+    this.m_4 = that.m_4
     return this
   }
 
   equals(that: this): boolean {
-    for (let w = 0; w < this.m_bits.length; w++) if (this.m_bits[w] !== that.m_bits[w]) return false
-    return true
+    return this.m_0 === that.m_0 && this.m_1 === that.m_1 && this.m_2 === that.m_2 && this.m_3 === that.m_3 && this.m_4 === that.m_4
   }
 
   /** As std::bitset does. */
@@ -82,25 +97,36 @@ export class BitFlags {
 
   set(i: number, val: number | boolean = 1): void {
     this.check(i)
-    if (val) this.m_bits[i >> 5]! |= 1 << (i & 31)
-    else this.m_bits[i >> 5]! &= ~(1 << (i & 31))
+    const bit = 1 << i % 30
+    switch ((i / 30) | 0) {
+      case 0: this.m_0 = val ? this.m_0 | bit : this.m_0 & ~bit; break
+      case 1: this.m_1 = val ? this.m_1 | bit : this.m_1 & ~bit; break
+      case 2: this.m_2 = val ? this.m_2 | bit : this.m_2 & ~bit; break
+      case 3: this.m_3 = val ? this.m_3 | bit : this.m_3 & ~bit; break
+      case 4: this.m_4 = val ? this.m_4 | bit : this.m_4 & ~bit; break
+    }
   }
 
   test(i: number): boolean {
     this.check(i)
-    return ((this.m_bits[i >> 5]! >>> (i & 31)) & 1) !== 0
+    const bit = 1 << i % 30
+    switch ((i / 30) | 0) {
+      case 0: return (this.m_0 & bit) !== 0
+      case 1: return (this.m_1 & bit) !== 0
+      case 2: return (this.m_2 & bit) !== 0
+      case 3: return (this.m_3 & bit) !== 0
+      default: return (this.m_4 & bit) !== 0
+    }
   }
 
   /** Are bits set in both? */
   testForAny(that: this): boolean {
-    for (let w = 0; w < this.m_bits.length; w++) if (this.m_bits[w]! & that.m_bits[w]!) return true
-    return false
+    return ((this.m_0 & that.m_0) | (this.m_1 & that.m_1) | (this.m_2 & that.m_2) | (this.m_3 & that.m_3) | (this.m_4 & that.m_4)) !== 0
   }
 
   /** Are all bits of the other set here too? */
   testForAll(that: this): boolean {
-    for (let w = 0; w < this.m_bits.length; w++) if (~this.m_bits[w]! & that.m_bits[w]!) return false
-    return true
+    return ((~this.m_0 & that.m_0) | (~this.m_1 & that.m_1) | (~this.m_2 & that.m_2) | (~this.m_3 & that.m_3) | (~this.m_4 & that.m_4)) === 0
   }
 
   testForNone(that: this): boolean {
@@ -112,37 +138,27 @@ export class BitFlags {
   }
 
   count(): number {
-    let n = 0
-    for (let w = 0; w < this.m_bits.length; w++) n += bitCount(this.m_bits[w]!)
-    return n
+    return bitCount(this.m_0) + bitCount(this.m_1) + bitCount(this.m_2) + bitCount(this.m_3) + bitCount(this.m_4)
   }
 
   any(): boolean {
-    for (let w = 0; w < this.m_bits.length; w++) if (this.m_bits[w]) return true
-    return false
+    return (this.m_0 | this.m_1 | this.m_2 | this.m_3 | this.m_4) !== 0
   }
 
   flip(): void {
-    for (let w = 0; w < this.m_bits.length; w++) {
-      const bits = this.NUMBITS - 32 * w
-      this.m_bits[w] = ~this.m_bits[w]! & (bits >= 32 ? -1 : bits > 0 ? (1 << bits) - 1 : 0)
-    }
+    for (let i = 0; i < this.NUMBITS; i++) this.set(i, !this.test(i))
   }
 
   clear(): void {
-    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w] = 0
+    this.m_0 = this.m_1 = this.m_2 = this.m_3 = this.m_4 = 0
   }
 
   countIntersection(that: this): number {
-    let n = 0
-    for (let w = 0; w < this.m_bits.length; w++) n += bitCount(this.m_bits[w]! & that.m_bits[w]!)
-    return n
+    return bitCount(this.m_0 & that.m_0) + bitCount(this.m_1 & that.m_1) + bitCount(this.m_2 & that.m_2) + bitCount(this.m_3 & that.m_3) + bitCount(this.m_4 & that.m_4)
   }
 
   countInverseIntersection(that: this): number {
-    let n = 0
-    for (let w = 0; w < this.m_bits.length; w++) n += bitCount(~this.m_bits[w]! & that.m_bits[w]!)
-    return n
+    return bitCount(~this.m_0 & that.m_0) + bitCount(~this.m_1 & that.m_1) + bitCount(~this.m_2 & that.m_2) + bitCount(~this.m_3 & that.m_3) + bitCount(~this.m_4 & that.m_4)
   }
 
   anyIntersectionWith(that: this): boolean {
@@ -150,11 +166,19 @@ export class BitFlags {
   }
 
   clear_BitFlags(clr: this): void {
-    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w]! &= ~clr.m_bits[w]!
+    this.m_0 &= ~clr.m_0
+    this.m_1 &= ~clr.m_1
+    this.m_2 &= ~clr.m_2
+    this.m_3 &= ~clr.m_3
+    this.m_4 &= ~clr.m_4
   }
 
   set_BitFlags(set: this): void {
-    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w]! |= set.m_bits[w]!
+    this.m_0 |= set.m_0
+    this.m_1 |= set.m_1
+    this.m_2 |= set.m_2
+    this.m_3 |= set.m_3
+    this.m_4 |= set.m_4
   }
 
   clearAndSet(clr: this, set: this): void {
