@@ -32,7 +32,7 @@ import {
   ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
   type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
-  WW3D, WW3DErrorType, WW3D_PrelitModeEnum, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
+  WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -261,7 +261,6 @@ export class W3DDisplay extends Display {
     if (TheGlobalData.m_incrementalAGPBuf) SortingRendererClass.SetMinVertexBufferSize(1)
     if (WW3D.Init(null) !== WW3DErrorType.WW3D_ERROR_OK) throw new Error('ERROR_INVALID_D3D') // failed to initialize.
 
-    WW3D.Set_Prelit_Mode(WW3D_PrelitModeEnum.PRELIT_MODE_LIGHTMAP_MULTI_PASS)
     WW3D.Enable_Static_Sort_Lists(true)
     WW3D.Set_Thumbnail_Enabled(false)
     WW3D.Set_Screen_UV_Bias(true) // this makes text look good :)

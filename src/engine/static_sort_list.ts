@@ -21,16 +21,8 @@
 import { MAX_SORT_LEVEL } from '../formats/w3d_file.ts'
 import { type RenderInfoClass, type RenderObjClass, TheDX8MeshRenderer } from './all.ts'
 
-/** Just defines the interface for the class as used by WW3D.. */
-export interface StaticSortListClass {
-  Add_To_List(robj: RenderObjClass, sort_level: number): void
-  Render_And_Clear(rinfo: RenderInfoClass): void
-}
-
 /** The actual implementation for the standard ww3d StaticSortList. */
-export class DefaultStaticSortListClass implements StaticSortListClass {
-  private MinSort = 1
-  private MaxSort = MAX_SORT_LEVEL
+export class DefaultStaticSortListClass {
   /** An array of lists - each object in a given list has same SortLevel. */
   private readonly SortLists: RenderObjClass[][] = Array.from({ length: MAX_SORT_LEVEL + 1 }, () => [])
 
@@ -42,7 +34,7 @@ export class DefaultStaticSortListClass implements StaticSortListClass {
   Render_And_Clear(rinfo: RenderInfoClass): void {
     // We go from higher sort level to lower, since lower sort level means higher priority (in
     // front), so lower sort level meshes need to be rendered later.
-    for (let sort_level = this.MaxSort; sort_level >= this.MinSort; sort_level--) {
+    for (let sort_level = MAX_SORT_LEVEL; sort_level >= 1; sort_level--) {
       const list = this.SortLists[sort_level]!
       if (list.length === 0) continue
       for (let i = 0; i < list.length; i++) list[i]!.Render(rinfo)
@@ -50,9 +42,4 @@ export class DefaultStaticSortListClass implements StaticSortListClass {
       TheDX8MeshRenderer.Flush()
     }
   }
-
-  Get_Min_Sort(): number { return this.MinSort }
-  Get_Max_Sort(): number { return this.MaxSort }
-  Set_Min_Sort(value: number): void { this.MinSort = Math.min(value, MAX_SORT_LEVEL) }
-  Set_Max_Sort(value: number): void { this.MaxSort = Math.min(value, MAX_SORT_LEVEL) }
 }
