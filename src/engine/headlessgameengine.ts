@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: Win32GameEngine.h and SDL3GameEngine.h of GeneralsX, as far as a game without a screen needs them.
 
 import {
-  type ArchiveFileSystem, type AudioManager, FunctionLexicon, type GameClient, GameEngine, GameLogic, HeadlessGameClient, type LocalFileSystem, type ModuleFactory, NullAudioManager,
-  type ParticleSystemManager, ParticleSystemManagerDummy, type Radar, RadarDummy, ThingFactory, W3DModuleFactory, W3DTerrainLogic, Win32BIGFileSystem, Win32LocalFileSystem,
+  type ArchiveFileSystem, type AudioManager, type FunctionLexicon, type GameClient, GameEngine, GameLogic, HeadlessGameClient, type LocalFileSystem, type ModuleFactory, NullAudioManager,
+  type ParticleSystemManager, ParticleSystemManagerDummy, type Radar, RadarDummy, ThingFactory, W3DFunctionLexicon, W3DModuleFactory, W3DTerrainLogic, Win32BIGFileSystem, Win32LocalFileSystem,
 } from './all.ts'
 
 /** The engine for a game that nobody watches: a recording that is played, or a comparison with the original. */
@@ -31,7 +31,7 @@ export class HeadlessGameEngine extends GameEngine {
   override createGameClient(): GameClient { return new HeadlessGameClient() }
   override createModuleFactory(): ModuleFactory { return new W3DModuleFactory() }
   override createThingFactory(): ThingFactory { return new ThingFactory() }
-  override createFunctionLexicon(): FunctionLexicon { return new FunctionLexicon() }
+  override createFunctionLexicon(): FunctionLexicon { return new W3DFunctionLexicon() }
   override createRadar(): Radar { return new RadarDummy() }
   override createWebBrowser(): unknown { return null }
   override createParticleSystemManager(): ParticleSystemManager { return new ParticleSystemManagerDummy() }
