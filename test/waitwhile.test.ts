@@ -6,7 +6,7 @@ import { type FramePacer, G, GameEngine, type GameLogic } from '../src/engine/al
 test('a frame of the logic in which a film begins is the last one until the film is over, also when the logic has some to make up for', () => {
   const engine = new (GameEngine as unknown as new () => GameEngine)()
   const nothing = { UPDATE() {}, update() {}, propagateMessages() {} }
-  G.TheRadar = G.TheAudio = G.TheGameClient = G.TheMessageStream = G.TheParticleSystemManager = nothing as never
+  G.TheRadar = G.TheAudio = G.TheGameClient = G.TheMessageStream = G.TheParticleSystemManager = G.TheTerrainVisual = nothing as never
   G.TheNetwork = null
   G.TheFramePacer = { takeLogicFrames: () => 3 } as FramePacer
   let frames = 0

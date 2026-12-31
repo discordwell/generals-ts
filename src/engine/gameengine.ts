@@ -338,7 +338,11 @@ export abstract class GameEngine extends SubsystemInterface {
 
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
-      if (i > 0) G.TheParticleSystemManager!.update() // Whoever draws all frames does it with each picture.
+      if (i > 0) {
+        // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
+        G.TheParticleSystemManager!.update()
+        G.TheTerrainVisual!.UPDATE()
+      }
       if ((G.TheNetwork === null && !G.TheGameLogic!.isGamePaused()) || (G.TheNetwork && G.TheNetwork.isFrameDataReady())) G.TheGameLogic!.UPDATE()
     }
   }
