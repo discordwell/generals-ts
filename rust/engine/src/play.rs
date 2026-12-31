@@ -107,7 +107,15 @@ fn putTemplate(rules: &mut Rules, page: &mut FromPage, it: &HandedTemplate) -> T
         modules.push(ModuleInfo { class: ActiveBody::NUMBER, data: rules.moduleDatas.add(data), ..Default::default() })
     }
     if it.hasAI {
-        modules.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: rules.moduleDatas.add(AIUpdateModuleData::default()), ..Default::default() })
+        // Its locomotors and its physics as the rules have them. What dozers, trucks and jets do beside driving comes with their classes.
+        let name = key(rules, &it.name);
+        let real = rules.TheThingFactory.find(name);
+        for info in if real.is_some() { rules.TheThingFactory[real].m_behaviorModuleInfo.clone() } else { vec![] } {
+            if info.class == PhysicsBehavior::NUMBER || logic::isAI(info.class) {
+                let class = if info.class == PhysicsBehavior::NUMBER { info.class } else { AIUpdateInterface::NUMBER };
+                modules.push(ModuleInfo { class, ..info })
+            }
+        }
     }
     let template = ThingTemplate {
         m_nameString: it.name.clone(),
@@ -126,11 +134,8 @@ fn putTemplate(rules: &mut Rules, page: &mut FromPage, it: &HandedTemplate) -> T
     let place = at.index();
     page.geometry.resize(page.geometry.len().max(place + 1), GeometryInfo::default());
     page.weapons.resize(page.geometry.len(), Default::default());
-    page.locomotors.resize(page.geometry.len(), Default::default());
     page.geometry[place] = it.geometry.clone();
     page.weapons[place] = it.weapons.each_ref().map(|name| if name.is_empty() { WeaponTemplateRef::NONE } else { rules.findWeaponTemplate(name) });
-    let locomotor = key(rules, &it.locomotor);
-    page.locomotors[place] = if it.locomotor.is_empty() { LocomotorTemplateRef::NONE } else { rules.TheLocomotorStore.find(locomotor) };
     at
 }
 

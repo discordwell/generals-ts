@@ -29,28 +29,30 @@ fn x(w: &World, who: Obj) -> Real {
 /// Two tanks of player 0 and one of player 1, 200 apart in y.
 fn scene(threads: usize) -> (World, Vec<Obj>) {
     let mut rules = Rules::default();
-    let text = "Locomotor Treads\n Speed = 60\n TurnRate = 720\nEnd\nWeapon Gun\n PrimaryDamage = 60\n AttackRange = 150\n AcceptableAimDelta = 5\n DelayBetweenShots = 100\nEnd\n";
+    let text = "Locomotor Treads\n Surfaces = GROUND\n Speed = 60\n TurnRate = 720\n Acceleration = 600\n Braking = 600\n Appearance = TREADS\n StickToGround = Yes\nEnd\nWeapon Gun\n PrimaryDamage = 60\n AttackRange = 150\n AcceptableAimDelta = 5\n DelayBetweenShots = 100\nEnd\n";
     let mut bytes = text.as_bytes().to_vec();
     INI::ready(&mut bytes);
     INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
     let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
-    let ai = rules.moduleDatas.add(AIUpdateModuleData::default());
+    let treads = key(&mut rules, b"Treads");
+    let locomotors = vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![rules.TheLocomotorStore.find(treads)])];
+    let ai = rules.moduleDatas.add(AIUpdateModuleData { m_locomotorTemplates: locomotors, ..Default::default() });
+    let physics = rules.moduleDatas.add(PhysicsBehaviorModuleData::default());
     let template = ThingTemplate {
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
         m_behaviorModuleInfo: vec![
             ModuleInfo { class: ActiveBody::NUMBER, data: body, ..Default::default() },
             ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai, ..Default::default() },
+            ModuleInfo { class: PhysicsBehavior::NUMBER, data: physics, ..Default::default() },
         ],
         ..Default::default()
     };
     let tank = key(&mut rules, b"Tank");
     let tank = rules.TheThingFactory.put(tank, template, false);
-    let treads = key(&mut rules, b"Treads");
     let page = FromPage {
         geometry: vec![GeometryInfo::default()],
         weapons: vec![[rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE]],
-        locomotors: vec![rules.TheLocomotorStore.find(treads)],
     };
     let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
     w.put(page);

@@ -42,6 +42,7 @@ fn fill() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         moving::fill();
+        ai::fill();
         damage::fill();
         weapons::fill();
         thing::fill();
@@ -53,6 +54,11 @@ fn fill() {
         slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
         slots::Player_scoreTheKill.fill(scoreTheKill)
     })
+}
+
+/// Whether modules of this class are AIUpdateInterface or derived from it.
+pub fn isAI(class: u16) -> bool {
+    class == classes::AI_UPDATE_INTERFACE || MODULES.iter().any(|it| it.class.number == class && it.class.bases.contains(&classes::AI_UPDATE_INTERFACE))
 }
 
 /// A ground that is a function: what TerrainLogic will be.

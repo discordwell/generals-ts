@@ -98,6 +98,28 @@ impl PhysicsBehavior {
         self.m_yawRate *= factor;
         self.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, self.m_pitchRate != 0.0 || self.m_rollRate != 0.0 || self.m_yawRate != 0.0)
     }
+    pub fn scrubVelocityZ(&mut self, desiredVelocity: Real) {
+        if desiredVelocity.abs() < 0.001 {
+            self.m_vel.z = 0.0
+        } else if desiredVelocity < 0.0 && self.m_vel.z < desiredVelocity || desiredVelocity > 0.0 && self.m_vel.z > desiredVelocity {
+            self.m_vel.z = desiredVelocity
+        }
+        self.m_velMag = INVALID_VEL_MAG
+    }
+    pub fn scrubVelocity2D(&mut self, desiredVelocity: Real) {
+        if desiredVelocity < 0.001 {
+            (self.m_vel.x, self.m_vel.y) = (0.0, 0.0)
+        } else {
+            let curVelocity = Sqrt(self.m_vel.x * self.m_vel.x + self.m_vel.y * self.m_vel.y);
+            if desiredVelocity > curVelocity {
+                return;
+            }
+            let part = desiredVelocity / curVelocity;
+            self.m_vel.x *= part;
+            self.m_vel.y *= part
+        }
+        self.m_velMag = INVALID_VEL_MAG
+    }
     /// It keeps the answer until the velocity changes.
     pub fn getVelocityMagnitude(&mut self) -> Real {
         if self.m_velMag == INVALID_VEL_MAG {

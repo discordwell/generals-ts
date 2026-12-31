@@ -24,7 +24,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::{Coord2D, Coord3D, ICoord3D};
 use math::matrix3d::Matrix3D;
-use math::trig::{Cos, Sin};
+use math::trig::{Cos, Sin, normalizeAngle};
 use math::vector3::Vector3;
 use std::sync::Arc;
 use text::AsciiString;
@@ -32,6 +32,8 @@ use world::{BehaviorModule, Idx, W};
 use xfer::State;
 
 const VALID_DIRVECTOR: i32 = 1;
+/// m_cachedAngle is that of m_transform, and not the one that somebody has set.
+const ANGLE_OF_TRANSFORM: i32 = 2;
 fields! {
     /// The base class of Object and Drawable: its template and where it is.
     #[derive(Clone)]
@@ -68,14 +70,32 @@ impl Thing {
     }
     /// Of setTransformMatrix what the thing knows of itself. `Object::setTransformMatrix` does the rest.
     pub fn keepTransform(&mut self, mx: &Matrix3D) {
-        let hasTurned = mx[0][0] != self.m_transform[0][0] || mx[1][0] != self.m_transform[1][0];
+        // A 0 has a sign, which counts for the angle.
+        let isSame = mx[0][0] == self.m_transform[0][0] && mx[1][0] == self.m_transform[1][0] && mx[1][0] != 0.0;
         self.m_transform = *mx;
         let at = mx.Get_Translation();
         self.m_cachedPos = Coord3D { x: at.X, y: at.Y, z: at.Z };
-        if hasTurned {
+        if !isSame || self.m_cacheFlags & ANGLE_OF_TRANSFORM == 0 {
             self.m_cachedAngle = mx.Get_Z_Rotation();
             self.m_cacheFlags = 0
         }
+        self.m_cachedDirVector = self.getUnitDirectionVector2D();
+        self.m_cacheFlags = VALID_DIRVECTOR | ANGLE_OF_TRANSFORM
+    }
+    /// The same of setOrientation. `aligned`: the matrix of one that lies on the slope of the ground.
+    pub fn keepOrientation(&mut self, angle: Real, aligned: Option<&Matrix3D>) {
+        let at = self.m_transform.Get_Translation();
+        let pos = Coord3D { x: at.X, y: at.Y, z: at.Z };
+        self.m_transform = aligned.copied().unwrap_or_else(|| {
+            let z = Coord3D { x: 0.0, y: 0.0, z: 1.0 };
+            let u = Coord3D { x: Cos(angle), y: Sin(angle), z: 0.0 };
+            let y = Coord3D::crossProduct(&z, &u);
+            let x = Coord3D::crossProduct(&y, &z);
+            Matrix3D::new(x.x, y.x, z.x, pos.x, x.y, y.y, z.y, pos.y, x.z, y.z, z.z, pos.z)
+        });
+        self.m_cachedAngle = normalizeAngle(angle);
+        self.m_cachedPos = pos;
+        self.m_cacheFlags = 0;
         self.m_cachedDirVector = self.getUnitDirectionVector2D();
         self.m_cacheFlags = VALID_DIRVECTOR
     }
@@ -302,6 +322,9 @@ impl Object {
             (Some(mine), Some(his)) => w.the::<PlayerList>().getRelationship(w[mine].m_player, w[his].m_player),
             _ => Relationship::NEUTRAL,
         }
+    }
+    pub fn isMobile(w: &W, this: Obj) -> bool {
+        !Self::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE) && !w[this].m_disabledMask.any()
     }
     /// The answer of the ground is a question to a crate above: see calls.rs.
     pub fn getHeightAboveTerrain(w: &W, this: Obj) -> Real {

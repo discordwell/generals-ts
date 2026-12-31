@@ -24,6 +24,10 @@ use fields::fields;
 use math::basetype::{Coord2D, Coord3D};
 use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
 
+/// How wide a cell of the path finder is.
+pub const PATHFIND_CELL_SIZE: i32 = 10;
+pub const PATHFIND_CLOSE_ENOUGH: Real = 1.0;
+
 fields! {
     #[derive(Clone)]
     pub struct PathNode, state {

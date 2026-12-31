@@ -13,6 +13,7 @@ enums = { path = "../enums" }
 fields = { path = "../fields" }
 math = { path = "../math" }
 members = { path = "../members" }
+moving = { path = "../moving" }
 object = { path = "../object" }
 rules = { path = "../rules" }
 world = { path = "../world" }

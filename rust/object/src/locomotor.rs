@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: Locomotor.h and LocomotorSet.h: what of its way to move a unit remembers. The templates are in the crate `rules`, and what a locomotor does is in `moving`.
 
 use crate::*;
+use enums::Locomotor_LocoFlag;
 use fields::fields;
 use math::basetype::Coord3D;
 use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
@@ -42,6 +43,19 @@ fields! {
         m_offsetIncrement: Real, save;
         /// In a file it stands before all this, written by its set.
         m_template: LocomotorTemplateRef, state;
+    }
+}
+impl Locomotor {
+    /// The C++ keeps an OVERRIDE<LocomotorTemplate>: whoever reads the template gets its last override.
+    pub fn template<'a>(&self, w: &W<'a>) -> &'a LocomotorTemplate {
+        let store = &rules(w).TheLocomotorStore;
+        &store[store.getFinalOverride(self.m_template)]
+    }
+    pub fn getFlag(&self, f: Locomotor_LocoFlag) -> bool {
+        self.m_flags & (1 << f.0) != 0
+    }
+    pub fn setFlag(&mut self, f: Locomotor_LocoFlag, b: bool) {
+        if b { self.m_flags |= 1 << f.0 } else { self.m_flags &= !(1 << f.0) }
     }
 }
 fields! {

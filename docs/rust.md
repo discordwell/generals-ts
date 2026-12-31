@@ -127,7 +127,7 @@ An interface is written with `virtuals!` (`object/src/modules.rs`). A new class 
 
 ### States
 
-A machine is plain numbers in the row of whoever has it: which state, until when it sleeps, its goal. What a state does and where it leads is the same for all, and stands in a table: `ai/src/statemachine.rs` runs it, `ai/src/aistates.rs` has the attack as the example. What a state
+A machine is plain numbers in the row of whoever has it: which state, until when it sleeps, its goal. What a state does and where it leads is the same for all, and stands in a table: `object/src/machine.rs` runs it, `ai/src/aistatemachine.rs` has the states that every AI has, `ai/src/aistates.rs` the attack. What a state
 remembers lies in the row too, and is set back when the state is entered: no turn makes or deletes a machine.
 
 ### Saving, the judge's dump, the whole state
@@ -164,6 +164,15 @@ Counters for a player and a cell exist only in the squares of the map where some
 number, and tests run on one, three and eight, and with every batch from its end (`World::backwards`).
 
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
+
+### What is open
+
+What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
+
+- **Ways:** everybody drives in a straight line, through everything (`moving/src/straight.rs`), and nobody makes way for anybody or is held up by him.
+- **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
+- **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
+- **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
 
 ## Building
 
@@ -320,8 +329,14 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `world` | Rows, references, turns and deeds, both orders, the heap, the whole state as bytes: what every rule stands on |
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
+<<<<<<< HEAD
 | `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
 | `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
+=======
+| `moving` | Locomotors of all kinds, physics, and a way as somebody follows it |
+| `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
+| `damage`, `weapons`, `contain` | The areas, each with its first modules: bodies, death and merit; whom a shot hits; houses |
+>>>>>>> 9bd578bd (Units of the Rust engine drive: the original's locomotors for wheels, treads, legs, wings and rockets, AIUpdateInterface with its machine of states (idle, move, follow a path, tighten, face, dead), its orders and its way, from which it takes the point to steer for. Until the path finder is there the way is a straight line. How long something takes is said in frames of thirty a second and turned into steps in one place)
 | `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |

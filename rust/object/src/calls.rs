@@ -121,6 +121,16 @@ calls! {
     fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
     // ground, partition
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
+    /// If the ground there is under water: how high the water stands.
+    fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
+    fn TerrainLogic_getHighestLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
+    fn TerrainLogic_getLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
+    /// Where one may play: from the lower corner to the upper one
+    fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
+    fn TerrainLogic_getMaximumPathfindExtent(w: &W) -> Region3D = EVERYWHERE;
+    /// Thing::setPosition and setOrientation for KINDOF_STICK_TO_TERRAIN_SLOPE: with the height of the ground, and as steep.
+    fn TerrainLogic_alignOnTerrain(w: &W, angle: Real, pos: &Coord3D) -> Option<Matrix3D> = None;
+    fn PartitionManager_getGroundOrStructureHeight(w: &W, x: Real, y: Real) -> Real = 0.0;
     /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the search.
     fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> = Vec::new();
     /// PartitionManager::getClosestObjects without its filters, with the square of each distance. `of`: only what belongs to one of these players, a bit for each; where they have nothing the search is over at once. The ways to call
@@ -132,20 +142,67 @@ calls! {
     /// PartitionManager::iteratePotentialCollisions: everything that would touch this shape
     fn PartitionManager_iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: Real, use2D: bool) -> Vec<Obj> = Vec::new();
     fn PartitionManager_geomCollidesWithGeom(w: &W, pos1: &Coord3D, geom1: &GeometryInfo, angle1: Real, pos2: &Coord3D, geom2: &GeometryInfo, angle2: Real) -> bool = false;
-    /// The ground, and on it the tallest building there
-    fn PartitionManager_getGroundOrStructureHeight(w: &W, x: Real, y: Real) -> Real = 0.0;
-    /// Where one may play: from the lower corner to the upper one
-    fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
     /// Only the ground counts.
     fn TerrainLogic_isClearLineOfSight(w: &W, pos: &Coord3D, posOther: &Coord3D) -> bool = true;
     /// The two points at which a bridge is shot at
     fn TerrainLogic_getBridgeAttackPoints(w: &W, bridge: Obj) -> Option<[Coord3D; 2]> = None;
     /// CellShroudStatus of the thing for a player: OBJECTSHROUD_CLEAR and so on
     fn Object_getShroudedStatus(w: &W, this: Obj, player: u8) -> ObjectShroudStatus = ObjectShroudStatus::OBJECTSHROUD_CLEAR;
-    // ways
     /// Whether something stands between them that a shot does not go over: the owner's, or an ally's or neutral building
     fn Pathfinder_isAttackViewBlockedByObstacle(w: &W, attacker: Obj, attackerPos: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D) -> bool = false;
     fn Pathfinder_isViewBlockedByObstacle(w: &W, obj: Obj, objOther: Obj) -> bool = false;
+    /// How far a flight deck lies above the sea.
+    fn Object_getCarrierDeckHeight(w: &W, this: Obj) -> Real = 0.0;
+    // ways: class Pathfinder. Whoever asks is the one whose turn it is.
+    /// May somebody with this locomotor be there? Asked for the ground only.
+    fn Pathfinder_validMovementTerrain(w: &W, layer: PathfindLayerEnum, locomotor: &Locomotor, pos: &Coord3D) -> bool = true;
+    fn Pathfinder_validMovementPosition(w: &W, isCrusher: bool, layer: PathfindLayerEnum, surfaces: u32, pos: &Coord3D) -> bool = true;
+    /// Can one go there in a straight line?
+    fn Pathfinder_isLinePassable(w: &W, obj: Obj, surfaces: u32, layer: PathfindLayerEnum, from: &Coord3D, to: &Coord3D, blocked: bool, allowPinched: bool) -> bool = true;
+    /// The place in the set of the fastest one of all that can be used there.
+    fn Pathfinder_chooseBestLocomotorForPosition(w: &W, layer: PathfindLayerEnum, set: Mine<LocomotorSet>, pos: &Coord3D) -> Option<u32> = Some(0);
+    fn Pathfinder_getCellType(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellType = PathfindCell_CellType::CELL_CLEAR;
+    fn Pathfinder_isPinched(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> bool = false;
+    fn Pathfinder_clientSafeQuickDoesPathExist(w: &W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D) -> bool = true;
+    /// He waits for a way, and `AIUpdateInterface_doPathfind` is called when it is his turn: after all modules have had theirs.
+    fn Pathfinder_queueForPath(w: &mut W);
+    // `ignore`: a building that is not in the way, m_ignoreObstacleID.
+    fn Pathfinder_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> = None;
+    fn Pathfinder_findClosestPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &mut Coord3D, blocked: bool, pathCostMultiplier: Real, moveAllies: bool, ignore: ObjectID) -> Option<Path> = None;
+    /// The end of his own way and a new beginning
+    fn Pathfinder_patchPath(w: &mut W, set: Mine<LocomotorSet>, blocked: bool, ignore: ObjectID) -> Option<Path> = None;
+    /// To where he can shoot at him, or at the place
+    fn Pathfinder_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<Path> = None;
+    fn Pathfinder_findSafePath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, repulsorPos1: &Coord3D, repulsorPos2: &Coord3D, repulsorRadius: Real) -> Option<Path> = None;
+    fn Pathfinder_getAircraftPath(w: &mut W, to: &Coord3D) -> Option<Path> = None;
+    /// Out of the way of somebody else, and of a second one
+    fn Pathfinder_getMoveAwayFromPath(w: &mut Now, other: Obj, pathToAvoid: Idx<Path>, other2: Option<Obj>, pathToAvoid2: Option<Idx<Path>>) -> Option<Path> = None;
+    /// Whoever stands on his way is told to let him pass.
+    fn Pathfinder_moveAllies(w: &mut W);
+    fn Pathfinder_moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D);
+    /// To the nearest place that is free, so that nobody stands on somebody else
+    /// `groupDest`: where his whole group goes, so that he looks on the side of that.
+    fn Pathfinder_adjustDestination(w: &mut W, set: Mine<LocomotorSet>, dest: &mut Coord3D, groupDest: Option<&Coord3D>) -> bool = true;
+    fn Pathfinder_adjustToPossibleDestination(w: &mut W, set: Mine<LocomotorSet>, dest: &mut Coord3D) -> bool = true;
+    fn Pathfinder_snapClosestGoalPosition(w: &W, pos: &mut Coord3D);
+    fn Pathfinder_snapPosition(w: &W, pos: &mut Coord3D);
+    /// The middle of the cells that he has taken
+    fn Pathfinder_goalPosition(w: &W) -> Option<Coord3D> = None;
+    fn Pathfinder_updateGoal(w: &mut W, goal: &Coord3D, layer: PathfindLayerEnum);
+    fn Pathfinder_removeGoal(w: &mut W);
+    fn Pathfinder_updatePos(w: &mut W, pos: &Coord3D);
+    /// He is on a bridge now, or no more.
+    fn Pathfinder_updateLayer(w: &mut W, layer: PathfindLayerEnum);
+    // ai
+    /// MoodActionAdjustment
+    fn AIUpdateInterface_getMoodMatrixActionAdjustment(w: &W, this: Idx<AIUpdateInterface>, action: MoodMatrixAction) -> u32 = 0;
+    /// MoodMatrixParameters
+    fn AIUpdateInterface_getMoodMatrixValue(w: &W, this: Idx<AIUpdateInterface>) -> u32 = 0;
+    /// Somebody he can see who frightens him
+    fn AI_findClosestRepulsor(w: &W) -> Option<Obj> = None;
+    /// Its object is dead: it lies down and does nothing more.
+    fn AIUpdateInterface_markAsDead(w: &mut W, this: Mine<AIUpdateInterface>);
+    fn AIUpdateInterface_doPathfind(w: &mut W, this: Mine<AIUpdateInterface>);
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
     fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);
@@ -216,7 +273,25 @@ pub fn setTransformMatrix(w: &mut W, mx: &Matrix3D) {
 }
 /// Object::setPosition for the one whose turn it is.
 pub fn setPosition(w: &mut W, pos: &Coord3D) {
-    let mut mx = w[w.me()].m_transform;
-    mx.Set_Translation(&vector(pos));
-    setTransformMatrix(w, &mx)
+    let me = w.me();
+    if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_STICK_TO_TERRAIN_SLOPE)
+        && let Some(mx) = TerrainLogic_alignOnTerrain(w, w[me].getOrientation(), pos)
+    {
+        return setTransformMatrix(w, &mx);
+    }
+    let thing = &mut w[me].base;
+    thing.m_transform.Set_Translation(&vector(pos));
+    thing.m_cachedPos = *pos;
+    Object_reactToTransformChange(w, me)
+}
+/// Object::setOrientation for the one whose turn it is.
+pub fn setOrientation(w: &mut W, angle: Real) {
+    let me = w.me();
+    let aligned = if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_STICK_TO_TERRAIN_SLOPE) {
+        TerrainLogic_alignOnTerrain(w, angle, w[me].getPosition())
+    } else {
+        None
+    };
+    w[me].keepOrientation(angle, aligned.as_ref());
+    Object_reactToTransformChange(w, me)
 }

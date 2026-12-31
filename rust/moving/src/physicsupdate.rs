@@ -35,7 +35,7 @@ const MIN_AERO_FRICTION: Real = 0.0;
 const MIN_NON_AERO_FRICTION: Real = 0.01;
 const MAX_FRICTION: Real = 0.99;
 const STUN_RELIEF_EPSILON: Real = 0.5;
-const MOTIVE_FRAMES: u32 = 10;
+const MOTIVE_FRAMES: i32 = LOGICFRAMES_PER_SECOND / 3;
 
 fn isVerySmall3D(v: &Coord3D) -> bool {
     const THRESH: Real = 0.01;
@@ -101,7 +101,7 @@ impl PhysicsBehavior {
     pub fn applyMotiveForce(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D) {
         w[this].m_motiveForceExpires = 0; // make it accept this force unquestioningly :)
         Self::applyForce(w, this, force);
-        w[this].m_motiveForceExpires = w.getFrame() + MOTIVE_FRAMES
+        w[this].m_motiveForceExpires = w.getFrame() + frames(w, MOTIVE_FRAMES)
     }
 
     /// Apply a shockwave force at the object's CG
@@ -438,6 +438,20 @@ impl PhysicsBehavior {
                 w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_SPLATTED, true)
             }
         })
+    }
+
+    /// How fast it goes the way that it looks: less than 0 when it goes backwards.
+    pub fn getForwardSpeed2D(w: &W, this: Mine<PhysicsBehavior>) -> Real {
+        let (dir, vel) = (w[w.me()].getUnitDirectionVector2D(), w[this].m_vel);
+        let (vx, vy) = (vel.x * dir.x, vel.y * dir.y);
+        let speed = Sqrt(vx * vx + vy * vy);
+        if vx + vy >= 0.0 { speed } else { -speed }
+    }
+    pub fn getForwardSpeed3D(w: &W, this: Mine<PhysicsBehavior>) -> Real {
+        let (dir, vel) = (w[w.me()].getTransformMatrix().Get_X_Vector(), w[this].m_vel);
+        let (vx, vy, vz) = (vel.x * dir.X, vel.y * dir.Y, vel.z * dir.Z);
+        let speed = Sqrt(vx * vx + vy * vy + vz * vz);
+        if vx + vy + vz >= 0.0 { speed } else { -speed }
     }
 
     fn calcSleepTime(w: &W, this: Mine<PhysicsBehavior>) -> SleepTime {

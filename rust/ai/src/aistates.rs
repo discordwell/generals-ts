@@ -18,12 +18,13 @@
 
 //! Translated to Rust and changed: of AIStates.cpp the attack with its machine: aim, fire, aim again. Whoever attacks stands still so far: to pursue and to approach needs the path finder.
 
-use crate::statemachine::{EXIT_MACHINE_WITH_FAILURE, *};
+use crate::*;
 use enums::*;
+use math::basetype::Coord3D;
 use math::trig::normalizeAngle;
 use math::wwmath::WWMath;
 use members::members;
-use object::*;
+use object::{EXIT_MACHINE_WITH_FAILURE, *};
 use weapons::{ObjectWeapons, Target, WeaponMembers};
 
 const CHASE_TARGET: u32 = AttackStateMachine_StateType::CHASE_TARGET.0 as u32;
@@ -58,13 +59,13 @@ const STATES: &[State<AIAttackState>] = &[
         failure: AIM_AT_TARGET,
         conditions: CONDITIONS,
     },
-    // What immobile things have in the original in the place of a pursuit.
+    // Until there are the states that approach and pursue: straight to him until he is in range.
     State {
         id: CHASE_TARGET,
-        onEnter: |_, _| Failure,
-        update: |_, _| Failure,
-        onExit: |_, _, _| {},
-        success: EXIT_MACHINE_WITH_FAILURE,
+        onEnter: chase::onEnter,
+        update: chase::update,
+        onExit: chase::onExit,
+        success: AIM_AT_TARGET,
         failure: EXIT_MACHINE_WITH_FAILURE,
         conditions: &[],
     },
@@ -90,6 +91,48 @@ fn cannotPossiblyAttackObject(w: &W, this: Attack) -> bool {
     ATTACK.getGoalObject(w, this).is_some_and(|victim| !w[this].m_isForceAttacking && Object::getRelationship(w, w.me().idx(), victim) == Relationship::ALLIES)
 }
 
+/// In place of AIAttackApproachTargetState and AIAttackPursueTargetState
+mod chase {
+    use super::*;
+    const CLASS: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
+
+    fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
+        let attack: Attack = w.mine(w[ai].m_attackState.expect("a unit gets it when it is made"));
+        &mut w[attack].m_moveTo
+    }
+    fn goal(w: &W, this: Attack) -> Coord3D {
+        ATTACK.getGoalObject(w, this).map_or(w[this].m_attackMachine.m_goalPosition, |victim| *w[victim].getPosition())
+    }
+    pub fn onEnter(w: &mut W, this: Attack) -> StateReturn {
+        let Some(ai) = myAI(w) else { return Failure };
+        if !Object::isMobile(w, w.me().idx()) || AIUpdateInterface::getCurLocomotor(w, ai).is_none() {
+            return Failure;
+        }
+        let goal = goal(w, this);
+        w[this].m_moveTo.m_goalPosition = goal;
+        w[this].m_moveTo.m_adjustDestinations = false;
+        internalMoveTo::onEnter(w, ai, &CLASS)
+    }
+    pub fn update(w: &mut W, this: Attack) -> StateReturn {
+        let me = w.me().idx();
+        let (Some(ai), Some(weapon)) = (myAI(w), w[me].getCurrentWeapon()) else { return Failure };
+        match ATTACK.getGoalObject(w, this) {
+            Some(victim) if w[victim].isEffectivelyDead() => return Failure,
+            Some(victim) if Weapon::isWithinAttackRange(w, weapon, me, victim) => return Success,
+            None if w[this].m_isAttackingObject => return Failure,
+            _ => {}
+        }
+        let goal = goal(w, this);
+        w[this].m_moveTo.m_goalPosition = goal;
+        internalMoveTo::update(w, ai, &CLASS)
+    }
+    pub fn onExit(w: &mut W, _: Attack, status: StateExitType) {
+        if let Some(ai) = myAI(w) {
+            internalMoveTo::onExit(w, ai, status, &CLASS)
+        }
+    }
+}
+
 /// AIAttackAimAtTargetState
 mod aim {
     use super::*;
@@ -98,7 +141,7 @@ mod aim {
         // contained by AIAttackState, so no separate timer
         let source = w.me();
         let (Some(sourceAI), Some(weapon)) = (myAI(w), w[source].getCurrentWeapon()) else { return Failure }; // can't happen.
-        w[this].m_canTurnInPlace = w[sourceAI].m_canTurnInPlace;
+        w[this].m_canTurnInPlace = AIUpdateInterface::getCurLocomotor(w, sourceAI).is_some_and(|loco| loco.template(w).m_minSpeed == 0.0);
         let victim = ATTACK.getGoalObject(w, this);
 
         // If the object is garrisoning a building, then we want to force the object to move to the best fire point, check if it's in firing range, and if not move it back so another unit with longer range can!
@@ -127,7 +170,7 @@ mod aim {
             && w[this].m_setLocomotor
             && let Some(ai) = myAI(w)
         {
-            w[ai].m_locomotorGoalAngle = None
+            w[ai].setLocomotorGoalNone()
         }
         setStatus(w, ObjectStatusTypes::OBJECT_STATUS_IS_AIMING_WEAPON, false)
     }
@@ -150,9 +193,9 @@ mod aim {
         let aimDelta = if aimDelta < REL_THRESH { REL_THRESH } else { aimDelta };
 
         if !w[this].m_canTurnInPlace {
-            w[sourceAI].m_locomotorGoalPosition = Some(target)
+            w[sourceAI].setLocomotorGoalPositionExplicit(&target)
         } else if relAngle.abs() > aimDelta {
-            w[sourceAI].m_locomotorGoalAngle = Some(angle + relAngle);
+            w[sourceAI].setLocomotorGoalOrientation(angle + relAngle);
             w[this].m_setLocomotor = true
         }
         if relAngle.abs() < aimDelta {
@@ -173,11 +216,15 @@ mod aim {
 
     /// AIUpdateInterface::addTargeter: he hears of it, and does it himself.
     fn addTargeter(w: &mut W, victim: Obj) {
-        w.tell(rank::ORDER, victim, |w| {
-            if let Some(ai) = myAI(w) {
-                w[ai].m_targeters += 1
-            }
-        })
+        // Hardly anybody wants to know.
+        if w[victim].m_ai.is_some_and(|ai| AIInterface::countsTargeters(w, ai)) {
+            let me = w.getID(w.me().idx());
+            w.tell(rank::ORDER, victim, move |w| {
+                if let Some(ai) = myAI(w) {
+                    AIInterface::addTargeter(w, ai, me, true)
+                }
+            })
+        }
     }
 }
 
@@ -281,14 +328,14 @@ impl AIAttackState {
         w[this].m_isActive = true;
         if w[this].m_isAttackingObject {
             // tell the attack machine who the victim of the attack is
-            let victim = w.findObjectByID(w[ai].m_goalObjectID).filter(|victim| !w[*victim].isEffectivelyDead());
+            let victim = AIStateMachine::getGoalObject(w, ai.idx()).filter(|victim| !w[*victim].isEffectivelyDead());
             let Some(victim) = victim else { return Failure }; // we have nothing to attack!
             let (team, pos) = (w[victim].m_team, *w[victim].getPosition());
             let state = &mut w[this];
             (state.m_victimTeam, state.m_originalVictimPos) = (team, pos);
             ATTACK.setGoalObject(w, this, Some(victim))
         } else {
-            let pos = w[ai].m_locomotorGoalPosition.unwrap_or_default();
+            let pos = w[ai].m_stateMachine.m_goalPosition;
             let state = &mut w[this];
             (state.m_attackMachine.m_goalPosition, state.m_originalVictimPos) = (pos, pos)
         }
@@ -315,8 +362,7 @@ impl AIAttackState {
         let me = w.me();
         w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_ATTACKING, false);
         if let Some(ai) = myAI(w) {
-            let ai = &mut w[ai];
-            (ai.m_currentVictimID, ai.m_goalObjectID) = (ObjectID::INVALID_ID, ObjectID::INVALID_ID)
+            AIUpdateInterface::setCurrentVictim(w, ai, None)
         }
     }
 
@@ -325,7 +371,7 @@ impl AIAttackState {
         let me = w.me().idx();
         let Some(ai) = myAI(w) else { return Failure };
         if w[this].m_isAttackingObject {
-            let victim = w.findObjectByID(w[ai].m_goalObjectID).filter(|victim| !w[*victim].isEffectivelyDead());
+            let victim = AIStateMachine::getGoalObject(w, ai.idx()).filter(|victim| !w[*victim].isEffectivelyDead());
             let Some(victim) = victim else { return Success }; // my, that was easy
             let id = w.getID(victim);
             w[ai].m_currentVictimID = id;
@@ -353,80 +399,8 @@ impl AIAttackState {
 
     pub fn notifyNewVictimChosen(w: &mut W, this: Attack, victim: Obj) {
         // do NOT update m_originalVictimPos here. It's a new victim, not the original!
-        let (id, Some(ai)) = (w.getID(victim), myAI(w)) else { return };
-        w[ai].m_goalObjectID = id;
+        let Some(ai) = myAI(w) else { return };
+        AIStateMachine::setGoalObject(w, ai, Some(victim));
         ATTACK.setGoalObject(w, this, Some(victim))
-    }
-}
-
-#[members]
-impl AIUpdateInterface {
-    const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|w, this| AIUpdateInterface::constructor(w, own(this))),
-        destructor: Some(|w, this| AIUpdateInterface::destructor(w, own(this))),
-        update: Some(|w, this| AIUpdateInterface::update(w, this.cast())),
-        phase: Some(world::PHASE_INITIAL),
-        // who is held in a building goes on
-        disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
-        rows: Some(|w, this, isIn| AIUpdateInterface::rows(w, own(this), isIn)),
-        ..ModuleClass::of::<AIUpdateInterface>()
-    };
-
-    /// The rows that belong to it: a machine for an attack, its way and its locomotors.
-    fn constructor(w: &mut Now, this: Idx<AIUpdateInterface>) {
-        let Some(me) = w.owner::<_, Object>(this) else { return };
-        let (attack, states) = (w.add(AIAttackState::default(), me), w.add(AIStates::default(), me));
-        let (path, set) = (w.add(Path::default(), me), w.add(LocomotorSet::default(), me));
-        let isRider = Object::isKindOf(w, me, KindOfType::KINDOF_PORTABLE_STRUCTURE) && Object::isKindOf(w, me, KindOfType::KINDOF_CAN_ATTACK);
-        w[attack].m_canApproach = !Object::isKindOf(w, me, KindOfType::KINDOF_IMMOBILE) && !isRider;
-        let turrets = &data::<AIUpdateModuleData>(w, this).m_turretData;
-        let turret = |(i, data): (usize, &Option<Box<TurretAIData>>)| data.as_ref().map(|data| TurretAI::new(WhichTurretType(i as i32), data));
-        for (i, turret) in turrets.iter().enumerate().map(turret).enumerate() {
-            let turret = turret.map(|turret| w.add(turret, me));
-            w[this].m_turretAI[i] = turret
-        }
-        let ai = &mut w[this];
-        ai.m_stateMachine.m_defaultStateID = AIStateType::AI_IDLE.0 as u32;
-        (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(states), Some(path), Some(set), true)
-    }
-    fn destructor(w: &mut world::World, this: Idx<AIUpdateInterface>) {
-        let ai = &mut w[this];
-        let rows = (ai.m_attackState.take(), ai.m_path.take(), ai.m_locomotorSet.take(), std::mem::take(&mut ai.m_turretAI), ai.m_states.take());
-        rows.0.into_iter().for_each(|row| w.give_back(row));
-        rows.1.into_iter().for_each(|row| w.give_back(row));
-        rows.2.into_iter().for_each(|row| w.give_back(row));
-        rows.3.into_iter().flatten().for_each(|row| w.give_back(row));
-        rows.4.into_iter().for_each(|row| w.give_back(row))
-    }
-
-    /// Of `update` so far: whoever attacks goes on with it, and turns to where he is told to.
-    pub fn update(w: &mut W, this: Mine<AIUpdateInterface>) -> SleepTime {
-        if w[w.me()].isEffectivelyDead() {
-            return UPDATE_SLEEP_FOREVER;
-        }
-        if let Some(attack) = w[this].m_attackState.map(|it| w.mine(it))
-            && w[attack].m_isActive
-            && AIAttackState::update(w, attack) != Continue
-        {
-            AIAttackState::onExit(w, attack, StateExitType::EXIT_NORMAL)
-        }
-        crate::straight::update(w, this);
-        if let Some(angle) = w[this].m_locomotorGoalAngle.take() {
-            // Until there are locomotors: at once.
-            let mut mtx = w[w.me()].m_transform;
-            let turn = normalizeAngle(angle - w[w.me()].getOrientation());
-            mtx.Rotate_Z(turn);
-            setTransformMatrix(w, &mtx)
-        }
-        UPDATE_SLEEP_NONE
-    }
-
-    pub fn aiAttackObject(w: &mut W, this: Mine<AIUpdateInterface>, victim: Obj) {
-        let id = w.getID(victim);
-        w[this].m_goalObjectID = id;
-        if let Some(attack) = w[this].m_attackState.map(|it| w.mine(it)) {
-            AIAttackState::onEnter(w, attack);
-        }
-        w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
     }
 }

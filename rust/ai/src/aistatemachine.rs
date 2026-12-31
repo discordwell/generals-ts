@@ -1,0 +1,910 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: of AIStates.cpp the machine that every AI has, and its states that wait and move. Those that attack are in `aistates`.
+//!
+//! What a state remembers lies in the unit's row of AIStates. A state that is derived from another one calls the functions of that one, as the C++ does, and says in a [`MoveTo`] what it has instead of them.
+
+use crate::*;
+use bitflags::ModelConditionFlags;
+use enums::*;
+use math::basetype::{Coord2D, Coord3D, sqr};
+use moving::LocomotorMembers;
+use object::{INVALID_STATE_ID, *};
+use world::notYet;
+
+/// An AI whose turn it is.
+pub type Ai = Mine<AIUpdateInterface>;
+
+const AI_IDLE: u32 = AIStateType::AI_IDLE.0 as u32;
+fn idleCountdownDelay(w: &W) -> u32 {
+    frames(w, LOGICFRAMES_PER_SECOND * 2)
+}
+
+/// The states of AIStateMachine by their numbers, which is how they are found at once. The first one is the default state.
+pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as usize] = {
+    use AIStateType as S;
+    const fn state(
+        id: AIStateType,
+        onEnter: fn(&mut W, Ai) -> StateReturn,
+        update: fn(&mut W, Ai) -> StateReturn,
+        onExit: fn(&mut W, Ai, StateExitType),
+    ) -> State<AIUpdateInterface> {
+        State { id: id.0 as u32, onEnter, update, onExit, success: AI_IDLE, failure: AI_IDLE, conditions: &[] }
+    }
+    // Whoever is told to do what nobody has written yet stands still.
+    const fn missing(id: AIStateType, onEnter: fn(&mut W, Ai) -> StateReturn) -> State<AIUpdateInterface> {
+        state(id, onEnter, |_, _| Failure, |_, _, _| {})
+    }
+    macro_rules! later {
+        ($id:ident) => {
+            missing(S::$id, |_, _| {
+                notYet(stringify!($id));
+                Failure
+            })
+        };
+    }
+    let mut all = [State::waits(AI_IDLE, AI_IDLE, AI_IDLE); AIStateType::NUM_AI_STATES.0 as usize];
+    let list = [
+        state(S::AI_IDLE, idle::onEnter, idle::update, |_, _, _| {}),
+        state(S::AI_MOVE_TO, moveTo::onEnter, moveTo::update, |w, ai, status| internalMoveTo::onExit(w, ai, status, &moveTo::CLASS)),
+        later!(AI_FOLLOW_WAYPOINT_PATH_AS_TEAM),
+        later!(AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS),
+        later!(AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT),
+        later!(AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT),
+        state(S::AI_FOLLOW_PATH, |w, ai| followPath::onEnter(w, ai, false), followPath::update, followPath::onExit),
+        state(S::AI_FOLLOW_EXITPRODUCTION_PATH, |w, ai| followPath::onEnter(w, ai, true), followPath::update, followPath::onExit),
+        State::waits(S::AI_WAIT.0 as u32, AI_IDLE, AI_IDLE),
+        state(S::AI_ATTACK_POSITION, |w, ai| attack::onEnter(w, ai, false, false), attack::update, attack::onExit),
+        state(S::AI_ATTACK_OBJECT, |w, ai| attack::onEnter(w, ai, true, false), attack::update, attack::onExit),
+        state(S::AI_FORCE_ATTACK_OBJECT, |w, ai| attack::onEnter(w, ai, true, true), attack::update, attack::onExit),
+        later!(AI_ATTACK_AND_FOLLOW_OBJECT),
+        state(S::AI_DEAD, dead::onEnter, dead::update, dead::onExit),
+        later!(AI_DOCK),
+        later!(AI_ENTER),
+        later!(AI_GUARD),
+        later!(AI_HUNT),
+        later!(AI_WANDER),
+        later!(AI_PANIC),
+        later!(AI_ATTACK_SQUAD),
+        later!(AI_GUARD_TUNNEL_NETWORK),
+        later!(AI_GET_REPAIRED),
+        state(S::AI_MOVE_OUT_OF_THE_WAY, moveOutOfTheWay::onEnter, moveOutOfTheWay::update, moveOutOfTheWay::onExit),
+        state(S::AI_MOVE_AND_TIGHTEN, moveAndTighten::onEnter, moveAndTighten::update, |w, ai, status| {
+            internalMoveTo::onExit(w, ai, status, &moveAndTighten::CLASS)
+        }),
+        later!(AI_MOVE_AND_EVACUATE),
+        later!(AI_MOVE_AND_EVACUATE_AND_EXIT),
+        later!(AI_MOVE_AND_DELETE),
+        later!(AI_ATTACK_AREA),
+        later!(AI_HACK_INTERNET),
+        later!(AI_ATTACK_MOVE_TO),
+        later!(AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS),
+        later!(AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM),
+        state(S::AI_FACE_OBJECT, |w, ai| face::onEnter(w, ai, true), |w, ai| face::update(w, ai, true), |_, _, _| {}),
+        state(S::AI_FACE_POSITION, |w, ai| face::onEnter(w, ai, false), |w, ai| face::update(w, ai, false), |_, _, _| {}),
+        later!(AI_RAPPEL_INTO),
+        later!(AI_COMBATDROP),
+        later!(AI_EXIT),
+        later!(AI_PICK_UP_CRATE),
+        later!(AI_MOVE_AWAY_FROM_REPULSORS),
+        later!(AI_WANDER_IN_PLACE),
+        State::waits(S::AI_BUSY.0 as u32, AI_IDLE, AI_IDLE),
+        later!(AI_EXIT_INSTANTLY),
+        later!(AI_GUARD_RETALIATE),
+    ];
+    let mut i = 0;
+    while i < list.len() {
+        assert!(list[i].id == i as u32);
+        all[i] = list[i];
+        i += 1
+    }
+    all
+};
+pub const AI_STATE_MACHINE: Machine<AIUpdateInterface> =
+    Machine { machine: |ai| &ai.m_stateMachine, machine_mut: |ai| &mut ai.m_stateMachine, states: &AI_STATES };
+
+/// What the C++ asks and tells an AI's machine, m_stateMachine. A class of units with states of its own has another list of them: `AIInterface::getMachine`.
+pub struct AIStateMachine;
+impl AIStateMachine {
+    fn machine(w: &W, ai: Ai) -> &'static Machine<AIUpdateInterface> {
+        AIInterface::getMachine(w, ai.idx())
+    }
+    pub fn states(w: &W, ai: Ai) -> Mine<AIStates> {
+        w.mine(w[ai].m_states.expect("a unit gets them when it is made"))
+    }
+    pub fn initDefaultState(w: &mut W, ai: Ai) -> StateReturn {
+        Self::machine(w, ai).initDefaultState(w, ai)
+    }
+    pub fn clear(w: &mut W, ai: Ai) {
+        Self::machine(w, ai).clear(w, ai);
+        let states = Self::states(w, ai);
+        let states = &mut w[states];
+        states.m_goalPath.clear();
+        states.m_goalWaypoint = Default::default();
+        states.m_goalSquad = None;
+        AIUpdateInterface::wakeUpNow(w, ai)
+    }
+    pub fn setState(w: &mut W, ai: Ai, newState: AIStateType) -> StateReturn {
+        let old = w[ai].m_stateMachine.m_currentState;
+        let result = Self::machine(w, ai).setState(w, ai, newState.0 as u32);
+        if old != newState.0 as u32 {
+            AIUpdateInterface::wakeUpNow(w, ai)
+        }
+        result
+    }
+    pub fn setGoalObject(w: &mut W, ai: Ai, obj: Option<Obj>) {
+        Self::machine(w, ai).setGoalObject(w, ai, obj)
+    }
+    pub fn getGoalObject(w: &W, ai: Idx<AIUpdateInterface>) -> Option<Obj> {
+        w.findObjectByID(w[ai].m_stateMachine.m_goalObjectID)
+    }
+    pub fn setGoalPosition(w: &mut W, ai: Ai, pos: &Coord3D) {
+        Self::machine(w, ai).setGoalPosition(w, ai, pos)
+    }
+    /// Return path position at index "i"
+    pub fn getGoalPathPosition(w: &W, ai: Ai, i: i32) -> Option<Coord3D> {
+        w[Self::states(w, ai)].m_goalPath.get(usize::try_from(i).ok()?).copied()
+    }
+
+    fn endTemporaryState(w: &mut W, ai: Ai, status: StateExitType) {
+        let states = Self::states(w, ai);
+        let state = Self::machine(w, ai).state(w[states].m_temporaryState);
+        (state.onExit)(w, ai, status);
+        w[states].m_temporaryState = INVALID_STATE_ID
+    }
+    /// Change the temporary state of the machine, and number of frames limit.
+    pub fn setTemporaryState(w: &mut W, ai: Ai, newStateID: AIStateType, frameLimit: u32) -> StateReturn {
+        let states = Self::states(w, ai);
+        if w[states].m_temporaryState != INVALID_STATE_ID {
+            Self::endTemporaryState(w, ai, StateExitType::EXIT_RESET)
+        }
+        let newState = Self::machine(w, ai).state(newStateID.0 as u32);
+        w[states].m_temporaryState = newState.id;
+        let result = (newState.onEnter)(w, ai);
+        if result != Continue {
+            Self::endTemporaryState(w, ai, StateExitType::EXIT_NORMAL);
+            return result;
+        }
+        w[states].m_temporaryStateFramEnd = w.getFrame() + frameLimit.min(frames(w, 60 * LOGICFRAMES_PER_SECOND));
+        result
+    }
+    /// Run one step of the machine
+    pub fn updateStateMachine(w: &mut W, ai: Ai) -> StateReturn {
+        let states = Self::states(w, ai);
+        let temporary = w[states].m_temporaryState;
+        if temporary != INVALID_STATE_ID {
+            // execute this state
+            let mut status = (Self::machine(w, ai).state(temporary).update)(w, ai);
+            let now = w[states].m_temporaryState;
+            if now != temporary {
+                // The reference's repair: the update has ended this state itself, or put another one into its place. The original ends whatever is there now.
+                if now != INVALID_STATE_ID {
+                    return Continue;
+                }
+            } else {
+                if w[states].m_temporaryStateFramEnd < w.getFrame() && status == Continue {
+                    // ran out of time.
+                    status = Success
+                }
+                if status == Continue {
+                    return status;
+                }
+                Self::endTemporaryState(w, ai, StateExitType::EXIT_NORMAL)
+            }
+        }
+        Self::machine(w, ai).updateStateMachine(w, ai)
+    }
+}
+
+fn setModelCondition(w: &mut W, flag: ModelConditionFlagType, set: bool) {
+    let me = w.me();
+    w[me].m_modelCondition.set(flag, set)
+}
+
+/// AIIdleState
+mod idle {
+    use super::*;
+
+    /// Stake out our space.
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        AIUpdateInterface::resetNextMoodCheckTime(w, ai);
+        // reset the idle countdown so that we don't do expensive checks too often, randomized so we avoid spikes
+        let delay = idleCountdownDelay(w) as i32;
+        let m_initialSleepOffset = w.int(0, delay) as u16;
+        let states = AIStateMachine::states(w, ai);
+        w[states].m_idle = AIIdleState { m_initialSleepOffset, m_shouldLookForTargets: true, m_inited: true };
+        // never sleep at the start, since we have to do checkGoalPos first time thru
+        Continue
+    }
+
+    fn doInitIdleState(w: &mut W, ai: Ai) {
+        // Only do it once, but do it in the update cause onEnter for idle is called during object creation. jba.
+        let states = AIStateMachine::states(w, ai);
+        if !std::mem::replace(&mut w[states].m_idle.m_inited, false) {
+            return;
+        }
+        let ultraAccurate = AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE));
+        if AIInterface::isIdle(w, ai.idx()) && AIUpdateInterface::isDoingGroundMovement(w, ai) {
+            // If a unit is moving, and you hit stop, it forces it into the idle state. Depending where it is, it may be between pathfind grids.
+            // This is a bad thing. So it "cheat moves", to the nearest grid.
+            let me = w.me();
+            let goalPos = *w[me].getPosition();
+            // but only if we have a valid position.
+            if goalPos != Coord3D::default() {
+                let layer = w[me].m_layer;
+                Pathfinder_updateGoal(w, &goalPos, layer);
+                if !ultraAccurate && let Some(goalPos) = Pathfinder_goalPosition(w) {
+                    if w.getFrame() <= 1 {
+                        setPosition(w, &goalPos)
+                    }
+                    Pathfinder_updateGoal(w, &goalPos, layer)
+                }
+            }
+        }
+        w[ai].setLocomotorGoalNone();
+        AIUpdateInterface::setCurrentVictim(w, ai, None)
+    }
+
+    /// Just sit there.
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        doInitIdleState(w, ai);
+
+        let states = AIStateMachine::states(w, ai);
+        let oldSleepOffset = std::mem::take(&mut w[states].m_idle.m_initialSleepOffset);
+        let mut timeToSleep = idleCountdownDelay(w) + oldSleepOffset as u32;
+
+        // This state is used internally some places, so we don't necessarily want to be looking for targets
+        if w[states].m_idle.m_shouldLookForTargets && !w[ai].m_stateMachine.m_locked {
+            // if we are here, it's time to check again
+            let me = w.me();
+            // do repulsor logic
+            if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_CAN_BE_REPULSED) && AIInterface::isIdle(w, ai.idx()) && AI_findClosestRepulsor(w).is_some() {
+                AIStateMachine::setState(w, ai, AIStateType::AI_MOVE_AWAY_FROM_REPULSORS);
+                // since we just changed the state, it doesn't really matter what we return here.
+                return Continue;
+            }
+            w[ai].checkForCrateToPickup();
+
+            let isOut = [
+                DisabledType::DISABLED_PARALYZED,
+                DisabledType::DISABLED_UNMANNED,
+                DisabledType::DISABLED_EMP,
+                DisabledType::DISABLED_SUBDUED,
+                DisabledType::DISABLED_HACKED,
+            ];
+            if !isOut.iter().any(|kind| w[me].isDisabledByType(*kind)) {
+                // mood targeting
+                let moodAdjust = AIUpdateInterface_getMoodMatrixActionAdjustment(w, ai.idx(), MoodMatrixAction::MM_Action_Idle);
+                if moodAdjust & MoodActionAdjustment::MAA_Affect_Range_IgnoreAll.0 as u32 == 0 {
+                    // If we're supposed to attack based on mood, etc, then we will do so.
+                    if let Some(enemy) = AIUpdateInterface_getNextMoodTarget(w, ai, true, true) {
+                        AIUpdateInterface::aiAttackObject(w, ai, enemy, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI);
+                        // weird but true. return state_continue, because if we're here, we're actually an attack state
+                        return Continue;
+                    }
+                }
+            }
+
+            let (now, nextMoodCheckTime) = (w.getFrame(), w[ai].m_nextMoodCheckTime);
+            // if we need to look for targets, might need to sleep less.
+            if nextMoodCheckTime > now && nextMoodCheckTime - now < timeToSleep {
+                timeToSleep = nextMoodCheckTime - now;
+                // if we do this, save the random sleep offset for next time.
+                w[states].m_idle.m_initialSleepOffset = oldSleepOffset
+            }
+        }
+        Sleep(timeToSleep)
+    }
+}
+
+/// What a class derived from AIInternalMoveToState has of its own.
+pub struct MoveTo {
+    /// Where it remembers what AIInternalMoveToState has.
+    pub memory: for<'a> fn(&'a mut W<'_>, Ai) -> &'a mut AIInternalMoveToState,
+    /// (Re)compute a path to the goal position
+    pub computePath: fn(&mut W, Ai, &MoveTo) -> bool,
+}
+/// What all states use that are derived from it, but for the two that can be a temporary state while another one waits
+pub fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
+    let states = AIStateMachine::states(w, ai);
+    &mut w[states].m_following
+}
+
+/// AIInternalMoveToState: basic pathfinding and moving to a goal position. Not for direct use, but for deriving from.
+pub mod internalMoveTo {
+    use super::*;
+
+    /// Compare two positions to see if they are logically equal
+    fn isSamePosition(ourPos: &Coord3D, prevTargetPos: &Coord3D, curTargetPos: &Coord3D) -> bool {
+        // for pathfinding purposes, only care about 2d pos. (srj)
+        let diff = Coord2D { x: curTargetPos.x - prevTargetPos.x, y: curTargetPos.y - prevTargetPos.y };
+        let toTarget = Coord2D { x: curTargetPos.x - ourPos.x, y: curTargetPos.y - ourPos.y };
+        // Tolerance is (dist/10)squared.
+        const TOLERANCE_FACTOR: Real = 1.0 / 100.0;
+        let toleranceSqr = (toTarget.x * toTarget.x + toTarget.y * toTarget.y) * TOLERANCE_FACTOR;
+        diff.x * diff.x + diff.y * diff.y <= toleranceSqr
+    }
+
+    pub fn getAdjustsDestination(w: &mut W, ai: Ai, class: &MoveTo) -> bool {
+        !w[w.me()].testStatus(ObjectStatusTypes::OBJECT_STATUS_PARACHUTING)
+            && AIInterface::isAllowedToAdjustDestination(w, ai.idx())
+            && (class.memory)(w, ai).m_adjustDestinations
+    }
+    /// (Re)compute a path to the goal position, if we are on our own, or we are the leader of a group.
+    pub fn computePath(w: &mut W, ai: Ai, class: &MoveTo) -> bool {
+        let (adjusts, state) = (getAdjustsDestination(w, ai, class), (class.memory)(w, ai));
+        state.m_waitingForPath = true;
+        let goal = state.m_goalPosition;
+        AIUpdateInterface::requestPath(w, ai, &goal, adjusts);
+        w[ai].friend_startingMove();
+        true
+    }
+    pub fn forceRepath(w: &mut W, ai: Ai, class: &MoveTo) {
+        let repathTime = frames(w, AIInternalMoveToState_MIN_REPATH_TIME);
+        let state = (class.memory)(w, ai);
+        state.m_pathGoalPosition = Coord3D { x: -100.0, y: -100.0, z: -100.0 };
+        state.m_pathTimestamp = repathTime.wrapping_neg()
+    }
+
+    /// We are initiating a moveTo action. Pathfind from m_goalPosition to goal.
+    pub fn onEnter(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
+        let me = w.me();
+        let waits = w[ai].m_waitingForPath;
+        (class.memory)(w, ai).m_waitingForPath = waits;
+        if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_IMMOBILE) {
+            return Failure;
+        }
+        let isUltraAccurate = AIUpdateInterface::withCurLocomotor(w, ai, |loco, w| {
+            loco.startMove(w);
+            loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE)
+        });
+        if isUltraAccurate == Some(true) {
+            // if we're being ultra accurate, we can't adjust the destination. jba.
+            (class.memory)(w, ai).m_adjustDestinations = false
+        }
+        w[ai].friend_startingMove();
+
+        if w[me].m_physics.is_some_and(|physics| w[physics].isMotive(w.getFrame())) {
+            // If we were already moving, go immediately to the animation.
+            // This is so if you redirect a moving infantry or other animated model, he doesn't pop into idle for 1 frame.  jba.
+            // Determine if we are on a cliff cell... if so, use the climbing model condition instead of moving.
+            let isCliff = Pathfinder_getCellType(w, w[me].m_layer, w[me].getPosition()) == PathfindCell_CellType::CELL_CLIFF;
+            setModelCondition(w, if isCliff { ModelConditionFlagType::MODELCONDITION_CLIMBING } else { ModelConditionFlagType::MODELCONDITION_MOVING }, true)
+        } else if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_DOZER) && Object::isKindOf(w, me.idx(), KindOfType::KINDOF_HARVESTER) {
+            // Since the worker can go into its attack modelcondition in AIAttack::OnEnter(), it needs to get its
+            // moving modelcondition set timely enough to trigger a transition from conditionX into ATTACKING|MOVING...
+            setModelCondition(w, ModelConditionFlagType::MODELCONDITION_MOVING, true)
+        }
+
+        if getAdjustsDestination(w, ai, class) && !w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_RIDER8) {
+            let set = AIUpdateInterface::getLocomotorSet(w, ai);
+            let mut goal = (class.memory)(w, ai).m_goalPosition;
+            if !Pathfinder_adjustDestination(w, set, &mut goal, None) {
+                Pathfinder_snapClosestGoalPosition(w, &mut goal)
+            }
+            (class.memory)(w, ai).m_goalPosition = goal;
+            let layer = TerrainLogic_getLayerForDestination(w, &goal);
+            Pathfinder_updateGoal(w, &goal, layer)
+        }
+
+        // request a path to the destination
+        if !(class.computePath)(w, ai, class) {
+            w[ai].friend_endingMove();
+            return Failure;
+        }
+        // Target to stop at the end of this path. This value will be overriden by the FollowWaypoint ai state.
+        w[ai].m_pathExtraDistance = 0.0;
+        w[ai].m_desiredSpeed = FAST_AS_POSSIBLE;
+        Continue
+    }
+
+    /// We are leaving the moveTo state.
+    pub fn onExit(w: &mut W, ai: Ai, _: StateExitType, class: &MoveTo) {
+        let me = w.me();
+        w[ai].friend_endingMove();
+        let isUltraAccurate = AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE));
+        if isUltraAccurate && w[me].m_team.is_some() && AIUpdateInterface::isDoingGroundMovement(w, ai) {
+            let (goal, pos) = ((class.memory)(w, ai).m_goalPosition, *w[me].getPosition());
+            let (dx, dy) = (goal.x - pos.x, goal.y - pos.y);
+            // We are doing accurate ground movement, so make sure we end exactly at the goal.
+            if dx * dx + dy * dy < PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F {
+                w[ai].setFinalPosition(&goal)
+            }
+        }
+    }
+
+    /// Execute the moveTo behavior towards GoalPosition.
+    pub fn update(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
+        let (me, now) = (w.me(), w.getFrame());
+        let hasPath = w[ai].m_hasPath;
+        if (class.memory)(w, ai).m_waitingForPath {
+            // bump the timer.
+            (class.memory)(w, ai).m_pathTimestamp = now;
+            if w[ai].m_waitingForPath {
+                return Continue;
+            }
+            if !hasPath {
+                return Failure;
+            }
+            let state = (class.memory)(w, ai);
+            state.m_waitingForPath = false;
+            state.m_pathGoalPosition = state.m_goalPosition;
+            if getAdjustsDestination(w, ai, class) {
+                if let Some((pos, layer)) = AIUpdateInterface::endOfPath(w, ai) {
+                    Pathfinder_updateGoal(w, &pos, layer)
+                }
+            } else {
+                Pathfinder_removeGoal(w)
+            }
+        }
+
+        let mut forceRecompute = !hasPath;
+        if w[ai].m_isBlockedAndStuck || w[ai].m_blockedFrames as u32 > frames(w, 2 * LOGICFRAMES_PER_SECOND) {
+            forceRecompute = true;
+            (class.memory)(w, ai).m_blockedRepathTimestamp = now
+        }
+
+        // Determine if we are on a cliff cell... if so, use the climbing model condition instead of moving.
+        use ModelConditionFlagType as Condition;
+        let mut setConditionFlag = Condition::MODELCONDITION_MOVING;
+        // Totally hacky set of conditions to make col. burton not slide down the cliffs backwards. jba. 31DEC2002
+        let (layer, pos) = (w[me].m_layer, *w[me].getPosition());
+        if Pathfinder_getCellType(w, layer, &pos) == PathfindCell_CellType::CELL_CLIFF && !Pathfinder_isPinched(w, layer, &pos) {
+            if AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)) {
+                setConditionFlag = Condition::MODELCONDITION_RAPPELLING;
+                setModelCondition(w, Condition::MODELCONDITION_CLIMBING, false)
+            } else {
+                setConditionFlag = Condition::MODELCONDITION_CLIMBING;
+                setModelCondition(w, Condition::MODELCONDITION_RAPPELLING, false)
+            }
+        }
+        if w[ai].m_blockedFrames as u32 > frames(w, LOGICFRAMES_PER_SECOND / 4) {
+            setModelCondition(w, Condition::MODELCONDITION_MOVING, false)
+        } else {
+            // Clear climbing if modelConditionFlag is not climbing
+            if setConditionFlag == Condition::MODELCONDITION_MOVING {
+                setModelCondition(w, Condition::MODELCONDITION_CLIMBING, false);
+                setModelCondition(w, Condition::MODELCONDITION_RAPPELLING, false)
+            }
+            setModelCondition(w, Condition::MODELCONDITION_MOVING, true);
+            setModelCondition(w, setConditionFlag, true)
+        }
+
+        if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_PROJECTILE) && AIUpdateInterface::canComputeQuickPath(w, ai) {
+            (class.memory)(w, ai).m_pathTimestamp = 0; // We can compute paths cheap, so don't delay to recompute.  jba.
+            forceRecompute = true
+        }
+        if hasPath {
+            w[ai].setLocomotorGoalPositionOnPath()
+        }
+
+        // if our goal has moved, recompute our path
+        let repathTime = frames(w, AIInternalMoveToState_MIN_REPATH_TIME);
+        let state = (class.memory)(w, ai);
+        let (goal, isLate) = (state.m_goalPosition, now.wrapping_sub(state.m_pathTimestamp) > repathTime);
+        if forceRecompute || isLate && !isSamePosition(&pos, &state.m_pathGoalPosition, &goal) {
+            // goal moved - repath
+            if !(class.computePath)(w, ai, class) {
+                return Failure;
+            }
+            // srj sez: must re-set setLocoGoal after computePath, since computePath can set the loco goal to NONE...
+            if !w[ai].m_hasPath {
+                return Continue;
+            }
+            w[ai].setLocomotorGoalPositionOnPath()
+        }
+
+        // Check if we have reached our destination
+        let onPathDistToGoal = AIUpdateInterface::getLocomotorDistanceToGoal(w, ai);
+        if AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| onPathDistToGoal < loco.m_closeEnoughDist) {
+            if AIUpdateInterface::isDoingGroundMovement(w, ai) {
+                // sanity check
+                let goalPos = AIUpdateInterface::endOfPath(w, ai).map_or(goal, |(pos, _)| pos);
+                let delta = Coord3D { x: pos.x - goalPos.x, y: pos.y - goalPos.y, z: 0.0 };
+                if delta.length() > 4.0 * PATHFIND_CELL_SIZE_F {
+                    AIUpdateInterface::getLocomotorDistanceToGoal(w, ai);
+                    return Continue;
+                }
+            }
+            // we have reached the end of the path
+            if getAdjustsDestination(w, ai, class) {
+                w[ai].setLocomotorGoalNone()
+            }
+            return Success;
+        }
+        Continue
+    }
+}
+
+/// AIMoveToState
+pub mod moveTo {
+    use super::*;
+    pub const CLASS: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
+
+    fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
+        let states = AIStateMachine::states(w, ai);
+        &mut w[states].m_moveTo
+    }
+
+    fn halfHeight(w: &W, goal: Obj) -> Real {
+        w[goal].m_geometryInfo.m_height / 2.0
+    }
+
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        let me = w.me();
+        // if we have a goal object, move to it, otherwise move to goal position
+        let goalObject = AIStateMachine::getGoalObject(w, ai.idx());
+        let mut goalPosition = w[ai].m_stateMachine.m_goalPosition;
+        if let Some(goal) = goalObject {
+            let pos = *w[goal].getPosition();
+            goalPosition = pos;
+            if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_PROJECTILE) {
+                let halfHeight = halfHeight(w, goal);
+                goalPosition.z += halfHeight;
+                if pos.z < goalPosition.z {
+                    goalPosition.z += halfHeight
+                }
+            }
+        }
+        // If we have a goal object and are trying to ignore it as an obstacle... This is used in the case of units trying to get really close.
+        let isIgnored = goalObject.is_some_and(|goal| w.getID(goal) == w[ai].m_ignoreObstacleID);
+        let state = memory(w, ai);
+        (state.m_goalPosition, state.m_adjustDestinations) = (goalPosition, !isIgnored);
+        internalMoveTo::onEnter(w, ai, &CLASS)
+    }
+
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let me = w.me();
+        let adjustment = AIUpdateInterface_getMoodMatrixActionAdjustment(w, ai.idx(), MoodMatrixAction::MM_Action_Move);
+        if adjustment & MoodActionAdjustment::MAA_Action_To_AttackMove.0 as u32 != 0 {
+            let goal = memory(w, ai).m_goalPosition;
+            AIUpdateInterface::aiAttackMoveToPosition(w, ai, &goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+        }
+
+        // if we have a goal object, move to it, as it may have moved
+        let isMissile = Object::isKindOf(w, me.idx(), KindOfType::KINDOF_PROJECTILE);
+        let ourPos = *w[me].getPosition();
+        if let Some(goal) = AIStateMachine::getGoalObject(w, ai.idx()) {
+            let mut goalPosition = *w[goal].getPosition();
+            if isMissile {
+                goalPosition.z += halfHeight(w, goal);
+                let zDelta = goalPosition.z - ourPos.z;
+                if zDelta > 0.0 {
+                    goalPosition.z += zDelta
+                }
+                if let (Some(physics), Some(his)) = (w[me].m_physics, w[goal].m_physics)
+                    && !Object::isKindOf(w, goal, KindOfType::KINDOF_IMMOBILE)
+                {
+                    let delta = goalPosition - ourPos;
+                    let physics = w.mine(physics);
+                    let mut mySpeed = w[physics].getVelocityMagnitude();
+                    let goalSpeed = math::trig::Sqrt(w[his].m_vel.lengthSqr());
+                    if mySpeed < 5.0 {
+                        mySpeed = 5.0 // avoid divide by 0.
+                    }
+                    let leadDistance = (0.5 * delta.length() as f64 * goalSpeed as f64 / mySpeed as f64) as Real;
+                    let dir = w[goal].getTransformMatrix().Get_X_Vector();
+                    goalPosition.x += dir.X * leadDistance;
+                    goalPosition.y += dir.Y * leadDistance;
+                    goalPosition.z += dir.Z * leadDistance
+                }
+            }
+            memory(w, ai).m_goalPosition = goalPosition
+        } else if isMissile {
+            // When missiles are moving uphill, they need to start up quickly to clear hills.  jba.
+            let mut goalPosition = w[ai].m_stateMachine.m_goalPosition;
+            let zDelta = goalPosition.z - ourPos.z;
+            if zDelta > 0.0 {
+                goalPosition.z += zDelta
+            }
+            memory(w, ai).m_goalPosition = goalPosition
+        }
+        internalMoveTo::update(w, ai, &CLASS)
+    }
+}
+
+/// AIMoveOutOfTheWayState: moves out of the way of another object.
+mod moveOutOfTheWay {
+    use super::*;
+    const CLASS: MoveTo = MoveTo { memory, computePath };
+
+    fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
+        let states = AIStateMachine::states(w, ai);
+        &mut w[states].m_moveOutOfTheWay
+    }
+
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        // Must have existing path.
+        let Some((goal, _)) = AIUpdateInterface::endOfPath(w, ai) else { return Failure };
+        let state = memory(w, ai);
+        (state.m_goalPosition, state.m_adjustDestinations) = (goal, true);
+        internalMoveTo::onEnter(w, ai, &CLASS)
+    }
+    pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
+        internalMoveTo::onExit(w, ai, status, &CLASS);
+        AIUpdateInterface::destroyPath(w, ai);
+        w[ai].setCanPathThroughUnits(false);
+        w[ai].clearMoveOutOfWay()
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        if w[w.me()].isEffectivelyDead() { Success } else { internalMoveTo::update(w, ai, &CLASS) }
+    }
+    /// Just use the existing path.
+    fn computePath(w: &mut W, ai: Ai, _: &MoveTo) -> bool {
+        memory(w, ai).m_waitingForPath = true;
+        if w[ai].m_isBlockedAndStuck {
+            // don't repath, just stop.
+            w[ai].setCanPathThroughUnits(true)
+        }
+        true
+    }
+}
+
+/// AIMoveAndTightenState: moves toward goal pos to tighten up a formation.
+mod moveAndTighten {
+    use super::*;
+    pub const CLASS: MoveTo = MoveTo { memory, computePath };
+
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        let goal = w[ai].m_stateMachine.m_goalPosition;
+        let states = AIStateMachine::states(w, ai);
+        w[states].m_moveAndTighten = AIMoveAndTightenState { m_okToRepathTimes: 1, m_checkForPath: true };
+        let state = memory(w, ai);
+        (state.m_goalPosition, state.m_adjustDestinations) = (goal, false);
+        Pathfinder_removeGoal(w);
+        AIUpdateInterface::requestApproachPath(w, ai, &goal);
+        internalMoveTo::onEnter(w, ai, &CLASS)
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let states = AIStateMachine::states(w, ai);
+        if w[states].m_moveAndTighten.m_checkForPath && w[ai].m_hasPath && !w[ai].m_waitingForPath {
+            w[states].m_moveAndTighten.m_checkForPath = false;
+            memory(w, ai).m_adjustDestinations = true
+        }
+        internalMoveTo::update(w, ai, &CLASS)
+    }
+    fn computePath(w: &mut W, ai: Ai, _: &MoveTo) -> bool {
+        if !w[ai].m_isBlockedAndStuck {
+            return true; // just use the existing path.  See above.
+        }
+        let states = AIStateMachine::states(w, ai);
+        if w[states].m_moveAndTighten.m_okToRepathTimes <= 0 {
+            return false; // don't repath for now.  jba.
+        }
+        w[states].m_moveAndTighten.m_okToRepathTimes -= 1;
+        let state = memory(w, ai);
+        state.m_waitingForPath = true;
+        let goal = state.m_goalPosition;
+        AIUpdateInterface::requestPath(w, ai, &goal, true);
+        true
+    }
+}
+
+/// AIFollowPathState: from point to point.
+mod followPath {
+    use super::*;
+    const CLASS: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
+
+    /// How far it goes on behind this point, so that it does not brake there: true if there is a next one.
+    fn lookAhead(w: &mut W, ai: Ai, index: i32, pos: &Coord3D) -> bool {
+        let Some(nextPos) = AIStateMachine::getGoalPathPosition(w, ai, index + 1) else { return false };
+        let mut offset = Coord2D { x: nextPos.x - pos.x, y: nextPos.y - pos.y }.length();
+        if AIStateMachine::getGoalPathPosition(w, ai, index + 2).is_some() {
+            offset += 4.0 * PATHFIND_CELL_SIZE_F
+        }
+        w[ai].m_pathExtraDistance = offset;
+        // We are in the middle of a path, so don't set the final goal location yet.
+        memory(w, ai).m_adjustDestinations = false;
+        true
+    }
+    /// urg. hacky. if we are a projectile on the last segment, turn on precise z-pos.
+    fn hitPrecisely(w: &mut W, ai: Ai) {
+        if Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_PROJECTILE) {
+            AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, true));
+        }
+    }
+
+    pub fn onEnter(w: &mut W, ai: Ai, exitsProduction: bool) -> StateReturn {
+        let states = AIStateMachine::states(w, ai);
+        w[states].m_followPath.m_index = 0;
+        let Some(pos) = AIStateMachine::getGoalPathPosition(w, ai, 0) else { return Failure };
+        // set initial movement goal
+        memory(w, ai).m_goalPosition = pos;
+        w[states].m_followPath.m_adjustFinal = true;
+        w[ai].m_nextGoalPathIndex = 0;
+        // In the C++ this is still what the last time has left there, mostly true.
+        memory(w, ai).m_adjustDestinations = !exitsProduction;
+        if exitsProduction {
+            w[ai].setCanPathThroughUnits(true)
+        }
+        let result = internalMoveTo::onEnter(w, ai, &CLASS);
+        if !lookAhead(w, ai, 0, &pos) {
+            memory(w, ai).m_adjustDestinations = true;
+            w[ai].m_pathExtraDistance = 0.0;
+            hitPrecisely(w, ai)
+        }
+        result
+    }
+    pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
+        internalMoveTo::onExit(w, ai, status, &CLASS);
+        // turn off precision-z-pos when we exit, just in case.
+        w[ai].setCanPathThroughUnits(false);
+        AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, false));
+        w[ai].m_nextGoalPathIndex = -1
+    }
+
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let goal = memory(w, ai).m_goalPosition;
+        AIStateMachine::setGoalPosition(w, ai, &goal);
+        // do movement
+        let status = internalMoveTo::update(w, ai, &CLASS);
+        // if move to has finished, move to next point on path
+        if status != Success && status != Failure {
+            return status;
+        }
+        let states = AIStateMachine::states(w, ai);
+        let state = &mut w[states].m_followPath;
+        if status == Failure && state.m_retryCount > 0 {
+            // If we failed, & haven't reached retry limit, try again.  jba.
+            state.m_retryCount -= 1
+        } else {
+            state.m_index += 1
+        }
+        let mut index = state.m_index;
+        let ourPos = *w[w.me()].getPosition();
+        let tooClose = |pos: &Coord3D| sqr(pos.x - ourPos.x) + sqr(pos.y - ourPos.y) < sqr(PATHFIND_CELL_SIZE_F);
+        let mut next = AIStateMachine::getGoalPathPosition(w, ai, index);
+        while next.as_ref().is_some_and(tooClose) {
+            index += 1;
+            next = AIStateMachine::getGoalPathPosition(w, ai, index)
+        }
+        w[states].m_followPath.m_index = index;
+        w[ai].m_nextGoalPathIndex = index;
+        w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID; // we have exited whatever object we are leaving, if any.  jba.
+        // reached the end of the path
+        let Some(mut pos) = next else { return Success };
+
+        w[ai].friend_startingMove();
+        // set next movement goal
+        memory(w, ai).m_goalPosition = pos;
+        if !lookAhead(w, ai, index, &pos) {
+            let state = w[states].m_followPath.clone();
+            let adjusts = state.m_adjustFinal && (state.m_adjustFinalOverride || AIUpdateInterface::isDoingGroundMovement(w, ai));
+            memory(w, ai).m_adjustDestinations = adjusts;
+            if internalMoveTo::getAdjustsDestination(w, ai, &CLASS) {
+                let set = AIUpdateInterface::getLocomotorSet(w, ai);
+                let found = Pathfinder_adjustDestination(w, set, &mut pos, None);
+                memory(w, ai).m_goalPosition = pos;
+                if !found {
+                    return Failure;
+                }
+                let layer = TerrainLogic_getLayerForDestination(w, &pos);
+                Pathfinder_updateGoal(w, &pos, layer)
+            }
+            hitPrecisely(w, ai)
+        }
+        internalMoveTo::computePath(w, ai, &CLASS);
+        Continue
+    }
+}
+
+/// AIAttackState, as a state of this machine
+mod attack {
+    use super::*;
+
+    fn state(w: &W, ai: Ai) -> Mine<AIAttackState> {
+        w.mine(w[ai].m_attackState.expect("a unit gets it when it is made"))
+    }
+    pub fn onEnter(w: &mut W, ai: Ai, isAttackingObject: bool, isForceAttacking: bool) -> StateReturn {
+        let this = state(w, ai);
+        (w[this].m_isAttackingObject, w[this].m_isForceAttacking) = (isAttackingObject, isForceAttacking);
+        AIAttackState::onEnter(w, this)
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let this = state(w, ai);
+        AIAttackState::update(w, this)
+    }
+    pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
+        let this = state(w, ai);
+        AIAttackState::onExit(w, this, status)
+    }
+}
+
+/// AIDeadState
+mod dead {
+    use super::*;
+
+    /// Just sit there, but dead-like.
+    pub fn onEnter(w: &mut W, _: Ai) -> StateReturn {
+        use ModelConditionFlagType as M;
+        // dying objects are NEVER firing, surrendered, etc, so clear 'em all here.
+        let nonDyingStuff = ModelConditionFlags::of([
+            M::MODELCONDITION_USING_WEAPON_A,
+            M::MODELCONDITION_USING_WEAPON_B,
+            M::MODELCONDITION_USING_WEAPON_C,
+            M::MODELCONDITION_FIRING_A,
+            M::MODELCONDITION_FIRING_B,
+            M::MODELCONDITION_FIRING_C,
+            M::MODELCONDITION_BETWEEN_FIRING_SHOTS_A,
+            M::MODELCONDITION_BETWEEN_FIRING_SHOTS_B,
+            M::MODELCONDITION_BETWEEN_FIRING_SHOTS_C,
+            M::MODELCONDITION_RELOADING_A,
+            M::MODELCONDITION_RELOADING_B,
+            M::MODELCONDITION_RELOADING_C,
+            M::MODELCONDITION_PREATTACK_A,
+            M::MODELCONDITION_PREATTACK_B,
+            M::MODELCONDITION_PREATTACK_C,
+            M::MODELCONDITION_MOVING,
+        ]);
+        let me = w.me();
+        w[me].m_modelCondition.clearAndSet(nonDyingStuff, ModelConditionFlags::bit(M::MODELCONDITION_DYING.0));
+        Continue
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let me = w.me();
+        w[ai].setLocomotorGoalNone();
+        // re-mark this every time, just in case our health miraculously heals from 0 to nonzero...
+        w[me].setEffectivelyDead(true);
+        if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY)
+            && let Some(physics) = w[me].m_physics
+        {
+            // we want 'em to stop, but looks wonky if they stop dead in their tracks in onEnter. this slows 'em down quickly
+            const FACTOR: Real = 0.8; // 0.8 ^ 30 == 0.012, so they slow to 4% of speed over 1 sec
+            let physics = w.mine(physics);
+            let vel = w[physics].getVelocityMagnitude();
+            w[physics].scrubVelocity2D(vel * FACTOR)
+        }
+        Continue
+    }
+    pub fn onExit(w: &mut W, _: Ai, _: StateExitType) {
+        setModelCondition(w, ModelConditionFlagType::MODELCONDITION_DYING, false)
+    }
+}
+
+/// AIFaceState
+mod face {
+    use super::*;
+
+    pub fn onEnter(w: &mut W, ai: Ai, isObject: bool) -> StateReturn {
+        let canTurnInPlace = AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.template(w).m_minSpeed == 0.0);
+        let states = AIStateMachine::states(w, ai);
+        w[states].m_canTurnInPlace = canTurnInPlace;
+        if isObject && AIStateMachine::getGoalObject(w, ai.idx()).is_none() { Failure } else { Continue } // Nothing to face...
+    }
+    pub fn update(w: &mut W, ai: Ai, isObject: bool) -> StateReturn {
+        let me = w.me();
+        let mut pos = w[ai].m_stateMachine.m_goalPosition;
+        if isObject {
+            let Some(target) = AIStateMachine::getGoalObject(w, ai.idx()) else { return Failure }; // Nothing to face.
+            pos = *w[target].getPosition()
+        }
+        let relAngle = getRelativeAngle2D(w, me.idx(), &pos);
+        const REL_THRESH: Real = 0.035; // about 2 degrees. (getRelativeAngle2D is current only accurate to about 1.25 degrees)
+        if relAngle.abs() < REL_THRESH {
+            return Success;
+        }
+        if w[AIStateMachine::states(w, ai)].m_canTurnInPlace {
+            let desiredAngle = w[me].getOrientation() + relAngle;
+            w[ai].setLocomotorGoalOrientation(desiredAngle)
+        } else {
+            w[ai].setLocomotorGoalPositionExplicit(&pos)
+        }
+        Continue
+    }
+}

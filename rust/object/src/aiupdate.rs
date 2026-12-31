@@ -24,6 +24,8 @@ use fields::fields;
 use math::basetype::{Coord3D, ICoord2D};
 use xfer::{Saved, Snapshot, Xfer, XferMode, saved_fields, xferVersion};
 
+pub const NO_MAX_SHOTS_LIMIT: i32 = 0x7fffffff;
+
 pub const MAX_WAYPOINTS: usize = AIUpdateInterface_MAX_WAYPOINTS as usize;
 pub const MAX_TURRETS: usize = WhichTurretType::MAX_TURRETS.0 as usize;
 pub const FAST_AS_POSSIBLE: Real = 999999.0;
@@ -130,17 +132,8 @@ fields! {
         /// Only while it is saved or loaded
         m_rows: Option<Box<AIRows>>, derived;
 
-        // While there are no locomotors and no states but one, these stand for m_stateMachine's goal, for m_locomotorGoalData and for what a locomotor and a target are asked.
-        m_goalObjectID: ObjectID, state;
-        m_locomotorGoalAngle: Option<Real>, state;
-        m_locomotorGoalPosition: Option<Coord3D>, state;
-        m_canTurnInPlace: bool, state;
-        m_targeters: u32, state;
-        /// What it does now, while there are no states but these
+        /// What an attack remembers: its row is there always.
         m_attackState: Option<Idx<AIAttackState>>, state;
-        /// Where ai/src/straight.rs drives, and whom it goes near to attack him
-        m_straightTo: Option<Coord3D>, state;
-        m_straightAt: ObjectID, state;
     }
 }
 fields! {
@@ -238,7 +231,107 @@ impl AIUpdateInterface {
         Ok(())
     }
 }
+impl AIUpdateInterface {
+    pub fn setLocomotorGoalPositionOnPath(&mut self) {
+        self.m_locomotorGoalType = AIUpdateInterface_LocoGoalType::POSITION_ON_PATH;
+        self.m_locomotorGoalData = Coord3D::default()
+    }
+    pub fn setLocomotorGoalPositionExplicit(&mut self, newPos: &Coord3D) {
+        self.m_locomotorGoalType = AIUpdateInterface_LocoGoalType::POSITION_EXPLICIT;
+        self.m_locomotorGoalData = *newPos
+    }
+    pub fn setLocomotorGoalOrientation(&mut self, angle: Real) {
+        self.m_locomotorGoalType = AIUpdateInterface_LocoGoalType::ANGLE;
+        self.m_locomotorGoalData.x = angle
+    }
+    pub fn setLocomotorGoalNone(&mut self) {
+        self.m_locomotorGoalType = AIUpdateInterface_LocoGoalType::NONE
+    }
+    /// This is used by the internal move to state to indicate that a move started.
+    pub fn friend_startingMove(&mut self) {
+        self.m_movementComplete = false; // we aren't finished moving.
+        self.m_isMoving = true;
+        self.setUnblocked()
+    }
+    /// This is used by the internal move to state to indicate that a move completed.
+    pub fn friend_endingMove(&mut self) {
+        self.m_movementComplete = true;
+        self.m_isMoving = false
+    }
+    pub fn setUnblocked(&mut self) {
+        self.m_blockedFrames = 0;
+        self.m_isBlockedAndStuck = false
+    }
+    pub fn setFinalPosition(&mut self, pos: &Coord3D) {
+        self.m_finalPosition = *pos;
+        self.m_doFinalPosition = false
+    }
+    pub fn setCanPathThroughUnits(&mut self, canPath: bool) {
+        self.m_canPathThroughUnits = canPath;
+        if canPath {
+            self.m_isBlockedAndStuck = false
+        }
+    }
+    pub fn clearMoveOutOfWay(&mut self) {
+        (self.m_moveOutOfWay1, self.m_moveOutOfWay2) = (ObjectID::INVALID_ID, ObjectID::INVALID_ID)
+    }
+    /// A fault of the original: it clears the number before it looks for the crate, and so never finds one. AIPickUpCrateState, which would fetch it, is left out.
+    pub fn checkForCrateToPickup(&mut self) {
+        self.m_crateCreated = ObjectID::INVALID_ID
+    }
+    pub fn getCurrentStateID(&self) -> u32 {
+        self.m_stateMachine.m_currentState
+    }
+    pub fn isInState(&self, state: AIStateType) -> bool {
+        self.m_stateMachine.m_currentState == state.0 as u32
+    }
+}
 class!(AIUpdateInterface = classes::AI_UPDATE_INTERFACE, shared, open, is UpdateModule BehaviorModule);
+
+/// AICommandParms: an order to an AI, with all that one can say in it.
+#[derive(Clone, Default)]
+pub struct AICommandParms {
+    pub m_cmd: AICommandType,
+    pub m_cmdSource: CommandSourceType,
+    pub m_pos: Coord3D,
+    pub m_obj: Option<Obj>,
+    pub m_otherObj: Option<Obj>,
+    pub m_team: Option<Idx<Team>>,
+    pub m_coords: Vec<Coord3D>,
+    pub m_waypoint: WaypointID,
+    pub m_polygon: PolygonTriggerRef,
+    /// misc usage
+    pub m_intValue: i32,
+    pub m_damage: DamageInfo,
+    pub m_commandButton: CommandButtonRef,
+}
+impl AICommandParms {
+    pub fn new(m_cmd: AICommandType, m_cmdSource: CommandSourceType) -> AICommandParms {
+        AICommandParms { m_cmd, m_cmdSource, m_waypoint: WaypointID::INVALID_WAYPOINT_ID, ..Default::default() }
+    }
+}
+
+fn aiClass(w: &W, ai: Idx<AIUpdateInterface>) -> &'static AIInterface {
+    w.the::<ModuleClasses>().get(ai.class()).ai.unwrap_or_else(|| panic!("{ai:?} is no AI"))
+}
+virtuals! {
+    /// The virtual functions of AIUpdateInterface: what jets, dozers, trucks and so on do in another way than all. `AIUpdateInterface::AI` in the crate `ai` has what all do.
+    pub struct AIInterface by aiClass;
+    /// makeStateMachine: the states that it can be in
+    fn getMachine(w: &W, this: Idx<AIUpdateInterface>) -> &'static Machine<AIUpdateInterface>;
+    fn aiDoCommand(w: &mut W, this: Mine<AIUpdateInterface>, parms: &AICommandParms);
+    fn isIdle(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    fn isAllowedToRespondToAiCommands(w: &W, this: Idx<AIUpdateInterface>, parms: &AICommandParms) -> bool;
+    fn isAllowedToAdjustDestination(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    fn isAllowedToMoveAwayFromUnit(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    fn getTreatAsAircraftForLocoDistToGoal(w: &W, this: Mine<AIUpdateInterface>) -> bool;
+    fn getBuildingToNotPathAround(w: &W, this: Idx<AIUpdateInterface>) -> ObjectID;
+    fn chooseLocomotorSet(w: &mut W, this: Mine<AIUpdateInterface>, wst: LocomotorSetType) -> bool;
+    /// Does it want to hear of `addTargeter`?
+    fn countsTargeters(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    fn addTargeter(w: &mut W, this: Mine<AIUpdateInterface>, id: ObjectID, add: bool);
+    fn getAiFreeToExit(w: &W, this: Idx<AIUpdateInterface>, exiter: Obj) -> AIFreeToExitType;
+}
 
 fields! {
     /// AIAttackState: a state that encloses a machine of its own. The original makes the machine when an attack begins and deletes it when it ends; here a unit keeps the rows, so no turn has to make one.

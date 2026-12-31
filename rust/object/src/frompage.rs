@@ -9,7 +9,6 @@ pub struct FromPage {
     /// By the number of the template
     pub geometry: Vec<GeometryInfo>,
     pub weapons: Vec<[WeaponTemplateRef; 3]>,
-    pub locomotors: Vec<LocomotorTemplateRef>,
 }
 impl One for FromPage {
     const NUMBER: usize = ones::FROM_PAGE;
