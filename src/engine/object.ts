@@ -280,7 +280,7 @@ export class Object extends Thing implements Snapshot {
   getWeaponInWeaponSlot(wslot: WeaponSlotType): Weapon | null { return untranslated('Object::getWeaponInWeaponSlot') }
   getWeaponInWeaponSlotCommandSourceMask(wSlot: WeaponSlotType): number { return untranslated('Object::getWeaponInWeaponSlotCommandSourceMask') }
   isReloadTimeShared(): boolean { return untranslated('Object::isReloadTimeShared') }
-  getCurrentWeapon(wslot?: WeaponSlotType | null): Weapon | null { return untranslated('Object::getCurrentWeapon') }
+  getCurrentWeapon(wslot?: Ref<WeaponSlotType> | null): Weapon | null { return untranslated('Object::getCurrentWeapon') }
   setFiringConditionForCurrentWeapon(): void { return untranslated('Object::setFiringConditionForCurrentWeapon') }
   adjustModelConditionForWeaponStatus(): void { return untranslated('Object::adjustModelConditionForWeaponStatus') }
   fireCurrentWeapon(target: Object | null): void { return untranslated('Object::fireCurrentWeapon') }
