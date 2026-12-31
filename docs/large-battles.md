@@ -86,20 +86,25 @@ The crowd computes with the numbers of JavaScript and only adds, multiplies, div
 
 ## What it costs
 
-`node judge/many.ts <folder> --scene block|armies --count N [--large] --last 400`, the largest map, one kind of tank; `armies` has three kinds in turns, half on each side. A rented machine with other work on it, one thread; milliseconds
-for a frame of the logic, in the middle and for 95 of 100.
+`node judge/many.ts <folder> --scene block|gap|bridge|armies --count N [--large] --last 300`, the largest map. `block` has one kind of tank, the others a tank, a light vehicle and a soldier in turns; `armies` has half of them on each side. Rented
+machines with other work on them, one thread; milliseconds for a frame of the logic, in the middle and for 95 of 100. The same scene varies by a third from run to run.
 
 | Scene | Units | Original: on their way within a second | never go | ms | Large battles: on their way within a second | never go | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | One order for all | 500 | 335 | 0 | 14 / 44 | 500 | 0 | 8 / 13 |
-| | 1,000 | 171 | 489 | 23 / 54 | 1,000 | 0 | 21 / 35 |
-| | 2,000 | 69 | 1,489 | 35 / 60 | 2,000 | 0 | 46 / 68 |
+| | 1,000 | 171 | 489 | 37 / 78 | 1,000 | 0 | 18 / 29 |
+| | 2,000 | 69 | 1,489 | 44 / 75 | 2,000 | 1 | 38 / 51 |
+| | 4,000 | | | | 4,000 | 0 | 107 / 151 |
+| Through a narrow gap | 1,000 | 260 | 486 | 36 / 62 | 1,000 | 0 | 30 / 45 |
+| | 2,000 | 51 | 1,486 | 36 / 66 | 2,000 | 0 | 60 / 83 |
+| Over a bridge | 1,000 | 238 | 489 | 32 / 59 | 1,000 | 0 | 29 / 47 |
+| | 2,000 | 137 | 1,489 | 46 / 62 | 2,000 | 0 | 61 / 98 |
 | Two armies | 500 | 81 | 43 | 39 / 64 | 500 | 0 | 26 / 47 |
 | | 1,000 | 82 | 459 | 43 / 65 | 999 | 4 | 44 / 70 |
 | | 2,000 | 88 | 1,576 | 59 / 80 | 1,962 | 73 | 77 / 96 |
 
 By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 32 / 57
-as a large battle. 4,000 that stand take 5 ms.
+as a large battle. 4,000 that stand take 5 ms. In the page on an Apple M4 Max, drawn by its graphics chip, the logic of 1,000 against 1,000 takes 19 to 25 ms in the middle and 29 to 31 for 95 of 100.
 
 ## Fixed numbers of the original
 
