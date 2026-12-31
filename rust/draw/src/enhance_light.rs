@@ -2,12 +2,15 @@
 //!
 //! 1. `FINE`: light for each point and not for each corner, with an unevenness that is taken from the brightness of the picture on it, and a shine for what is bright and grey, which is what metal and glass are painted like.
 //! 2. `EDGES`: four samples for each point, and shadows soft at their rims. The world is drawn into a `Plate` and comes onto the picture when it is done.
-//! 3. `TOUCH`: it is darker where things touch each other or the ground.
+//! 3. `TOUCH`: it is darker where things touch each other or the ground; what shines of its own has a glow and lights up what lies around it; smoke has no edge where it comes out of the ground.
+
+use std::cell::Cell;
 
 use crate::enhance::Enhance;
 use crate::gl;
 use crate::pose::{Vector, cross};
 use crate::scene::View;
+use crate::shader;
 
 pub const FINE: u32 = 1;
 pub const EDGES: u32 = 2;
@@ -16,6 +19,8 @@ pub const TOUCH: u32 = 3;
 /// How far a shadow's rim is soft to each side, and how far around itself a point is shaded by others: in the world, where a tank is 20 long.
 const SOFT: f32 = 0.9;
 const AROUND: f32 = 14.0;
+/// So many rows have the pictures of the glow, the narrow one and the wide one, and so many of these it is wide.
+const GLOW: [(i32, f32); 2] = [(225, 2.6), (56, 4.0)];
 
 /// A picture that is only used while another one is made
 struct Sheet {
@@ -29,9 +34,10 @@ impl Sheet {
         let texture = gl::create_texture();
         gl::bind_texture(gl::TEXTURE_2D, texture);
         gl::tex_storage_2d(gl::TEXTURE_2D, 1, format, width as u32, height as u32);
+        let filter = if attachment == gl::COLOR_ATTACHMENT0 { gl::LINEAR } else { gl::NEAREST };
         for (name, value) in [
-            (gl::TEXTURE_MIN_FILTER, gl::NEAREST),
-            (gl::TEXTURE_MAG_FILTER, gl::NEAREST),
+            (gl::TEXTURE_MIN_FILTER, filter),
+            (gl::TEXTURE_MAG_FILTER, filter),
             (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
             (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
         ] {
@@ -55,7 +61,7 @@ struct Plate {
     /// The world, and over the same depth and stencil a picture of where the shadows are
     world: u32,
     marks: u32,
-    stores: [u32; 3],
+    stores: [u32; 4],
     /// The marks and the depth with one sample for each point
     marked: Sheet,
     deep: Sheet,
@@ -63,13 +69,15 @@ struct Plate {
     facts: Sheet,
     soft: Sheet,
     halves: [Sheet; 2],
+    /// For each of `GLOW` two
+    glows: [[Sheet; 2]; 2],
 }
 
 impl Plate {
     fn new(size: [i32; 2]) -> Plate {
         let [width, height] = size.map(|k| k as u32);
         let samples = gl::limit_samples(gl::RGBA8).min(gl::limit_samples(gl::DEPTH24_STENCIL8)).min(4);
-        let stores = [gl::RGBA8, gl::DEPTH24_STENCIL8, gl::R8].map(|format| gl::create_renderbuffer(samples, format, width, height));
+        let stores = [gl::RGBA8, gl::DEPTH24_STENCIL8, gl::R8, gl::RGBA8].map(|format| gl::create_renderbuffer(samples, format, width, height));
         let frame = |colours: u32| {
             let frame = gl::create_framebuffer();
             gl::bind_framebuffer(gl::FRAMEBUFFER, frame);
@@ -80,9 +88,11 @@ impl Plate {
         let half = size.map(|k| (k + 1) / 2);
         let sheet = |format, size| Sheet::new(format, gl::COLOR_ATTACHMENT0, size);
         gl::active_texture(gl::TEXTURE0);
+        let world = frame(stores[0]);
+        gl::framebuffer_renderbuffer(gl::FRAMEBUFFER, gl::COLOR_ATTACHMENT0 + 1, stores[3]);
         Plate {
             size,
-            world: frame(stores[0]),
+            world,
             marks: frame(stores[2]),
             stores,
             marked: sheet(gl::R8, size),
@@ -90,6 +100,7 @@ impl Plate {
             facts: sheet(gl::RGBA8, size),
             soft: sheet(gl::RGBA8, size),
             halves: [half, half].map(|size| sheet(gl::RGBA8, size)),
+            glows: GLOW.map(|(rows, _)| [0; 2].map(|_| sheet(gl::RGBA8, [(size[0] * rows / size[1]).max(1), rows]))),
         }
     }
 
@@ -107,8 +118,7 @@ impl Plate {
         for store in self.stores {
             gl::delete_renderbuffer(store);
         }
-        let [one, other] = self.halves;
-        for sheet in [self.marked, self.deep, self.facts, self.soft, one, other] {
+        for sheet in [self.marked, self.deep, self.facts, self.soft].into_iter().chain(self.halves).chain(self.glows.into_iter().flatten()) {
             sheet.free();
         }
     }
@@ -130,6 +140,9 @@ struct Passes {
     soften: Pass,
     darken: Pass,
     show: Pass,
+    gather: Pass,
+    spread: Pass,
+    show_glow: Pass,
 }
 
 #[derive(Default)]
@@ -142,6 +155,8 @@ pub struct Light {
     array: u32,
     /// The world is being drawn into the plate.
     pub is_open: bool,
+    /// Something in this picture has shed its glow.
+    has_glow: Cell<bool>,
 }
 
 impl Light {
@@ -176,11 +191,63 @@ impl Light {
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
         plate.take(plate.world, &plate.soft, gl::COLOR_BUFFER_BIT);
         self.begin();
+        let has_glow = self.has_glow.take();
+        if has_glow {
+            gl::bind_framebuffer(gl::READ_FRAMEBUFFER, plate.world);
+            gl::read_buffer(gl::COLOR_ATTACHMENT0 + 1);
+            plate.take(plate.world, &plate.facts, gl::COLOR_BUFFER_BIT);
+            gl::read_buffer(gl::COLOR_ATTACHMENT0);
+            let mut from = &plate.facts;
+            for ([one, other], (_, wide)) in plate.glows.iter().zip(GLOW) {
+                gl::viewport(0, 0, one.size[0], one.size[1]);
+                for (pass, to, numbers) in [
+                    (
+                        &passes.gather,
+                        one,
+                        [
+                            1.0 / one.size[0] as f32,
+                            1.0 / one.size[1] as f32,
+                            if from.size == plate.size { 0.15 } else { -1.0 },
+                            if from.size == plate.size { 0.6 } else { 0.0 },
+                        ],
+                    ),
+                    (&passes.spread, other, [1.0, 0.0, wide, 0.0]),
+                    (&passes.spread, one, [0.0, 1.0, wide, 0.0]),
+                ] {
+                    gl::bind_framebuffer(gl::FRAMEBUFFER, to.frame);
+                    see([from.texture, 0]);
+                    run(pass, numbers, [0.0; 4]);
+                    from = to;
+                }
+            }
+        }
         gl::bind_framebuffer(gl::FRAMEBUFFER, to);
         gl::viewport(0, 0, plate.size[0], plate.size[1]);
-        see([plate.soft.texture, 0]);
-        run(&passes.show, [0.0; 4], [0.0; 4]);
+        see([plate.soft.texture, if has_glow { plate.glows[0][0].texture } else { 0 }]);
+        if has_glow {
+            gl::active_texture(gl::TEXTURE0 + 2);
+            gl::bind_texture(gl::TEXTURE_2D, plate.glows[1][0].texture);
+        }
+        run(if has_glow { &passes.show_glow } else { &passes.show }, [self.strength, 0.0, 0.0, 0.0], [0.0; 4]);
         end();
+    }
+
+    /// From now on what is drawn says in a second picture how it shines (`shader::GLOWS`), until `end_glow`. False if this step has no glow.
+    pub fn begin_glow(&self) -> bool {
+        let Some(plate) = self.plate.as_ref().filter(|_| self.is_open && self.step >= TOUCH) else { return false };
+        gl::draw_buffers(2);
+        if !self.has_glow.replace(true) {
+            gl::clear_color_buffer(1);
+        }
+        gl::active_texture(gl::TEXTURE0 + shader::FACTS);
+        gl::bind_texture(gl::TEXTURE_2D, plate.facts.texture);
+        true
+    }
+
+    pub fn end_glow(&self) {
+        if self.is_open && self.step >= TOUCH {
+            gl::draw_buffers(1);
+        }
     }
 
     /// Lets somebody copy from the picture as it is so far, with one sample for each point.
@@ -311,9 +378,15 @@ impl Eye {
 
 const WHOLE: &str = "void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }";
 
+/// For whoever draws into the world and asks how far away what is there already lies
+pub const FAR_AT: &str = "
+uniform sampler2D facts;
+float farAt(vec2 at) { return dot(texelFetch(facts, ivec2(at), 0).zw, vec2(255. / 256., 255. / 65536.)) * 4096.; }
+";
+
 const HEAD: &str = "#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D first, second;
+uniform sampler2D first, second, third;
 uniform vec4 numbers, more;
 out vec4 pixel;
 const float FAR = 4096.; // What lies beyond it is neither in a soft shadow nor close to anything.
@@ -325,6 +398,39 @@ vec2 apart(float distance) { float k = clamp(distance / FAR, 0., .99998) * 256.;
 const MARK: &str = "void main() { pixel = numbers; }";
 
 const SHOW: &str = "void main() { pixel = vec4(texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }";
+
+/// A larger picture in fewer points. What shines only faintly has no glow.
+const GATHER: &str = "void main() {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < 16; i++) {
+    vec3 c = texture(first, (gl_FragCoord.xy + (vec2(i & 3, i >> 2) - 1.5) * .25) * numbers.xy).rgb;
+    sum += c * smoothstep(numbers.z, numbers.w, max(c.r, max(c.g, c.b)));
+  }
+  pixel = vec4(sum / 16., 1.);
+}";
+
+const SPREAD: &str = "void main() {
+  vec2 one = numbers.xy / vec2(textureSize(first, 0)), at = gl_FragCoord.xy / vec2(textureSize(first, 0));
+  vec3 sum = vec3(0.);
+  float weights = 0.;
+  for (int i = -8; i <= 8; i++) {
+    float weight = exp(-.5 * float(i * i) / (numbers.z * numbers.z));
+    sum += texture(first, at + float(i) * one).rgb * weight;
+    weights += weight;
+  }
+  pixel = vec4(sum / weights, 1.);
+}";
+
+/// The glow around what shines, and its light on what is near: that lights up what there is and lays no veil over it.
+const SHOW_GLOW: &str = "void main() {
+  vec3 c = texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec2 at = gl_FragCoord.xy / vec2(textureSize(first, 0));
+  vec3 near = texture(second, at).rgb, wide = texture(third, at).rgb;
+  // Where much shines at once it adds less, so that nobody is hidden in it.
+  c += c * numbers.x * wide / (1. + 2.5 * wide) / (.3 + dot(c, vec3(.3, .59, .11)));
+  c += numbers.x * .4 * near / (1. + near) * max(1. - c, 0.);
+  pixel = vec4(c, 1.);
+}";
 
 const FACTS: &str = "void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
@@ -432,7 +538,7 @@ fn passes() -> Passes {
     let pass = |parts: &[&str]| {
         let program = gl::program(&format!("#version 300 es\n{WHOLE}"), &format!("{HEAD}{}", parts.concat()));
         gl::use_program(program);
-        for (unit, name) in ["first", "second"].into_iter().enumerate() {
+        for (unit, name) in ["first", "second", "third"].into_iter().enumerate() {
             let place = gl::uniform(program, name);
             if place >= 0 {
                 gl::uniform1i(place, unit as i32);
@@ -448,6 +554,9 @@ fn passes() -> Passes {
         soften: pass(&[SOFTENED, SOFTEN]),
         darken: pass(&[SOFTENED, DARKEN]),
         show: pass(&[SHOW]),
+        gather: pass(&[GATHER]),
+        spread: pass(&[SPREAD]),
+        show_glow: pass(&[SHOW_GLOW]),
     }
 }
 

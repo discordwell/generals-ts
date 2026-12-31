@@ -99,6 +99,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       objects[renderbuffer!] = null
     },
     blit_framebuffer: (width, height, bits) => gl.blitFramebuffer(0, 0, width!, height!, 0, 0, width!, height!, bits!, gl.NEAREST),
+    read_buffer: attachment => gl.readBuffer(attachment!),
+    clear_color_buffer: index => gl.clearBufferfv(gl.COLOR, index!, [0, 0, 0, 0]),
     draw_buffers: count => gl.drawBuffers(Array.from({ length: count! }, (_, i) => gl.COLOR_ATTACHMENT0 + i)),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
     draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),

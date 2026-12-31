@@ -6,12 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use crate::enhance_light::Light;
+use crate::enhance_light::{FAR_AT, Light};
 use crate::format::{Plain, rows};
 use crate::gl;
 use crate::pose::{Vector, add, cross, dot};
 use crate::scene::View;
-use crate::shader::{self, Program, Traits};
+use crate::shader::{self, GLOWS, Program, Traits};
 use crate::store::Skin;
 
 /// "burn", and the number of this format.
@@ -154,6 +154,8 @@ struct Quad {
     look: u32,
 }
 const COVERS: u32 = 1 << 24;
+/// It lies on the ground.
+const LIES: u32 = 1 << 25;
 
 /// Pictures of the game in one texture, small ones in the levels where they have their own size.
 struct Pictures {
@@ -266,6 +268,7 @@ out vec2 at;
 out vec4 colour;
 flat out vec4 which; // layer, first and last level, does it cover
 flat out vec2 shift;
+flat out float depth;
 void main() {
   int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
   float side = float(corner & 1), end = float(corner >> 1);
@@ -274,6 +277,7 @@ void main() {
   colour = mix(first, last, end);
   which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
   shift = along;
+  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8.);
 }
 ";
 const PIXEL: &str = "
@@ -281,8 +285,10 @@ in vec2 at;
 in vec4 colour;
 flat in vec4 which;
 flat in vec2 shift;
+flat in float depth;
 uniform sampler2DArray skin;
-out vec4 pixel;
+PIXELS
+FAR_AWAY
 void main() {
   // Magnified or not, it is seen in its own levels.
   vec2 across = dFdx(at * 256.), down = dFdy(at * 256.);
@@ -290,6 +296,11 @@ void main() {
   vec4 c = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)) * colour;
   if (TEST && c.a * 255. < 96.) discard;
   pixel = vec4(c.rgb * mix(1., c.a, which.w), c.a * which.w);
+#ifdef GLOWS
+  // Smoke and fire have no edge where they come out of the ground or a wall.
+  if (depth > 0. && !TEST) pixel *= clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
+  shed = vec4(pixel.rgb * (1. - which.w), TEST ? 1. : pixel.a);
+#endif
 }
 ";
 /// Its middle shows what lies beside it, its edge nothing. `W3DSmudgeManager::render`
@@ -337,9 +348,11 @@ void main() {
 }
 ";
 
-fn program(pixel: &str, is_heat: bool, is_test: bool) -> Program {
-    let word = |source: &str| source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string());
-    shader::build(Traits(0), &word(VERTEX), &word(pixel))
+fn program(pixel: &str, traits: u32, is_heat: bool, is_test: bool) -> Program {
+    let word = |source: &str| {
+        source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string()).replace("FAR_AWAY", if traits == 0 { "" } else { FAR_AT })
+    };
+    shader::build(Traits(traits), &word(VERTEX), &word(pixel))
 }
 
 /// How the quads of a run are drawn. In this order, but for what covers and what multiplies: those are among each other from the back to the front.
@@ -359,7 +372,7 @@ pub struct Effects {
     frame: u32,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
-    programs: Option<[Program; 3]>,
+    programs: Option<[Program; 5]>,
     array: u32,
     buffer: u32,
     /// The picture without its hot air
@@ -526,7 +539,8 @@ impl Effects {
             }
         }
         let (program, numbers, array, buffer) = *self.snow_card.get_or_insert_with(|| {
-            let program = shader::build(Traits(0), &SNOW_VERTEX.replace("FLAKES", &FLAKES.to_string()), &PIXEL.replace("TEST", "false")).number;
+            let program =
+                shader::build(Traits(0), &SNOW_VERTEX.replace("FLAKES", &FLAKES.to_string()), &PIXEL.replace("TEST", "false").replace("FAR_AWAY", "")).number;
             let (array, buffer) = (gl::create_vertex_array(), gl::create_buffer());
             gl::bind_vertex_array(array);
             gl::bind_buffer(gl::ARRAY_BUFFER, buffer);
@@ -576,19 +590,24 @@ impl Effects {
         gl::bind_buffer(gl::ARRAY_BUFFER, self.buffer);
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.sorted[..]) as u32, gl::STREAM_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.sorted);
-        let programs = self.programs.get_or_insert_with(|| [program(PIXEL, false, false), program(PIXEL, false, true), program(HEAT_PIXEL, true, false)]);
+        let programs = self.programs.get_or_insert_with(|| {
+            [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
+                .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits, is_heat, is_test))
+        });
+        let rich = if light.begin_glow() { 2 } else { 0 };
 
         let mut first = 0;
         for same in self.order.chunk_by(|&a, &b| self.quads[a as u32 as usize].0 == self.quads[b as u32 as usize].0) {
             let way = self.quads[same[0] as u32 as usize].0;
             gl::depth_mask((way == Way::Test) as u32);
             let (program, [source, target]) = match way {
-                Way::Test => (&programs[1], [gl::ONE, gl::ZERO]),
-                Way::Blend => (&programs[0], [gl::ONE, gl::ONE_MINUS_SRC_ALPHA]),
-                Way::Multiply => (&programs[0], [gl::ZERO, gl::SRC_COLOR]),
+                Way::Test => (&programs[1 + rich], [gl::ONE, gl::ZERO]),
+                Way::Blend => (&programs[rich], [gl::ONE, gl::ONE_MINUS_SRC_ALPHA]),
+                Way::Multiply => (&programs[rich], [gl::ZERO, gl::SRC_COLOR]),
                 Way::Heat => {
+                    light.end_glow();
                     light.read(|| keep_behind(&mut self.behind, &mut self.behind_size, view));
-                    (&programs[2], [gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA])
+                    (&programs[4], [gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA])
                 }
             };
             gl::use_program(program.number);
@@ -597,6 +616,7 @@ impl Effects {
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, same.len() as u32);
             first += same.len() as u32;
         }
+        light.end_glow();
         gl::depth_mask(1);
     }
 }
@@ -662,6 +682,7 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
         ([0, 1, 2].map(|k| (cosine * right[k] + sine * up[k]) * half), [0, 1, 2].map(|k| (cosine * up[k] - sine * right[k]) * half))
     };
     let (way, look) = sight.look(puff.picture, puff.way);
+    let look = if is_flat { look | LIES } else { look };
     let quad = |place: Vector| Quad {
         from: add(place, up),
         to: minus(place, up),

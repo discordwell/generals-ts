@@ -13,7 +13,9 @@ use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
-use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FINE, LIGHTS, Picture, Program, SAMPLED, SETS, SOFT, Traits, VEILED};
+use crate::shader::{
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FINE, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SOFT, Traits, VEILED,
+};
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
@@ -186,6 +188,8 @@ pub struct Scene {
     pub effects: Effects,
     shapes: Shapes,
     pub light: Light,
+    /// What is drawn now sheds its glow: `Light::begin_glow`.
+    is_glowing: bool,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -269,6 +273,7 @@ impl Scene {
             effects: Effects::default(),
             shapes: Shapes::default(),
             light: Light::default(),
+            is_glowing: false,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
@@ -455,9 +460,12 @@ impl Scene {
             }
             Part::Shadows => {}
             Part::Glass => {
+                self.is_glowing = self.light.begin_glow();
                 self.draw_stages(&[Stage::Levels]);
                 self.draw_veiled();
                 self.draw_sorted();
+                self.is_glowing = false;
+                self.light.end_glow();
             }
             Part::Effects => self.effects.draw(&self.view, &self.planes, &self.light),
         }
@@ -732,6 +740,8 @@ impl Scene {
             (level > 0 && self.shapes.is_soft(model), SOFT),
             (self.light.step >= enhance_light::FINE, FINE),
             (is_sampled, SAMPLED),
+            (self.is_glowing, GLOWS),
+            (self.is_glowing && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),
         ] {
             traits |= if is_so { bit } else { 0 };
         }

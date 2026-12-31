@@ -21,7 +21,11 @@ pub const SOFT: u32 = 256;
 pub const FINE: u32 = 1 << 16;
 /// How much of a point an edge covers goes to its samples, `enhance_light::EDGES`.
 pub const SAMPLED: u32 = 1 << 17;
-const NAMES: [(u32, &str); 8] = [
+/// What shines of its own goes into a second picture, out of which its glow is made: `enhance_light::TOUCH`.
+pub const GLOWS: u32 = 1 << 18;
+/// This one shines, and does not only hide what is behind it.
+pub const SHINES: u32 = 1 << 19;
+const NAMES: [(u32, &str); 10] = [
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -30,6 +34,8 @@ const NAMES: [(u32, &str); 8] = [
     (VEILED, "VEILED"),
     (FINE, "FINE"),
     (SAMPLED, "SAMPLED"),
+    (GLOWS, "GLOWS"),
+    (SHINES, "SHINES"),
 ];
 
 pub const LIGHTS: usize = 64;
@@ -305,7 +311,7 @@ vec3 shroudAt(vec3 spot) { return texture(shroud, (spot.xy - shroudPlace.xy) * s
 const PIXEL: &str = "
 uniform sampler2DArray skin;
 uniform sampler2DArray detail;
-out vec4 pixel;
+PIXELS
 void main() {
   vec4 c = texture(skin, vec3(coordinate.xy, layer));
 #ifdef FINE
@@ -338,11 +344,16 @@ void main() {
   c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
   pixel = c;
+#ifdef SHINES
+  shed = c;
+#elif defined(GLOWS)
+  shed = vec4(0., 0., 0., c.a);
+#endif
 }
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners"];
+const SAMPLERS: [&str; 9] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
@@ -351,6 +362,8 @@ pub const DETAIL: u32 = 4;
 pub const SHROUD: u32 = 5;
 pub const CELLS: u32 = 6;
 pub const CORNERS: u32 = 7;
+/// Of `enhance_light::Plate`
+pub const FACTS: u32 = 8;
 
 pub struct Program {
     pub number: u32,
@@ -358,10 +371,15 @@ pub struct Program {
     pub spot: i32,
 }
 
+const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1) out vec4 shed;";
+
 /// Builds a program, and gives each sampler its texture unit.
 pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
-    let number = gl::program(&format!("{HEAD}{defines}invariant gl_Position;\n{vertex}"), &format!("{HEAD}{defines}{pixel}"));
+    let number = gl::program(
+        &format!("{HEAD}{defines}invariant gl_Position;\n{vertex}"),
+        &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & GLOWS != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
+    );
     gl::use_program(number);
     for (unit, name) in SAMPLERS.iter().enumerate() {
         let place = gl::uniform(number, name);

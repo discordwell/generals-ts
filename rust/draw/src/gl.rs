@@ -146,6 +146,8 @@ functions! {
     delete_renderbuffer(renderbuffer: u32);
     blit_framebuffer(width: i32, height: i32, bits: u32);
     draw_buffers(count: u32);
+    read_buffer(attachment: u32);
+    clear_color_buffer(index: i32);
     draw_arrays(mode: u32, first: u32, count: u32);
     draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);
