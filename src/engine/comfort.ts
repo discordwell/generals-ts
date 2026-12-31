@@ -99,11 +99,15 @@ function pause(): void {
 }
 
 /** The button of the menu in front that leads back. */
-function wayBack(first: GameWindow | null): GameWindow | null {
+const WAY_BACK = /:Button\w*(Back|Cancel|No)$/
+/** That of a box that only tells something. */
+const SEEN = /^MessageBox\.wnd:ButtonOk$/
+
+function findButton(first: GameWindow | null, name: RegExp): GameWindow | null {
   for (let window = first; window; window = window.winGetNext()) {
     if (window.winIsHidden() || !window.winGetEnabled()) continue
-    if (/:Button\w*(Back|Cancel|No)$/.test(window.winGetInstanceData()!.m_decoratedNameString)) return window
-    const inside = wayBack(window.winGetChild())
+    if (name.test(window.winGetInstanceData()!.m_decoratedNameString)) return window
+    const inside = findButton(window.winGetChild(), name)
     if (inside) return inside
   }
   return null
@@ -112,7 +116,9 @@ function wayBack(first: GameWindow | null): GameWindow | null {
 /** Between games. Many of the menus wait for Escape in the original too, but have not got the keyboard. */
 function leaveMenu(): boolean {
   if (!G.TheShell!.isShellActive() || G.TheDisplay!.isMoviePlaying()) return false
-  const button = wayBack(G.TheWindowManager!.winGetWindowList())
+  // What lies behind a box has to wait for it.
+  const modal = G.TheWindowManager!.m_modalHead?.window
+  const button = modal ? findButton(modal.winGetChild(), WAY_BACK) ?? findButton(modal.winGetChild(), SEEN) : findButton(G.TheWindowManager!.winGetWindowList(), WAY_BACK)
   if (button) G.TheWindowManager!.winSendSystemMsg(button.winGetOwner(), GadgetGameMessage.GBM_SELECTED, button, 0)
   return button !== null
 }
