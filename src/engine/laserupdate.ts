@@ -16,18 +16,46 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/LaserUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: LaserUpdate.cpp and LaserUpdate.h.
 
-import { ClientUpdateModule, Coord3D, DrawableID, G, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ParticleSystemID, Thing, Xfer, blank, refTo, untranslated } from './all.ts'
+import {
+  ClientUpdateModule, Coord3D, DrawableID, type FieldParse, G, INI, Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ParticleSystemID, StaticNameKey,
+  type Thing, Vector3, type Xfer, XferType, ref, refTo,
+} from './all.ts'
 
 const fround = Math.fround
 
-export class LaserUpdateModuleData {
-  m_particleSystemName: string = ''
-  m_targetParticleSystemName: string = ''
-  m_punchThroughScalar: number = 0
-  constructor() {  }
-  static buildFieldParse(p: MultiIniFieldParse): void { return untranslated('LaserUpdateModuleData::buildFieldParse') }
+const { INVALID_DRAWABLE_ID } = DrawableID
+const { INVALID_PARTICLE_SYSTEM_ID } = ParticleSystemID
+
+const nk = new StaticNameKey('LaserUpdate')
+
+const scratch = {
+  oldStartPos: new Coord3D(),
+  oldEndPos: new Coord3D(),
+  startPosMatrix: new Matrix3D(),
+  posToUse: new Coord3D(),
+}
+
+const dataFieldParse: readonly FieldParse<LaserUpdateModuleData>[] = [
+  ['MuzzleParticleSystem', INI.parseAsciiString, null, 'm_particleSystemName'],
+  ['TargetParticleSystem', INI.parseAsciiString, null, 'm_targetParticleSystemName'],
+  ['PunchThroughScalar', INI.parseReal, null, 'm_punchThroughScalar'],
+  [null, null, null, 0],
+]
+
+export class LaserUpdateModuleData extends ModuleData {
+  /** Used for the muzzle flare while laser active. */
+  m_particleSystemName = ''
+  /** Used for the target effect while laser active. */
+  m_targetParticleSystemName = ''
+  /** If non-zero, length modifier when we used to have a target object and now don't */
+  m_punchThroughScalar = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    ModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
 /** How wide a laser is while it grows and decays. From LaserUpdate.h and LaserUpdate.cpp of GeneralsX: there LaserUpdate has one, and so has the particle uplink cannon, so that its damage does not depend on when the client draws. */
@@ -107,43 +135,246 @@ export class LaserRadiusUpdate {
   getWidthScale(): number { return this.m_currentWidthScalar }
 }
 
+/** Where a laser begins and ends and how wide it is. The drawable has it, and not the object. */
 export class LaserUpdate extends ClientUpdateModule {
-  m_startPos: Coord3D = blank(() => new Coord3D())
-  m_endPos: Coord3D = blank(() => new Coord3D())
-  m_parentID: DrawableID = 0 as DrawableID
-  m_targetID: DrawableID = 0 as DrawableID
-  m_dirty: boolean = false
-  m_particleSystemID: ParticleSystemID = 0 as ParticleSystemID
-  m_targetParticleSystemID: ParticleSystemID = 0 as ParticleSystemID
-  m_widening: boolean = false
-  m_decaying: boolean = false
-  m_widenStartFrame: number = 0
-  m_widenFinishFrame: number = 0
-  m_currentWidthScalar: number = 0
-  m_decayStartFrame: number = 0
-  m_decayFinishFrame: number = 0
-  m_parentBoneName: string = ''
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ClientUpdateModule>)); untranslated('LaserUpdate::LaserUpdate') }
-  override destroy(): void { return untranslated('LaserUpdate::~LaserUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('LaserUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('LaserUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('LaserUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('LaserUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('LaserUpdate::loadPostProcess') }
-  getLaserUpdateModuleData(): LaserUpdateModuleData | null { return untranslated('LaserUpdate::getLaserUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('LaserUpdate::friend_newModuleData') }
-  initLaser(parent: Object | null, target: Object | null, startPos: Coord3D | null, endPos: Coord3D | null, parentBoneName: string, sizeDeltaFrames?: number): void { return untranslated('LaserUpdate::initLaser') }
-  setDecayFrames(decayFrames: number): void { return untranslated('LaserUpdate::setDecayFrames') }
-  getStartPos(): Coord3D | null { return untranslated('LaserUpdate::getStartPos') }
-  getEndPos(): Coord3D | null { return untranslated('LaserUpdate::getEndPos') }
-  /** This and getTemplateLaserRadius as in GeneralsX. */
-  getLaserRadiusUpdate(): LaserRadiusUpdate { return untranslated('LaserUpdate::getLaserRadiusUpdate') }
-  getTemplateLaserRadius(): number { return untranslated('LaserUpdate::getTemplateLaserRadius') }
-  getCurrentLaserRadius(): number { return untranslated('LaserUpdate::getCurrentLaserRadius') }
-  setDirty(dirty: boolean): void { return untranslated('LaserUpdate::setDirty') }
-  isDirty(): boolean { return untranslated('LaserUpdate::isDirty') }
-  getWidthScale(): number { return untranslated('LaserUpdate::getWidthScale') }
-  override clientUpdate(): void { return untranslated('LaserUpdate::clientUpdate') }
-  updateStartPos(): void { return untranslated('LaserUpdate::updateStartPos') }
-  updateEndPos(): void { return untranslated('LaserUpdate::updateEndPos') }
+  m_startPos = new Coord3D()
+  m_endPos = new Coord3D()
+  m_parentID: DrawableID = INVALID_DRAWABLE_ID
+  m_targetID: DrawableID = INVALID_DRAWABLE_ID
+  m_dirty = false
+  m_particleSystemID: ParticleSystemID = INVALID_PARTICLE_SYSTEM_ID
+  m_targetParticleSystemID: ParticleSystemID = INVALID_PARTICLE_SYSTEM_ID
+  m_parentBoneName = ''
+  m_laserRadius = new LaserRadiusUpdate()
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    if (this.m_particleSystemID !== INVALID_PARTICLE_SYSTEM_ID) G.TheParticleSystemManager!.destroyParticleSystemByID(this.m_particleSystemID)
+    if (this.m_targetParticleSystemID !== INVALID_PARTICLE_SYSTEM_ID) G.TheParticleSystemManager!.destroyParticleSystemByID(this.m_targetParticleSystemID)
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new LaserUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getLaserUpdateModuleData(): LaserUpdateModuleData { return this.getModuleData() as LaserUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new LaserUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, LaserUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  /** figures out and sets startPos */
+  updateStartPos(): void {
+    const oldStartPos = scratch.oldStartPos.set(this.m_startPos)
+
+    if (this.m_parentID === INVALID_DRAWABLE_ID) return // Can't update if not told to update
+
+    const parentDrawable = G.TheGameClient!.findDrawableByID(this.m_parentID)
+    if (parentDrawable === null) return // Can't update if no one to ask
+
+    if (this.m_parentBoneName !== '') {
+      const startPosMatrix = scratch.startPosMatrix
+
+      if (!parentDrawable.getCurrentWorldspaceClientBonePositions(this.m_parentBoneName, startPosMatrix)) {
+        // failed to find the required bone, so set the position to the drawable
+        this.m_startPos.set(parentDrawable.getPosition()!)
+        return
+      }
+
+      this.m_startPos.x = startPosMatrix.Get_X_Translation()
+      this.m_startPos.y = startPosMatrix.Get_Y_Translation()
+      this.m_startPos.z = startPosMatrix.Get_Z_Translation()
+    } else {
+      // Just use parent position
+      this.m_startPos.set(parentDrawable.getPosition()!)
+    }
+
+    if (!this.m_startPos.equals(oldStartPos)) this.m_dirty = true
+  }
+
+  /** figures out and sets endPos */
+  updateEndPos(): void {
+    const data = this.getLaserUpdateModuleData()
+    const oldEndPos = scratch.oldEndPos.set(this.m_endPos)
+
+    if (this.m_targetID === INVALID_DRAWABLE_ID) return // Can't update if not told to update
+
+    const targetDrawable = G.TheGameClient!.findDrawableByID(this.m_targetID)
+    const targetObject = targetDrawable && targetDrawable.getObject()
+    const targetDead = targetObject ? targetObject.isEffectivelyDead() : false
+    if (targetDrawable === null || targetDead) {
+      // If here, we used to track something, but now it is gone.  So make our end point pierce through
+      // the old spot, and then stop trying to find a target Drawable
+      if (data.m_punchThroughScalar > 0) {
+        const start = new Vector3(this.m_startPos.x, this.m_startPos.y, this.m_startPos.z)
+        const laserVector = new Vector3(this.m_endPos.x, this.m_endPos.y, this.m_endPos.z)
+        laserVector.minusEquals(start)
+        laserVector.timesEquals(data.m_punchThroughScalar)
+        laserVector.plusEquals(start)
+        this.m_endPos.x = laserVector.X
+        this.m_endPos.y = laserVector.Y
+        this.m_endPos.z = laserVector.Z
+      }
+
+      this.m_targetID = INVALID_DRAWABLE_ID
+    } else {
+      this.m_endPos.set(targetDrawable.getPosition()!)
+    }
+
+    if (!this.m_endPos.equals(oldEndPos)) this.m_dirty = true
+  }
+
+  override clientUpdate(): void {
+    this.updateStartPos()
+    this.updateEndPos()
+
+    if (this.m_laserRadius.updateRadius()) this.m_dirty = true
+  }
+
+  /** Actually puts the laser in the world. */
+  initLaser(parent: Object | null, target: Object | null, startPos: Coord3D | null, endPos: Coord3D | null, parentBoneName: string, sizeDeltaFrames = 0): void {
+    const data = this.getLaserUpdateModuleData()
+
+    this.m_laserRadius.initRadius(sizeDeltaFrames)
+
+    // Write down the bone name override
+    this.m_parentBoneName = parentBoneName
+
+    // Record IDs if we have them, then figure out starting points
+    if (parent) {
+      // If a source object, use it
+      if (parent.getDrawable()) this.m_parentID = parent.getDrawable()!.getID()
+
+      this.updateStartPos()
+    } else if (startPos) {
+      // or just use what they gave
+      this.m_startPos.set(startPos)
+    } else {
+      // if they gave nothing, then we are screwed
+      G.TheGameClient!.destroyDrawable(this.getDrawable())
+      return
+    }
+
+    if (target && !endPos) {
+      // If a target object, use it (unless we override it!)
+      if (target.getDrawable()) this.m_targetID = target.getDrawable()!.getID()
+
+      this.m_endPos.set(target.getPosition()!)
+    } else if (endPos) {
+      // just use what they gave, no override here
+      this.m_endPos.set(endPos)
+    } else {
+      // if they gave nothing, then we are screwed
+      G.TheGameClient!.destroyDrawable(this.getDrawable())
+      return
+    }
+
+    // Create special particle systems
+    if (this.m_particleSystemID === INVALID_PARTICLE_SYSTEM_ID) {
+      const localPlayer = G.ThePlayerList!.getLocalPlayer()!
+
+      // Make sure the laser flare is visible to the player. If no parent, assume laser owner will handle it.
+      if (!parent || parent.getShroudedStatus(localPlayer.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) {
+        // If we don't have a particle system for the lense flare (muzzle flare), create it.
+        if (data.m_particleSystemName !== '') {
+          const tmp = G.TheParticleSystemManager!.findTemplate(data.m_particleSystemName)
+          if (tmp) {
+            const system = G.TheParticleSystemManager!.createParticleSystem(tmp)
+            if (system) this.m_particleSystemID = system.getSystemID()
+          }
+        }
+
+        // If we don't have a particle system for the target effect, create it.
+        if (data.m_targetParticleSystemName !== '') {
+          const tmp = G.TheParticleSystemManager!.findTemplate(data.m_targetParticleSystemName)
+          if (tmp) {
+            const system = G.TheParticleSystemManager!.createParticleSystem(tmp)
+            if (system) this.m_targetParticleSystemID = system.getSystemID()
+          }
+        }
+      }
+    }
+
+    // Adjust the position of any existing particle system.
+    if (this.m_particleSystemID !== INVALID_PARTICLE_SYSTEM_ID) {
+      const system = G.TheParticleSystemManager!.findParticleSystem(this.m_particleSystemID)
+      if (system) system.setPosition(this.m_startPos)
+    }
+
+    if (this.m_targetParticleSystemID !== INVALID_PARTICLE_SYSTEM_ID) {
+      const system = G.TheParticleSystemManager!.findParticleSystem(this.m_targetParticleSystemID)
+      if (system) system.setPosition(this.m_endPos)
+    }
+
+    // Important! Set the laser position to the average of both points or else
+    // it probably won't get rendered!!!
+    // And as a client update, we cannot set the logic position.
+    const posToUse = scratch.posToUse
+    if (parent === null) {
+      posToUse.set(startPos!)
+      posToUse.add(endPos!)
+      posToUse.scale(0.5)
+    } else {
+      posToUse.set(parent.getPosition()!)
+    }
+
+    const draw = this.getDrawable()
+    if (draw) draw.setPosition(posToUse)
+
+    this.m_dirty = true
+  }
+
+  getLaserRadiusUpdate(): LaserRadiusUpdate { return this.m_laserRadius }
+  setDecayFrames(decayFrames: number): void { this.m_laserRadius.setDecayFrames(decayFrames) }
+  getWidthScale(): number { return this.m_laserRadius.getWidthScale() }
+
+  getStartPos(): Coord3D { return this.m_startPos }
+  getEndPos(): Coord3D { return this.m_endPos }
+
+  getTemplateLaserRadius(): number {
+    const draw = this.getDrawable()!
+    for (const d of draw.getDrawModules()) {
+      const ldi = d.getLaserDrawInterface()
+      if (ldi) {
+        // While it appears the logic is accessing client data, it is actually accessing template module
+        // data from the client. This value is INI constant thus can't change. It's grouped with other
+        // laser defining attributes and having it there makes it easier for artists.
+        return ldi.getLaserTemplateWidth()
+      }
+    }
+    return 0
+  }
+
+  getCurrentLaserRadius(): number { return fround(this.getTemplateLaserRadius() * this.getWidthScale()) }
+
+  setDirty(dirty: boolean): void { this.m_dirty = dirty }
+  isDirty(): boolean { return this.m_dirty }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferCoord3D(this.m_startPos)
+    xfer!.xferCoord3D(this.m_endPos)
+    xfer!.xferBool(refTo(this, 'm_dirty'))
+    xfer!.xferUser_Ref(refTo(this, 'm_particleSystemID'), XferType.Enum)
+    xfer!.xferUser_Ref(refTo(this, 'm_targetParticleSystemID'), XferType.Enum)
+    this.m_laserRadius.xfer(xfer!)
+    xfer!.xferDrawableID(refTo(this, 'm_parentID'))
+    xfer!.xferDrawableID(refTo(this, 'm_targetID'))
+    xfer!.xferAsciiString(refTo(this, 'm_parentBoneName'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
