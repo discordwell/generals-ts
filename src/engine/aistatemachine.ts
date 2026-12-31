@@ -855,12 +855,12 @@ class AIAttackThenIdleStateMachine extends StateMachine {
     this.defineState(AIStateType.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
   }
   override destroy(): void { super.destroy() }
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+  override crc(xfer: Xfer | null): void { super.crc(xfer!) }
   override xfer(xfer: Xfer | null): void {
     const cv = 1
     xfer!.xferVersion(ref<number>(cv), cv)
 
-    super.xfer(xfer)
+    super.xfer(xfer!)
   }
   override loadPostProcess(): void { super.loadPostProcess() }
 }
@@ -1092,12 +1092,12 @@ export class AIEnterState extends AIInternalMoveToState {
   m_entryToClear: ObjectID = ObjectID.INVALID_ID
   constructor(machine: StateMachine | null) { super(machine, 'AIEnterState') }
   override destroy(): void { super.destroy() }
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+  override crc(xfer: Xfer | null): void { super.crc(xfer!) }
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
 
-    super.xfer(xfer)
+    super.xfer(xfer!)
 
     xfer!.xferObjectID(refTo(this, 'm_entryToClear'))
   }
