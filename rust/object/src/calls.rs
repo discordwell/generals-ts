@@ -58,6 +58,10 @@ calls! {
     fn TheGameLogic_destroyObject(w: &mut Now, object: Obj);
     /// What hangs on a new place: cells, areas of scripts, who follows. The matrix is there already.
     fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
+    /// All objects are part of the partition manager system.
+    fn PartitionManager_registerObject(w: &mut Now, object: Obj);
+    /// If I have a valid team assigned, I can run through my Upgrade modules with his flags
+    fn Object_updateUpgradeModules(w: &mut Now, this: Obj);
     // weapons
     /// WeaponSet::updateWeaponSet: the weapons for the conditions that hold now
     fn Object_updateWeaponSet(w: &mut Now, this: Obj);

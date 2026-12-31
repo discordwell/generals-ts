@@ -54,7 +54,10 @@ class!(SupplyTruckAIUpdate = classes::SUPPLY_TRUCK_AI_UPDATE, shared, open, is A
 
 impl SupplyTruckAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SupplyTruckAIUpdate.SupplyTruckAIUpdate")),
+        constructor: Some(|w, this| {
+            w[own::<Self>(this)].m_supplyTruckStateMachine.m_defaultStateID = ST_BUSY as u32;
+            notYet("StateMachine.initDefaultState")
+        }),
         update: Some(|_, _| later("SupplyTruckAIUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

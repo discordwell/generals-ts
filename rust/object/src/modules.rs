@@ -61,14 +61,14 @@ pub struct ModuleClass {
     pub class: &'static ClassInfo,
     /// A new row with what `fields!` says. `constructor` does the rest.
     pub new: fn(&mut Now, Obj) -> Idx<BehaviorModule>,
-    /// What the C++'s constructor does with its data. It calls that of the class above it itself, if that one has one.
+    /// What the C++'s constructor does with its data. As in the C++ those of the classes above it have been called before it.
     pub constructor: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub xfer: fn(&mut Now, Idx<BehaviorModule>, &mut dyn Xfer) -> xfer::Result<()>,
     /// For a class with rows beside its own: they come into its own (`true`) before `xfer`, and go back behind it.
     pub rows: Option<fn(&mut Now, Idx<BehaviorModule>, bool)>,
     /// When all of a saved game is there.
     pub loadPostProcess: Option<fn(&mut Now, Idx<BehaviorModule>)>,
-    /// The rows that it has beside its own go back: what a destructor deletes.
+    /// The rows that it has beside its own go back: what a destructor deletes. Those of the classes above it are called behind it.
     pub destructor: Option<fn(&mut World, Idx<BehaviorModule>)>,
 
     /// UpdateModule::update: for how many frames it sleeps then.
@@ -103,7 +103,7 @@ impl ModuleClass {
         // The row is out of the world meanwhile: what it points to may be asked there.
         ModuleClass {
             xfer: |w, this, xfer| {
-                let rows = moduleClass(w, this).rows;
+                let rows = w.the::<ModuleClasses>().0[this.class() as usize].as_ref().map_or(&[][..], |class| &class.rows).to_vec();
                 rows.iter().for_each(|rows| rows(w, this, true));
                 let mut row = std::mem::take(&mut w[own::<T>(this)]);
                 let result = row.xfer(xfer);
@@ -145,7 +145,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self rows constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain projectile);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.
@@ -162,29 +162,65 @@ pub fn later(what: &'static str) -> SleepTime {
 
 /// All classes of modules by the numbers of their rows: the crate `logic` has the list.
 #[derive(Default)]
-pub struct ModuleClasses(Vec<Option<ModuleClass>>);
+pub struct ModuleClasses(Vec<Option<Whole>>);
+/// A class with what it has from those above it
+struct Whole {
+    class: ModuleClass,
+    /// From the top down, as the C++ calls them
+    constructors: Vec<fn(&mut Now, Idx<BehaviorModule>)>,
+    /// From here up
+    destructors: Vec<fn(&mut World, Idx<BehaviorModule>)>,
+    rows: Vec<fn(&mut Now, Idx<BehaviorModule>, bool)>,
+}
 impl ModuleClasses {
     pub fn new(all: &[ModuleClass]) -> Self {
-        let mut classes = vec![None; all.iter().map(|it| it.class.number as usize + 1).max().unwrap_or(0)];
+        let mut classes: Vec<Option<Whole>> = Vec::new();
+        classes.resize_with(all.iter().map(|it| it.class.number as usize + 1).max().unwrap_or(0), || None);
         for it in all {
+            // Itself, then what is above it, one after the other
+            let line: Vec<&ModuleClass> =
+                [it.class.number].iter().chain(it.class.bases).filter_map(|number| all.iter().find(|it| it.class.number == *number)).collect();
             let mut class = *it;
-            for above in it.class.bases {
-                all.iter().filter(|it| it.class.number == *above).for_each(|above| class.inherit(above))
-            }
-            assert!(classes[it.class.number as usize].replace(class).is_none(), "{} has the number of somebody else", it.class.name)
+            line.iter().for_each(|above| class.inherit(above));
+            let whole = Whole {
+                class,
+                constructors: line.iter().rev().filter_map(|it| it.constructor).collect(),
+                destructors: line.iter().filter_map(|it| it.destructor).collect(),
+                rows: line.iter().filter_map(|it| it.rows).collect(),
+            };
+            assert!(classes[it.class.number as usize].replace(whole).is_none(), "{} has the number of somebody else", it.class.name)
         }
         ModuleClasses(classes)
     }
     pub fn all(&self) -> impl Iterator<Item = &ModuleClass> {
-        self.0.iter().flatten()
+        self.0.iter().flatten().map(|it| &it.class)
     }
     #[inline]
-    pub fn get(&self, class: u16) -> &ModuleClass {
+    fn whole(&self, class: u16) -> &Whole {
         match self.0.get(class as usize) {
             Some(Some(class)) => class,
             _ => panic!("class {class} is not in the list of modules"),
         }
     }
+    #[inline]
+    pub fn get(&self, class: u16) -> &ModuleClass {
+        &self.whole(class).class
+    }
+}
+/// A new module of this class for `owner`, as its constructor makes it.
+pub fn newModule(w: &mut Now, owner: Obj, class: u16, data: u32) -> Idx<BehaviorModule> {
+    let whole = w.the::<ModuleClasses>().whole(class);
+    let (new, constructors) = (whole.class.new, whole.constructors.clone());
+    let module = new(w, owner);
+    w[module].m_moduleData = data;
+    constructors.into_iter().for_each(|constructor| constructor(&mut w.be(owner), module));
+    module
+}
+/// The module and all rows that belong to it go back.
+pub fn deleteModule(w: &mut World, module: Idx<BehaviorModule>) {
+    let destructors = w.the::<ModuleClasses>().whole(module.class()).destructors.clone();
+    destructors.into_iter().for_each(|destructor| destructor(w, module));
+    w.give_back(module)
 }
 impl One for ModuleClasses {
     const NUMBER: usize = ones::MODULE_CLASSES;

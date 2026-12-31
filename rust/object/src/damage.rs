@@ -43,8 +43,7 @@ fields! {
         m_shockWaveAmount: Real, save;
         m_shockWaveRadius: Real, save;
         m_shockWaveTaperOff: Real, save;
-        /// In a file its name, behind the others.
-        m_sourceTemplate: ThingTemplateRef, state;
+        m_sourceTemplate: ThingTemplateRef, save(since 3);
     }
 }
 fields! {

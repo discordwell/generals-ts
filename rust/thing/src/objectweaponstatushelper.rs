@@ -31,6 +31,8 @@ class!(ObjectWeaponStatusHelper = classes::OBJECT_WEAPON_STATUS_HELPER, private,
 
 impl ObjectWeaponStatusHelper {
     pub const MODULE: ModuleClass = ModuleClass {
+        // unlike other helpers, this one needs to start active.
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|w, _| {
             Object_adjustModelConditionForWeaponStatus(w);
             // unlike other helpers, this one must run every frame.

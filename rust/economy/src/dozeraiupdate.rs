@@ -144,7 +144,13 @@ class!(DozerAIUpdate = classes::DOZER_AI_UPDATE, shared, is AIUpdateInterface Up
 
 impl DozerAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("DozerAIUpdate.DozerAIUpdate")),
+        constructor: Some(|w, this| {
+            let this = &mut w[own::<Self>(this)];
+            this.m_currentTask = DozerTask::DOZER_TASK_INVALID;
+            this.m_buildSubTask = DozerBuildSubTask::DOZER_SELECT_BUILD_DOCK_LOCATION;
+            this.m_dozerMachine.m_defaultStateID = dozerPrimary::IDLE;
+            notYet("StateMachine.initDefaultState")
+        }),
         update: Some(|_, _| later("DozerAIUpdate.update")),
         onDelete: Some(|_, _| notYet("DozerAIUpdate.onDelete")),
         ..ModuleClass::of::<Self>()

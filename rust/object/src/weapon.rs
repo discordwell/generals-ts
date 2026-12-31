@@ -63,15 +63,25 @@ impl Weapon {
     }
 }
 
-/// For a module that has weapons of its own beside those of its object: the rows of `weapons` into `rows` before it is saved or loaded, and back. One that the file has and the module has not is lost.
-pub fn weaponRows(w: &mut Now, weapons: &[Option<Idx<Weapon>>], rows: &mut Vec<Option<Weapon>>, isIn: bool) {
+/// For a module that has weapons of its own beside those of its object: the rows of its `weapons` into `rows` before it is saved or loaded, and back. A weapon that only the file has gets a row.
+pub fn weaponRows<const N: usize>(
+    w: &mut Now,
+    owner: Obj,
+    weapons: [Option<Idx<Weapon>>; N],
+    rows: &mut Vec<Option<Weapon>>,
+    isIn: bool,
+) -> [Option<Idx<Weapon>>; N] {
     if isIn {
         *rows = weapons.iter().map(|at| at.map(|at| std::mem::take(&mut w[at]))).collect();
-        return;
+        return weapons;
     }
-    for (at, row) in weapons.iter().zip(rows.drain(..)) {
-        if let (Some(at), Some(row)) = (*at, row) {
-            w[at] = row
+    let mut rows = rows.drain(..);
+    weapons.map(|at| match (at, rows.next().flatten()) {
+        (Some(at), Some(row)) => {
+            w[at] = row;
+            Some(at)
         }
-    }
+        (None, Some(row)) => Some(w.add(row, owner)),
+        (at, None) => at,
+    })
 }

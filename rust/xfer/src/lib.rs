@@ -70,6 +70,10 @@ pub trait Xfer {
         Err(Error("XFER_POINTER"))
     }
 
+    /// A set of upgrades: which bit is which upgrade changes from game to game, so a file has their names.
+    fn xferUpgradeMask(&mut self, _bits: &mut u128) -> Result<()> {
+        Err(Error("XFER_UPGRADES"))
+    }
     /// Whether the game plays by the rules for large battles: then a file has more of some units.
     fn isLargeBattle(&self) -> bool {
         false

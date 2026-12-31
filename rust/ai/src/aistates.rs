@@ -380,6 +380,7 @@ impl AIUpdateInterface {
         let isRider = Object::isKindOf(w, me, KindOfType::KINDOF_PORTABLE_STRUCTURE) && Object::isKindOf(w, me, KindOfType::KINDOF_CAN_ATTACK);
         w[attack].m_canApproach = !Object::isKindOf(w, me, KindOfType::KINDOF_IMMOBILE) && !isRider;
         let ai = &mut w[this];
+        ai.m_stateMachine.m_defaultStateID = AIStateType::AI_IDLE.0 as u32;
         (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(states), Some(path), Some(set), true)
     }
     fn destructor(w: &mut world::World, this: Idx<AIUpdateInterface>) {

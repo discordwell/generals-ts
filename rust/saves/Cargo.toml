@@ -1,0 +1,21 @@
+[package]
+name = "saves"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bitflags = { path = "../bitflags" }
+enums = { path = "../enums" }
+logic = { path = "../logic" }
+math = { path = "../math" }
+object = { path = "../object" }
+rules = { path = "../rules" }
+text = { path = "../text" }
+thing = { path = "../thing" }
+threads = { path = "../threads" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

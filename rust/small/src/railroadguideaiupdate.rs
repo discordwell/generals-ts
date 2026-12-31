@@ -39,6 +39,7 @@ fields! {
 }
 
 fields! {
+    /// It has all of a PhysicsBehavior and is not one for the table of classes: nobody finds it as its object's m_physics, in the C++ neither.
     #[derive(Clone)]
     pub struct RailroadBehavior : PhysicsBehavior, state {
         m_nextStationTask: RailroadBehavior_StationTask, state;
@@ -101,11 +102,15 @@ impl Snapshot for RailroadBehavior {
         if version >= 3 { self.m_held.xfer(xfer) } else { Ok(()) }
     }
 }
-class!(RailroadBehavior = classes::RAILROAD_BEHAVIOR, shared, is PhysicsBehavior UpdateModule BehaviorModule);
+class!(RailroadBehavior = classes::RAILROAD_BEHAVIOR, shared, is UpdateModule BehaviorModule);
 
 impl RailroadBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("RailroadBehavior.RailroadBehavior")),
+        constructor: Some(|w, this| {
+            let data = data(w, this);
+            w[own::<Self>(this)].base.construct(data);
+            notYet("RailroadBehavior.RailroadBehavior")
+        }),
         update: Some(|_, _| later("RailroadBehavior.update")),
         onCollide: Some(|_, _, _, _, _| notYet("RailroadBehavior.onCollide")),
         loadPostProcess: Some(|_, _| notYet("RailroadBehavior.loadPostProcess")),

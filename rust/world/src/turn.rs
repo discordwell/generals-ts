@@ -376,6 +376,11 @@ impl<'a> Now<'a> {
         crate::updates::enter(self.0.world_mut(), module.up(), phase, when)
     }
     /// The same for one that is only known as a module: it has to be one that has turns.
+    /// After loading: all modules that have turns, with their phases, in the order of the original's list of objects.
+    pub fn restoreTurns(&mut self, modules: &[(Idx<crate::BehaviorModule>, u8)]) {
+        let updates: Vec<_> = modules.iter().filter_map(|(module, phase)| Some((self.0.down(*module)?, *phase))).collect();
+        crate::updates::restore(self.0.world_mut(), updates.into_iter())
+    }
     pub fn enterModule(&mut self, module: Idx<crate::BehaviorModule>, phase: u8, when: u32) {
         if let Some(module) = self.0.down(module) {
             crate::updates::enter(self.0.world_mut(), module, phase, when)

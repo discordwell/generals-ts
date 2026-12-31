@@ -115,7 +115,16 @@ class!(WorkerAIUpdate = classes::WORKER_AI_UPDATE, shared, is AIUpdateInterface 
 
 impl WorkerAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("WorkerAIUpdate.WorkerAIUpdate")),
+        constructor: Some(|w, this| {
+            let this = &mut w[own::<Self>(this)];
+            this.m_currentTask = DozerTask::DOZER_TASK_INVALID;
+            this.m_buildSubTask = DozerBuildSubTask::DOZER_SELECT_BUILD_DOCK_LOCATION;
+            this.m_dozerMachine.m_defaultStateID = dozerPrimary::IDLE;
+            this.m_supplyTruckStateMachine.m_defaultStateID = ST_BUSY as u32;
+            // AS_DOZER
+            this.m_workerMachine.m_defaultStateID = 0;
+            notYet("StateMachine.initDefaultState")
+        }),
         update: Some(|_, _| later("WorkerAIUpdate.update")),
         onDelete: Some(|_, _| notYet("WorkerAIUpdate.onDelete")),
         ..ModuleClass::of::<Self>()

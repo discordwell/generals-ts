@@ -251,6 +251,49 @@ pub(crate) fn enter(world: &mut World, module: Idx<UpdateModule>, phase: u8, whe
     }
 }
 
+/// Of GameLogic::loadPostProcess: all modules that have turns, each with its phase, in the order of the C++'s list of objects. When each has its next one says its own row. The heap is made of them all at once, so it lies as the original's.
+pub(crate) fn restore(world: &mut World, modules: impl Iterator<Item = (Idx<UpdateModule>, u8)>) {
+    world.updates.heap = Heap { current: NOT_THERE, ..Default::default() };
+    world.updates.of.iter_mut().flatten().for_each(Vec::clear);
+    world.updates.wake.iter_mut().flatten().for_each(|wake| *wake = u32::MAX);
+    for (module, phase) in modules {
+        if !world.isExact() {
+            enter(world, module, phase, 0);
+            continue;
+        }
+        // note that 'when' will only be zero for legacy save files.
+        let when = match world[module].friend_getNextCallFrame() {
+            0 => {
+                if world.frame == 0 {
+                    1
+                } else {
+                    world.frame
+                }
+            }
+            when => when,
+        };
+        world[module].m_nextCallFrameAndPhase = phase as u32;
+        let priority = world[module].friend_setNextCallFrame(when);
+        let heap = &mut world.updates.heap;
+        let number = heap.modules.len() as u32;
+        heap.modules.push(module.bits());
+        heap.heap.push(number);
+        heap.priorities.push(priority);
+        heap.places.push(number);
+        world[module].m_indexInLogic = number
+    }
+    // remakeSleepyUpdate
+    let heap = &mut world.updates.heap;
+    if !heap.heap.is_empty() {
+        (0..=heap.heap.len() / 2)
+            .rev()
+            .filter(|parent| *parent < heap.heap.len())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .for_each(|parent| heap.rebalanceChild(parent))
+    }
+}
+
 /// Of GameLogic::processDestroyList: none of his modules has a turn any more.
 pub(crate) fn leave<T>(world: &mut World, who: Idx<T>, modules: impl Iterator<Item = Idx<UpdateModule>>) {
     if !world.isExact() {

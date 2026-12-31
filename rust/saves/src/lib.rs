@@ -1,0 +1,9 @@
+//! Saved games in the form of the original: a file of blocks, each with its name and its length. What an engine writes the other one reads.
+//!
+//! A block that no crate knows yet goes from the file that was loaded into the next one as it was, so a game can be loaded and saved before all of it is there.
+
+mod gamelogic;
+mod gamestate;
+mod names;
+pub use gamestate::*;
+pub use names::*;

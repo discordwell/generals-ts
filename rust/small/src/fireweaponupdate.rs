@@ -35,7 +35,7 @@ impl Snapshot for FireWeaponUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
         let version = xferVersion(xfer, 2)?;
         self.base.xfer(xfer)?;
-        self.m_rows.iter_mut().flatten().try_for_each(|weapon| weapon.xfer(xfer))?;
+        self.m_rows.iter_mut().try_for_each(|weapon| weapon.get_or_insert_default().xfer(xfer))?;
         if version >= 2 { self.m_initialDelayFrame.xfer(xfer) } else { Ok(()) }
     }
 }
@@ -48,8 +48,9 @@ impl FireWeaponUpdate {
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);
             let mut rows = std::mem::take(&mut w[this].m_rows);
-            let weapons = w[this].weapons().map(|at| *at);
-            weaponRows(w, &weapons, &mut rows, isIn);
+            let (weapons, owner) = (w[this].weapons().map(|at| *at), w.me().idx());
+            let weapons = weaponRows(w, owner, weapons, &mut rows, isIn);
+            w[this].weapons().into_iter().zip(weapons).for_each(|(at, weapon)| *at = weapon);
             w[this].m_rows = rows
         }),
         destructor: Some(|w, this| {

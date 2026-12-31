@@ -1,0 +1,186 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! What a pointer is called in a file, and whom a name in it means.
+
+use enums::ObjectID;
+use object::{Obj, Team};
+use rules::*;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use text::{AsciiString, NameKeyType};
+use world::Idx;
+use xfer::{Error, Pointed, Result, Saved, Snapshot, State, Xfer, XferMode};
+
+/// Names whose stores no crate has yet. A pointer to one of them is its place here, so that it comes out as it went in. It goes with the game.
+#[derive(Clone, Default)]
+pub struct Unknown(Vec<AsciiString>);
+/// Such a pointer has this bit: it is no place in any store.
+const UNKNOWN: u32 = 1 << 30;
+impl State for Unknown {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.0.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> Result<()> {
+        self.0.take(from)
+    }
+}
+
+/// Everybody who can be pointed at, by reference and by the number that a file has.
+#[derive(Clone)]
+pub struct Names {
+    pub rules: Arc<Rules>,
+    objects: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
+    teams: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
+    /// By the bits of an UpgradeMaskType, in the order of TheUpgradeCenter's list
+    pub upgrades: Vec<(u32, AsciiString)>,
+    pub unknown: Unknown,
+    pub isLargeBattle: bool,
+}
+impl Names {
+    pub fn new(rules: Arc<Rules>) -> Self {
+        Names { rules, objects: Default::default(), teams: Default::default(), upgrades: Vec::new(), unknown: Unknown::default(), isLargeBattle: false }
+    }
+    pub fn addObject(&mut self, object: Obj, id: ObjectID) {
+        self.objects.0.insert(object.bits(), id.0 as u32);
+        self.objects.1.insert(id.0 as u32, object.bits());
+    }
+    pub fn addTeam(&mut self, team: Idx<Team>, id: u32) {
+        self.teams.0.insert(team.bits(), id);
+        self.teams.1.insert(id, team.bits());
+    }
+
+    fn key(&self, name: &[u8]) -> Option<NameKeyType> {
+        self.rules.TheNameKeyGenerator.findKey(name)
+    }
+    fn nameOf(&self, to: Pointed, at: u32) -> Result<AsciiString> {
+        if at & UNKNOWN != 0 {
+            return self.unknown.0.get((at & !UNKNOWN) as usize).cloned().ok_or(Error("XFER_POINTER"));
+        }
+        let (rules, i) = (&self.rules, at as usize);
+        Ok(match to {
+            Pointed::ThingTemplate => rules.TheThingFactory[Ref::new(i)].m_nameString.clone(),
+            Pointed::WeaponTemplate => rules.TheWeaponStore[Ref::new(i)].m_name.clone(),
+            Pointed::LocomotorTemplate => rules.TheLocomotorStore[Ref::new(i)].m_name.clone(),
+            _ => return Err(Error("XFER_POINTER")),
+        })
+    }
+    fn find(&mut self, to: Pointed, name: AsciiString) -> Result<u32> {
+        let key = self.key(&name);
+        fn at<T>(store: &Overridables<T>, key: Option<NameKeyType>) -> Option<usize> {
+            key.map(|key| store.find(key)).filter(|at| at.is_some()).map(|at| at.index())
+        }
+        let found = match to {
+            Pointed::ThingTemplate => at(&self.rules.TheThingFactory, key),
+            Pointed::WeaponTemplate => at(&self.rules.TheWeaponStore, key),
+            Pointed::LocomotorTemplate => at(&self.rules.TheLocomotorStore, key),
+            _ => {
+                let known = self.unknown.0.iter().position(|it| *it == name);
+                let place = known.unwrap_or_else(|| {
+                    self.unknown.0.push(name);
+                    self.unknown.0.len() - 1
+                });
+                return Ok(place as u32 | UNKNOWN);
+            }
+        };
+        found.map(|at| at as u32).ok_or(Error("XFER_UNKNOWN_STRING"))
+    }
+}
+
+/// Hands everything on to another Xfer, and turns pointers into what a file has for them.
+pub struct Linked<'a> {
+    pub xfer: &'a mut dyn Xfer,
+    pub names: &'a mut Names,
+}
+impl Xfer for Linked<'_> {
+    fn getXferMode(&self) -> XferMode {
+        self.xfer.getXferMode()
+    }
+    fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
+        self.xfer.xferImplementation(data)
+    }
+    fn beginBlock(&mut self) -> Result<i32> {
+        self.xfer.beginBlock()
+    }
+    fn endBlock(&mut self) -> Result<()> {
+        self.xfer.endBlock()
+    }
+    fn skip(&mut self, dataSize: i32) -> Result<()> {
+        self.xfer.skip(dataSize)
+    }
+    fn xferSnapshot(&mut self, snapshot: &mut dyn Snapshot) -> Result<()> {
+        snapshot.xfer(self)
+    }
+    fn xferAsciiString(&mut self, text: &mut AsciiString) -> Result<()> {
+        self.xfer.xferAsciiString(text)
+    }
+    fn xferUnicodeString(&mut self, text: &mut text::UnicodeString) -> Result<()> {
+        self.xfer.xferUnicodeString(text)
+    }
+    fn xferDrawableID(&mut self, id: &mut i32) -> Result<()> {
+        self.xfer.xferDrawableID(id)
+    }
+    fn xferMatrix3D(&mut self, mtx: &mut math::matrix3d::Matrix3D) -> Result<()> {
+        self.xfer.xferMatrix3D(mtx)
+    }
+    fn at(&mut self, class: &'static str, field: &'static str) {
+        self.xfer.at(class, field)
+    }
+    fn isLargeBattle(&self) -> bool {
+        self.names.isLargeBattle
+    }
+    fn xferPointer(&mut self, to: Pointed, at: &mut Option<u32>) -> Result<()> {
+        let isLoading = self.getXferMode() == XferMode::XFER_LOAD;
+        if let Pointed::Object | Pointed::Team = to {
+            let table = if to == Pointed::Object { &self.names.objects } else { &self.names.teams };
+            // INVALID_ID and TEAM_ID_INVALID are 0.
+            let mut id = at.map_or(Ok(0), |at| table.0.get(&at).copied().ok_or(Error("XFER_POINTER")))?;
+            id.xfer(&mut *self.xfer)?;
+            if isLoading {
+                *at = if id == 0 { None } else { Some(*table.1.get(&id).ok_or(Error("XFER_POINTER"))?) }
+            }
+            return Ok(());
+        }
+        let mut name = at.map_or(Ok(AsciiString::default()), |at| self.names.nameOf(to, at))?;
+        self.xfer.xferAsciiString(&mut name)?;
+        if isLoading {
+            *at = if name.is_empty() { None } else { Some(self.names.find(to, name)?) }
+        }
+        Ok(())
+    }
+    fn xferUpgradeMask(&mut self, bits: &mut u128) -> Result<()> {
+        xfer::xferVersion(&mut *self.xfer, 1)?;
+        let has = |bits: u128, bit: u32| bits >> bit & 1 != 0;
+        let mut count = self.names.upgrades.iter().filter(|(bit, _)| has(*bits, *bit)).count() as u16;
+        count.xfer(&mut *self.xfer)?;
+        if self.getXferMode() == XferMode::XFER_LOAD {
+            *bits = 0;
+            for _ in 0..count {
+                let mut name = AsciiString::default();
+                self.xfer.xferAsciiString(&mut name)?;
+                let (bit, _) = self.names.upgrades.iter().find(|(_, it)| *it == name).ok_or(Error("XFER_UNKNOWN_STRING"))?;
+                *bits |= 1 << bit
+            }
+            return Ok(());
+        }
+        for (_, name) in self.names.upgrades.iter().filter(|(bit, _)| has(*bits, *bit)) {
+            self.xfer.xferAsciiString(&mut name.clone())?
+        }
+        Ok(())
+    }
+}

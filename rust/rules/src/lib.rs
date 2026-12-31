@@ -63,6 +63,8 @@ pub struct Rules {
     pub TheParticleSystemManager: Known,
     /// GlobalData's
     pub m_gravity: Real,
+    /// AIData's: whether civilians run from who scares them
+    pub m_enableRepulsors: bool,
     pub m_groundStiffness: Real,
     pub m_unitDamagedThresh: Real,
     pub m_unitReallyDamagedThresh: Real,

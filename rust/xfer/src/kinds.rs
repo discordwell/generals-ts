@@ -98,10 +98,12 @@ impl Xfer for XferSave {
 pub struct XferLoad<'a> {
     data: &'a [u8],
     position: usize,
+    /// Where the blocks end in which it is
+    m_blockStack: Vec<usize>,
 }
 impl<'a> XferLoad<'a> {
     pub fn new(data: &'a [u8]) -> Self {
-        XferLoad { data, position: 0 }
+        XferLoad { data, position: 0, m_blockStack: Vec::new() }
     }
     pub fn position(&self) -> usize {
         self.position
@@ -135,7 +137,13 @@ impl Xfer for XferLoad<'_> {
     }
     fn beginBlock(&mut self) -> Result<i32> {
         let mut size = [0; 4];
-        Ok(self.xferImplementation(&mut size).map_or(0, |()| i32::from_le_bytes(size)))
+        let size = self.xferImplementation(&mut size).map_or(0, |()| i32::from_le_bytes(size));
+        self.m_blockStack.push(self.position + size.max(0) as usize);
+        Ok(size)
+    }
+    /// The C++ does not look whether a block was read to its end.
+    fn endBlock(&mut self) -> Result<()> {
+        if self.m_blockStack.pop() == Some(self.position) { Ok(()) } else { Err(Error("a block that was not read to its end")) }
     }
     fn skip(&mut self, dataSize: i32) -> Result<()> {
         self.position = self.position.checked_add_signed(dataSize as isize).ok_or(Error("XFER_SKIP_ERROR"))?;

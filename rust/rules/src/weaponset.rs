@@ -29,6 +29,8 @@ fields! {
     in Rules;
     #[derive(Clone)]
     pub struct WeaponTemplateSet {
+        /// Whose set it is: a template that begins as a copy of another one has the other's until it reads its own. A saved game has its name.
+        m_thingTemplate: ThingTemplateRef;
         m_types: WeaponSetFlags, "Conditions": WeaponSetFlags::parseFromINI;
         m_template: [WeaponTemplateRef; WEAPONSLOT_COUNT];
         /// by default, allow autochoosing from any CommandSource

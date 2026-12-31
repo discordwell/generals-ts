@@ -70,6 +70,10 @@ impl NameKeyGenerator {
         self.find(socket, |known| equalNoCase(known, name)).unwrap_or_else(|| self.createNameKey(socket, name.to_ascii_lowercase().into()))
     }
 
+    /// The key of a name that has one.
+    pub fn findKey(&self, name: &[u8]) -> Option<NameKeyType> {
+        self.find(calcHashForString(name) % SOCKET_COUNT, |it| it == name)
+    }
     fn find(&self, socket: usize, is: impl Fn(&[u8]) -> bool) -> Option<NameKeyType> {
         let mut key = self.m_sockets[socket];
         while key != 0 {

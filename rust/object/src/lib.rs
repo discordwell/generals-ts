@@ -311,6 +311,8 @@ pub mod ones {
     pub const SHOWN: usize = 6;
     pub const FROM_PAGE: usize = 7;
     pub const SELECTIONS: usize = 8;
+    /// What a loaded game has that no crate knows yet: it goes into the next saved one as it was.
+    pub const KEPT: usize = 9;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {
@@ -359,6 +361,18 @@ impl Turn for W<'_> {
     fn isOptimized(&self) -> bool {
         !self.isExact()
     }
+}
+
+/// UpdateModule::setWakeFrame: my module sleeps for so many frames from now on. Not for its own `update`, whose answer says it.
+pub fn setWakeFrame<T: world::Class + Is<UpdateModule>>(w: &mut W, this: Mine<T>, wakeDelay: SleepTime) {
+    let when = w.getFrame().wrapping_add(wakeDelay);
+    w.awaken(this, when)
+}
+
+/// The same in a constructor.
+pub fn constructAsleep(w: &mut Now, this: Idx<BehaviorModule>, wakeDelay: SleepTime) {
+    let this = w.mine(this).cast::<UpdateModule>();
+    setWakeFrame(w, this, wakeDelay)
 }
 
 /// All templates: `rules(w).TheWeaponStore[weapon]`. They can be held while the world changes.

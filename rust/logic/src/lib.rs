@@ -20,7 +20,9 @@
 //! the areas into the slots of those who call them.
 
 mod modules;
-use modules::MODULES;
+mod thingfactory;
+pub use modules::MODULES;
+pub use thingfactory::*;
 
 use bitflags::ObjectStatusMaskType;
 use enums::*;
@@ -137,50 +139,6 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w
 }
 
-/// ThingFactory::newObject: the object with its modules, in the order of the INI file. Then those that sleep and wake have their turns: GameLogic::registerObject.
-fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>>) -> Obj {
-    let rules = rules(w);
-    let template = &rules.TheThingFactory[m_template];
-    let me = w.begin(Object { m_team, base: Thing { m_template, ..Default::default() }, ..Default::default() });
-    let more = w.add(ObjectMore::default(), me);
-    w[me].m_more = Some(more);
-    for info in &template.m_behaviorModuleInfo {
-        addBehavior(w, me, info.class, info.data);
-    }
-    w.the_mut::<GameLogic>().objects.push(me);
-    let handed = w.the::<FromPage>();
-    if let Some((geometry, weapons)) = handed.geometry.get(m_template.index()).cloned().zip(handed.weapons.get(m_template.index()).copied()) {
-        w[me].m_geometryInfo = geometry;
-        Object::makeWeapons(w, me, &weapons)
-    }
-    for module in w[me].m_behaviors.clone().iter().copied() {
-        let class = moduleClass(w, module);
-        if class.update.is_some() {
-            w.enterModule(module, class.phase.unwrap_or(world::PHASE_NORMAL), 0)
-        }
-    }
-    me
-}
-/// ModuleFactory::newModule and Object::addBehavior: a module of any class, by its number.
-fn addBehavior(w: &mut Now, me: Obj, class: u16, data: u32) -> Idx<BehaviorModule> {
-    let class = *w.the::<ModuleClasses>().get(class);
-    let module = (class.new)(w, me);
-    w[module].m_moduleData = data;
-    w[me].m_behaviors.push(module);
-    if let Some(constructor) = class.constructor {
-        constructor(w, module)
-    }
-    // getBody, getContain, getAIUpdateInterface ...: what it is one of
-    let (body, contain, ai, stealth) = (w.down(module), w.down(module), w.down(module), module.down());
-    let object = &mut w[me];
-    object.m_body = body.or(object.m_body);
-    object.m_contain = contain.or(object.m_contain);
-    object.m_ai = ai.or(object.m_ai);
-    object.m_stealth = stealth.or(object.m_stealth);
-    // Only of its own class: a train has no m_physics.
-    object.m_physics = module.down().or(object.m_physics);
-    module
-}
 /// WeaponSet::updateWeaponSet, for one weapon
 pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
     Object::makeWeapons(w, object, &[template, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE])
@@ -213,14 +171,9 @@ pub fn update(w: &mut World) {
     for object in w.take_gone::<Object>() {
         let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
         w.leaveModules(object, &modules);
-        for module in modules.iter() {
-            if let Some(destructor) = w.the::<ModuleClasses>().get(module.class()).destructor {
-                destructor(w, *module)
-            }
-        }
         weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
         w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
-        modules.iter().for_each(|module| w.give_back(*module));
+        modules.iter().for_each(|module| deleteModule(w, *module));
         w.end(object)
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)));

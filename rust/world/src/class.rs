@@ -49,7 +49,8 @@ macro_rules! class {
         }
         $($(impl $crate::Is<$Base> for $T {})+
         const _: () = assert!(std::mem::offset_of!($T, base) == 0, "what is above lies first: repr(C)");
-        $(const _: () = assert!($shared || !<$Base as $crate::Class>::SHARED, "derived from a shared class");)+)?
+        $(const _: () = assert!($shared || !<$Base as $crate::Class>::SHARED, "derived from a shared class");)+
+        $(const _: () = assert!(!<$Base as $crate::Class>::FINAL, "derived from a class that does not say `open`");)+)?
     };
     (@final) => { true };
     (@final open) => { false };
