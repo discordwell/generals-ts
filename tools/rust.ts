@@ -3,13 +3,14 @@
 //   node tools/rust.ts node CRATE [WORDS...]     in Node
 //   node tools/rust.ts page CRATE [WORDS...]     in a worker of a page, in a browser without a window
 //   node tools/rust.ts file FILE [WORDS...]      in Node, wherever it lies: for the tests that cargo builds
-//   node tools/rust.ts publish [drawpage]        puts the built engine, or that crate, onto its branch, from which others get it: tools/rust/built.ts
+//   node tools/rust.ts publish [drawpage]        puts the engine built from the commit here, or that crate, onto its branch, from which others get it. It happens by itself with what lands: tools/rust/built.ts
 //
 // The player's folders, for a program that reads them (rust/page), are ZEROHOUR and GENERALS, as natively.
 // THREADS=4        so many threads. Without it one, and the program that is built for one
 // BROWSER=firefox  or webkit. Without it Chromium
 // ALONE=no         the page is handed out as by a server that knows nothing of shared memory: the program for several threads then runs on one
 
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -98,7 +99,7 @@ export async function inPage(file: string, words: string[], threads: number, nam
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [where, crate, ...words] = process.argv.slice(2)
   if (where === 'publish') {
-    console.log(`Built from ${publish(crate === 'drawpage' ? crate : 'web')}`)
+    publish(crate === 'drawpage' ? crate : 'web', execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim())
     process.exit()
   }
   if (!crate || !['node', 'page', 'file'].includes(where!)) throw new Error('usage: node tools/rust.ts node | page | file CRATE [WORDS...] | publish')

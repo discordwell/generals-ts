@@ -98,9 +98,13 @@ wasm() {
   export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$fixed ${start/KIND/wasip1}" CARGO_TARGET_WASM32_WASIP1_THREADS_RUSTFLAGS="$fixed ${start/KIND/wasip1-threads}"
   # shellcheck disable=SC2046
   cargo build --quiet --profile "$profile" -p "$crate" $part $(printf -- '--target wasm32-%s ' "$@")
-  # From which source, as git names the folder: tools/rust/built.ts looks at it.
-  (export GIT_INDEX_FILE=$slot/index; rm -f "$slot/index"; cd "$root"; git add rust && git write-tree --prefix=rust/) > "$root/build/rust/$crate.source"
-  for kind; do cp "$slot/target/wasm32-$kind/$profile/$crate.wasm" "$root/build/rust/$crate${kind#wasip1}.wasm"; done
+  for kind; do
+    local built=$root/build/rust/$crate${kind#wasip1}
+    rm -f "$built.number"
+    cp "$slot/target/wasm32-$kind/$profile/$crate.wasm" "$built.wasm"
+    # For which source it is, where a page takes it: tools/rust/built.ts looks at it.
+    case $crate in drawpage | web) node "$root/tools/rust/built.ts" number "$crate" "$source" > "$built.number" ;; esac
+  done
 }
 
 # Is the result of a program the same in all ways?

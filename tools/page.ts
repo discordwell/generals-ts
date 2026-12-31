@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE } from './relay/server.ts'
-import { builtDrawing, builtEngine } from './rust/built.ts'
+import { built } from './rust/built.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
@@ -107,13 +107,12 @@ export async function serve(port: number, games: string | null = null, maps?: st
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
-      const rust = builtEngine()
-      const drawing = builtDrawing()
+      const rust = built('web'), drawing = built('drawpage')
       const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm' }), ...(drawing && { crate: 'drawing.wasm' }) }
       const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
-      if (drawing) made.set(names.crate!, new Uint8Array(drawing))
-      if (rust) made.set(names.one!, rust.one).set(names.several!, rust.several)
+      if (drawing) made.set(names.crate!, drawing[0]!)
+      if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html())
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
@@ -141,11 +140,11 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     writeFileSync(join(dist, file), content)
     return file
   }
-  const drawing = builtDrawing(), crate = drawing && writeProgram('drawing', drawing)
+  const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
   const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate } : {}) }
-  const rust = builtEngine()
+  const rust = built('web')
   if (rust) {
-    Object.assign(names, { one: writeProgram('engine', rust.one), several: writeProgram('threads', rust.several), helper: await write('helper', RUST_ENTRIES.helper, {}) })
+    Object.assign(names, { one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })
     names.rust = await write('rust', RUST_ENTRIES.rust, names)
   }
   writeFileSync(join(dist, 'index.html'), html(await write('page', ENTRIES.page, names), from))

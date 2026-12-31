@@ -33,7 +33,7 @@ import { findGames } from '../../src/browser/page/folders.ts'
 import { SHADOWS } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { sendFile, serve } from '../page.ts'
-import { builtDrawing } from '../rust/built.ts'
+import { built } from '../rust/built.ts'
 import type { Compared, CompareOrder } from './compare.ts'
 import type { EffectCompared, EffectsOrder } from './effects.ts'
 import type { Measured, Scene } from './field-draw.ts'
@@ -68,8 +68,7 @@ async function open(): Promise<{ page: Page; games: { zeroHour: object[]; genera
   return { page, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
-const nothing = (): never => { throw new Error('First FAST=1 rust/x wasm drawpage, or git fetch: a branch has it.') }
-const wasm = builtDrawing() ?? nothing()
+const wasm = Buffer.from((built('drawpage') ?? process.exit(1))[0]!)
 
 async function compare(): Promise<void> {
   const { page, games, close } = await open()

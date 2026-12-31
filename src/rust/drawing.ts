@@ -65,7 +65,6 @@ export class Drawing {
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
     const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
     this.crate = crate = instance.exports as unknown as Exports
-    if (!crate.open_world) throw new Error('The crate that draws is an older one.')
     crate._initialize?.()
   }
 
