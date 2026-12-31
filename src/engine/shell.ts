@@ -20,6 +20,7 @@
 //
 // Taken over from the reference: reset takes the screens away at once. Electronic Arts' pop() waits for the shutdown function of the screen, which a dummy's layout does not have, so its loop would not end.
 // destroyScreenStack is the reference's too: the destructor does not begin the screen below the one that it takes away, since the parts that it needs are gone.
+// And doPush: when the file of a screen is missing, the screen that made room for it comes back. Electronic Arts' code follows the null pointer.
 
 import {
   type AnimTypes, AnimateWindowManager, Clock, G, GAME_SHELL, GameMessage_Type, type GameWindow, INI, INILoadType, InitGameLogicRandom, ShellMenuSchemeManager, Shell_MAX_SHELL_STACK,
@@ -297,7 +298,7 @@ export class Shell extends SubsystemInterface {
     // check for pending push or pop
     if (this.m_pendingPush) {
       // do the push
-      this.doPush(this.m_pendingPushName)
+      this.doPush(this.m_pendingPushName, layout !== null)
 
       // no more pending pushy for you!
       this.m_pendingPush = false
@@ -416,9 +417,18 @@ export class Shell extends SubsystemInterface {
     // remove reference to screen and decrease count
     if (this.m_screenStack[this.m_screenCount - 1] === screen) this.m_screenStack[--this.m_screenCount] = null
   }
-  doPush(layoutFile: string): void {
+  doPush(layoutFile: string, restoreTopOnFail: boolean): void {
     // create new layout and load from window manager
     const newScreen = G.TheWindowManager!.winCreateLayout(layoutFile)
+    if (newScreen === null) {
+      const currentTop = restoreTopOnFail ? this.top() : null
+      if (currentTop) {
+        currentTop.runInit(null)
+        currentTop.hide(false)
+        currentTop.bringForward()
+      }
+      return
+    }
 
     // link screen to the top
     this.linkScreen(newScreen)
@@ -426,8 +436,8 @@ export class Shell extends SubsystemInterface {
     if (G.TheIMEManager) G.TheIMEManager.detatch()
 
     // run the init function automatically
-    newScreen!.runInit(null)
-    newScreen!.bringForward()
+    newScreen.runInit(null)
+    newScreen.bringForward()
   }
   doPop(impendingPush: boolean): void {
     const currentTop = this.top()!
