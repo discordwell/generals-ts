@@ -32,6 +32,8 @@ interface Unit {
 }
 export interface Running extends Many {
   units: Unit[]
+  /** Who gets which one at the start: a click for all of a player */
+  orders: { player: number; ids: number[]; x: number; y: number; isAttack: boolean }[]
   /** The frame of the order */
   began: number
   /** Who stands this near to the goal is there: as much room as all of them take, half as much again and a little */
@@ -68,9 +70,9 @@ export function kindsOf(Engine: EngineType): ThingTemplate[] {
   return kinds
 }
 
-/** Puts the units on the map and gives the order, through the command list as clicks do. */
-export function startMany(Engine: EngineType, { scene, count, kinds }: Many, all: ThingTemplate[]): Running {
-  const { CommandSourceType, Coord3D, G, GameMessage, GameMessage_Type, KindOfType, Large, Region3D } = Engine
+/** Puts the units on the map. */
+export function placeMany(Engine: EngineType, { scene, count, kinds }: Many, all: ThingTemplate[]): Running {
+  const { Coord3D, G, KindOfType, Large, Region3D } = Engine
   const terrain = G.TheTerrainLogic!, pathfinder = G.TheAI!.pathfinder()!
   const at = (x: number, y: number): Coord3D => new Coord3D(Math.fround(x), Math.fround(y), terrain.getGroundHeight(Math.fround(x), Math.fround(y)))
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
@@ -126,34 +128,16 @@ export function startMany(Engine: EngineType, { scene, count, kinds }: Many, all
     units.push({ id: object.getID(), x: spot.x, y: spot.y, goalX: goal.x, goalY: goal.y, started: -1, went: -1, arrived: -1 })
     return object.getID()
   }
-  const order = (type: number, player: number, give: (msg: InstanceType<typeof GameMessage>) => void): void => {
-    const msg = new GameMessage(type as never)
-    msg.friend_setPlayerIndex(player)
-    give(msg)
-    G.TheCommandList!.appendMessage(msg)
-  }
-  /** One box and one click. A message of the original holds 255 things, so there the player adds one box after the other. */
-  const choose = (army: number, ids: number[]): void => {
-    const atOnce = Large.on ? ids.length : 200
-    for (let i = 0; i < ids.length; i += atOnce) {
-      order(GameMessage_Type.MSG_CREATE_SELECTED_GROUP, players[army]!.getPlayerIndex(), msg => {
-        msg.appendBooleanArgument(i === 0)
-        for (const id of ids.slice(i, i + atOnce)) msg.appendObjectIDArgument(id)
-      })
-    }
-  }
   const size = Math.sqrt(count / Math.PI) * step
-  const began = G.TheGameLogic!.getFrame()
+  const orders: Running['orders'] = []
 
   if (scene === 'places') {
     const chosen = shuffle([...spots]).slice(0, count)
     chosen.forEach((spot, i) => {
       const goal = chosen[(i + (count >> 1)) % count]!
-      const id = put(0, spot, goal)
-      // Not by clicks: each of them would look for the way of a whole group first.
-      G.TheGameLogic!.findObjectByID(id)!.getAIUpdateInterface()!.aiMoveToPosition(at(goal.x, goal.y), CommandSourceType.CMD_FROM_PLAYER)
+      put(0, spot, goal)
     })
-    return { scene, count, kinds, units, began, near: 40, distance: 0, way: 0 }
+    return { scene, count, kinds, units, orders, began: 0, near: 40, distance: 0, way: 0 }
   }
 
   // Middles of blocks: places with the most room around them.
@@ -236,17 +220,44 @@ export function startMany(Engine: EngineType, { scene, count, kinds }: Many, all
   if (!best) throw new Error(`This map has no place for the scene ${scene}.`)
   const { a, b, way } = best
   const taken = new Set<Spot>()
-  const block = (army: number, middle: Spot, goal: Spot, type: number): void => {
+  const block = (army: number, middle: Spot, goal: Spot): void => {
     const nearest = spots.filter(spot => !taken.has(spot)).sort((p, q) => far(p, middle) - far(q, middle)).slice(0, count)
     for (const spot of nearest) taken.add(spot)
-    choose(army, nearest.map(spot => put(army, spot, goal)))
-    order(type, players[army]!.getPlayerIndex(), msg => msg.appendLocationArgument(at(goal.x, goal.y)))
+    orders.push({ player: players[army]!.getPlayerIndex(), ids: nearest.map(spot => put(army, spot, goal)), x: goal.x, y: goal.y, isAttack: scene === 'armies' })
   }
-  if (scene === 'armies') {
-    block(0, a, b, GameMessage_Type.MSG_DO_ATTACKMOVETO)
-    block(1, b, a, GameMessage_Type.MSG_DO_ATTACKMOVETO)
-  } else block(0, a, b, GameMessage_Type.MSG_DO_MOVETO)
-  return { scene, count, kinds, units, began, near: 1.5 * size + 60, distance: far(a, b), way }
+  block(0, a, b)
+  if (scene === 'armies') block(1, b, a)
+  return { scene, count, kinds, units, orders, began: 0, near: 1.5 * size + 60, distance: far(a, b), way }
+}
+
+/** Some frames later, when they stand: the order, through the command list as clicks give it. */
+export function orderMany(Engine: EngineType, running: Running): void {
+  const { CommandSourceType, Coord3D, G, GameMessage, GameMessage_Type, Large } = Engine
+  const at = (x: number, y: number): Coord3D => new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
+  running.began = G.TheGameLogic!.getFrame()
+  for (const unit of running.units) {
+    const object = G.TheGameLogic!.findObjectByID(unit.id)
+    if (object) [unit.x, unit.y] = [object.getPosition()!.x, object.getPosition()!.y]
+    // Not by clicks: each of them would look for the way of a whole group first.
+    if (running.scene === 'places') object?.getAIUpdateInterface()!.aiMoveToPosition(at(unit.goalX, unit.goalY), CommandSourceType.CMD_FROM_PLAYER)
+  }
+  const send = (type: number, player: number, give: (msg: InstanceType<typeof GameMessage>) => void): void => {
+    const msg = new GameMessage(type as never)
+    msg.friend_setPlayerIndex(player)
+    give(msg)
+    G.TheCommandList!.appendMessage(msg)
+  }
+  for (const { player, ids, x, y, isAttack } of running.orders) {
+    // One box and one click. An order of the original holds 255 things, so there the player adds one box after the other.
+    const atOnce = Large.on ? ids.length : 200
+    for (let i = 0; i < ids.length; i += atOnce) {
+      send(GameMessage_Type.MSG_CREATE_SELECTED_GROUP, player, msg => {
+        msg.appendBooleanArgument(i === 0)
+        for (const id of ids.slice(i, i + atOnce)) msg.appendObjectIDArgument(id)
+      })
+    }
+    send(isAttack ? GameMessage_Type.MSG_DO_ATTACKMOVETO : GameMessage_Type.MSG_DO_MOVETO, player, msg => msg.appendLocationArgument(at(x, y)))
+  }
 }
 
 /** After each frame, or as often as somebody wants to know. */

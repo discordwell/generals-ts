@@ -7,6 +7,7 @@
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
 //   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
 //   --foes 3          so many computers, on the first map with room for them
+//   --large           by the rules for large battles
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
@@ -33,7 +34,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -246,6 +247,10 @@ class Robot {
     chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
     for (let i = 1; i <= foes; i++) if (Number(options.foe) >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, Number(options.foe) >= 0 ? Number(options.foe) : 2))
     if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
+    if (options.large) {
+      await game.page.locator('.rules input').check()
+      chosen.push('large battles')
+    }
     this.say(`chosen: ${chosen.join(', ')}`)
     await this.shot('menu')
     await this.press('SkirmishGameOptionsMenu.wnd:ButtonStart')

@@ -14,13 +14,13 @@
  * --last 900       so many frames from the order on, or until all have arrived
  * --generals       the first game: <folder> is that of Generals
  * --json           one line for each game, for tables
- * --speed 100 --profile 60-200:out.cpuprofile --slow 16    as in judge/port.ts; frames count from the start of the game, the order is given at 30
+ * --speed 100 --profile 60-200:out.cpuprofile --slow 16    as in judge/port.ts; frames count from the start of the game, the units stand from 30 on and get their order at 60
  */
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import * as Engine from '../src/engine/all.ts'
-import { kindsOf, lookAtMany, type Many, SCENES, type Standing, startMany } from '../tools/many.ts'
+import { kindsOf, lookAtMany, type Many, orderMany, placeMany, SCENES, type Standing } from '../tools/many.ts'
 import { nodeFolder } from './disk.ts'
 import { Speed } from './speed.ts'
 import { start } from './start.ts'
@@ -81,7 +81,9 @@ async function frame(): Promise<number> {
 }
 while (G.TheGameLogic!.getFrame() < 30) await frame()
 
-const running = startMany(Engine, many, all)
+const running = placeMany(Engine, many, all)
+while (G.TheGameLogic!.getFrame() < 60) await frame()
+orderMany(Engine, running)
 const times: number[] = []
 const share = (list: number[], part: number): number => (list.length === 0 ? NaN : [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))]!)
 const rules = values.large ? 'large battles' : 'original'

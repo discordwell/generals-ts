@@ -46,7 +46,7 @@ import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
-import { kindsOf, lookAtMany, type Many, startMany } from './many.ts'
+import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
 import { serve } from './page.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -317,7 +317,9 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'many': {
       const [scene, count, kinds = ''] = rest!.split(' ')
       const many = { scene: scene as Many['scene'], count: Number(count), kinds: kinds.split(',').filter(Boolean).map(Number) } satisfies Many
-      return void (await game.evaluate(`void (globalThis.many = (${startMany})(Engine, ${JSON.stringify(many)}, (${kindsOf})(Engine)), Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(many.units[0].x, many.units[0].y, 0)))`))
+      await game.evaluate(`void (globalThis.many = (${placeMany})(Engine, ${JSON.stringify(many)}, (${kindsOf})(Engine)), Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(many.units[0].x, many.units[0].y, 0)))`)
+      await game.until((await game.frame()) + 30)
+      return void (await game.evaluate(`void (${orderMany})(Engine, globalThis.many)`))
     }
     case 'look': return console.log(JSON.stringify(await game.evaluate(`(${lookAtMany})(Engine, globalThis.many)`)))
     case 'profile': {
