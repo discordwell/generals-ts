@@ -92,6 +92,8 @@ export const OptionsMenuFile = {
   dispChanged: false,
   /** Did Options.ini name a resolution before this one? Without one the picture takes the size of the browser's window. */
   hadResolution: false,
+  /** The row of the resolution when the menu was opened. The window of the browser may have another size since: that is no choice of the player. */
+  resolutionIndex: -1,
 
   ignoreSelected: false,
   OptionsLayout: null as WindowLayout | null,
@@ -298,7 +300,7 @@ function saveOptions(): void {
   oldDispSettings.bitDepth = display.getBitDepth()
   oldDispSettings.windowed = display.getWindowed()
 
-  if (index.value < display.getDisplayModeCount() && index.value >= 0) {
+  if (index.value < display.getDisplayModeCount() && index.value >= 0 && index.value !== file.resolutionIndex) {
     const xres = ref(0)
     const yres = ref(0)
     const bitDepth = ref(0)
@@ -518,6 +520,7 @@ export function OptionsMenuInit(layout: WindowLayout | null, userData: unknown):
     selectedResIndex = numResolutions
   }
   GadgetComboBoxSetSelectedPos(win.comboBoxResolution, selectedResIndex)
+  file.resolutionIndex = selectedResIndex
 
   // set the display detail
   GadgetComboBoxReset(win.comboBoxDetail)
