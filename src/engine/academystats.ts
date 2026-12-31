@@ -463,7 +463,7 @@ export class AcademyStats extends Snapshot {
     }
 
     if (!this.m_gatherersBuilt) {
-
+      // Don't count free ones that come with supply centers!
       availableTips++
       const rand = GameClientRandomValue(0, numAvailableTips - 1)
       const limit = (maxAdviceTips - info.numTips) | 0
