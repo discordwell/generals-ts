@@ -19,6 +19,8 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | 1 to 9 | goes into a room |
 | Q | ends it. The tunnel and the port close with it |
 
+Whoever has a tunnel or a web server of his own already starts it with `--address https://...`, and the link has that address.
+
 ## Which way
 
 | | House | Router | Tunnel |

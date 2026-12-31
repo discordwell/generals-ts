@@ -23,7 +23,7 @@ const CLOSED: { readonly [K in NoDoor]: string } = {
 }
 
 export async function showWindow(program: URL): Promise<void> {
-  const { values: { port: wanted, 'no-page': isQuiet } } = parseArgs({ options: { port: { type: 'string', default: '8080' }, 'no-page': { type: 'boolean', default: false } } })
+  const { values: { port: wanted, address: given, 'no-page': isQuiet } } = parseArgs({ options: { port: { type: 'string', default: '8080' }, address: { type: 'string' }, 'no-page': { type: 'boolean', default: false } } })
   const folder = join(fileURLToPath(program), '..')
   const house = await ownAddresses()
   const server = new Worker(program, { workerData: Number(wanted) })
@@ -43,7 +43,7 @@ export async function showWindow(program: URL): Promise<void> {
   let shown = ''
 
   const inHouse = (): string[] => (house.length > 0 ? house : [{ address: 'localhost' }]).map(({ address }) => `http://${address}:${port}`)
-  const fromAnywhere = (): string | null => tunnel?.address ?? (door && `http://${door.address}:${door.port}`)
+  const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given ? new URL(given).origin : null)
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
   const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}`)
