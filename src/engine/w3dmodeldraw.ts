@@ -186,7 +186,7 @@ export class ModelConditionInfo_WeaponBarrelInfo {
   }
 }
 
-const perSlot = <T>(make: () => T): T[] => Array.from({ length: WEAPONSLOT_COUNT }, make)
+const perSlot = <T>(make: () => T): T[] => [make(), make(), make()] // WEAPONSLOT_COUNT
 
 export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   m_conditionsYesVec: ModelConditionFlags[] = []

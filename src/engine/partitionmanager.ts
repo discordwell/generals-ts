@@ -660,8 +660,6 @@ export class CellAndObjectIntersection {
   m_prevCoi: CellAndObjectIntersection | null = null
   m_nextCoi: CellAndObjectIntersection | null = null
 
-  destroy(): void {}
-
   addCoverage(cell: PartitionCell, module: PartitionData): void {
     if (this.m_module !== null && this.m_module !== module) return
 
@@ -1429,7 +1427,7 @@ export class PartitionData {
 
 /** So many cells a search looks at before it asks which of the others are touched at all. */
 const CELLS_ONE_BY_ONE = 3000
-/** What the last search found. */
+/** Of getTouchedCells. */
 let touchedCells = new Int32Array(0)
 
 /** A search asks this number of each object that it meets, so that it takes none twice. */
@@ -1441,7 +1439,6 @@ const refY: Ref<number> = ref(0)
 const distSqr: Ref<number> = realRef()
 const distVec = new Coord3D()
 const foundVec = new Coord3D()
-const closestVec = new Coord3D()
 const angleVec = new Coord3D()
 const lineOfSightFrom = new Coord3D()
 const lineOfSightTo = new Coord3D()
@@ -2109,7 +2106,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   /** The way back: the place in m_radiusVec for each distance of two cells, row by row. */
   m_radiusPlace: Int32Array = new Int32Array(0)
 
-  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. No filter may start another search. */
+  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. */
   getClosestObjects(
     obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null,
     iterArg: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null,
@@ -2131,7 +2128,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     let closestObj: Object | null = null
     let closestDistSqr = fround(maxDist * maxDist) // if it's not closer than this, we shouldn't consider it anyway...
-    closestVec.zero()
+    let closestX = 0
+    let closestY = 0
+    let closestZ = 0
 
     let maxRadius = this.m_maxGcoRadius
     if (maxDist < HUGE_DIST) {
@@ -2142,10 +2141,13 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     let foundAny = false
 
+    // A filter can start another search. That one leaves its own number behind, with which this one goes on, as in the C++: what the other has met is passed by, and what this one
+    // has met is met again.
     const statics = getClosestObjects_statics
     const theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
     const { m_cells, m_isTouched, m_cellCountX, m_cellCountY, m_radiusVec } = this
     let notYetMet = this.m_touchingModules
+    if (obj && obj.friend_getPartitionData() && obj.friend_getPartitionData()!.m_coiInUseCount > 0) --notYetMet
     let touched: Int32Array | null = null
 
     /*
@@ -2171,21 +2173,24 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       for (let thisCoi = m_cells[thisCell]!.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
         const thisMod = thisCoi.getModule()!
 
-        // since an object can exist in multiple COIs, we use this to avoid processing
-        // the same one more than once.
-        if (thisMod.friend_getDoneFlag() === theIterFlag) continue
-        thisMod.friend_setDoneFlag(theIterFlag)
-        --notYetMet
-
         const thisObj = thisMod.getObject()
 
         // never compare against ourself.
         if (thisObj === obj || thisObj === null) continue
 
+        // since an object can exist in multiple COIs, we use this to avoid processing
+        // the same one more than once.
+        if (thisMod.friend_getDoneFlag() === statics.theIterFlag) continue
+        thisMod.friend_setDoneFlag(statics.theIterFlag)
+        --notYetMet
+
         if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
         const thisDistSqr = distSqr.value
+        const { x: foundX, y: foundY, z: foundZ } = foundVec
 
-        if (!filtersAllow(filters, thisObj)) continue
+        const allowed = filtersAllow(filters, thisObj)
+        if (statics.theIterFlag !== theIterFlag) notYetMet = Infinity // there was another search: nobody knows
+        if (!allowed) continue
 
         // ok, this is within the range, and the filters allow it.
         // add it to the iter, if we have one....
@@ -2197,7 +2202,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
           // rest of curRadius)
           closestObj = thisObj
           closestDistSqr = thisDistSqr
-          closestVec.set(foundVec)
+          closestX = foundX
+          closestY = foundY
+          closestZ = foundZ
 
           if (!foundAny) {
             // if not adding to iterArg, we want to stop once we have the closest object.
@@ -2211,7 +2218,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     } // next cell
 
     if (closestVecArg) {
-      closestVecArg.set(closestVec)
+      closestVecArg.set_Real_Real_Real(closestX, closestY, closestZ)
     }
     if (closestDistArg) {
       closestDistArg.value = WWMath.Sqrtf(closestDistSqr)
@@ -2237,7 +2244,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
         if (place >= first) touchedCells[count++] = place
       }
     }
-    return touchedCells.subarray(0, count).sort()
+    return touchedCells.slice(0, count).sort() // a copy, since a filter can start another search
   }
   shutdown(): void {
     this.m_updatedSinceLastReset = false

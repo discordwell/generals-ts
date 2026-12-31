@@ -12,7 +12,8 @@ function rowOf(...cellsOfEach: number[][]): { manager: PartitionManager, things:
   manager.m_isTouched = new Uint8Array(3)
   manager.m_cells = Array.from({ length: 3 }, (_, i) => new PartitionCell(i, manager.m_isTouched))
   manager.m_maxGcoRadius = 2
-  manager.m_radiusVec = [[0, 0], [-1, 0, 1, 0], [-2, 0, 2, 0]].map(offsets => Int32Array.from(offsets))
+  manager.m_radiusVec = Int32Array.of(0, 0, -1, 0, 1, 0, -2, 0, 2, 0)
+  manager.m_radiusEnd = Int32Array.of(1, 3, 5)
   manager.m_touchingModules = cellsOfEach.length
   const things = cellsOfEach.map(cells => {
     const place = new Coord3D()

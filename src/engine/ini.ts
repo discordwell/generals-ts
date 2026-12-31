@@ -39,6 +39,7 @@ import { INILoadType } from './enums.ts'
 import { G } from './globals.ts'
 import { GameClientRandomVariable } from './randomvalue.ts'
 import { ref, type Ref } from './ref.ts'
+import { refTo } from './xfer.ts'
 
 const fround = Math.fround
 
@@ -186,19 +187,14 @@ function findFieldParse(parseTable: readonly FieldParse[] | null, token: string)
 function fieldAt(what: any, offset: Offset, extraOffset: Offset): Ref<any> {
   const path = extraOffset === 0 ? offset : offset === 0 ? extraOffset : `${extraOffset}.${offset}`
   if (path === 0) return ref(what)
-  const names = path.split('.')
-  const name = names.pop()!
   let object = what
-  for (const n of names) object = object[n]
-  if (!(name in object)) throw new Error(`a parse table names a field that is not there: ${path}`)
-  return {
-    get value() {
-      return object[name]
-    },
-    set value(value) {
-      object[name] = value
-    },
+  let name = path
+  for (let dot = name.indexOf('.'); dot >= 0; dot = name.indexOf('.')) {
+    object = object[name.slice(0, dot)]
+    name = name.slice(dot + 1)
   }
+  if (!(name in object)) throw new Error(`a parse table names a field that is not there: ${path}`)
+  return refTo(object, name)
 }
 
 const INI_MAX_CHARS_PER_LINE = 1028
@@ -329,20 +325,23 @@ export class INI {
     let length = 0 // of the text before the comment
     if (!this.m_endOfFile) {
       const buffer = this.m_readBuffer!
+      const bytes = this.m_bufferBytes
+      let next = this.m_readBufferNext
       let ended = false
       let p = 0
       while (p !== INI_MAX_CHARS_PER_LINE) {
-        if (this.m_readBufferNext === buffer.length) {
+        if (next === buffer.length) {
           this.m_endOfFile = true
           break
         }
-        let c = buffer[this.m_readBufferNext++]!
+        let c = buffer[next++]!
         if (c === 10) break
         if (c === 0 || c === 59 /* ; */) ended = true
         else if (c < 32) c = 32
-        if (!ended) this.m_bufferBytes[length++] = c
+        if (!ended) bytes[length++] = c
         p++
       }
+      this.m_readBufferNext = next
       // increase our line count
       this.m_lineNum++
     }
