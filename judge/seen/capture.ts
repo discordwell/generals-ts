@@ -1,0 +1,246 @@
+// The World of a frame, out of the running engine: what a host would hand on. It only reads, and asks no function that remembers that it was asked (PartitionData.getShroudedStatus does).
+
+import {
+  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, WhichTurretType,
+} from '../../src/engine/all.ts'
+import type { View } from '../../src/seen/host.ts'
+import { add, type Event, FOR, M, NOBODY, World } from '../../src/seen/world.ts'
+
+/** Kinds of events */
+export const KIND = { EFFECT: 0, SOUND: 1 } as const
+
+interface Last { x: number; y: number; dx: number; dy: number; beforeX: number; beforeY: number }
+const middle = (a: number, b: number, c: number): number => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c))
+
+export class Capture {
+  readonly world = new World()
+  /** The players who sit in the slots, and of each player of the engine his number here. */
+  readonly players: Player[]
+  private readonly numberOf: Uint8Array
+  private readonly looks = new Map<ThingTemplate, number>()
+  private readonly fronts = new Map<ThingTemplate, ThingTemplate>()
+  private readonly effects = new Map<FXList, number>()
+  private readonly sounds = new Map<string, number>()
+  private last = new Map<number, Last>()
+  private heard: { kind: number; number: number; at: Coord3D | null; thing: Thing | null; for: number; player: number }[] = []
+  readonly rowOf = new Map<number, number>()
+  readonly things: Thing[] = []
+  readonly views: View[]
+
+  constructor() {
+    const all = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!)
+    this.players = all.filter(player => player.isPlayableSide() && !player.isPlayerObserver())
+    this.numberOf = new Uint8Array(256).fill(NOBODY)
+    this.players.forEach((player, i) => { this.numberOf[player.getPlayerIndex()] = i })
+    for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) this.looks.set(template, this.looks.size)
+    // A front has the name of what it pretends to be.
+    for (const [front] of this.looks) if (front.isKindOf(KindOfType.KINDOF_FS_FAKE)) {
+      const real = [...this.looks.keys()].find(one => !one.isKindOf(KindOfType.KINDOF_FS_FAKE) && one.getDisplayName() === front.getDisplayName() && one.isKindOf(KindOfType.KINDOF_STRUCTURE))
+      if (real) this.fronts.set(front, real)
+    }
+    this.listen()
+    this.views = this.players.map(player => ({ ...viewSize(), ...placeOf(firstOf(player)) }))
+    this.watch()
+  }
+
+  frame(): World {
+    const { world } = this, partition = G.ThePartitionManager!, cells = partition.m_cells
+    world.frame = G.TheGameLogic!.getFrame()
+    world.cellsWide = partition.getCellCountX()
+    world.cellsHigh = partition.getCellCountY()
+    world.across = Math.max(world.cellsWide, world.cellsHigh) * partition.m_cellSize
+    this.sight(cells)
+
+    world.allies.fill(0)
+    this.players.forEach((owner, i) => this.players.forEach((player, j) => { if (i === j || owner.getRelationship(player.getDefaultTeam()) === Relationship.ALLIES) add(world.allies, j, i) }))
+    world.facts = this.players.map(player => Int32Array.of(player.getMoney().countMoney(), player.getEnergy()!.getProduction(), player.getEnergy()!.getConsumption(), player.getSkillPoints(), player.getSciencePurchasePoints(), player.getRankLevel()))
+
+    this.things.length = 0
+    this.rowOf.clear()
+    for (let thing = G.TheGameLogic!.getFirstObject(); thing; thing = thing.getNextObject()) {
+      if (thing.isDestroyed() || !thing.getDrawable() || thing.getTemplate()!.getDrawModuleInfo().getCount() === 0) continue
+      this.rowOf.set(thing.getID(), this.things.length)
+      this.things.push(thing)
+    }
+    world.count = this.things.length
+    world.room(world.count, 0)
+    const last = new Map<number, Last>()
+    let count = 0
+    this.things.forEach((thing, i) => { count = this.row(thing, i, count, last) })
+    world.cellsFrom[world.count] = count
+    this.last = last
+
+    world.events = this.heard.map(({ kind, number, at, thing, for: who, player }): Event => {
+      const place = at ?? thing?.getPosition() ?? null
+      return { kind, number, x: place?.x ?? 0, y: place?.y ?? 0, cell: place ? world.cellOf(place.x, place.y, partition.m_cellSize) : -1, thing: thing ? this.rowOf.get(thing.getID()) ?? -1 : -1, for: who, player }
+    })
+    this.heard = []
+    world.see()
+    return world
+  }
+
+  private row(thing: Thing, i: number, count: number, last: Map<number, Last>): number {
+    const { world } = this, template = thing.getTemplate()!, place = thing.getPosition()!, id = thing.getID(), draw = thing.getDrawable()!, holder = thing.getContainedBy(), status = thing.getStatusBits()
+    const isDead = thing.isEffectivelyDead(), stealth = thing.getStealth(), isDisguised = stealth?.isDisguised() ?? false
+    const isStealthy = status.test(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !isDead && !isDisguised, isFound = status.test(ObjectStatusTypes.OBJECT_STATUS_DETECTED)
+    const player = this.numberOf[thing.getControllingPlayer()?.getPlayerIndex() ?? NOBODY]!
+    world.id[i] = id
+    world.owner[i] = player
+    world.look[i] = this.looks.get(template)!
+    world.seemsOwner[i] = isDisguised ? this.numberOf[stealth!.getDisguisedPlayerIndex()] ?? NOBODY : player
+    world.seemsLook[i] = this.looks.get(isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template)!
+    world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
+      (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
+    world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1
+    world.x[i] = Math.max(0, place.x)
+    world.y[i] = Math.max(0, place.y)
+    const high = thing.getHeightAboveTerrain()
+    world.high[i] = Math.abs(high) < 1 ? 0 : high
+    world.angle[i] = thing.getOrientation()
+    const before = this.last.get(id)
+    // The middle one of three frames each way, or one push would send it off.
+    const dx = before ? place.x - before.x : 0, dy = before ? place.y - before.y : 0, goesX = before ? middle(dx, before.dx, before.beforeX) : 0, goesY = before ? middle(dy, before.dy, before.beforeY) : 0
+    const speed = Math.hypot(goesX, goesY), drift = Math.atan2(goesY, goesX) - world.angle[i]!
+    world.speed[i] = speed < 1 / 64 ? 0 : speed
+    world.drift[i] = Math.abs(Math.sin(drift)) < 0.05 ? Math.cos(drift) > 0 ? 0 : Math.PI : drift
+    last.set(id, { x: place.x, y: place.y, dx, dy, beforeX: before?.dx ?? dx, beforeY: before?.dy ?? dy })
+    const ai = thing.getAI(), turret = ref(0)
+    ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, turret, null)
+    world.turret[i] = turret.value
+    const body = thing.getBodyModule(), most = body?.getMaxHealth() ?? 0
+    world.health[i] = most > 0 ? Math.max(0, Math.min(1, body!.getHealth() / most)) : 0
+    world.level[i] = thing.getVeterancyLevel()
+    world.built[i] = status.test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) ? Math.max(0, Math.min(100, Math.floor(thing.getConstructionPercent()))) : 101
+    const conditions = draw.getModelConditionFlags().m_bits
+    world.conditions.set(conditions, 4 * i)
+    // Whom does it seem to belong to? The drawable answers for the player at this machine, so ask for one who is not on its side.
+    const contain = thing.getContain(), stranger = contain?.isGarrisonable() && !isDisguised ? this.players.find((_, n) => !world.isAlly(n, player)) : undefined
+    if (stranger && contain!.getContainCount() > 0) {
+      const apparent = contain!.getApparentControllingPlayer(stranger), bit = ModelConditionFlagType.MODELCONDITION_GARRISONED
+      const isSecret = apparent !== thing.getControllingPlayer()
+      if (apparent) world.seemsOwner[i] = this.numberOf[apparent.getPlayerIndex()]!
+      world.conditions[4 * i + (bit >> 5)]! |= 1 << (bit & 31)
+      if (isSecret) conditions[bit >> 5]! &= ~(1 << (bit & 31))
+      else conditions[bit >> 5]! |= 1 << (bit & 31)
+    }
+    world.seemsConditions.set(conditions, 4 * i)
+    world.task[i] = ai ? ai.getCurrentStateID() & 0xffff : 0
+    world.load[i] = (thing.getCurrentWeapon()?.getRemainingAmmo() ?? 0) & 0xff | (thing.getContain()?.getContainCount() ?? 0) << 8
+    const queue = thing.getProductionUpdateInterface()?.firstProduction()
+    world.progress[i] = queue ? 1 + Math.floor(queue.getPercentComplete()) : 0
+
+    world.cellsFrom[i] = count
+    const data = thing.friend_getPartitionData()
+    if (data) {
+      world.room(0, count + data.m_coiInUseCount)
+      for (let n = 0; n < data.m_coiInUseCount; n++) world.cells[count++] = data.m_coiArray[n]!.getCell()!.m_index
+    }
+    return count
+  }
+
+  private sight(cells: typeof G.ThePartitionManager extends infer P ? P extends { m_cells: infer C } ? C : never : never): void {
+    const { world } = this
+    if (world.clear.length !== 2 * cells.length) {
+      world.clear = new Uint32Array(2 * cells.length)
+      world.explored = new Uint32Array(2 * cells.length)
+    }
+    world.turned = []
+    const at = this.players.map(player => 2 * player.getPlayerIndex())
+    for (let cell = 0; cell < cells.length; cell++) {
+      const levels = cells[cell]!.m_shroudLevel
+      let clear = 0, explored = 0
+      for (let i = 0; i < at.length; i++) {
+        const level = levels[at[i]!]!
+        if (level < 0) clear |= 1 << i
+        if (level < 1) explored |= 1 << i
+      }
+      clear >>>= 0
+      explored >>>= 0
+      if (world.clear[2 * cell] === clear && world.explored[2 * cell] === explored) continue
+      world.clear[2 * cell] = clear
+      world.explored[2 * cell] = explored
+      world.turned.push(cell)
+    }
+  }
+
+  /** Everything that is to be seen or heard and is no thing, before anybody asks whether the player at this machine sees it. */
+  private listen(): void {
+    const { heard } = this, capture = this
+    const effect = (list: FXList): number => this.effects.get(list) ?? (this.effects.set(list, this.effects.size), this.effects.size - 1)
+    const { doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real: atPlace, doFXObj_Object_Object: atThing } = FXLists.prototype
+    void heard
+    FXLists.prototype.doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real = function (primary, ...rest) {
+      if (primary) capture.heard.push({ kind: KIND.EFFECT, number: effect(this), at: primary.clone(), thing: null, for: FOR.PLACE, player: NOBODY })
+      atPlace.call(this, primary, ...rest)
+    }
+    FXLists.prototype.doFXObj_Object_Object = function (primary, secondary) {
+      if (primary) capture.heard.push({ kind: KIND.EFFECT, number: effect(this), at: primary.getPosition()!.clone(), thing: primary, for: FOR.THING, player: NOBODY })
+      atThing.call(this, primary, secondary)
+    }
+    const audio = G.TheAudio!, play = audio.addAudioEvent.bind(audio)
+    audio.addAudioEvent = event => {
+      if (event && event.getEventName() !== '' && event.getEventName() !== 'NoSound') {
+        audio.getInfoForAudioEvent(event)
+        const type = event.getAudioEventInfo()?.m_type ?? 0, name = event.getEventName(), thing = event.m_objectID ? G.TheGameLogic!.findObjectByID(event.m_objectID) : null
+        if (!this.sounds.has(name)) this.sounds.set(name, this.sounds.size)
+        const who = type & SoundType.ST_GLOBAL && type & SoundType.ST_EVERYONE ? FOR.ALL : type & SoundType.ST_PLAYER ? FOR.ONE : type & SoundType.ST_ALLIES ? FOR.SIDE : thing ? FOR.THING : FOR.PLACE
+        const at = event.m_positionOfAudio
+        heardSound(this.sounds.get(name)!, at && (at.x || at.y) ? at.clone() : null, thing, who, this.numberOf[event.getPlayerIndex()] ?? NOBODY)
+      }
+      return play(event)
+    }
+    const heardSound = (number: number, at: Coord3D | null, thing: Thing | null, who: number, player: number): void => {
+      if (at || thing || who !== FOR.PLACE) this.heard.push({ kind: KIND.SOUND, number, at, thing, for: who, player })
+    }
+  }
+
+  /** Where each of them looks: at what he has last chosen or ordered. A recording does not say more. */
+  private watch(): void {
+    const logic = G.TheGameLogic!, dispatch = logic.logicMessageDispatcher.bind(logic), T = GameMessage_Type, A = GameMessageArgumentDataType
+    logic.logicMessageDispatcher = (msg: GameMessage, data: unknown) => {
+      const view = this.views[this.numberOf[msg.getPlayerIndex()] ?? NOBODY]
+      if (view && msg.getType() !== T.MSG_LOGIC_CRC) {
+        const places: { x: number; y: number }[] = []
+        for (let i = 0; i < msg.getArgumentCount(); i++) {
+          const kind = msg.getArgumentDataType(i), argument = msg.getArgument(i)!
+          if (kind === A.ARGUMENTDATATYPE_LOCATION) places.push(argument.location.clone())
+          else if (kind === A.ARGUMENTDATATYPE_OBJECTID) {
+            const place = G.TheGameLogic!.findObjectByID(argument.objectID)?.getPosition()
+            if (place) places.push(place)
+          }
+        }
+        if (places.length) Object.assign(view, { x: places.reduce((sum, { x }) => sum + x, 0) / places.length, y: places.reduce((sum, { y }) => sum + y, 0) / places.length })
+      }
+      dispatch(msg, data)
+    }
+  }
+  /** Whom nobody plays looks at one of his that is near an enemy, and at another one each five seconds. */
+  look(player: number, random: () => number): void {
+    const { world } = this, own: number[] = [], near: number[] = []
+    for (let i = 0; i < world.count; i++) {
+      if (world.owner[i] !== player || world.marks[i]! & (M.INSIDE | M.SHOT)) continue
+      own.push(i)
+      for (let at = world.cellsFrom[i]!; at < world.cellsFrom[i + 1]!; at++) if (this.fight.has(world.cells[at]!)) {
+        near.push(i)
+        break
+      }
+    }
+    const list = near.length ? near : own, i = list[Math.floor(random() * list.length)]
+    if (i !== undefined) Object.assign(this.views[player]!, { x: world.x[i]!, y: world.y[i]! })
+  }
+  /** Cells in which something has gone off lately. */
+  readonly fight = new Set<number>()
+}
+
+function firstOf(player: Player): Thing | null {
+  let found: Thing | null = null
+  player.iterateObjects((thing: Thing | null) => { found ??= thing }, null)
+  return found
+}
+const placeOf = (thing: Thing | null): { x: number; y: number } => ({ x: thing?.getPosition()?.x ?? 0, y: thing?.getPosition()?.y ?? 0 })
+
+/** What the camera shows of the ground from as high as it goes, as a rectangle around the place it looks at. The screen is 16 by 10. */
+export function viewSize(): { across: number; up: number } {
+  const { m_maxCameraHeight: high, m_cameraPitch } = G.TheWritableGlobalData!, pitch = m_cameraPitch * Math.PI / 180, half = 25 * Math.PI / 180, halfUp = Math.atan(Math.tan(half) * 10 / 16)
+  return { across: high / Math.sin(pitch - halfUp / 2) * Math.tan(half), up: (high / Math.tan(pitch - halfUp) - high / Math.tan(pitch + halfUp)) / 2 }
+}
