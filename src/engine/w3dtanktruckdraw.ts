@@ -149,12 +149,17 @@ export class W3DTankTruckDraw extends W3DModelDraw {
 
   override reactToGeometryChange(): void {}
 
+  /** Not in the C++: how enableEmitters has left them, or null. */
+  private m_areEmittersOn: boolean | null = null
+
   tossEmitters(): void {
+    this.m_areEmittersOn = null
     tossTruckEffects(this.m_truckEffectIDs)
   }
 
   override setFullyObscuredByShroud(fullyObscured: boolean): void {
     if (fullyObscured !== this.getFullyObscuredByShroud()) {
+      this.m_areEmittersOn = null
       if (fullyObscured) this.tossEmitters()
       else this.createEmitters()
     }
@@ -169,8 +174,10 @@ export class W3DTankTruckDraw extends W3DModelDraw {
   enableEmitters(enable: boolean): void {
     // don't check... if we are hidden the first time thru, then we'll never create the emitters.
     // eg, if we are loading a game and the unit is in a tunnel, he'll never get emitteres even when he exits.
+    if (this.m_areEmittersOn === enable) return
     this.createEmitters()
     enableTruckEffects(this.m_truckEffectIDs, enable)
+    this.m_areEmittersOn = this.getDrawable()!.isDrawableEffectivelyHidden() ? null : enable
   }
 
   updateBones(): void {
@@ -337,8 +344,6 @@ export class W3DTankTruckDraw extends W3DModelDraw {
           }
           this.m_landingSound.setPosition(obj.getPosition())
           G.TheAudio!.addAudioEvent(this.m_landingSound)
-        } else {
-          if (!accelerating || speed > 2) dirtEffect.stop()
         }
       }
       if (powerslideEffect) {
@@ -350,7 +355,9 @@ export class W3DTankTruckDraw extends W3DModelDraw {
         }
       }
       if (dirtEffect) {
+        // The C++ starts it each time and stops it again.
         if (!accelerating || speed > 2) dirtEffect.stop()
+        else dirtEffect.start()
       }
     } else {
       this.enableEmitters(false)

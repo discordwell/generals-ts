@@ -505,6 +505,8 @@ export class Drawable extends Thing implements Snapshot {
   m_isLagging = false
   private m_canLag: boolean | null = null
   private m_isCatchingUp = false
+  /** Not in the C++: what setShadowsEnabled has said last to the draw modules, or null after one of them has decided otherwise. */
+  m_hasShadows: boolean | null = null
   /** One of its draw modules leaves tracks on the ground. */
   m_leavesTracks = false
   /** Not in the C++: of all draw modules together. Every weapon tells its ammunition in every frame, and hardly a model shows it. */
@@ -911,18 +913,18 @@ export class Drawable extends Thing implements Snapshot {
    */
   getPristineBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number {
     let count = 0
-    for (const dm of this.getDrawModules()) {
-      if (maxBones <= 0) break
-
-      const di = dm.getObjectDrawInterface()
+    const modules = this.getDrawModules()
+    for (let i = 0; i < modules.length && maxBones > 0; i++) {
+      const di = modules[i]!.getObjectDrawInterface()
       if (di) {
         const subcount = di.getPristineBonePositionsForConditionState(this.m_conditionState, boneNamePrefix, startIndex, positions, transforms, maxBones)
 
         if (subcount > 0) {
           count += subcount
+          maxBones -= subcount
+          if (i === modules.length - 1) break
           if (positions) positions = positions.slice(subcount)
           if (transforms) transforms = transforms.slice(subcount)
-          maxBones -= subcount
         }
       }
     }
@@ -985,6 +987,7 @@ export class Drawable extends Thing implements Snapshot {
   }
 
   setShadowsEnabled(enable: boolean): void {
+    this.m_hasShadows = enable
     // set status bit
     if (enable) this.setDrawableStatus(DRAWABLE_STATUS_SHADOWS)
     else this.clearDrawableStatus(DRAWABLE_STATUS_SHADOWS)
@@ -2269,7 +2272,8 @@ export class Drawable extends Thing implements Snapshot {
 
     if (this.m_hidden || this.m_hiddenByStealth || this.getFullyObscuredByShroud()) return // my, that was easy
 
-    if (this.getObject() && !this.getObject()!.isEffectivelyDead()) this.setShadowsEnabled(this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED)
+    const hasShadows = this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED
+    if (this.m_hasShadows !== hasShadows && this.getObject() && !this.getObject()!.isEffectivelyDead()) this.setShadowsEnabled(hasShadows)
 
     // call the database defined draw action method
     const transformMtx = (transforms[drawDepth++] ??= new Matrix3D())
@@ -3163,12 +3167,12 @@ export class Drawable extends Thing implements Snapshot {
     return super.getHeightAboveTerrainOrWater()
   }
   override convertBonePosToWorldPos(bonePos: Coord3D | null, boneTransform: Matrix3D | null, worldPos: Coord3D | null, worldTransform: Matrix3D | null): void {
-    if (this.m_isLagging) this.catchUp()
-    super.convertBonePosToWorldPos(bonePos, boneTransform, worldPos, worldTransform)
+    if (this.m_isLagging) this.m_object!.convertBonePosToWorldPos(bonePos, boneTransform, worldPos, worldTransform)
+    else super.convertBonePosToWorldPos(bonePos, boneTransform, worldPos, worldTransform)
   }
   override transformPoint(in_: Coord3D | null, out: Coord3D | null): void {
-    if (this.m_isLagging) this.catchUp()
-    super.transformPoint(in_, out)
+    if (this.m_isLagging) this.m_object!.transformPoint(in_, out)
+    else super.transformPoint(in_, out)
   }
   override setPositionZ(z: number): void {
     if (this.m_isLagging) this.catchUp()

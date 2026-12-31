@@ -24,7 +24,7 @@
 
 import { Clock } from './clock.ts'
 import {
-  D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, Crate, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
+  BESIDE, KindOfType, Outside, D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, Crate, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
@@ -219,6 +219,11 @@ const black = new Vector3(0, 0, 0)
 const drawDrawable = (draw: Drawable, view: View): void => {
   draw.draw(view)
   if (G.TheFramePacer!.m_between) G.TheFramePacer!.keepDrawn(draw)
+}
+/** The region is a box around what the camera sees, twice as large. When the crate draws, whoever stands in a corner of it and throws no shadow into the picture waits until he comes near. */
+let outside: Outside
+const drawIfNear = (draw: Drawable, view: View): void => {
+  if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE) || !outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)) drawDrawable(draw, view)
 }
 const moveBetween = (draw: Drawable, view: View): void => G.TheFramePacer!.moveBetween(draw, view)
 
@@ -801,7 +806,8 @@ export class W3DView extends View implements SubsystemInterface {
     // make sure some time actually elapsed
     if (WW3D.Get_Frame_Time()) {
       G.TheFramePacer!.beginDrawn(TheGameLogic.getFrame())
-      G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, drawDrawable, this)
+      if (Crate.rows) outside = new Outside(camera)
+      G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, Crate.rows ? drawIfNear : drawDrawable, this)
     } else if (G.TheFramePacer!.m_isAhead) G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, moveBetween, this)
   }
 

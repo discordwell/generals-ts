@@ -79,7 +79,7 @@ const farZ = ref(0)
 const drawableInfoOf = (robj: RenderObjClass): DrawableInfo | null => robj.Get_User_Data() as DrawableInfo | null
 
 /** What is so far outside of what the camera sees that nobody has to ask where it stands exactly. */
-class Outside {
+export class Outside {
   /** Of each plane its normal and its distance */
   private readonly planes: number[]
 

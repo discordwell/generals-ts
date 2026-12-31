@@ -1223,6 +1223,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     if (this.m_shadow) this.m_shadow.enableShadowRender(!hidden)
 
     this.m_shadowEnabled = hidden
+    this.getDrawable()!.m_hasShadows = null
 
     if (this.m_terrainDecal) this.m_terrainDecal.enableShadowRender(!hidden)
 
@@ -1250,6 +1251,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       if (this.m_shadow) {
         this.m_shadow.enableShadowInvisible(this.m_fullyObscuredByShroud)
         if (this.m_renderObject.Is_Hidden() || !this.m_shadowEnabled) this.m_shadow.enableShadowRender(false)
+        this.getDrawable()!.m_hasShadows = null
       }
     }
   }
@@ -1872,6 +1874,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
         if (this.m_shadow) {
           this.m_shadow.enableShadowInvisible(this.m_fullyObscuredByShroud)
           this.m_shadow.enableShadowRender(this.m_shadowEnabled)
+          draw.m_hasShadows = null
         }
       }
 
@@ -1910,6 +1913,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
           this.m_renderObject.Set_Hidden(true)
           if (this.m_shadow) this.m_shadow.enableShadowRender(false)
           this.m_shadowEnabled = false
+          draw.m_hasShadows = null
         }
 
         //
