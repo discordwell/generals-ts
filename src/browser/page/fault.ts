@@ -124,7 +124,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     words.replaceChildren(message !== '' ? message : isSilent ? 'The game does not answer any more.' : `frame ${frame} · ${timeOf(frame)}`, ' ', act)
     save.hidden = more.hidden = message !== ''
     corner.hidden = message === '' && !isMenuOpen && !isSilent
-    if (message !== '') shown = setTimeout(show, act === '' ? 8000 : 60_000)
+    if (message !== '') shown = setTimeout(show, act === '' ? 12_000 : 60_000)
   }
   link.on<number | null>('fault menu', now => {
     isMenuOpen = now !== null

@@ -85,7 +85,7 @@ export async function serve(port: number, games: string | null = null): Promise<
     if (path.startsWith('games/') && names.has(path.slice(6))) return sendFile(join(games!, path.slice(6)), request, response)
     response.writeHead(404).end()
   })
-  await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
   return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, server }
 }
 
@@ -101,6 +101,12 @@ async function writeDist(): Promise<void> {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, port = '8000', games] = process.argv.slice(2)
   if (command === 'build') await writeDist()
-  else if (command === 'serve') console.log((await serve(Number(port), games)).address)
+  else if (command === 'serve') {
+    await serve(Number(port), games).then(({ address }) => console.log(address), (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EADDRINUSE') throw error
+      console.error(`Another program has port ${port} already. Choose another one: pnpm start 8001`)
+      process.exitCode = 1
+    })
+  }
   else throw new Error('usage: node tools/page.ts build | serve [PORT] [FOLDER]')
 }
