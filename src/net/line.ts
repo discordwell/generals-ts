@@ -1,0 +1,48 @@
+// What the engine and the page need of the line to the other players. docs/multiplayer.md says how a game over the relay works.
+
+/** One order in a frame. The relay does not look into the bytes: src/engine/network.ts makes them of a GameMessage and a GameMessage of them. */
+export interface FrameOrder {
+  slot: number
+  bytes: Uint8Array
+}
+/** What the relay writes into the frames beside orders, so that it happens in the same frame for everybody. */
+export interface FrameChange {
+  slot: number
+  change: 'left'
+}
+export type FrameEntry = FrameOrder | FrameChange
+
+export type LineEvent =
+  | { kind: 'chat'; slot: number; text: string }
+  /** The relay's clock stands still: for these slots, or since somebody has asked for a pause. */
+  | { kind: 'held'; reason: 'behind' | 'gone' | 'pause'; slots: number[] }
+  | { kind: 'goes on' }
+  | { kind: 'gone' | 'back'; slot: number }
+  /** In this frame the players' states are no longer the same. */
+  | { kind: 'differs'; frame: number; sums: { slot: number; sum: number }[] }
+  | { kind: 'closed'; reason: string }
+
+/**
+ * The line of one player. Nothing here waits: what has come since the last call is there. An order that is sent comes back in the frame in which it counts, for the sender too.
+ */
+export interface Line {
+  /** The place in the game, or -1 for somebody who watches. */
+  readonly slot: number
+  /** All entries of a frame in the order in which everybody runs them, or null as long as it has not come. A frame is asked for once, one after the other from 1 on. */
+  take(frame: number): readonly FrameEntry[] | null
+  /** So many frames of the logic shall run now, at most `most`: 0 when it is not time yet, several to catch up. */
+  due(now: number, most: number): number
+  send(order: Uint8Array): void
+  /** After each frame of the logic, with the checksum of the state when there is one. */
+  ran(frame: number, sum: number | null): void
+  /** While the map loads, in percent. The clock begins when all have said 100. */
+  loaded(percent: number): void
+  chat(text: string, toSlots: number): void
+  askPause(isPaused: boolean): void
+  /** For good: the others go on without this player. */
+  leave(): void
+  /** What has happened since the last call. */
+  events(): LineEvent[]
+  /** Milliseconds from an order to the frame in which it counts, as measured over the last orders. */
+  readonly delay: number
+}
