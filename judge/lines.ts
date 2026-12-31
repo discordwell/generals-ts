@@ -232,10 +232,8 @@ export class Robot {
           if (entry.slot !== client.slot || this.orders.length === 0) continue
           const place = this.orders.findIndex(order => order.sum === sum)
           if (place < 0 && this.isReloaded) continue // From the page before.
-          // Only while the clock stands still there may be more orders than there is room for.
-          if (place < 0 || (place > 0 && this.held === 0)) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
-          const order = this.orders.splice(0, place + 1)[place]!
-          this.delays.push(now - order.at)
+          if (place !== 0) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
+          this.delays.push(now - this.orders.shift()!.at)
         }
       }
       this.states.push(state >>> 0)

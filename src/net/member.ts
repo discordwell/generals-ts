@@ -23,6 +23,8 @@ export const emptySeat = (place: number): Seat => ({
   place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, asksPause: false, without: 0, delay: 0, values: new Map(),
 })
 
+/** So many bytes of letters may wait for somebody whose line is slow. */
+const WAITING = 0x10000
 /** Bytes that a player may send: at once, and for a long time in a second. */
 const BURST = 256_000
 const RATE = 48_000
@@ -85,7 +87,14 @@ export class Member {
     this.isWaitedFor = false
   }
   tell(letter: DownLetter): void {
-    this.letters.store.block(toBytes(downLetter, letter))
+    this.tellBytes(toBytes(downLetter, letter))
+  }
+  tellBytes(letter: Uint8Array): void {
+    this.letters.store.block(letter)
+  }
+  /** Too much waits for him already. Whoever tells him something asks this first, or the relay's memory fills up for somebody who hears nothing. */
+  get isFull(): boolean {
+    return this.letters.waiting >= WAITING
   }
   /** The least that he was behind in the last seconds, in frames. A machine that has only stumbled comes to 0 again, one that is too slow does not. */
   get behind(): number {

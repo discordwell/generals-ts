@@ -33,7 +33,7 @@ interface Peer {
 interface Kept {
   room: RelayRoom
   address: string
-  /** The token of whoever made it. */
+  /** The token of whoever made it, and which page of his. */
   maker: string
   madeAt: number
   usedAt: number
@@ -111,7 +111,7 @@ export class Relay {
     if (!hello) return
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
-    const kept = hello.code === '' ? this.make(token, peer.address, now) : this.rooms.get(hello.code)
+    const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
     const member = kept.room.join(connection, token, hello.life, hello.name, now)
     if (!member) return this.close(connection, 'full', now)
@@ -119,7 +119,7 @@ export class Relay {
     peer.member = member
     kept.usedAt = now
   }
-  /** The same room when the same player asks twice, because the answer was lost. */
+  /** The same room when the same page asks twice, because the answer was lost. */
   private make(maker: string, address: string, now: number): Kept | null {
     const rooms = [...this.rooms.values()]
     const made = rooms.find(kept => kept.maker === maker && now - kept.madeAt < 60_000)

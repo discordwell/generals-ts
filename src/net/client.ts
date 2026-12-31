@@ -92,7 +92,9 @@ export class Client implements Line {
   private readonly up = new Outflow(new Store())
   private readonly down = new Inflow()
   private happened: LineEvent[] = []
-  private readonly offers = new Map<string, Uint8Array>()
+  private offered: { name: string; bytes: Uint8Array } | null = null
+  /** The file that somebody lacks, until it is there and goes. */
+  private wanted: string | null = null
   private parts: Uint8Array[] = []
   private sending: { bytes: Uint8Array; at: number } | null = null
 
@@ -130,8 +132,8 @@ export class Client implements Line {
   /** Has a file for those who lack it. */
   offer(name: string, bytes: Uint8Array): void {
     if (bytes.length > MOST.file) throw new RangeError(`${name}: more than ${MOST.file} bytes`)
-    this.offers.clear()
-    this.offers.set(name, bytes)
+    this.offered = { name, bytes }
+    this.give()
   }
   /** Asks the host for a file. It comes into `file`. */
   fetch(name: string): void {
@@ -344,13 +346,9 @@ export class Client implements Line {
         if (letter.game !== this.game || letter.frame >= this.differsAt) return
         this.differsAt = letter.frame
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
-      case 'wanted': {
-        const bytes = this.offers.get(letter.name)
-        if (!bytes || this.sending) return
-        this.tell({ kind: 'file', name: letter.name, size: bytes.length })
-        this.sending = { bytes, at: 0 }
-        return
-      }
+      case 'wanted':
+        this.wanted = letter.name
+        return this.give()
       case 'file':
         this.file = { name: letter.name, size: letter.size, have: 0, bytes: null }
         this.parts = []
@@ -361,6 +359,14 @@ export class Client implements Line {
         this.file.have += letter.bytes.length
         if (this.file.have >= this.file.size) this.file.bytes = joined(this.parts.splice(0))
     }
+  }
+  /** From its beginning, also in place of another one or of the same: the relay asks only when it has nothing of it. */
+  private give(): void {
+    const { offered } = this
+    if (!offered || offered.name !== this.wanted) return
+    this.wanted = null
+    this.tell({ kind: 'file', name: offered.name, size: offered.bytes.length })
+    this.sending = { bytes: offered.bytes, at: 0 }
   }
   /** The next pieces of a file, not all at once, so that other letters come between them. */
   private feed(): void {
@@ -373,8 +379,7 @@ export class Client implements Line {
   private compare(room: Room): void {
     const before = this.room
     this.room = room
-    if (room.phase === 'room') return
-    for (const { place, isHere, loaded } of room.seats.slice(0, SLOTS)) {
+    for (const { place, isHere, loaded } of room.phase === 'room' ? [] : room.seats.slice(0, SLOTS)) {
       const old = before?.seats[place]
       if (loaded !== (old?.loaded ?? 0)) this.happened.push({ kind: 'loads', slot: place, percent: loaded })
       if (old?.kind === 'player' && old.isHere !== isHere) this.happened.push({ kind: isHere ? 'back' : 'gone', slot: place })

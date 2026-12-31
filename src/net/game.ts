@@ -10,6 +10,8 @@ import { LARGEST_BLOCK, Store } from './streams.ts'
 const GONE = 1000
 /** After so many milliseconds without any player a game is over, if somebody is in the room who may want another one. */
 const ABANDONED = 30_000
+/** While the map loads nobody can vote. After so many milliseconds without a connection the game begins without him. */
+const NOT_LOADING = 20_000
 /** Whom the others have let go they do not wait for again before so many milliseconds have passed. */
 const LET_GO = 10_000
 /** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
@@ -25,6 +27,12 @@ const FELT = 80
 const CATCHES_UP = 10
 /** No more orders into a frame that has so many bytes. */
 const FULL = LARGEST_BLOCK - MOST.order - 0x1000
+/** So many bytes of orders are kept while the clock stands still. They fill the frames behind it. */
+const KEPT = 1 << 20
+/** The game sends a checksum each 100 frames. No more than one for so many are kept. */
+const SUMS = 20
+
+const sizeOf = (entry: FrameEntry): number => 'bytes' in entry ? entry.bytes.length + 4 : 1
 
 export class Game {
   readonly number: number
@@ -59,19 +67,22 @@ export class Game {
     this.shown = { frames: 0, end: this.stream.length }
   }
 
-  /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them, and then orders for which there is no room are lost. */
+  /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them. */
   get isFull(): boolean {
     return this.openSize > FULL && !this.held
   }
   order(player: Member, bytes: Uint8Array): void {
-    if (this.openSize > FULL || this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
-    this.open.push({ slot: player.seat.place, bytes })
-    this.openSize += bytes.length + 4
+    if (this.openSize > KEPT || this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
+    this.add({ slot: player.seat.place, bytes })
+  }
+  private add(entry: FrameEntry): void {
+    this.open.push(entry)
+    this.openSize += sizeOf(entry)
   }
   leave(player: Member): void {
     if (!this.players.includes(player)) return
     this.players = this.players.filter(other => other !== player)
-    this.open.push({ slot: player.seat.place, change: 'left' })
+    this.add({ slot: player.seat.place, change: 'left' })
     player.seat.isOut = this.isChanged = true
     this.forgetVotes(player)
   }
@@ -104,8 +115,13 @@ export class Game {
   private look(player: Member, now: number): void {
     const { seat, connection } = player
     const behind = this.closed - player.ran
-    if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
-    else if (seat.isLetGo) {
+    if (this.phase === 'loading') {
+      if (!connection && !seat.isLetGo && now - player.goneAt > NOT_LOADING) {
+        seat.isLetGo = this.isChanged = true
+        player.letGoAt = now
+      }
+      player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
+    } else if (seat.isLetGo) {
       player.isWaitedFor = false
       if (connection && seat.loaded === 100 && behind <= NEAR && now - player.letGoAt > LET_GO) {
         seat.isLetGo = false
@@ -155,9 +171,11 @@ export class Game {
     this.slow = slow
   }
   private close(now: number): void {
-    this.stream.block(toBytes(frameEntries, this.open))
-    this.open = []
-    this.openSize = 0
+    let count = 0
+    for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
+    const entries = this.open.splice(0, count)
+    this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
+    this.stream.block(toBytes(frameEntries, entries))
     this.closed += 1
     this.closedAt = now
     for (const { shown } = this; shown.frames < this.closed - this.rules.watch * FRAMES_PER_SECOND; ++shown.frames) shown.end = this.stream.after(shown.end)
@@ -170,6 +188,7 @@ export class Game {
     const sums = this.sums.get(frame) ?? new Map<number, number>()
     const all = [...sums].map(([slot, sum]) => ({ slot, sum }))
     if (!isPlayer) return all.length > 0 && all.every(other => other.sum !== sum) ? all : null
+    if (sums.size === 0 && this.sums.size * SUMS > this.closed + 1000) return null
     sums.set(member.seat.place, sum)
     this.sums.set(frame, sums)
     if (frame >= this.differsAt || new Set(sums.values()).size < 2) return null

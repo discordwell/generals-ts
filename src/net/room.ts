@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { downPacket, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, RULES, type Seat, SLOTS, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
+import { downLetter, downPacket, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, RULES, type Seat, SLOTS, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
 import { HEAD, type Piece } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -12,8 +12,6 @@ const PACKETS_AT_ONCE = 32
 const NEWS = 100
 /** After so many milliseconds without a connection a place in the room is free again, but not in a running game. */
 const FORGOTTEN = 60_000
-/** So many bytes of letters may wait for somebody whose line is slow. */
-const WAITING = 0x10000
 /** All names and values of a seat and of the game, in bytes. */
 const SEAT_VALUES = 3000
 const GAME_VALUES = 16000
@@ -83,7 +81,7 @@ export class RelayRoom {
     if (member.connect(connection, life)) {
       member.watch(member.seat.isOut ? null : this.stream)
       if (this.phase !== 'room') member.seat.loaded = 0
-      if (member.seat.place === this.host) this.askForFile()
+      if (member.seat.place === this.host) this.askNewHost()
     }
     this.isChanged = true
     return member
@@ -119,7 +117,7 @@ export class RelayRoom {
     if (this.host === place) {
       const next = this.members.toSorted((a, b) => Number(b.seat.isHere) - Number(a.seat.isHere) || a.seat.place - b.seat.place)[0]
       this.host = next?.seat.place ?? 0
-      this.askForFile()
+      this.askNewHost()
     }
     this.changeSetup()
   }
@@ -154,7 +152,7 @@ export class RelayRoom {
       if (!block) return
       const letter = fromBytes(upLetter, block)
       member.owesConfirm = true
-      member.pay(letter.kind === 'piece' ? block.length / 16 : block.length + (COSTLY_KINDS.has(letter.kind) ? COSTLY : CHEAP))
+      member.pay(COSTLY_KINDS.has(letter.kind) ? block.length + COSTLY : letter.kind === 'piece' ? block.length / 16 + CHEAP : block.length + CHEAP)
       this.hear(member, letter, now)
     }
   }
@@ -167,7 +165,7 @@ export class RelayRoom {
       case 'order': return game?.order(member, letter.bytes)
       case 'sum': {
         const sums = letter.game === game?.number ? game.compare(member, letter.frame, letter.sum) : null
-        if (sums) for (const other of isPlaying ? this.members : [member]) other.tell({ kind: 'differs', game: letter.game, frame: letter.frame, sums })
+        if (sums) for (const other of isPlaying ? this.members : [member]) if (!other.isFull) other.tell({ kind: 'differs', game: letter.game, frame: letter.frame, sums })
         return
       }
       case 'loaded':
@@ -175,7 +173,9 @@ export class RelayRoom {
         seat.loaded = letter.percent
         break
       case 'leave':
-        if (letter.game === game?.number) game.leave(member)
+        if (letter.game !== game?.number) return
+        if (isPlaying) game.leave(member)
+        else member.watch(null)
         break
       case 'pause':
         if (phase === 'playing' && isPlaying) seat.asksPause = letter.is
@@ -188,7 +188,7 @@ export class RelayRoom {
         const to = seat.place >= SLOTS && phase !== 'room' ? TO_WATCHERS : letter.to
         for (const other of this.members) {
           const isMeant = other === member || to === TO_ALL || to >> Math.min(other.seat.place, SLOTS) & 1
-          if (isMeant && other.letters.waiting < WAITING) other.tell({ kind: 'chat', place: seat.place, name: seat.name, text: letter.text })
+          if (isMeant && !other.isFull) other.tell({ kind: 'chat', place: seat.place, name: seat.name, text: letter.text })
         }
         return
       }
@@ -219,7 +219,7 @@ export class RelayRoom {
         return
       case 'want':
         member.wants = { name: letter.name, next: -1 }
-        if (this.file?.name !== letter.name) this.askForFile()
+        if (this.file?.name !== letter.name) this.askFor(letter.name)
         return
       case 'file':
         if (!isHost) return
@@ -228,8 +228,9 @@ export class RelayRoom {
         return
       case 'piece':
         if (!isHost || !this.file) return
+        // Small ones would need more memory than what is in them.
+        if (letter.bytes.length === 0 || letter.bytes.length !== Math.min(MOST.piece, this.file.size - this.file.have)) throw new Malformed('file')
         this.file.have += letter.bytes.length
-        if (this.file.have > this.file.size) throw new Malformed('file')
         this.file.pieces.push(letter.bytes)
         this.file.usedAt = now
         return
@@ -294,20 +295,24 @@ export class RelayRoom {
     const { code, host, phase, seed, rules, values, game } = this
     return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? 0, rules, values, seats: [...this.slots, ...watchers] }
   }
-  private askForFile(): void {
+  private askFor(name: string): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)
+    if (host && !host.isFull) host.tell({ kind: 'wanted', name })
+  }
+  /** He does not know what is missing, and of what he has not begun he cannot send the rest. */
+  private askNewHost(): void {
     if (this.file && this.file.have < this.file.size) this.file = null
-    for (const { wants } of this.members) if (wants && wants.name !== this.file?.name) host?.tell({ kind: 'wanted', name: wants.name })
+    for (const name of new Set(this.members.flatMap(({ wants }) => wants ? [wants.name] : []))) if (name !== this.file?.name) this.askFor(name)
   }
   private feed(member: Member, now: number): void {
     const { wants } = member
     const { file } = this
-    if (!wants || !file || file.name !== wants.name) return
+    if (!wants || !file || file.name !== wants.name || member.isFull) return
     if (wants.next < 0) {
       member.tell({ kind: 'file', name: file.name, size: file.size })
       wants.next = 0
     }
-    while (wants.next < file.pieces.length && member.letters.waiting < WAITING) member.tell({ kind: 'piece', bytes: file.pieces[wants.next++]! })
+    while (wants.next < file.pieces.length && !member.isFull) member.tell({ kind: 'piece', bytes: file.pieces[wants.next++]! })
     file.usedAt = now
     if (wants.next === file.pieces.length && file.have === file.size) member.wants = null
   }
@@ -325,8 +330,10 @@ export class RelayRoom {
     for (const member of this.members) {
       this.read(member, now)
       this.feed(member, now)
-      if (member.connection) this.send(member, member.connection, now)
     }
+    // The same for all but for one byte, and long when many are here.
+    const news = this.members.some(member => member.isStale && member.connection) ? toBytes(downLetter, { kind: 'room', room: this.view(0) }) : null
+    for (const member of this.members) if (member.connection) this.send(member, member.connection, news, now)
     if (this.file && now - this.file.usedAt > FORGOTTEN) this.file = null
   }
   private tick(now: number): void {
@@ -341,9 +348,9 @@ export class RelayRoom {
       if (!member.connection && now - member.goneAt > FORGOTTEN && !(this.phase !== 'room' && game!.players.includes(member))) this.remove(member)
     }
   }
-  private send(member: Member, connection: Connection, now: number): void {
-    if (member.isStale && member.letters.waiting < WAITING) {
-      member.tell({ kind: 'room', room: this.view(member.seat.place) })
+  private send(member: Member, connection: Connection, news: Uint8Array | null, now: number): void {
+    if (news && member.isStale && !member.isFull) {
+      member.tellBytes(roomFor(news, member.seat.place))
       member.isStale = false
     }
     const room = connection.most - HEAD

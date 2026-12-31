@@ -9,7 +9,8 @@ wait for the slowest. Here a relay stands in the middle.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
 - A player never waits for another one. The delay of his orders is his own way to the relay and back, half a frame, and a cushion against uneven lines. The cushion is what the line has needed in the last
   half minute, but for one bad moment. What the player's own machine takes does not count.
-- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him, when more than half of them want it.
+- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him, when more than half of them want it. While the map loads
+  nobody can vote: then the game begins without whoever has been gone for 20 seconds.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.

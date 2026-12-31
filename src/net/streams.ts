@@ -14,6 +14,8 @@ export const HEAD = 48
 const WINDOW = 0x40000
 /** So much of what nobody has read yet is confirmed. Then the sender has to wait. */
 const UNREAD = 0x20000
+/** So many pieces are kept that came before what stands in front of them. */
+const MOST_LATE = 512
 /** On a line that loses packets, so that a thin one is not flooded. */
 const LOSSY_WINDOW = 0x10000
 /** Milliseconds for WebSockets side by side. One of them may have died, and nobody says so. */
@@ -162,8 +164,8 @@ export class Inflow {
   add({ at, bytes }: Piece): void {
     if (at + bytes.length > this.confirmed + WINDOW) throw new Malformed('window')
     if (at > this.end) {
-      if (this.late.has(at) || this.lateBytes + bytes.length > WINDOW) return
-      this.late.set(at, bytes)
+      if (bytes.length === 0 || this.late.has(at) || this.late.size === MOST_LATE || this.lateBytes + bytes.length > WINDOW) return
+      this.late.set(at, bytes.slice())
       this.lateBytes += bytes.length
       return
     }

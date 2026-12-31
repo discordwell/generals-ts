@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { line, type LineKind, type Machine, Robot, runRelay, World } from '../judge/lines.ts'
+import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
-import { SLOTS, TO_ALL } from '../src/net/protocol.ts'
+import type { Connection } from '../src/net/member.ts'
+import { PROTOCOL, SLOTS, TO_ALL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
+import { Inflow } from '../src/net/streams.ts'
 
 /** A room with so many players over lines that lose packets, or none. */
 class Table {
@@ -94,19 +97,42 @@ test('the clock stands still when all ask for it, and goes on when all have take
   assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
 })
 
-test('orders during a pause, however many, do not keep the game from going on', () => {
+test('orders during a pause, however many, are all kept and do not keep the game from going on', () => {
   const table = new Table(2)
   table.start()
+  const seen: number[] = []
+  const take = table.robots[0]!.client.take.bind(table.robots[0]!.client)
+  table.robots[0]!.client.take = frame => {
+    const entries = take(frame)
+    for (const entry of entries ?? []) if ('bytes' in entry && entry.bytes.length === 10_000) seen.push(entry.bytes[0]!)
+    return entries
+  }
   const clients = table.robots.map(robot => robot.client)
   for (const robot of table.robots) robot.ordersInMinute = 0
   for (const client of clients) client.askPause(true)
   table.wait(1)
   const frame = table.frame()
-  for (let i = 0; i < 20; ++i) clients[i % 2]!.send(new Uint8Array(10_000))
+  for (let i = 0; i < 20; ++i) clients[0]!.send(new Uint8Array(10_000).fill(i))
   table.wait(5)
   for (const client of clients) client.askPause(false)
   table.wait(5)
   assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
+  assert.deepEqual(seen, Array.from({ length: 20 }, (_, i) => i))
+})
+
+test('a player who goes away while the map loads does not keep the others from playing', () => {
+  const table = new Table(2)
+  for (const { client } of table.robots) client.tell({ kind: 'ready', is: true })
+  table.wait(1)
+  table.robots[0]!.client.tell({ kind: 'start' })
+  table.wait(1)
+  table.robots[1]!.isStopped = true
+  table.robots[1]!.client['line']!.close()
+  table.wait(15)
+  assert.equal(table.room().phase, 'loading')
+  table.wait(10)
+  assert.ok(table.frame() > 60)
+  assert.equal(table.room().seats[1]!.isLetGo, true)
 })
 
 test('the others wait for a player who is gone until more than half of them go on, and he comes back on another page', () => {
@@ -218,6 +244,93 @@ test('a file goes from the host to those who lack it, over a line that loses pac
   c!.fetch('my map')
   table.wait(20)
   assert.deepEqual([b, c].map(client => Buffer.compare(client!.file!.bytes ?? new Uint8Array(), map)), [0, 0])
+})
+
+test('a file comes also when the host has it only later, takes another one in the middle, or is asked for one that he had before', () => {
+  for (const way of ['later', 'another', 'before']) {
+    const table = new Table(3)
+    const map = table.world.bytes(900_000)
+    const [host, b, c] = table.robots.map(robot => robot.client)
+    if (way === 'another') host!.offer('old', table.world.bytes(900_000))
+    if (way === 'before') host!.offer('map', map)
+    b!.fetch(way === 'another' ? 'old' : 'map')
+    table.wait(0.3)
+    if (way === 'before') c!.fetch('old')
+    else host!.offer('map', map)
+    if (way === 'another') b!.fetch('map')
+    table.wait(30)
+    assert.equal(Buffer.compare(b!.file?.bytes ?? new Uint8Array(), map), 0, way)
+  }
+})
+
+/** Says what no client says. */
+class Stranger {
+  isClosed = false
+  private at = 0
+  private readonly connection: Connection
+  private readonly relay: Relay
+
+  constructor(relay: Relay, code: string, player: number, life = 1) {
+    this.relay = relay
+    this.connection = { most: 0x4000, repeats: 0, send() {}, close: () => void (this.isClosed = true) }
+    relay.open(this.connection, `${player}`, 0)
+    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '' } }), 0)
+  }
+  tell(now: number, ...letters: UpLetter[]): void {
+    const bytes = Buffer.concat(letters.map(letter => withLength(toBytes(upLetter, letter))))
+    this.relay.receive(this.connection, toBytes(upPacket, { letters: { at: this.at, bytes } }), now)
+    this.at += bytes.length
+  }
+  ran(now: number, ran: number): void {
+    this.relay.receive(this.connection, toBytes(upPacket, { frames: { game: 1, confirmed: 0, ran, behind: 0 } }), now)
+  }
+}
+const roomsOf = (relay: Relay) => [...relay['rooms'].values()].map(({ room }) => room)
+
+test('what one player says, and does not hear, takes no more of the memory than it should', () => {
+  const relay = new Relay(new World(1).bytes)
+  const host = new Stranger(relay, '', 1)
+  const [room] = roomsOf(relay)
+  const guest = new Stranger(relay, room!.code, 2)
+  guest.tell(0, { kind: 'move', from: 1, to: 8 })
+  for (let now = 0; now < 200_000; now += 100) {
+    guest.tell(now, { kind: 'want', name: 'x'.repeat(60) })
+    relay.step(now)
+    relay.heard(host['connection'], now)
+  }
+  assert.ok(room!.members[0]!.letters.waiting < 70_000)
+
+  host.tell(200_000, { kind: 'start' }, { kind: 'loaded', game: 1, percent: 100 })
+  for (let now = 200_000, frame = 0; now < 400_000; now += 33) {
+    relay.step(now)
+    for (const { closed } = room!['game']!; frame < closed;) host.tell(now, { kind: 'sum', game: 1, frame: ++frame, sum: 0 })
+    host.ran(now, frame)
+    relay.heard(guest['connection'], now)
+  }
+  const game = room!['game']!
+  assert.ok(game.closed > 5000, `${game.closed} frames`)
+  assert.ok(game['sums'].size < game.closed / 10)
+
+  host.tell(400_000, { kind: 'leave', game: 1 })
+  relay.step(400_100)
+  host.tell(400_100, { kind: 'file', name: 'map', size: 1000 }, { kind: 'piece', bytes: new Uint8Array(0) })
+  assert.equal(host.isClosed, true)
+})
+
+test('many small pieces of a stream that come before the first one do not stop the relay', () => {
+  const inflow = new Inflow()
+  const start = performance.now()
+  for (let at = 20_000; at >= 0; --at) inflow.add({ at, bytes: new Uint8Array(1) })
+  assert.ok(performance.now() - start < 1000)
+})
+
+test('whoever leaves his room and makes another one gets another one', () => {
+  const relay = new Relay(new World(1).bytes)
+  const maker = new Stranger(relay, '', 1)
+  new Stranger(relay, roomsOf(relay)[0]!.code, 2)
+  maker.tell(0, { kind: 'bye' })
+  new Stranger(relay, '', 1, 2)
+  assert.equal(roomsOf(relay).length, 2)
 })
 
 test('those who watch come later than the players, and cannot speak to them', () => {

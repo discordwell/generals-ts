@@ -135,11 +135,14 @@ export const text = (most: number): Field<string> => {
   return {
     write: (to, value) => bytes.write(to, encoder.encode(value.slice(0, most))),
     read(from) {
+      let value: string
       try {
-        return decoder.decode(bytes.read(from))
+        value = decoder.decode(bytes.read(from))
       } catch {
         throw new Malformed('text')
       }
+      if (value.length > most) throw new Malformed('text')
+      return value
     },
   }
 }

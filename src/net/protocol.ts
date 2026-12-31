@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import type { FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 
 export const FRAMES_PER_SECOND = 30
 export const SLOTS = 8
@@ -73,8 +73,6 @@ export interface Held {
 /** Everything about a room that everybody in it knows. */
 export interface Room {
   code: string
-  /** The place of the reader of this. */
-  me: number
   /** The place of whoever may change the game's values, the computer players and the slots, and start. */
   host: number
   phase: 'room' | 'loading' | 'playing'
@@ -89,6 +87,8 @@ export interface Room {
   values: Values
   /** The eight slots, and behind them those who watch. */
   seats: Seat[]
+  /** The place of the reader of this. */
+  me: number
 }
 
 const name = text(MOST.name)
@@ -116,8 +116,15 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 export const room: Field<Room> = record({
-  code: name, me: place, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, rules, values, seats: list(seat, PLACES),
+  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, rules, values, seats: list(seat, PLACES), me: place,
 })
+
+/** The same room for another reader. Only `me` differs, which is the last byte. */
+export function roomFor(letter: Uint8Array, me: number): Uint8Array {
+  const own = letter.slice()
+  own[own.length - 1] = me
+  return own
+}
 
 /** From a player to the relay. What he may not do, or what comes too late, changes nothing. */
 export const upLetter = message({
@@ -154,7 +161,7 @@ export const upLetter = message({
   without: { slot, is: flag },
   /** Asks for a file that somebody in the room has. */
   want: { name },
-  /** A file, as an answer to 'wanted'. Its pieces follow. */
+  /** A file, as an answer to 'wanted'. Its pieces follow, all of them as large as they may be but the last. */
   file: { name, size: upTo(MOST.file) },
   piece: { bytes: blob(MOST.piece) },
   /** Out of the room. The place is free. */
