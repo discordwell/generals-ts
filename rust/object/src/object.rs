@@ -171,7 +171,7 @@ impl Object {
     }
     pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {
         match (w[this].m_team, w[that].m_team) {
-            (Some(mine), Some(his)) => w.the::<Players>().getRelationship(w[mine].m_player, w[his].m_player),
+            (Some(mine), Some(his)) => w.the::<PlayerList>().getRelationship(w[mine].m_player, w[his].m_player),
             _ => Relationship::NEUTRAL,
         }
     }
@@ -200,22 +200,22 @@ fields! {
 
 /// ThePlayerList, as far as it is asked for yet.
 #[derive(Default)]
-pub struct Players {
+pub struct PlayerList {
     /// For each pair what the first thinks of the second
     pub relationships: Vec<Vec<Relationship>>,
     /// Each object that a player has lost, and that he has destroyed
     pub lost: Vec<u32>,
     pub destroyed: Vec<u32>,
 }
-impl Players {
+impl PlayerList {
     pub fn getRelationship(&self, this: u8, that: u8) -> Relationship {
         self.relationships[this as usize][that as usize]
     }
 }
-impl world::One for Players {
+impl world::One for PlayerList {
     const NUMBER: usize = ones::PLAYERS;
 }
-impl xfer::State for Players {
+impl xfer::State for PlayerList {
     fn put(&self, to: &mut Vec<u8>) {
         self.lost.put(to);
         self.destroyed.put(to)

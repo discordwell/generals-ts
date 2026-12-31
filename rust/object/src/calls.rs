@@ -39,9 +39,9 @@ calls! {
     /// What hangs on a new place: cells, areas of scripts, who follows. The matrix is there already.
     fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
     // ground, partition
-    fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real;
+    fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the original's search.
-    fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)>;
+    fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> = Vec::new();
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
     fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);

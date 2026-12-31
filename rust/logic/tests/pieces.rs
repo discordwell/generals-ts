@@ -266,6 +266,6 @@ fn another_world_goes_on_from_the_state() {
             logic::update(&mut other.w);
             assert_eq!(one.w.sums(), other.w.sums())
         }
-        assert!(one.w.the::<Players>().lost.iter().sum::<u32>() > 5)
+        assert!(one.w.the::<PlayerList>().lost.iter().sum::<u32>() > 5)
     }
 }

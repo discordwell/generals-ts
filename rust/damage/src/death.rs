@@ -103,12 +103,12 @@ impl Object {
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {
         let (Some(mine), Some(his)) = (w[this].m_team, w[victim].m_team) else { return };
         let (mine, his) = (w[mine].m_player as usize, w[his].m_player as usize);
-        w.the_mut::<Players>().lost[his] += 1;
+        w.the_mut::<PlayerList>().lost[his] += 1;
         // Don't count kills that I do on my own buildings or units, cause thats just silly.
         if Object::getRelationship(w, this, victim) != Relationship::ENEMIES {
             return;
         }
-        w.the_mut::<Players>().destroyed[mine] += 1;
+        w.the_mut::<PlayerList>().destroyed[mine] += 1;
         // srj sez: per dustin, no experience (et al) for killing things under construction.
         if !w[victim].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             let experienceValue = Object::getTemplate(w, victim).m_experienceValues[w[victim].m_experienceTracker.m_currentLevel.0 as usize];

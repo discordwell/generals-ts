@@ -14,7 +14,7 @@ gave the reference's checksums. What was taken is **the original's classes as st
 NUMBERS
 
 - **From the pools:** structs and names as in the C++, references that are numbers, a deed that has the whole world and reads like the original, and a translator from the TypeScript (it writes 94 of 100 statements).
-- **From the rows:** what somebody is told he does himself, side by side with others, and the cells are filled by all threads. So with eight threads the first one has 18 of 100 of the work where the pools alone had 41 and more.
+- **From the rows:** what somebody is told he does himself, side by side with others, and the cells are filled by all threads. With eight threads the first one then has 12 to 19 of 100 of the work, where with the pools alone it had 31 to 51.
 - **From the columns:** functions without type parameters. The order is not a type but a number that the world has, so a function is compiled once, can be a pointer, and crates call each other in circles. And the list of places that look at somebody after they have done something to him.
 - **Left behind:** one table for each kind of module with one row for each object (an object has several modules of a class), a central list of letters and deeds that everybody has to change, type parameters on every function.
 
@@ -29,7 +29,7 @@ logic                                                            knows them all:
 fight                                                            a small fight of our own: the example, the test of both orders, what is measured
 ```
 
-A crate depends on those above it in this list and on areas that lie below its own; everything else it calls through `object/src/calls.rs`. A change in an area compiles that area and `logic`: some seconds. A change in `object` compiles all areas, so it holds structs and short questions and no rules.
+A crate depends on those above it in this list and on areas that lie below its own; everything else it calls through `object/src/calls.rs`. After a change in an area its tests are built in 4 seconds, after one in `object` or `world` in 6 (5,500 lines so far, on a busy worker). A change in `object` compiles all areas, so it holds structs and short questions and no rules.
 
 ### A class, its rows, a reference
 
@@ -77,7 +77,7 @@ pub fn update(w: &mut W, this: Mine<AIAttackState>) -> StateReturn {
 
 - **`w.then(rank, whom, |w| ...)`** is a deed. In the exact order it is done when the line is over. In the fast one it waits until all have had their turn, and `rank` says when (docs/fast-order.md). So it answers nothing.
 - **`w.tell(rank, whom, |w| ...)`** lets him do it himself: it is his turn there, `w.me()`, and he writes only to himself. All who are told something do it at the same time. For what is done often and touches one: the many `then` of a frame run on one thread.
-- **`w.again(|w| ...)`** is the rest of a rule that has to know what came of its deeds. 15 functions of the engine need it: the first three kinds in the plan's table of turns that ask again.
+- **`w.again(|w| ...)`** is the rest of a rule that has to know what came of its deeds. Some fifteen functions of the engine need it: who fires and asks whether the victim lives, who hurts himself and asks how he is, who waits for the answer to a claim.
 - **Something made and set up** is one deed as a whole: the lines from the first `new` to the last become one function with `&mut Now`. It is the original's text, moved.
 - **What one does to oneself** counts at once, in both orders.
 - Inside of a deed somebody else's turn is `w.be(rider)`: `setPosition(&mut w.be(rider), &pos)`.
@@ -91,7 +91,8 @@ A builder begins with `then` for everything that is not himself. Where a measure
 - What a row knows of itself is a method: `w[obj].isEffectivelyDead()`.
 - What needs the world is a function of the class with `w` first and then `this`: `Weapon::isWithinAttackRange(w, weapon, source, target)`.
 - The struct stands in `object` when several areas look into it, and what it does in the crate of its area: `#[members] impl PhysicsBehavior { pub fn update(w: &mut W, this: Mine<PhysicsBehavior>) -> SleepTime { ... } }`. Whoever has `use moving::*` calls it as if it stood beside the struct.
-- **Upwards** (damage lies above movement, and a fall hurts): the function is declared in `object/src/calls.rs`, called `Object_attemptDamage(w, victim, &mut info)`, and its area puts it into the slot. One that nobody has put in yet says its name when it is called. That is also the place for a stand-in.
+- **Upwards** (damage lies above movement, and a fall hurts): the function is declared in `object/src/calls.rs`, called `Object_attemptDamage(w, victim, &mut info)`, and its area puts it into the slot. A call costs what any call costs.
+- **What is not written yet does not stop the game.** A slot that nobody has filled is written down by its name and gives the answer that stands behind its type (`-> Real = 0.0`), or does nothing. In the middle of a rule `notYet("turrets")` says the same. `world::missing()` has all that was asked for, and the page shows it. A slot is also the place for a stand-in.
 
 ### Modules and virtual functions
 
@@ -119,8 +120,8 @@ exactly; `World::sums` is a sum for each class, which says where two machines ha
 
 ### Sixty-four players
 
-The number of players is one constant. A set of players is `u128`; a saved game, the dump and the exact order have the original's 16 bits. Nothing of the size of the map is kept for each player: who sees a cell is kept in squares of cells that exist only where somebody of that player
-is, or as one bit for each cell. Who is whose enemy is one table of bits.
+The number of players is one constant. A set of players is one type of 128 bits; a saved game, the dump and the exact order have the original's 16. Whoever asks about sight or sides gets a set and does not go over the players: who sees this cell, who knows this thing, who is an ally of this one.
+Counters for a player and a cell exist only in the squares of the map where somebody of his is. No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
 
 ### Forbidden
 
@@ -136,7 +137,8 @@ is, or as one bit for each cell. Who is whose enemy is one table of bits.
 
 - **Today:** `rust/x test fight` holds both orders against `judge/fight.ts`, the same rules in TypeScript written apart: the example of a checksum for each frame.
 - **An area from its first day:** same calls, same answers (paths, searches, bones, rules), and frames with holes: both engines load the same saved game and run it with only some modules having turns and some deeds only written down (at the end of this page).
-- **The whole:** the exact order gives the judge's dump. Only it is compared with the original, over the recording, the battles and the missions. The fast order runs through the same functions, and is compared with the TypeScript engine's fast order.
+- **The whole:** the exact order is compared with the original by the judge's dump, over the recording, the battles and the missions. The fast order runs through the same functions, and is compared with the TypeScript engine's fast order.
+- **What is a must and what an aim:** all machines in a room come to the same, with any number of threads. To be the original bit for bit is an aim, and the best way to find mistakes: where it costs speed, or holds up a game that can be played, the engine may differ, and this page says where.
 - **While one works:** debug assertions stop at a row that is nobody's, at a `Mine` of somebody else, and at a look at others in the batch in which all move.
 
 ### Threads

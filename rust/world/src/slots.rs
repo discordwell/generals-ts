@@ -1,6 +1,8 @@
 //! Calls to a crate that lies above.
 
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 
 /// A place for a function that is defined in a crate above. The engine is one knot: whoever is damaged dies, and whoever dies makes something that shoots. So a crate says which functions it calls, and the one that knows all areas puts them in.
@@ -10,6 +12,7 @@ use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 /// pub struct Object;
 /// calls! {
 ///     fn Object_kill(w: &mut Now, victim: Idx<Object>);
+///     fn TerrainLogic_getGroundHeight(x: f32, y: f32) -> f32 = 0.0;
 /// }
 /// // In the crate above, which has the function:
 /// mod damage {
@@ -17,18 +20,26 @@ use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 ///     pub fn kill(_: &mut Now, _: Idx<Object>) {}
 /// }
 /// fn main() {
-///     slots::Object_kill.fill(damage::kill)
+///     slots::Object_kill.fill(damage::kill);
+///     assert_eq!(TerrainLogic_getGroundHeight(3.0, 4.0), 0.0);
+///     assert_eq!(world::missing(), ["TerrainLogic_getGroundHeight"])
 /// }
 /// ```
-/// One that nobody has put in says its name when it is called.
+/// One that nobody has put in is written down by its name (`missing`), and the game goes on without it. If it has an answer, the answer stands behind its type, `-> Real = 0.0`, or there is no going on.
 #[macro_export]
 macro_rules! calls {
-    ($( $(#[$meta:meta])* fn $name:ident($($arg:ident : $type:ty),* $(,)?) $(-> $result:ty)?; )*) => {
+    (@without $name:ident) => { slots::$name.not_yet() };
+    (@without $name:ident -> $result:ty) => { slots::$name.stop() };
+    (@without $name:ident -> $result:ty = $answer:expr) => {{ slots::$name.not_yet(); $answer }};
+    ($( $(#[$meta:meta])* fn $name:ident($($arg:ident : $type:ty),* $(,)?) $(-> $result:ty $(= $answer:expr)?)?; )*) => {
         $(
             $(#[$meta])*
             #[inline]
             pub fn $name($($arg: $type),*) $(-> $result)? {
-                slots::$name.get()($($arg),*)
+                match slots::$name.get() {
+                    Some(function) => function($($arg),*),
+                    None => $crate::calls!(@without $name $(-> $result $(= $answer)?)?),
+                }
             }
         )*
         /// The places for these functions.
@@ -58,16 +69,28 @@ impl<F: Copy + 'static> Slot<F> {
         self.function.store(unsafe { std::mem::transmute_copy(&function) }, Relaxed)
     }
     #[inline(always)]
-    pub fn get(&self) -> F {
+    pub fn get(&self) -> Option<F> {
         let function = self.function.load(Relaxed);
-        if function.is_null() {
-            missing(self.name)
-        }
         // SAFETY: `fill` has put an F there.
-        unsafe { std::mem::transmute_copy(&function) }
+        (!function.is_null()).then(|| unsafe { std::mem::transmute_copy(&function) })
+    }
+    #[cold]
+    pub fn not_yet(&self) {
+        notYet(self.name)
+    }
+    #[cold]
+    pub fn stop(&self) -> ! {
+        panic!("{} is not there yet, and nothing goes on without it", self.name)
     }
 }
-#[cold]
-fn missing(name: &str) -> ! {
-    panic!("{name} is not there yet: nobody has filled its slot")
+
+static MISSING: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
+
+/// Stands where something of the original has not been written yet. The game goes on, and the page says what it is.
+pub fn notYet(what: &'static str) {
+    MISSING.lock().unwrap().insert(what);
+}
+/// What was asked for so far and is not there yet.
+pub fn missing() -> Vec<&'static str> {
+    MISSING.lock().unwrap().iter().copied().collect()
 }

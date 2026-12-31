@@ -96,7 +96,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     let mut w = World::new(order, seed, rules, threads);
     let relation = |a, b| if a == b { Relationship::ALLIES } else { Relationship::ENEMIES };
     w.put(ModuleClasses::new(MODULES));
-    w.put(Players {
+    w.put(PlayerList {
         relationships: (0..players).map(|a| (0..players).map(|b| relation(a, b)).collect()).collect(),
         lost: vec![0; players],
         destroyed: vec![0; players],
