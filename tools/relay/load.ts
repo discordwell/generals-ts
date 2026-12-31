@@ -4,7 +4,7 @@
 //
 // ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it. --single: over one WebSocket and not over several side by side.
 
-import { fork } from 'node:child_process'
+import { fork, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { abreast } from '../../src/net/abreast.ts'
@@ -126,6 +126,12 @@ async function play(): Promise<Report> {
 
 if (values.part) process.send!(await play(), () => process.exit())
 else {
+  // A page always comes from the relay that it talks to, and this program from a clone. Between two versions the letters may differ, and then nobody answers.
+  const { versions } = await (await fetch(new URL('/health', page))).json().catch(() => ({})) as { versions?: { [commit: string]: number } }
+  const known = Object.keys(versions ?? {})
+  if (known.length > 0 && !known.some(commit => spawnSync('git', ['diff', '--quiet', commit, '--', ':/src/net', ':/tools/relay'], { cwd: import.meta.dirname }).status === 0)) {
+    throw new Error(`that relay runs ${known.map(commit => commit.slice(0, 8)).join(' and ')}, whose letters may be others: git checkout ${known.at(-1)!.slice(0, 8)} first`)
+  }
   const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
   const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
     fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : [])], { serialization: 'advanced' })

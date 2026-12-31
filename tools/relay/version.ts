@@ -16,7 +16,7 @@ import { brotliCompress, brotliCompressSync, constants, gzip, gzipSync } from 'n
 import { Client } from '../../src/net/client.ts'
 import { webSocket } from '../../src/net/websocket.ts'
 import type { Count, FromVersion, ToVersion } from '../relay.ts'
-import { household, Visitors } from './limits.ts'
+import { household, visitor, Visitors } from './limits.ts'
 import { Rooms } from './rooms.ts'
 import { WebSocketLine } from './websocket.ts'
 
@@ -97,8 +97,7 @@ function versionServer(sign: string, isProxied: boolean): { server: Server; room
   const visitors = new Visitors()
   setInterval(() => visitors.forget(performance.now()), 60_000)
   let connections = 0
-  /** Of whoever came last to the proxy: what stands before it anybody can have written. */
-  const addressOf = ({ headers, socket }: IncomingMessage): string => household((isProxied && String(headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim().slice(0, 50)) || (socket.remoteAddress ?? ''))
+  const addressOf = ({ headers, socket }: IncomingMessage): string => household((isProxied && visitor(String(headers['x-forwarded-for'] ?? ''))) || (socket.remoteAddress ?? ''))
   /** Counts the connection until it ends, unless there are too many. */
   const comes = (request: IncomingMessage): boolean => {
     const address = addressOf(request)

@@ -9,6 +9,13 @@ const LINES = 200
 /** Addresses that are remembered. */
 const ADDRESSES = 50_000
 
+/**
+ * Whoever came to the proxy, by its X-Forwarded-For. What stands in front anybody can have written, so the last entry counts. Behind it a helper on this machine may have added itself, and everybody would
+ * come from there.
+ */
+export const visitor = (forwarded: string): string =>
+  forwarded.split(',').map(entry => entry.trim().slice(0, 50)).findLast(entry => entry !== '' && !/^(::ffff:)?127\.|^::1$/.test(entry)) ?? ''
+
 /** Of IPv6 the half that a household has as a whole. */
 export function household(address: string): string {
   const [, old] = /^::ffff:([\d.]+)$/i.exec(address) ?? []
