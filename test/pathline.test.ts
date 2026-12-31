@@ -48,3 +48,28 @@ test('the open list of the path finder is empty after a search was swept away, a
   next.removeFromOpenList(list)
   assert.ok(list.empty())
 })
+
+// A search that finds no info for another cell breaks off and leaves its cells in the open list.
+test('what a search has left in the open list is gone when the next one begins, also when it begins in one of those cells', () => {
+  PathfindCellInfo.allocateCellInfos()
+  const cells = new PathfindCellBlock(3).m_cells
+  const list = new PathfindOpenList()
+  cells.forEach((cell, y) => {
+    cell.allocateInfo(new ICoord2D(0, y))
+    cell.setTotalCost(7)
+    cell.putOnSortedOpenList(list)
+  })
+  const start = cells[0]!
+  start.startPathfind(null)
+  list.reset(start)
+  const taken = []
+  for (const next of [null, cells[2]!]) {
+    next?.putOnSortedOpenList(list)
+    for (let head = list.getHead(); head; head = list.getHead()) {
+      taken.push(cells.indexOf(head))
+      if (taken.length > 9) break
+      head.removeFromOpenList(list)
+    }
+  }
+  assert.deepEqual(taken, [0, 2])
+})
