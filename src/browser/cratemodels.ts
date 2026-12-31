@@ -96,14 +96,14 @@ export class CrateModels {
     if (last && (last.isControlled || !tree?.Is_Held) && last.parts === robj.Get_Num_Sub_Objects()) return last
     const template = draw?.getTemplate() ?? null, isControlled = tree?.Is_Held ?? false
     // A model that was made for a colour or a size is called #COLOUR!SIZE!TEXTURE#NAME. The colour makes no other model here. The shadow is a matter of what it belongs to.
-    const slope = Math.tan(((template?.getShadowSizeX() ?? 0) * Math.PI) / 180), spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? template.getName() : ''
-    const key = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${robj.Get_Num_Sub_Objects()} ${isControlled} ${slope} ${spot}`
+    const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? template.getName() : ''
+    const key = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${robj.Get_Num_Sub_Objects()} ${isControlled} ${spot}`
     let known = this.known.get(key)
-    if (!known) this.known.set(key, (known = this.meet(robj, tree, isControlled, slope, template)))
+    if (!known) this.known.set(key, (known = this.meet(robj, tree, isControlled, template)))
     robj.Crate_Model = known
     return known
   }
-  private meet(robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, slope: number, template: ThingTemplate | null): Known {
+  private meet(robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null): Known {
     const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [] }
     const why = this.whyNot(robj)
     if (why !== null) {
@@ -121,7 +121,7 @@ export class CrateModels {
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
     const words = new Words()
-    if (this.writeModel(words, robj, tree, isControlled, slope, template, known.treads)) known.look = this.sink.addModel(words.take())
+    if (this.writeModel(words, robj, tree, isControlled, template, known.treads)) known.look = this.sink.addModel(words.take())
     return known
   }
   /** For whoever looks what is missing: how many models the crate does not draw, by the reason. */
@@ -170,23 +170,21 @@ export class CrateModels {
   /** The words of a model for ModelParts::read. */
   protected wordsOf(robj: RenderObjClass): Uint32Array {
     const words = new Words()
-    this.writeModel(words, robj, this.trees(robj), false, 0, null, [-1, -1])
+    this.writeModel(words, robj, this.trees(robj), false, null, [-1, -1])
     return words.take()
   }
   /** False if one of its pictures cannot go to the crate. */
-  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, slope: number, template: ThingTemplate | null, treads: [number, number]): boolean {
+  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null, treads: [number, number]): boolean {
     this.isWhole = true
     if (tree) {
       const free = this.free(tree)
       free.Base_Update(new Matrix3D(true))
       const pivots = this.pivots(free)
       words.words(pivots.length, ...pivots.map(pivot => pivot.Parent?.Index ?? 0xffffffff), isControlled ? 1 : 0)
-      words.numbers([slope])
       this.writeSpot(words, robj, template)
       words.numbers(this.poses(free))
     } else {
       words.words(1, 0xffffffff, 0)
-      words.numbers([slope])
       this.writeSpot(words, robj, template)
       words.numbers([0, 0, 0, 1, 0, 0, 0, 1])
     }

@@ -776,6 +776,7 @@ export class W3DVolumetricShadow extends Shadow {
   destroy(): void {
     this.m_geometry!.Release_Ref()
     this.m_geometry = null
+    if (this.m_robj?.Own_Shadow === this) this.m_robj.Own_Shadow = null
     this.m_robj = null
   }
 
@@ -794,7 +795,10 @@ export class W3DVolumetricShadow extends Shadow {
   }
   setShadowLengthScale(value: Real): void { this.m_shadowLengthScale = value }
   setOptimalExtrusionPadding(value: Real): void { this.m_extraExtrusionPadding = value }
-  setRenderObject(robj: RenderObjClass): void { this.m_robj = robj }
+  setRenderObject(robj: RenderObjClass): void {
+    this.m_robj = robj
+    robj.Own_Shadow = this
+  }
   setRenderObjExtent(extent: Real): void { this.m_robjExtent = extent }
 
   /** The mesh of the render object, which can have changed its model since. */
@@ -939,37 +943,45 @@ export class W3DVolumetricShadow extends Shadow {
    * Called once per frame for each object, when necessary it will reconstruct the shadow volume for this shadow from the silhouette of the geometry and any light sources
    */
   Update(m_pDev: IDirect3DDevice8): void {
-    const TheTerrainRenderObject = G.TheTerrainRenderObject!
     this.m_robj!.Get_Position(pos)
     // the transform on this object was never set so we can't make any determination
     // if it's visible or what the shadow looks like.
     if (pos.X === 0 && pos.Y === 0 && pos.Z === 0) return
     if (!this.canBeVisible(fround(MAX_SHADOW_LENGTH_EXTRA_AIRBORNE_SCALE_FACTOR * this.m_robjExtent))) return // not even if it flies
 
-    // Check if this is a "flying" unit.  Flying units are defined as anything that moves more than
-    // AIRBORNE_UNIT_GROUND_DELTA world units above ground.  This will allow "jumping" units like rocket
-    // buggies from being flagged as "flying".  We minimize the number of flying units because their shadow
-    // volumes are extruded longer to reach the lowest point on the map.  Regular shadows only extend far
-    // enough to reach the base of the model (presumes base is already touching the ground).
+    const isAirborne = this.isAirborne()
+    if (!isAirborne && !this.canBeVisible(this.m_robjExtent)) return // shadow can't be visible so no point in updating.
+    const zoffset = this.getReach(isAirborne)
+    if (this.isInFrustum(zoffset)) this.updateVolumes(m_pDev, zoffset)
+  }
+  getRenderObject(): RenderObjClass { return this.m_robj! }
+  getShadowLengthScale(): Real { return this.m_shadowLengthScale }
+  /**
+   * Check if this is a "flying" unit.  Flying units are defined as anything that moves more than
+   * AIRBORNE_UNIT_GROUND_DELTA world units above ground.  This will allow "jumping" units like rocket
+   * buggies from being flagged as "flying".  We minimize the number of flying units because their shadow
+   * volumes are extruded longer to reach the lowest point on the map.  Regular shadows only extend far
+   * enough to reach the base of the model (presumes base is already touching the ground).
+   */
+  private isAirborne(): Bool {
+    this.m_robj!.Get_Position(pos)
     const groundHeight = G.TheTerrainLogic
       ? G.TheTerrainLogic.getGroundHeight(pos.X, pos.Y) // logic knows about bridges so use if available.
-      : TheTerrainRenderObject.getHeightMapHeight(pos.X, pos.Y, null)
-    if (Math.abs(fround(pos.Z - groundHeight)) >= AIRBORNE_UNIT_GROUND_DELTA) {
-      // this unit is above ground, extend shadow volume to reach lowest point on the terrain plus extra bit to make
-      // sure shadow goes under ground.
-      const zoffset = fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER)
-      if (this.isInFrustum(zoffset)) this.updateVolumes(m_pDev, zoffset)
-    } else {
-      // normal object that is not floating above ground so we don't need to extend the shadow lower than the object's
-      // base since it should be sitting directly at ground level.
-      if (!this.canBeVisible(this.m_robjExtent)) return // shadow can't be visible so no point in updating.
+      : G.TheTerrainRenderObject!.getHeightMapHeight(pos.X, pos.Y, null)
+    return Math.abs(fround(pos.Z - groundHeight)) >= AIRBORNE_UNIT_GROUND_DELTA
+  }
+  /** How far below the object its shadow ends. In the C++ this is a part of Update. */
+  getReach(isAirborne = this.isAirborne()): Real {
+    // this unit is above ground, extend shadow volume to reach lowest point on the terrain plus extra bit to make
+    // sure shadow goes under ground.
+    if (isAirborne) return fround(Math.abs(fround(pos.Z - G.TheTerrainRenderObject!.getMinHeight())) + SHADOW_EXTRUSION_BUFFER)
 
-      // check if this object has never had it's extrusion length updated.  Will only be true for
-      // immobile objects because finding an optimal extrusion length is expensive.
-      if (!this.m_extraExtrusionPadding) this.updateOptimalExtrusionPadding()
-
-      if (this.isInFrustum(this.m_extraExtrusionPadding)) this.updateVolumes(m_pDev, this.m_extraExtrusionPadding)
-    }
+    // normal object that is not floating above ground so we don't need to extend the shadow lower than the object's
+    // base since it should be sitting directly at ground level.
+    // check if this object has never had it's extrusion length updated.  Will only be true for
+    // immobile objects because finding an optimal extrusion length is expensive.
+    if (!this.m_extraExtrusionPadding) this.updateOptimalExtrusionPadding()
+    return this.m_extraExtrusionPadding
   }
   /**
    * Whether the shadow can reach into the camera's view itself, which is much less than the box around it. updateVolumes asks this too, but for each mesh. A box twice as large as the object holds
@@ -1308,7 +1320,7 @@ export class W3DVolumetricShadowManager {
 
     // step through each of our shadows and render
     for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) {
-      if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled) shadow.Update(m_pDev)
+      if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled && !Crate.has(shadow.getRenderObject())) shadow.Update(m_pDev)
     }
     drawVolumes(m_pDev)
 

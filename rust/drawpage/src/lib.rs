@@ -119,12 +119,12 @@ pub extern "C" fn begin() -> u32 {
     })
 }
 
-/// A part of the picture that has begun: `Part`, by its number
+/// A part of the picture that has begun: `Part`, by its number, and which bits of the stencil buffer are not for shadows
 #[unsafe(no_mangle)]
-pub extern "C" fn draw_part(part: usize) {
+pub extern "C" fn draw_part(part: usize, kept: u32) {
     with(|scene, _| {
         if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass].get(part) {
-            scene.draw_part(part);
+            scene.draw_part(part, kept);
         }
     });
 }

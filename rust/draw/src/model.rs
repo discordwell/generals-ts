@@ -136,10 +136,10 @@ pub struct Model {
     pub walls: (u32, u32),
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
     pub radius: f32,
+    /// Around all of it in its pose of rest: middle and radius. The light of a shot counts from here.
+    pub ball: [f32; 4],
     /// Some of its bones do not follow an animation: its poses are worked out anew for each frame of the logic.
     pub is_controlled: bool,
-    /// The tangent of the least height of the sun for its shadow
-    pub slope: f32,
     pub spot: Option<Spot>,
 }
 
@@ -308,7 +308,6 @@ impl Plain for Spot {}
 pub struct ModelParts {
     pub parents: Vec<u16>,
     pub is_controlled: bool,
-    pub slope: f32,
     pub spot: Option<Spot>,
     /// The bones at rest, where they are in the model
     pub rest: Vec<Pose>,
@@ -322,11 +321,10 @@ impl ModelParts {
         let bones = from.word()? as usize;
         let parents = from.words(bones)?.iter().map(|&parent| parent as u16).collect();
         let is_controlled = from.word()? != 0;
-        let slope = from.number()?;
         let spot = from.rows::<Spot>(1)?.first().copied().filter(|spot| spot.texture != 0);
         let rest = from.rows::<Pose>(bones)?.to_vec();
         let meshes = (0..from.word()?).map(|_| MeshParts::read(from)).collect::<Option<_>>()?;
-        Some(ModelParts { parents, is_controlled, slope, spot, rest, meshes })
+        Some(ModelParts { parents, is_controlled, spot, rest, meshes })
     }
 }
 
@@ -335,7 +333,7 @@ impl ModelParts {
     pub fn write(&self) -> Vec<u32> {
         let mut to: Vec<u32> = vec![self.parents.len() as u32];
         to.extend(self.parents.iter().map(|&parent| if parent == NO_BONE { u32::MAX } else { parent as u32 }));
-        to.extend([self.is_controlled as u32, self.slope.to_bits()]);
+        to.push(self.is_controlled as u32);
         to.extend_from_slice(words(&[self.spot.unwrap_or_default()]));
         to.extend_from_slice(words(&self.rest));
         to.push(self.meshes.len() as u32);
@@ -409,6 +407,21 @@ struct Heap {
     bounds: [Vector; 2],
 }
 
+/// The least and the greatest of each coordinate, when there is no point yet
+const NOTHING: [Vector; 2] = [[f32::MAX; 3], [f32::MIN; 3]];
+
+fn widen(bounds: &mut [Vector; 2], place: Vector) {
+    for (k, &value) in place.iter().enumerate() {
+        bounds[0][k] = if value < bounds[0][k] { value } else { bounds[0][k] };
+        bounds[1][k] = if value > bounds[1][k] { value } else { bounds[1][k] };
+    }
+}
+
+fn ball_around([least, most]: &[Vector; 2]) -> [f32; 4] {
+    let half: Vector = std::array::from_fn(|k| (most[k] - least[k]) * 0.5);
+    [least[0] + half[0], least[1] + half[1], least[2] + half[2], dot(half, half).sqrt()]
+}
+
 impl Model {
     pub fn build(parts: &ModelParts, geometry: &mut Geometry) -> Model {
         let mut model = Model {
@@ -419,8 +432,8 @@ impl Model {
             batches: Vec::new(),
             walls: (geometry.rims.1.len() as u32, 0),
             radius: 0.0,
+            ball: [0.0; 4],
             is_controlled: parts.is_controlled,
-            slope: parts.slope,
             spot: parts.spot,
         };
         model.add_animation(&parts.rest);
@@ -433,11 +446,14 @@ impl Model {
             geometry.indices.extend_from_slice(indices);
             (first, indices.len() as u32)
         };
-        for Heap { look, indices, meshes, bounds: [least, most] } in heaps {
+        let mut all = NOTHING;
+        for Heap { look, indices, meshes, bounds } in heaps {
             let (first, count) = place(&indices);
-            let half: Vector = std::array::from_fn(|k| (most[k] - least[k]) * 0.5);
-            let ball = [least[0] + half[0], least[1] + half[1], least[2] + half[2], dot(half, half).sqrt()];
-            model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or(0), ball });
+            model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or(0), ball: ball_around(&bounds) });
+            bounds.iter().for_each(|&corner| widen(&mut all, corner));
+        }
+        if !model.batches.is_empty() {
+            model.ball = ball_around(&all);
         }
         model.walls.1 = geometry.rims.1.len() as u32 - model.walls.0;
         model
@@ -527,7 +543,7 @@ impl Model {
                         scroll,
                     };
                     heaps.iter().position(|heap| heap.look == look).unwrap_or_else(|| {
-                        heaps.push(Heap { look, indices: Vec::new(), meshes: Some(0), bounds: [[f32::MAX; 3], [f32::MIN; 3]] });
+                        heaps.push(Heap { look, indices: Vec::new(), meshes: Some(0), bounds: NOTHING });
                         heaps.len() - 1
                     })
                 };
@@ -540,17 +556,14 @@ impl Model {
                     heap.indices.extend(corners.iter().map(|corner| first + corner));
                     heap.meshes = heap.meshes.filter(|_| mesh != NO_MESH).map(|meshes| meshes | 1 << mesh);
                     for corner in corners {
-                        let place = resting[*corner as usize];
-                        for (k, &value) in place.iter().enumerate() {
-                            heap.bounds[0][k] = if value < heap.bounds[0][k] { value } else { heap.bounds[0][k] };
-                            heap.bounds[1][k] = if value > heap.bounds[1][k] { value } else { heap.bounds[1][k] };
-                        }
+                        widen(&mut heap.bounds, resting[*corner as usize]);
                     }
                 }
             }
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him.
             if pass == 0 && has(CASTS) && !has(SKIN) {
-                rims(places, corners, own as u32 | (mesh as u32) << 16, &mut geometry.rims);
+                let top = resting.iter().fold(f32::MIN, |top, place| if place[2] > top { place[2] } else { top });
+                rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.rims);
             }
         }
     }

@@ -2,7 +2,7 @@
 
 import {
   Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, ObjectShroudStatus, ref, type RenderObjClass, type Rows, type RTS3DScene,
-  ShaderClass, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, WW3D,
+  ShaderClass, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -11,8 +11,6 @@ import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
 const SHROUD = 0xffffffff
-/** `LIGHTS` of shader.rs */
-const LIGHTS = 64
 
 const [inner, outer] = [ref(0), ref(0)]
 const colour = new Vector3(), ambient = new Vector3(), place = new Vector3()
@@ -31,6 +29,7 @@ export class CrateRows implements Rows {
   constructor(tape: Recorder) {
     this.tape = tape
     tape.tellCrate(TELL.RESTART, 0)
+    tape.tellCrate(TELL.SHADOWS, 1) // Whether somebody throws one stands in his row.
     this.models = new CrateModels([], {
       addModel: words => {
         tape.tellCrate(TELL.MODEL, 0, words)
@@ -72,8 +71,7 @@ export class CrateRows implements Rows {
       ;(robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
       writer.add(robj, robj.Crate_Model as Known, robj.Get_Number(), shown)
     }
-    let lights = 0
-    const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT && lights++ < LIGHTS) this.light(light) }
+    const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
     for (const light of this.scene!.getDynamicLights()) if ((light as W3DDynamicLight).isEnabled()) shine(light)
     const now = weather(this.scene!, models.palette)
@@ -86,13 +84,16 @@ export class CrateRows implements Rows {
   /** RTS3DScene.renderOneObject. Null for what is not to be seen after all. */
   private look(robj: RenderObjClass, player: number): Shown | null {
     const info = robj.Get_User_Data() as DrawableInfo, draw = info.m_drawable
-    if (!draw) return { set: SET.REMEMBERED, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0 }
+    if (!draw) return { set: SET.REMEMBERED, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }
     const status = shroudStatusOf(robj, info, draw, player)
     if (!robj.Peek_Scene()) return null
     const tint = draw.getTintColor(), selection = draw.getSelectionColor()
+    const { Own_Shadow } = robj, shadow = Own_Shadow instanceof W3DVolumetricShadow && Own_Shadow.m_isEnabled && !Own_Shadow.m_isInvisibleEnabled ? Own_Shadow : null
     return {
-      set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP, marks: status > ObjectShroudStatus.OBJECTSHROUD_CLEAR ? MARK.SHROUDED : 0, opacity: draw.getEffectiveOpacity(),
+      set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP, 
+      marks: (shadow ? MARK.CASTS : 0) | (status > ObjectShroudStatus.OBJECTSHROUD_CLEAR ? MARK.SHROUDED : 0) | (draw.getReceivesDynamicLights() ? MARK.LIT : 0), opacity: draw.getEffectiveOpacity(),
       tint: [(tint?.X ?? 0) + (selection?.X ?? 0), (tint?.Y ?? 0) + (selection?.Y ?? 0), (tint?.Z ?? 0) + (selection?.Z ?? 0)], glow: draw.getSecondMaterialPassOpacity(),
+      reach: shadow?.getReach() ?? 0, sun: shadow?.getShadowLengthScale() ?? 0,
     }
   }
 
@@ -109,7 +110,7 @@ export class CrateRows implements Rows {
   }
 
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
-    if ((stage !== Stage.SOLID && stage !== Stage.GLASS) || this.taken.length === 0 || ShaderClass.Is_Backface_Culling_Inverted()) return // It has no part in what water mirrors.
+    if (stage === Stage.GROUND || this.taken.length === 0 || ShaderClass.Is_Backface_Culling_Inverted()) return // It has no part in what water mirrors.
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
 

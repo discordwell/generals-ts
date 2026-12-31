@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::enhance::Enhance;
-use crate::format::{FLIES, Frame};
+use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
@@ -170,7 +170,7 @@ pub struct Scene {
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
     rim_programs: BTreeMap<Traits, Program>,
-    darkening: Option<Program>,
+    cover: Option<Program>,
     spot_program: Option<Program>,
     /// Without vertices
     spot_array: u32,
@@ -186,8 +186,6 @@ pub struct Scene {
     pub visible: usize,
     view: View,
     planes: [[f32; 4]; 6],
-    /// The height of the lowest ground
-    lowest: f32,
 }
 
 /// A picture in pieces, for whoever has something of his own to draw between them. In this order.
@@ -196,6 +194,7 @@ pub enum Part {
     Ground,
     /// What nobody sees through, over the dark spots below soldiers
     Solid,
+    /// The volumes of shadows, into the stencil buffer. Whoever draws the picture darkens what is inside of them.
     Shadows,
     /// The levels that a file asks for, units that can be seen through, and at last glass, lamps and flames from the back to the front
     Glass,
@@ -241,7 +240,7 @@ impl Scene {
             skins,
             programs: BTreeMap::new(),
             rim_programs: BTreeMap::new(),
-            darkening: None,
+            cover: None,
             spot_program: None,
             spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
@@ -254,7 +253,6 @@ impl Scene {
             visible: 0,
             view: View::default(),
             planes: [[0.0; 4]; 6],
-            lowest: 0.0,
         }
     }
 
@@ -320,7 +318,7 @@ impl Scene {
     }
 
     pub fn take_frame(&mut self, block: &[u32]) -> Option<()> {
-        self.frames.take(&Frame::read(block)?, &self.models);
+        self.frames.take(&Frame::read(block)?, &self.models, &self.weather.suns);
         Some(())
     }
 
@@ -352,9 +350,9 @@ impl Scene {
 
         fill(self.rim_array, self.rim_buffers, &rims.0, &rims.1);
         let size = size_of::<Rim>() as u32;
-        for (index, offset) in [(0, 0), (1, 12)] {
+        for (index, count, offset) in [(0, 3, 0), (1, 3, 12), (3, 1, 28)] {
             gl::enable_vertex_attrib_array(index);
-            gl::vertex_attrib_pointer(index, 3, gl::FLOAT, 0, size, offset);
+            gl::vertex_attrib_pointer(index, count, gl::FLOAT, 0, size, offset);
         }
         gl::enable_vertex_attrib_array(2);
         gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
@@ -369,9 +367,14 @@ impl Scene {
     /// Draws the ground and all units into the canvas, which is clear.
     pub fn draw(&mut self, view: &View) {
         self.begin(view);
-        for part in [Part::Ground, Part::Solid, Part::Shadows, Part::Glass] {
-            self.draw_part(part);
+        self.draw_part(Part::Ground, 0);
+        self.draw_part(Part::Solid, 0);
+        if self.shadows == Shadows::Volumes {
+            shadow::begin_volumes();
+            self.draw_part(Part::Shadows, 0);
+            shadow::end_volumes(self.cover.get_or_insert_with(shadow::cover));
         }
+        self.draw_part(Part::Glass, 0);
     }
 
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
@@ -379,7 +382,6 @@ impl Scene {
         self.send_new();
         self.view = *view;
         self.planes = planes(&view.camera);
-        self.lowest = self.ground.as_ref().map_or(0.0, |ground| ground.heights[0]);
         self.choose();
         self.fill_block();
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
@@ -388,7 +390,8 @@ impl Scene {
     }
 
     /// Somebody else may draw between two parts, and leave the states of the card as he likes, but for: which side is the front one, what a colour is mixed by (added), all of the depth, and no samplers.
-    pub fn draw_part(&mut self, part: Part) {
+    /// `kept`: the bits of the stencil buffer that say whose units stand behind something. Shadows leave those points alone.
+    pub fn draw_part(&mut self, part: Part, kept: u32) {
         let [x, y, width, height] = self.view.viewport;
         gl::viewport(x, y, width, height);
         gl::enable(gl::DEPTH_TEST);
@@ -401,7 +404,12 @@ impl Scene {
                 self.draw_spots();
                 self.draw_stages(&[Stage::Solid, Stage::Edges]);
             }
-            Part::Shadows => self.draw_shadows(),
+            Part::Shadows if self.casters.iter().any(|run| run.count > 0) => {
+                let cover = self.cover.take().unwrap_or_else(shadow::cover);
+                shadow::count_volumes(kept, &cover, || self.draw_casters());
+                self.cover = Some(cover);
+            }
+            Part::Shadows => {}
             Part::Glass => {
                 self.draw_stages(&[Stage::Levels]);
                 self.draw_veiled();
@@ -441,7 +449,7 @@ impl Scene {
         gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, size_of::<Instance>() as u32, run.first * size_of::<Instance>() as u32);
     }
 
-    /// The walls of all shadows into the stencil buffer, one call for each kind
+    /// The walls of all shadows, one call for each kind
     fn draw_casters(&mut self) {
         gl::bind_vertex_array(self.rim_array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
@@ -455,7 +463,6 @@ impl Scene {
             let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
             let program = self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
             gl::use_program(program.number);
-            gl::uniform1f(program.slope, model.slope);
             self.point_to(run);
             gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
         }
@@ -484,14 +491,6 @@ impl Scene {
             let [whole, veiled] = self.runs[number];
             self.point_to(whole);
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * shader::SPOT_ACROSS * shader::SPOT_ACROSS, whole.count + veiled.count);
-        }
-    }
-
-    fn draw_shadows(&mut self) {
-        if self.shadows == Shadows::Volumes {
-            shadow::begin_volumes();
-            self.draw_casters();
-            shadow::end_volumes(self.darkening.get_or_insert_with(shadow::darkening));
         }
     }
 
@@ -552,7 +551,7 @@ impl Scene {
 
     /// Who is in the picture, what of it has to be drawn from the back to the front, and whose shadow falls into it. In this order they lie in the list.
     fn choose(&mut self) {
-        let (view, planes, lowest) = (&self.view, &self.planes, self.lowest);
+        let (view, planes) = (&self.view, &self.planes);
         self.instances.clear();
         self.runs.clear();
         self.items.clear();
@@ -601,11 +600,10 @@ impl Scene {
         let [x, y, z, _] = self.weather.sun;
         for &Group { model, first, end, .. } in groups {
             let start = self.instances.len();
-            let sun = shadow::own_sun([x, y, z], models[model].slope);
             for at in (first..end).filter(|&at| self.frames.casts[at] && models[model].walls.1 > 0) {
                 let ball = between(&self.frames.spheres[at], view.phase);
-                let flies = self.frames.unit(at).marks & FLIES != 0;
-                let end = shadow::end_of(&ball, sun, if flies { lowest } else { ball[2] - shadow::DEEPER });
+                let unit = self.frames.unit(at);
+                let end = shadow::end_of(&ball, shadow::own_sun([x, y, z], unit.sun), ball[2] - unit.reach);
                 let is_near = |plane: &[f32; 4], place: Vector| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -ball[3];
                 if planes.iter().all(|plane| is_near(plane, [ball[0], ball[1], ball[2]]) || is_near(plane, end)) {
                     self.instances.push(self.frames.instances[at]);
@@ -616,8 +614,8 @@ impl Scene {
     }
 
     fn fill_block(&self) {
-        let (view, lowest) = (&self.view, self.lowest);
-        let Weather { suns, houses, shade, sun: sun_place, shroud } = self.weather;
+        let view = &self.view;
+        let Weather { suns, houses, shade, sun, shroud } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
             camera: view.camera,
@@ -629,7 +627,7 @@ impl Scene {
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
             shade,
-            sun_place: [sun_place[0], sun_place[1], sun_place[2], lowest],
+            sun_place: sun,
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| ground.scale(self.frames.lights.len())),
         };

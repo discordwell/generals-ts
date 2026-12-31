@@ -2,7 +2,6 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::gl;
-use crate::shadow::DEEPER;
 
 /// What a program is made for. Each combination is one of its own.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -42,7 +41,7 @@ pub struct Picture {
     pub lights: [[f32; 4]; 3 * LIGHTS],
     /// The colour of a shadow
     pub shade: [f32; 4],
-    /// Where the sun stands that throws the shadows, and the height of the lowest ground
+    /// Where the sun stands that throws the shadows
     pub sun_place: [f32; 4],
     /// The shroud: where its picture begins in the world, and which part of it one step of the world is
     pub shroud: [f32; 4],
@@ -77,7 +76,7 @@ uniform usampler2D units;
 uniform usampler2D bones;
 uniform highp sampler2D poses;
 
-uvec4 row(uint at, uint part) { return texelFetch(units, ivec2(((at & 255u) << 2) + part, at >> 8), 0); }
+uvec4 row(uint at, uint part) { return texelFetch(units, ivec2((at & 255u) * 5u + part, at >> 8), 0); }
 vec4 turnOf(uvec2 packed) { return normalize(vec4(unpackSnorm2x16(packed.x), unpackSnorm2x16(packed.y))); }
 vec3 rotate(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec4 between(vec4 a, vec4 b, float part) { return normalize(mix(dot(a, b) < 0. ? -a : a, b, part)); }
@@ -140,11 +139,17 @@ void main() {
   uint marks = emissiveMarks >> 24;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
-  vec3 shine = clamp(suns[set + 6].rgb + tint, 0., 1.), light = vec3(0.);
-  for (int i = 0; i < 3; i++) light += (suns[set + 3 + i].rgb + tint * suns[set + 3 + i].w) * max(dot(n, suns[set + i].xyz), 0.);
-  for (uint near = row(unit.x, 3u).z; near != 0u; near >>= 8) {
+  uvec4 now4 = row(unit.x, 4u);
+  vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
+  // Its four strongest lights: Frames::shine. The first three numbers are the suns.
+  for (uint near = now4.z; near != 0u; near >>= 8) {
+    int which = int(near & 255u) - 1;
+    if (which < 3) {
+      light += (suns[set + 3 + which].rgb + tint) * max(dot(n, suns[set + which].xyz), 0.);
+      continue;
+    }
     // DX8Wrapper::Set_Light_Environment
-    int which = 3 * int((near & 255u) - 1u);
+    which = 3 * (which - 3);
     vec4 source = lights[which], hue = lights[which + 1];
     vec3 way = source.xyz - spot;
     float distance = length(way);
@@ -181,16 +186,17 @@ const RIM: &str = "
 layout(location=0) in vec3 place;
 layout(location=1) in vec3 normal;
 layout(location=2) in uint boneMesh;
-uniform float slope; // so high stands the sun at least for this kind: shadow::own_sun
+layout(location=3) in float top;
 void main() {
   vec3 spot = place, n = normal;
   if (!find(boneMesh & 65535u, boneMesh >> 16, spot, n)) { gl_Position = NOWHERE; return; }
-  vec3 way = spot - vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * slope));
+  uint before = unit.y & 0x7fffffffu;
+  vec2 end = uintBitsToFloat(row(unit.x, 4u).xy); // Unit::reach and Unit::sun
+  vec3 sun = vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * end.y)), way = spot - sun; // shadow::own_sun
   if (dot(n, way) >= 0.) {
-    // A little below the feet, and for who flies below all ground
-    bool flies = (row(unit.x, 2u).w & 0x4000000u) != 0u;
-    float ground = flies ? sunPlace.w : mix(uintBitsToFloat(row(unit.y & 0x7fffffffu, 0u).z), uintBitsToFloat(row(unit.x, 0u).z), eye.w) - DEEPER;
-    spot += way * max((spot.z - ground) / -way.z, 0.);
+    vec2 feet = mix(uintBitsToFloat(uvec2(row(before, 0u).z, row(before, 4u).x)), vec2(uintBitsToFloat(row(unit.x, 0u).z), end.x), eye.w);
+    float high = max(spot.z, feet.x + top * uintBitsToFloat(row(unit.x, 3u).w));
+    spot += way * max((high - feet.x + feet.y) / (sun.z - high), 0.);
   }
   gl_Position = seen(spot);
 }
@@ -278,7 +284,6 @@ pub const HEIGHTS: u32 = 7;
 pub struct Program {
     pub number: u32,
     pub scroll: i32,
-    pub slope: i32,
     pub spot: i32,
 }
 
@@ -293,7 +298,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, scroll: gl::uniform(number, "scroll"), slope: gl::uniform(number, "slope"), spot: gl::uniform(number, "spot") }
+    Program { number, scroll: gl::uniform(number, "scroll"), spot: gl::uniform(number, "spot") }
 }
 
 pub fn unit_program(traits: Traits) -> Program {
@@ -302,7 +307,7 @@ pub fn unit_program(traits: Traits) -> Program {
 }
 
 pub fn rim_program(traits: Traits) -> Program {
-    let vertex = format!("{WHERE}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("DEEPER", &format!("{DEEPER:.1}"));
+    let vertex = format!("{WHERE}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING);
     build(traits, &vertex, "out vec4 pixel; void main() { pixel = vec4(1.); }")
 }
 

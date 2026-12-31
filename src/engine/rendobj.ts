@@ -24,7 +24,7 @@
 import { equalNoCase } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type { RenderInfoClass, SceneClass } from './all.ts'
+import type { RenderInfoClass, SceneClass, Shadow } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
   RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
@@ -78,6 +78,8 @@ export abstract class RenderObjClass implements MultiListObject {
   /** For crate.ts: whether the crate draws it in this picture, and what that knows of its model. */
   In_Crate = false
   Crate_Model: object | null = null
+  /** The one that it throws, or the dark spot below it */
+  Own_Shadow: Shadow | null = null
 
   /** A copy is in no scene and in no container. */
   constructor(src: RenderObjClass | null = null) {

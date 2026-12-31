@@ -5,8 +5,8 @@ unit with calls of its own. Here one call draws a kind of texture on all units o
 
 ## From a frame of the logic to a picture
 
-1. **The logic hands over a block of memory** for each of its frames, 30 a second (`format.rs`): a row of 64 bytes for each model that can be seen, 8 bytes for each bone that is not where its animation has it (turrets, barrels, wheels),
-   48 for each light of a shot. That is 200 KB for 2,000 tanks and 0.8 MB for 8,000. It can be sent as a message or lie in shared memory. Rows stand in the order of the logic's own list, so that the drawing finds each one of the last frame
+1. **The logic hands over a block of memory** for each of its frames, 30 a second (`format.rs`): a row of 80 bytes for each model that can be seen, 8 bytes for each bone that is not where its animation has it (turrets, barrels, wheels),
+   48 for each light of a shot. That is 230 KB for 2,000 tanks and 0.9 MB for 8,000. It can be sent as a message or lie in shared memory. Rows stand in the order of the logic's own list, so that the drawing finds each one of the last frame
    again by walking along both.
 2. **The rows go to the card as they are**, into a texture that holds three frames: the last two and the one that comes (`frame.rs`). Bones that something controls are worked out here, once for each frame of the logic, and go into a second
    texture. All other bones have been on the card since the model was loaded: each frame of each animation once, for all units that play it. A bone is a turn and a place, 32 bytes.
@@ -23,7 +23,11 @@ these `layers()` finds which ones lie beside each other: those may go into one c
 **The ground** (`ground.rs`) lies on the card whole, 24 bytes for each corner of a cell. A call draws a row of pieces of 16 by 16 cells. Clouds, unevenness, shroud and the light of shots are worked out in the shader.
 
 **Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
-processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. A soldier has a dark spot on the ground in its place.
+processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. How far a volume
+reaches down and how high the sun stands for it at least comes with the row of the unit: the engine finds out once for each building what is right on its slope. A soldier has a dark spot on the ground in its place.
+
+**Light.** Each unit takes its four strongest lights, as in the original: the three suns of the hour, and those of explosions and shots near it, which can push a weak sun out (`Frames::shine`). They also make all of it a little brighter,
+as much as at its middle.
 
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
 in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
@@ -41,6 +45,9 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 
 `node tools/draw/run.ts compare FOLDER --map NAME --ground --shadows volumes` has both engines draw ten kinds of units, chosen from the player's files by what they are, from three sides. The colour that differs most in a point differs by
 0.5 of 255 on average. 1 to 3 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance.
+With `--kinds buildings` or `air`, `--hour night`, `--lights 8` and `--shroud` it does the same for others, by night, among explosions and at the edge of the dark.
+
+`node tools/draw/held.ts FOLDER --map NAME --town` plays one game in two pages, with the usual drawing and with `?draw=new`, holds both at the same frames and says how the pictures differ. As long as all is on the tape no point does.
 
 ## What it costs
 

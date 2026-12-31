@@ -6,15 +6,15 @@ import {
 import type { CrateModels, Known } from './cratemodels.ts'
 
 /** `Unit::marks` */
-export const MARK = { CASTS: 1, SHROUDED: 2 } as const
+export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4 } as const
 /** `Unit::lights` */
 export const SET = { MAP: 0, INFANTRY: 1, REMEMBERED: 2 } as const
 const TURN = 0, MOVE = 3
-const HEAD_WORDS = 8, UNIT_WORDS = 16, CONTROL_WORDS = 2, LIGHT_WORDS = 12
-const MAGIC = 0x64726101
+const HEAD_WORDS = 8, UNIT_WORDS = 20, CONTROL_WORDS = 2, LIGHT_WORDS = 12
+const MAGIC = 0x64726102
 
-/** What Direct3D's lights and the player's view say of it. */
-export interface Shown { set: number; marks: number; opacity: number; tint: readonly [number, number, number]; glow: number }
+/** What Direct3D's lights and the player's view say of it. Its shadow ends so far below it, and the sun stands so high for that at least, as a tangent. */
+export interface Shown { set: number; marks: number; opacity: number; tint: readonly [number, number, number]; glow: number; reach: number; sun: number }
 export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number] }
 
 interface Moving { CurMotionMode: number; ModeAnim: { Motion: HAnimClass | null }; Compute_Current_Frame(): number }
@@ -53,7 +53,7 @@ export class RowWriter {
   begin(): void { this.units.length = this.controls.length = this.lights.length = 0 }
 
   /** `id` is a number that no other thing ever gets, and rows come in the order of these. */
-  add(robj: RenderObjClass, known: Known, id: number, { set, marks, opacity, tint, glow }: Shown): void {
+  add(robj: RenderObjClass, known: Known, id: number, { set, marks, opacity, tint, glow, reach, sun }: Shown): void {
     const { models } = this, moving = robj as unknown as Moving, { tree } = known
     const at = this.units.room(UNIT_WORDS), { f32, u32, i16 } = this.units
     const { Row } = robj.Get_Transform()
@@ -86,6 +86,8 @@ export class RowWriter {
     if (known.isControlled) this.hold(tree!)
     u32[at + 14] = ((first << 8) | (this.controls.length / CONTROL_WORDS - first)) >>> 0
     f32[at + 15] = scale
+    f32[at + 16] = reach
+    f32[at + 17] = sun
   }
 
   private hold(tree: HTreeClass): void {
@@ -143,6 +145,7 @@ export function weather(scene: RTS3DScene, palette: readonly number[]): Float32A
       light.Get_Diffuse(colour)
       if (Math.max(colour.X, colour.Y, colour.Z) * share < 0.05) continue // LightEnvironmentClass.Add_Light
       light.Get_Transform().Get_Z_Vector(ray)
+      ray.Normalize() // The files give it any length.
       words.set([-ray.X, -ray.Y, -ray.Z, 0], at + 4 * i)
       words.set([colour.X * share, colour.Y * share, colour.Z * share, 1], at + 4 * (3 + i))
       light.Get_Ambient(colour)

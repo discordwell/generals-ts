@@ -18,7 +18,7 @@ interface Exports {
   take_frame(): number
   draw(): number
   begin(): number
-  draw_part(part: number): void
+  draw_part(part: number, kept: number): void
 }
 
 /** Pictures of one size and kind, one for each colour of a player or a single one. */
@@ -131,7 +131,7 @@ export class Drawing {
     return this.crate.begin()
   }
   /** `Part` of scene.rs, in their order, of the picture that has begun. */
-  drawPart(part: number): void { this.crate.draw_part(part) }
+  drawPart(part: number, kept: number): void { this.crate.draw_part(part, kept) }
   /** `View` of scene.rs. How many units are in the picture. */
   draw(view: Float32Array): number {
     this.put(view)

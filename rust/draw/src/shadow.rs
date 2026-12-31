@@ -22,20 +22,18 @@ fn unit(a: Vector) -> Vector {
     times(a, 1.0 / dot(a, a).sqrt())
 }
 
-/// How far below the feet of a unit its shadow goes. RIM in shader.rs has the same.
-pub const DEEPER: f32 = 2.0;
-
-/// getClampedLightPos: where the sun stands for a kind of unit, whose shadow must not get too long. `slope` is the tangent of its least height.
+/// getClampedLightPos: where the sun stands for a unit whose shadow must not get too long. `slope` is the tangent of its least height.
 pub fn own_sun([x, y, z]: Vector, slope: f32) -> Vector {
     let least = (x * x + y * y).sqrt() * slope;
     [x, y, if z > least { z } else { least }]
 }
 
-/// Where the shadow of the highest point of this ball ends
+/// How far this ball goes, away from the sun, until its highest point is on the ground. All of it goes as far.
 pub fn end_of(ball: &[f32; 4], sun: Vector, ground: f32) -> Vector {
-    let top = [ball[0], ball[1], ball[2] + ball[3]];
-    let far = (top[2] - ground) / (sun[2] - top[2]);
-    add(top, times(minus(top, sun), if far > 0.0 { far } else { 0.0 }))
+    let middle = [ball[0], ball[1], ball[2]];
+    let top = ball[2] + ball[3];
+    let far = (top - ground) / (sun[2] - top);
+    add(middle, times(minus(middle, sun), if far > 0.0 { far } else { 0.0 }))
 }
 
 /// An end of an edge, once for each of the two sides that meet there: a side that turns away from the sun takes its end down to the ground, and so the edge between light and dark becomes a wall.
@@ -47,11 +45,13 @@ pub struct Rim {
     pub normal: Vector,
     /// The bone in the lower half, the number of the mesh in the upper one
     pub bone: u32,
+    /// Of the mesh, above the place of the unit: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
+    pub top: f32,
 }
 impl Plain for Rim {}
 
 /// The walls that a mesh may throw, for all directions of the sun: four rims and two triangles for each edge. `buildSilhouette` and `constructVolume` of the original do it anew whenever a unit turns.
-pub fn rims(places: &[Vector], corners: &[u32], bone: u32, to: &mut (Vec<Rim>, Vec<u32>)) {
+pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
     let mut sides: Vec<(Vector, [Vector; 3])> = Vec::with_capacity(corners.len() / 3);
     for triangle in corners.chunks_exact(3) {
         let points = [0, 1, 2].map(|k| places[triangle[k] as usize]);
@@ -83,40 +83,71 @@ pub fn rims(places: &[Vector], corners: &[u32], bone: u32, to: &mut (Vec<Rim>, V
     let is_flat = |one: Vector, other: Vector| dot(one, other) > 0.99999;
     for (a, b, one, other) in edges.into_iter().filter(|&(_, _, one, other)| !is_flat(one, other)) {
         let first = to.0.len() as u32;
-        to.0.extend([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone }));
+        to.0.extend([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone, top }));
         to.1.extend([0, 3, 2, 0, 2, 1].map(|k| first + k));
     }
 }
 
-/// Draws the volumes into the stencil buffer: front sides count up, back sides down.
+/// Before the volumes, for whoever has nothing else in the stencil buffer
 pub fn begin_volumes() {
-    gl::enable(gl::STENCIL_TEST);
     gl::stencil_mask(255);
     gl::clear(gl::STENCIL_BUFFER_BIT);
-    gl::color_mask(0);
-    gl::depth_mask(0);
-    gl::disable(gl::CULL_FACE);
-    gl::stencil_func(gl::ALWAYS, 0, 255);
-    gl::stencil_op_separate(gl::FRONT, gl::KEEP, gl::KEEP, gl::INCR_WRAP);
-    gl::stencil_op_separate(gl::BACK, gl::KEEP, gl::KEEP, gl::DECR_WRAP);
 }
 
-/// Darkens what lies inside of one.
-pub fn end_volumes(program: &Program) {
-    gl::color_mask(1);
-    gl::stencil_func(gl::NOTEQUAL, 0, 255);
-    for side in [gl::FRONT, gl::BACK] {
-        gl::stencil_op_separate(side, gl::KEEP, gl::KEEP, gl::KEEP);
+/// Counts them in the stencil buffer: front sides up, then back sides down, but never below 0 (`setStencilPass`). What has no bottom, such as the blades of a rotor, has rays that only come out of it. `kept` is the mask of
+/// `W3DShadowManager`: bits of the buffer that say whose units stand behind something.
+pub fn count_volumes(kept: u32, cover: &Program, mut draw: impl FnMut()) {
+    gl::enable(gl::STENCIL_TEST);
+    gl::stencil_mask(255);
+    gl::color_mask(0);
+    gl::depth_mask(0);
+    if kept == 0 {
+        // Both sides at once, which is the same as long as nobody asks in between: what is below 0 in the end has its highest bit set, and becomes 0.
+        gl::disable(gl::CULL_FACE);
+        gl::stencil_func(gl::ALWAYS, 0, 255);
+        gl::stencil_op_separate(gl::FRONT, gl::KEEP, gl::KEEP, gl::INCR_WRAP);
+        gl::stencil_op_separate(gl::BACK, gl::KEEP, gl::KEEP, gl::DECR_WRAP);
+        draw();
+        gl::stencil_func(gl::NOTEQUAL, 0, 128);
+        cover_picture(cover, gl::ZERO);
+    } else {
+        // renderShadows: not where somebody shines through what he stands behind.
+        gl::stencil_func(if kept & 255 == 128 { gl::NOTEQUAL } else { gl::GEQUAL }, 128, kept & 255);
+        gl::enable(gl::CULL_FACE);
+        for (hidden, count) in [(gl::BACK, gl::INCR), (gl::FRONT, gl::DECR)] {
+            gl::cull_face(hidden);
+            gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, count);
+            draw();
+        }
+        gl::cull_face(gl::BACK);
+        gl::disable(gl::CULL_FACE);
     }
-    gl::disable(gl::DEPTH_TEST);
-    gl::use_program(program.number);
-    gl::blend_func(gl::DST_COLOR, gl::ZERO);
-    gl::draw_arrays(gl::TRIANGLES, 0, 3);
-    gl::enable(gl::DEPTH_TEST);
+    gl::color_mask(1);
     gl::disable(gl::STENCIL_TEST);
 }
 
-pub fn darkening() -> Program {
+/// Darkens what lies inside of one.
+pub fn end_volumes(cover: &Program) {
+    gl::enable(gl::STENCIL_TEST);
+    gl::stencil_func(gl::NOTEQUAL, 0, 255);
+    gl::enable(gl::BLEND);
+    gl::blend_func(gl::DST_COLOR, gl::ZERO);
+    cover_picture(cover, gl::KEEP);
+    gl::disable(gl::STENCIL_TEST);
+}
+
+/// All of the picture, and what happens to the stencil buffer where its test says yes
+fn cover_picture(cover: &Program, act: u32) {
+    gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, act);
+    gl::disable(gl::DEPTH_TEST);
+    gl::disable(gl::CULL_FACE);
+    gl::use_program(cover.number);
+    gl::draw_arrays(gl::TRIANGLES, 0, 3);
+    gl::enable(gl::DEPTH_TEST);
+}
+
+/// In the colour of a shadow
+pub fn cover() -> Program {
     let vertex = "void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }";
     shader::build(Traits(0), vertex, "out vec4 pixel; void main() { pixel = vec4(shade.rgb, 1.); }")
 }
@@ -131,12 +162,12 @@ mod tests {
         let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
         let corners: Vec<u32> = quads.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).collect();
         let mut to = (Vec::new(), Vec::new());
-        rims(&places, &corners, 0, &mut to);
+        rims(&places, &corners, 0, 1.0, &mut to);
         // Not for the one across each of its sides, where light never meets dark.
         assert_eq!((to.0.len(), to.1.len()), (12 * 4, 12 * 6));
         assert!(to.0.iter().all(|rim| rim.normal != [0.0; 3]));
         // A single triangle has nothing on the other side of its edges.
-        rims(&places, &corners[..3], 0, &mut to);
+        rims(&places, &corners[..3], 0, 1.0, &mut to);
         assert_eq!(to.0[12 * 4..].iter().filter(|rim| rim.normal == [0.0; 3]).count(), 6);
     }
 
@@ -144,7 +175,8 @@ mod tests {
     fn a_shadow_ends_on_the_ground() {
         let sun = own_sun([-10000.0, 0.0, 5000.0], 1.0);
         assert_eq!(sun, [-10000.0, 0.0, 10000.0]);
+        // The top, 10 above the middle, is on the ground when the middle is 10 below it.
         let end = end_of(&[0.0, 0.0, 10.0, 10.0], sun, 0.0);
-        assert!((end[0] - 20.0).abs() < 0.1 && end[1] == 0.0 && end[2].abs() < 0.01, "{end:?}");
+        assert!((end[0] - 20.0).abs() < 0.1 && end[1] == 0.0 && (end[2] + 10.0).abs() < 0.1, "{end:?}");
     }
 }

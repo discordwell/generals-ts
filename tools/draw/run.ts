@@ -5,6 +5,10 @@
 //        --ground            also the ground below them
 //        --shadows volumes   and their shadows
 //        --enhance 213       what of the better graphics is on in the crate's: src/rust/enhance.ts. For field too
+//        --kinds buildings   ten kinds of these, or of what flies: air
+//        --hour night        morning, afternoon, evening or night in place of the map's own
+//        --lights 6          so many lights of explosions among them
+//        --shroud            only what the first player's units see is not dark
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
 //        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
 //        --pictures 120      so many for each line of the table; --shadows none only without them
@@ -35,7 +39,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
@@ -66,9 +70,11 @@ const wasm = builtDrawing() ?? nothing()
 
 async function compare(): Promise<void> {
   const { page, games, close } = await open()
+  const wide = values.kinds === 'units' ? 1 : 2.2
   const order: Omit<CompareOrder, 'wasm'> = {
     ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'], enhance: enhanceFrom(values.enhance),
-    shots: [{ rounds: 40, distance: 260, pitch: 38, angle: 0 }, { rounds: 5, distance: 130, pitch: 30, angle: 60 }, { rounds: 5, distance: 420, pitch: 60, angle: 200 }],
+    kinds: values.kinds as CompareOrder['kinds'], hour: values.hour ? 1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour) as CompareOrder['hour'] : null, lights: Number(values.lights), isShrouded: values.shroud,
+    shots: [{ rounds: 40, distance: 260 * wide, pitch: 38, angle: 0 }, { rounds: 5, distance: 130 * wide, pitch: 30, angle: 60 }, { rounds: 5, distance: 420 * wide, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {
     const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' })

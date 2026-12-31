@@ -552,7 +552,10 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     if (!robj || shadowInfo?.m_type !== ShadowType.SHADOW_DECAL || !G.TheWritableGlobalData!.m_useShadowDecals) return null
 
     const shadow = this.createDecalShadow(shadowInfo, robj)
-    if (shadow) this.m_shadowList = insertShadow(this.m_shadowList, shadow)
+    if (shadow) {
+      this.m_shadowList = insertShadow(this.m_shadowList, shadow)
+      robj.Own_Shadow = shadow
+    }
     return shadow
   }
 
@@ -669,6 +672,7 @@ export class W3DProjectedShadow extends Shadow {
   }
 
   destroy(): void {
+    if (this.m_robj?.Own_Shadow === this) this.m_robj.Own_Shadow = null
     for (let i = 0; i < MAX_SHADOW_LIGHTS; i++) {
       this.m_shadowTexture[i]?.Release_Ref()
       this.m_shadowTexture[i] = null

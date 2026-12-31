@@ -2,7 +2,7 @@
 
 import {
   D3DDEVTYPE_HAL, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
-  D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
+  D3DRS_STENCILMASK, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
   type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
 } from '../engine/d3d8.ts'
 import { formatInfo } from '../engine/d3dformat.ts'
@@ -19,9 +19,11 @@ export interface CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
-  /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. */
-  draw(stage: number, view: Float32Array, enhance: number): void
+  /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
+  draw(stage: number, view: Float32Array, enhance: number, kept: number): void
 }
+
+const stencilMask = ref(0)
 
 /** What goes farther from one tape to the next was put there and did not move. */
 const LEAP = 60
@@ -539,8 +541,10 @@ export class Player {
           isBeside = (word & 255) === OP.BESIDE
           break
         case OP.WORLD:
+          if (isUnseen || !this.crate) break
           for (const texture of this.flat.values()) texture.ready()
-          if (!isUnseen && this.crate) (device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance))
+          device.GetRenderState(D3DRS_STENCILMASK, stencilMask)
+          ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, stencilMask.value))
           break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break

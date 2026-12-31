@@ -1,9 +1,10 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
-use crate::format::{CASTS, Frame, Light, Unit};
+use crate::format::{CASTS, Frame, LIT, Light, Unit};
 use crate::gl;
 use crate::model::Model;
-use crate::pose::{Pose, dot};
+use crate::pose::{Pose, Vector, add, dot, rotate};
+use crate::shader::{LIGHTS, SET_SIZE, SETS};
 use crate::store::{Table, round_up};
 
 /// The last two frames, and a third place for the next one, so that nothing is written that the card may still read.
@@ -74,7 +75,7 @@ impl Default for Frames {
         Frames {
             places: Default::default(),
             now: 0,
-            units: Table::new(UNITS_A_ROW as u32 * 4, gl::RGBA32UI),
+            units: Table::new((UNITS_A_ROW * size_of::<Unit>() / 16) as u32, gl::RGBA32UI),
             bones: Table::new(BONES_A_ROW as u32 * 2, gl::RGBA32UI),
             unit_rows: 0,
             bone_rows: 0,
@@ -102,7 +103,8 @@ impl Frames {
         &self.places[self.now].units[self.order[at] as usize]
     }
 
-    pub fn take(&mut self, frame: &Frame, models: &[Model]) {
+    /// `suns` as `Weather` has them.
+    pub fn take(&mut self, frame: &Frame, models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
         let old = self.now;
         let new = (old + 1) % PLACES;
         self.now = new;
@@ -110,11 +112,17 @@ impl Frames {
         self.places[new].units.clear();
         self.places[new].units.extend_from_slice(frame.units);
         self.lights.clear();
-        self.lights.extend(frame.lights.iter().take(crate::shader::LIGHTS));
+        // LightEnvironmentClass::Add_Light does not take those that are almost black.
+        self.lights.extend(frame.lights.iter().filter(|light| light.diffuse.iter().any(|&part| part >= 0.05)));
+        if self.lights.len() > LIGHTS {
+            let size = |light: &Light| light.outer * dot(light.diffuse, light.diffuse);
+            self.lights.sort_by(|a, b| size(b).total_cmp(&size(a)));
+            self.lights.truncate(LIGHTS);
+        }
 
         self.find_before(old, new);
         self.set_bones(new, frame, models);
-        self.shine(new, models);
+        self.shine(new, models, suns);
         self.sort(new, models);
         self.make_instances(old, new, models);
         self.upload(old, new);
@@ -153,17 +161,53 @@ impl Frames {
         }
     }
 
-    /// Which lights reach which unit: up to four numbers, counted from 1, in the word of its controls, which stand in its bones by now.
-    fn shine(&mut self, new: usize, models: &[Model]) {
+    /// Which lights fall on which unit: the numbers of the four strongest, a byte for each, 1 to 3 for the suns and from 4 on those of shots. Those of shots also add to what comes from everywhere, for all of the unit
+    /// as much as at its middle: `LightEnvironmentClass`.
+    fn shine(&mut self, new: usize, models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
+        let sets: [&[[f32; 4]]; SETS] = std::array::from_fn(|set| &suns[set * SET_SIZE + 3..set * SET_SIZE + 6]);
+        let of_suns = sets.map(|colours| (0..3).filter(|&sun| colours[sun][3] != 0.0).fold(0, |list, sun| list << 8 | (sun as u32 + 1)));
+        // Those that reach a unit, each with how strong it is there
+        let mut near: Vec<(f32, u32)> = Vec::new();
         for unit in &mut self.places[new].units {
-            unit.controls = 0;
-            for (number, light) in self.lights.iter().enumerate() {
-                let way = [light.place[0] - unit.place[0], light.place[1] - unit.place[1], light.place[2] - unit.place[2]];
-                let reach = light.outer + models.get(unit.look as usize).map_or(0.0, |model| model.radius * unit.scale);
-                if dot(way, way) < reach * reach && unit.controls < 1 << 24 {
-                    unit.controls = unit.controls << 8 | (number as u32 + 1);
-                }
+            let set = (unit.lights as usize).min(SETS - 1);
+            unit.shine = [of_suns[set], 0];
+            if self.lights.is_empty() || unit.marks & LIT == 0 {
+                continue;
             }
+            let Some(&[x, y, z, radius]) = models.get(unit.look as usize).map(|model| &model.ball) else { continue };
+            let middle = add(unit.place, rotate(unit.turn.map(|k| k as f32 / 32767.0), [x, y, z].map(|k| k * unit.scale)));
+            let mut ambient = [0.0; 3];
+            near.clear();
+            for (number, light) in self.lights.iter().enumerate() {
+                let way = [light.place[0] - middle[0], light.place[1] - middle[1], light.place[2] - middle[2]];
+                let (far, reach) = (dot(way, way), light.outer + radius * unit.scale);
+                if far >= reach * reach {
+                    continue;
+                }
+                let (far, range) = (far.sqrt(), light.outer - light.inner);
+                let part = if range.abs() < 1e-4 { (far <= light.inner) as u32 as f32 } else { 1.0 - (far - light.inner) / range };
+                let part = if part < 0.0 {
+                    0.0
+                } else if part > 1.0 {
+                    1.0
+                } else {
+                    part
+                };
+                ambient = add(ambient, light.ambient.map(|k| k * part));
+                near.push((dot(light.diffuse, light.diffuse) * part * part, number as u32 + 4));
+            }
+            if near.is_empty() {
+                continue;
+            }
+            let tint: Vector = unit.tint.map(|k| k as f32 / 8192.0);
+            for (sun, &[r, g, b, _]) in sets[set].iter().enumerate().filter(|(_, colour)| colour[3] != 0.0) {
+                let colour = add([r, g, b], tint);
+                near.push((dot(colour, colour), sun as u32 + 1));
+            }
+            near.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let ten = |k: f32| (if k < 1.0 { k * 1023.0 } else { 1023.0 }) as u32;
+            unit.shine =
+                [near.iter().take(4).fold(0, |list, &(_, number)| list << 8 | number), ten(ambient[0]) | ten(ambient[1]) << 10 | ten(ambient[2]) << 20];
         }
     }
 

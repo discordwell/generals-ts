@@ -64,6 +64,16 @@ export function tenKinds(): Engine.ThingTemplate[] {
   return [...spread(vehicles, 7), ...spread(soldiers, 3)]
 }
 
+/** Buildings and what flies: ten kinds of each, spread over the list. */
+export function otherKinds(what: 'buildings' | 'air'): Engine.ThingTemplate[] {
+  const all: Engine.ThingTemplate[] = []
+  const kind = what === 'air' ? KindOfType.KINDOF_AIRCRAFT : KindOfType.KINDOF_STRUCTURE
+  for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
+    if (template.isKindOf(kind) && template.isKindOf(KindOfType.KINDOF_SELECTABLE) && template.isBuildableItem() && template.getBuildable() === Engine.BuildableStatus.BSTATUS_YES) all.push(template)
+  }
+  return Array.from({ length: Math.min(10, all.length) }, (_, i) => all[Math.floor((i * all.length) / 10)]!)
+}
+
 /** One of each kind in rows around a place, all on their way to somewhere else, each of another player's colour. */
 export function put(kinds: readonly Engine.ThingTemplate[], x: number, y: number, step: number, goal: { x: number; y: number }): Engine.Object[] {
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())

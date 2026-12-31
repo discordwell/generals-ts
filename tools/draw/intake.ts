@@ -9,8 +9,8 @@ type EngineType = typeof import('../../src/engine/all.ts')
 
 /** Of a unit: src/format.rs */
 const TURN = 0, MOVE = 3
-export const UNIT_WORDS = 16
-export const UNIT_CASTS = 1
+export const UNIT_WORDS = 20
+export const UNIT_CASTS = 1, UNIT_SHROUDED = 2, UNIT_LIT = 4
 const MESHES_WITH_A_BIT = 32
 
 /** Numbers of a row, for whoever writes a frame. */
@@ -34,6 +34,18 @@ export interface UnitLook {
   opacity?: number
   tint?: readonly number[]
   glow?: number
+  /** How far below it its shadow ends, and how high the sun stands for that at least */
+  reach?: number
+  sun?: number
+}
+
+/** `Light` of format.rs */
+export interface ShotLight {
+  place: readonly number[]
+  outer: number
+  diffuse: readonly number[]
+  inner: number
+  ambient: readonly number[]
 }
 
 /** What went into the textures of WebGL. The engine lets its own copy go as soon as the card has it, so this has to watch from the beginning. */
@@ -179,6 +191,7 @@ export class Intake extends CrateModels {
 export class FrameWriter {
   private readonly HEAD = 8
   private units = 0
+  private readonly lights: ShotLight[] = []
   private readonly controls: UnitRow['controls'] = []
   private f32 = new Float32Array(1 << 16)
   private u32 = new Uint32Array(this.f32.buffer)
@@ -187,8 +200,9 @@ export class FrameWriter {
   begin(): void {
     this.units = 0
     this.controls.length = 0
+    this.lights.length = 0
   }
-  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0 }: UnitLook = {}): void {
+  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0, reach = 0.1, sun = 0 }: UnitLook = {}): void {
     const at = this.HEAD + this.units++ * UNIT_WORDS
     if (at + UNIT_WORDS > this.u32.length) {
       const more = new Float32Array(2 * this.f32.length)
@@ -211,18 +225,22 @@ export class FrameWriter {
     u32[at + 13] = slot
     u32[at + 14] = ((this.controls.length << 8) | row.controls.length) >>> 0
     f32[at + 15] = row.scale
+    f32[at + 16] = reach
+    f32[at + 17] = sun
     this.controls.push(...row.controls)
   }
+  light(light: ShotLight): void { this.lights.push(light) }
   end(frame: number): Uint32Array {
     const from = this.HEAD + this.units * UNIT_WORDS
-    const block = new Uint32Array(from + 2 * this.controls.length)
+    const block = new Uint32Array(from + 2 * this.controls.length + 12 * this.lights.length)
     block.set(this.u32.subarray(0, from))
-    block.set([0x64726101, frame, this.units, this.controls.length, 0, 0, 0, 0])
+    block.set([0x64726102, frame, this.units, this.controls.length, this.lights.length, 0, 0, 0])
     const numbers = new Float32Array(block.buffer)
     this.controls.forEach(({ bone, kind, amount }, i) => {
       block[from + 2 * i] = bone | (kind << 16)
       numbers[from + 2 * i + 1] = amount
     })
+    this.lights.forEach(({ place, outer, diffuse, inner, ambient }, i) => numbers.set([...place, outer, ...diffuse, inner, ...ambient, 0], from + 2 * this.controls.length + 12 * i))
     return block
   }
 }

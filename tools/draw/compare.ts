@@ -1,11 +1,11 @@
 // A worker that draws the same units twice, by the TypeScript engine and by the crate, and says how the two pictures differ. run.ts starts it.
 
 import type { Place } from './engine.ts'
-import { Engine, objectsOf, put, round, start, tenKinds, view } from './engine.ts'
+import { Engine, objectsOf, otherKinds, put, round, start, tenKinds, view } from './engine.ts'
 import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
 import { weather } from '../../src/browser/cratelook.ts'
 import { ground, shroud } from './ground.ts'
-import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, type UnitLook } from './intake.ts'
+import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, UNIT_LIT, UNIT_SHROUDED, type ShotLight, type UnitLook } from './intake.ts'
 
 export interface CompareOrder extends Place {
   wasm: ArrayBuffer
@@ -14,6 +14,13 @@ export interface CompareOrder extends Place {
   shadows: (typeof SHADOWS)[number]
   /** src/rust/enhance.ts */
   enhance: number
+  kinds: 'units' | 'buildings' | 'air'
+  /** TimeOfDay, or that of the map */
+  hour: Engine.TimeOfDay | null
+  /** So many lights of explosions among them */
+  lights: number
+  /** Only what the first player's own units see is not dark. */
+  isShrouded: boolean
   /** How far the camera stands from the ten units */
   shots: { rounds: number; distance: number; pitch: number; angle: number }[]
 }
@@ -56,7 +63,17 @@ function compare(data: CompareOrder): Compared[] {
   middle.x = (extent.lo.x + extent.hi.x) / 2
   middle.y = (extent.lo.y + extent.hi.y) / 2
   G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-  const objects = put(tenKinds(), middle.x, middle.y, 40, { x: middle.x + 600, y: middle.y + 300 })
+  if (data.hour !== null) {
+    G.TheWritableGlobalData!.setTimeOfDay(data.hour)
+    G.TheGameClient!.setTimeOfDay(data.hour)
+  }
+  const isUnits = data.kinds === 'units'
+  const objects = put(isUnits ? tenKinds() : otherKinds(data.kinds as 'air'), middle.x, middle.y, isUnits ? 40 : 110, { x: middle.x + 600, y: middle.y + 300 })
+  if (data.isShrouded) {
+    // Seen once, then forgotten: what nobody looks at any more lies in the fog.
+    round()
+    G.ThePartitionManager!.undoRevealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+  }
   const camera = lookFrom()
 
   const other = new OffscreenCanvas(width, height)
@@ -76,6 +93,10 @@ function compare(data: CompareOrder): Compared[] {
   for (const { rounds, ...from } of data.shots) {
     camera.place = { ...from, x: objects[0]!.getPosition().x + 60, y: objects[0]!.getPosition().y + 60 }
     for (let i = 0; i < rounds; i++) round()
+    for (let i = 0; i < data.lights; i++) {
+      const { x, y, z } = objects[(3 * i + 1) % objects.length]!.getPosition()
+      G.TheDisplay!.createLightPulse(new Engine.Coord3D(x + 12 * (i % 3), y - 9 * (i % 2), z + 8), { red: 1, green: 0.8 - 0.1 * (i % 7), blue: 0.3 * (i % 3) } as Engine.RGBColor, 1, 60 + 10 * i, 0, 10)
+    }
     const wanted = new Set<Engine.RenderObjClass | null | undefined>(objects.flatMap(object => object.getDrawable()!.getDrawModules().map(module => (module as Engine.W3DModelDraw).getRenderObject?.())))
     // Nothing but the ten: neither the ground nor what stands on it.
     const hidden = objectsOf(scene).filter(robj => !wanted.has(robj) && !robj.Is_Hidden() && robj !== (G.TheTerrainRenderObject as unknown as Engine.RenderObjClass))
@@ -102,9 +123,15 @@ function compare(data: CompareOrder): Compared[] {
       if (!row) continue
       // Without a look at the time between two frames: the engine shows whole frames of an animation.
       row.frame = Engine.WWMath.Float_To_Long(row.frame)
-      writer.unit(row, slot + 1, slot++, { ...lookOf((robj.Get_User_Data() as Engine.DrawableInfo).m_drawable!), marks: intake.casts(robj) ? UNIT_CASTS : 0 })
+      const drawable = (robj.Get_User_Data() as Engine.DrawableInfo).m_drawable!
+      const isDark = drawable.getObject()!.getShroudedStatus(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) > Engine.ObjectShroudStatus.OBJECTSHROUD_CLEAR
+      writer.unit(row, slot + 1, slot++, {
+        ...lookOf(drawable), ...endOf(robj), marks: (intake.casts(robj) ? UNIT_CASTS : 0) | (isDark ? UNIT_SHROUDED : 0) | (drawable.getReceivesDynamicLights() ? UNIT_LIT : 0),
+      })
     }
+    for (const light of scene.getDynamicLights()) if (light.isEnabled()) writer.light(lightOf(light))
     if (data.isWhole) shroud(Engine, intake)
+    drawing.setWeather(weather(scene, intake.palette))
     drawing.takeFrame(writer.end(1))
     drawing.gl.clearColor(...BACKGROUND, 1)
     drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)
@@ -135,6 +162,21 @@ function only(wanted: ReadonlySet<unknown>): void {
 }
 let ownSpots: typeof Engine.W3DProjectedShadowManager.prototype.queueDecal | null = null
 let own: typeof Engine.W3DVolumetricShadow.prototype.Update | null = null
+
+/** Where the volume of its shadow ends. */
+function endOf(robj: Engine.RenderObjClass): UnitLook {
+  for (let shadow = G.TheW3DVolumetricShadowManager!.m_shadowList; shadow; shadow = shadow.m_next) if (shadow.getRenderObject() === robj) return { reach: shadow.getReach(), sun: shadow.getShadowLengthScale() }
+  return {}
+}
+
+export function lightOf(light: Engine.W3DDynamicLight): ShotLight {
+  const [diffuse, ambient, place, inner, outer] = [new Vector3(), new Vector3(), light.Get_Position(), Engine.ref(0), Engine.ref(0)]
+  light.Get_Diffuse(diffuse)
+  light.Get_Ambient(ambient)
+  light.Get_Far_Attenuation_Range(inner, outer)
+  const share = light.Get_Intensity()
+  return { place: [place.X, place.Y, place.Z], outer: outer.value, inner: inner.value, diffuse: [diffuse.X * share, diffuse.Y * share, diffuse.Z * share], ambient: [ambient.X * share, ambient.Y * share, ambient.Z * share] }
+}
 
 /** What RTS3DScene.renderOneObject asks a drawable for. */
 function lookOf(drawable: Engine.Drawable): UnitLook {

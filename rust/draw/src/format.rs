@@ -1,12 +1,12 @@
 //! What the logic hands over for a picture: one block of memory for each of its frames, in one thread's memory, as a message or shared.
 //!
-//! `Head`, then `Unit`s, then `Control`s, then `Light`s, one behind the other, little-endian. A unit takes 64 bytes and 8 for each bone that is not where its animation has it: some 180 KB for 2,000 tanks with a
-//! turret, a barrel and a recoil, 700 KB for 8,000. The rows of the units go to the graphics card as they are.
+//! `Head`, then `Unit`s, then `Control`s, then `Light`s, one behind the other, little-endian. A unit takes 80 bytes and 8 for each bone that is not where its animation has it: some 210 KB for 2,000 tanks with a
+//! turret, a barrel and a recoil, 830 KB for 8,000. The rows of the units go to the graphics card as they are.
 //!
 //! What a unit looks like (a model with its animations, by which condition) is a number here. Whoever turns names into numbers has done so while the game loads.
 
 /// "draw", and the number of this format.
-pub const MAGIC: u32 = 0x6472_6101;
+pub const MAGIC: u32 = 0x6472_6102;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -47,7 +47,7 @@ pub struct Unit {
     pub lights: u8,
     /// Heat that is seen through its skin, 255 for 1.
     pub glow: u8,
-    /// `CASTS`, `SHROUDED`, `FLIES`
+    /// `CASTS`, `SHROUDED`, `LIT`
     pub marks: u8,
 
     /// Whoever comes into its place in the logic's list has another one.
@@ -57,6 +57,13 @@ pub struct Unit {
     /// The first of its controls in the upper 24 bits, how many they are in the lower 8.
     pub controls: u32,
     pub scale: f32,
+
+    /// How far below its place its shadow ends: a little below the feet, and for who flies below the lowest ground.
+    pub reach: f32,
+    /// The tangent of the least height of the sun for its shadow, which must not get too long.
+    pub sun: f32,
+    /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`)
+    pub shine: [u32; 2],
 }
 
 pub const SET_MAP: u8 = 0;
@@ -66,8 +73,8 @@ pub const SET_REMEMBERED: u8 = 2;
 /// Throws a shadow: that of its meshes, or the dark spot that its model has in its place.
 pub const CASTS: u8 = 1;
 pub const SHROUDED: u8 = 2;
-/// It is two steps or more above the ground, so its shadow reaches further.
-pub const FLIES: u8 = 4;
+/// The lights of shots and explosions fall on it.
+pub const LIT: u8 = 4;
 
 /// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
 #[repr(C)]
