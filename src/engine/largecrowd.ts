@@ -607,7 +607,9 @@ export class LargeCrowd {
   /** Can unit `j` stand there, beside all that do not move? */
   private isFree(j: number, toX: number, toY: number): boolean {
     const obj = this.objects[j]!
-    if (!this.isOpen(obj, obj.getAIUpdateInterface()!, toX, toY)) return false
+    return this.isOpen(obj, obj.getAIUpdateInterface()!, toX, toY) && this.isApart(j, toX, toY)
+  }
+  private isApart(j: number, toX: number, toY: number): boolean {
     const { first, sorted, squaresX, squaresY, wide, objects } = this
     const square = Math.min(squaresX - 1, Math.max(0, Math.floor((toX - this.fromX) / SQUARE))), row = Math.min(squaresY - 1, Math.max(0, Math.floor((toY - this.fromY) / SQUARE)))
     for (let sx = Math.max(0, square - 1); sx <= square + 1 && sx < squaresX; sx++) {
@@ -625,10 +627,11 @@ export class LargeCrowd {
     return true
   }
 
-  /** Whoever has come to the end of his way and stands in somebody goes on to the next free place: soldiers who leave a transport all have the same goal. */
+  /** A soldier who has come to the end of his way and stands in somebody goes on to the next free place: those who leave a transport all have the same goal. Not so who builds or carries supplies: he has work where he is. */
   settleDown(i: number): void {
     const x = this.x[i]!, y = this.y[i]!, step = 2 * this.wide[i]! + 2 * MARGIN
-    if ((this.kind[i]! & SWARMS) !== 0 || this.isFree(i, x, y)) return
+    const obj = this.objects[i]!
+    if ((this.kind[i]! & (INFANTRY | SWARMS)) !== INFANTRY || obj.isKindOf(KindOfType.KINDOF_DOZER) || obj.isKindOf(KindOfType.KINDOF_HARVESTER) || this.isApart(i, x, y)) return
     for (let ring = 1; ring <= 3; ring++) {
       for (let k = 0; k < 8 * ring; k++) {
         // Around the square, from its edge on, so that no angle has to be worked out

@@ -21,7 +21,7 @@ To try it: `node judge/many.ts <folder> --scene block --count 2000 --large` with
 The original searches the map anew for each unit, 5,000 cells a frame for all together, and its queue holds 511. Here the ground is searched once and for all, and a unit only reads off its way.
 
 - **The ground** (`largeground.ts`). For each kind of mover (surfaces of its locomotor, whether it crushes fences, how many cells wide it is) a cell is closed or costs something: a step 10 or 14 as in the
-  original, more beside a wall, more on a cliff. The map is cut into tiles of 16 by 16 cells, a bridge is a sheet of tiles of its own. Where two tiles touch, each open stretch of at most 8 cells is a gate.
+  original, more beside a wall, a little more beside a building, more on a cliff. A building of which nothing stands yet is closed for new ways, but not for who is on his way already. The map is cut into tiles of 16 by 16 cells, a bridge is a sheet of tiles of its own. Where two tiles touch, each open stretch of at most 8 cells is a gate.
   Each tile knows for each of its gates the direction and the cost from every cell: small flow fields toward gates, not toward goals, so one set serves all goals of all units.
   All kinds are made at the start of a game. When cells change (a building, a bridge, a wall) only the tiles whose cells or gates differ are made anew, before that kind of mover gets its next path: a third of a millisecond.
 - **The way** (`largetrace.ts` searches, `largepath.ts` makes the corners, `largeway.ts` is what units ask). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
@@ -31,7 +31,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
 - **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second. The original lets a unit that asks twice within three frames stand for a second or two. Here a new order of the player does not count for that.
-- **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. Who comes out of a building takes the side of its goal.
+- **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. A way that ends against a building ends a step before it, as in the original. Who comes out of a building takes the side of its goal.
 - **No way there:** the unit goes to the open cell nearest to the goal that it can reach, as in the original, also when it is walled in.
 
 ## Groups
@@ -40,7 +40,8 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 
 - **Places.** Each unit gets a place of its own in a block around the goal, wider than deep. The places are found by going outward from the goal, so nobody stands behind a wall that is near. Who is in front gets a place in
   front, who is on the left one on the left: ways do not cross. In front is what lies deepest by the way, not in a straight line, so nobody has to pass through those who have arrived. A formation keeps its offsets.
-- **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ.
+- **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ. Each place has room for the largest of them with its whole length. Who will be there first, since he is near or
+  fast, gets the deepest one, and places are changed as long as that makes the ways shorter (`keepOrder`), so a small group arrives in the order in which it stood.
 - **From 40 on** each unit takes its own way. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further out, up to 20 cells or as far as the ground
   is open.
 - **A bridge** is entered and left over its whole width: who is on the left of his group keeps to the left.
@@ -59,21 +60,22 @@ waiting came, 496 were there after 5,400 frames in place of 382. Of 2,000 half a
 In the original two that touch each other stop, one asks for a new way or is sent aside with one, and with a thousand of them nobody gets anywhere. Here nobody asks for a way because somebody stands in it.
 
 - **Who stands where** (`LargeCrowd` in `largecrowd.ts`): places, sizes, speeds and sides of all that walks or drives lie in arrays of numbers, sorted into squares, as they were at the end of the last frame. Whoever moves
-  reads these and none of the others' objects. So it does not matter whose turn comes first, and a look at the neighbours costs next to nothing.
+  reads these and none of the others' objects. Who is on his way and gets on counts as going where he wants to, also while he turns or waits for a moment (`GOING`): the others follow him and do not go around him. So it does not matter whose turn comes first, and a look at the neighbours costs next to nothing.
 - **Steering** (`steer`, from `AIUpdateInterface.doLocomotor`). The way gives the point to drive to. The unit looks how long eleven directions around it stay free of the others, as fast as they drive now, and takes the best: straight on if
-  that is free for a second and a half, else a little to the side, rather to the right, and rather on the side that it has taken already. How fast it goes depends on who is in front. Its locomotor does the rest as in the original, so a tank
+  that is free for a second and a half or as far as the unit still has to go, else a little to the side, rather to the right, and rather on the side that it has taken already. How fast it goes depends on who is in front. Its locomotor does the rest as in the original, so a tank
   turns before it goes elsewhere and never slides. Of two that touch all the same the one behind falls back.
 - **Letting pass** (`askToPass`, `placeAside`). Who stands in the way of somebody of his own side and has nothing to do moves aside as far as needed, out of his row when
   there are neighbours on both sides, and goes back two seconds after the last one has come through.
 - **Arriving** (`isPlaceFull`). Who does not come nearer for a second and a half, near his own place or at the edge of his group's block, and has somebody of his own before him who stands, stays where he is.
-  Not so who wants to get in somewhere, to dock or to attack.
+  Not so who wants to get in somewhere, to dock or to attack. A soldier who ends his way inside of another one, as those do who leave a transport, goes on to the next free place (`settleDown`). Soldiers who get into the same thing go
+  through each other at its door.
 - **A new way** is asked for only by who has not come nearer for two seconds with somebody at rest in front of him, once in five seconds: it leads around those who stand. Who waits in a queue goes on waiting (`isBarred`).
 - **Where ways meet** several can lock each other for ever, each before the other. As in the original who is stuck goes through others then: whoever has not come nearer for three seconds goes for one and a half through those of his side
   who are on their way too and have farther to go than he (`letsThrough`). So of a knot one is always free, and the others after him. Who waits before what he attacks does not do it.
 - **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
-- **Not each frame:** a unit far from its goal looks at its order in each sixth frame and steers in each second one, each unit in another. What only watches over itself (a horde, the look of a weapon) sleeps in between. Pictures and riders
+- **Not each frame:** a unit far from its goal looks at its order in each sixth frame, and in any case when it may look for a target again, and steers in each second one, each unit in another. What only watches over itself (a horde, the look of a weapon) sleeps in between. Pictures and riders
   follow a vehicle once a frame and not with each step of the computation. The threat and value of places, which only computer players ask for, are not kept in a game without one; when one takes somebody's place they are counted at once.
 - **Looking for units** (`LargeCrowd.nearby`): a search asks the arrays for all units of the wanted players in range, nearest first, and touches the objects one by one until its filters allow one. The cells of the partition manager hold only what is
   no unit on the ground: buildings, aircraft, shots, crates, wrecks.

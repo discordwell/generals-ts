@@ -656,7 +656,7 @@ export class AIInternalMoveToState extends State {
     if (Large.on && this.canSettle() && ai.isPlaceFull(this.m_goalPosition)) {
       if (this.getAdjustsDestination()) {
         ai.setLocomotorGoalNone()
-        if (Large.on && !this.isAttack()) ai.settleDown()
+        if (Large.on && !this.isAttack() && this.getMachine() === ai.getStateMachine()) ai.settleDown() // Not on its way to a dock.
       }
       return StateReturnType.STATE_SUCCESS
     }
@@ -680,7 +680,7 @@ export class AIInternalMoveToState extends State {
       // we have reached the end of the path
       if (this.getAdjustsDestination()) {
         ai.setLocomotorGoalNone()
-        if (Large.on && !this.isAttack()) ai.settleDown()
+        if (Large.on && !this.isAttack() && this.getMachine() === ai.getStateMachine()) ai.settleDown() // Not on its way to a dock.
       }
       return StateReturnType.STATE_SUCCESS
     }
