@@ -1,20 +1,17 @@
 // Cinder Lake, for 16. A dead volcano: sixteen bases stand on the terraces inside the wall of its crater, around the lake. In the lake lies the young cone, with everything that is worth a war.
 
+import { sounds } from '../../tools/maps/scape/dress.ts'
+import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
 import type { Palette } from '../../tools/maps/scape/paint.ts'
 import { levels } from '../../tools/maps/scape/land.ts'
 import { day } from '../../tools/maps/scape/lights.ts'
 import type { Plan } from '../../tools/maps/scape/making.ts'
 import { alps, rough } from '../../tools/maps/scape/rises.ts'
-import { type House, Scene, Taken } from '../../tools/maps/scape/scene.ts'
+import { Scene, Taken } from '../../tools/maps/scape/scene.ts'
 import { clamp, crests, curve, type Place, polar, soft, turn } from '../../tools/maps/scape/shape.ts'
 
 const START = 3780, SHORE = 2820, WALL = 4420, LAKE = 22
 
-const HUTS: House[] = [{ name: 'RiverHouse01', long: 12, deep: 16 }, { name: 'RiverHouse02', long: 20, deep: 32 }, { name: 'Shack', long: 12, deep: 16 }, { name: 'Chalet', long: 25, deep: 55 }, { name: 'GermanCotage01', long: 39, deep: 37 }]
-const TOWN: House[] = [{ name: 'GermanTownHouse1', long: 25, deep: 16 }, { name: 'GermanTownHouse2', long: 27, deep: 16 }, { name: 'GermanPub01', long: 16, deep: 19 }, { name: 'GermanPub02', long: 29, deep: 19 }]
-const AUTUMN = ['TreeOakFall1', 'TreeOakFall2', 'TreeOakFall3', 'TreeOakFall4', 'TreeOakFall6', 'TreeOakFall7', 'TreePine', 'TreePine2', 'TreeSpruce04']
-const BURNT = ['TreeBurnedStump', 'TreeOakStump', 'TreePineStump', 'Bush05', 'Bush07']
-const STONES = ['RockClusterLarge01', 'RockClusterMedium01', 'RockClusterSmall01', 'Rocks1', 'Rocks2', 'Rocks3']
 
 function make(): Scene {
   const make = new Scene(16, { across: 10800, up: 10800 }, 330, 5200)
@@ -100,8 +97,6 @@ function make(): Scene {
       make.spread(at(START, 11.25), 150, 'worn', 0.7)
     }
   }
-  const center: Place = [0, 0]
-  void center
   for (let k = 0; k < 4; k++) {
     const at = (far: number, degrees: number): Place => make.place(turn(k * 90)(polar(far, degrees)))
     make.derrick(at(860, 45))
@@ -120,12 +115,27 @@ function make(): Scene {
   // A fishing village at every second bank, and huts elsewhere.
   for (let k = 0; k < 8; k++) {
     const at = (far: number, degrees: number): Place => make.place(turn(k * 45 + 22.5)(polar(far, degrees)))
-    make.houses([at(SHORE + 30, -5), at(SHORE + 30, 5)], k % 2 ? HUTS : TOWN, { sides: [1, -1], width: 50, empty: 0.3, gap: [10, 60] })
+    make.houses([at(SHORE + 30, -5), at(SHORE + 30, 5)], k % 2 ? HOUSES.huts : HOUSES.town, { sides: [1, -1], width: 50, empty: 0.3, gap: [10, 60] })
   }
-  const woods = make.layers(31, 700, 3)
-  make.plant({ kinds: AUTUMN, apart: 40, density: (x, y) => { const at = land.index(x, y), out = r(x, y); return out > 5300 || out < 1300 ? 0 : clamp(woods(x, y) * 1.6 - 0.1 + (land.far[at]! > 0 ? 0.25 : 0) - (land.room[at]! > 160 ? 0.4 : 0), 0, 0.75) } }, { slope: 1.1 })
-  make.plant({ kinds: BURNT, apart: 45, density: (x, y) => (r(x, y) < 1400 ? 0.12 : 0) }, { slope: 0.9 })
-  make.plant({ kinds: STONES, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 && land.far[at]! < 60 && r(x, y) < 4500 ? 0.12 : land.room[at]! < 45 && land.far[at] === 0 ? 0.1 : 0 } }, { slope: 0.9 })
+  // The harbour town of the island, on the side where the cone is furthest away.
+  const quay = make.line(curve([polar(1010, 200), polar(1040, 218), polar(1010, 236)], 40)), upper = make.line(curve([polar(810, 196), polar(830, 218), polar(800, 240)], 40))
+  make.houses(quay, HOUSES.town, { gap: [4, 14], width: 44 })
+  make.houses(upper, HOUSES.town, { gap: [4, 18], width: 50 })
+  make.build('SecretResearchLab', make.place(polar(1000, 113)), 2, 30, 50)
+  make.build('TallTower02', make.place(polar(1010, 122)), 2, 6, 5)
+
+  const woods = make.layers(31, 620, 3)
+  make.plant({ kinds: TREES.autumn, apart: 38, density: (x, y) => {
+    const at = land.index(x, y), out = r(x, y)
+    if (out > 6100 || (land.far[at]! > 700)) return 0
+    if (out < 1500) return cone(x, y) < 640 ? 0 : clamp(woods(x, y) * 1.4 - 0.2, 0, 0.4)
+    return clamp(woods(x, y) * 1.9 - 0.12 + (land.far[at]! > 0 ? 0.35 : 0) + (land.room[at]! < 110 ? 0.16 : 0), 0, 0.8)
+  } }, { slope: 1.1 })
+  make.plant({ kinds: TREES.autumn, apart: 150, density: (x, y) => (r(x, y) < 4600 && r(x, y) > 1300 ? 0.2 : 0) })
+  make.plant({ kinds: TREES.dead, apart: 45, density: (x, y) => { const far = cone(x, y); return far < 900 ? 0.24 * soft(900, 600, far) : 0.03 } }, { slope: 0.9 })
+  make.plant({ kinds: STONES.grey, apart: 50, density: (x, y) => { const at = land.index(x, y); return r(x, y) > 4700 ? 0 : land.far[at]! > 0 ? (land.far[at]! < 60 ? 0.12 : 0.03) : land.room[at]! < 50 ? 0.2 : land.shore[at]! < 60 ? 0.12 : 0 } }, { slope: 0.9 })
+  sounds(make, ['Amb_MountainNatureAmbientLoop', 'Amb_MountainBirds', 'Amb_WinterNatureCrows'], 1500, (x, y) => land.shore[land.index(x, y)]!)
+  sounds(make, ['Amb_WaterLakeLapping'], 900, (x, y) => { const shore = land.shore[land.index(x, y)]!; return shore < 0 && shore > -160 ? 1 : 0 })
   return make
 }
 
@@ -138,6 +148,6 @@ export const plan = {
   name: 'Cinder Lake', players: 16, make,
   look: () => ({
     order: ['bedDark', 'ash', 'heath', 'heathGreen', 'ashSand', 'mud', 'cinders', 'lava', 'lavaBlue', 'lavaTop'], palette: () => ASHES,
-    time: 3, lights: day([1, 0.66, 0.4], [0.25, 0.22, 0.32], [-0.86, -0.2, -0.46]),
+    time: 3, lights: day([1, 0.72, 0.46], [0.38, 0.33, 0.42], [-0.8, -0.24, -0.55], [0.24, 0.22, 0.34]),
   }),
 } satisfies Plan

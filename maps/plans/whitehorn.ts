@@ -1,5 +1,6 @@
 // Whitehorn, for 16. A valley in winter runs around a mountain. Eight side valleys climb from it, two by two, over four passes to the high bowl under the peak, where a small town lies at a frozen lake.
 
+import { cars, sounds } from '../../tools/maps/scape/dress.ts'
 import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
 import { levels } from '../../tools/maps/scape/land.ts'
 import { day } from '../../tools/maps/scape/lights.ts'
@@ -123,11 +124,15 @@ function make(): Scene {
   for (let k = 1; k < 16; k += 2) make.houses(make.line(Array.from({ length: 12 }, (_, i) => at(k - 0.22 + i * 0.04, -40 + 60 * Math.sin((k - 0.22 + i * 0.04) / 0.41)))), HOUSES.alpine, { gap: [10, 50], width: 70, empty: 0.25 })
   make.houses(make.line(valley), HOUSES.alpine, { gap: [120, 420], width: 90, empty: 0.5 })
 
-  const groves = make.layers(31, 640, 3)
+  cars(make, make.line(main), 420)
+  cars(make, make.line(valley), 1300)
+  sounds(make, ['Amb_WinterNatureWind', 'Amb_WinterNatureWindLoop', 'Amb_WinterNatureCrows', 'Amb_WinterNatureWoodpecker'], 1400)
+  make.plant({ kinds: TREES.snow, apart: 140, density: (x, y) => (land.far[land.index(x, y)] === 0 ? 0.22 : 0) })
+  const groves = make.layers(31, 600, 3)
   make.plant({ kinds: TREES.snow, apart: 40, density: (x, y) => {
     const i = land.index(x, y), far = land.far[i]!
     if (far > 900) return 0
-    return far > 0 ? clamp(0.35 + groves(x, y) * 0.9 - (land.height[i]! > 120 ? 0.35 : 0), 0, 0.7) : clamp(groves(x, y) * 1.5 - 0.3 + (land.room[i]! < 110 ? 0.25 : 0), 0, 0.6)
+    return far > 0 ? clamp(0.42 + groves(x, y) * 1.1 - (land.height[i]! > 124 ? 0.35 : 0), 0, 0.8) : clamp(groves(x, y) * 2 - 0.25 + (land.room[i]! < 120 ? 0.3 : 0), 0, 0.72)
   } }, { slope: 1 })
   make.plant({ kinds: TREES.bareSnow, apart: 70, density: (x, y) => clamp(0.12 - groves(x, y) * 0.2, 0, 0.2) * (land.far[land.index(x, y)]! > 0 ? 0 : 1) })
   make.plant({ kinds: STONES.snow, apart: 60, density: (x, y) => { const i = land.index(x, y); return land.far[i] === 0 && land.room[i]! < 50 ? 0.14 : land.far[i]! > 0 && land.far[i]! < 70 ? 0.06 : 0 } }, { slope: 0.9 })
@@ -143,6 +148,6 @@ export const plan = {
   name: 'Whitehorn', players: 16, make,
   look: () => ({
     order: ['snow', 'snowRough', 'snowGrass', 'snowMeadow', 'snowStones', 'snowDirt', 'ice', 'iceBlue', 'snowRocks', 'snowCliff', 'snowPeak'], palette: () => WINTER,
-    time: 1, isSnowing: false, lights: day([0.96, 0.84, 0.74], [0.3, 0.32, 0.42], [0.8, 0.4, -0.5], [0.2, 0.24, 0.34]),
+    time: 1, isSnowing: false, lights: day([1, 0.94, 0.86], [0.42, 0.45, 0.55], [0.72, 0.4, -0.6], [0.2, 0.24, 0.34]),
   }),
 } satisfies Plan

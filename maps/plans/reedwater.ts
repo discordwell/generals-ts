@@ -1,12 +1,13 @@
 // Reedwater, for 32. A lake whose water leaves for the sea by eight arms, and between them eight flat green lands of four bases each. Small towns stand on islands in the arms, a larger one in the lake.
 
+import { cars, fields, sounds } from '../../tools/maps/scape/dress.ts'
 import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
 import { day } from '../../tools/maps/scape/lights.ts'
 import type { Plan } from '../../tools/maps/scape/making.ts'
 import type { Palette } from '../../tools/maps/scape/paint.ts'
 import { rough } from '../../tools/maps/scape/rises.ts'
 import { Scene, Taken } from '../../tools/maps/scape/scene.ts'
-import { beside, clamp, curve, lengthOf, type Line, type Place, polar, soft, turn } from '../../tools/maps/scape/shape.ts'
+import { beside, clamp, curve, lengthOf, type Place, polar, soft, turn } from '../../tools/maps/scape/shape.ts'
 
 const WATER = 16, FRONT = 3380, BACK = 5180, COAST = 6420, LAKESIDE = 2350, MIDDLE = 4400
 
@@ -110,31 +111,35 @@ function make(): Scene {
     fields(make, place(4610, 6.4), Math.atan2(...(([x, y]: Place): [number, number] => [y, x])(at([1, 0]))))
     fields(make, place(2620, 13.4), dice.from(0, 3))
     fields(make, place(5900, 13.5), dice.from(0, 3))
+    fields(make, place(5650, 5.2), dice.from(0, 3))
+    fields(make, place(3000, 4.9), dice.from(0, 3))
   }
+
+  // The harbour of the town in the lake, and boats at the islands.
+  for (let k = 0; k < 8; k++) {
+    const p = make.place(polar(1130 + 10 * (k % 3), k * 45 + 6)), out = make.place(polar(1400, k * 45 + 6))
+    make.thing('BoatDocks01', p, Math.atan2(out[1] - p[1], out[0] - p[0]) + Math.PI / 2)
+    const boat = make.place(polar(1350, k * 45 - 4))
+    if (land.shore[land.index(...boat)]! < -60) make.thing(k % 2 ? 'BoatFishingTrowler' : 'BoatTugboat', boat, dice.from(0, 6), {}, 'teamPlyrCivilian')
+  }
+  for (let k = 0; k < 6; k++) make.build('ParkBench', make.place(polar(150, k * 60)), (k * Math.PI) / 3, 5, 5, { margin: 1 })
+  for (let k = 0; k < 4; k++) make.build(k % 2 ? 'MarketVender01' : 'MarketVender03', make.place(polar(200, k * 90 + 20)), k * 1.57, 12, 12, { margin: 2 })
+  cars(make, make.line(ring(640)), 230)
+  cars(make, make.line(ring(MIDDLE, 30)), 900)
+  cars(make, make.line(ring(LAKESIDE)), 700)
+  sounds(make, ['Amb_TemperateMeadowBirds', 'Amb_TemperateForestBirds', 'Amb_TemperateForestTreesLoop', 'Amb_TemperateMeadowAmbientLoop'], 1300, (x, y) => land.shore[land.index(x, y)]!)
+  sounds(make, ['Amb_WaterLakeLapping', 'Amb_WaterRiverLoop'], 1100, (x, y) => { const shore = land.shore[land.index(x, y)]!; return shore < 0 && shore > -160 ? 1 : 0 })
 
   // Trees: along roads and water, in woods, on the rises.
   const groves = make.layers(31, 620, 3)
   const wet = (x: number, y: number): number => { const shore = land.shore[land.index(x, y)]!; return shore > 14 && shore < 90 ? 0.32 + 0.5 * groves(x + 500, y) : 0 }
-  make.plant({ kinds: TREES.water, apart: 42, density: (x, y) => (r(x, y) < 1150 ? 0.08 : wet(x, y)) })
-  make.plant({ kinds: [...TREES.green, ...TREES.bushes], apart: 38, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 ? 0.6 : clamp(groves(x, y) * 1.7 - 0.42, 0, 0.6) } })
+  make.plant({ kinds: TREES.water, apart: 42, density: (x, y) => (r(x, y) < 620 ? 0 : r(x, y) < 1150 ? 0.12 : wet(x, y)) })
+  make.plant({ kinds: [...TREES.green, ...TREES.bushes], apart: 38, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 ? 0.8 : r(x, y) < 1300 ? 0.05 : clamp(groves(x, y) * 2.1 - 0.3, 0, 0.75) } })
+  // Single trees in the meadows, and an avenue along both rings.
+  make.plant({ kinds: TREES.green, apart: 120, density: () => 0.22 })
+  for (const far of [LAKESIDE, MIDDLE]) for (const by of [-42, 42]) make.row(make.line(ring(far, far === MIDDLE ? 30 : 0)), 85, ['TreeDogwood7', 'TreeDogwood2', 'TreeBirch01'], { by, but: 255, loose: 5 })
   make.plant({ kinds: STONES.grey, apart: 90, density: (x, y) => (r(x, y) > 5700 && land.shore[land.index(x, y)]! < 80 ? 0.1 : 0) })
   return make
-}
-
-/** Two or three fields beside each other, a hedge around them. */
-function fields(make: Scene, [x, y]: Place, angle: number): void {
-  const { land, dice } = make, c = Math.cos(angle), s = Math.sin(angle), at = (a: number, b: number): Place => [x + a * c - b * s, y + a * s + b * c]
-  const kinds = ['crops', 'stubble', 'plough', 'crops'] as const
-  let from = -170
-  for (let k = 0; k < 3; k++) {
-    const wide = dice.from(80, 140), below = make.under(at(from + wide / 2, 0), angle, wide / 2 - 4, dice.from(70, 110)).filter(i => make.taken[i] === 0 && land.shore[i]! > 40 && land.far[i] === 0)
-    const kind = dice.pick(kinds)
-    for (const i of below) make.colour(i, kind)
-    make.claim(below, Taken.field)
-    from += wide
-  }
-  const edge: Line = [at(-180, -118), at(180, -118)]
-  make.row(edge, 26, ['Hedge1'], { but: Taken.road | Taken.house | Taken.goods })
 }
 
 const MEADOW: Palette = {
@@ -146,6 +151,6 @@ export const plan = {
   name: 'Reedwater', players: 32, make,
   look: () => ({
     order: ['bedDark', 'grass', 'grassLight', 'grassDry', 'grassFlowers', 'grassOlive', 'grassDark', 'grassDeep', 'mud', 'earth', 'stubble', 'plough', 'crops', 'cobbles', 'greenCliff'], palette: () => MEADOW,
-    time: 1, lights: day([1, 0.88, 0.68], [0.3, 0.3, 0.34], [0.8, 0.35, -0.55]),
+    time: 1, lights: day([1, 0.92, 0.74], [0.4, 0.4, 0.42], [0.72, 0.35, -0.62]),
   }),
 } satisfies Plan
