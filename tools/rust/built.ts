@@ -11,7 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -33,8 +33,9 @@ export const CRATES = {
 } as const satisfies Record<string, Kind>
 export type Crate = keyof typeof CRATES
 
+/** Of this folder's own repository, not of one around it. */
 const git = (words: string[], input?: Uint8Array | string): Buffer | null => {
-  const { status, stdout } = spawnSync('git', ['-C', root, ...words], { maxBuffer: 1 << 28, timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...(input !== undefined && { input }) })
+  const { status, stdout } = spawnSync('git', ['-C', root, ...words], { maxBuffer: 1 << 28, timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: dirname(resolve(root)) }, ...(input !== undefined && { input }) })
   return status === 0 ? stdout : null
 }
 const must = (words: string[], input?: Uint8Array | string): string => {
@@ -85,7 +86,7 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
     fetchBranch(crate, (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }).repository)
     files = kept(crate, number)
   }
-  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). FAST=1 rust/x wasm ${crate} makes one. Without Rust: git fetch, and rust/ as a commit of main has it.`)
+  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). FAST=1 rust/x wasm ${crate} makes one. Without Rust: git fetch (a ZIP of the repository has none, a clone does), and rust/ as a commit of main has it.`)
   return files?.map(file => new Uint8Array(file)) ?? null
 }
 
@@ -116,9 +117,9 @@ export function publish(crate: Crate, commit: string): void {
   must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`])
 }
 
-function build(crate: Crate): void {
-  const command = `FAST=1 rust/x wasm ${crate}`, builder = git(['config', '--get', 'rust.builder'])?.toString().trim()
-  console.error(`What ${crate} and the page say to each other has changed, and no build for it is on ${CRATES[crate].branch}. Now: ${command}`)
+function build(crates: Crate[]): void {
+  const command = crates.map(crate => `FAST=1 rust/x wasm ${crate}`).join(' && '), builder = git(['config', '--get', 'rust.builder'])?.toString().trim()
+  console.error(`What ${crates.join(' and ')} and the page say to each other has changed, and no build for it is published. Now: ${command}`)
   const { status } = spawnSync(builder ?? 'bash', builder ? [root, command] : ['-c', command], { cwd: root, stdio: ['ignore', 2, 2] })
   if (status !== 0) throw new Error(`${command} has failed`)
 }
@@ -126,19 +127,24 @@ function build(crate: Crate): void {
 /** `pushes` are the lines that git gives its hook: what is pushed, its commit, the branch there, the commit there. */
 function land(pushes: string): void {
   for (const line of pushes.split('\n')) {
-    const [, commit, branch] = line.split(' ')
-    if (branch !== 'refs/heads/main' || /^0+$/.test(commit!)) continue
-    for (const crate of Object.keys(CRATES) as Crate[]) {
-      const number = numberAt(crate, commit!), isNewest = (): boolean => listed(crate)[0]?.number === number
-      if (isNewest()) continue
-      fetchBranch(crate, 'origin')
-      if (isNewest()) continue
-      if (!listed(crate).some(each => each.number === number) && !own(crate, number)?.every(isForAll)) {
-        if (numberIn(crate) !== number) throw new Error(`rust/ here is not as in ${commit}, so ${crate} cannot be built for it. Commit what is changed there, or put it away`)
-        build(crate)
-      }
-      publish(crate, commit!)
-      console.error(`${CRATES[crate].branch} has ${crate} for ${commit!.slice(0, 8)} (${number})`)
+    const [, commit = '', branch] = line.split(' ')
+    if (branch !== 'refs/heads/main' || /^0+$/.test(commit)) continue
+    const isNewest = (crate: Crate): boolean => listed(crate)[0]?.number === numberAt(crate, commit)
+    const late = (Object.keys(CRATES) as Crate[]).filter(crate => {
+      if (!isNewest(crate)) fetchBranch(crate, 'origin')
+      return !isNewest(crate)
+    })
+    const missing = late.filter(crate => {
+      const number = numberAt(crate, commit)
+      return !listed(crate).some(each => each.number === number) && !own(crate, number)?.every(isForAll)
+    })
+    for (const crate of missing) {
+      if (numberIn(crate) !== numberAt(crate, commit)) throw new Error(`rust/ here is not as in ${commit}, so ${crate} cannot be built for it. Commit what is changed there, or put it away`)
+    }
+    if (missing.length > 0) build(missing)
+    for (const crate of late) {
+      publish(crate, commit)
+      console.error(`${CRATES[crate].branch} has ${crate} for ${commit.slice(0, 8)} (${numberAt(crate, commit)})`)
     }
   }
 }
