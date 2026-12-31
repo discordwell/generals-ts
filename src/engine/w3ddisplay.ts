@@ -499,8 +499,8 @@ export class W3DDisplay extends Display {
     // add the number of verts/polygons drawn before the main scene
     if (Debug_Statistics.Get_DX8_Polygons() || Debug_Statistics.Get_DX8_Vertices()) Debug_Statistics.Record_DX8_Polys_And_Vertices(Debug_Statistics.Get_DX8_Polygons(), Debug_Statistics.Get_DX8_Vertices())
 
-    // draw all views of the world
-    this.drawViews()
+    // draw all views of the world. The map of the last game still lies behind the score screen, which covers it unless the windows stand in the middle of a wide screen.
+    if (this.getUILayoutOriginX() === 0 || G.TheGameLogic!.isInGame()) this.drawViews()
 
     // draw the user interface
     G.TheInGameUI!.DRAW()
