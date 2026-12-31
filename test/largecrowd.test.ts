@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AIAttackMoveToState, AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, Large, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
 
-function unitAt(x: number, y: number, id: number, long = 12): GameObject {
+function unitAt(x: number, y: number, id: number, long = 12, looksWest = false): GameObject {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, long, 8)
   return {
-    getPosition: () => new Coord3D(x, y, 0), getUnitDirectionVector2D: () => ({ x: 1, y: 0 }), getGeometryInfo: () => shape, getID: () => id, isKindOf: () => false, isEffectivelyDead: () => false,
-    getCrusherLevel: () => 1, getCrushableLevel: () => 1, canCrushOrSquish: () => false, m_interfaces: { m_collide: [] }, getBehaviorModules: () => [],
+    getPosition: () => new Coord3D(x, y, 0), getUnitDirectionVector2D: () => ({ x: looksWest ? -1 : 1, y: 0 }), getGeometryInfo: () => shape, getID: () => id, isKindOf: () => false, isEffectivelyDead: () => false,
+    getCrusherLevel: () => 1, getLayer: () => 1, getAIUpdateInterface: () => ({ isIdle: () => false }), getCrushableLevel: () => 1, canCrushOrSquish: () => false, m_interfaces: { m_collide: [] }, getBehaviorModules: () => [],
   } as unknown as GameObject
 }
 
@@ -66,4 +66,24 @@ test('two units in a large battle that touch while one of them leaves the map do
   const touches = (AIUpdateInterface.prototype.processCollision as (this: object, ...rest: unknown[]) => boolean).call({ isAiInDeadState: () => false, m_ignoreCollisionsUntil: 2 }, null, { friend_getPartitionData: () => null })
   Large.on = false
   assert.equal(touches, false)
+})
+
+test('of two units in a large battle that lock each other the one with less way to go is let through', () => {
+  const before = G.TheAI
+  G.TheAI = { pathfinder: () => ({ validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Int_Int: () => false }) } as unknown as typeof G.TheAI
+  try {
+    const crowd = new LargeCrowd(0, 0, 1000, 1000)
+    const west = crowd.add(unitAt(500, 500, 1), 0), east = crowd.add(unitAt(526, 500, 2, 12, true), 0)
+    const ai = { getIgnoredObstacleID: () => 0, getLocomotorSet: () => null, m_isAttackPath: false } as unknown as AIUpdateInterface
+    let went = 0, waited = 0
+    for (let frame = 0; frame < 200; frame++) {
+      crowd.settle()
+      if (crowd.steer(west, ai, new Coord3D(900, 500, 0), 400, 2) > 1) went++
+      if (crowd.steer(east, ai, new Coord3D(20, 500, 0), 500, 2) < 1) waited++
+    }
+    assert.ok(went > 90)
+    assert.equal(waited, 200)
+  } finally {
+    G.TheAI = before
+  }
 })

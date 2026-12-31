@@ -68,6 +68,8 @@ In the original two that touch each other stop, one asks for a new way or is sen
 - **Arriving** (`isPlaceFull`). Who does not come nearer for a second and a half, near his own place or at the edge of his group's block, and has somebody of his own before him who stands, stays where he is.
   Not so who wants to get in somewhere, to dock or to attack.
 - **A new way** is asked for only by who has not come nearer for two seconds with somebody at rest in front of him, once in five seconds: it leads around those who stand. Who waits in a queue goes on waiting (`isBarred`).
+- **Where ways meet** several can lock each other for ever, each before the other. As in the original who is stuck goes through others then: whoever has not come nearer for three seconds goes for one and a half through those of his side
+  who want to go elsewhere and have farther to go than he (`letsThrough`). So of a knot one is always free, and the others after him. Who waits before what he attacks does not do it.
 - **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
