@@ -86,14 +86,17 @@ const dataFieldParse: readonly FieldParse<OpenContainModuleData>[] = [
 /**
  * Goes through a list as the C++ does with `++it` before each turn: whoever comes or goes meanwhile does not disturb it.
  * If the next one himself has gone, the walk ends. The C++ reads memory there that it has freed.
+ * Backwards it asks after the turn who stands before the rider, since a reverse_iterator points behind the one that it gives.
  */
 function forEachRider(list: readonly (Object | null)[], turn: (rider: Object, userData?: unknown) => void, userData?: unknown, reverse = false): void {
   const step = reverse ? -1 : 1
   let i = reverse ? list.length - 1 : 0
   while (i >= 0 && i < list.length) {
+    const rider = list[i]!
     const next = list[i + step]
-    turn(list[i]!, userData)
-    i = next ? list.indexOf(next) : -1
+    turn(rider, userData)
+    if (reverse && list.includes(rider)) i = list.indexOf(rider) - 1
+    else i = next ? list.indexOf(next) : -1
   }
 }
 
