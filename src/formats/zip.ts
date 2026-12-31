@@ -1,0 +1,88 @@
+// Archives of the kind ZIP, as every computer opens them: packed with deflate or not at all, not encrypted, and smaller than 4 GB.
+
+export interface ZipFile {
+  /** With / between the names of folders. */
+  name: string
+  content: Uint8Array<ArrayBuffer>
+  time: Date
+}
+
+const LOCAL = 0x04034b50
+const CENTRAL = 0x02014b50
+const END = 0x06054b50
+const DEFLATED = 8
+const UTF8 = 0x800
+
+const Table = new Uint32Array(256).map((_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
+  return n
+})
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff
+  for (const byte of bytes) crc = Table[(crc ^ byte) & 255]! ^ (crc >>> 8)
+  return ~crc >>> 0
+}
+
+const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> =>
+  new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(stream)).arrayBuffer())
+
+const dayOf = (time: Date): number => ((time.getFullYear() - 1980) << 9) | ((time.getMonth() + 1) << 5) | time.getDate()
+const hourOf = (time: Date): number => (time.getHours() << 11) | (time.getMinutes() << 5) | (time.getSeconds() >> 1)
+
+/** Numbers of two and four bytes, one behind the other. */
+function record(...numbers: [size: 2 | 4, value: number][]): Uint8Array<ArrayBuffer> {
+  const view = new DataView(new ArrayBuffer(numbers.reduce((sum, [size]) => sum + size, 0)))
+  let at = 0
+  for (const [size, value] of numbers) {
+    if (size === 2) view.setUint16(at, value, true)
+    else view.setUint32(at, value, true)
+    at += size
+  }
+  return new Uint8Array(view.buffer)
+}
+
+export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
+  const parts: Uint8Array<ArrayBuffer>[] = []
+  const list: Uint8Array<ArrayBuffer>[] = []
+  let offset = 0
+  let listed = 0
+  for (const { name, content, time } of files) {
+    const path = new TextEncoder().encode(name)
+    const packed = await through(content, new CompressionStream('deflate-raw'))
+    const common: [2 | 4, number][] = [[2, 20], [2, UTF8], [2, DEFLATED], [2, hourOf(time)], [2, dayOf(time)], [4, crc32(content)], [4, packed.length], [4, content.length], [2, path.length], [2, 0]]
+    const head = record([4, LOCAL], ...common)
+    const entry = record([4, CENTRAL], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset])
+    parts.push(head, path, packed)
+    list.push(entry, path)
+    offset += head.length + path.length + packed.length
+    listed += entry.length + path.length
+  }
+  return new Blob([...parts, ...list, record([4, END], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, listed], [4, offset], [2, 0])], { type: 'application/zip' })
+}
+
+/** Throws when it is none, or one of a kind that is not read here. */
+export async function readZip(archive: Blob): Promise<ZipFile[]> {
+  const bytes = new Uint8Array(await archive.arrayBuffer())
+  const view = new DataView(bytes.buffer)
+  let end = bytes.length - 22
+  while (end >= 0 && view.getUint32(end, true) !== END) end-- // A comment may stand behind it.
+  if (end < 0) throw new Error('this is no ZIP archive')
+  const files: ZipFile[] = []
+  let at = view.getUint32(end + 16, true)
+  for (let left = view.getUint16(end + 10, true); left > 0; left--) {
+    if (view.getUint32(at, true) !== CENTRAL) throw new Error('this ZIP archive is damaged')
+    const [flags, method, hour, day] = [8, 10, 12, 14].map(offset => view.getUint16(at + offset, true)) as [number, number, number, number]
+    const [nameSize, extraSize, commentSize] = [28, 30, 32].map(offset => view.getUint16(at + offset, true)) as [number, number, number]
+    const size = view.getUint32(at + 20, true)
+    const local = view.getUint32(at + 42, true)
+    const name = new TextDecoder(flags & UTF8 ? 'utf-8' : 'windows-1252').decode(bytes.subarray(at + 46, at + 46 + nameSize)).replaceAll('\\', '/')
+    at += 46 + nameSize + extraSize + commentSize
+    if (name.endsWith('/')) continue
+    if (flags & 1 || (method !== 0 && method !== DEFLATED)) throw new Error('this ZIP archive is encrypted or packed in an unusual way')
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
+    const packed = bytes.slice(start, start + size)
+    const time = new Date((day >> 9) + 1980, ((day >> 5) & 15) - 1, day & 31, hour >> 11, (hour >> 5) & 63, (hour & 31) * 2)
+    files.push({ name, content: method === 0 ? packed : await through(packed, new DecompressionStream('deflate-raw')), time })
+  }
+  return files
+}

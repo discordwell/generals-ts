@@ -22,7 +22,6 @@ import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
-import type { OwnFile } from './maps.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
@@ -298,7 +297,7 @@ if (DEVELOPMENT) {
   })
 }
 /** Before a game: what the player adds to the storage. */
-link.on<OwnFile[]>('keep', async files => {
+link.on<{ path: string; source: Blob }[]>('keep', async files => {
   try {
     await kept.open()
     if (kept.storage === null) throw new Error('this browser keeps no files for this page')

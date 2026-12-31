@@ -9,7 +9,7 @@ import { openStorage, takeOver } from '../storage.ts'
 import { watchClock } from './clock.ts'
 import { button, offerLost, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
-import { findMaps, keepMaps, ownMaps, removeMaps } from './maps.ts'
+import { bindOwnFiles } from './owndialog.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
 import type { Lost, Start } from './worker.ts'
@@ -52,13 +52,7 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
   try {
     const added = await more()
     const games = findGames(added)
-    const maps = games.zeroHour === null && games.generals === null ? findMaps(added) : null
-    if (maps !== null && maps.count > 0) {
-      await keepMaps(maps.files)
-      await showMaps()
-      note.textContent = ''
-      return
-    }
+    if (games.zeroHour === null && games.generals === null && await own.take(added)) return
     const paths = new Set(added.map(({ path }) => path))
     files = [...files.filter(({ path }) => !paths.has(path)), ...added]
     note.textContent = added.length === 0 ? 'There were no files in it.' : ''
@@ -68,14 +62,7 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
   show()
 }
 
-/** They stay in the browser's storage. The game lists them in its choice of maps. */
-async function showMaps(): Promise<void> {
-  const names = await ownMaps()
-  element('noMaps').hidden = names.length === 0
-  element('maps').textContent = names.length === 0 ? 'none. A folder with maps can be chosen or dropped here too' : names.length > 5 ? `${names.length}, from ${names[0]} to ${names.at(-1)}.` : `${names.join(', ')}.`
-}
-element('noMaps').addEventListener('click', () => void removeMaps().then(showMaps))
-void showMaps().catch(console.warn) // Some private windows have no storage.
+const own = bindOwnFiles(words => void (note.textContent = words))
 
 async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
   await add('Reading the folder …', async () => (await Promise.all(handles.map(handle => filesOfHandle(handle)))).flat())
@@ -142,6 +129,7 @@ function sizeOfPicture(): { width: number; height: number } {
 
 function play(more: Partial<Start> = {}): void {
   const { zeroHour, generals } = findGames(files)
+  if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
   element('start').hidden = true
   element('stage').hidden = false
   element('error').hidden = true
@@ -184,6 +172,7 @@ function play(more: Partial<Start> = {}): void {
     element('stage').hidden = true
     element('start').hidden = false
     note.textContent = message
+    void own.show().catch(console.warn)
     element('error').hidden = details === ''
     element('error').textContent = details
     faults.end(details === '' ? null : { message, details }, note)
@@ -310,8 +299,13 @@ Object.assign(window, { isStarted: true })
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
 void (async () => {
   const storage = await openStorage()
-  if (storage === null) return void (element('nothingKept').hidden = false)
+  if (storage === null) {
+    element('nothingKept').hidden = false
+    element<HTMLButtonElement>('ownOpen').disabled = true
+    return
+  }
   const journal = await takeOver(storage)
+  await own.show()
   if (journal) await offerLost(storage, journal, note)
 })().catch(console.warn)
 if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()

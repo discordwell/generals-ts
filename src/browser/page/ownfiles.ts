@@ -1,0 +1,213 @@
+// The player's own files: saved games, recordings and maps. They lie in the browser's storage where the game looks for them (stored.ts), and from here they come to the disk and back.
+
+import { readZip, writeZip } from '../../formats/zip.ts'
+import { linkTo } from '../link.ts'
+import { decodePath, encodePath, openNews, openStorage } from '../storage.ts'
+import type { GameFile } from './folders.ts'
+
+const DOCUMENTS = 'C:\\Documents\\'
+/** As in the original below the player's documents, so the files of the archive that writeAll() makes are where the original looks for them too. */
+const ZERO_HOUR = 'Command and Conquer Generals Zero Hour Data'
+const GENERALS = 'Command and Conquer Generals Data'
+
+export type Kind = 'Save' | 'Replays' | 'Maps'
+
+/** A saved game, a recording, or a map with all that lies in its folder. */
+export interface OwnFile {
+  kind: Kind
+  isGenerals: boolean
+  /** Its own name on the disk. */
+  name: string
+  /** What the player knows it by. */
+  title: string
+  time: Date
+  size: number
+  parts: { path: string; file: File }[]
+}
+
+const leafOf = (path: string): string => path.slice(path.lastIndexOf('\\') + 1)
+const endingOf = (name: string): string => /\.[^.]*$/.exec(name)?.[0].toLowerCase() ?? ''
+
+/** Reads the numbers and texts at the beginning of a file as Xfer and the recorder have written them. */
+class Head {
+  readonly #view: DataView
+  #at = 0
+  constructor(buffer: ArrayBuffer) {
+    this.#view = new DataView(buffer)
+  }
+  skip(count: number): this {
+    this.#at += count
+    return this
+  }
+  number(size: 1 | 2 | 4): number {
+    this.#at += size
+    return size === 1 ? this.#view.getUint8(this.#at - 1) : size === 2 ? this.#view.getUint16(this.#at - 2, true) : this.#view.getUint32(this.#at - 4, true)
+  }
+  /** Of so many characters, or up to a 0. */
+  text(size: 1 | 2, length = Infinity): string {
+    let text = ''
+    for (let i = 0; i < length; i++) {
+      const code = this.number(size)
+      if (code === 0 && length === Infinity) break
+      text += String.fromCharCode(code)
+    }
+    return text
+  }
+  /** SYSTEMTIME, and SaveDate too: they differ in the places of the days. */
+  time(isRecording: boolean): Date {
+    const [year, month, a, b, hour, minute, second] = Array.from({ length: 8 }, () => this.number(2)) as [number, number, number, number, number, number, number]
+    return new Date(year, month - 1, isRecording ? b : a, hour, minute, second)
+  }
+}
+
+interface About {
+  isGenerals: boolean
+  title: string
+  time: Date
+}
+
+/** Null for a file that is none. */
+async function describe(file: Blob, ending: string): Promise<About | null> {
+  try {
+    const head = new Head(await file.slice(0, 1 << 14).arrayBuffer())
+    if (ending === '.rep') {
+      if (head.text(1, 6) !== 'GENREP') return null
+      const frames = head.skip(8).number(4)
+      head.skip(10).text(2)
+      const time = head.time(true)
+      head.text(2)
+      head.text(2)
+      const version = head.number(4)
+      const map = /(?:^|;)M=..([^;]*)/.exec(head.skip(8).text(1))?.[1] ?? ''
+      const minutes = Math.round(frames / 30 / 60)
+      // The newest version of Zero Hour is 1.4, and that of Generals 1.8.
+      return { isGenerals: (version & 0xffff) > 6, title: `${map.slice(map.lastIndexOf('/') + 1)}${frames === 0 ? ', broken off' : minutes > 0 ? `, ${minutes} min` : ''}`, time }
+    }
+    if (head.text(1, head.number(1)) !== 'CHUNK_GameState') return null
+    const size = head.number(4)
+    const block = new Head(await file.slice(20, 20 + size).arrayBuffer())
+    const mission = block.number(1) >= 2 ? block.skip(4).text(1, block.number(1)) : ''
+    const time = block.time(false)
+    const description = block.text(2, block.number(1))
+    const next = new Head(await file.slice(20 + size, 20 + size + 64).arrayBuffer())
+    next.text(1, next.number(1)) // CHUNK_Campaign, which Zero Hour has given a version of its own.
+    return { isGenerals: next.skip(4).number(1) < 4, title: description || leafOf(mission).replace(/\.map$/i, ''), time }
+  } catch {
+    return null // It ends too early.
+  }
+}
+
+/** All that is there, the newest first. Null when the browser keeps nothing. */
+export async function ownFiles(): Promise<OwnFile[] | null> {
+  const storage = await openStorage()
+  if (storage === null) return null
+  const all = new Map<string, OwnFile>()
+  for await (const [name, handle] of storage.files.entries()) {
+    const path = decodePath(name)
+    const [data, kind, ...rest] = path.slice(DOCUMENTS.length).split('\\')
+    const isThing = kind === 'Maps' ? rest.length === 2 : rest.length === 1 && endingOf(rest[0]!) === { Save: '.sav', Replays: '.rep' }[kind!]
+    if (!isThing) continue
+    const file = await (handle as FileSystemFileHandle).getFile()
+    const key = [data, kind, rest[0]].join('\\')
+    const thing = all.get(key)
+    if (thing) {
+      thing.parts.push({ path, file })
+      thing.size += file.size
+      continue
+    }
+    const about = kind === 'Maps' ? null : await describe(file, endingOf(path))
+    all.set(key, { kind: kind as Kind, isGenerals: data === GENERALS, name: rest[0]!, title: about?.title ?? '', time: about?.time ?? new Date(file.lastModified), size: file.size, parts: [{ path, file }] })
+  }
+  return [...all.values()].filter(({ kind, parts }) => kind !== 'Maps' || parts.some(({ path }) => endingOf(path) === '.map')).sort((a, b) => b.time.getTime() - a.time.getTime())
+}
+
+export async function removeOwn({ parts }: OwnFile): Promise<void> {
+  const storage = await openStorage()
+  const news = openNews()
+  for (const { path } of parts) {
+    await storage?.files.removeEntry(encodePath(path)).catch(() => {}) // Another tab was faster.
+    news.postMessage(path)
+  }
+  news.close()
+}
+
+/** As one archive, which takeIn() reads, and which can be unpacked into the player's documents for the original. */
+export const writeAll = async (files: readonly OwnFile[]): Promise<Blob> =>
+  writeZip(await Promise.all(files.flatMap(({ parts, time }) => parts.map(async ({ path, file }) => ({ name: path.slice(DOCUMENTS.length).replaceAll('\\', '/'), content: new Uint8Array(await file.arrayBuffer()), time })))))
+
+const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
+  if (a.size !== b.size) return false
+  const [ours, theirs] = await Promise.all([a, b].map(async blob => new Uint8Array(await blob.arrayBuffer())))
+  return ours!.every((byte, at) => byte === theirs![at])
+}
+
+/** What the game may ask for beside a map. */
+const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
+
+/** Takes in what the player has chosen: saved games, recordings, maps, folders with them and ZIP archives. Says what came of it, and nothing when there was none of them. */
+export async function takeIn(chosen: readonly GameFile[]): Promise<string> {
+  const files: { path: string; source: Blob }[] = []
+  for (const { path, source } of chosen) {
+    if (!(source instanceof File)) continue
+    if (/\.(rar|7z)$/i.test(path)) throw new Error(`${path} is an archive that a browser cannot unpack. Unpack it, and choose the folder`)
+    if (endingOf(path) !== '.zip') files.push({ path, source })
+    else for (const { name, content } of await readZip(source)) files.push({ path: name, source: new Blob([content]) })
+  }
+
+  const there = new Map((await ownFiles() ?? []).flatMap(({ parts }) => parts).map(({ path, file }) => [path.toLowerCase(), file as Blob]))
+  const placed: { path: string; source: Blob }[] = []
+  const place = (path: string, source: Blob): void => {
+    there.set(path.toLowerCase(), source)
+    placed.push({ path, source })
+  }
+  const counts = { Save: 0, Replays: 0, Maps: 0 }
+  const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
+  for (const folder of new Set(files.map(folderOf))) {
+    const inside = files.filter(file => folderOf(file) === folder)
+    const isGenerals = folder.includes(`${GENERALS}/`)
+    const names = inside.map(({ path }) => path.slice(folder.length))
+    // A map lies in a folder of its own name. Where it does not, what else is there belongs to it, or to several of them by the name.
+    const maps = names.filter(name => endingOf(name) === '.map' && BESIDE.test(name)).map(name => name.slice(0, -4))
+    counts.Maps += maps.length
+    for (const [i, { source }] of inside.entries()) {
+      const name = names[i]!
+      const ending = endingOf(name)
+      if (ending === '.sav' || ending === '.rep') {
+        const about = await describe(source, ending)
+        if (about === null) throw new Error(`${name} is no ${ending === '.sav' ? 'saved game' : 'recording'} of this game`)
+        const kind: Kind = ending === '.sav' ? 'Save' : 'Replays'
+        const pathOf = (leaf: string): string => `${DOCUMENTS}${about.isGenerals ? GENERALS : ZERO_HOUR}\\${kind}\\${leaf}${ending}`
+        const pad = (part: number): string => String(part).padStart(2, '0')
+        const stem = name.slice(0, -4)
+        // The game writes the next recording over the one that has only noughts for its name.
+        const wanted = /^0*$/.test(stem) && kind === 'Replays' ? `${about.time.getFullYear()}-${pad(about.time.getMonth() + 1)}-${pad(about.time.getDate())} ${pad(about.time.getHours())}.${pad(about.time.getMinutes())}` : stem
+        for (let count = 0, leaf = wanted; ; count++, leaf = kind === 'Save' ? String(count - 1).padStart(8, '0') : `${wanted} ${count + 1}`) {
+          const before = there.get(pathOf(leaf).toLowerCase())
+          if (before && !(await isSame(before, source))) continue
+          if (!before) place(pathOf(leaf), source)
+          break
+        }
+        counts[kind]++
+      } else if (BESIDE.test(name)) {
+        for (const map of maps) if (maps.length === 1 || name.toLowerCase().startsWith(map.toLowerCase())) place(`${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\Maps\\${map}\\${name}`, source)
+      }
+    }
+  }
+  if (counts.Save + counts.Replays + counts.Maps === 0) return ''
+  if (placed.length > 0) await write(placed)
+  return `Taken in: ${inWords(counts)}.`
+}
+
+export const inWords = (counts: Record<Kind, number>): string =>
+  ([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}${count > 1 ? 's' : ''}`).join(', ')
+
+/** A worker does it, since only there every browser can write files. */
+function write(files: { path: string; source: Blob }[]): Promise<void> {
+  const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
+  const link = linkTo(worker)
+  return new Promise<void>((resolve, reject) => {
+    link.on<string | null>('kept', error => (error === null ? resolve() : reject(new Error(error))))
+    worker.addEventListener('error', () => reject(new Error('the page is not complete')))
+    link.send('keep', files)
+  }).finally(() => worker.terminate())
+}
