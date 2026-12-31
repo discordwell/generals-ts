@@ -16,18 +16,57 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SupplyCenterCreate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SupplyCenterCreate.cpp and SupplyCenterCreate.h.
 
-import { CreateModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { CreateModule, G, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('SupplyCenterCreate')
+
+/** When a Supply Center is created, it needs to update all the Resource brains in all players */
 export class SupplyCenterCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CreateModule>)); untranslated('SupplyCenterCreate::SupplyCenterCreate') }
-  override destroy(): void { return untranslated('SupplyCenterCreate::~SupplyCenterCreate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SupplyCenterCreate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SupplyCenterCreate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SupplyCenterCreate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SupplyCenterCreate::xfer') }
-  override loadPostProcess(): void { return untranslated('SupplyCenterCreate::loadPostProcess') }
-  override onCreate(): void { return untranslated('SupplyCenterCreate::onCreate') }
-  override onBuildComplete(): void { return untranslated('SupplyCenterCreate::onBuildComplete') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SupplyCenterCreate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override onCreate(): void {}
+
+  override onBuildComplete(): void {
+    if (!this.shouldDoOnBuildComplete()) return
+
+    super.onBuildComplete() // extend
+
+    if (G.ThePlayerList === null) return
+
+    for (let playerIndex = G.ThePlayerList.getPlayerCount() - 1; playerIndex >= 0; playerIndex--) {
+      const currentPlayer = G.ThePlayerList.getNthPlayer(playerIndex)
+      if (currentPlayer === null) continue
+      const manager = currentPlayer.getResourceGatheringManager()
+      if (manager === null) continue
+      manager.addSupplyCenter(this.getObject())
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

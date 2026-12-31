@@ -16,26 +16,81 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/VeterancyGainCreate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: VeterancyGainCreate.cpp and VeterancyGainCreate.h.
 
-import { CreateModule, CreateModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, ScienceType, Thing, VeterancyLevel, Xfer, untranslated } from './all.ts'
+import {
+  CreateModule, CreateModuleData, type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ScienceType, StaticNameKey, type Thing, TheVeterancyNames, VeterancyLevel,
+  type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('VeterancyGainCreate')
+
+const dataFieldParse: readonly FieldParse<VeterancyGainCreateModuleData>[] = [
+  ['StartingLevel', INI.parseIndexList, TheVeterancyNames, 'm_startingLevel'],
+  ['ScienceRequired', INI.parseScience, null, 'm_scienceRequired'],
+  [null, null, null, 0],
+]
 
 export class VeterancyGainCreateModuleData extends CreateModuleData {
-  m_startingLevel: VeterancyLevel = 0 as VeterancyLevel
-  m_scienceRequired: ScienceType = 0 as ScienceType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CreateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('VeterancyGainCreateModuleData::buildFieldParse') }
+  /** Level to set Object at */
+  m_startingLevel: VeterancyLevel = VeterancyLevel.LEVEL_REGULAR
+  /** The science you must have to trigger this */
+  m_scienceRequired: ScienceType = ScienceType.SCIENCE_INVALID
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CreateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** On creation, will set Object's veterancy level if required Science is present. */
 export class VeterancyGainCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CreateModule>)); untranslated('VeterancyGainCreate::VeterancyGainCreate') }
-  override destroy(): void { return untranslated('VeterancyGainCreate::~VeterancyGainCreate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('VeterancyGainCreate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('VeterancyGainCreate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('VeterancyGainCreate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('VeterancyGainCreate::xfer') }
-  override loadPostProcess(): void { return untranslated('VeterancyGainCreate::loadPostProcess') }
-  getVeterancyGainCreateModuleData(): VeterancyGainCreateModuleData | null { return untranslated('VeterancyGainCreate::getVeterancyGainCreateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('VeterancyGainCreate::friend_newModuleData') }
-  override onCreate(): void { return untranslated('VeterancyGainCreate::onCreate') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new VeterancyGainCreate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getVeterancyGainCreateModuleData(): VeterancyGainCreateModuleData { return this.getModuleData() as VeterancyGainCreateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new VeterancyGainCreateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, VeterancyGainCreateModuleData.buildFieldParse)
+    return data
+  }
+
+  override onCreate(): void {
+    // When produced normally, this Object will ask the Player if the correct Science is known for it
+    // to set its level to the given level
+
+    const md = this.getVeterancyGainCreateModuleData()
+    const myPlayer = this.getObject()!.getControllingPlayer()
+    if (myPlayer && (md.m_scienceRequired === ScienceType.SCIENCE_INVALID || myPlayer.hasScience(md.m_scienceRequired))) {
+      const myExp = this.getObject()!.getExperienceTracker()
+      if (myExp && myExp.isTrainable()) {
+        // srj sez: use "setMin" here so that we never lose levels
+        myExp.setMinVeterancyLevel(md.m_startingLevel) // sVL can override isTrainable, but this module should not.
+      }
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

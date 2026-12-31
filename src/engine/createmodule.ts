@@ -16,30 +16,62 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/CreateModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: CreateModule.cpp and CreateModule.h.
 
-import { BehaviorModule, BehaviorModuleData, ModuleData, MultiIniFieldParse, Thing, Xfer, untranslated } from './all.ts'
+import { BehaviorModule, BehaviorModuleData, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Thing, type Xfer, ref, refTo } from './all.ts'
 
-export class CreateModuleInterface {
-  onCreate(): void { return untranslated('CreateModuleInterface::onCreate = 0') }
-  onBuildComplete(): void { return untranslated('CreateModuleInterface::onBuildComplete = 0') }
-  shouldDoOnBuildComplete(): boolean { return untranslated('CreateModuleInterface::shouldDoOnBuildComplete = 0') }
+export abstract class CreateModuleInterface {
+  /** This is called when you become a code Object */
+  abstract onCreate(): void
+  /** This is called when you are a finished game object */
+  abstract onBuildComplete(): void
+  abstract shouldDoOnBuildComplete(): boolean
 }
 
 export class CreateModuleData extends BehaviorModuleData {
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('CreateModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    BehaviorModuleData.buildFieldParse(p)
+  }
 }
 
-export class CreateModule extends BehaviorModule implements CreateModuleInterface {
-  m_needToRunOnBuildComplete: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('CreateModule::CreateModule') }
-  override destroy(): void { return untranslated('CreateModule::~CreateModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('CreateModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('CreateModule::xfer') }
-  override loadPostProcess(): void { return untranslated('CreateModule::loadPostProcess') }
-  static override getInterfaceMask(): number { return untranslated('CreateModule::getInterfaceMask') }
-  override getCreate(): CreateModuleInterface | null { return untranslated('CreateModule::getCreate') }
-  onCreate(): void { return untranslated('CreateModule::onCreate = 0') }
-  onBuildComplete(): void { return untranslated('CreateModule::onBuildComplete') }
-  shouldDoOnBuildComplete(): boolean { return untranslated('CreateModule::shouldDoOnBuildComplete') }
+/** OBJECT CREATE MODULE base class */
+export abstract class CreateModule extends BehaviorModule implements CreateModuleInterface {
+  /** Prevent the multiple calling of onBuildComplete */
+  m_needToRunOnBuildComplete: boolean = true
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_CREATE }
+
+  override getCreate(): CreateModuleInterface | null { return this }
+
+  abstract onCreate(): void
+  onBuildComplete(): void { this.m_needToRunOnBuildComplete = false }
+  shouldDoOnBuildComplete(): boolean { return this.m_needToRunOnBuildComplete }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    // need to run on build complete
+    xfer!.xferBool(refTo(this, 'm_needToRunOnBuildComplete'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,26 +16,73 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/LockWeaponCreate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: LockWeaponCreate.cpp and LockWeaponCreate.h.
 
-import { CreateModule, CreateModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, WeaponSlotType, Xfer, untranslated } from './all.ts'
+import {
+  CreateModule, CreateModuleData, type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, TheWeaponSlotTypeNamesLookupList, WeaponLockType,
+  WeaponSlotType, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('LockWeaponCreate')
+
+const dataFieldParse: readonly FieldParse<LockWeaponCreateModuleData>[] = [
+  ['SlotToLock', INI.parseLookupList, TheWeaponSlotTypeNamesLookupList, 'm_slotToLock'],
+  [null, null, null, 0],
+]
 
 export class LockWeaponCreateModuleData extends CreateModuleData {
-  m_slotToLock: WeaponSlotType = 0 as WeaponSlotType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CreateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('LockWeaponCreateModuleData::buildFieldParse') }
+  /** slot to lock */
+  m_slotToLock: WeaponSlotType = WeaponSlotType.PRIMARY_WEAPON
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CreateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Locks the weapon choice to the slot specified on creation */
 export class LockWeaponCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CreateModule>)); untranslated('LockWeaponCreate::LockWeaponCreate') }
-  override destroy(): void { return untranslated('LockWeaponCreate::~LockWeaponCreate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('LockWeaponCreate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('LockWeaponCreate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('LockWeaponCreate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('LockWeaponCreate::xfer') }
-  override loadPostProcess(): void { return untranslated('LockWeaponCreate::loadPostProcess') }
-  getLockWeaponCreateModuleData(): LockWeaponCreateModuleData | null { return untranslated('LockWeaponCreate::getLockWeaponCreateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('LockWeaponCreate::friend_newModuleData') }
-  override onCreate(): void { return untranslated('LockWeaponCreate::onCreate') }
-  override onBuildComplete(): void { return untranslated('LockWeaponCreate::onBuildComplete') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new LockWeaponCreate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getLockWeaponCreateModuleData(): LockWeaponCreateModuleData { return this.getModuleData() as LockWeaponCreateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new LockWeaponCreateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, LockWeaponCreateModuleData.buildFieldParse)
+    return data
+  }
+
+  override onCreate(): void {}
+
+  override onBuildComplete(): void {
+    super.onBuildComplete() // extend
+
+    const me = this.getObject()!
+    const slot = this.getLockWeaponCreateModuleData().m_slotToLock
+    me.setWeaponLock(slot, WeaponLockType.LOCKED_PERMANENTLY)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

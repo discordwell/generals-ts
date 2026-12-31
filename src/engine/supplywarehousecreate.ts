@@ -16,17 +16,52 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SupplyWarehouseCreate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SupplyWarehouseCreate.cpp and SupplyWarehouseCreate.h.
 
-import { CreateModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { CreateModule, G, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('SupplyWarehouseCreate')
+
+/** When a Supply Warehouse is created, it needs to update all the Resource brains in all players */
 export class SupplyWarehouseCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CreateModule>)); untranslated('SupplyWarehouseCreate::SupplyWarehouseCreate') }
-  override destroy(): void { return untranslated('SupplyWarehouseCreate::~SupplyWarehouseCreate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SupplyWarehouseCreate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SupplyWarehouseCreate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SupplyWarehouseCreate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SupplyWarehouseCreate::xfer') }
-  override loadPostProcess(): void { return untranslated('SupplyWarehouseCreate::loadPostProcess') }
-  override onCreate(): void { return untranslated('SupplyWarehouseCreate::onCreate') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SupplyWarehouseCreate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override onCreate(): void {
+    // Warehouses are never Built.
+    if (G.ThePlayerList === null) return
+
+    for (let playerIndex = G.ThePlayerList.getPlayerCount() - 1; playerIndex >= 0; playerIndex--) {
+      const currentPlayer = G.ThePlayerList.getNthPlayer(playerIndex)
+      if (currentPlayer === null) continue
+      const manager = currentPlayer.getResourceGatheringManager()
+      if (manager === null) continue
+      manager.addSupplyWarehouse(this.getObject())
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

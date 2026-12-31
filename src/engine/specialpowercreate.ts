@@ -16,18 +16,54 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SpecialPowerCreate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SpecialPowerCreate.cpp and SpecialPowerCreate.h.
 
-import { CreateModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { CreateModule, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('SpecialPowerCreate')
+
+/** When a building is created, tell special powers to start counting down */
 export class SpecialPowerCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CreateModule>)); untranslated('SpecialPowerCreate::SpecialPowerCreate') }
-  override destroy(): void { return untranslated('SpecialPowerCreate::~SpecialPowerCreate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SpecialPowerCreate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SpecialPowerCreate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SpecialPowerCreate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SpecialPowerCreate::xfer') }
-  override loadPostProcess(): void { return untranslated('SpecialPowerCreate::loadPostProcess') }
-  override onCreate(): void { return untranslated('SpecialPowerCreate::onCreate') }
-  override onBuildComplete(): void { return untranslated('SpecialPowerCreate::onBuildComplete') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialPowerCreate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override onCreate(): void {}
+
+  override onBuildComplete(): void {
+    if (!this.shouldDoOnBuildComplete()) return
+
+    super.onBuildComplete() // extend
+
+    for (const m of this.getObject()!.getBehaviorModules()) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+
+      sp.onSpecialPowerCreation()
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
