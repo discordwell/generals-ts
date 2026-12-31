@@ -74,7 +74,7 @@ In a battle of 1,000 against 1,000 some 400 units are in the picture. For the ot
 
 ## One thread
 
-The engine draws by itself as long as the address of the page does not end in `?draw=new`, when the worker that draws has no WebGL 2 (its first letter says so), and for whoever needs the picture back at once, such as `judge/pictures.ts`. It is the same
+The engine draws by itself with `?draw=old` behind the address of the page, when the worker that draws has no WebGL 2 (its first letter says so), and for whoever needs the picture back at once, such as `judge/pictures.ts`. It is the same
 engine with `installDirect3D` in place of `installRecorder`, and `FramePacer.m_between` for the pictures between.
 
 ## How it is proven

@@ -1,4 +1,4 @@
-// What ?draw=new brings, when the picture has a thread of its own (docs/two-threads.md): the same battle in a page, on one thread and on two, one after the other.
+// What it brings that the picture has a thread of its own (docs/two-threads.md): the same battle in a page, on one thread and on two, one after the other.
 //
 //   node tools/threads.ts FOLDER --map NAME [--count 1000] [--threads 1,2] [--idle-card] [--size 1440x900] [--from 200] [--frames 150] [--clicks 16]
 //

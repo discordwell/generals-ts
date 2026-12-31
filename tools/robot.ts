@@ -20,7 +20,7 @@
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
-//   --draw new        with ?draw=new behind the address of the page
+//   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them

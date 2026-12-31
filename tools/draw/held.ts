@@ -1,4 +1,4 @@
-// The usual drawing and that of ?draw=new beside each other: the same game in two pages, held at the same frames.
+// The engine's own drawing (?draw=old) and the usual one beside each other: the same game in two pages, held at the same frames.
 //
 //   node tools/draw/held.ts FOLDER --map NAME [--scene armies] [--units 60] [--town] [--hour night] [--stops 40,60,120] [--zoom 1,0.4] [--shroud] [--out build/held]
 //        --scene bridge one of tools/many.ts. Without it two armies attack each other: tanks, light vehicles and soldiers

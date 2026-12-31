@@ -1,4 +1,4 @@
-// Does the picture look the same with ?draw=new, when it has a thread of its own (docs/two-threads.md)? Three pages play the same rounds with a clock that stands still between them: two on one thread and one on two.
+// Does the picture look the same as with ?draw=old, though it has a thread of its own (docs/two-threads.md)? Three pages play the same rounds with a clock that stands still between them: two on one thread and one on two.
 //
 //   node tools/held.ts FOLDER --map NAME [--count 40] [--stops 30,90,120,150] [--size 1024x768] [--out .audit/held]
 //

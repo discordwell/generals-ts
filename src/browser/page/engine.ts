@@ -26,10 +26,10 @@ export function engineWorker(): Worker {
   return new Worker(script, { type: 'module' })
 }
 
-/** With ?draw=new, or for the better graphics, a worker of its own draws (picture.ts). Else null, and the engine's worker does it. */
+/** A worker of its own draws (picture.ts). Null with ?draw=old, unless the better graphics are wanted: then the engine's worker does it. */
 export function pictureWorker(isEnhanced: boolean): Worker | null {
   const words = new URLSearchParams(location.search)
-  return (isEnhanced || words.get('draw') === 'new') && !isShown(words) ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
+  return (isEnhanced || words.get('draw') !== 'old') && !isShown(words) ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
 }
 
 const BORNE = 'generals-ts graphics'

@@ -215,7 +215,7 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 
 ## In the page
 
-`?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's (`&draw=new` works beside it). `&threads=4` says on how many threads. What this game has asked
+`?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's. `&threads=4` says on how many threads. What this game has asked
 for and nobody has written yet stands in the upper left corner of the page.
 
 - **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over a saved game of this moment, and beside it the little that no crate reads yet (`rust/engine/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.

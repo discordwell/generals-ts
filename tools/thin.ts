@@ -1,7 +1,7 @@
 // Plays with ?rust, the logic in Rust under the client of the engine in TypeScript, as far as it has come, with nothing but the mouse: a click for each thing that a player can do by now. Behind every frame each twin has to stand where
 // the thing stands in Rust, and with the same health. Of each step there is a picture.
 //
-//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw new] [--out .audit/thin] [--only NAME,NAME] [--blind]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind]      FOLDER as for tools/play.ts
 //
 // --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
 

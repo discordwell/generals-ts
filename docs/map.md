@@ -51,8 +51,9 @@ FOLDER is your own copy of the game. The head of each program says what else it 
 
 ## Two threads
 
-The page's own thread (`page/main.ts`) shows the picture, plays the sound and hears the mouse and the keyboard. The whole engine runs in one worker (`page/worker.ts`), logic and drawing one after the other as in 2003. With `?draw=new` behind
-the address another worker draws (`page/picture.ts`): [two-threads.md](two-threads.md).
+The page's own thread (`page/main.ts`) shows the picture, plays the sound and hears the mouse and the keyboard. The whole engine runs in one worker
+(`page/worker.ts`), logic and client one after the other as in 2003. It draws onto a tape, and another worker (`page/picture.ts`) plays that on the graphics card: [two-threads.md](two-threads.md). With `?draw=old` behind the address the
+engine's worker draws by itself.
 `src/browser/link.ts` is the way between them. So a file named `...-page.ts` runs in the page, and its partner without `-page` in the worker. The worker draws into a canvas of its own and sends each finished picture over, also while it loads.
 
 ## How a frame runs

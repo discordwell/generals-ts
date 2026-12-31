@@ -14,8 +14,8 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 
 **To look at it:**
 
-- `?draw=new&enhance=213` behind the address of the page: just this, however long it takes. `node tools/play.ts FOLDER --draw new --enhance 213` does the same.
-- `node tools/play.ts FOLDER --draw new --enhance 213 --map NAME "wait 60" "both NAME"` shows the same moment twice, the original on the left.
+- `?enhance=213` behind the address of the page: just this, however long it takes. `node tools/play.ts FOLDER --enhance 213` does the same.
+- `node tools/play.ts FOLDER --enhance 213 --map NAME "wait 60" "both NAME"` shows the same moment twice, the original on the left.
 - `node tools/draw/run.ts field FOLDER --enhance 213` is the field of thousands.
 
 **In numbers:** `node tools/draw/outline.ts FOLDER --map NAME` puts every unit that can be built onto the ground of a map, in rows, takes the same moment with both graphics, and says for both how far each unit's outline stands out from its ground, how much of the outline is lost in it, how far each unit looks from the one most like it, and how many points of the picture it covers. No unit may lose by the better graphics, and none may get larger.

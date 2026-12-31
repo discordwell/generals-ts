@@ -9,7 +9,7 @@
 //   --again                 each one twice, as when a player begins the same game once more
 //   --wait SECONDS          so long the player looks at the menu before he clicks. 1 if nothing is said
 //   --shell                 with the battle behind the menu, as a player has it
-//   --draw new, --settings best, --large, --generals    as for tools/play.ts
+//   --draw old, --settings best, --large, --generals    as for tools/play.ts
 //   --card, --software      with this machine's graphics card, or with a processor that draws. If nothing is said the card draws nothing, and only our own code is measured
 //   --profile [NAME,NAME]   also the functions that take the most time, by themselves and with all that they call. With names: what these call
 //   --json                  one line for a program

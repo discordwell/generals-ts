@@ -18,9 +18,9 @@
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --card            Chromium with the graphics card of this machine, still without a window and never the player's own browser: for whoever measures. Without a real card it refuses
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
-//   --draw new        with ?draw=new behind the address of the page: a worker of its own draws (src/browser/page/picture.ts)
+//   --draw old        with ?draw=old behind the address of the page: the engine's worker draws, and none of its own (src/browser/page/picture.ts)
 //   --rust 1          with ?rust behind it: the logic is the engine in Rust, on so many threads (src/rust/logic.ts)
-//   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts), with --draw new
+//   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts)
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
@@ -29,7 +29,7 @@
 //   wait N            until the logic has done N more frames          sleep SECONDS
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
-//   both NAME         with --draw new: the same moment as in the original and, on the right, with the better graphics that --enhance says, or with all there are
+//   both NAME         the same moment as in the original and, on the right, with the better graphics that --enhance says, or with all there are
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   fight             the camera to where the most units of two enemies are near each other
 //   pace SECONDS      how fast the game goes meanwhile, how many pictures it shows and how many units are on them. pace SECONDS fight: the camera stays in the thick of it, wherever the fight goes
@@ -43,11 +43,11 @@
 //   look              what has become of them
 //   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
-//   there CODE        with --draw new, in the worker that draws, where player is what plays the tapes
+//   there CODE        in the worker that draws, where player is what plays the tapes
 //
 // How large battles go on a machine with a graphics card, 1,000 and 1,500 a side, seen from the thick of them:
 //
-//   for n in 1000 1500; do node tools/play.ts FOLDER --card --draw new --large --map "Tournament Desert" --settings best --pictures 60 --size 1440x900 "armies $n" 'wait 200' 'pace 20 fight' times "shot $n"; done
+//   for n in 1000 1500; do node tools/play.ts FOLDER --card --large --map "Tournament Desert" --settings best --pictures 60 --size 1440x900 "armies $n" 'wait 200' 'pace 20 fight' times "shot $n"; done
 //
 // Other tools take openGame() from here.
 
@@ -88,7 +88,7 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   maps?: string
   /** A folder with a set of enlarged pictures, or its address. */
   art?: string | undefined
-  /** Who draws, a word of the page's address: 'new' is src/browser/page/picture.ts. */
+  /** Who draws, a word of the page's address: 'old' is the engine's worker, all else src/browser/page/picture.ts. */
   draw?: string | undefined
   /** The logic is the engine in Rust, on so many threads. */
   rust?: string | undefined
@@ -246,7 +246,7 @@ async function describePace({ seconds, isInFight }: { seconds: number; isInFight
 units in sight: ${sums[Math.floor(sums.length / 2)]} in the middle, ${sums[0]} to ${sums.at(-1)}; of each player at first ${units[0]!.join(' and ')}, at last ${units.at(-1)!.join(' and ')}`
 }
 
-/** With --draw new, in the worker that draws: what comes onto the screen. The engine's worker hands over one tape for each frame of the logic, and counts those. */
+/** In the worker that draws: what comes onto the screen. The engine's worker hands over one tape for each frame of the logic, and counts those. */
 async function describeScreen(seconds: number): Promise<string> {
   const { player, times } = self as unknown as { player: { draw(phase: number): void; enhance: number }; times: Record<'pictures' | 'card' | 'takes' | 'megabytes' | 'draws', number[]> }
   const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))] ?? NaN
@@ -269,7 +269,7 @@ async function describeScreen(seconds: number): Promise<string> {
 }
 
 /**
- * With --draw new, in the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. First all is made ready that the better graphics need, for so many seconds at most:
+ * In the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. First all is made ready that the better graphics need, for so many seconds at most:
  * models become round, and larger pictures come by and by. `waiting`: so many were not there yet.
  */
 export async function drawBeside({ numbers, seconds }: { numbers: number[]; seconds: number }): Promise<{ png: string; waiting: number }> {
@@ -434,7 +434,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
   const { keyboard, mouse: hand } = game.page
-  /** The worker that draws, with --draw new */
+  /** The worker that draws, but with --draw old */
   const screen = game.screen()
   /** Places are points of the picture, and the browser counts in pixels of the page. */
   const mouse = {

@@ -42,7 +42,7 @@ vertex shader. The particles are not moved there too, since whoever sorts them n
 
 ## In the game of today
 
-With `?draw=new` another worker draws than the one in which the engine runs, from a tape of what the engine asks of Direct3D ([two-threads.md](two-threads.md)). This crate is there too, on the same card, and takes over one thing after the other:
+Another worker draws than the one in which the engine runs, from a tape of what the engine asks of Direct3D ([two-threads.md](two-threads.md)). This crate is there too, on the same card, and takes over one thing after the other:
 
 - `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
   All else stays on the tape, so nothing is ever missing: of 1,980 models of all 2,115 kinds of things these are five (`whyNot` in `cratemodels.ts`).
@@ -72,7 +72,7 @@ each kind (`frame.rs`, `Seen`) those come first that nobody sees through, then t
 0.5 of 255 on average. 1 to 3 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance.
 With `--kinds buildings` or `air`, `--hour night`, `--lights 8` and `--shroud` it does the same for others, by night, among explosions and at the edge of the dark.
 
-`node tools/draw/held.ts FOLDER --map NAME --town` plays one game in two pages, with the usual drawing and with `?draw=new`, holds both at the same frames and says how the pictures differ. As long as all is on the tape no point does.
+`node tools/draw/held.ts FOLDER --map NAME --town` plays one game in two pages, with `?draw=old` and with the usual drawing, holds both at the same frames and says how the pictures differ. As long as all is on the tape no point does.
 
 `node tools/draw/run.ts effects FOLDER` does the same with each particle system of the game alone: 1.5 of 255 in the middle of 1,700 pictures, 10 for 95 of 100. What turns does so in steps of 1.4 degrees in the original, and smoothly here.
 

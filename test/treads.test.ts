@@ -1,4 +1,4 @@
-// With ?draw=new a model goes to the graphics card before anybody has built a tank with it. The crate then took its tracks for a picture that moves by itself: they ran on while the tank stood, since only a tank that is there says
+// A model goes to the graphics card before anybody has built a tank with it. The crate then took its tracks for a picture that moves by itself: they ran on while the tank stood, since only a tank that is there says
 // how far they have gone.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
