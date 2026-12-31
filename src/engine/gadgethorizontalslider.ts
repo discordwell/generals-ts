@@ -179,7 +179,7 @@ export function GadgetHorizontalSliderSystem(window: GameWindow, msg: number, mD
       child.winGetScreenPosition(childCenterX, childCenterY)
       child.winGetPosition(childRelativePosX, childRelativePosY)
       const halfChild = (childSizeX.value / 2) | 0
-      childCenterX.value += halfChild
+      childCenterX.value = (childCenterX.value + halfChild) | 0
 
       //
       // ignore drag attempts when the mouse is right or left of slider totally
@@ -203,7 +203,7 @@ export function GadgetHorizontalSliderSystem(window: GameWindow, msg: number, mD
         child.winSetPosition(0, HORIZONTAL_SLIDER_THUMB_POSITION)
         s.position = s.minVal
       } else if (childCenterX.value >= x.value + size.x - halfChild) {
-        child.winSetPosition(toInt(fround(fround(s.maxVal - s.minVal) * s.numTicks)) - HALF_THUMB_WIDTH, HORIZONTAL_SLIDER_THUMB_POSITION)
+        child.winSetPosition((toInt(fround(fround(s.maxVal - s.minVal) * s.numTicks)) - HALF_THUMB_WIDTH) | 0, HORIZONTAL_SLIDER_THUMB_POSITION)
         s.position = s.maxVal
       } else {
         const delta = childCenterX.value - x.value - HALF_THUMB_WIDTH
@@ -231,8 +231,8 @@ export function GadgetHorizontalSliderSystem(window: GameWindow, msg: number, mD
 
       s.position = newPos
 
-      // Translate to window coords
-      newPos = toInt(fround(fround(newPos - s.minVal) * s.numTicks))
+      // Translate to window coords. For an empty range see GadgetVerticalSliderSystem.
+      newPos = s.maxVal === s.minVal ? 0 : toInt(fround(fround(newPos - s.minVal) * s.numTicks))
 
       child.winSetPosition(newPos, HORIZONTAL_SLIDER_THUMB_POSITION)
       break

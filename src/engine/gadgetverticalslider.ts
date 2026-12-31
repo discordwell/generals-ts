@@ -175,7 +175,7 @@ export function GadgetVerticalSliderSystem(window: GameWindow, msg: number, mDat
       child.winGetSize(childSizeX, childSizeY)
       child.winGetScreenPosition(childCenterX, childCenterY)
       const halfChild = (childSizeY.value / 2) | 0
-      childCenterY.value += halfChild
+      childCenterY.value = (childCenterY.value + halfChild) | 0
 
       //
       // ignore drag attempts when the mouse is below or above the slider totally
@@ -210,7 +210,7 @@ export function GadgetVerticalSliderSystem(window: GameWindow, msg: number, mDat
         if (s.position > s.maxVal) s.position = s.maxVal
 
         // Invert slider position so that maxval is at the top
-        s.position = s.maxVal - s.position
+        s.position = (s.maxVal - s.position) | 0
       }
 
       // tell owner i moved
@@ -226,8 +226,9 @@ export function GadgetVerticalSliderSystem(window: GameWindow, msg: number, mDat
 
       s.position = newPos
 
-      // Translate to window coords
-      newPos = toInt(fround(fround(s.maxVal - newPos) * s.numTicks))
+      // Translate to window coords. A list that needs no scrolling has an empty range, so numTicks is infinite and 0 times it is no number.
+      // The original's cast makes 0 of that, and the reference sets it to 0. toInt would put the thumb at -2147483648.
+      newPos = s.maxVal === s.minVal ? 0 : toInt(fround(fround(s.maxVal - newPos) * s.numTicks))
 
       child.winSetPosition(0, newPos)
       break
