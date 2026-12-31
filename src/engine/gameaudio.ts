@@ -16,11 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: GameAudio.cpp and GameAudio.h.
+// Translated to TypeScript and changed: GameAudio.cpp and GameAudio.h. Left out: the music on a CD.
 
 import {
   AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, MAX_HW_PROVIDERS, Matrix3D, MiscAudio, MusicManager,
-  OSDisplayButtonType, OSDisplayOtherFlags, OSDisplayWarningBox, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable,
+  OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -119,7 +119,6 @@ export abstract class AudioManager extends SubsystemInterface {
   m_volumeHasChanged = false
   m_hardwareAccel = false
   m_surroundSpeakers = false
-  m_musicPlayingFromCD = false
   m_disallowSpeech = false
 
   override destroy(): void {
@@ -160,22 +159,6 @@ export abstract class AudioManager extends SubsystemInterface {
 
     // do the miscellaneous sound files last so that we find the audioeventrts associated with the events.
     ini.load('Data\\INI\\MiscAudio.ini', INILoadType.INI_LOAD_OVERWRITE, null)
-
-    // determine if one of the music tracks exists. If they don't exist, then attempt to load them from the CD.
-    if (!this.isMusicAlreadyLoaded()) {
-      this.m_musicPlayingFromCD = true
-      while (true) {
-        G.TheFileSystem!.loadMusicFilesFromCD()
-        if (this.isMusicAlreadyLoaded()) break
-        // We loop infinitely on the splash screen if we don't allow breaking out of this loop.
-        if (
-          OSDisplayWarningBox(
-            'GUI:InsertCDPrompt', 'GUI:InsertCDMessage', OSDisplayButtonType.OSDBT_OK | OSDisplayButtonType.OSDBT_CANCEL,
-            OSDisplayOtherFlags.OSDOF_SYSTEMMODAL | OSDisplayOtherFlags.OSDOF_EXCLAMATIONICON,
-          ) === OSDisplayButtonType.OSDBT_CANCEL
-        ) break
-      }
-    }
 
     this.m_music = new MusicManager()
     this.m_sound = new SoundManager()
@@ -655,7 +638,6 @@ export abstract class AudioManager extends SubsystemInterface {
     return false
   }
 
-  isMusicPlayingFromCD(): boolean { return this.m_musicPlayingFromCD }
   getDisallowSpeech(): boolean { return this.m_disallowSpeech }
   setDisallowSpeech(disallowSpeech: boolean): void { this.m_disallowSpeech = disallowSpeech }
 

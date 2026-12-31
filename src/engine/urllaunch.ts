@@ -16,10 +16,26 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: urllaunch.cpp and urllaunch.h.
 
-import { type Ref, untranslated } from './all.ts'
+import { type Ref } from './all.ts'
 
-export function MakeEscapedURL(pszInURL: string | null, ppszOutURL: Ref<string | null> | null): number { return untranslated('MakeEscapedURL') }
+const S_OK = 0
+const E_INVALIDARG = 0x80070057 | 0
+const E_NOTIMPL = 0x80004001 | 0
 
-export function LaunchURL(pszURL: string): number { return untranslated('LaunchURL') }
+/** The C++ takes the command that Windows has for .html files from the registry and starts it. Here whoever runs the engine opens the address, and gives an HRESULT. */
+export const URLLaunchFile = { open: (url: string): number => E_NOTIMPL }
+
+export function MakeEscapedURL(pszInURL: string | null, ppszOutURL: Ref<string | null> | null): number {
+  if (pszInURL === null || ppszOutURL === null) return E_INVALIDARG
+
+  // Do we need to pre-pend file://?
+  const prefix = pszInURL.includes('://') ? '' : 'file://'
+  ppszOutURL.value = prefix + pszInURL.replace(/[ #$%&\\+,;=@[\]^{}]/g, c => `%${c.charCodeAt(0).toString(16)}`)
+  return S_OK
+}
+
+export function LaunchURL(pszURL: string): number {
+  return URLLaunchFile.open(pszURL)
+}

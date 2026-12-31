@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
-import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CDManagerInterface, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, DynamicMemoryAllocator, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
+import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
@@ -48,13 +48,11 @@ export const G = {
   KindOfMaskType: null as { getNameFromSingleBit(i: number): string | null, getSingleBitFromName(token: string): number } | null,
   TheNameKeyGenerator: null as NameKeyGenerator | null,
   TheLanguageFilter: null as LanguageFilter | null,
-  TheDynamicMemoryAllocator: null as DynamicMemoryAllocator | null,
   TheSubsystemList: null as SubsystemInterfaceList | null,
   TheWritableGlobalData: null as GlobalData | null,
   TheActionManager: null as ActionManager | null,
   TheArchiveFileSystem: null as ArchiveFileSystem | null,
   TheBuildAssistant: null as BuildAssistant | null,
-  TheCDManager: null as CDManagerInterface | null,
   TheFontLibrary: null as FontLibrary | null,
   TheFunctionLexicon: null as FunctionLexicon | null,
   TheGameEngine: null as GameEngine | null,

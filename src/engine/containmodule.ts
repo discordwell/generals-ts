@@ -16,66 +16,78 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ContainModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ContainModule.h. Its two enums stand in enums.ts.
 
-import { CommandSourceType, Coord3D, DamageInfo, EvacDisposition, ExitInterface, Object, ObjectEnterExitType, ObjectID, OpenContain, Player, type Ref, Weapon, untranslated } from './all.ts'
+import type {
+  CommandSourceType, Coord3D, DamageInfo, EvacDisposition, ExitInterface, Object, ObjectEnterExitType, ObjectID, OpenContain, Player, Ref, Weapon,
+} from './all.ts'
 
-export class ContainModuleInterface {
-  asOpenContain(): OpenContain | null { return untranslated('ContainModuleInterface::asOpenContain = 0') }
-  containReactToTransformChange(): void { return untranslated('ContainModuleInterface::containReactToTransformChange = 0') }
-  isGarrisonable(): boolean { return untranslated('ContainModuleInterface::isGarrisonable = 0') }
-  isBustable(): boolean { return untranslated('ContainModuleInterface::isBustable = 0') }
-  isSpecialZeroSlotContainer(): boolean { return untranslated('ContainModuleInterface::isSpecialZeroSlotContainer = 0') }
-  isHealContain(): boolean { return untranslated('ContainModuleInterface::isHealContain = 0') }
-  isTunnelContain(): boolean { return untranslated('ContainModuleInterface::isTunnelContain = 0') }
-  isRiderChangeContain(): boolean { return untranslated('ContainModuleInterface::isRiderChangeContain = 0') }
-  isImmuneToClearBuildingAttacks(): boolean { return untranslated('ContainModuleInterface::isImmuneToClearBuildingAttacks = 0') }
-  isSpecialOverlordStyleContainer(): boolean { return untranslated('ContainModuleInterface::isSpecialOverlordStyleContainer = 0') }
-  isAnyRiderAttacking(): boolean { return untranslated('ContainModuleInterface::isAnyRiderAttacking = 0') }
-  clientVisibleContainedFlashAsSelected(): void { return untranslated('ContainModuleInterface::clientVisibleContainedFlashAsSelected = 0') }
-  onObjectWantsToEnterOrExit(obj: Object | null, wants: ObjectEnterExitType): void { return untranslated('ContainModuleInterface::onObjectWantsToEnterOrExit = 0') }
-  hasObjectsWantingToEnterOrExit(): boolean { return untranslated('ContainModuleInterface::hasObjectsWantingToEnterOrExit = 0') }
-  getApparentControllingPlayer(observingPlayer: Player | null): Player | null { return untranslated('ContainModuleInterface::getApparentControllingPlayer = 0') }
-  recalcApparentControllingPlayer(): void { return untranslated('ContainModuleInterface::recalcApparentControllingPlayer = 0') }
-  onContaining(obj: Object | null, wasSelected: boolean): void { return untranslated('ContainModuleInterface::onContaining = 0') }
-  onRemoving(obj: Object | null): void { return untranslated('ContainModuleInterface::onRemoving = 0') }
-  onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('ContainModuleInterface::onCapture = 0') }
-  onSelling(): void { return untranslated('ContainModuleInterface::onSelling = 0') }
-  getContainMax(): number { return untranslated('ContainModuleInterface::getContainMax = 0') }
-  getContainExitInterface(): ExitInterface | null { return untranslated('ContainModuleInterface::getContainExitInterface = 0') }
-  orderAllPassengersToExit(arg0: CommandSourceType, instantly: boolean): void { return untranslated('ContainModuleInterface::orderAllPassengersToExit = 0') }
-  orderAllPassengersToIdle(arg0: CommandSourceType): void { return untranslated('ContainModuleInterface::orderAllPassengersToIdle = 0') }
-  orderAllPassengersToHackInternet(arg0: CommandSourceType): void { return untranslated('ContainModuleInterface::orderAllPassengersToHackInternet = 0') }
-  markAllPassengersDetected(): void { return untranslated('ContainModuleInterface::markAllPassengersDetected = 0') }
-  isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean { return untranslated('ContainModuleInterface::isValidContainerFor = 0') }
-  addToContain(obj: Object | null): void { return untranslated('ContainModuleInterface::addToContain = 0') }
-  addToContainList(obj: Object | null): void { return untranslated('ContainModuleInterface::addToContainList = 0') }
-  removeFromContain(obj: Object | null, exposeStealthUnits?: boolean): void { return untranslated('ContainModuleInterface::removeFromContain = 0') }
-  removeAllContained(exposeStealthUnits?: boolean): void { return untranslated('ContainModuleInterface::removeAllContained = 0') }
-  killAllContained(): void { return untranslated('ContainModuleInterface::killAllContained = 0') }
-  harmAndForceExitAllContained(info: DamageInfo | null): void { return untranslated('ContainModuleInterface::harmAndForceExitAllContained = 0') }
-  isEnclosingContainerFor(obj: Object | null): boolean { return untranslated('ContainModuleInterface::isEnclosingContainerFor = 0') }
-  isPassengerAllowedToFire(id?: ObjectID): boolean { return untranslated('ContainModuleInterface::isPassengerAllowedToFire = 0') }
-  setPassengerAllowedToFire(permission?: boolean): void { return untranslated('ContainModuleInterface::setPassengerAllowedToFire = 0') }
-  setOverrideDestination(arg0: Coord3D | null): void { return untranslated('ContainModuleInterface::setOverrideDestination = 0') }
-  isDisplayedOnControlBar(): boolean { return untranslated('ContainModuleInterface::isDisplayedOnControlBar = 0') }
-  getExtraSlotsInUse(): number { return untranslated('ContainModuleInterface::getExtraSlotsInUse = 0') }
-  isKickOutOnCapture(): boolean { return untranslated('ContainModuleInterface::isKickOutOnCapture = 0') }
-  iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void { return untranslated('ContainModuleInterface::iterateContained = 0') }
-  getContainCount(): number { return untranslated('ContainModuleInterface::getContainCount = 0') }
-  getContainedItemsList(): (Object | null)[] | null { return untranslated('ContainModuleInterface::getContainedItemsList = 0') }
-  friend_getRider(): Object | null { return untranslated('ContainModuleInterface::friend_getRider = 0') }
-  getContainedItemsMass(): number { return untranslated('ContainModuleInterface::getContainedItemsMass = 0') }
-  getStealthUnitsContained(): number { return untranslated('ContainModuleInterface::getStealthUnitsContained = 0') }
-  calcBestGarrisonPosition(sourcePos: Coord3D | null, targetPos: Coord3D | null): boolean { return untranslated('ContainModuleInterface::calcBestGarrisonPosition = 0') }
-  attemptBestFirePointPosition(source: Object | null, weapon: Weapon | null, victim: Object | null): boolean { return untranslated('ContainModuleInterface::attemptBestFirePointPosition = 0') }
-  attemptBestFirePointPosition_Object_Weapon_Coord3D(source: Object | null, weapon: Weapon | null, targetPos: Coord3D | null): boolean { return untranslated('ContainModuleInterface::attemptBestFirePointPosition(Object *, Weapon *, const Coord3D *) = 0') }
-  getPlayerWhoEntered(): number { return untranslated('ContainModuleInterface::getPlayerWhoEntered = 0') }
-  processDamageToContained(percentDamage: number): void { return untranslated('ContainModuleInterface::processDamageToContained = 0') }
-  getClosestRider(pos: Coord3D | null): Object | null { return untranslated('ContainModuleInterface::getClosestRider = 0') }
-  enableLoadSounds(enable: boolean): void { return untranslated('ContainModuleInterface::enableLoadSounds = 0') }
-  setEvacDisposition(disp: EvacDisposition): void { return untranslated('ContainModuleInterface::setEvacDisposition = 0') }
-  isWeaponBonusPassedToPassengers(): boolean { return untranslated('ContainModuleInterface::isWeaponBonusPassedToPassengers = 0') }
-  getWeaponBonusPassedToPassengers(): number { return untranslated('ContainModuleInterface::getWeaponBonusPassedToPassengers = 0') }
-  getContainerPipsToShow(numTotal: Ref<number>, numFull: Ref<number>): boolean { return untranslated('ContainModuleInterface::getContainerPipsToShow') }
+/** The C++ declares each function that is abstract here as = 0. */
+export abstract class ContainModuleInterface {
+  abstract asOpenContain(): OpenContain | null
+  abstract containReactToTransformChange(): void
+  abstract isGarrisonable(): boolean
+  abstract isBustable(): boolean
+  abstract isSpecialZeroSlotContainer(): boolean
+  abstract isHealContain(): boolean
+  abstract isTunnelContain(): boolean
+  abstract isRiderChangeContain(): boolean
+  abstract isImmuneToClearBuildingAttacks(): boolean
+  abstract isSpecialOverlordStyleContainer(): boolean
+  abstract isAnyRiderAttacking(): boolean
+  abstract clientVisibleContainedFlashAsSelected(): void
+  abstract onObjectWantsToEnterOrExit(obj: Object | null, wants: ObjectEnterExitType): void
+  abstract hasObjectsWantingToEnterOrExit(): boolean
+  /** return the player that *appears* to control this unit, given an observing player. if null, use getObject().getControllingPlayer() instead. */
+  abstract getApparentControllingPlayer(observingPlayer: Player | null): Player | null
+  abstract recalcApparentControllingPlayer(): void
+  abstract onContaining(obj: Object | null, wasSelected: boolean): void
+  abstract onRemoving(obj: Object | null): void
+  abstract onCapture(oldOwner: Player | null, newOwner: Player | null): void
+  abstract onSelling(): void
+  /** -1 means "I don't care". */
+  abstract getContainMax(): number
+  abstract getContainExitInterface(): ExitInterface | null
+  abstract orderAllPassengersToExit(arg0: CommandSourceType, instantly: boolean): void
+  abstract orderAllPassengersToIdle(arg0: CommandSourceType): void
+  abstract orderAllPassengersToHackInternet(arg0: CommandSourceType): void
+  abstract markAllPassengersDetected(): void
+  /** can this container contain this kind of object? and, if checkCapacity is true, does this container have enough space left to hold the given unit? */
+  abstract isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean
+  abstract addToContain(obj: Object | null): void
+  abstract addToContainList(obj: Object | null): void
+  abstract removeFromContain(obj: Object | null, exposeStealthUnits?: boolean): void
+  abstract removeAllContained(exposeStealthUnits?: boolean): void
+  abstract killAllContained(): void
+  abstract harmAndForceExitAllContained(info: DamageInfo | null): void
+  abstract isEnclosingContainerFor(obj: Object | null): boolean
+  abstract isPassengerAllowedToFire(id?: ObjectID): boolean
+  abstract setPassengerAllowedToFire(permission?: boolean): void
+  abstract setOverrideDestination(arg0: Coord3D | null): void
+  abstract isDisplayedOnControlBar(): boolean
+  abstract getExtraSlotsInUse(): number
+  abstract isKickOutOnCapture(): boolean
+  abstract iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void
+  abstract getContainCount(): number
+  abstract getContainedItemsList(): (Object | null)[] | null
+  abstract friend_getRider(): Object | null
+  abstract getContainedItemsMass(): number
+  abstract getStealthUnitsContained(): number
+  abstract calcBestGarrisonPosition(sourcePos: Coord3D | null, targetPos: Coord3D | null): boolean
+  abstract attemptBestFirePointPosition(source: Object | null, weapon: Weapon | null, victim: Object | null): boolean
+  abstract attemptBestFirePointPosition_Object_Weapon_Coord3D(source: Object | null, weapon: Weapon | null, targetPos: Coord3D | null): boolean
+  abstract getPlayerWhoEntered(): number
+  abstract processDamageToContained(percentDamage: number): void
+  abstract getClosestRider(pos: Coord3D | null): Object | null
+  abstract enableLoadSounds(enable: boolean): void
+  abstract setEvacDisposition(disp: EvacDisposition): void
+  abstract isWeaponBonusPassedToPassengers(): boolean
+  abstract getWeaponBonusPassedToPassengers(): number
+
+  /** this exists really just so someone can override it to prevent pip showings... */
+  getContainerPipsToShow(numTotal: Ref<number>, numFull: Ref<number>): boolean {
+    numTotal.value = this.getContainMax()
+    numFull.value = (this.getContainCount() + this.getExtraSlotsInUse()) | 0
+    return true
+  }
 }

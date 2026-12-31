@@ -15,7 +15,9 @@ if (!code) throw new Error('usage: node tools/skeletons.ts <GeneralsMD/Code>')
 const OUT = 'src/engine'
 const all = await classesOf(code)
 const notice = readFileSync(join(code, 'GameEngine/Include/Common/KindOf.h'), 'latin1').split('*/')[0]!.replaceAll('\r', '')
-const inEngine = (file: string): boolean => /^GameEngine\/Include\/(Common|GameLogic|GameClient)\//.test(file)
+/** Left out: memory pools, CDs, threads, dumps, and QuickTrig.h, which nobody calls. randomvalue.ts has the three headers of random numbers. */
+const LEFT_OUT = /\/(CDCheck|CDManager|CriticalSection|GameMemory|OSDisplay|QuickTrig|ScopedMutex|StackDump|(Audio|Client|Logic)RandomValue)\.h$/
+const inEngine = (file: string): boolean => /^GameEngine\/Include\/(Common|GameLogic|GameClient)\//.test(file) && !LEFT_OUT.test(file)
 const fileOf = (header: string): string => `${basename(header, '.h').toLowerCase()}.ts`
 
 /** What is written by hand already, or by another tool. */

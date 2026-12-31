@@ -423,6 +423,7 @@ export class GlobalData extends SubsystemInterface {
   m_dumpAssetUsage = false
   m_framesPerSecondLimit = 0
   m_chipSetType = 0
+  m_headless = false
   m_windowed = false
   m_xResolution = 800
   m_yResolution = 600

@@ -16,11 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: UserPreferences.cpp and UserPreferences.h.
+// Translated to TypeScript and changed: UserPreferences.cpp, UserPreferences.h, and the class OptionPreferences of OptionsMenu.cpp.
 //
-// The file comes from TheFileSystem and not from fopen(). OptionPreferences belongs to OptionsMenu.cpp and LANPreferences to LanLobbyMenu.cpp.
+// The file comes from TheFileSystem and not from fopen(). LANPreferences belongs to LanLobbyMenu.cpp.
 
-import { File_access, G, Money, type Ref, atof, atoi, format, nextToken, ref, toLower, trim, untranslated } from './all.ts'
+import {
+  File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim, untranslated,
+} from './all.ts'
+
+const fround = Math.fround
 
 const intAsStr = (val: number): string => format('%d', val)
 const boolAsStr = (val: boolean): string => format('%d', val)
@@ -113,53 +117,217 @@ export class UserPreferences extends Map<string, string> {
   setAsciiString(key: string, val: string): void { this.set(key, val) }
 }
 
+/** OptionsMenu.cpp. What the player has set in the menu of options, in Options.ini. */
 export class OptionPreferences extends UserPreferences {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UserPreferences>));  }
-  override destroy(): void { return untranslated('OptionPreferences::~OptionPreferences') }
-  getLANIPAddress(): number { return untranslated('OptionPreferences::getLANIPAddress') }
-  getOnlineIPAddress(): number { return untranslated('OptionPreferences::getOnlineIPAddress') }
-  setLANIPAddress(IP: string): void { return untranslated('OptionPreferences::setLANIPAddress') }
-  setOnlineIPAddress(IP: string): void { return untranslated('OptionPreferences::setOnlineIPAddress') }
-  setLANIPAddress_UnsignedInt(IP: number): void { return untranslated('OptionPreferences::setLANIPAddress(UnsignedInt)') }
-  setOnlineIPAddress_UnsignedInt(IP: number): void { return untranslated('OptionPreferences::setOnlineIPAddress(UnsignedInt)') }
-  getAlternateMouseModeEnabled(): boolean { return untranslated('OptionPreferences::getAlternateMouseModeEnabled') }
-  getRetaliationModeEnabled(): boolean { return untranslated('OptionPreferences::getRetaliationModeEnabled') }
-  getDoubleClickAttackMoveEnabled(): boolean { return untranslated('OptionPreferences::getDoubleClickAttackMoveEnabled') }
-  getScrollFactor(): number { return untranslated('OptionPreferences::getScrollFactor') }
-  getSendDelay(): boolean { return untranslated('OptionPreferences::getSendDelay') }
-  getFirewallBehavior(): number { return untranslated('OptionPreferences::getFirewallBehavior') }
-  getFirewallPortAllocationDelta(): number { return untranslated('OptionPreferences::getFirewallPortAllocationDelta') }
-  getFirewallPortOverride(): number { return untranslated('OptionPreferences::getFirewallPortOverride') }
-  getFirewallNeedToRefresh(): boolean { return untranslated('OptionPreferences::getFirewallNeedToRefresh') }
-  usesSystemMapDir(): boolean { return untranslated('OptionPreferences::usesSystemMapDir') }
-  getPreferred3DProvider(): string { return untranslated('OptionPreferences::getPreferred3DProvider') }
-  getSpeakerType(): string { return untranslated('OptionPreferences::getSpeakerType') }
-  getSoundVolume(): number { return untranslated('OptionPreferences::getSoundVolume') }
-  get3DSoundVolume(): number { return untranslated('OptionPreferences::get3DSoundVolume') }
-  getSpeechVolume(): number { return untranslated('OptionPreferences::getSpeechVolume') }
-  getMusicVolume(): number { return untranslated('OptionPreferences::getMusicVolume') }
-  saveCameraInReplays(): boolean { return untranslated('OptionPreferences::saveCameraInReplays') }
-  useCameraInReplays(): boolean { return untranslated('OptionPreferences::useCameraInReplays') }
-  getStaticGameDetail(): number { return untranslated('OptionPreferences::getStaticGameDetail') }
-  getIdealStaticGameDetail(): number { return untranslated('OptionPreferences::getIdealStaticGameDetail') }
-  getGammaValue(): number { return untranslated('OptionPreferences::getGammaValue') }
-  getTextureReduction(): number { return untranslated('OptionPreferences::getTextureReduction') }
-  getResolution(xres: Ref<number> | null, yres: Ref<number> | null): void { return untranslated('OptionPreferences::getResolution') }
-  get3DShadowsEnabled(): boolean { return untranslated('OptionPreferences::get3DShadowsEnabled') }
-  get2DShadowsEnabled(): boolean { return untranslated('OptionPreferences::get2DShadowsEnabled') }
-  getCloudShadowsEnabled(): boolean { return untranslated('OptionPreferences::getCloudShadowsEnabled') }
-  getLightmapEnabled(): boolean { return untranslated('OptionPreferences::getLightmapEnabled') }
-  getSmoothWaterEnabled(): boolean { return untranslated('OptionPreferences::getSmoothWaterEnabled') }
-  getTreesEnabled(): boolean { return untranslated('OptionPreferences::getTreesEnabled') }
-  getExtraAnimationsDisabled(): boolean { return untranslated('OptionPreferences::getExtraAnimationsDisabled') }
-  getUseHeatEffects(): boolean { return untranslated('OptionPreferences::getUseHeatEffects') }
-  getDynamicLODEnabled(): boolean { return untranslated('OptionPreferences::getDynamicLODEnabled') }
-  getFPSLimitEnabled(): boolean { return untranslated('OptionPreferences::getFPSLimitEnabled') }
-  getNoDynamicLODEnabled(): boolean { return untranslated('OptionPreferences::getNoDynamicLODEnabled') }
-  getBuildingOcclusionEnabled(): boolean { return untranslated('OptionPreferences::getBuildingOcclusionEnabled') }
-  getParticleCap(): number { return untranslated('OptionPreferences::getParticleCap') }
-  getCampaignDifficulty(): number { return untranslated('OptionPreferences::getCampaignDifficulty') }
-  setCampaignDifficulty(diff: number): void { return untranslated('OptionPreferences::setCampaignDifficulty') }
+  constructor() {
+    super()
+    // note, the superclass will put this in the right dir automatically, this is just a leaf name
+    this.load('Options.ini')
+  }
+
+  private isYes(key: string, otherwise: boolean): boolean {
+    const it = this.get(key)
+    if (it === undefined) return otherwise
+
+    return compareNoCase(it, 'yes') === 0
+  }
+
+  private volume(key: string, otherwise: () => number): number {
+    const it = this.get(key)
+    if (it === undefined) return otherwise()
+
+    const volume = fround(atof(it))
+    return volume < 0 ? 0 : volume
+  }
+
+  /** The C++ looks for the address among those of this machine (IPEnumeration). Here it knows none. As there, a key that is missing comes into being. */
+  private address(key: string): number {
+    if (!this.has(key)) this.set(key, '')
+    return G.TheWritableGlobalData!.m_defaultIP
+  }
+
+  getCampaignDifficulty(): number {
+    const it = this.get('CampaignDifficulty')
+    if (it === undefined) return G.TheScriptEngine!.getGlobalDifficulty()
+
+    let factor = atoi(it)
+    if (factor < GameDifficulty.DIFFICULTY_EASY) factor = GameDifficulty.DIFFICULTY_EASY
+    if (factor > GameDifficulty.DIFFICULTY_HARD) factor = GameDifficulty.DIFFICULTY_HARD
+
+    return factor
+  }
+
+  setCampaignDifficulty(diff: number): void { this.set('CampaignDifficulty', format('%d', diff)) }
+
+  getLANIPAddress(): number { return this.address('IPAddress') }
+  setLANIPAddress(IP: string): void { this.set('IPAddress', IP) }
+  setLANIPAddress_UnsignedInt(IP: number): void { this.set('IPAddress', format('%d.%d.%d.%d', IP >>> 24, (IP >> 16) & 255, (IP >> 8) & 255, IP & 255)) }
+
+  getOnlineIPAddress(): number { return this.address('GameSpyIPAddress') }
+  setOnlineIPAddress(IP: string): void { this.set('GameSpyIPAddress', IP) }
+  setOnlineIPAddress_UnsignedInt(IP: number): void { this.set('GameSpyIPAddress', format('%d.%d.%d.%d', IP >>> 24, (IP >> 16) & 255, (IP >> 8) & 255, IP & 255)) }
+
+  getAlternateMouseModeEnabled(): boolean { return this.isYes('UseAlternateMouse', G.TheWritableGlobalData!.m_useAlternateMouse) }
+  getRetaliationModeEnabled(): boolean { return this.isYes('Retaliation', G.TheWritableGlobalData!.m_clientRetaliationModeEnabled) }
+  getDoubleClickAttackMoveEnabled(): boolean { return this.isYes('UseDoubleClickAttackMove', G.TheWritableGlobalData!.m_doubleClickAttackMove) }
+
+  getScrollFactor(): number {
+    const it = this.get('ScrollFactor')
+    if (it === undefined) return G.TheWritableGlobalData!.m_keyboardDefaultScrollFactor
+
+    let factor = atoi(it)
+    if (factor < 0) factor = 0
+    if (factor > 100) factor = 100
+
+    return fround(factor / 100)
+  }
+
+  usesSystemMapDir(): boolean { return this.isYes('UseSystemMapDir', true) }
+  saveCameraInReplays(): boolean { return this.isYes('SaveCameraInReplays', true) }
+  useCameraInReplays(): boolean { return this.isYes('UseCameraInReplays', true) }
+
+  getIdealStaticGameDetail(): number {
+    const it = this.get('IdealStaticGameLOD')
+    if (it === undefined) return StaticGameLODLevel.STATIC_GAME_LOD_UNKNOWN
+
+    return G.TheGameLODManager!.getStaticGameLODIndex(it)
+  }
+
+  getStaticGameDetail(): number {
+    const it = this.get('StaticGameLOD')
+    if (it === undefined) return G.TheGameLODManager!.getStaticLODLevel()
+
+    return G.TheGameLODManager!.getStaticGameLODIndex(it)
+  }
+
+  getSendDelay(): boolean { return this.isYes('SendDelay', G.TheWritableGlobalData!.m_firewallSendDelay) }
+
+  getFirewallBehavior(): number {
+    const it = this.get('FirewallBehavior')
+    if (it === undefined) return G.TheWritableGlobalData!.m_firewallBehavior | 0
+
+    const behavior = atoi(it)
+    return behavior < 0 ? 0 : behavior
+  }
+
+  /** a Short */
+  getFirewallPortAllocationDelta(): number {
+    const it = this.get('FirewallPortAllocationDelta')
+    if (it === undefined) return G.TheWritableGlobalData!.m_firewallPortAllocationDelta
+
+    return (atoi(it) << 16) >> 16
+  }
+
+  /** an UnsignedShort */
+  getFirewallPortOverride(): number {
+    const it = this.get('FirewallPortOverride')
+    if (it === undefined) return G.TheWritableGlobalData!.m_firewallPortOverride & 0xffff
+
+    const override = atoi(it)
+    return override < 0 || override > 65535 ? 0 : override
+  }
+
+  getFirewallNeedToRefresh(): boolean {
+    const it = this.get('FirewallNeedToRefresh')
+    if (it === undefined) return false
+
+    return compareNoCase(it, 'TRUE') === 0
+  }
+
+  getPreferred3DProvider(): string {
+    const it = this.get('3DAudioProvider')
+    if (it === undefined) return G.TheAudio!.getAudioSettings()!.m_preferred3DProvider[MAX_HW_PROVIDERS]!
+    return it
+  }
+
+  getSpeakerType(): string {
+    const it = this.get('SpeakerType')
+    if (it === undefined) return G.TheAudio!.translateUnsignedIntToSpeakerType(G.TheAudio!.getAudioSettings()!.m_defaultSpeakerType2D)
+    return it
+  }
+
+  getSoundVolume(): number {
+    return this.volume('SFXVolume', () => {
+      const settings = G.TheAudio!.getAudioSettings()!
+      const relative = settings.m_relative2DVolume
+      if (relative < 0) {
+        const scale = fround(1 + relative)
+        return fround(fround(settings.m_defaultSoundVolume * 100) * scale)
+      }
+      return fround(settings.m_defaultSoundVolume * 100)
+    })
+  }
+
+  get3DSoundVolume(): number {
+    return this.volume('SFX3DVolume', () => {
+      const settings = G.TheAudio!.getAudioSettings()!
+      const relative = settings.m_relative2DVolume
+      if (relative > 0) {
+        const scale = fround(1 - relative)
+        return fround(fround(settings.m_default3DSoundVolume * 100) * scale)
+      }
+      return fround(settings.m_default3DSoundVolume * 100)
+    })
+  }
+
+  getSpeechVolume(): number { return this.volume('VoiceVolume', () => fround(G.TheAudio!.getAudioSettings()!.m_defaultSpeechVolume * 100)) }
+  getMusicVolume(): number { return this.volume('MusicVolume', () => fround(G.TheAudio!.getAudioSettings()!.m_defaultMusicVolume * 100)) }
+
+  getCloudShadowsEnabled(): boolean { return this.isYes('UseCloudMap', G.TheWritableGlobalData!.m_useCloudMap) }
+  getLightmapEnabled(): boolean { return this.isYes('UseLightMap', G.TheWritableGlobalData!.m_useLightMap) }
+  getSmoothWaterEnabled(): boolean { return this.isYes('ShowSoftWaterEdge', G.TheWritableGlobalData!.m_showSoftWaterEdge) }
+  getTreesEnabled(): boolean { return this.isYes('ShowTrees', G.TheWritableGlobalData!.m_useTrees) }
+
+  getExtraAnimationsDisabled(): boolean {
+    if (!this.has('ExtraAnimations')) return G.TheWritableGlobalData!.m_useDrawModuleLOD
+
+    return !this.isYes('ExtraAnimations', false) // we are enabling extra animations, so disabled LOD
+  }
+
+  getUseHeatEffects(): boolean { return this.isYes('HeatEffects', G.TheWritableGlobalData!.m_useHeatEffects) }
+  getDynamicLODEnabled(): boolean { return this.isYes('DynamicLOD', G.TheWritableGlobalData!.m_enableDynamicLOD) }
+  getFPSLimitEnabled(): boolean { return this.isYes('FPSLimit', G.TheWritableGlobalData!.m_useFpsLimit) }
+  get3DShadowsEnabled(): boolean { return this.isYes('UseShadowVolumes', G.TheWritableGlobalData!.m_useShadowVolumes) }
+  get2DShadowsEnabled(): boolean { return this.isYes('UseShadowDecals', G.TheWritableGlobalData!.m_useShadowDecals) }
+  getBuildingOcclusionEnabled(): boolean { return this.isYes('BuildingOcclusion', G.TheWritableGlobalData!.m_enableBehindBuildingMarkers) }
+
+  getParticleCap(): number {
+    const it = this.get('MaxParticleCount')
+    if (it === undefined) return G.TheWritableGlobalData!.m_maxParticleCount
+
+    const factor = atoi(it)
+    return factor < 100 ? 100 : factor // clamp to at least 100 particles.
+  }
+
+  getTextureReduction(): number {
+    const it = this.get('TextureReduction')
+    if (it === undefined) return -1 // unknown texture reduction
+
+    const factor = atoi(it)
+    return factor > 2 ? 2 : factor // clamp it.
+  }
+
+  getGammaValue(): number {
+    const it = this.get('Gamma')
+    if (it === undefined) return 50
+
+    return fround(atoi(it))
+  }
+
+  getResolution(xres: Ref<number> | null, yres: Ref<number> | null): void {
+    xres!.value = G.TheWritableGlobalData!.m_xResolution
+    yres!.value = G.TheWritableGlobalData!.m_yResolution
+
+    const it = this.get('Resolution')
+    if (it === undefined) return
+
+    // sscanf(it, "%d%d")
+    const selected = /^[\t-\r ]*([+-]?[0-9]+)(?![0-9])[\t-\r ]*([+-]?[0-9]+)/.exec(it)
+    if (selected === null) return
+
+    xres!.value = atoi(selected[1]!)
+    yres!.value = atoi(selected[2]!)
+  }
 }
 
 export class LANPreferences extends UserPreferences {

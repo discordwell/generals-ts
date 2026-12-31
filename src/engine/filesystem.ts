@@ -16,9 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: FileSystem.h and FileSystem.cpp.
+// Translated to TypeScript and changed: FileSystem.h and FileSystem.cpp. Left out: the music on a CD.
 
-import { File, MUSIC_BIG, SubsystemInterface, compareNoCase, toLower } from './all.ts'
+import { File, SubsystemInterface, compareNoCase, toLower } from './all.ts'
 import { G } from './globals.ts'
 
 export class FileInfo {
@@ -114,41 +114,5 @@ export class FileSystem extends SubsystemInterface {
   createDirectory(directory: string): boolean {
     if (G.TheLocalFileSystem !== null) return G.TheLocalFileSystem.createDirectory(directory)
     return false
-  }
-
-  areMusicFilesOnCD(): boolean {
-    if (!G.TheCDManager) return false
-
-    const dc = G.TheCDManager.driveCount()
-    for (let i = 0; i < dc; ++i) {
-      const cdi = G.TheCDManager.getDrive(i)
-      if (!cdi) continue
-
-      let cdRoot = cdi.getPath()
-      if (!cdRoot.endsWith('\\')) cdRoot += '\\'
-      cdRoot += 'genseczh.big'
-      const musicBig = G.TheLocalFileSystem!.openFile(cdRoot)
-      if (musicBig) {
-        musicBig.close()
-        return true
-      }
-    }
-    return false
-  }
-
-  loadMusicFilesFromCD(): void {
-    if (!G.TheCDManager) return
-
-    const dc = G.TheCDManager.driveCount()
-    for (let i = 0; i < dc; ++i) {
-      const cdi = G.TheCDManager.getDrive(i)
-      if (!cdi) continue
-      if (G.TheArchiveFileSystem!.loadBigFilesFromDirectory(cdi.getPath(), MUSIC_BIG)) break
-    }
-  }
-
-  unloadMusicFilesFromCD(): void {
-    if (!(G.TheAudio && G.TheAudio.isMusicPlayingFromCD())) return
-    G.TheArchiveFileSystem!.closeArchiveFile(MUSIC_BIG)
   }
 }

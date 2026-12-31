@@ -16,8 +16,31 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: encrypt.cpp and encrypt.h.
 
-import { untranslated } from './all.ts'
+import { MAX_ENCRYPTED_STRING } from './all.ts'
 
-export function EncryptString(arg0: string | null): string | null { return untranslated('EncryptString') }
+const Base_String = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./'
+
+/** Behind a short string it keeps what the call before has left, as in the C++. */
+const Temp_Buffer = new Uint8Array(8)
+
+/**
+ * This function is a simple one-way encryption that is portable across many platforms.
+ * The string to encrypt MUST be up to 8 chars long and should be no shorter than 4 characters. It can contain letters and numbers and '.' and '/'.
+ */
+export function EncryptString(String: string | null): string | null {
+  let Length = String!.length
+
+  if (Length > MAX_ENCRYPTED_STRING) Length = MAX_ENCRYPTED_STRING
+
+  for (let UpCnt = 0, DnCnt = Length; UpCnt < Length; UpCnt++, DnCnt--) {
+    const up = String!.charCodeAt(UpCnt)
+    const down = DnCnt < String!.length ? String!.charCodeAt(DnCnt) : 0
+    Temp_Buffer[UpCnt] = up & 0x01 ? (up << 1) & down : up ^ down
+  }
+
+  let Return_Buffer = ''
+  for (let Cnt = 0; Cnt < MAX_ENCRYPTED_STRING; Cnt++) Return_Buffer += Base_String[Temp_Buffer[Cnt]! & 0x3f]!
+  return Return_Buffer
+}
