@@ -2107,6 +2107,7 @@ export class ControlBar extends SubsystemInterface {
     return ControlBar.veterancyIcon(level)
   }
 
+  /** Translated from ControlBarCommand.cpp. */
   static calculateVeterancyOverlayForObject(obj: Object | null): Image | null { return obj ? ControlBar.veterancyIcon(obj.getVeterancyLevel()) : null }
 
   private static veterancyIcon(level: VeterancyLevel): Image | null {
