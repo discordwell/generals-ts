@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largePointOnPath } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largePointOnPath, Work } from './all.ts'
 
 const fround = Math.fround
 
@@ -4233,7 +4233,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     this.m_cumulativeCellsAllocated = 0 // Number of pathfind cells examined.
     if (Large.on) {
-      for (let left = this.m_largeQueue.share; left > 0 && this.m_largeQueue.size > 0 && this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME; left--) {
+      Work.cells = 0
+      for (let left = this.m_largeQueue.share; left > 0 && this.m_largeQueue.size > 0 && this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && Work.cells < LargeQueue.CELLS; left--) {
         G.TheGameLogic!.findObjectByID(this.m_largeQueue.take())?.getAIUpdateInterface()?.doPathfind(this)
       }
       return
@@ -5335,7 +5336,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     this.m_tightenPathCoords.zero()
 
-    const MAX_CELLS_TO_TRY = 400
+    const MAX_CELLS_TO_TRY = Large.on ? 40000 : 400
     let limit = MAX_CELLS_TO_TRY
     let i = cell.x
     let j = cell.y

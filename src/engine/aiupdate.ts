@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, Large } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, Large, largeFindAttackPath } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -176,6 +176,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_laneX: number = 0
   m_laneY: number = 0
   m_laneWidth: number = 0
+  // And how many cells further than to the edge of its range it should go when it attacks this one with its group. See placeAttackers in largegroup.ts.
+  m_depthFor: ObjectID = ObjectID.INVALID_ID
+  m_depth: number = 0
   m_isAttackPath: boolean = false
   m_isFinalGoal: boolean = false
   m_isApproachPath: boolean = false
@@ -402,6 +405,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       x.xferReal(refTo(this, 'm_laneX'))
       x.xferReal(refTo(this, 'm_laneY'))
       x.xferInt(refTo(this, 'm_laneWidth'))
+      x.xferObjectID(refTo(this, 'm_depthFor'))
+      x.xferInt(refTo(this, 'm_depth'))
     }
   }
   override loadPostProcess(): void {
@@ -1749,7 +1754,17 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       G.TheAI!.pathfinder()!.setIgnoreObstacleID(this.getIgnoredObstacleID())
 
       // compute a ground-based path
-      this.m_path = pathServices!.findAttackPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), victim, localVictimPos, weapon)
+      if (Large.on) {
+        const path = largeFindAttackPath(G.TheAI!.pathfinder()!, this.getObject()!, this.m_locomotorSet, victim, localVictimPos, weapon)
+        if (path === 'stays') {
+          G.TheAI!.pathfinder()!.setIgnoreObstacleID(ObjectID.INVALID_ID)
+          this.m_pathTimestamp = G.TheGameLogic!.getFrame()
+          this.m_blockedFrames = 0
+          this.m_isBlockedAndStuck = false
+          return true
+        }
+        this.m_path = path
+      } else this.m_path = pathServices!.findAttackPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), victim, localVictimPos, weapon)
       if (this.m_path) {
         const goal = this.m_path.getLastNode()!.getPosition()!.clone()
         if (!RTS.GENERALS && !weapon.isGoalPosWithinAttackRange(this.getObject(), goal, victim, localVictimPos)) {

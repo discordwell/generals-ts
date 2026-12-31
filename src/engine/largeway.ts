@@ -2,7 +2,7 @@
 
 import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, TILE, largeMap } from './largeground.ts'
 import {
-  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, ref,
+  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellFlags, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, ref, type Weapon,
 } from './all.ts'
 
 const fround = Math.fround
@@ -273,6 +273,9 @@ function traceGates(ground: LargeGround, start: number, goal: number): boolean {
 }
 const traceBack = new Int32Array(TILE * TILE)
 
+/** How many cells such searches have looked at, for the queue: a function of the game alone, unlike what is remembered already */
+export const Work = { cells: 0 }
+
 // The window of the search cell by cell
 const windowCost = new Int32Array(WINDOW * WINDOW)
 const windowStep = new Uint8Array(WINDOW * WINDOW)
@@ -284,77 +287,145 @@ const entryCell = new Int32Array(WINDOW * WINDOW * 8)
 
 /** Writes the shortest way between two cells of a sheet that are not further apart than NEAR into the trace, if one lies in the window around them. */
 function traceNear(ground: LargeGround, start: number, goal: number): boolean {
-  const sheet = ground.map.sheetOf(start)
-  const { height, width, firstCell } = sheet
+  const { height, firstCell } = ground.map.sheetOf(start)
   const startX = ((start - firstCell) / height) | 0
   const startY = start - firstCell - startX * height
   const goalX = ((goal - firstCell) / height) | 0
   const goalY = goal - firstCell - goalX * height
-  const loX = Math.max(Math.min(startX, goalX) - MARGIN, 0)
-  const loY = Math.max(Math.min(startY, goalY) - MARGIN, 0)
-  const sizeX = Math.min(Math.max(startX, goalX) + MARGIN, width - 1) - loX + 1
-  const sizeY = Math.min(Math.max(startY, goalY) + MARGIN, height - 1) - loY + 1
+  return searchNear(ground, start, Math.min(startX, goalX) - MARGIN, Math.min(startY, goalY) - MARGIN, Math.max(startX, goalX) + MARGIN, Math.max(startY, goalY) + MARGIN, goal, null)
+}
+/** Is asked for each cell in the order of what it costs to get there, and at last with -1 when there are no more. It answers with the cell where the way should end, one that it was asked for, or with -1. */
+type Choice = (cell: number, cost: number) => number
+/** Writes the way to a cell in the window around the start into the trace, if one is chosen. */
+function traceTo(ground: LargeGround, start: number, choose: Choice): boolean {
+  const { height, firstCell } = ground.map.sheetOf(start)
+  const x = ((start - firstCell) / height) | 0
+  const y = start - firstCell - x * height
+  return searchNear(ground, start, x - (WINDOW >> 1), y - (WINDOW >> 1), x + (WINDOW >> 1), y + (WINDOW >> 1), -1, choose)
+}
+/** From a cell to the goal, or if that is -1 to the one that is chosen, inside of these places of the sheet */
+function searchNear(ground: LargeGround, start: number, loX: number, loY: number, hiX: number, hiY: number, goal: number, choose: Choice | null): boolean {
+  const { height, width, firstCell } = ground.map.sheetOf(start)
+  const { cells } = ground
+  loX = Math.max(loX, 0)
+  loY = Math.max(loY, 0)
+  const sizeX = Math.min(hiX, width - 1) - loX + 1
+  const sizeY = Math.min(hiY, height - 1) - loY + 1
+  const goalX = goal < 0 ? 0 : (((goal - firstCell) / height) | 0) - loX
+  const goalY = goal < 0 ? 0 : goal - firstCell - (goalX + loX) * height - loY
   windowCost.fill(NEVER, 0, sizeX * WINDOW)
   windowDone.fill(0, 0, sizeX * WINDOW)
   let entries = 0
   let waiting = 0
-  const remaining = (x: number, y: number): number => {
-    const dx = Math.abs(x - startX)
-    const dy = Math.abs(y - startY)
-    return STEP_STRAIGHT * Math.max(dx, dy) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(dx, dy)
-  }
-  const push = (cell: number, cost: number): void => {
-    entryCell[entries] = cell
+  const push = (at: number, x: number, y: number, cost: number): void => {
+    if (goal >= 0) {
+      const dx = Math.abs(x - goalX)
+      const dy = Math.abs(y - goalY)
+      cost += STEP_STRAIGHT * Math.max(dx, dy) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(dx, dy)
+    }
+    entryCell[entries] = at
     entryNext[entries] = ringFirst[cost & RING - 1]!
     ringFirst[cost & RING - 1] = entries++
     ++waiting
   }
-  // From the goal to the start, so that the steps lead to the goal
-  const first = (goalX - loX) * WINDOW + goalY - loY
-  const last = (startX - loX) * WINDOW + startY - loY
+  const placeInWindow = (cell: number): number => {
+    const x = ((cell - firstCell) / height) | 0
+    return (x - loX) * WINDOW + cell - firstCell - x * height - loY
+  }
+  const startX = (((start - firstCell) / height) | 0) - loX
+  const startY = start - firstCell - (startX + loX) * height - loY
+  const first = placeInWindow(start)
   windowCost[first] = 0
-  windowStep[first] = HERE
-  let now = remaining(goalX, goalY)
-  push(first, now)
-  for (; waiting > 0 && !windowDone[last]; now++) {
+  push(first, startX, startY, 0)
+  let end = -1
+  for (let now = 0; waiting > 0 && end < 0; now++) {
     for (let entry = ringFirst[now & RING - 1]!; entry >= 0; entry = ringFirst[now & RING - 1]!) {
       ringFirst[now & RING - 1] = entryNext[entry]!
       --waiting
       const at = entryCell[entry]!
       if (windowDone[at]) continue
       windowDone[at] = 1
-      if (at === last) break
       const x = (at / WINDOW) | 0
       const y = at - x * WINDOW
       const cell = firstCell + (loX + x) * height + loY + y
-      const base = windowCost[at]! + ground.cells[cell]! - 1
+      ++Work.cells
+      const chosen = choose ? choose(cell, now) : cell === goal ? cell : -1
+      if (chosen >= 0) {
+        end = placeInWindow(chosen)
+        break
+      }
       for (let i = 0; i < 8; i++) {
         const toX = x + STEP_X[i]!
         const toY = y + STEP_Y[i]!
         if (toX < 0 || toY < 0 || toX >= sizeX || toY >= sizeY) continue
         const to = toX * WINDOW + toY
-        if (windowDone[to] || !ground.cells[cell + STEP_X[i]! * height + STEP_Y[i]!]) continue
-        if (i >= 4 && (!ground.cells[cell + STEP_X[i]! * height] || !ground.cells[cell + STEP_Y[i]!])) continue
-        const all = base + (i < 4 ? STEP_STRAIGHT : STEP_DIAGONAL)
+        const extra = cells[cell + STEP_X[i]! * height + STEP_Y[i]!]!
+        if (windowDone[to] || !extra) continue
+        if (i >= 4 && (!cells[cell + STEP_X[i]! * height] || !cells[cell + STEP_Y[i]!])) continue
+        const all = windowCost[at]! + (i < 4 ? STEP_STRAIGHT : STEP_DIAGONAL) + extra - 1
         if (all >= windowCost[to]!) continue
         windowCost[to] = all
-        windowStep[to] = i ^ (i < 4 ? 1 : 3)
-        push(to, all + remaining(loX + toX, loY + toY))
+        windowStep[to] = i
+        push(to, toX, toY, all)
       }
     }
   }
   ringFirst.fill(-1)
-  if (!windowDone[last]) return false
-  traceCount = 0
-  put(start, 0)
-  const total = windowCost[last]!
-  for (let at = last, cell = start; at !== first;) {
-    const i = windowStep[at]!
-    at += STEP_X[i]! * WINDOW + STEP_Y[i]!
-    cell += STEP_X[i]! * height + STEP_Y[i]!
-    put(cell, total - windowCost[at]!)
+  if (end < 0 && choose) {
+    const chosen = choose(-1, 0)
+    if (chosen >= 0) end = placeInWindow(chosen)
   }
+  if (end < 0) return false
+  // Backwards from the end, and then turned around
+  traceCount = 0
+  for (let at = end; ;) {
+    const x = (at / WINDOW) | 0
+    put(firstCell + (loX + x) * height + loY + at - x * WINDOW, windowCost[at]!)
+    if (at === first) break
+    const i = windowStep[at]!
+    at -= STEP_X[i]! * WINDOW + STEP_Y[i]!
+  }
+  trace.subarray(0, traceCount).reverse()
+  traceCost.subarray(0, traceCount).reverse()
   return true
+}
+
+/** What a cell costs more where somebody stands */
+const EXTRA_UNIT = 40
+// The cells of the ground that have it for the moment, and what they were
+const underUnits: number[] = []
+const underCosts: number[] = []
+
+/**
+ * Makes the cells around one dear where a unit of this size would touch another one that stands still, for one search. forgetUnits takes it back.
+ * The ways themselves know no units, since those move. But near the start and near the end they are who they are.
+ */
+function noteUnits(ground: LargeGround, middle: number, obj: Object): void {
+  const sheet = ground.map.sheetOf(middle)
+  const { height, width, firstCell, cells: map } = sheet
+  const { radius, cells } = ground
+  const middleX = ((middle - firstCell) / height) | 0
+  const middleY = middle - firstCell - middleX * height
+  const half = WINDOW >> 1
+  const id = obj.getID()
+  for (let x = Math.max(middleX - half, 0); x <= Math.min(middleX + half, width - 1); x++) {
+    for (let y = Math.max(middleY - half, 0); y <= Math.min(middleY + half, height - 1); y++) {
+      if (map.m_flags[x * height + y] !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED || map.m_cells[x * height + y]!.getPosUnit() === id) continue
+      for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
+        for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, height - 1); j++) {
+          const cell = firstCell + i * height + j
+          const cost = cells[cell]!
+          if (cost === 0 || cost > EXTRA_UNIT + 1) continue
+          underUnits.push(cell)
+          underCosts.push(cost)
+          cells[cell] = cost + EXTRA_UNIT + 1
+        }
+      }
+    }
+  }
+}
+function forgetUnits(ground: LargeGround): void {
+  while (underUnits.length > 0) ground.cells[underUnits.pop()!] = underCosts.pop()!
 }
 
 /** What the straight line between two cells of a sheet costs, or NEVER if it meets a closed cell or costs more than `most` */
@@ -514,29 +585,8 @@ function moveCorner(ground: LargeGround, height: number, firstCell: number, at: 
 }
 
 /** The open cell nearest to this one from which a way leads to `part` (or anywhere if -1), at most `most` cells away, or -1 */
-function nearestOpen(ground: LargeGround, cell: number, part: number, most: number): number {
-  const sheet = ground.map.sheetOf(cell)
-  const { height, width, firstCell } = sheet
-  const x = ((cell - firstCell) / height) | 0
-  const y = cell - firstCell - x * height
-  let best = -1
-  let bestDistance = NEVER
-  for (let ring = 0; ring <= most && ring * ring < bestDistance; ring++) {
-    for (let i = Math.max(x - ring, 0); i <= Math.min(x + ring, width - 1); i++) {
-      const isEdge = i === x - ring || i === x + ring
-      for (let j = y - ring; j <= y + ring; j += isEdge || ring === 0 ? 1 : 2 * ring) {
-        if (j < 0 || j >= height) continue
-        const at = firstCell + i * height + j
-        if (!ground.cells[at]) continue
-        const distance = (i - x) * (i - x) + (j - y) * (j - y)
-        if (distance >= bestDistance || part >= 0 && partOf(ground, at) !== part) continue
-        bestDistance = distance
-        best = at
-      }
-    }
-  }
-  return best
-}
+const nearestOpen = (ground: LargeGround, cell: number, part: number, most: number): number =>
+  nearestWhere(ground, cell, most, at => ground.cells[at]! > 0 && (part < 0 || partOf(ground, at) === part))
 
 const outRadius = intRef()
 const outCenter = ref(false)
@@ -560,6 +610,32 @@ function cellAt(ground: LargeGround, layer: PathfindLayerEnum, pos: Coord3D, isC
   return sheet.firstCell + inX * sheet.height + inY
 }
 
+/** The cells of a straight line that lineCost has found free, into the trace */
+function traceLine(height: number, start: number, dx: number, dy: number): void {
+  const stepX = dx < 0 ? -height : height
+  const stepY = dy < 0 ? -1 : 1
+  dx = Math.abs(dx)
+  dy = Math.abs(dy)
+  const long = Math.max(dx, dy)
+  const short = Math.min(dx, dy)
+  let cell = start
+  let cost = 0
+  let part = long >> 1
+  traceCount = 0
+  put(start, 0)
+  for (let i = 0; i < long; i++) {
+    part += short
+    cost += STEP_STRAIGHT
+    if (part >= long) {
+      part -= long
+      cell += dx >= dy ? stepY : stepX
+      cost += STEP_DIAGONAL - STEP_STRAIGHT
+    }
+    cell += dx >= dy ? stepX : stepY
+    put(cell, cost)
+  }
+}
+
 /** The way from one cell to another, into the trace */
 function findTrace(ground: LargeGround, start: number, goal: number): boolean {
   const sheet = ground.map.sheetOf(start)
@@ -571,9 +647,7 @@ function findTrace(ground: LargeGround, start: number, goal: number): boolean {
     const dy = (goal - firstCell) % height - y
     const straight = STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy))
     if (lineCost(ground, height, start, dx, dy, straight) !== NEVER) {
-      traceCount = 0
-      put(start, 0)
-      if (goal !== start) put(goal, straight)
+      traceLine(height, start, dx, dy)
       return true
     }
     if (Math.abs(dx) <= NEAR && Math.abs(dy) <= NEAR && traceNear(ground, start, goal)) return true
@@ -592,26 +666,92 @@ export function isLargeWay(pathfinder: Pathfinder, obj: Object, to: Coord3D): bo
 
 /**
  * The way of a unit to a place, as a path like the original's, but with corners only. Where no way leads there it ends at the open cell nearest to the place, and null is for a unit that stands where nothing is open.
- * It looks at the ground and at no unit.
+ * It looks at the ground. Only who goes alone or is stuck also goes around those who stand near the start or near the end.
  */
 export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet: LocomotorSet, from: Coord3D, to: Coord3D): Path | null {
   const ground = largeGroundOf(pathfinder, obj, locomotorSet)
   const isCenter = outCenter.value
-  let start = cellAt(ground, obj.getLayer(), from, isCenter)
-  let goal = cellAt(ground, G.TheTerrainLogic!.getLayerForDestination(to), to, isCenter)
-  if (!ground.cells[start]) {
-    const goalPart = partOf(ground, goal)
-    let open = nearestOpen(ground, start, goalPart, 16)
-    if (open < 0) open = nearestOpen(ground, start, -1, 16)
-    if (open < 0) return null
-    start = open
-  }
-  const part = partOf(ground, start)
-  goal = largeCellOf(ground, G.TheTerrainLogic!.getLayerForDestination(to), to, isCenter, part)
+  const layer = G.TheTerrainLogic!.getLayerForDestination(to)
+  const start = startCell(ground, obj, from, isCenter, partOf(ground, cellAt(ground, layer, to, isCenter)))
+  if (start < 0) return null
+  const goal = largeCellOf(ground, layer, to, isCenter, partOf(ground, start))
   if (goal < 0 || !findTrace(ground, start, goal)) return null
-
   const ai = obj.getAIUpdateInterface()
   const lane = ai && ai.m_laneWidth > 0 && ai.m_laneX === to.x && ai.m_laneY === to.y ? ai.m_laneWidth : 0
+  if (lane === 0 || ai!.isBlockedAndStuck()) {
+    aroundUnits(ground, obj, true)
+    aroundUnits(ground, obj, false)
+  }
+  return makePath(ground, obj, from, isCenter, lane)
+}
+/** The cell of a unit, or where that is closed the nearest open one, if possible one from which a way leads to `part`. -1: there is none near. */
+function startCell(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, part: number): number {
+  const cell = cellAt(ground, obj.getLayer(), from, isCenter)
+  if (ground.cells[cell]) return cell
+  const open = nearestOpen(ground, cell, part, 16)
+  return open < 0 ? nearestOpen(ground, cell, -1, 16) : open
+}
+
+// A part of the trace while another one is searched
+let aside = new Int32Array(4096)
+let asideCost = new Int32Array(4096)
+let asideCount = 0
+function putAside(first: number, end: number): void {
+  if (end - first > aside.length) {
+    aside = new Int32Array(trace.length)
+    asideCost = new Int32Array(trace.length)
+  }
+  aside.set(trace.subarray(first, end))
+  asideCost.set(traceCost.subarray(first, end))
+  asideCount = end - first
+}
+/** Puts the part that lies aside in front of the trace, which begins with its last cell, or behind it, where its first cell is the last of the trace. */
+function join(isInFront: boolean): void {
+  const count = traceCount
+  if (isInFront) {
+    const more = asideCount - 1
+    const cost = asideCost[more]!
+    for (let i = 0; i < more; i++) put(0, 0)
+    trace.copyWithin(more, 0, count)
+    traceCost.copyWithin(more, 0, count)
+    for (let i = more; i < traceCount; i++) traceCost[i]! += cost
+    trace.set(aside.subarray(0, more))
+    traceCost.set(asideCost.subarray(0, more))
+  } else {
+    const cost = traceCost[count - 1]! - asideCost[0]!
+    for (let i = 1; i < asideCount; i++) put(aside[i]!, asideCost[i]! + cost)
+  }
+}
+
+/** If the trace leads through somebody who stands near its start (or its end), that part goes around him. The cells around those who stand stay dear until forgetUnits. */
+function aroundUnits(ground: LargeGround, obj: Object, isStart: boolean): void {
+  const end = isStart ? trace[0]! : trace[traceCount - 1]!
+  const sheet = ground.map.sheetOf(end)
+  const x = ((end - sheet.firstCell) / sheet.height) | 0
+  const y = end - sheet.firstCell - x * sheet.height
+  const isNear = (cell: number): boolean => {
+    if (ground.map.sheetOf(cell) !== sheet) return false
+    const cellX = ((cell - sheet.firstCell) / sheet.height) | 0
+    return Math.abs(cellX - x) <= NEAR && Math.abs(cell - sheet.firstCell - cellX * sheet.height - y) <= NEAR
+  }
+  noteUnits(ground, end, obj)
+  let count = 1
+  let isBlocked = false
+  for (; count < traceCount && isNear(isStart ? trace[count]! : trace[traceCount - 1 - count]!); count++) if (ground.cells[isStart ? trace[count]! : trace[traceCount - 1 - count]!]! > EXTRA_UNIT) isBlocked = true
+  if (!isBlocked) return
+  const from = isStart ? 0 : traceCount - count
+  const to = isStart ? count - 1 : traceCount - 1
+  if (isStart) putAside(to, traceCount)
+  else putAside(0, from + 1)
+  if (traceNear(ground, trace[from]!, trace[to]!)) return join(!isStart)
+  // It stays as it was.
+  if (isStart) return
+  traceCount = to + 1
+}
+
+/** The trace as a path, pulled taut. It ends what noteUnits has begun. */
+function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, lane: number): Path {
+  const { pathfinder } = ground.map
   const path = Path.newInstance()
   path.appendNode(from, obj.getLayer())
   path.markOptimized()
@@ -623,18 +763,18 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
     pullTaut(ground, first, last)
     if (lane > 0) takeLane(ground, sheet.height, sheet.firstCell, lane)
     const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
-    const from = first === 0 || isMap ? 1 : 0
-    const to = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
-    for (let i = from; i < to; i++) {
+    const begin = first === 0 || isMap ? 1 : 0
+    const end = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
+    for (let i = begin; i < end; i++) {
       pathfinder.adjustCoordToCell(cornerX[i]! + sheet.x, cornerY[i]! + sheet.y, isCenter, nodePos, sheet.layer)
       path.appendNode(nodePos, sheet.layer)
     }
     first = last + 1
   }
-  if (!path.getFirstNode()!.getNext()) {
-    // It is there already.
-    path.appendNode(placeOfCell(ground, goal, isCenter, nodePos), ground.map.sheetOf(goal).layer)
-  }
+  const goal = trace[traceCount - 1]!
+  // It is there already.
+  if (!path.getFirstNode()!.getNext()) path.appendNode(placeOfCell(ground, goal, isCenter, nodePos), ground.map.sheetOf(goal).layer)
+  forgetUnits(ground)
   return path
 }
 /** Where a unit stands that has this cell */
@@ -654,6 +794,120 @@ export function largeCellOf(ground: LargeGround, layer: PathfindLayerEnum, pos: 
 /** Can one go straight from this cell to another of its sheet? */
 export function isOpenBetween(ground: LargeGround, height: number, cell: number, dx: number, dy: number): boolean {
   return lineCost(ground, height, cell, dx, dy, NEVER - 1) !== NEVER
+}
+
+/** So many cells before the first place in range an attacker begins to look for its own. */
+const BEFORE = 16
+/** So far around that place it looks for one behind those who shoot already. It has to bring the unit nearer by so many cells, or it waits where it is. */
+const BEHIND = 48
+/** What a way to a place nearer to the victim may cost more */
+const LONGER = 150
+const WORTH_IT = 3
+
+/**
+ * The way to a place from which the weapon reaches the victim (or the position): along the way to it until it comes into range, and from there to the free place in range and in sight that is reached first, around those who
+ * stand there. Where all of them are taken it ends behind them. 'stays' if that is no nearer than where the unit is: it should ask again after a while. Null if no way leads nearer to the victim at all.
+ */
+export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomotorSet: LocomotorSet, victim: Object | null, victimPos: Coord3D, weapon: Weapon): Path | 'stays' | null {
+  const from = obj.getPosition()!
+  const target = victim ? victim.getPosition()! : victimPos
+  const ground = largeGroundOf(pathfinder, obj, locomotorSet)
+  const isCenter = outCenter.value
+  const radius = outRadius.value
+  const targetCell = cellAt(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter)
+  const start = startCell(ground, obj, from, isCenter, partOf(ground, targetCell))
+  if (start < 0) return null
+  const goal = largeCellOf(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter, partOf(ground, start))
+  if (goal < 0 || !findTrace(ground, start, goal)) return null
+
+  // Far off there is nothing to ask.
+  const reach = weapon.getAttackDistance(obj, victim, victimPos) + 3 * PATHFIND_CELL_SIZE_F
+  const looks = !victim || !victim.isSignificantlyAboveTerrain()
+  /** From the victim, squared */
+  const distanceOf = (cell: number): number => {
+    const sheet = ground.map.sheetOf(cell)
+    const x = ((cell - sheet.firstCell) / sheet.height) | 0
+    const dx = (x + sheet.x) * PATHFIND_CELL_SIZE_F + half - target.x
+    const dy = (cell - sheet.firstCell - x * sheet.height + sheet.y) * PATHFIND_CELL_SIZE_F + half - target.y
+    return dx * dx + dy * dy
+  }
+  const half = isCenter ? PATHFIND_CELL_SIZE_F / 2 : 0
+  const reaches = (cell: number): boolean => {
+    if (cell === start || distanceOf(cell) > reach * reach) return false
+    const pos = placeOfCell(ground, cell, isCenter, attackPos)
+    return weapon.isGoalPosWithinAttackRange(obj, pos, victim, victimPos) && !(looks && pathfinder.isAttackViewBlockedByObstacle(obj, pos, victim, victimPos))
+  }
+  const isFree = (cell: number): boolean => {
+    const sheet = ground.map.sheetOf(cell)
+    const x = ((cell - sheet.firstCell) / sheet.height) | 0
+    return pathfinder.checkDestination(obj, x + sheet.x, cell - sheet.firstCell - x * sheet.height + sheet.y, sheet.layer, radius, isCenter)
+  }
+  let first = 0
+  while (first < traceCount && !reaches(trace[first]!)) ++first
+  // Nothing on the way: it stands too near, or no place near the victim is in sight. Look around where it stands or where it would come to.
+  const isOnWay = first < traceCount
+  if (!isOnWay) first = (target.x - from.x) * (target.x - from.x) + (target.y - from.y) * (target.y - from.y) < reach * reach ? 0 : traceCount - 1
+  // With a group behind it goes in deeper.
+  const ai = obj.getAIUpdateInterface()!
+  if (isOnWay && victim && ai.m_depthFor === victim.getID()) for (let deeper = ai.m_depth; deeper > 0 && first + 1 < traceCount && reaches(trace[first + 1]!); deeper--) ++first
+  const place = trace[first]!
+  const turn = Math.max(0, first - BEFORE)
+  putAside(0, turn + 1)
+  noteUnits(ground, trace[turn]!, obj)
+  const near = isOnWay ? (Math.sqrt(distanceOf(place)) + PATHFIND_CELL_SIZE_F) ** 2 : NEVER
+  // The first that is as near to the victim as the place on the way. If that takes long, the first at all.
+  let any = -1
+  let anyCost = 0
+  const choose = (cell: number, cost: number): number => {
+    if (cell < 0 || any >= 0 && cost > anyCost + LONGER) return any
+    const distance = distanceOf(cell)
+    if (distance > reach * reach || any >= 0 && distance > near || !isFree(cell) || !reaches(cell)) return -1
+    if (distance <= near) return cell
+    any = cell
+    anyCost = cost
+    return -1
+  }
+  if (traceTo(ground, trace[turn]!, choose)) {
+    join(true)
+    return makePath(ground, obj, from, isCenter, 0)
+  }
+  forgetUnits(ground)
+  if (!isOnWay) return null
+  const part = partOf(ground, start)
+  const behind = nearestWhere(ground, place, BEHIND, cell => ground.cells[cell]! > 0 && isFree(cell) && partOf(ground, cell) === part)
+  if (behind < 0 || ground.map.sheetOf(behind) !== ground.map.sheetOf(start) || apart(ground, behind, place) + WORTH_IT > apart(ground, start, place)) return 'stays'
+  return largeFindPath(pathfinder, obj, locomotorSet, from, placeOfCell(ground, behind, isCenter, attackPos))
+}
+/** How far two cells of a sheet are from each other, in cells */
+function apart(ground: LargeGround, a: number, b: number): number {
+  const { height, firstCell } = ground.map.sheetOf(a)
+  const x = (((a - firstCell) / height) | 0) - (((b - firstCell) / height) | 0)
+  const y = (a - firstCell) % height - (b - firstCell) % height
+  return Math.sqrt(x * x + y * y)
+}
+const attackPos = new Coord3D()
+
+/** The cell nearest to this one for which `is` says yes, at most `most` away in both directions, or -1 */
+function nearestWhere(ground: LargeGround, cell: number, most: number, is: (cell: number) => boolean): number {
+  const { height, width, firstCell } = ground.map.sheetOf(cell)
+  const x = ((cell - firstCell) / height) | 0
+  const y = cell - firstCell - x * height
+  let best = -1
+  let bestDistance = NEVER
+  for (let ring = 0; ring <= most && ring * ring < bestDistance; ring++) {
+    for (let i = Math.max(x - ring, 0); i <= Math.min(x + ring, width - 1); i++) {
+      const isEdge = i === x - ring || i === x + ring
+      for (let j = y - ring; j <= y + ring; j += isEdge || ring === 0 ? 1 : 2 * ring) {
+        if (j < 0 || j >= height) continue
+        const distance = (i - x) * (i - x) + (j - y) * (j - y)
+        const at = firstCell + i * height + j
+        if (distance >= bestDistance || !is(at)) continue
+        bestDistance = distance
+        best = at
+      }
+    }
+  }
+  return best
 }
 
 /** So many cells ahead a unit looks for walls. */
@@ -798,4 +1052,6 @@ export class LargeQueue {
   }
   /** So many get their way in one frame: thousands within a second. */
   get share(): number { return Math.max(80, this.waiting.size >> 4) }
+  /** But no more when the searches among those who stand around have looked at so many cells. */
+  static readonly CELLS = 40000
 }

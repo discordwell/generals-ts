@@ -64,6 +64,33 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
   return all
 }
 
+/** So many cells wide is the front of a group that attacks one victim. */
+const FRONT = 24
+
+/** Who attacks a victim together stops row behind row: the nearest go in so far that all rows behind them come into range too. */
+export function placeAttackers(units: readonly Object[], victim: Object): void {
+  const pathfinder = G.TheAI!.pathfinder()!
+  const { x, y } = victim.getPosition()!
+  const list = units.map((unit, number) => {
+    const pos = unit.getPosition()!
+    return { unit, distance: (pos.x - x) * (pos.x - x) + (pos.y - y) * (pos.y - y), number }
+  }).sort((a, b) => a.distance - b.distance || a.number - b.number)
+  let depth = 0
+  let room = FRONT
+  for (const { unit } of list.reverse()) {
+    pathfinder.getRadiusAndCenter(unit, outRadius, outCenter)
+    const width = 2 * outRadius.value + (outCenter.value ? 1 : 0)
+    if (room < width) {
+      depth += width
+      room = FRONT
+    }
+    room -= width
+    const ai = unit.getAIUpdateInterface()!
+    ai.m_depthFor = victim.getID()
+    ai.m_depth = depth
+  }
+}
+
 /** Rows from front to back, and in each row from one side to the other */
 function inRows(list: { along: number; across: number; number: number }[], inRow: number): void {
   list.sort((a, b) => b.along - a.along || a.number - b.number)

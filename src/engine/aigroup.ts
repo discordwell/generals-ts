@@ -23,7 +23,7 @@ import {
   G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
   PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
-  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces } from './all.ts'
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces, placeAttackers } from './all.ts'
 
 const fround = Math.fround
 
@@ -1321,24 +1321,33 @@ export class AIGroup extends Snapshot {
     }
   }
 
-  /** Not in the C++: in a large battle each unit on the ground gets a place of its own in a block around the goal. Returns those that did. */
-  private moveLargeGroup(pos: Coord3D, addWaypoint: boolean, cmdSource: CommandSourceType): Set<Object> {
+  /** Not in the C++: the units that move on the ground */
+  private getLargeGroup(): Object[] {
     const units: Object[] = []
     for (let i = this.m_memberList.first; i; i = i.next) {
-      if (i.obj.isDisabledByType(DisabledType.DISABLED_HELD) || i.obj.isKindOf(KindOfType.KINDOF_IMMOBILE) || !i.obj.getAI()?.isDoingGroundMovement()) continue
-      G.TheAI!.pathfinder()!.removeGoal(i.obj)
-      units.push(i.obj)
+      if (!i.obj.isDisabledByType(DisabledType.DISABLED_HELD) && !i.obj.isKindOf(KindOfType.KINDOF_IMMOBILE) && i.obj.getAI()?.isDoingGroundMovement()) units.push(i.obj)
     }
-    if (units.length === 0) return new Set()
+    return units
+  }
+  /** Not in the C++: in a large battle each unit on the ground gets a place of its own in a block around the goal. */
+  private placeLargeGroup(pos: Coord3D): { unit: Object; pos: Coord3D }[] {
+    const units = this.getLargeGroup()
+    if (units.length === 0) return []
+    for (const unit of units) G.TheAI!.pathfinder()!.removeGoal(unit)
     const goal = pos.clone()
     if (!RTS.GENERALS) clampWaypointPosition(goal, REAL_TO_INT(STD_WAYPOINT_CLAMP_MARGIN))
-    for (const { unit, pos: place } of largeGroupPlaces(units, goal)) {
+    return largeGroupPlaces(units, goal)
+  }
+  /** Sends them there and returns them. */
+  private moveLargeGroup(pos: Coord3D, addWaypoint: boolean, cmdSource: CommandSourceType): Set<Object> {
+    const placed = this.placeLargeGroup(pos)
+    for (const { unit, pos: place } of placed) {
       unit.setFormationID(FormationID.NO_FORMATION_ID)
       this.delayMoodCheck(unit, cmdSource)
       if (addWaypoint) unit.getAI()!.aiFollowPathAppend(place, cmdSource)
       else unit.getAI()!.aiMoveToPosition(place, cmdSource)
     }
-    return new Set(units)
+    return new Set(placed.map(({ unit }) => unit))
   }
 
   /** Move to given position(s) */
@@ -1695,6 +1704,7 @@ export class AIGroup extends Snapshot {
     }
 
     iter.sort(IterOrderType.ITER_SORTED_NEAR_TO_FAR)
+    if (Large.on) placeAttackers(this.getLargeGroup(), victim)
     // Works better if you let the near units get the first paths... jba.
     for (let theUnit = iter.first(); theUnit; theUnit = iter.next()) {
       //Determine if this object is a garrisoned container capable of firing!
@@ -1796,9 +1806,15 @@ export class AIGroup extends Snapshot {
 
   /** Attack move to a location */
   groupAttackMoveToPosition(pos: Coord3D | null, maxShotsToFire: Int, cmdSource: CommandSourceType): void {
+    const placed = Large.on ? this.placeLargeGroup(pos!) : []
+    for (const { unit, pos: place } of placed) {
+      if (unit.isAbleToAttack()) unit.getAI()!.aiAttackMoveToPosition(place, maxShotsToFire, cmdSource)
+      else unit.getAI()!.aiMoveToPosition(place, cmdSource)
+    }
+    const isPlaced = new Set(placed.map(({ unit }) => unit))
     for (let i = this.m_memberList.first; i; i = i.next) {
       const ai = i.obj.getAIUpdateInterface()
-      if (ai) {
+      if (ai && !isPlaced.has(i.obj)) {
         if (i.obj.isAbleToAttack()) ai.aiAttackMoveToPosition(pos, maxShotsToFire, cmdSource)
         else ai.aiMoveToPosition(pos, cmdSource)
       }
