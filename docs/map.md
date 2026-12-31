@@ -33,7 +33,7 @@ The page's own thread (`page/main.ts`) shows the picture, plays the sound and he
 6. The messages of the window come last: the engine reads them when `GameEngine.update()` is done, as in the C++.
 
 With more than 30 pictures a second, `FramePacer` (`framepacer.ts`) puts pictures between two frames of the logic. The logic does not notice.
-What else a player of today expects beside the original, such as a higher camera on wide screens and a few more keys, is in `comfort.ts`. It is off until the page's settings switch it on, so every comparison sees the original.
+What else a player of today expects beside the original, such as a higher camera on wide screens, texts that stay in their windows, windows that are no wider than 16:9 and a few more keys, is in `comfort.ts`. It is off until the page's settings switch it on, so every comparison sees the original.
 
 The original reads the models of a kind of object when the first one is made, and the picture stands still for that long. Here `readahead.ts` reads them in the loading screen and in the time that is left between two frames.
 Which frames take long all the same, and why, say `node judge/port.ts ... --speed 1000 --slow 16` for the logic and `node tools/drawing.ts ... --whole --slow 16` for a round with its picture.
