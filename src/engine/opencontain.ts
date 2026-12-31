@@ -120,7 +120,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
   isDisplayedOnControlBar(): boolean { return untranslated('OpenContain::isDisplayedOnControlBar') }
   getExtraSlotsInUse(): number { return untranslated('OpenContain::getExtraSlotsInUse') }
   isKickOutOnCapture(): boolean { return untranslated('OpenContain::isKickOutOnCapture') }
-  iterateContained(func: ((...args: any[]) => any) | null, userData: void | null, reverse: boolean): void { return untranslated('OpenContain::iterateContained') }
+  iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void { return untranslated('OpenContain::iterateContained') }
   getContainCount(): number { return untranslated('OpenContain::getContainCount') }
   getContainedItemsList(): (Object | null)[] | null { return untranslated('OpenContain::getContainedItemsList') }
   friend_getRider(): Object | null { return untranslated('OpenContain::friend_getRider') }

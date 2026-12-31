@@ -16,27 +16,137 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SupplyCenterDockUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SupplyCenterDockUpdate.cpp and SupplyCenterDockUpdate.h.
 
-import { DockUpdate, DockUpdateInterface, DockUpdateModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  Coord3D, DockUpdate, type DockUpdateInterface, DockUpdateModuleData, type FieldParse, G, GameMakeColor, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes,
+  StaticNameKey, type Thing, type UpdateSleepTime, type Xfer, format, ref,
+} from './all.ts'
+
+const { OBJECT_STATUS_CAN_STEALTH, OBJECT_STATUS_DETECTED, OBJECT_STATUS_STEALTHED } = ObjectStatusTypes
+
+const nk = new StaticNameKey('SupplyCenterDockUpdate')
 
 export class SupplyCenterDockUpdateModuleData extends DockUpdateModuleData {
-  m_grantTemporaryStealthFrames: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof DockUpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SupplyCenterDockUpdateModuleData::buildFieldParse') }
+  m_grantTemporaryStealthFrames = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    DockUpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<SupplyCenterDockUpdateModuleData>[] = [
+  ['GrantTemporaryStealth', INI.parseDurationUnsignedInt, null, 'm_grantTemporaryStealthFrames'],
+  [null, null, null, 0],
+]
+
+/** The action of this dock update is taking boxes and turning them into money for my ownerplayer */
 export class SupplyCenterDockUpdate extends DockUpdate {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DockUpdate>)); untranslated('SupplyCenterDockUpdate::SupplyCenterDockUpdate') }
-  override destroy(): void { return untranslated('SupplyCenterDockUpdate::~SupplyCenterDockUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SupplyCenterDockUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SupplyCenterDockUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SupplyCenterDockUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SupplyCenterDockUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('SupplyCenterDockUpdate::loadPostProcess') }
-  getSupplyCenterDockUpdateModuleData(): SupplyCenterDockUpdateModuleData | null { return untranslated('SupplyCenterDockUpdate::getSupplyCenterDockUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SupplyCenterDockUpdate::friend_newModuleData') }
-  override getDockUpdateInterface(): DockUpdateInterface | null { return untranslated('SupplyCenterDockUpdate::getDockUpdateInterface') }
-  override action(docker: Object | null, drone?: Object | null): boolean { return untranslated('SupplyCenterDockUpdate::action') }
-  override update(): UpdateSleepTime { return untranslated('SupplyCenterDockUpdate::update') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new SupplyCenterDockUpdate(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getSupplyCenterDockUpdateModuleData(): SupplyCenterDockUpdateModuleData {
+    return this.getModuleData() as SupplyCenterDockUpdateModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SupplyCenterDockUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SupplyCenterDockUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override getDockUpdateInterface(): DockUpdateInterface | null {
+    return this
+  }
+
+  override action(docker: Object | null, drone: Object | null = null): boolean {
+    const data = this.getSupplyCenterDockUpdateModuleData()
+    if (docker!.getAIUpdateInterface() === null) return false
+
+    const supplyTruckAI = docker!.getAIUpdateInterface()!.getSupplyTruckAIInterface()
+    if (supplyTruckAI === null) return false
+
+    let value = 0
+    const ownerPlayer = this.getObject()!.getControllingPlayer()!
+    while (supplyTruckAI.loseOneBox()) value = (value + ownerPlayer.getSupplyBoxValue()) >>> 0
+
+    // Add money boost from upgrades that give extra money
+    value = (value + supplyTruckAI.getUpgradedSupplyBoost()) >>> 0
+
+    if (value > 0) {
+      const ownerPlayerMoney = ownerPlayer.getMoney()!
+      ownerPlayerMoney.deposit(value)
+      ownerPlayer.getScoreKeeper()!.addMoneyEarned(value)
+
+      if (data.m_grantTemporaryStealthFrames > 0) {
+        const stealth = docker!.getStealth()
+        // Only grant temporary stealth to the default stealth update. It's
+        // possible that another type of stealth was granted... like the
+        // GPS scrambler. We want that to take precendence.
+        if (this.getObject()!.testStatus(OBJECT_STATUS_STEALTHED)) {
+          if (stealth && (stealth.isTemporaryGrant() || !docker!.testStatus(OBJECT_STATUS_CAN_STEALTH))) stealth.receiveGrant(true, data.m_grantTemporaryStealthFrames)
+        }
+      }
+    }
+
+    let displayMoney = value > 0
+    if (this.getObject()!.testStatus(OBJECT_STATUS_STEALTHED)) {
+      // OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
+      if (!this.getObject()!.isLocallyControlled() && !this.getObject()!.testStatus(OBJECT_STATUS_DETECTED)) displayMoney = false
+    }
+
+    if (displayMoney) {
+      // OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
+      // Setup info for adding a floating text
+      const pos = new Coord3D()
+      const moneys = format(G.TheGameText!.fetch('GUI:AddCash'), value)
+      const dockerPos = docker!.getPosition()!
+      pos.x = dockerPos.x
+      pos.y = dockerPos.y
+      pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+      const color = ownerPlayer.getPlayerColor() | GameMakeColor(0, 0, 0, 230)
+
+      G.TheInGameUI!.addFloatingText(moneys, pos, color)
+    }
+
+    return false
+  }
+
+  override update(): UpdateSleepTime {
+    // extend
+    const result = super.update()
+
+    return result
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }
