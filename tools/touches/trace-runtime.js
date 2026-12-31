@@ -16,7 +16,7 @@ let on = false, frame = 0
 const OUTSIDE = { kind: kindOf('outside'), owner: null, frame: -1 }
 let turn = OUTSIDE
 const flow = new Map(), stale = new Map(), again = new Map(), done = new Map(), asked = new Map(), drawn = new Map()
-/** How deep the turn stands in what it does to others, and how often each such deed was done: TRACE_DEEDS is a file with their names, { "Object.attemptDamage": "damage", ... }. */
+/** How deep the turn stands in what it does to others (judge/deeds.ts), and how often each such deed was done. */
 let deep = 0
 const deeds = new Map(), seen = new Map(), after = new Map()
 const add = (map, key) => map.set(key, (map.get(key) ?? 0) + 1)
@@ -145,17 +145,16 @@ part(E.ScriptEngine, 'update'); part(E.TerrainLogic, 'update'); part(E.GameLogic
 part(E.Player, 'update', 'Player.update', p => p); part(E.BuildAssistant, 'update'); part(E.PartitionManager, 'update'); part(E.GameLogic, 'processDestroyList')
 part(E.WeaponStore, 'update'); part(E.VictoryConditions, 'update')
 
-if (process.env.TRACE_DEEDS) for (const [name, kind] of Object.entries(JSON.parse(readFileSync(process.env.TRACE_DEEDS, 'utf8')))) {
-  const [cls, method] = name.split('.'), prototype = E[cls]?.prototype
-  if (!prototype || !Object.hasOwn(prototype, method) || typeof prototype[method] !== 'function') continue
-  const old = prototype[method], number = kindOf(`deed ${kind}`)
-  prototype[method] = function (...args) {
+const { eachDeed } = await import(join(import.meta.dirname, 'judge/deeds.js'))
+eachDeed((name, kind, old) => {
+  const number = kindOf(`deed ${kind}`)
+  return function (...args) {
     if (!on) return old.apply(this, args)
     if (deep === 0) add(deeds, `${turn.kind} ${number} ${name}`)
     deep++
     try { return old.apply(this, args) } finally { deep-- }
   }
-}
+})
 
 process.on('exit', () => {
   if (!out) return

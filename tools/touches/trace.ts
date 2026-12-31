@@ -9,6 +9,8 @@
  *   flow    a turn reads what another turn of the same frame has written: who comes first matters
  *   stale   a turn writes what another turn of the same frame has read already: the other way round it would have seen the new value
  *   again   a turn reads what it has written itself, of somebody else than its own unit
+ *   after   the same, but what is read was written by a deed (judge/deeds.ts) and is read outside of any
+ *   seen    what a turn's own code, outside of deeds, reads of others
  */
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'

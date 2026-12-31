@@ -13,6 +13,7 @@
  * --scripts 15:40 runs every script of the map, one in 15 frames, beginning with the 40th: judge/scripts.ts.
  * --view gives the game a camera, which its scripts move: judge/view.ts.
  * --maps maps lets a skirmish be played on the maps in that folder too, each in a folder with its name: those of tools/maps.ts.
+ * --turns, --parts, --holes and --deeds leave parts of the engine out, to compare one that is not whole yet: judge/holes.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -20,6 +21,7 @@ import { parseArgs } from 'node:util'
 import { G, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
+import { makeHoles } from './holes.ts'
 import { mountMaps } from './maps.ts'
 import { Speed } from './speed.ts'
 import { runScript, scriptsRun } from './scripts.ts'
@@ -27,7 +29,8 @@ import { giveOrders, start as begin } from './start.ts'
 import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
-  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
+  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' },
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -58,6 +61,8 @@ begin(what)
 G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
 const dump = values.dump ? new XferJudge(textFile(values.dump), values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws'], values.view ? viewState : null) : null
+const deeds = values.deeds ? textFile(values.deeds) : undefined
+if (values.turns || values.parts || values.holes) makeHoles({ turns: values.turns, parts: values.parts, holes: values.holes, out: deeds }, () => G.TheGameLogic!.isInGame() && (what.startsWith('load ') || G.TheGameLogic!.getFrame() > 0))
 const speed = values.speed ? new Speed(Number(values.speed), values.profile, values.slow) : null
 const last = Number(values.last ?? Infinity)
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.
