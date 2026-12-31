@@ -30,7 +30,7 @@ export class WinTimeStamp {
   m_highTimeStamp: number = 0
 }
 
-export class WaypointMap {
+export class WaypointMap extends Map<string, Coord3D> {
   m_numStartSpots: number = 0
   update(): void { return untranslated('WaypointMap::update') }
 }

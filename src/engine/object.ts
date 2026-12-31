@@ -230,9 +230,9 @@ export class Object extends Thing implements Snapshot {
   getLayer(): PathfindLayerEnum { return untranslated('Object::getLayer') }
   setDestinationLayer(layer: PathfindLayerEnum): void { return untranslated('Object::setDestinationLayer') }
   getDestinationLayer(): PathfindLayerEnum { return untranslated('Object::getDestinationLayer') }
-  prependToList(pListHead: Object | null): void { return untranslated('Object::prependToList') }
-  removeFromList(pListHead: Object | null): void { return untranslated('Object::removeFromList') }
-  isInList(pListHead: Object | null): boolean { return untranslated('Object::isInList') }
+  prependToList(pListHead: Ref<Object | null>): void { return untranslated('Object::prependToList') }
+  removeFromList(pListHead: Ref<Object | null>): void { return untranslated('Object::removeFromList') }
+  isInList(pListHead: Ref<Object | null>): boolean { return untranslated('Object::isInList') }
   friend_deleteInstance(): void { return untranslated('Object::friend_deleteInstance') }
   friend_setPartitionData(pd: PartitionData | null): void { return untranslated('Object::friend_setPartitionData') }
   friend_getPartitionData(): PartitionData | null { return untranslated('Object::friend_getPartitionData') }

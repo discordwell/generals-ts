@@ -16,19 +16,402 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/GameLogic.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GameLogic.h and GameLogic.cpp.
+//
+// Left out: the settings of the floating point unit (setFPMode), since every float is rounded by hand; the copy protection of frame 1024, as in the reference;
+// GameSpy; Sleep, since JavaScript cannot wait; validateSleepyUpdate, which is empty in a release build; and inCRCGen, which only the CRC's log reads.
 
-import { BuildableStatus, CommandButton, CommandList, Drawable, GameLogic_Dispatch, GhostObjectManager, LoadScreen, Object, ObjectID, ObjectStatusMaskType, type Ref, Snapshot, SubsystemInterface, Team, TerrainLogic, ThingTemplate, UpdateModule, WindowLayout, Xfer, untranslated } from './all.ts'
+import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameMessage, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString, untranslated } from './all.ts'
 
-export interface GameLogic extends GameLogic_Dispatch {}
+const fround = Math.fround
+const FLT_MAX = 3.4028234663852886e38
+
+/** Loading screen bar progress */
+const LOAD_PROGRESS_START = 0
+const LOAD_PROGRESS_POST_PARTICLE_INI_LOAD = LOAD_PROGRESS_START + 1
+const LOAD_PROGRESS_POST_LOAD_MAP = LOAD_PROGRESS_POST_PARTICLE_INI_LOAD + 1
+const LOAD_PROGRESS_SIDE_POPULATION = LOAD_PROGRESS_POST_LOAD_MAP + 1
+const LOAD_PROGRESS_POST_SIDE_LIST_INIT = LOAD_PROGRESS_SIDE_POPULATION + 1 + MAX_SLOTS
+const LOAD_PROGRESS_POST_PLAYER_LIST_RESET = LOAD_PROGRESS_POST_SIDE_LIST_INIT + 1
+const LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP = LOAD_PROGRESS_POST_PLAYER_LIST_RESET + 1
+const LOAD_PROGRESS_POST_VICTORY_CONDITION_SETUP = LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP + 2
+const LOAD_PROGRESS_POST_VICTORY_CONDITION_SET_VICTORY_CONDITION = LOAD_PROGRESS_POST_VICTORY_CONDITION_SETUP + 1
+const LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET = LOAD_PROGRESS_POST_VICTORY_CONDITION_SET_VICTORY_CONDITION + 1
+const LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP = LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET + 1
+const LOAD_PROGRESS_POST_BRIDGE_LOAD = LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP + 1
+const LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP = LOAD_PROGRESS_POST_BRIDGE_LOAD + 1
+const LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS = LOAD_PROGRESS_POST_BRIDGE_LOAD + 1
+const LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS = 80
+const LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS + 1
+const LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS + MAX_SLOTS + 1
+const LOAD_PROGRESS_POST_PRELOAD_ASSETS = LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS + 1
+const LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1
+const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1
+const LOAD_PROGRESS_END = 100
+
+/** Timeout we wait for when we've completed our Load */
+const PROGRESS_COMPLETE_TIMEOUT = 60000
+
+const MAX_SUO = 256
+/** Of the object that processDestroyList is at. */
+const sleepyUpdatesForThisObject: UpdateModule[] = []
+
+function findNamedWaypoint(name: string): Waypoint | null {
+  for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) if (way.getName() === name) return way
+  return null
+}
+
+/** `pos` is moved to where the object could be put. */
+function placeObjectAtPosition(objectTemplateName: string, pos: Coord3D, pPlayer: Player): Object | null {
+  const btt = G.TheThingFactory!.findTemplate(objectTemplateName)
+
+  const obj = G.TheThingFactory!.newObject(btt, pPlayer.getDefaultTeam())
+  if (obj) {
+    obj.setOrientation(obj.getTemplate()!.getPlacementViewAngle())
+    obj.setPosition(pos)
+
+    const team = pPlayer.getDefaultTeam()
+    // Now onCreates were called at the constructor.  This magically created
+    // thing needs to be considered as Built for Game specific stuff.
+    for (const m of obj.getBehaviorModules()) {
+      const create = m.getCreate()
+      if (!create) continue
+      create.onBuildComplete()
+    }
+
+    // Since the team now has members, activate it.
+    // srj sez: team should not be null, but could be for ill-formed user maps. so don't crash.
+    if (team) team.setActive()
+    G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
+    if (obj.getAIUpdateInterface() && !obj.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+      if (G.TheAI!.pathfinder()!.adjustDestination(obj, obj.getAIUpdateInterface()!.getLocomotorSet(), pos)) {
+        G.TheAI!.pathfinder()!.updateGoal(obj, pos, PathfindLayerEnum.LAYER_GROUND) // Units always start on the ground for now.  jba.
+        obj.setPosition(pos)
+      }
+    }
+  }
+
+  return obj
+}
+
+function placeNetworkBuildingsForPlayer(pSlot: GameSlot, pPlayer: Player, pTemplate: PlayerTemplate): void {
+  const startPos = pSlot.getStartPos()
+  const waypoint = findNamedWaypoint(`Player_${startPos + 1}_Start`) // start pos waypoints are 1-based
+  const rallyWaypoint = findNamedWaypoint(`Player_${startPos + 1}_Rally`)
+  if (!waypoint) return
+
+  const pos = waypoint.getLocation()!.clone()
+  pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+
+  const buildingTemplateName = pTemplate.getStartingBuilding()
+  if (buildingTemplateName === '') return
+
+  const conYard = placeObjectAtPosition(buildingTemplateName, pos, pPlayer)
+  if (!conYard) return
+
+  pPlayer.onStructureCreated(null, conYard)
+  pPlayer.onStructureConstructionComplete(null, conYard, false)
+
+  pos.y = fround(pos.y - fround(conYard.getGeometryInfo().getBoundingSphereRadius() / 2))
+  pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+
+  if (rallyWaypoint) {
+    pos.set(rallyWaypoint.getLocation()!)
+    pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+  }
+
+  for (let i = 0; i < MAX_MP_STARTING_UNITS; ++i) {
+    const objName = pTemplate.getStartingUnit(i)
+    if (objName !== '') {
+      const objPos = pos.clone()
+      const options = new FindPositionOptions()
+      options.minRadius = fround(conYard.getGeometryInfo().getBoundingSphereRadius() * fround(0.7))
+      options.maxRadius = fround(conYard.getGeometryInfo().getBoundingSphereRadius() * fround(1.3))
+      G.ThePartitionManager!.update()
+      const foundPos = G.ThePartitionManager!.findPositionAround(pos, options, objPos)
+      if (foundPos) {
+        const unit = placeObjectAtPosition(objName, objPos, pPlayer)
+        if (unit) pPlayer.onUnitCreated(null, unit)
+      }
+    }
+  }
+}
+
+export function handleNameChange(mapObj: MapObject): void {
+  if (mapObj.getName() === 'AmericaTankLeopard') {
+    mapObj.setName('AmericaTankCrusader')
+    const thingTemplate = G.TheThingFactory!.findTemplate(mapObj.getName())
+    mapObj.setThingTemplate(thingTemplate)
+  }
+  if (mapObj.getName() === 'AmericaVehicleHumVee') {
+    mapObj.setName('AmericaVehicleHumvee')
+    const thingTemplate = G.TheThingFactory!.findTemplate(mapObj.getName())
+    mapObj.setThingTemplate(thingTemplate)
+  }
+}
+
+/**
+ * In QuickMatch, people can possibly set preferred color and house.
+ * Here, we check for collisions in the color choice.  If there is a
+ * collision, the first player will get the color, and the other(s)
+ * will map to random.
+ */
+function checkForDuplicateColors(game: GameInfo | null): void {
+  if (!game) return
+
+  for (let i = MAX_SLOTS - 1; i >= 0; --i) {
+    const slot = game.getSlot(i)
+
+    if (!slot || !slot.isOccupied()) continue
+
+    const colorIdx = slot.getColor()
+    if (colorIdx < 0 || colorIdx >= G.TheMultiplayerSettings!.getNumColors()) continue // don't need to fix up random ones
+
+    slot.setColor(-1)
+    if (!game.isColorTaken(colorIdx)) slot.setColor(colorIdx) // we were the only one using the color.  it is safe to keep using it.
+  }
+}
+
+/** The reference asks no challenge generals where there are none, as without a client. */
+function startsLocked(pt: PlayerTemplate): boolean {
+  const general = G.TheChallengeGenerals ? G.TheChallengeGenerals.getGeneralByTemplateName(pt.getName()) : null
+  return general ? !general.isStartingEnabled() : false
+}
+
+function populateRandomSideAndColor(game: GameInfo | null): void {
+  if (!game) return
+
+  const startSlots: number[] = []
+  for (let i = 0; i < G.ThePlayerTemplateStore!.getPlayerTemplateCount(); ++i) {
+    const ptTest = G.ThePlayerTemplateStore!.getNthPlayerTemplate(i)
+    if (!ptTest || ptTest.getStartingBuilding() === '') continue
+
+    if (game.oldFactionsOnly() && !ptTest.isOldFaction()) continue
+
+    // Prevent from selecting the disabled Generals.
+    if (startsLocked(ptTest)) continue
+
+    startSlots.push(i)
+  }
+
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = game.getSlot(i)
+
+    if (!slot || !slot.isOccupied()) continue
+
+    // clean up random factions
+    let playerTemplateIdx = slot.getPlayerTemplate()
+    while (playerTemplateIdx !== PLAYERTEMPLATE_OBSERVER && (playerTemplateIdx < 0 || playerTemplateIdx >= G.ThePlayerTemplateStore!.getPlayerTemplateCount())) {
+      // our RNG is basically shit -- horribly nonrandom at the start of the sequence.
+      // get a few values at random to get rid of the dreck.
+      // there's no mathematical basis for this, but empirically, it helps a lot.
+      const silly = GetGameLogicRandomSeed() % 7
+      for (let poo = 0; poo < silly; ++poo) GameLogicRandomValue(0, 1) // ignore result
+      const idxIdx = GameLogicRandomValue(0, 1000) % startSlots.length
+      playerTemplateIdx = startSlots[idxIdx]!
+      const pt = G.ThePlayerTemplateStore!.getNthPlayerTemplate(playerTemplateIdx)
+      if (!pt || pt.getStartingBuilding() === '') playerTemplateIdx = -1 // only pick playable factions
+      else slot.setPlayerTemplate(playerTemplateIdx)
+    }
+
+    let colorIdx = slot.getColor()
+    if (colorIdx < 0 || colorIdx >= G.TheMultiplayerSettings!.getNumColors()) {
+      while (colorIdx === -1) {
+        colorIdx = GameLogicRandomValue(0, G.TheMultiplayerSettings!.getNumColors() - 1)
+        if (game.isColorTaken(colorIdx)) colorIdx = -1
+      }
+      slot.setColor(colorIdx)
+    }
+  }
+}
+
+function populateRandomStartPosition(game: GameInfo | null): void {
+  if (!game) return
+
+  let numPlayers = MAX_SLOTS
+  const md = G.TheMapCache!.findMap(game.getMap())
+  if (md) numPlayers = md.m_numPlayers
+
+  // generate a map of start spot distances
+  const startSpotDistance: number[][] = []
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    startSpotDistance[i] = []
+    for (let j = 0; j < MAX_SLOTS; ++j) {
+      if (i !== j && i < numPlayers && j < numPlayers) {
+        const p1 = md?.m_waypoints.get(`Player_${i + 1}_Start`)
+        const p2 = md?.m_waypoints.get(`Player_${j + 1}_Start`)
+        if (!p1 || !p2) {
+          // couldn't find a waypoint.  must be kinda far away.
+          startSpotDistance[i]![j] = 1000000
+        } else {
+          const x = fround(p1.x - p2.x)
+          const y = fround(p1.y - p2.y)
+          startSpotDistance[i]![j] = fround(Math.sqrt(fround(fround(x * x) + fround(y * y))))
+        }
+      } else {
+        startSpotDistance[i]![j] = 0 // not gonna need this
+      }
+    }
+  }
+
+  // see if a start spot has been chosen at all yet
+  let hasStartSpotBeenPicked = false
+  const taken: boolean[] = []
+  for (let i = 0; i < MAX_SLOTS; ++i) taken[i] = i < numPlayers ? false : true
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = game.getSlot(i)
+
+    if (!slot || !slot.isOccupied() || slot.getPlayerTemplate() === PLAYERTEMPLATE_OBSERVER) continue
+
+    const posIdx = slot.getStartPos()
+    if (posIdx >= 0 || posIdx >= numPlayers) {
+      hasStartSpotBeenPicked = true
+      taken[posIdx] = true
+    }
+  }
+
+  // The new way puts teammates next to each other.
+  const teamPosIdx: number[] = []
+  for (let i = 0; i < MAX_SLOTS; ++i) teamPosIdx[i] = -1 // team has no starting position yet
+
+  // now pick non-observer spots
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = game.getSlot(i)
+
+    if (!slot || !slot.isOccupied() || slot.getPlayerTemplate() === PLAYERTEMPLATE_OBSERVER) continue // slot not used
+
+    let posIdx = slot.getStartPos()
+    if (posIdx >= 0 && posIdx < numPlayers) continue // position already assigned
+
+    // choose a starting position
+    const team = slot.getTeamNumber()
+    if (!hasStartSpotBeenPicked) {
+      // We're the first real spot.  Pick randomly.
+      while (posIdx === -1) {
+        posIdx = GameLogicRandomValue(0, numPlayers - 1)
+        if (game.isStartPositionTaken(posIdx)) posIdx = -1
+      }
+      hasStartSpotBeenPicked = true
+      slot.setStartPos(posIdx)
+      taken[posIdx] = true
+      if (team > -1) teamPosIdx[team] = posIdx // remember where this team is
+    } else {
+      // pick teams far apart, team members close together
+      if (team < 0 || teamPosIdx[team] === -1) {
+        // pick position furthest from all other teams
+        let farthestDistance = 0
+        let farthestIndex = -1
+        for (posIdx = 0; posIdx < numPlayers; ++posIdx) {
+          if (taken[posIdx]) continue // skip occupied positions
+
+          if (farthestIndex < 0) {
+            // take this one as best if none else
+            farthestIndex = posIdx
+            for (let n = 0; n < numPlayers; ++n) if (taken[n] && n !== posIdx) farthestDistance = fround(farthestDistance + startSpotDistance[posIdx]![n]!)
+          } else {
+            // find empty position furthest from all taken positions
+            let dist = 0
+            for (let n = 0; n < numPlayers; ++n) if (taken[n] && n !== posIdx) dist = fround(dist + startSpotDistance[posIdx]![n]!)
+            if (dist > farthestDistance) {
+              farthestDistance = dist
+              farthestIndex = posIdx
+            }
+          }
+        }
+
+        slot.setStartPos(farthestIndex)
+        taken[farthestIndex] = true
+        if (team > -1) teamPosIdx[team] = farthestIndex // remember where this team is
+      } else {
+        // pick position closest to team
+        let closestDist = FLT_MAX
+        let closestIdx = 0
+        for (let n = 0; n < numPlayers; ++n) {
+          const dist = startSpotDistance[teamPosIdx[team]!]![n]!
+          if (!taken[n] && dist < closestDist) {
+            closestDist = dist
+            closestIdx = n
+          }
+        }
+        slot.setStartPos(closestIdx)
+        taken[closestIdx] = true
+      }
+    }
+  }
+
+  // now go back & assign observer spots
+  let numPlayersInGame = 0
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = game.getConstSlot(i)!
+    if (slot.isOccupied() && slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) ++numPlayersInGame
+  }
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = game.getSlot(i)
+
+    if (!slot || !slot.isOccupied()) continue
+
+    if (slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) continue
+
+    // clean up random start spots
+    let posIdx = -1
+    if (numPlayersInGame === 0) posIdx = 0
+    while (posIdx === -1) {
+      posIdx = GameLogicRandomValue(0, numPlayers - 1)
+      if (!game.isStartPositionTaken(posIdx)) posIdx = -1
+    }
+    slot.setStartPos(posIdx)
+  }
+}
+
+function findAndSelectCommandCenter(obj: Object, alreadyFound: Ref<boolean>): void {
+  if (!alreadyFound.value && obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) {
+    alreadyFound.value = true
+    G.TheGameLogic!.selectObject(obj, true, obj.getControllingPlayer()!.getPlayerMask(), obj.isLocallyControlled())
+  }
+}
+
+/** Opt trees and props just get drawables to tell the client about it, then deleted. */
+function createOptimizedTree(thingTemplate: ThingTemplate, pos: Coord3D, angle: number): void {
+  const draw = G.TheThingFactory!.newDrawable(thingTemplate, DrawableStatus.DRAWABLE_STATUS_NONE)
+  if (draw) {
+    draw.setOrientation(angle)
+    draw.setPosition(pos)
+    G.TheGameClient!.destroyDrawable(draw)
+  }
+}
+
+/**
+ * return true iff a is lower pri than b.
+ * remember: lower ordinal value means higher priority.
+ * therefore, higher ordinal value means lower priority.
+ */
+function isLowerPriority(a: UpdateModule, b: UpdateModule): boolean {
+  return a.friend_getPriority() > b.friend_getPriority()
+}
+
+/** The slot as one character, and the name of the command set. */
+const controlBarOverrideName = (commandSetName: string, slot: number): string => String.fromCharCode((48 + slot) & 0xff) + commandSetName
+
+/** The order of a std::map with names for keys. The original walks a hash map here: docs/order.md. */
+const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The implementation of GameLogic. closeWindows, clearGameData, prepareNewGame and logicMessageDispatcher stand in GameLogicDispatch.cpp. */
 export class GameLogic extends SubsystemInterface implements Snapshot {
+  /**
+   * overrides to thing template buildable status. doesn't really belong here,
+   * but has to go somewhere. (srj)
+   */
   m_thingTemplateBuildableOverrides: Map<string, BuildableStatus> = new Map()
+  /** overrides to control bars. doesn't really belong here, but has to go somewhere. (srj) */
   m_controlBarOverrides: Map<string, CommandButton | null> = new Map()
   m_width: number = 0
   m_height: number = 0
   m_frame: number = 0
+  /** Cache of previous CRC value */
   m_CRC: number = 0
+  /** CRCs we've seen this frame */
   m_cachedCRCs: Map<number, number> = new Map()
+  /** Should we validate CRCs this frame? */
   m_shouldValidateCRCs: boolean = false
   m_loadingMap: boolean = false
   m_loadingSave: boolean = false
@@ -36,135 +419,2266 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_isInUpdate: boolean = false
   m_rankPointsToAddAtGameStart: number = 0
   m_isScoringEnabled: boolean = false
+  /** used by designers to override the user setting for cinematics */
   m_showBehindBuildingMarkers: boolean = false
   m_drawIconUI: boolean = false
+  /** used by designers to override the user setting for cinematics */
   m_showDynamicLOD: boolean = false
+  /** Scripts can change the lifetime of a hulk -- defaults to off (-1) in frames. */
   m_scriptHulkMaxLifetimeOverride: number = 0
   m_startNewGame: boolean = false
   m_background: WindowLayout | null = null
+  /** All of the objects in the world. */
   m_objList: Object | null = null
+  /** `&m_objList` */
+  readonly m_objListHead: Ref<Object | null> = refTo(this, 'm_objList')
+  /** Used for ObjectID lookups */
   m_objVector: (Object | null)[] = []
-  m_sleepyUpdates: (UpdateModule | null)[] = []
+  /**
+   * this is a vector, but is maintained as a priority queue.
+   * never modify it directly; please use the proper access methods.
+   */
+  m_sleepyUpdates: UpdateModule[] = []
   m_curUpdateModule: UpdateModule | null = null
-  m_objectsToDestroy: (Object | null)[] = []
-  m_nextObjID: ObjectID = 0 as ObjectID
-  m_gameMode: number = 0
-  m_rankLevelLimit: number = 0
+  /** List of things that need to be destroyed at end of frame */
+  m_objectsToDestroy: Object[] = []
+  /** For allocating object id's */
+  m_nextObjID: ObjectID = ObjectID.INVALID_ID
+  m_gameMode: number = GAME_NONE
+  m_rankLevelLimit: number = 1000
   m_superweaponRestriction: number = 0
   m_loadScreen: LoadScreen | null = null
   m_gamePaused: boolean = false
-  m_inputEnabledMemory: boolean = false
-  m_mouseVisibleMemory: boolean = false
-  m_progressComplete: (boolean)[] = Array.from({ length: 8 }, () => false)
-  m_progressCompleteTimeout: (number)[] = Array.from({ length: 8 }, () => 0)
+  /** Latches used to remember what to restore to after we unpause */
+  m_inputEnabledMemory: boolean = true
+  m_mouseVisibleMemory: boolean = true
+  m_progressComplete: boolean[] = new Array(MAX_SLOTS).fill(false)
+  m_progressCompleteTimeout: number[] = new Array(MAX_SLOTS).fill(0)
+  /** If we timeout someone we're waiting to load, set this flag to start the game */
   m_forceGameStartByTimeOut: boolean = false
+  /** Last frame objects moved into/outof trigger areas, or were created/destroyed. jba. */
   m_frameObjectsChangedTriggerAreas: number = 0
-  m_objectTOC: (GameLogic_ObjectTOCEntry)[] = []
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('GameLogic::~GameLogic') }
-  override init(): void { return untranslated('GameLogic::init') }
-  override reset(): void { return untranslated('GameLogic::reset') }
-  override update(): void { return untranslated('GameLogic::update') }
-  processCommandList(list: CommandList | null): void { return untranslated('GameLogic::processCommandList') }
-  registerObject(obj: Object | null): void { return untranslated('GameLogic::registerObject') }
-  addObjectToLookupTable(obj: Object | null): void { return untranslated('GameLogic::addObjectToLookupTable') }
-  removeObjectFromLookupTable(obj: Object | null): void { return untranslated('GameLogic::removeObjectFromLookupTable') }
-  setWidth(width: number): void { return untranslated('GameLogic::setWidth') }
-  getWidth(): number { return untranslated('GameLogic::getWidth') }
-  setHeight(height: number): void { return untranslated('GameLogic::setHeight') }
-  getHeight(): number { return untranslated('GameLogic::getHeight') }
-  isInGameLogicUpdate(): boolean { return untranslated('GameLogic::isInGameLogicUpdate') }
-  getFrame(): number { return untranslated('GameLogic::getFrame') }
-  getCRC(mode?: number, deepCRCFileName?: string): number { return untranslated('GameLogic::getCRC') }
-  setObjectIDCounter(nextObjID: ObjectID): void { return untranslated('GameLogic::setObjectIDCounter') }
-  getObjectIDCounter(): ObjectID { return untranslated('GameLogic::getObjectIDCounter') }
-  setBuildableStatusOverride(tt: ThingTemplate | null, bs: BuildableStatus): void { return untranslated('GameLogic::setBuildableStatusOverride') }
-  findBuildableStatusOverride(tt: ThingTemplate | null, bs: Ref<BuildableStatus>): boolean { return untranslated('GameLogic::findBuildableStatusOverride') }
-  setControlBarOverride(commandSetName: string, slot: number, commandButton: CommandButton | null): void { return untranslated('GameLogic::setControlBarOverride') }
-  findControlBarOverride(commandSetName: string, slot: number, commandButton: Ref<CommandButton | null>): boolean { return untranslated('GameLogic::findControlBarOverride') }
-  friend_createObject(thing: ThingTemplate | null, objectStatusMask: ObjectStatusMaskType, team: Team | null): Object | null { return untranslated('GameLogic::friend_createObject') }
-  destroyObject(obj: Object | null): void { return untranslated('GameLogic::destroyObject') }
-  findObjectByID(id: ObjectID): Object | null { return untranslated('GameLogic::findObjectByID') }
-  getFirstObject(): Object | null { return untranslated('GameLogic::getFirstObject') }
-  allocateObjectID(): ObjectID { return untranslated('GameLogic::allocateObjectID') }
-  startNewGame(loadSaveGame: boolean): void { return untranslated('GameLogic::startNewGame') }
-  loadMapINI(mapName: string): void { return untranslated('GameLogic::loadMapINI') }
-  updateLoadProgress(progress: number): void { return untranslated('GameLogic::updateLoadProgress') }
-  deleteLoadScreen(): void { return untranslated('GameLogic::deleteLoadScreen') }
-  setLoadingMap(loading: boolean): void { return untranslated('GameLogic::setLoadingMap') }
-  setLoadingSave(loading: boolean): void { return untranslated('GameLogic::setLoadingSave') }
-  setClearingGameData(clearing: boolean): void { return untranslated('GameLogic::setClearingGameData') }
-  setGameMode(mode: number): void { return untranslated('GameLogic::setGameMode') }
-  getGameMode(): number { return untranslated('GameLogic::getGameMode') }
-  isInGame(): boolean { return untranslated('GameLogic::isInGame') }
-  isInLanGame(): boolean { return untranslated('GameLogic::isInLanGame') }
-  isInSinglePlayerGame(): boolean { return untranslated('GameLogic::isInSinglePlayerGame') }
-  isInSkirmishGame(): boolean { return untranslated('GameLogic::isInSkirmishGame') }
-  isInReplayGame(): boolean { return untranslated('GameLogic::isInReplayGame') }
-  isInInternetGame(): boolean { return untranslated('GameLogic::isInInternetGame') }
-  isInShellGame(): boolean { return untranslated('GameLogic::isInShellGame') }
-  isInMultiplayerGame(): boolean { return untranslated('GameLogic::isInMultiplayerGame') }
-  isLoadingMap(): boolean { return untranslated('GameLogic::isLoadingMap') }
-  isLoadingSave(): boolean { return untranslated('GameLogic::isLoadingSave') }
-  isClearingGameData(): boolean { return untranslated('GameLogic::isClearingGameData') }
-  enableScoring(score: boolean): void { return untranslated('GameLogic::enableScoring') }
-  isScoringEnabled(): boolean { return untranslated('GameLogic::isScoringEnabled') }
-  setShowBehindBuildingMarkers(b: boolean): void { return untranslated('GameLogic::setShowBehindBuildingMarkers') }
-  getShowBehindBuildingMarkers(): boolean { return untranslated('GameLogic::getShowBehindBuildingMarkers') }
-  setDrawIconUI(b: boolean): void { return untranslated('GameLogic::setDrawIconUI') }
-  getDrawIconUI(): boolean { return untranslated('GameLogic::getDrawIconUI') }
-  setShowDynamicLOD(b: boolean): void { return untranslated('GameLogic::setShowDynamicLOD') }
-  getShowDynamicLOD(): boolean { return untranslated('GameLogic::getShowDynamicLOD') }
-  setHulkMaxLifetimeOverride(b: number): void { return untranslated('GameLogic::setHulkMaxLifetimeOverride') }
-  getHulkMaxLifetimeOverride(): number { return untranslated('GameLogic::getHulkMaxLifetimeOverride') }
-  isIntroMoviePlaying(): boolean { return untranslated('GameLogic::isIntroMoviePlaying') }
-  updateObjectsChangedTriggerAreas(): void { return untranslated('GameLogic::updateObjectsChangedTriggerAreas') }
-  getFrameObjectsChangedTriggerAreas(): number { return untranslated('GameLogic::getFrameObjectsChangedTriggerAreas') }
-  sendObjectCreated(obj: Object | null): void { return untranslated('GameLogic::sendObjectCreated') }
-  sendObjectDestroyed(obj: Object | null): void { return untranslated('GameLogic::sendObjectDestroyed') }
-  bindObjectAndDrawable(obj: Object | null, draw: Drawable | null): void { return untranslated('GameLogic::bindObjectAndDrawable') }
-  setGamePaused(paused: boolean, pauseMusic?: boolean): void { return untranslated('GameLogic::setGamePaused') }
-  isGamePaused(): boolean { return untranslated('GameLogic::isGamePaused') }
-  getInputEnabledMemory(): boolean { return untranslated('GameLogic::getInputEnabledMemory') }
-  processProgress(playerId: number, percentage: number): void { return untranslated('GameLogic::processProgress') }
-  processProgressComplete(playerId: number): void { return untranslated('GameLogic::processProgressComplete') }
-  isProgressComplete(): boolean { return untranslated('GameLogic::isProgressComplete') }
-  timeOutGameStart(): void { return untranslated('GameLogic::timeOutGameStart') }
-  initTimeOutValues(): void { return untranslated('GameLogic::initTimeOutValues') }
-  getObjectCount(): number { return untranslated('GameLogic::getObjectCount') }
-  getRankLevelLimit(): number { return untranslated('GameLogic::getRankLevelLimit') }
-  setRankLevelLimit(limit: number): void { return untranslated('GameLogic::setRankLevelLimit') }
-  getRankPointsToAddAtGameStart(): number { return untranslated('GameLogic::getRankPointsToAddAtGameStart') }
-  getSuperweaponRestriction(): number { return untranslated('GameLogic::getSuperweaponRestriction') }
-  setSuperweaponRestriction(): void { return untranslated('GameLogic::setSuperweaponRestriction') }
-  selectObject(obj: Object | null, createNewSelection: boolean, playerMask: number, affectClient?: boolean): void { return untranslated('GameLogic::selectObject') }
-  deselectObject(obj: Object | null, playerMask: number, affectClient?: boolean): void { return untranslated('GameLogic::deselectObject') }
-  friend_awakenUpdateModule(obj: Object | null, update: UpdateModule | null, whenToWakeUp: number): void { return untranslated('GameLogic::friend_awakenUpdateModule') }
-  crc(xfer: Xfer | null): void { return untranslated('GameLogic::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('GameLogic::xfer') }
-  loadPostProcess(): void { return untranslated('GameLogic::loadPostProcess') }
-  pushSleepyUpdate(u: UpdateModule | null): void { return untranslated('GameLogic::pushSleepyUpdate') }
-  peekSleepyUpdate(): UpdateModule | null { return untranslated('GameLogic::peekSleepyUpdate') }
-  popSleepyUpdate(): void { return untranslated('GameLogic::popSleepyUpdate') }
-  eraseSleepyUpdate(i: number): void { return untranslated('GameLogic::eraseSleepyUpdate') }
-  rebalanceSleepyUpdate(i: number): void { return untranslated('GameLogic::rebalanceSleepyUpdate') }
-  rebalanceParentSleepyUpdate(i: number): number { return untranslated('GameLogic::rebalanceParentSleepyUpdate') }
-  rebalanceChildSleepyUpdate(i: number): number { return untranslated('GameLogic::rebalanceChildSleepyUpdate') }
-  remakeSleepyUpdate(): void { return untranslated('GameLogic::remakeSleepyUpdate') }
-  validateSleepyUpdate(): void { return untranslated('GameLogic::validateSleepyUpdate') }
-  setDefaults(loadSaveGame: boolean): void { return untranslated('GameLogic::setDefaults') }
-  processDestroyList(): void { return untranslated('GameLogic::processDestroyList') }
-  destroyAllObjectsImmediate(): void { return untranslated('GameLogic::destroyAllObjectsImmediate') }
-  createTerrainLogic(): TerrainLogic | null { return untranslated('GameLogic::createTerrainLogic') }
-  createGhostObjectManager(): GhostObjectManager | null { return untranslated('GameLogic::createGhostObjectManager') }
-  getLoadScreen(loadSaveGame: boolean): LoadScreen | null { return untranslated('GameLogic::getLoadScreen') }
-  testTimeOut(): void { return untranslated('GameLogic::testTimeOut') }
-  lastHeardFrom(playerId: number): void { return untranslated('GameLogic::lastHeardFrom') }
-  addTOCEntry(name: string, id: number): void { return untranslated('GameLogic::addTOCEntry') }
-  findTOCEntryByName(name: string): GameLogic_ObjectTOCEntry | null { return untranslated('GameLogic::findTOCEntryByName') }
-  findTOCEntryById(id: number): GameLogic_ObjectTOCEntry | null { return untranslated('GameLogic::findTOCEntryById') }
-  xferObjectTOC(xfer: Xfer | null): void { return untranslated('GameLogic::xferObjectTOC') }
-  prepareLogicForObjectLoad(): void { return untranslated('GameLogic::prepareLogicForObjectLoad') }
+  /** the object TOC */
+  m_objectTOC: GameLogic_ObjectTOCEntry[] = []
+
+  /** Utility function to set class variables to default values. */
+  setDefaults(loadingSaveGame: boolean): void {
+    this.m_frame = 0
+    this.m_width = DEFAULT_WORLD_WIDTH
+    this.m_height = DEFAULT_WORLD_HEIGHT
+    this.m_objList = null
+    for (const it of this.m_sleepyUpdates) it.friend_setIndexInLogic(-1)
+    this.m_sleepyUpdates.length = 0
+    this.m_curUpdateModule = null
+
+    //
+    // only reset the next object ID allocater counter when we're not loading a save game.
+    // for save games, we read this value out of the save game file and it is important
+    // that we preserve it as we load and execute the game
+    //
+    if (loadingSaveGame === false) this.m_nextObjID = 1
+  }
+
+  isInSinglePlayerGame(): boolean {
+    return this.m_gameMode === GAME_SINGLE_PLAYER ||
+      (G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder.getGameMode() === GAME_SINGLE_PLAYER)
+  }
+
+  /** Destroy all objects immediately */
+  destroyAllObjectsImmediate(): void {
+    // Two repairs of the reference: the objects count as dead, or their modules would make new ones, such as debris; and they find each other until all are gone.
+    // Electronic Arts' code emptied m_objVector before, and then wrote behind its end.
+    for (let obj = this.m_objList; obj; obj = obj.getNextObject()) obj.setEffectivelyDead(true)
+
+    // destroy all remaining objects
+    let nextObj: Object | null
+    for (let obj = this.m_objList; obj; obj = nextObj) {
+      nextObj = obj.getNextObject()
+      this.destroyObject(obj)
+    }
+
+    // process the destroy list immediately
+    this.processDestroyList()
+
+    this.m_objVector.length = 0
+  }
+
+  /** the destruction order should mirror the initialization order */
+  override destroy(): void {
+    // clear any object TOC we might have
+    this.m_objectTOC.length = 0
+
+    if (this.m_background) {
+      this.m_background.destroyWindows()
+      this.m_background.destroy()
+      this.m_background = null
+    }
+
+    // destroy all remaining objects
+    this.destroyAllObjectsImmediate()
+
+    // delete the logical terrain
+    G.TheTerrainLogic?.destroy()
+    G.TheTerrainLogic = null
+
+    G.TheGhostObjectManager?.destroy()
+    G.TheGhostObjectManager = null
+
+    // delete the partition manager
+    G.ThePartitionManager?.destroy()
+    G.ThePartitionManager = null
+
+    G.TheScriptActions?.destroy()
+    G.TheScriptActions = null
+
+    G.TheScriptConditions?.destroy()
+    G.TheScriptConditions = null
+
+    // delete the Script Engine
+    G.TheScriptEngine?.destroy()
+    G.TheScriptEngine = null
+
+    // Null out TheGameLogic
+    G.TheGameLogic = null
+    super.destroy()
+  }
+
+  /** (re)initialize the instance. */
+  override init(): void {
+    this.setDefaults(false)
+
+    // create the partition manager
+    G.ThePartitionManager = new PartitionManager()
+    G.ThePartitionManager.init()
+    G.ThePartitionManager.setName('ThePartitionManager')
+
+    // Create system for holding deleted objects that are
+    // still in the partition manager because player has a fogged
+    // view of them.
+    G.TheGhostObjectManager = this.createGhostObjectManager()
+
+    // create the terrain logic
+    G.TheTerrainLogic = this.createTerrainLogic()
+    G.TheTerrainLogic.init()
+    G.TheTerrainLogic.setName('TheTerrainLogic')
+
+    // Create script engine system.
+    G.TheScriptActions = new ScriptActions() // Basically, a subsystem of TheScriptEngine.
+    G.TheScriptConditions = new ScriptConditions() // Basically, a subsystem of TheScriptEngine.
+    G.TheScriptEngine = new ScriptEngine()
+    G.TheScriptEngine.init()
+    G.TheScriptEngine.setName('TheScriptEngine')
+
+    this.m_CRC = 0
+    this.m_gamePaused = false
+    this.m_inputEnabledMemory = true
+    this.m_mouseVisibleMemory = true
+    for (let i = 0; i < MAX_SLOTS; ++i) {
+      this.m_progressComplete[i] = false
+      this.m_progressCompleteTimeout[i] = 0
+    }
+    this.m_forceGameStartByTimeOut = false
+
+    this.m_isScoringEnabled = true
+    this.m_showBehindBuildingMarkers = true
+    this.m_drawIconUI = true
+    this.m_showDynamicLOD = true
+    this.m_scriptHulkMaxLifetimeOverride = -1
+
+    this.m_isInUpdate = false
+
+    this.m_rankPointsToAddAtGameStart = 0
+  }
+
+  /** Reset the game logic systems */
+  override reset(): void {
+    this.m_thingTemplateBuildableOverrides.clear()
+    this.m_controlBarOverrides.clear()
+
+    this.m_gamePaused = false
+    this.m_inputEnabledMemory = true
+    this.m_mouseVisibleMemory = true
+
+    // destroy all objects
+    this.destroyAllObjectsImmediate()
+
+    this.m_nextObjID = 1
+
+    this.m_frameObjectsChangedTriggerAreas = 0
+
+    G.TheGhostObjectManager!.reset()
+    G.ThePartitionManager!.reset()
+    G.TheTerrainLogic!.reset()
+    G.TheAI!.reset()
+    G.TheScriptEngine!.reset()
+
+    this.m_CRC = 0
+    for (let i = 0; i < MAX_SLOTS; ++i) {
+      this.m_progressComplete[i] = false
+      this.m_progressCompleteTimeout[i] = 0
+    }
+    this.m_forceGameStartByTimeOut = false
+
+    if (G.TheStatsCollector) {
+      G.TheStatsCollector.destroy()
+      G.TheStatsCollector = null
+    }
+
+    // clear any table of contents we have
+    this.m_objectTOC.length = 0
+
+    this.setDefaults(false)
+
+    this.m_isScoringEnabled = true
+    this.m_showBehindBuildingMarkers = true
+    this.m_drawIconUI = true
+    this.m_showDynamicLOD = true
+    this.m_scriptHulkMaxLifetimeOverride = -1
+
+    // Clean up any water transparency overrides that were generated for this map.
+    G.TheWaterTransparency = G.TheWaterTransparency!.deleteOverrides() as WaterTransparencySetting | null
+
+    // Clean up any weather overrides that were generated for this map.
+    G.TheWeatherSetting = G.TheWeatherSetting!.deleteOverrides() as WeatherSetting | null
+
+    this.m_rankPointsToAddAtGameStart = 0
+  }
+
+  getLoadScreen(loadingSaveGame: boolean): LoadScreen | null {
+    switch (this.m_gameMode) {
+      case GAME_SHELL:
+        return new ShellGameLoadScreen()
+      case GAME_SINGLE_PLAYER: {
+        const currentCampaign = G.TheCampaignManager!.getCurrentCampaign()
+        if (currentCampaign && loadingSaveGame === false) {
+          if (currentCampaign.m_isChallengeCampaign) return new ChallengeLoadScreen()
+          return new SinglePlayerLoadScreen()
+        }
+        return new ShellGameLoadScreen()
+      }
+      case GAME_SKIRMISH:
+        return new MultiPlayerLoadScreen()
+      case GAME_LAN:
+        return new MultiPlayerLoadScreen()
+      case GAME_REPLAY:
+        return new ShellGameLoadScreen()
+      case GAME_INTERNET:
+        return new GameSpyLoadScreen()
+      case GAME_NONE:
+      default:
+        return null
+    }
+  }
+
+  /** Update the load screen progress */
+  updateLoadProgress(progress: number): void {
+    if (this.m_loadScreen) this.m_loadScreen.update_Int(progress)
+  }
+
+  /** Delete the load screen */
+  deleteLoadScreen(): void {
+    if (this.m_loadScreen) {
+      this.m_loadScreen.destroy()
+      this.m_loadScreen = null
+    }
+  }
+
+  /**
+   * Entry point for starting a new game, the engine is already in clean state at this
+   * point and ready to load up with all the data
+   */
+  startNewGame(loadingSaveGame: boolean): void {
+    const TheGlobalData = G.TheWritableGlobalData!
+
+    this.setLoadingMap(true)
+
+    if (loadingSaveGame === false) {
+      // record pristine map name when we're loading from the map (not a save game)
+      G.TheGameState!.setPristineMapName(TheGlobalData.m_mapName)
+
+      if (this.m_startNewGame === false) {
+        /// @todo: Here is where we would look at the game mode & play an intro movie or something.
+        // Failing that, we just set the flag so the actual game can start from a uniform
+        // entry point (startNewGame() called from update()).
+        if (this.m_gameMode === GAME_SINGLE_PLAYER) {
+          if (this.m_background) {
+            this.m_background.destroyWindows()
+            this.m_background.destroy()
+            this.m_background = null
+          }
+          this.m_loadScreen = this.getLoadScreen(loadingSaveGame)
+          if (this.m_loadScreen) {
+            TheGlobalData.m_loadScreenRender = true // mark it so only a few select things are rendered during load
+            this.m_loadScreen.init(null)
+          }
+        }
+
+        this.m_startNewGame = true
+        return
+      }
+    }
+
+    this.m_rankLevelLimit = 1000 // this is reset every game.
+    this.setDefaults(loadingSaveGame)
+    TheGlobalData.m_loadScreenRender = true // mark it so only a few select things are rendered during load
+    TheGlobalData.m_TiVOFastMode = false // always disable the TIVO fast-forward mode at the start of a new game.
+
+    this.m_showBehindBuildingMarkers = true
+    this.m_drawIconUI = true
+    this.m_showDynamicLOD = true
+    this.m_scriptHulkMaxLifetimeOverride = -1
+
+    const currentCampaign = G.TheCampaignManager!.getCurrentCampaign()
+    const isChallengeCampaign = this.m_gameMode === GAME_SINGLE_PLAYER && currentCampaign !== null && currentCampaign.m_isChallengeCampaign
+
+    // Fill in the game color and Factions before we do the Load Screen
+    let game: GameInfo | null = null
+    let localSlot = 0
+    if (G.TheNetwork) {
+      if (G.TheLAN) game = G.TheLAN.GetMyGame()
+      else game = G.TheGameSpyGame
+    } else {
+      if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
+      else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
+      else if (isChallengeCampaign) game = G.TheChallengeGameInfo
+    }
+    G.TheGameInfo = game
+
+    // On a NEW game, we need to copy the superweapon restrictions from the game info to here
+    // (because TheGameInfo is not always saved and doesn't carry over to replays). On a save
+    // game, we save the superweapon restrictions in GameLogic::xfer()
+    if (!loadingSaveGame) {
+      if (G.TheGameInfo) this.m_superweaponRestriction = G.TheGameInfo.getSuperweaponRestriction()
+      else this.m_superweaponRestriction = 0 // ??? Apparently this is legit? Oh well, use defaults
+    }
+
+    checkForDuplicateColors(game)
+
+    let isSkirmishOrSkirmishReplay = false
+    if (game) {
+      for (let i = 0; i < MAX_SLOTS; ++i) {
+        const slot = game.getSlot(i)!
+        if (!loadingSaveGame) slot.saveOffOriginalInfo()
+        if (slot.isAI()) {
+          isSkirmishOrSkirmishReplay = true
+          continue
+        }
+      }
+    } else {
+      if (this.m_gameMode === GAME_SINGLE_PLAYER) {
+        if (G.TheSkirmishGameInfo) {
+          G.TheSkirmishGameInfo.destroy()
+          G.TheSkirmishGameInfo = null
+        }
+      }
+    }
+
+    populateRandomSideAndColor(game)
+    populateRandomStartPosition(game)
+
+    //****************************//
+    // Start the LoadScreen Now!	//
+    //****************************//
+
+    // Get the m_loadScreen for this kind of game
+    if (!this.m_loadScreen) {
+      this.m_loadScreen = this.getLoadScreen(loadingSaveGame)
+      if (this.m_loadScreen) {
+        G.TheMouse!.setVisibility(false)
+        this.m_loadScreen.init(game)
+
+        this.updateLoadProgress(LOAD_PROGRESS_START)
+      }
+    }
+    if (this.m_background) {
+      this.m_background.destroyWindows()
+      this.m_background.destroy()
+      this.m_background = null
+    }
+    if (G.TheCampaignManager) G.TheCampaignManager.SetVictorious(false)
+    this.m_startNewGame = false
+
+    // update the loadscreen
+    if (this.m_loadScreen) this.updateLoadProgress(LOAD_PROGRESS_POST_PARTICLE_INI_LOAD)
+
+    // reset the frame counter
+    this.m_frame = 0
+
+    // before loading the map, load the map.ini file in the same directory.
+    this.loadMapINI(TheGlobalData.m_mapName)
+
+    // load a map
+    G.TheTerrainLogic!.loadMap(TheGlobalData.m_mapName, false)
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_LOAD_MAP)
+
+    const d = new Dict()
+    let progressCount = LOAD_PROGRESS_SIDE_POPULATION
+    if (game) {
+      if (G.TheGameEngine!.isMultiplayerSession() || isSkirmishOrSkirmishReplay) {
+        // Saves off any player, and resets the sides to 0 players so we can add the skirmish players.
+        G.TheSidesList!.prepareForMP_or_Skirmish()
+      }
+
+      for (let i = 0; i < MAX_SLOTS; ++i) {
+        // Add a Side to TheSidesList
+        const slot = game.getSlot(i)
+
+        if (!slot || !slot.isHuman()) {
+          this.m_progressComplete[i] = true
+          this.lastHeardFrom(i)
+        }
+
+        if (!slot || !slot.isOccupied()) continue
+
+        d.clear()
+        const playerName = `player${i}`
+        d.setAsciiString(TheKey_playerName.key(), playerName)
+        d.setBool(TheKey_playerIsHuman.key(), slot.isHuman())
+        d.setUnicodeString(TheKey_playerDisplayName.key(), slot.getName())
+        let pt: PlayerTemplate | null
+        if (slot.getPlayerTemplate() >= 0) pt = G.ThePlayerTemplateStore!.getNthPlayerTemplate(slot.getPlayerTemplate())
+        else pt = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY('FactionObserver'))
+        if (pt) d.setAsciiString(TheKey_playerFaction.key(), KEYNAME(pt.getNameKey()))
+
+        if (game.isPlayerPreorder(i)) d.setBool(TheKey_playerIsPreorder.key(), true)
+
+        let enemiesString = ''
+        let alliesString = ''
+        const team = slot.getTeamNumber()
+        for (let j = 0; j < MAX_SLOTS; ++j) {
+          const teamSlot = game.getSlot(j)!
+          // for check to see if we're trying to add ourselves
+          if (i === j || !teamSlot.isOccupied()) continue
+
+          const teamPlayerName = `player${j}`
+          // if our team is None, or our team is not equal to their team,
+          // then their our enemy
+          let isEnemy = false
+          if (team === -1 || teamSlot.getTeamNumber() !== team) isEnemy = true
+
+          if (isEnemy) {
+            if (enemiesString !== '') enemiesString += ' '
+            enemiesString += teamPlayerName
+          } else {
+            // he's on our team, add him!
+            if (alliesString !== '') alliesString += ' '
+            alliesString += teamPlayerName
+          }
+        }
+        d.setAsciiString(TheKey_playerAllies.key(), alliesString)
+        d.setAsciiString(TheKey_playerEnemies.key(), enemiesString)
+
+        d.setInt(TheKey_playerColor.key(), G.TheMultiplayerSettings!.getColor(slot.getColor())!.getColor())
+        d.setInt(TheKey_playerNightColor.key(), G.TheMultiplayerSettings!.getColor(slot.getColor())!.getNightColor())
+        d.setInt(TheKey_multiplayerStartIndex.key(), slot.getStartPos())
+        d.setBool(TheKey_multiplayerIsLocal.key(), slot.isHuman() && slot.getName() === game.getSlot(game.getLocalSlotNum())!.getName())
+
+        if (isSkirmishOrSkirmishReplay) {
+          d.setBool(TheKey_playerIsSkirmish.key(), true)
+          switch (slot.getState()) {
+            case SlotState.SLOT_EASY_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_EASY); break
+            case SlotState.SLOT_MED_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_NORMAL); break
+            case SlotState.SLOT_BRUTAL_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_HARD); break
+            default: break // no setting.
+          }
+        }
+
+        const slotNameAscii = translate_UnicodeString(slot.getName())
+        if (slot.isHuman() && game.getSlotNum(slotNameAscii) === game.getLocalSlotNum()) localSlot = i
+        G.TheSidesList!.addSide(d)
+
+        const playerTeamName = `team${playerName}`
+
+        d.clear()
+        d.setAsciiString(TheKey_teamName.key(), playerTeamName)
+        d.setAsciiString(TheKey_teamOwner.key(), playerName)
+        d.setBool(TheKey_teamIsSingleton.key(), true)
+        G.TheSidesList!.addTeam(d)
+
+        this.updateLoadProgress(progressCount + i)
+      }
+    }
+
+    // Always add in an observer Player
+    d.clear()
+    d.setAsciiString(TheKey_playerName.key(), 'ReplayObserver')
+    d.setBool(TheKey_playerIsHuman.key(), true)
+    d.setUnicodeString(TheKey_playerDisplayName.key(), 'Observer')
+    const pt = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY('FactionObserver'))
+    if (pt) d.setAsciiString(TheKey_playerFaction.key(), KEYNAME(pt.getNameKey()))
+    d.setAsciiString(TheKey_playerAllies.key(), '')
+    d.setAsciiString(TheKey_playerEnemies.key(), '')
+    d.setInt(TheKey_playerColor.key(), G.TheMultiplayerSettings!.getColor(0)!.getColor())
+    d.setInt(TheKey_playerNightColor.key(), G.TheMultiplayerSettings!.getColor(0)!.getNightColor())
+    d.setInt(TheKey_multiplayerStartIndex.key(), 0)
+    d.setBool(TheKey_multiplayerIsLocal.key(), false)
+
+    G.TheSidesList!.addSide(d)
+    d.clear()
+    d.setAsciiString(TheKey_teamName.key(), 'teamReplayObserver')
+    d.setAsciiString(TheKey_teamOwner.key(), 'ReplayObserver')
+    d.setBool(TheKey_teamIsSingleton.key(), true)
+    G.TheSidesList!.addTeam(d)
+    G.TheSidesList!.validateSides()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_SIDE_LIST_INIT)
+
+    // update the player list to match the new map.
+    G.TheTeamFactory!.reset()
+    G.ThePlayerList!.newGame()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_PLAYER_LIST_RESET)
+
+    // Tell the script engine that a newe set of scripts is loaded.
+    G.TheScriptEngine!.newMap()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_SCRIPT_ENGINE_NEW_MAP)
+
+    if (G.TheGameEngine!.isMultiplayerSession() || isSkirmishOrSkirmishReplay) {
+      // if there are no other teams (happens for debugging) don't end the game immediately
+      let numTeams = 0 // this can be higher than expected, but is accurate for determining 0, 1, 2+
+      let lastTeam = -1
+      if (game) {
+        for (let i = 0; i < MAX_SLOTS; ++i) {
+          const slot = game.getConstSlot(i)!
+          if (slot.isOccupied() && slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) {
+            if (slot.getTeamNumber() === -1 || slot.getTeamNumber() !== lastTeam) {
+              ++numTeams
+              lastTeam = slot.getTeamNumber()
+            }
+          }
+        }
+      }
+
+      if (numTeams > 1) {
+        // add in the multiplayer victory/defeat scripts
+        const path = 'Data\\Scripts\\MultiplayerScripts.scb'
+        const theInputStream = new CachedFileInputStream()
+        if (theInputStream.open(path)) {
+          const file = new DataChunkInput(theInputStream)
+          file.registerParser('PlayerScriptsList', '', ScriptList.ParseScriptsDataChunk)
+          if (!file.parse(null)) return
+          const scripts: (ScriptList | null)[] = new Array(MAX_PLAYER_COUNT).fill(null)
+          const count = ScriptList.getReadScripts(scripts)
+          if (count) {
+            const pSL = G.TheSidesList!.getSideInfo(0)!.getScriptList()
+            if (pSL) {
+              let next = scripts[0]!.getScript()
+              while (next) {
+                const dupe = next.duplicate()
+                pSL.addScript(dupe, 0)
+                next = next.getNext()
+              }
+            }
+          }
+          for (let i = 0; i < count; ++i) scripts[i]!.destroy()
+        }
+      }
+    }
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_VICTORY_CONDITION_SETUP)
+
+    // set the radar as on a new map
+    G.TheRadar!.newMap(G.TheTerrainLogic)
+    G.TheInGameUI!.setClientQuiet(false) // okay to start beeping and stuff
+
+    // Tell the multiplayer victory condition singleton that the players are created
+    G.TheVictoryConditions!.cachePlayerPtrs()
+    G.TheVictoryConditions!.setVictoryConditions(VictoryType.VICTORY_NOBUILDINGS)
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_VICTORY_CONDITION_SET_VICTORY_CONDITION)
+
+    // set the world extents to that of the map
+    const extent = new Region3D()
+    G.TheTerrainLogic!.getExtent(extent)
+
+    this.setWidth(fround(extent.hi.x - extent.lo.x))
+    this.setHeight(fround(extent.hi.y - extent.lo.y))
+
+    // anytime the world's size changes, must reset the partition mgr
+    G.ThePartitionManager!.init()
+    G.ThePartitionManager!.refreshShroudForLocalPlayer() // Can't do this until after init, and doesn't seem right to do in init
+
+    G.TheGhostObjectManager!.setLocalPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    G.TheGhostObjectManager!.reset()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET)
+
+    // update the terrain logic now that all is loaded
+    G.TheTerrainLogic!.newMap(loadingSaveGame)
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP)
+
+    // Special case, load any bridge map objects.
+    for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
+      if (pMapObj.getFlag(FLAG_BRIDGE_FLAGS) || pMapObj.getFlag(FLAG_ROAD_FLAGS)) continue // these roads & bridges are special cased in the terrain side.
+
+      // get thing template based from map object name
+      const thingTemplate = pMapObj.getThingTemplate()
+      if (thingTemplate === null) continue
+
+      let isBridgeLikeObject = false
+
+      if (thingTemplate.isBridge()) isBridgeLikeObject = true
+      if (thingTemplate.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) isBridgeLikeObject = true
+
+      if (!isBridgeLikeObject) continue
+
+      const team = G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam()
+      // create new object in the world
+      const obj = G.TheThingFactory!.newObject(thingTemplate, team)
+      if (obj) {
+        const pos = pMapObj.getLocation()!.clone()
+        pos.z = fround(pos.z + G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y))
+
+        const angle = normalizeAngle(pMapObj.getAngle())
+        obj.setOrientation(angle)
+        obj.setPosition(pos)
+        if (thingTemplate.isBridge()) G.TheTerrainLogic!.addLandmarkBridgeToLogic(obj)
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) G.TheAI!.pathfinder()!.addWallPiece(obj)
+
+        // Do this after positioning the object, because we may place objects in response to keys
+        // in the map object properties.
+        // update this object instance with properties from the map object
+        obj.updateObjValuesFromMapProperties(pMapObj.getProperties())
+      }
+    }
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_BRIDGE_LOAD)
+
+    // refresh the radar to reflect loaded bridges
+    G.TheRadar!.refreshTerrain(G.TheTerrainLogic)
+
+    // tell the AI about it
+    // Note that it is important that the pathfinder be called before the map objects are loaded.
+    G.TheAI!.pathfinder()!.newMap()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP)
+
+    // reveal the map for the permanent observer
+    G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ReplayObserver'))!.getPlayerIndex())
+
+    if (game) {
+      for (let i = 0; i < MAX_SLOTS; ++i) {
+        const slot = game.getSlot(i)
+
+        if (!slot || !slot.isOccupied()) continue
+
+        const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!
+
+        if (slot.getPlayerTemplate() === PLAYERTEMPLATE_OBSERVER) {
+          G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
+        } else {
+          // remove shroud for the player in MP games
+          if (!G.TheMultiplayerSettings!.isShroudInMultiplayer()) G.ThePartitionManager!.revealMapForPlayer(player.getPlayerIndex())
+        }
+      }
+    }
+
+    let useTrees = TheGlobalData.m_useTrees
+
+    // If forceFluffToProp == true, removable objects get created on client only. [7/14/2003]
+    // If static lod is HIGH, we don't do force fluff to client side only (create logic side props, more expensive. jba)
+    let forceFluffToProp = G.TheGameLODManager!.getStaticLODLevel() !== StaticGameLODLevel.STATIC_GAME_LOD_HIGH
+    if (G.TheGameLODManager!.getStaticLODLevel() === StaticGameLODLevel.STATIC_GAME_LOD_CUSTOM && TheGlobalData.m_useShadowVolumes) {
+      // Custom LOD, and volumetric shadows turned on - very high detail.  So use logic props too. jba. [7/14/2003]
+      forceFluffToProp = false
+    }
+
+    if (G.TheRecorder && G.TheRecorder.isMultiplayer()) {
+      useTrees = true // Always use trees in multiplayer, cause we want it to sync properly. jba.
+      forceFluffToProp = true // Always do client side fluff - faster, and syncs properly. jba.
+    }
+
+    progressCount = LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS
+    let timer = Clock.timeGetTime()
+    if (loadingSaveGame) {
+      // Loading a loadingSaveGame, need to add the trees to the client. jba. [8/11/2003]
+      for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
+        // get thing template based from map object name
+        const thingTemplate = pMapObj.getThingTemplate()
+        if (thingTemplate === null) continue
+        // don't create trees and shrubs if this is one and we have that option off
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_SHRUBBERY) && !useTrees) continue
+
+        const pos = pMapObj.getLocation()!.clone()
+        pos.z = fround(pos.z + G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y))
+        const angle = normalizeAngle(pMapObj.getAngle())
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_OPTIMIZED_TREE)) createOptimizedTree(thingTemplate, pos, angle)
+      }
+    } else {
+      for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
+        if (pMapObj.getFlag(FLAG_BRIDGE_FLAGS) || pMapObj.getFlag(FLAG_ROAD_FLAGS)) continue // roads & bridges are special cased in the terrain side.
+        // Kris: Added this function so that we can rename objects and preserve them. If the patch
+        //      entry is missing for a particular unit, it doesn't get added to the world.
+        handleNameChange(pMapObj)
+
+        // get thing template based from map object name
+        const thingTemplate = pMapObj.getThingTemplate()
+
+        //
+        // if no template continue, some map objects don't have thing templates like
+        // lights (handled in the device).  Objects that are test objects have a
+        // test string (designated with *** and the define TEST_STRING) and will
+        // have temporary templates created 'on the fly' during a
+        // ThingFactory->findTemplate() call when loading from the map file
+        //
+        if (thingTemplate === null) continue
+
+        let isBridgeLikeObject = false
+        if (thingTemplate.isBridge()) isBridgeLikeObject = true
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) isBridgeLikeObject = true
+        if (isBridgeLikeObject) continue // bridges have to be added earlier.
+
+        // don't create trees and shrubs if this is one and we have that option off
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_SHRUBBERY) && !useTrees) continue
+
+        const pos = pMapObj.getLocation()!.clone()
+        pos.z = fround(pos.z + G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y))
+        const angle = normalizeAngle(pMapObj.getAngle())
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_OPTIMIZED_TREE)) {
+          createOptimizedTree(thingTemplate, pos, angle)
+          continue
+        }
+        const isProp = thingTemplate.isKindOf(KindOfType.KINDOF_PROP)
+        let isFluff = false
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_CLEARED_BY_BUILD)) {
+          // Objects that are cleared by building, but aren't fences, are fluff. jba. [7/14/2003]
+          if (thingTemplate.getFenceWidth() === 0) isFluff = true
+        }
+        if (isProp || (isFluff && forceFluffToProp)) {
+          G.TheTerrainVisual!.addProp(thingTemplate, pos, angle)
+          continue
+        }
+
+        // Get the team information
+        const originalOwner = pMapObj.getProperties()!.getAsciiString(TheKey_originalOwner.key())
+        const team = G.ThePlayerList!.validateTeam(originalOwner)!
+
+        // create new object in the world
+        const obj = G.TheThingFactory!.newObject(thingTemplate, team)
+        if (obj) {
+          if (pMapObj.getFlag(FLAG_DRAWS_IN_MIRROR) || obj.isKindOf(KindOfType.KINDOF_CAN_CAST_REFLECTIONS)) {
+            const draw = obj.getDrawable()
+            if (draw) draw.setDrawableStatus(DrawableStatus.DRAWABLE_STATUS_DRAWS_IN_MIRROR)
+          }
+          obj.setOrientation(angle)
+          obj.setPosition(pos)
+
+          // Do this after positioning the object, because we may place objects in response to keys
+          // in the map object properties.
+          // update this object instance with properties from the map object
+          obj.updateObjValuesFromMapProperties(pMapObj.getProperties())
+
+          const layer = G.TheTerrainLogic!.getLayerForDestination(pos)
+          obj.setLayer(layer)
+          // Now onCreates were called at the constructor.  This magically created
+          // thing needs to be considered as Built for Game specific stuff.
+          for (const m of obj.getBehaviorModules()) {
+            const create = m.getCreate()
+            if (!create) continue
+            create.onBuildComplete()
+          }
+
+          // Since the team now has members, activate it.
+          team.setActive()
+          G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
+        }
+
+        if (Clock.timeGetTime() > timer + 500) {
+          if (progressCount < LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS) progressCount++
+          this.updateLoadProgress(progressCount)
+          timer = Clock.timeGetTime()
+        }
+      }
+    }
+
+    progressCount = LOAD_PROGRESS_LOOP_INITIAL_NETWORK_BUILDINGS
+    // place initial network buildings/units
+    if (game && !loadingSaveGame) {
+      for (let i = 0; i < MAX_SLOTS; ++i) {
+        const slot = game.getSlot(i)
+
+        if (!slot || !slot.isOccupied()) continue
+
+        const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!
+
+        if (slot.getPlayerTemplate() === PLAYERTEMPLATE_OBSERVER) {
+          slot.setPlayerTemplate(0)
+          const pt = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY('FactionObserver'))
+          if (pt) {
+            for (let j = 0; j < G.ThePlayerTemplateStore!.getPlayerTemplateCount(); ++j) {
+              if (pt === G.ThePlayerTemplateStore!.getNthPlayerTemplate(j)) {
+                slot.setPlayerTemplate(j)
+                break
+              }
+            }
+          }
+        } else {
+          const pt = G.ThePlayerTemplateStore!.getNthPlayerTemplate(slot.getPlayerTemplate())!
+
+          // Prevent from loading the disabled Generals, in case your game peer hacked their GUI.
+          // The game will start, but the cheater will be instantly defeated because he has no troops.
+          if (startsLocked(pt)) continue
+
+          // prevent from loading disallowed templates, in case your peer hacked their GUI.
+          // So that the global flag for restricting factions to "OLD" is applied only in the appropriate context!
+          // Trouble was that skirmish games would get no command centers upon start, if this was set true in a GameSpyMenu
+          if (this.isInInternetGame()) {
+            if (game.oldFactionsOnly() && !pt.isOldFaction()) continue
+          }
+
+          placeNetworkBuildingsForPlayer(slot, player, pt)
+        }
+
+        this.updateLoadProgress(progressCount++)
+      }
+    }
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS)
+
+    //
+    // tell the client to pre-load some assets that we will use such as faction things we
+    // will build and various damage states for all the structures on the map so that we
+    // don't have big pauses when building those objects or switching to those states
+    //
+    if (TheGlobalData.m_preloadAssets) {
+      if (TheGlobalData.m_preloadEverything) {
+        for (let td: number = TimeOfDay.TIME_OF_DAY_FIRST; td < TimeOfDay.TIME_OF_DAY_COUNT; ++td) G.TheGameClient!.preloadAssets(td as TimeOfDay)
+      } else {
+        G.TheGameClient!.preloadAssets(TheGlobalData.m_timeOfDay)
+      }
+    }
+
+    // put this here somewhat randomly.
+    G.TheControlBar!.hideCommunicator(false)
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_PRELOAD_ASSETS)
+
+    G.TheTacticalView!.setAngleAndPitchToDefault()
+    G.TheTacticalView!.setZoomToDefault()
+
+    if (G.TheRecorder) G.TheRecorder.initControls()
+
+    // Note - We construct the multiplayer start spot name manually here, so change this if you
+    //        change TheKey_Player_1_Start etc.  mdc
+    let startingCamName = KEYNAME(TheKey_InitialCameraPosition.key())
+    if (game) {
+      const slot = game.getSlot(localSlot)!
+
+      if (slot.isHuman()) {
+        const startPos = slot.getStartPos()
+        startingCamName = `Player_${startPos + 1}_Start` // start pos waypoints are 1-based
+      }
+    }
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_STARTING_CAMERA)
+
+    const way = findNamedWaypoint(startingCamName)
+    if (way) {
+      const pos = way.getLocation()!.clone()
+      G.TheTacticalView!.lookAt(pos)
+    } else {
+      // Just look somewhere.  lookAt does some terrain specific setup, so it is good
+      // to call it.  jba
+      const pos = new Coord3D()
+      pos.x = 50
+      pos.y = 50
+      pos.z = 0
+      G.TheTacticalView!.lookAt(pos)
+    }
+
+    // Set up the camera height based on the map height & globalData.
+    G.TheTacticalView!.initHeightForMap()
+    G.TheTacticalView!.setAngleAndPitchToDefault()
+    G.TheTacticalView!.setZoomToDefault()
+
+    // update the loadscreen
+    this.updateLoadProgress(LOAD_PROGRESS_POST_STARTING_CAMERA_2)
+
+    // update partition info - We need to do the initial update so that it can be queried
+    // during the first frame.  jba.
+    G.ThePartitionManager!.update()
+
+    // final step, run newMap for all players
+    if (loadingSaveGame === false) G.ThePlayerList!.newMap()
+
+    if (isChallengeCampaign) {
+      // Establish local player relationships with other teams as
+      // they're set up for "ThePlayer" in challenge mode map.
+      // Some designers have used "ThePlayer" as an empty player for Generals'
+      // Challenge maps which they reference in script and by which they set
+      // player relationships.  The skirmish local player will receive these
+      // relationships.  If there is no "ThePlayer", we have to assume that
+      // all players on the map are the local player's enemy, except neutral
+      // and civilian players.
+      const localPlayer = G.ThePlayerList!.getLocalPlayer()!
+      const placeholderThePlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ThePlayer'))
+
+      if (placeholderThePlayer) {
+        const thePlayerEnemysMask = ref(G.ThePlayerList!.getPlayersWithRelationship(placeholderThePlayer.getPlayerIndex(), AllowPlayerRelationship.ALLOW_ENEMIES))
+        while (thePlayerEnemysMask.value) {
+          // set local player enemy relationships based on "ThePlayer" enemy relationships
+          const thePlayerEnemy = G.ThePlayerList!.getEachPlayerFromMask(thePlayerEnemysMask)!
+          thePlayerEnemy.setPlayerRelationship(localPlayer, Relationship.ENEMIES)
+          localPlayer.setPlayerRelationship(thePlayerEnemy, Relationship.ENEMIES)
+        }
+      } else {
+        // This map has no "ThePlayer" by which to model the local player's
+        // relationships, so make assumptions.
+        for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); i++) {
+          let rel: Relationship = Relationship.NEUTRAL
+          const thatPlayer = G.ThePlayerList!.getNthPlayer(i)!
+          if (thatPlayer === localPlayer) rel = Relationship.ALLIES
+          else if (thatPlayer !== G.ThePlayerList!.getNeutralPlayer() && thatPlayer !== G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('PlyrCivilian'))) rel = Relationship.ENEMIES
+          thatPlayer.setPlayerRelationship(localPlayer, rel)
+          localPlayer.setPlayerRelationship(thatPlayer, rel)
+        }
+      }
+    }
+
+    // reset all the skill points in a single player game
+    if (loadingSaveGame === false && this.isInSinglePlayerGame()) {
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+        let pPlayer = G.ThePlayerList!.getNthPlayer(i)
+        if (pPlayer && pPlayer.getPlayerType() !== PlayerType.PLAYER_HUMAN) pPlayer = null
+
+        if (pPlayer) pPlayer.addSkillPoints(this.m_rankPointsToAddAtGameStart)
+      }
+    }
+
+    this.updateLoadProgress(LOAD_PROGRESS_END)
+
+    if (this.isInMultiplayerGame() && G.TheNetwork) {
+      G.TheNetwork.loadProgressComplete()
+      G.TheNetwork.liteupdate()
+    }
+
+    while (!this.isProgressComplete()) {
+      this.updateLoadProgress(101) // keep greater then 100
+      this.testTimeOut()
+    }
+
+    // if we're in a load game, don't fade yet
+    if (loadingSaveGame === false && G.TheTransitionHandler) {
+      G.TheTransitionHandler.setGroup('FadeWholeScreen')
+      while (!G.TheTransitionHandler.isFinished()) {
+        G.TheWindowManager!.update()
+        if (!G.TheTransitionHandler.isFinished()) G.TheDisplay!.draw()
+      }
+    }
+
+    if (this.m_loadScreen) {
+      G.TheMouse!.setVisibility(true)
+      this.deleteLoadScreen()
+    }
+
+    if (this.m_gameMode === GAME_SHELL) {
+      if (G.TheShell!.getScreenCount() === 0) G.TheShell!.push('Menus/MainMenu.wnd')
+      else if (G.TheShell!.top()) {
+        G.TheShell!.top()!.hide(false)
+        G.TheShell!.top()!.bringForward()
+      }
+      HideControlBar()
+    } else {
+      if (G.TheStatsCollector) G.TheStatsCollector.reset()
+      else if (TheGlobalData.m_playStats > 0) {
+        G.TheStatsCollector = new StatsCollector()
+        G.TheStatsCollector.reset()
+      }
+
+      // explicitly set the Control bar to Observer Mode
+      if (this.m_gameMode === GAME_REPLAY) {
+        G.ThePlayerList!.setLocalPlayer(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ReplayObserver')))
+        G.TheRadar!.forceOn(true)
+        G.ThePartitionManager!.refreshShroudForLocalPlayer()
+        G.TheControlBar!.setControlBarSchemeByPlayer(G.ThePlayerList!.getLocalPlayer())
+      } else {
+        G.TheControlBar!.setControlBarSchemeByPlayer(G.ThePlayerList!.getLocalPlayer())
+      }
+    }
+    G.TheTacticalView!.setOkToAdjustHeight(true)
+
+    // If we are now starting a multiplayer or skirmish game, let us set the local players selectionto be the command center
+    // We'll ask the Recorder, so we survive replays
+    if (G.TheRecorder!.isMultiplayer()) {
+      // Iterate through each player's objects, and ask if the object
+      // is a command center, and if so, select it for that player
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+        const player = G.ThePlayerList!.getNthPlayer(i)
+        if (player && player.isPlayerActive()) {
+          // we need to iterate their objects, and select the first Command Center we find
+          const alreadyFound = ref(false)
+          player.iterateObjects(findAndSelectCommandCenter, alreadyFound)
+        }
+      }
+    }
+    G.TheControlBar!.initSpecialPowershortcutBar(G.ThePlayerList!.getLocalPlayer())
+
+    if (this.m_gameMode === GAME_SHELL) HideControlBar()
+    else ShowControlBar(false)
+
+    TheGlobalData.m_loadScreenRender = false // mark to resume rendering as normal
+
+    if (loadingSaveGame === false) {
+      // Drawables need to do some work on level start; give them a chance to do it
+      let drawable = G.TheGameClient!.getDrawableList()
+
+      while (drawable !== null) {
+        drawable.onLevelStart()
+        drawable = drawable.getNextDrawable()
+      }
+    }
+
+    // ReAllows quit menu to work during loading scene
+    this.setLoadingMap(false)
+
+    if (this.isInReplayGame() && G.TheInGameUI && G.TheGameText) G.TheInGameUI.message(G.TheGameText.fetch('GUI:FastForwardInstructions'))
+  }
+
+  loadMapINI(mapName: string): void {
+    if (!G.TheMapCache) {
+      // Need the map cache to get the map and user map directories.
+      return
+    }
+
+    let filename = mapName
+
+    //
+    // if map name begins with a "SAVE_DIRECTORY\", then the map refers to a map
+    // that has been extracted from a save game file ... in that case we need to get
+    // the pristine map name string in order to manipulate and load the right map.ini
+    // for that map from it's original location
+    //
+    if (G.TheGameState!.isInSaveDirectory(filename)) filename = G.TheGameState!.getSaveGameInfo()!.pristineMapName
+
+    // sanity
+    const length = filename.length
+    if (length < 4) return
+
+    // back up over the ".map" extension and to the first directory separator
+    let extension = length - 4
+    while (extension > 0 && filename[extension] !== '\\' && filename[extension] !== '/') --extension
+    filename = filename.slice(0, extension)
+
+    let fullFledgeFilename = `${filename}\\map.ini`
+    if (G.TheFileSystem!.doesFileExist(fullFledgeFilename)) {
+      const ini = new INI()
+      ini.load(fullFledgeFilename, INILoadType.INI_LOAD_CREATE_OVERRIDES, null)
+    }
+
+    fullFledgeFilename = `${filename}\\solo.ini`
+    if (G.TheFileSystem!.doesFileExist(fullFledgeFilename)) {
+      const ini = new INI()
+      ini.load(fullFledgeFilename, INILoadType.INI_LOAD_CREATE_OVERRIDES, null)
+    }
+
+    // No error here. There could've just *not* been a map.ini file.
+
+    // now look for a string file
+    fullFledgeFilename = `${filename}\\map.str`
+
+    if (G.TheFileSystem!.doesFileExist(fullFledgeFilename)) G.TheGameText!.initMapStringFile(fullFledgeFilename)
+
+    // we want to do this before doing the actual map load!
+    if (G.TheDisplay) {
+      fullFledgeFilename = `${filename}\\AssetUsage.txt`
+      // note: call this EVEN IF THE FILE IN QUESTION DOES NOT EXIST.
+      G.TheDisplay.doSmartAssetPurgeAndPreload(fullFledgeFilename)
+    }
+  }
+
+  /**
+   * Process the destroy list, destroying all pending objects.
+   * The destroy list exists to ensure that all objects have a chance to
+   * see each other at each simulation frame - the object list is the
+   * same at the start of the update as it is at the end of the update.
+   */
+  processDestroyList(): void {
+    // What Pathfinder.classifyFence finds in a variable that nobody has set: docs/order.md.
+    G.TheAI!.pathfinder()!.m_classifyFenceZeroInit = this.m_objectsToDestroy.length !== 0
+
+    // If anyone's deletion results in the request for a new deletion (sub-object), the new object is added to the end of this list.
+    for (let iterator = 0; iterator < this.m_objectsToDestroy.length; iterator++) {
+      const currentObject = this.m_objectsToDestroy[iterator]!
+
+      /*
+        this looks odd, but is necessary; since erasing a single entry can shuffle others in the list
+        (in order to maintain its heap-ness), we must do two passes: one to find the updates for this
+        object, another to actually erase 'em.
+      */
+      let numSUO = 0
+
+      for (let it2 = 0; it2 < this.m_sleepyUpdates.length; ++it2) {
+        const u = this.m_sleepyUpdates[it2]!
+        if (u.friend_getObject() === currentObject && numSUO < MAX_SUO) sleepyUpdatesForThisObject[numSUO++] = u
+      }
+
+      for (--numSUO; numSUO >= 0; --numSUO) {
+        // have to re-get idx each time since each call to erase might change others.
+        const idx = sleepyUpdatesForThisObject[numSUO]!.friend_getIndexInLogic()
+        this.eraseSleepyUpdate(idx)
+      }
+      sleepyUpdatesForThisObject.length = 0
+
+      currentObject.removeFromList(this.m_objListHead) // remove from object list
+
+      // remove object from lookup table
+      this.removeObjectFromLookupTable(currentObject)
+
+      currentObject.friend_deleteInstance() // actual delete
+
+      G.TheAI!.pathfinder()!.m_classifyFenceZeroInit = false
+    }
+
+    this.m_objectsToDestroy.length = 0 // list full of bad pointers now, clear it.
+  }
+
+  /** Process the command list passed to the logic from the network */
+  processCommandList(list: CommandList | null): void {
+    this.m_cachedCRCs.clear()
+    this.m_shouldValidateCRCs = false
+
+    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) this.logicMessageDispatcher(msg, null)
+
+    if (this.m_shouldValidateCRCs && !G.TheNetwork!.sawCRCMismatch()) {
+      let sawCRCMismatch = false
+      let numPlayers = 0
+      if (G.TheNetwork) {
+        for (let i = 0; i < MAX_SLOTS; ++i) if (G.TheNetwork.isPlayerConnected(i)) ++numPlayers
+
+        if (this.m_cachedCRCs.size < numPlayers) {
+          sawCRCMismatch = true
+        } else {
+          let validatorCRC: number | null = null
+          for (const validatedCRC of this.m_cachedCRCs.values()) {
+            if (validatorCRC === null) validatorCRC = validatedCRC
+            else if (validatorCRC !== validatedCRC) sawCRCMismatch = true
+          }
+        }
+      }
+
+      if (sawCRCMismatch) G.TheNetwork!.setSawCRCMismatch()
+    }
+  }
+
+  isIntroMoviePlaying(): boolean {
+    /// @todo remove this hack
+    return this.m_startNewGame && G.TheDisplay!.isMoviePlaying()
+  }
+
+  /**
+   * NOTE: selectObject and deselectObject should be called *only* by logical things, NEVER by the
+   * client. These will cause the client to select or deselect the object, if affectClient is true.
+   * If createToSelection is TRUE, this object causes a new group to be selected.
+   */
+  selectObject(obj: Object | null, createNewSelection: boolean, playerMask: number, affectClient: boolean = false): void {
+    if (!obj) return
+
+    if (!obj.isMassSelectable() && !createNewSelection) return
+
+    const mask = ref(playerMask)
+    while (mask.value) {
+      const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
+      if (!player) return
+
+      const group = G.TheAI!.createGroup()!
+      group.add(obj)
+
+      // add all selected agents to the AI group
+      if (createNewSelection) player.setCurrentlySelectedAIGroup(group)
+      else player.addAIGroupToCurrentSelection(group)
+
+      G.TheAI!.destroyGroup(group)
+
+      if (affectClient) {
+        const draw = obj.getDrawable()
+        if (draw) G.TheInGameUI!.selectDrawable(draw)
+      }
+    }
+  }
+
+  deselectObject(obj: Object | null, playerMask: number, affectClient: boolean = false): void {
+    if (!obj) return
+
+    const mask = ref(playerMask)
+    while (mask.value) {
+      const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
+      if (!player) return
+
+      const group = G.TheAI!.createGroup()
+      player.getCurrentSelectionAsAIGroup(group)
+
+      let deleted = false
+      let actuallyRemoved = false
+
+      if (group) {
+        deleted = group.remove(obj)
+        actuallyRemoved = true
+      }
+
+      if (actuallyRemoved) {
+        // Set this to be the currently selected group.
+        if (!deleted) {
+          player.setCurrentlySelectedAIGroup(group)
+          // Then, cleanup the group.
+          G.TheAI!.destroyGroup(group)
+        } else {
+          // NULL will clear the group.
+          player.setCurrentlySelectedAIGroup(null)
+        }
+
+        if (affectClient) {
+          const draw = obj.getDrawable()
+          if (draw) G.TheInGameUI!.deselectDrawable(draw)
+        }
+      }
+    }
+  }
+
+  eraseSleepyUpdate(i: number): void {
+    const m_sleepyUpdates = this.m_sleepyUpdates
+
+    // swap with the final item, toss the final item, then rebalance
+    m_sleepyUpdates[i]!.friend_setIndexInLogic(-1)
+
+    const final = m_sleepyUpdates.length - 1
+    if (i < final) {
+      m_sleepyUpdates[i] = m_sleepyUpdates[final]!
+      m_sleepyUpdates[i]!.friend_setIndexInLogic(i)
+      m_sleepyUpdates.pop()
+      this.rebalanceSleepyUpdate(i)
+    } else {
+      m_sleepyUpdates.pop()
+    }
+  }
+
+  rebalanceParentSleepyUpdate(i: number): number {
+    const m_sleepyUpdates = this.m_sleepyUpdates
+    let parent = ((i + 1) >> 1) - 1
+    while (parent >= 0 && isLowerPriority(m_sleepyUpdates[parent]!, m_sleepyUpdates[i]!)) {
+      const a = m_sleepyUpdates[parent]!
+      const b = m_sleepyUpdates[i]!
+
+      m_sleepyUpdates[i] = a
+      m_sleepyUpdates[parent] = b
+
+      a.friend_setIndexInLogic(i)
+      b.friend_setIndexInLogic(parent)
+
+      i = parent
+      parent = ((parent + 1) >> 1) - 1
+    }
+
+    return i
+  }
+
+  rebalanceChildSleepyUpdate(i: number): number {
+    const m_sleepyUpdates = this.m_sleepyUpdates
+    const sz = m_sleepyUpdates.length
+
+    // our children are i*2 and i*2+1
+    let child = ((i + 1) << 1) - 1
+    while (child < sz) {
+      // choose the higher-priority of the two children; we must be higher-pri than that.
+      if (child < sz - 1 && isLowerPriority(m_sleepyUpdates[child]!, m_sleepyUpdates[child + 1]!)) ++child
+
+      // if we're higher-pri than our children, we're done.
+      if (!isLowerPriority(m_sleepyUpdates[i]!, m_sleepyUpdates[child]!)) break
+
+      // doh. swap with the highest-pri child we have.
+      const a = m_sleepyUpdates[child]!
+      const b = m_sleepyUpdates[i]!
+
+      m_sleepyUpdates[i] = a
+      m_sleepyUpdates[child] = b
+
+      a.friend_setIndexInLogic(i)
+      b.friend_setIndexInLogic(child)
+
+      i = child
+
+      child = ((i + 1) << 1) - 1
+    }
+    return i
+  }
+
+  rebalanceSleepyUpdate(i: number): void {
+    i = this.rebalanceParentSleepyUpdate(i)
+    i = this.rebalanceChildSleepyUpdate(i)
+  }
+
+  remakeSleepyUpdate(): void {
+    let parent = this.m_sleepyUpdates.length >> 1
+    while (true) {
+      this.rebalanceChildSleepyUpdate(parent)
+      if (parent === 0) break
+      --parent
+    }
+  }
+
+  pushSleepyUpdate(u: UpdateModule): void {
+    this.m_sleepyUpdates.push(u)
+    u.friend_setIndexInLogic(this.m_sleepyUpdates.length - 1)
+
+    this.rebalanceParentSleepyUpdate(this.m_sleepyUpdates.length - 1)
+  }
+
+  peekSleepyUpdate(): UpdateModule {
+    return this.m_sleepyUpdates[0]!
+  }
+
+  popSleepyUpdate(): void {
+    const m_sleepyUpdates = this.m_sleepyUpdates
+    const sz = m_sleepyUpdates.length
+    if (sz === 0) return
+
+    m_sleepyUpdates[0]!.friend_setIndexInLogic(-1)
+    if (sz > 1) {
+      m_sleepyUpdates[0] = m_sleepyUpdates[sz - 1]!
+      m_sleepyUpdates[0]!.friend_setIndexInLogic(0)
+      m_sleepyUpdates.pop()
+      this.rebalanceChildSleepyUpdate(0)
+    } else {
+      m_sleepyUpdates.pop()
+    }
+  }
+
+  /** this should be called only by UpdateModule, thanks. */
+  friend_awakenUpdateModule(obj: Object, u: UpdateModule, whenToWakeUp: number): void {
+    const now = this.getFrame()
+
+    // You should not call setWakeFrame() from inside your update(), because it will be ignored, in favor of the return code from update.
+    if (u === this.m_curUpdateModule) return
+
+    if (whenToWakeUp === u.friend_getNextCallFrame()) return // my, that was easy
+
+    if (now > 0 && u.friend_getNextCallFrame() === now && whenToWakeUp === now + 1) {
+      // subtle but important case: if we already awake, and someone calls
+      // setWakeFrame(self, UPDATE_SLEEP_NONE), we don't want to reset our wake frame,
+      // since that would prevent us from getting called THIS frame. since UPDATE_SLEEP_NONE
+      // really means "wake up as soon as possible", we don't want to change our status
+      // if we are already awake. (srj)
+      return
+    }
+
+    const idx = u.friend_getIndexInLogic()
+    if (obj.isInList(this.m_objListHead)) {
+      if (idx < 0 || idx >= this.m_sleepyUpdates.length) {
+        // A repair of the reference: UpdateModule::xfer sets the index to -1 while a game is loaded, until loadPostProcess fills m_sleepyUpdates again.
+        if (idx === -1 && G.TheGameState !== null && G.TheGameState.isInLoadGame()) {
+          u.friend_setNextCallFrame(whenToWakeUp)
+          return
+        }
+        throw new Error('fatal error! sleepy update module illegal index.')
+      }
+
+      if (this.m_sleepyUpdates[idx] !== u) throw new Error('fatal error! sleepy update module index mismatch.')
+
+      // update the value.
+      u.friend_setNextCallFrame(whenToWakeUp)
+
+      // rebalance.
+      this.rebalanceSleepyUpdate(idx)
+    } else {
+      if (idx !== -1) throw new Error('fatal error! sleepy update module index mismatch.')
+
+      // this can happen if stuff happens during object initialization. fortunately,
+      // it's easy to deal with:
+      u.friend_setNextCallFrame(whenToWakeUp)
+    }
+  }
+
+  /** Update all objects in the world by invoking their update() methods. */
+  override update(): void {
+    const inUpdateLatch = this.m_isInUpdate
+    this.m_isInUpdate = true
+    try {
+      this.updateLatched()
+    } finally {
+      this.m_isInUpdate = inUpdateLatch
+    }
+  }
+
+  private updateLatched(): void {
+    /// @todo remove this hack
+    if (this.m_startNewGame && !G.TheDisplay!.isMoviePlaying()) {
+      this.startNewGame(false)
+      this.m_startNewGame = false
+    }
+
+    // send the current time to the GameClient
+    const now = this.getFrame()
+    G.TheGameClient!.setFrame(now)
+
+    // update (execute) scripts
+    G.TheScriptEngine!.UPDATE()
+
+    let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+
+    if (freezeTime) {
+      if (G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) G.TheScriptEngine!.forceUnfreezeTime()
+      else return
+    }
+
+    // Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
+    // This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update
+    G.TheTerrainLogic!.UPDATE()
+
+    // force CRC calculation, so we can keep a cache of the last N CRCs.  We do this right where the recorder
+    // would be getting the CRC anyway, so replays can get the CRCs from the exact instant in time as the original.
+    const isMPGameOrReplay = G.TheRecorder !== null && G.TheRecorder.isMultiplayer() && this.getGameMode() !== GAME_SHELL && this.getGameMode() !== GAME_NONE
+    const isSoloGameOrReplay = G.TheRecorder !== null && !G.TheRecorder.isMultiplayer() && this.getGameMode() !== GAME_SHELL && this.getGameMode() !== GAME_NONE
+    const generateForMP = isMPGameOrReplay && this.m_frame % G.TheGameInfo!.getCRCInterval() === 0
+    const generateForSolo = isSoloGameOrReplay && this.m_frame % RecorderFile.REPLAY_CRC_INTERVAL === 0
+
+    if (generateForSolo || generateForMP) {
+      this.m_CRC = this.getCRC(CRC_RECALC)
+      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)!
+      msg.appendIntegerArgument(this.m_CRC | 0)
+      msg.appendBooleanArgument(G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) // playback CRC
+    }
+
+    // collect stats
+    if (G.TheStatsCollector) G.TheStatsCollector.update()
+
+    // Update the Recorder
+    G.TheRecorder!.UPDATE()
+
+    // process client commands
+    this.processCommandList(G.TheCommandList)
+
+    while (this.m_sleepyUpdates.length !== 0) {
+      const u = this.peekSleepyUpdate()
+
+      // we're done, everyone else is sleeping.
+      // break from the loop BEFORE we pop this item off.
+      if (u.friend_getNextCallFrame() > now) break
+
+      let sleepLen: UpdateSleepTime = UpdateSleepTime.UPDATE_SLEEP_NONE // default, if it is disabled.
+
+      const dis = u.friend_getObject()!.getDisabledFlags()
+      if (!dis.any() || dis.anyIntersectionWith(u.getDisabledTypesToProcess())) {
+        this.m_curUpdateModule = u
+
+        sleepLen = u.update()
+        if (sleepLen < 1) sleepLen = UpdateSleepTime.UPDATE_SLEEP_NONE
+
+        this.m_curUpdateModule = null
+      }
+
+      // else defer it till next frame and re-push it
+      u.friend_setNextCallFrame((now + sleepLen) >>> 0)
+      this.rebalanceSleepyUpdate(0)
+    }
+
+    // update the Artificial Intelligence system
+    G.TheAI!.UPDATE()
+
+    // production updates
+    G.TheBuildAssistant!.UPDATE()
+
+    // update partition info
+    G.ThePartitionManager!.UPDATE()
+
+    //
+    // End of frame clean-up
+    //
+
+    // destroy all pending objects
+    this.processDestroyList()
+
+    // reset the command list, destroying all messages
+    G.TheCommandList!.reset()
+
+    G.TheWeaponStore!.UPDATE()
+    G.TheLocomotorStore!.UPDATE()
+    G.TheVictoryConditions!.UPDATE()
+
+    // Handle disabled statii (and re-enable objects once frame matches)
+    for (let obj = this.m_objList; obj; obj = obj.getNextObject()) if (obj.isDisabled()) obj.checkDisabledStatus()
+
+    // increment world time
+    if (!this.m_startNewGame) this.m_frame = (this.m_frame + 1) >>> 0
+  }
+
+  /** Returns the "first" object in the world. When used with the object method "getNextObject()", all objects in the world can be iterated. */
+  getFirstObject(): Object | null {
+    return this.m_objList
+  }
+
+  /** Return a new unique object id. */
+  allocateObjectID(): ObjectID {
+    /// @todo Find unused value in current object set
+    return this.m_nextObjID++
+  }
+
+  /** Add object ID to the lookup table */
+  addObjectToLookupTable(obj: Object | null): void {
+    // sanity
+    if (obj === null) return
+
+    // add to lookup
+    const newID = obj.getID()
+    while (newID >= this.m_objVector.length) this.m_objVector.push(null)
+
+    this.m_objVector[newID] = obj
+  }
+
+  /** Remove object from the ID lookup table */
+  removeObjectFromLookupTable(obj: Object | null): void {
+    // sanity
+    if (obj === null) return
+
+    // remove from lookup table
+    this.m_objVector[obj.getID()] = null
+  }
+
+  /** Given an object, register it with the GameLogic and give it a unique ID. */
+  registerObject(obj: Object): void {
+    // add the object to the global list
+    obj.prependToList(this.m_objListHead)
+
+    // add object to lookup table
+    this.addObjectToLookupTable(obj)
+
+    let now = this.getFrame()
+    if (now === 0) now = 1
+    for (const b of obj.getBehaviorModules()) {
+      const u = b.getUpdate() as UpdateModule | null
+      if (!u) continue
+
+      const when = u.friend_getNextCallFrame()
+      // note that 'when' can be zero here for any update module
+      // that didn't bother to call setWakeFrame() in its ctor.
+      // this is legal.
+      if (when === 0) u.friend_setNextCallFrame(now)
+      this.pushSleepyUpdate(u)
+    }
+  }
+
+  /** create an object given the thing template. (Only for use by ThingFactory.) */
+  friend_createObject(thing: ThingTemplate, statusBits: ObjectStatusMaskType, team: Team | null): Object {
+    return new Object(thing, statusBits, team)
+  }
+
+  /**
+   * Mark the object as destroyed, and place on list for deletion at the end of the next update.
+   * This is the only interface to destroy objects - objects cannot be directly deleted.
+   */
+  destroyObject(obj: Object | null): void {
+    // if already flagged for destruction, ignore
+    if (!obj || obj.isDestroyed()) return
+
+    // run the object onDestroy event if provied
+    for (const m of obj.getBehaviorModules()) {
+      const destroy = m.getDestroy()
+      if (destroy) destroy.onDestroy()
+    }
+
+    // mark object as destroyed
+    obj.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_DESTROYED))
+
+    // We desperately need to stop here, or else the destructor of the statemachine will try to do
+    // stopping logic, which uses virtual functions and deleted modules, which will crash us.
+    const ai = obj.getAIUpdateInterface()
+    if (ai) {
+      ai.setLocomotorGoalNone()
+      ai.destroyPath()
+    }
+
+    // add to end of destruction list, in case something is being destroyed and trying to destroy subobjects
+    this.m_objectsToDestroy.push(obj)
+
+    // run any on destroy logic internal to the object
+    obj.onDestroy()
+
+    // remove wall pieces from the pathfinder
+    if (obj.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) G.TheAI!.pathfinder()!.removeWallPiece(obj)
+
+    // Clean up special power shortcut bars
+    if (obj.hasAnySpecialPower()) {
+      if (G.ThePlayerList!.getLocalPlayer() === obj.getControllingPlayer()) G.TheControlBar!.markUIDirty()
+    }
+  }
+
+  /** Returns the CRC */
+  getCRC(mode: number = CRC_CACHED, deepCRCFileName: string = ''): number {
+    if (mode !== CRC_RECALC) return this.m_CRC
+
+    let xferCRC: XferCRC
+    if (deepCRCFileName !== '') {
+      xferCRC = new XferDeepCRC()
+      xferCRC.open(deepCRCFileName)
+    } else {
+      xferCRC = new XferCRC()
+      xferCRC.open('lightCRC')
+    }
+
+    // calculate CRCs
+    const marker = ref('MARKER:Objects')
+    xferCRC.xferAsciiString(marker)
+    for (let obj = this.m_objList; obj; obj = obj.getNextObject()) xferCRC.xferSnapshot(obj)
+    const seed = ref(GetGameLogicRandomSeedCRC())
+    if (xferCRC.getXferMode() === XferMode.XFER_CRC) xferCRC.xferUnsignedInt(seed)
+    marker.value = 'MARKER:ThePartitionManager'
+    xferCRC.xferAsciiString(marker)
+    xferCRC.xferSnapshot(G.ThePartitionManager)
+
+    marker.value = 'MARKER:ThePlayerList'
+    xferCRC.xferAsciiString(marker)
+    xferCRC.xferSnapshot(G.ThePlayerList)
+
+    marker.value = 'MARKER:TheAI'
+    xferCRC.xferAsciiString(marker)
+    xferCRC.xferSnapshot(G.TheAI)
+
+    if (xferCRC.getXferMode() === XferMode.XFER_SAVE) {
+      marker.value = 'MARKER:GameSave'
+      xferCRC.xferAsciiString(marker)
+      G.TheGameState!.friend_xferSaveDataForCRC(xferCRC, SnapshotType.SNAPSHOT_DEEPCRC_LOGICONLY)
+    }
+
+    xferCRC.close()
+
+    const theCRC = xferCRC.getCRC()
+
+    xferCRC.destroy()
+
+    return theCRC
+  }
+
+  /**
+   * A new GameLogic object has been constructed, therefore create
+   * a corresponding drawable and bind them together.
+   */
+  sendObjectCreated(obj: Object): void {
+    const draw = G.TheThingFactory!.newDrawable(obj.getTemplate())!
+
+    // bind drawable to object and object to drawable
+    this.bindObjectAndDrawable(obj, draw)
+  }
+
+  bindObjectAndDrawable(obj: Object, draw: Drawable): void {
+    draw.friend_bindToObject(obj)
+    obj.friend_bindToDrawable(draw)
+  }
+
+  /** Send notification of object destruction. */
+  sendObjectDestroyed(obj: Object): void {
+    // Because this implementation is a bridge between the Logic and Interface,
+    // we must take extra care to handle such cases as when the system it
+    // shutting down.
+    if (G.TheGameClient === null) return
+
+    // destroy the drawable
+    const draw = obj.getDrawable()
+    if (draw) G.TheGameClient.destroyDrawable(draw)
+
+    // erase the binding of the drawable to this object
+    obj.friend_bindToDrawable(null)
+  }
+
+  /** Return if the game is paused or not */
+  isGamePaused(): boolean {
+    return this.m_gamePaused
+  }
+
+  setGamePaused(paused: boolean, pauseMusic: boolean = true): void {
+    // We need to ignore an unpause called when we are unpaused or else:
+    // Mouse is hidden for some reason (script or something)
+    // GamePaused
+    // Remember that we were hidden
+    // Show mouse
+    // GameUnpaused
+    // Set mouse the way it was
+
+    // Time passes, mouse is unhidden
+
+    // GameUnpaused
+    // Set mouse the way it "was" <--- Was counting on right answer being set in Pause.
+    if (paused === this.m_gamePaused) return
+
+    this.m_gamePaused = paused
+
+    const audToAffect = (pauseMusic ? AudioAffect.AudioAffect_All : AudioAffect.AudioAffect_All & ~AudioAffect.AudioAffect_Music) as AudioAffect
+
+    if (paused) {
+      // remember the state of the mouse/input so we can return to the same state once we "unpause"
+      this.m_inputEnabledMemory = G.TheInGameUI!.getInputEnabled()
+      this.m_mouseVisibleMemory = G.TheMouse!.getVisibility()
+
+      // Make sure the mouse is visible and the cursor is an arrow
+      G.TheMouse!.setVisibility(true)
+      G.TheMouse!.setCursor(Mouse_MouseCursor.ARROW)
+
+      // if Input is enabled, disable it
+      if (this.m_inputEnabledMemory) G.TheInGameUI!.setInputEnabled(false)
+      G.TheAudio!.pauseAudio(audToAffect)
+    } else {
+      // set the mouse/input states to what they were before we paused.
+      G.TheMouse!.setVisibility(this.m_mouseVisibleMemory)
+      if (this.m_inputEnabledMemory) G.TheInGameUI!.setInputEnabled(true)
+      G.TheAudio!.resumeAudio(audToAffect)
+    }
+  }
+
+  processProgress(playerId: number, percentage: number): void {
+    if (this.m_loadScreen) this.m_loadScreen.processProgress(playerId, percentage)
+    this.lastHeardFrom(playerId)
+  }
+
+  /**
+   * Whenever we get a progress complete packet for a Net Game,
+   * Set a flag that that player is ready
+   */
+  processProgressComplete(playerId: number): void {
+    if (playerId < 0 || playerId >= MAX_SLOTS) return
+    if (this.m_progressComplete[playerId] === true) return
+    this.m_progressComplete[playerId] = true
+    this.lastHeardFrom(playerId)
+  }
+
+  /// @TODO: Add check to account for timeouts
+  isProgressComplete(): boolean {
+    // If we're not in a network game, always return true
+    if (!this.isInMultiplayerGame() || !G.TheNetwork || this.m_forceGameStartByTimeOut) return true
+
+    // Only loop on the Number of players we got in here
+    for (let i = 0; i < MAX_SLOTS; ++i) if (!this.m_progressComplete[i]) return false
+    return true
+  }
+
+  lastHeardFrom(playerId: number): void {
+    if (playerId < 0 || playerId >= MAX_SLOTS) return
+    this.m_progressCompleteTimeout[playerId] = Clock.timeGetTime()
+  }
+
+  testTimeOut(): void {
+    // if everyone is loaded, lets just load the game like normal.
+    if (this.isProgressComplete()) return
+
+    const curTime = Clock.timeGetTime()
+    // Loop and test everyone in our game.
+    for (let i = 0; i < MAX_SLOTS; ++i) {
+      // If they've completed their progress, ignore them
+      if (this.m_progressComplete[i]) continue
+      if (this.m_progressCompleteTimeout[i]! + PROGRESS_COMPLETE_TIMEOUT > curTime) return
+    }
+    // if we made it this far, that means everyone has timed out.
+    this.m_forceGameStartByTimeOut = true
+  }
+
+  timeOutGameStart(): void {
+    this.m_forceGameStartByTimeOut = true
+  }
+
+  initTimeOutValues(): void {
+    if (!G.TheNetwork) return
+    for (let i = 0; i < G.TheNetwork.getNumPlayers(); ++i) this.m_progressCompleteTimeout[i] = Clock.timeGetTime()
+  }
+
+  /** returns the total number of objects in the world */
+  getObjectCount(): number {
+    let totalObjects = 0
+    for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) ++totalObjects
+    return totalObjects
+  }
+
+  createGhostObjectManager(): GhostObjectManager {
+    return new GhostObjectManager()
+  }
+
+  /** factory for TheTerrainLogic, called from init() */
+  createTerrainLogic(): TerrainLogic {
+    return new TerrainLogic()
+  }
+
+  setBuildableStatusOverride(tt: ThingTemplate | null, bs: BuildableStatus): void {
+    if (tt) this.m_thingTemplateBuildableOverrides.set(tt.getName(), bs)
+  }
+
+  findBuildableStatusOverride(tt: ThingTemplate | null, bs: Ref<BuildableStatus>): boolean {
+    if (tt) {
+      const it = this.m_thingTemplateBuildableOverrides.get(tt.getName())
+      if (it !== undefined) {
+        bs.value = it
+        return true
+      }
+    }
+    return false
+  }
+
+  setControlBarOverride(commandSetName: string, slot: number, commandButton: CommandButton | null): void {
+    this.m_controlBarOverrides.set(controlBarOverrideName(commandSetName, slot), commandButton)
+  }
+
+  findControlBarOverride(commandSetName: string, slot: number, commandButton: Ref<CommandButton | null>): boolean {
+    const it = this.m_controlBarOverrides.get(controlBarOverrideName(commandSetName, slot))
+    if (it !== undefined) {
+      commandButton.value = it // could be null.
+      return true
+    }
+
+    // leave commandButton unmodified.
+    return false
+  }
+
+  crc(xfer: Xfer): void {}
+
+  /** Given a string name, find the object TOC entry (if any) associated with it */
+  findTOCEntryByName(name: string): GameLogic_ObjectTOCEntry | null {
+    for (const it of this.m_objectTOC) if (it.name === name) return it
+    return null
+  }
+
+  /** Given a object TOC identifier, find the object TOC if any */
+  findTOCEntryById(id: number): GameLogic_ObjectTOCEntry | null {
+    for (const it of this.m_objectTOC) if (it.id === id) return it
+    return null
+  }
+
+  /** Add an object TOC entry */
+  addTOCEntry(name: string, id: number): void {
+    const tocEntry = new GameLogic_ObjectTOCEntry()
+    tocEntry.name = name
+    tocEntry.id = id & 0xffff
+    this.m_objectTOC.push(tocEntry)
+  }
+
+  /** Xfer object table of contents */
+  xferObjectTOC(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // clear our current table of contents
+    this.m_objectTOC.length = 0
+
+    // xfer the table
+    const tocCount = ref(0)
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // generate a new TOC based on the objects that are in the map
+      for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) {
+        // get the name we're working with
+        const templateName = obj.getTemplate()!.getName()
+
+        // if is this object name already in the TOC, skip it
+        if (this.findTOCEntryByName(templateName) !== null) continue
+
+        // add this entry to the TOC
+        this.addTOCEntry(templateName, ++tocCount.value)
+      }
+
+      // xfer entries in the TOC
+      xfer.xferUnsignedInt(tocCount)
+
+      // xfer each TOC entry
+      for (const tocEntry of this.m_objectTOC) {
+        // xfer the name
+        xfer.xferAsciiString(refTo(tocEntry, 'name'))
+
+        // xfer the paired id
+        xfer.xferUnsignedShort(refTo(tocEntry, 'id'))
+      }
+    } else {
+      const templateName = ref('')
+      const id = ref(0)
+
+      // how many entries are we going to read
+      xfer.xferUnsignedInt(tocCount)
+
+      // read all the entries
+      for (let i = 0; i < tocCount.value; ++i) {
+        // read the name
+        xfer.xferAsciiString(templateName)
+
+        // read the id
+        xfer.xferUnsignedShort(id)
+
+        // add this to the TOC
+        this.addTOCEntry(templateName.value, id.value)
+      }
+    }
+  }
+
+  prepareLogicForObjectLoad(): void {
+    //
+    // this is a band-aid :(
+    // when loading from a map file, objects were created for the bridges, towers, walls etc.
+    // since we're going to load that data from the save game file we will destroy any of
+    // those bridge objects and tower objects so that we can create them from the save data
+    //
+    let next: Object | null
+    for (let obj = this.getFirstObject(); obj; obj = next) {
+      // get next
+      next = obj.getNextObject()
+
+      // is this a bridge object?
+      if (obj.isKindOf(KindOfType.KINDOF_BRIDGE)) {
+        const bridge = G.TheTerrainLogic!.findBridgeAt(obj.getPosition())!
+
+        // get the old object that is in the bridge info
+        const bridgeInfo = bridge.peekBridgeInfo()!
+        const oldObject = this.findObjectByID(bridgeInfo.bridgeObjectID)
+
+        //
+        // destroy the 4 towers that are attached to this old object (they will be loaded from
+        // the save game file
+        //
+        for (let i = 0; i < BridgeTowerType.BRIDGE_MAX_TOWERS; ++i) {
+          const oldTower = this.findObjectByID(bridgeInfo.towerObjectID[i]!)
+          if (oldTower) this.destroyObject(oldTower)
+        }
+
+        // destroy the old bridge object
+        this.destroyObject(oldObject)
+      } else if (obj.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) {
+        // destroy walk on top of wall things too
+        this.destroyObject(obj)
+      }
+    }
+
+    // process the destruction of these objects immediately before we proceed with the load process
+    this.processDestroyList()
+  }
+
+  /**
+   * Load/Save game logic to xfer
+   * Version Info:
+   * 1: Initial version
+   * 2: Added m_isScoringEnabled flag (BGC)
+   * 3: Added polygon triggers (CBD)
+   * 4: Added block markers around object data, no version checking is done and therefore
+   *    this version breaks compatibility with previous versions. (CBD)
+   * 5: Added xfering the BuildAssistant's sell list.
+   * 9: Added m_rankPointsToAddAtGameStart, or else on a load game, your RestartGame button will forget your exp
+   * 10: xfer m_superweaponRestriction
+   */
+  xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 10
+    const version = ref(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // logic frame number
+    xfer.xferUnsignedInt(refTo(this, 'm_frame'))
+
+    //
+    // note that we do not do the id counter here, we did it in the game state block because
+    // it's important to do that part very early in the load process
+    //
+
+    //
+    // xfer a table of contents that contain thing template and indentifier pairs.  this
+    // table of contents is good for this save file only as unique numbers are only
+    // generated and stored for the actual things that are on this map
+    //
+    this.xferObjectTOC(xfer)
+
+    // when loading, we need to clean up bridges and get them ready for a load
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) this.prepareLogicForObjectLoad()
+
+    // object count
+    const objectCount = ref(this.getObjectCount())
+    xfer.xferUnsignedInt(objectCount)
+
+    // object data
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) {
+        // get the object TOC entry for this template
+        const tocEntry = this.findTOCEntryByName(obj.getTemplate()!.getName())
+        if (tocEntry === null) throw new Error('SC_INVALID_DATA')
+
+        // transfer TOC id entry
+        xfer.xferUnsignedShort(refTo(tocEntry, 'id'))
+
+        // begin a block of data
+        xfer.beginBlock()
+
+        // write object data
+        xfer.xferSnapshot(obj)
+
+        // end a block of data
+        xfer.endBlock()
+      }
+    } else {
+      const defaultTeam = G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam()
+
+      // read all objects
+      const tocID = ref(0)
+      for (let i = 0; i < objectCount.value; ++i) {
+        // read toc entry identifier
+        xfer.xferUnsignedShort(tocID)
+
+        // find Object TOC entry with this identifier
+        const tocEntry = this.findTOCEntryById(tocID.value)
+        if (tocEntry === null) throw new Error('SC_INVALID_DATA')
+
+        // a block of data has begun
+        const objectDataSize = xfer.beginBlock()
+
+        // find matching thing template
+        const thingTemplate = G.TheThingFactory!.findTemplate(tocEntry.name)
+        if (thingTemplate === null) {
+          xfer.skip(objectDataSize)
+          continue
+        }
+
+        // create new object
+        const obj = G.TheThingFactory!.newObject(thingTemplate, defaultTeam)!
+
+        // xfer the rest of the object data
+        xfer.xferSnapshot(obj)
+
+        // end of block of data (not necessary in a load, but looks symettrically nice)
+        xfer.endBlock()
+
+        // special case for wall pieces, need to add them to the pathfinder
+        if (obj.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) G.TheAI!.pathfinder()!.addWallPiece(obj)
+      }
+      // Each new object goes to the head of the list, so a loaded game has its objects in the opposite order. The reference turns the list around here.
+    }
+
+    // campaign info
+    xfer.xferSnapshot(G.TheCampaignManager)
+
+    // cave system info
+    xfer.xferSnapshot(G.TheCaveSystem)
+
+    // is scoring enabled
+    if (version.value >= 2) xfer.xferBool(refTo(this, 'm_isScoringEnabled'))
+
+    // polygon triggers
+    if (version.value >= 3) {
+      // count the number of polygon triggers we have
+      const triggerCount = ref(0)
+      for (let poly = PolygonTrigger.getFirstPolygonTrigger(); poly; poly = poly.getNext()) triggerCount.value++
+
+      // sanity count
+      const sanityTriggerCount = triggerCount.value
+
+      // xfer count
+      xfer.xferUnsignedInt(triggerCount)
+
+      //
+      // since the save game loaded should have exactly the same number of polygon triggers
+      // in it that we did from loading the map this is just a sanity check here
+      //
+      if (sanityTriggerCount !== triggerCount.value) throw new Error('SC_INVALID_DATA')
+
+      // xfer each of the polygon triggers
+      const triggerID = ref(0)
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        for (let poly = PolygonTrigger.getFirstPolygonTrigger(); poly; poly = poly.getNext()) {
+          // write polygon ID
+          triggerID.value = poly.getID()
+          xfer.xferInt(triggerID)
+
+          // xfer polygon data
+          xfer.xferSnapshot(poly)
+        }
+      } else {
+        // loop through all triggers
+        for (let i = 0; i < triggerCount.value; ++i) {
+          // read ID
+          xfer.xferInt(triggerID)
+
+          // find this polygon trigger
+          const poly = PolygonTrigger.getPolygonTriggerByID(triggerID.value)
+
+          // sanity
+          if (poly === null) throw new Error('SC_INVALID_DATA')
+
+          // xfer polygon data
+          xfer.xferSnapshot(poly)
+        }
+
+        //
+        // force a recalculation of the pathfinding cause some of these polygon triggers
+        // are water which can move during run-time, and therefore affecting the area
+        // that objects can move on. Also, map objects need recalculation. jba.
+        //
+        G.TheAI!.pathfinder()!.newMap()
+      }
+    }
+
+    // note that version=4 is the same as version=3
+    if (version.value >= 5) xfer.xferInt(refTo(this, 'm_rankLevelLimit'))
+
+    // We need the list of buildings in process of being sold.
+    if (version.value >= 6) G.TheBuildAssistant!.xferTheSellList(xfer)
+
+    if (version.value >= 7) {
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        for (const it of [...this.m_thingTemplateBuildableOverrides.keys()].sort(byName)) {
+          xfer.xferAsciiString(ref(it))
+          xfer.xferUser_Ref(ref(this.m_thingTemplateBuildableOverrides.get(it)!), XferType.Enum)
+        }
+        xfer.xferAsciiString(ref(''))
+      } else if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+        if (this.m_thingTemplateBuildableOverrides.size !== 0) throw new Error('SC_INVALID_DATA')
+
+        for (;;) {
+          const name = ref('')
+          xfer.xferAsciiString(name)
+          if (name.value === '') break
+          const bs = ref(0)
+          xfer.xferUser_Ref(bs, XferType.Enum)
+          this.m_thingTemplateBuildableOverrides.set(name.value, bs.value as BuildableStatus)
+        }
+      }
+    }
+
+    if (version.value >= 8) {
+      xfer.xferBool(refTo(this, 'm_showBehindBuildingMarkers'))
+      xfer.xferBool(refTo(this, 'm_drawIconUI'))
+      xfer.xferBool(refTo(this, 'm_showDynamicLOD'))
+      xfer.xferInt(refTo(this, 'm_scriptHulkMaxLifetimeOverride'))
+
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        for (const it of [...this.m_controlBarOverrides.keys()].sort(byName)) {
+          const second = this.m_controlBarOverrides.get(it)
+          xfer.xferAsciiString(ref(it))
+          xfer.xferAsciiString(ref(second ? second.getName() : ''))
+        }
+        xfer.xferAsciiString(ref(''))
+      } else if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+        if (this.m_controlBarOverrides.size !== 0) throw new Error('SC_INVALID_DATA')
+
+        for (;;) {
+          const name = ref('')
+          xfer.xferAsciiString(name)
+          if (name.value === '') break
+          const value = ref('')
+          xfer.xferAsciiString(value)
+          let button: CommandButton | null = null
+          if (value.value !== '') button = G.TheControlBar!.findCommandButton(value.value)
+          this.m_controlBarOverrides.set(name.value, button)
+        }
+      }
+    }
+
+    if (version.value >= 9) xfer.xferInt(refTo(this, 'm_rankPointsToAddAtGameStart'))
+
+    if (version.value >= 10) xfer.xferUnsignedShort(refTo(this, 'm_superweaponRestriction'))
+    else if (xfer.getXferMode() === XferMode.XFER_LOAD) this.m_superweaponRestriction = 0
+  }
+
+  /** Load post process entry point */
+  loadPostProcess(): void {
+    //
+    // the act of loading objects can (theoretically) as a side effect create other objects,
+    // our m_nextObjID that we maintain to give objects unique ID is also continually
+    // climbing higher and higher due to us allocating objects during load (even though
+    // those objects have their ids overwritten with data from the file.  To prevent the
+    // m_nextObjID from getting un-necessarily high we will set it to the next available
+    // id from the objects that are now in the world and actually in use
+    //
+    this.m_nextObjID = ObjectID.INVALID_ID
+    for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getID() >= this.m_nextObjID) this.m_nextObjID = obj.getID() + 1
+
+    // blow away the sleepy update and normal update module lists
+    for (const it of this.m_sleepyUpdates) it.friend_setIndexInLogic(-1)
+    this.m_sleepyUpdates.length = 0
+    let now = this.getFrame()
+    if (now === 0) now = 1
+
+    // go through all objects, examine each update module and put it on the appropriate update list
+    for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) {
+      // get the update list of modules for this object
+      for (const b of obj.getBehaviorModules()) {
+        const u = b.getUpdate() as UpdateModule | null
+        if (!u) continue
+
+        // check each update module
+        const when = u.friend_getNextCallFrame()
+        // note that 'when' will only be zero for legacy save files.
+        if (when === 0) u.friend_setNextCallFrame(now)
+        this.m_sleepyUpdates.push(u)
+        u.friend_setIndexInLogic(this.m_sleepyUpdates.length - 1)
+      }
+    }
+
+    // re-sort the priority queue all at once now that all modules are on it
+    this.remakeSleepyUpdate()
+  }
+
+  isInGameLogicUpdate(): boolean { return this.m_isInUpdate }
+  setObjectIDCounter(nextObjID: ObjectID): void { this.m_nextObjID = nextObjID }
+  getObjectIDCounter(): ObjectID { return this.m_nextObjID }
+  setLoadingMap(loading: boolean): void { this.m_loadingMap = loading }
+  setLoadingSave(loading: boolean): void { this.m_loadingSave = loading }
+  setClearingGameData(clearing: boolean): void { this.m_clearingGameData = clearing }
+  /** Whenever a map is in the process of loading. */
+  isLoadingMap(): boolean { return this.m_loadingMap }
+  /** Whenever a saved game is in the process of loading. */
+  isLoadingSave(): boolean { return this.m_loadingSave }
+  isClearingGameData(): boolean { return this.m_clearingGameData }
+  enableScoring(score: boolean): void { this.m_isScoringEnabled = score }
+  isScoringEnabled(): boolean { return this.m_isScoringEnabled }
+  setShowBehindBuildingMarkers(b: boolean): void { this.m_showBehindBuildingMarkers = b }
+  getShowBehindBuildingMarkers(): boolean { return this.m_showBehindBuildingMarkers }
+  setDrawIconUI(b: boolean): void { this.m_drawIconUI = b }
+  getDrawIconUI(): boolean { return this.m_drawIconUI }
+  setShowDynamicLOD(b: boolean): void { this.m_showDynamicLOD = b }
+  getShowDynamicLOD(): boolean { return this.m_showDynamicLOD }
+  setHulkMaxLifetimeOverride(b: number): void { this.m_scriptHulkMaxLifetimeOverride = b }
+  getHulkMaxLifetimeOverride(): number { return this.m_scriptHulkMaxLifetimeOverride }
+  updateObjectsChangedTriggerAreas(): void { this.m_frameObjectsChangedTriggerAreas = this.m_frame }
+  getFrameObjectsChangedTriggerAreas(): number { return this.m_frameObjectsChangedTriggerAreas }
+  getInputEnabledMemory(): boolean { return this.m_inputEnabledMemory }
+  getRankLevelLimit(): number { return this.m_rankLevelLimit }
+  setRankLevelLimit(limit: number): void {
+    if (limit < 1) limit = 1
+    this.m_rankLevelLimit = limit
+  }
+  /** We need to allow access to this, because on a restartGame, we need to restart with the settings we started with */
+  getRankPointsToAddAtGameStart(): number { return this.m_rankPointsToAddAtGameStart }
+
+  setWidth(width: number): void { this.m_width = width }
+  getWidth(): number { return this.m_width }
+  setHeight(height: number): void { this.m_height = height }
+  getHeight(): number { return this.m_height }
+  /** Returns the current simulation frame number */
+  getFrame(): number { return this.m_frame }
+  isInGame(): boolean { return !(this.m_gameMode === GAME_NONE) }
+  setGameMode(mode: number): void { this.m_gameMode = mode }
+  getGameMode(): number { return this.m_gameMode }
+  isInLanGame(): boolean { return this.m_gameMode === GAME_LAN }
+  isInSkirmishGame(): boolean { return this.m_gameMode === GAME_SKIRMISH }
+  isInMultiplayerGame(): boolean { return this.m_gameMode === GAME_LAN || this.m_gameMode === GAME_INTERNET }
+  isInReplayGame(): boolean { return this.m_gameMode === GAME_REPLAY }
+  isInInternetGame(): boolean { return this.m_gameMode === GAME_INTERNET }
+  isInShellGame(): boolean { return this.m_gameMode === GAME_SHELL }
+  /** Get any optional limits on superweapons */
+  getSuperweaponRestriction(): number { return this.m_superweaponRestriction }
+
+  /** Given an ObjectID, return a pointer to the object. */
+  findObjectByID(id: ObjectID): Object | null {
+    if (id > ObjectID.INVALID_ID && id < this.m_objVector.length) return this.m_objVector[id]!
+    return null
+  }
+
+  prepareNewGame(gameMode: number, diff: GameDifficulty, rankPoints: number): void { return untranslated('GameLogic::prepareNewGame') }
+  logicMessageDispatcher(msg: GameMessage | null, userData: void | null): void { return untranslated('GameLogic::logicMessageDispatcher') }
+  clearGameData(showScoreScreen?: boolean): void { return untranslated('GameLogic::clearGameData') }
+  closeWindows(): void { return untranslated('GameLogic::closeWindows') }
 }
 
 export class GameLogic_ObjectTOCEntry {
