@@ -31,7 +31,7 @@ const nameKeySwayUpdate = new StaticNameKey('SwayClientUpdate')
 
 const { TOPPLE_UPRIGHT, TOPPLE_FALLING, TOPPLE_DOWN } = ToppleUpdate_ToppleState
 
-/** this is our "bounce" limit -- slightly less that 90 degrees, to account for slop. */
+/** this is our "bounce" limit -- slightly less than 90 degrees, to account for slop. */
 const ANGULAR_LIMIT = fround(fround(PI / 2) - fround(PI / 64))
 
 /** if the velocity after a bounce will be this or lower, just stop at zero */
