@@ -18,6 +18,8 @@ export interface Rooms {
   keepsRecordings: boolean
   /** Whether there is a list of the rooms that want to be found (tools/relay/rooms.ts). */
   hasList: boolean
+  /** Kilobits a second in which the page came. */
+  loads: number
 }
 
 /** The link of a room is the address of the page with the code of the room behind it, and #generals for one of the first game. */
@@ -60,6 +62,12 @@ async function tokenFor(code: string): Promise<string> {
   return token
 }
 
+/** By its largest file. 0 when the browser had it already. Whoever hosts hears by it how much his line carries. */
+function speedOfPage(): number {
+  const files = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(({ name, transferSize }) => name.startsWith(document.baseURI) && transferSize > 200_000)
+  return Math.round(Math.max(0, ...files.map(({ transferSize, requestStart, responseEnd }) => transferSize * 8 / (responseEnd - requestStart))))
+}
+
 let token: Promise<string> | null = null
 /** Null on a page without a relay. */
 export async function openRooms(): Promise<Rooms | null> {
@@ -67,7 +75,7 @@ export async function openRooms(): Promise<Rooms | null> {
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   sessionStorage.setItem('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, loads: speedOfPage() }
 }
 
 /** What the worker says of the room. The code is '' outside. */

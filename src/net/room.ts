@@ -56,6 +56,8 @@ export interface RoomNow {
   seconds: number
   players: string[]
   watchers: string[]
+  /** All of them, and those who can still come to play. */
+  people: number
 }
 
 export class RelayRoom {
@@ -111,7 +113,7 @@ export class RelayRoom {
   get now(): RoomNow {
     const { code, phase, game } = this
     const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
-    return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false) }
+    return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false), people: this.members.length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
   }
 
   /** What everybody may see of it, when the host wants that and somebody is here. */

@@ -23,6 +23,8 @@ export interface RoomsOptions {
   sign?: string
   addressOf?: (request: IncomingMessage) => string
   isOwner?: (request: IncomingMessage) => boolean
+  /** In the same house, so that the line to the outside does not matter. */
+  isNear?: (request: IncomingMessage) => boolean
   /** Whether there is a list of the rooms whose hosts want to be found. */
   hasList?: boolean
   /** Hears of the rooms in it, for other processes that hand out the same page. */
@@ -37,15 +39,17 @@ export class Rooms {
   private readonly path: string
   private readonly addressOf: (request: IncomingMessage) => string
   private readonly isOwner: (request: IncomingMessage) => boolean
+  private readonly isNear: (request: IncomingMessage) => boolean
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
 
-  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, hasList = true, tell = null }: RoomsOptions = {}) {
+  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, tell = null }: RoomsOptions = {}) {
     const relay = this.relay = new Relay(randomBytes, {}, sign)
     this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
     this.isOwner = isOwner
+    this.isNear = isNear
     this.step()
     let before = performance.eventLoopUtilization()
     setInterval(() => {
@@ -106,7 +110,7 @@ export class Rooms {
       }
     }
     if (!isFirst) return
-    if (request.url!.startsWith(`${this.path}/line`)) relay.open(connection, this.addressOf(request), now(), this.isOwner(request))
+    if (request.url!.startsWith(`${this.path}/line`)) relay.open(connection, this.addressOf(request), now(), this.isOwner(request), this.isNear(request))
     // The page is of a version that has ended.
     else closeWith(connection, 'version')
   }

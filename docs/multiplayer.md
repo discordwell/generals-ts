@@ -103,6 +103,10 @@ What keeps it small, for a host at home of 64, who would send 6.2 Mbit a second 
 
 With three frames in a packet it would be 1.2, and all orders 11 ms later. As people really played, with 73 orders a minute, it is 1.0.
 
+So a home line that carries 5 Mbit a second upwards, which was too thin from 50 players on, is enough for 64, and so is one of 2.1, half of it more than is needed kept for losses and for what else goes over it. One of 1 Mbit carries 35.
+The page tells the relay how quickly it came from there itself (its largest file has a megabyte and more), and the most of what those from outside have said is what the host's line carries. When that is too little for a room with all its
+open places the host's window says so, and for how many it is enough. Whoever sits in the same house does not count.
+
 A room has the eight slots of the original until its host says another number. The relay and the clients take up to 64 (`SLOTS` in `src/net/protocol.ts`), and beside them 24 who watch. The engine in TypeScript has places for eight.
 
 ## What it cannot prevent

@@ -270,7 +270,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
-  const { address, token, hasList } = rooms
+  const { address, token, hasList, loads } = rooms
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -281,7 +281,7 @@ function openLines(rooms: Rooms): void {
   }
   // A room in the list may be with another process of the relay, whose sign is in front of its code and of its line.
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
-  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, onFrames: runDue })
+  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue })
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
 /** So many frames behind the others is worth a bar. */

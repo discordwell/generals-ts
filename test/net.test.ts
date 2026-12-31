@@ -509,7 +509,7 @@ class Stranger {
     this.relay = relay
     this.connection = { most: 0x4000, repeats: 0, send() {}, close: () => void (this.isClosed = true) }
     relay.open(this.connection, address, 0)
-    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '' } }), 0)
+    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '', loads: 0 } }), 0)
   }
   tell(now: number, ...letters: UpLetter[]): void {
     const bytes = Buffer.concat(letters.map(letter => withLength(toBytes(upLetter, letter))))

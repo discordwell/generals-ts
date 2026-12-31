@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 9
+export const PROTOCOL = 10
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -249,6 +249,8 @@ export const hello = record({
   /** Another number each time the page is loaded. With the same one the streams go on, with another one they begin anew. */
   life: word,
   name,
+  /** So many kilobits a second came of the page from whoever hands it out, or 0: the browser had it already. */
+  loads: uint,
 })
 
 /** From a player to the relay. */

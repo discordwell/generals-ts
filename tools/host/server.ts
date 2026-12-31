@@ -3,6 +3,7 @@
 import { join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import type { AddressInfo } from 'node:net'
+import type { Relay } from '../../src/net/relay.ts'
 import type { RoomNow } from '../../src/net/room.ts'
 import { Recordings } from './recordings.ts'
 import { isFromHere, NO_LIST, Page, relayServer } from '../relay/server.ts'
@@ -10,7 +11,8 @@ import { isFromHere, NO_LIST, Page, relayServer } from '../relay/server.ts'
 export type FromServer =
   /** `code` is that of the room for this evening. */
   | { kind: 'open'; port: number; code: string }
-  | { kind: 'rooms'; rooms: RoomNow[] }
+  /** `thin`: the line to the outside is too thin for so many people. */
+  | { kind: 'rooms'; rooms: RoomNow[]; thin: Relay['thin'] }
   /** Another room, whose link can be given away. */
   | { kind: 'stands'; code: string }
   /** So many recordings are in the folder. */
@@ -69,9 +71,9 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   let said = ''
   setInterval(() => {
     recordings.look()
-    const rooms = relay.list
-    const now = JSON.stringify(rooms)
-    if (now !== said) say({ kind: 'rooms', rooms })
+    const { list: rooms, thin } = relay
+    const now = JSON.stringify([rooms, thin])
+    if (now !== said) say({ kind: 'rooms', rooms, thin })
     said = now
   }, 1000)
   // A fault with one player must not end the games of all others.

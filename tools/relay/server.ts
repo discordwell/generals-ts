@@ -85,6 +85,9 @@ export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
 
 /** For the head of a page whose server has no list of rooms (src/browser/page/room.ts). */
 export const NO_LIST = '<meta name="no-list">'
+/** Somebody in the same house, whose packets do not go over its line to the outside. */
+const isNear = ({ headers, socket }: IncomingMessage): boolean =>
+  headers['x-forwarded-for'] === undefined && /^((::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|::1$|f[c-e])/i.test(socket.remoteAddress ?? '')
 
 export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
   sign: string
@@ -115,7 +118,7 @@ export function relayServer(page: Page, { sign, isProxied, answer = () => false,
     if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
     else if (!answer(request, response)) page.answer(request, response)
   })
-  const rooms = new Rooms({ sign, addressOf, isOwner: isFromHere, ...list })
+  const rooms = new Rooms({ sign, addressOf, isOwner: isFromHere, isNear, ...list })
   rooms.take(server, comes)
   return { server, rooms }
 }

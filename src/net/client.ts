@@ -39,6 +39,8 @@ export interface ClientOptions {
   whenFree?: (then: () => void) => void
   /** Another number for each page that is loaded. */
   life?: number
+  /** How quickly the page came, in kilobits a second. */
+  loads?: number
   /** Calls back when frames have come that nobody has asked for yet. */
   onFrames?: () => void
 }
@@ -383,7 +385,7 @@ export class Client implements Line {
         if (this.pings.size > 8) this.pings.delete(this.pingId - 8)
         packet.ping = { id: this.pingId, delay: Math.round(this.delay) }
       }
-      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name }
+      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0 }
       this.owesConfirm = false
       this.sentAt = this.confirmedAt = now
       line.send(toBytes(upPacket, packet))

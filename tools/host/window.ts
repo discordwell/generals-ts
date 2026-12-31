@@ -44,6 +44,7 @@ export async function showWindow(program: URL): Promise<void> {
   /** Of the rooms whose links are given away here. The first one is for this evening. */
   const codes: string[] = []
   let rooms: RoomNow[] = []
+  let thin: Extract<FromServer, { kind: 'rooms' }>['thin'] = null
   let recordings = 0
   /** Behind each link: '' is Zero Hour. */
   let game: '' | '#generals' = ''
@@ -85,6 +86,7 @@ export async function showWindow(program: URL): Promise<void> {
         `[${i + 1}] ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
         ...(i > 0 ? [`    ${best()}/${code}${game}`] : []),
       ]), '',
+      ...(thin ? [`Your line is too thin for ${thin.people} players: ${thin.enough} at most.`, ''] : []),
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
@@ -185,7 +187,7 @@ export async function showWindow(program: URL): Promise<void> {
       codes.push(message.code)
       void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))
     } else if (message.kind === 'recordings') recordings = message.count
-    else if (message.kind === 'rooms') rooms = message.rooms
+    else if (message.kind === 'rooms') ({ rooms, thin } = message)
     else if (message.kind === 'visited') isVisited = true
     else {
       console.error(message.why)

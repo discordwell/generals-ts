@@ -27,8 +27,9 @@ export const LIMITS = {
 
 interface Peer {
   address: string
-  /** Sits at the machine on which this runs. */
+  /** Sits at the machine on which this runs, or in the same house. */
   isOwner: boolean
+  isNear: boolean
   room: RelayRoom | null
   member: Member | null
   openedAt: number
@@ -44,6 +45,13 @@ interface Kept {
   usedAt: number
 }
 
+/** Bytes a second that go to a player and back to him as confirmations, with the heads of all layers, and so many more for each who plays with him (judge/netcost.ts). The line has other work too, and some lose packets. */
+const PLAYER = 1850
+const EACH = 14
+const SPARE = 1.5
+/** Bits a second for rooms with so many people. One of each sits where the relay is. */
+const needOf = (rooms: readonly number[]): number => rooms.reduce((sum, people) => sum + Math.max(0, people - 1) * (PLAYER + EACH * people) * 8 * SPARE, 0)
+
 /** No letters that look alike. 32 of them, so that each stands for five random bits. */
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'
 const CODE = 12
@@ -57,6 +65,8 @@ export class Relay {
   private readonly standing = new Map<string, number>()
   private readonly peers = new Map<Connection, Peer>()
   private lookAt: number = 0
+  /** Bits a second that somebody from outside has got from here. */
+  private carries: number = 0
   /** No new rooms, for the sake of those that are there. */
   isFull = false
   /** No new rooms, since there is a newer version of the program. */
@@ -98,14 +108,22 @@ export class Relay {
     this.standing.set(code, 0)
     return code
   }
+  /** People in the largest room, those included for whom a place is open, and for how many the line is enough: null when it is, or when nobody has shown yet what it carries. */
+  get thin(): { people: number; enough: number } | null {
+    const rooms = this.list.map(({ people }) => people)
+    if (this.carries === 0 || needOf(rooms) <= this.carries) return null
+    let enough = 1
+    while (needOf([enough + 1]) <= this.carries) ++enough
+    return { people: Math.max(...rooms), enough }
+  }
   private get bytes(): number {
     return [...this.rooms.values()].reduce((sum, { room }) => sum + room.size, 0)
   }
 
   /** `address` is only compared with others. */
-  open(connection: Connection, address: string, now: number, isOwner = false): void {
+  open(connection: Connection, address: string, now: number, isOwner = false, isNear = isOwner): void {
     if ([...this.peers.values()].filter(peer => peer.address === address).length >= this.limits.connectionsOfAddress) return closeWith(connection, 'busy')
-    this.peers.set(connection, { address, isOwner, room: null, member: null, openedAt: now, heardAt: now, packets: this.limits.packetsAtOnce })
+    this.peers.set(connection, { address, isOwner, isNear, room: null, member: null, openedAt: now, heardAt: now, packets: this.limits.packetsAtOnce })
   }
   /** Something came from it that shows only that it is there. */
   heard(connection: Connection, now: number): void {
@@ -153,6 +171,7 @@ export class Relay {
     if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member
+    if (!peer.isNear) this.carries = Math.max(this.carries, hello.loads * 1000)
     kept.usedAt = now
   }
   /** The same room when the same page asks twice, because the answer was lost. */
