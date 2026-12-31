@@ -9,9 +9,11 @@
 mod kinds;
 mod larger;
 mod ops;
+mod relief;
 mod weights;
 
 pub use kinds::Net;
-pub use larger::{Small, larger};
+pub use larger::{Small, larger, looks_sharpened};
 pub use ops::{T, set_threads};
+pub use relief::{RELIEF_DEEPEST, relief};
 pub use weights::Weights;

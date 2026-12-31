@@ -21,7 +21,7 @@ pub struct Small<'a> {
 /// Below this nobody sees the colour.
 const UNSEEN: u8 = 16;
 /// What the nets see around the picture. With it the sides of 64, 128 and 256 points are as DAT wants them, a number of times 32.
-const RIM: usize = 16;
+pub(crate) const RIM: usize = 16;
 
 /// Four times as wide and high: the mean of what several nets make of it, by their shares, held to the colours of the small one. Where nets see the same line, it stays sharp; what only one invents goes under.
 /// The cover goes through a net of its own, as a grey picture, so that slanting edges come out straight.
@@ -53,6 +53,15 @@ fn run(net: &Net, small: &T, goes: [bool; 2]) -> T {
     let large = net.run(&rimmed(small, goes));
     assert_eq!(large.w, 4 * (small.w + 2 * RIM), "only nets for four times");
     cut(&large, 4 * RIM)
+}
+
+/// Whether a picture was sharpened as `Small::is_sharpened` says: how much a point has of the one beside it and below it, once what is wide is taken away. A photograph has 0.6 to 0.9.
+pub fn looks_sharpened(width: usize, points: &[[u8; 4]]) -> bool {
+    let whole = T { w: width, h: points.len() / width, d: 3, v: points.iter().flat_map(|p| [0, 1, 2].map(|c| p[c] as f32)).collect() };
+    let mut fine = blur(&whole, 3.0, [true; 2]);
+    fine.v.iter_mut().zip(&whole.v).for_each(|(wide, x)| *wide = x - *wide);
+    let alike = |by: usize| fine.v.iter().zip(&fine.v[by..]).map(|(a, b)| a * b).sum::<f32>();
+    alike(3) + alike(3 * width) < 0.6 * alike(0)
 }
 
 /// The colours at the edges of holes grown a little into them, so that no edge is seen where only the cover ends. Deeper inside they stay: some models draw the picture without its cover.
@@ -112,7 +121,7 @@ fn beyond(at: i32, size: usize, goes: bool) -> usize {
     }) as usize
 }
 /// With what lies beyond its edges around it: the other side, or a mirror
-fn rimmed(t: &T, goes: [bool; 2]) -> T {
+pub(crate) fn rimmed(t: &T, goes: [bool; 2]) -> T {
     let mut to = T::new(t.w + 2 * RIM, t.h + 2 * RIM, t.d);
     for y in 0..to.h {
         for x in 0..to.w {
@@ -122,7 +131,7 @@ fn rimmed(t: &T, goes: [bool; 2]) -> T {
     }
     to
 }
-fn cut(t: &T, rim: usize) -> T {
+pub(crate) fn cut(t: &T, rim: usize) -> T {
     let mut to = T::new(t.w - 2 * rim, t.h - 2 * rim, t.d);
     for y in 0..to.h {
         for x in 0..to.w {
@@ -131,7 +140,7 @@ fn cut(t: &T, rim: usize) -> T {
     }
     to
 }
-fn smaller(t: &T, by: usize) -> T {
+pub(crate) fn smaller(t: &T, by: usize) -> T {
     let mut to = T::new(t.w / by, t.h / by, t.d);
     for y in 0..to.h * by {
         for x in 0..to.w * by {
@@ -174,7 +183,7 @@ fn bicubic(t: &T, by: usize, goes: [bool; 2]) -> T {
 fn beyond_flat(at: i32, size: usize, goes: bool) -> usize {
     if goes { at.rem_euclid(size as i32) as usize } else { at.clamp(0, size as i32 - 1) as usize }
 }
-/// What is fine is made stronger, place by place, until it has the contrast of the small one. Of that a quarter is left out: from afar nobody saw the step from point to point.
+/// What is fine is made stronger, place by place, until it has the contrast of the small one. Of that two fifths are left out: from afar nobody saw the step from point to point.
 fn strengthen(large: &mut T, small: &T, goes: [bool; 2]) {
     let now = smaller(large, 4);
     let power = |t: &T| {
@@ -185,7 +194,7 @@ fn strengthen(large: &mut T, small: &T, goes: [bool; 2]) {
         blur(&fine, 4.0, goes)
     };
     let mut gain = power(small);
-    gain.v.iter_mut().zip(&power(&now).v).for_each(|(was, is)| *was = (0.75 * *was / (is + 1e-6)).sqrt().clamp(1.0, 1.4));
+    gain.v.iter_mut().zip(&power(&now).v).for_each(|(was, is)| *was = (0.6 * *was / (is + 1e-6)).sqrt().clamp(1.0, 1.3));
     let gain = bicubic(&gain, 4, goes);
     let wide = bicubic(&blur(&now, 2.0, goes), 4, goes);
     for ((x, wide), gain) in large.v.iter_mut().zip(&wide.v).zip(&gain.v) {
