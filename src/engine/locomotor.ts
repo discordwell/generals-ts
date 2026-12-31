@@ -469,7 +469,7 @@ export class Locomotor extends Snapshot {
   }
 
   get finalTemplate(): LocomotorTemplate {
-    return this.m_template!.getFinalOverride() as LocomotorTemplate
+    return this.m_template!.getFinalOverride()
   }
 
   /** As in the C++, it leaves out m_maintainPos, m_angleOffset, m_offsetIncrement and m_donutTimer. */
@@ -2150,7 +2150,7 @@ export class LocomotorStore extends SubsystemInterface {
     let loco = G.TheLocomotorStore.findLocomotorTemplate(namekey)
     if (loco) {
       if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
-        loco = G.TheLocomotorStore.newOverride(loco.friend_getFinalOverride() as LocomotorTemplate)!
+        loco = G.TheLocomotorStore.newOverride(loco.friend_getFinalOverride())!
       }
       isOverride = true
     } else {
