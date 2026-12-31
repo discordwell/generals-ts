@@ -78,6 +78,20 @@ const farZ = ref(0)
 
 const drawableInfoOf = (robj: RenderObjClass): DrawableInfo | null => robj.Get_User_Data() as DrawableInfo | null
 
+/** What is so far outside of what the camera sees that nobody has to ask where it stands exactly. */
+class Outside {
+  /** Of each plane its normal and its distance */
+  private readonly planes: number[]
+
+  constructor(camera: CameraClass) { this.planes = camera.Get_Frustum().Planes.flatMap(({ D, N }) => [N.X, N.Y, N.Z, D]) }
+  has({ x, y, z }: { x: number; y: number; z: number }, reach: number): boolean {
+    const { planes } = this
+    // The numbers of the exact test are rounded.
+    for (let i = 0; i < planes.length; i += 4) if (x * planes[i]! + y * planes[i + 1]! + z * planes[i + 2]! - planes[i + 3]! > reach + 1) return true
+    return false
+  }
+}
+
 /** A quick ray-sphere test (Graphics Gems I,  p388) */
 function rayMissesSphere(ray: LineSegClass, sphere: SphereClass): boolean {
   // make a vector from the ray origin to the sphere center
@@ -252,11 +266,18 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     } else {
       const crate = this.m_customPassMode === SCENE_PASS_DEFAULT && this.Get_Extra_Pass_Polygon_Mode() === EXTRA_PASS_DISABLE ? Crate.rows : null
       crate?.begin(this)
+      const outside = new Outside(camera)
       // Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front of all the frustum planes, it is invisible.
       for (it.First(); !it.Is_Done(); it.Next()) {
         const robj = it.Peek_Obj()
         if (robj.Is_Force_Visible()) {
           robj.Set_Visible(true)
+          continue
+        }
+        const lagging = robj.Leader?.m_isLagging ? robj.Leader : null
+        if (lagging && outside.has(lagging.getPosition(), robj.Get_Reach() + (crate ? BESIDE : 0))) {
+          robj.In_Crate = false
+          robj.Set_Visible(false)
           continue
         }
         if (Crate.rows) {

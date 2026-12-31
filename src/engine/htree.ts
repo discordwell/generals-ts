@@ -40,6 +40,23 @@ const q = new Quaternion()
 const q0 = new Quaternion()
 const q1 = new Quaternion()
 
+const farthestOf = new WeakMap<HAnimClass, number[]>()
+/** How far an animation moves this bone at most. */
+function farthest(motion: HAnimClass, pivot_index: number): number {
+  let known = farthestOf.get(motion)
+  if (!known) farthestOf.set(motion, (known = []))
+  let most = known[pivot_index]
+  if (most === undefined) {
+    most = 0
+    for (let frame = 0; frame < motion.Get_Num_Frames(); frame++) {
+      motion.Get_Translation(trans, pivot_index, frame)
+      most = Math.max(most, trans.Length())
+    }
+    known[pivot_index] = most
+  }
+  return most
+}
+
 /**
  * A hierarchy of coordinate systems in an initial configuration. All motion data is applied to one of these objects. Motion is stored as deltas from the
  * hierarchy tree's initial configuration.
@@ -170,6 +187,15 @@ export class HTreeClass {
     }
     Matrix3D.Multiply(obj_tm, end_tm, end_tm)
     return true
+  }
+
+  /** How far this bone can come from the root in any frame of the animation, or without one. Not in the C++. */
+  Get_Reach(pivot_index: number, motion: HAnimClass | null): number {
+    let reach = 0
+    for (let pivot: PivotClass | null | undefined = this.Pivot[pivot_index]; pivot?.Parent; pivot = pivot.Parent) {
+      reach += pivot.BaseTransform.Get_Translation(trans).Length() + (motion ? farthest(motion, pivot.Index) * this.ScaleFactor : 0)
+    }
+    return reach
   }
 
   /** Computes the base pose transform for each pivot. */

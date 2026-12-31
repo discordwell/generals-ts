@@ -24,7 +24,7 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HLod, type SubObjectArray, type W3dHLod } from '../formats/w3d.ts'
 import { W3D_CHUNK_HLOD } from '../formats/w3d_file.ts'
 import {
-  AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_AnimMode,
+  AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, MinMaxAABoxClass, OBBoxRenderObjClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_AnimMode,
   RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_OBBOX, RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager,
   WWMATH_FLOAT_MAX, toLower, type HAnimClass, type HModelDefClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Vector3,
 } from './all.ts'
@@ -277,6 +277,29 @@ export class HLodClass extends Animatable3DObjClass {
     } else super.Get_Bounding_Sphere()
     return this.CachedBoundingSphere
   }
+  private Reach = Infinity
+  private ReachMotion: HAnimClass | null | undefined = undefined
+  private ReachScale = 0
+  override Get_Reach(): number {
+    const motion = this.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM ? this.ModeAnim.Motion : null
+    if (motion !== this.ReachMotion || this.ObjectScale !== this.ReachScale) {
+      this.ReachMotion = motion
+      this.ReachScale = this.ObjectScale
+      this.Reach = this.Work_Out_Reach(motion)
+    }
+    return this.Reach
+  }
+  private Work_Out_Reach(motion: HAnimClass | null): number {
+    if (this.CurMotionMode > Animatable3DObjClass_SINGLE_ANIM) return Infinity
+    if (this.BoundingBoxIndex < 0) {
+      this.Get_Obj_Space_Bounding_Sphere(obj_sphere)
+      return obj_sphere.Center.Length() + obj_sphere.Radius * Math.max(1, this.ObjectScale)
+    }
+    const { Model, BoneIndex } = this.Lod[this.Lod.length - 1]!.Nodes[this.BoundingBoxIndex]!
+    if (!(Model instanceof OBBoxRenderObjClass)) return Infinity
+    // A box that turns lies in one around it, no side of which is longer than the first from corner to corner.
+    return this.HTree!.Get_Reach(BoneIndex, motion) + Model.Get_Local_Center().Length() + Math.sqrt(3) * Model.Get_Local_Extent().Length()
+  }
   override Get_Bounding_Box(): AABoxClass {
     if (this.BoundingBoxIndex >= 0) {
       this.Get_Obj_Space_Bounding_Box(obj_box)
@@ -459,6 +482,7 @@ export class HLodClass extends Animatable3DObjClass {
     for (const lod of this.Lod) for (const { Model } of lod.Nodes) Model.Scale(scale)
     for (const { Model } of this.AdditionalModels.Nodes) Model.Scale(scale)
     this.HTree!.Scale(scale)
+    this.ReachMotion = undefined
     this.Set_Hierarchy_Valid(false)
     // Now update the object space bounding volumes of this object's container:
     this.Get_Container()?.Update_Obj_Space_Bounding_Volumes()
@@ -479,6 +503,7 @@ export class HLodClass extends Animatable3DObjClass {
   }
 
   override Update_Obj_Space_Bounding_Volumes(): void {
+    this.ReachMotion = undefined
     // Do we still have a valid bounding box index?
     const high_lod = this.Lod.at(-1)!.Nodes
     if (high_lod[this.BoundingBoxIndex]?.Model.Class_ID() !== RenderObjClass_CLASSID_OBBOX) this.BoundingBoxIndex = -1

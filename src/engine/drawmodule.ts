@@ -45,6 +45,10 @@ export abstract class DrawModule extends DrawableModule {
   isVisible(): boolean { return true }
   abstract reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void
   abstract reactToGeometryChange(): void
+  /** Whether what it has in the scene stands where the drawable does, and may go there only when somebody asks (Drawable.lag). Then it has followPlace and leaveTracks. */
+  canLag(): boolean { return false }
+  followPlace(): void {}
+  leaveTracks(): void {}
   getObjectDrawInterface(): ObjectDrawInterface | null { return null }
   getDebrisDrawInterface(): DebrisDrawInterface | null { return null }
   getTracerDrawInterface(): TracerDrawInterface | null { return null }

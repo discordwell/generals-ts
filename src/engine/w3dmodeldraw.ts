@@ -215,6 +215,8 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
 
   // The C++ calls these mutable: they are found when somebody asks first.
   m_pristineBones = new Map<NameKeyType, PristineBoneInfo>()
+  /** Not in the C++: what findPristineBonesNamed has found so far. A battle asks thousands of times for the same few. */
+  private readonly m_bonesNamed = new Map<string, { found: Matrix3D[]; isWhole: boolean }>()
   m_turrets = Array.from({ length: MAX_TURRETS }, () => new ModelConditionInfo_TurretInfo())
   m_weaponBarrelInfoVec = perSlot((): ModelConditionInfo_WeaponBarrelInfo[] => [])
   m_hasRecoilBonesOrMuzzleFlashes = perSlot(() => false)
@@ -303,11 +305,13 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
 
     if (!isValidTimeToCalcLogicStuff()) {
       this.m_pristineBones.clear()
+      this.m_bonesNamed.clear()
       this.m_validStuff &= ~ModelConditionInfo.PRISTINE_BONES_VALID
       return
     }
 
     this.m_pristineBones.clear()
+    this.m_bonesNamed.clear()
 
     // go ahead and set this here, in case we return early.
     this.m_validStuff |= ModelConditionInfo.PRISTINE_BONES_VALID
@@ -450,6 +454,22 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     // set it to zero if there is none, some callers rely on this
     if (boneIndex) boneIndex.value = info ? info.boneIndex : 0
     return info ? info.mtx : null
+  }
+
+  /** The bones that are called prefix01, prefix02 and so on from this number on, as far as there is one after the other, or with 0 the one that is called like the prefix: at least `count` of them if there are so many. */
+  findPristineBonesNamed(prefix: string, startIndex: number, count: number): readonly Matrix3D[] {
+    const key = startIndex === 1 ? prefix : `${prefix} ${startIndex}`
+    let bones = this.m_bonesNamed.get(key)
+    if (!bones) this.m_bonesNamed.set(key, (bones = { found: [], isWhole: false }))
+    const { found } = bones
+    while (!bones.isWhole && found.length < count) {
+      const i = startIndex + found.length
+      // convert to all-lowercase since that's how we filled in the map
+      const mtx = i > 99 ? null : this.findPristineBone(NAMEKEY(toLower(i === 0 ? prefix : numbered(prefix, i))), null)
+      if (mtx) found.push(mtx)
+      bones.isWhole = !mtx || i === 0
+    }
+    return found
   }
 
   findPristineBonePos(boneName: NameKeyType, pos: Coord3D): boolean {
@@ -1712,6 +1732,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       // save the transform for the new model
       if (xform) xform.set(this.m_renderObject.Get_Transform())
       if (W3DDisplay.m_3DScene !== null) W3DDisplay.m_3DScene.Remove_Render_Object(this.m_renderObject)
+      this.m_renderObject.Leader = null
       this.m_renderObject = null
     } else {
       if (xform) xform.set(this.getDrawable()!.getTransformMatrix())
@@ -1839,7 +1860,10 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
         this.getW3DModelDrawModuleData().m_trackFile !== ''
       ) {
         this.m_trackRenderObject = G.TheTerrainTracksRenderObjClassSystem.bindTrack(this.m_renderObject, MAP_XY_FACTOR, this.getW3DModelDrawModuleData().m_trackFile)
-        if (this.m_trackRenderObject) this.m_trackRenderObject.setOwnerDrawable(draw)
+        if (this.m_trackRenderObject) {
+          this.m_trackRenderObject.setOwnerDrawable(draw)
+          draw.m_leavesTracks = true
+        }
       }
 
       // set up shadows
@@ -1876,6 +1900,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
         // tie in our drawable as the user data pointer in the render object
         this.m_renderObject.Set_User_Data(draw.getDrawableInfo())
+        this.m_renderObject.Leader = draw
 
         this.setTerrainDecal(draw.getTerrainDecalType())
 
@@ -2037,29 +2062,18 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
     if (maxBones > MAX_BONE_GET) maxBones = MAX_BONE_GET
 
-    if (transforms === null) transforms = tmpMtx
-
-    let posCount = 0
-    const endIndex = startIndex === 0 ? 0 : 99
-    for (let i = startIndex; i <= endIndex; ++i) {
-      // convert to all-lowercase since that's how we filled in the map
-      const buffer = toLower(i === 0 ? boneNamePrefix! : numbered(boneNamePrefix!, i))
-
-      const mtx = stateToUse.findPristineBone(NAMEKEY(buffer), null)
-      if (mtx) {
-        transforms[posCount]!.set(mtx)
-      } else {
+    const bones = stateToUse.findPristineBonesNamed(boneNamePrefix!, startIndex, maxBones)
+    const posCount = Math.min(bones.length, maxBones)
+    if (transforms) {
+      for (let i = 0; i < posCount; ++i) transforms[i]!.set(bones[i]!)
+      // Behind the last bone stands the object's own.
+      if (posCount < maxBones && startIndex + posCount <= (startIndex === 0 ? 0 : 99)) {
         const obj = this.getDrawable()!.getObject()
         if (obj) transforms[posCount]!.set(obj.getTransformMatrix())
         else transforms[posCount]!.Make_Identity()
-        break
       }
-
-      ++posCount
-      if (posCount >= maxBones) break
     }
-
-    if (positions) copyPositions(transforms, positions, posCount)
+    if (positions) copyPositions(bones, positions, posCount)
 
     return posCount
   }
@@ -2120,23 +2134,27 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
-    // set the position of our render object
-    if (this.m_renderObject) {
-      const mtx = reactToTransformChange_mtx.set(this.getDrawable()!.getTransformMatrix())
-      this.adjustTransformMtx(mtx)
-      this.m_renderObject.Set_Transform(mtx)
-    }
+    this.followPlace()
+    this.leaveTracks()
+  }
+  override canLag(): boolean { return this.getW3DModelDrawModuleData().m_attachToDrawableBone === '' }
+  /** set the position of our render object */
+  override followPlace(): void {
+    if (!this.m_renderObject) return
+    const mtx = reactToTransformChange_mtx.set(this.getDrawable()!.getTransformMatrix())
+    this.adjustTransformMtx(mtx)
+    this.m_renderObject.Set_Transform(mtx)
+  }
+  override leaveTracks(): void {
+    if (!this.m_trackRenderObject) return
+    const obj = this.getDrawable()!.getObject()
+    const pos = this.getDrawable()!.getPosition()
 
-    if (this.m_trackRenderObject) {
-      const obj = this.getDrawable()!.getObject()
-      const pos = this.getDrawable()!.getPosition()
-
-      if (this.m_fullyObscuredByShroud || obj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) === true) {
-        this.m_trackRenderObject.addCapEdgeToTrack(pos.x, pos.y)
-      } else {
-        if (obj && obj.isSignificantlyAboveTerrain()) this.m_trackRenderObject.setAirborne()
-        this.m_trackRenderObject.addEdgeToTrack(pos.x, pos.y)
-      }
+    if (this.m_fullyObscuredByShroud || obj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) === true) {
+      this.m_trackRenderObject.addCapEdgeToTrack(pos.x, pos.y)
+    } else {
+      if (obj && obj.isSignificantlyAboveTerrain()) this.m_trackRenderObject.setAirborne()
+      this.m_trackRenderObject.addEdgeToTrack(pos.x, pos.y)
     }
   }
 

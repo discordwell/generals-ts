@@ -24,7 +24,7 @@
 
 import {
   D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
-  type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
+  type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableTable, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
   type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager,
   HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType, KindOfType,
   LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID,
@@ -91,6 +91,8 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
   /** All of the drawables in the world */
   m_drawableList: Drawable | null = null
   m_drawableVector: (Drawable | null)[] = []
+  /** Not in the C++: the same drawables, for what asks all of them in each picture. */
+  m_table = new DrawableTable()
 
   /** For allocating drawable id's */
   m_nextDrawableID: DrawableID = 1
@@ -291,6 +293,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
       this.destroyDrawable(draw)
     }
     this.m_drawableList = null
+    this.m_table = new DrawableTable()
 
     G.TheDisplay!.reset()
     G.TheTerrainVisual!.reset()
@@ -317,10 +320,12 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
     // add the drawable to the master list
     draw.prependToList(refTo(this, 'm_drawableList'))
+    draw.m_row = this.m_table.add(draw)
   }
 
   /** Redraw all views, update the GUI, play sound effects, etc. */
   override update(): void {
+    this.m_table.closeHoles()
     // create the FRAME_TICK message
     const frameMsg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_FRAME_TICK)
     frameMsg.appendTimestampArgument(this.getFrame())
@@ -481,20 +486,16 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   /** Call the given callback function for each object contained within the given region. */
   iterateDrawablesInRegion<T>(region: Region3D | null, userFunc: (draw: Drawable, userData: T) => void, userData: T): void {
-    let nextDrawable: Drawable | null
-
-    for (let draw = this.m_drawableList; draw; draw = nextDrawable) {
-      nextDrawable = draw.getNextDrawable()
-
-      const pos = draw.getPosition()!
-      if (
-        region === null ||
-        (pos.x >= region.lo.x && pos.x <= region.hi.x &&
-          pos.y >= region.lo.y && pos.y <= region.hi.y &&
-          pos.z >= region.lo.z && pos.z <= region.hi.z)
-      ) {
-        userFunc(draw, userData)
+    const { drawables, places } = this.m_table
+    const lo = region?.lo, hi = region?.hi
+    // From the last one to the first, as in the list.
+    for (let row = drawables.length - 1; row >= 0; row--) {
+      if (lo && hi) {
+        const x = places[3 * row]!, y = places[3 * row + 1]!, z = places[3 * row + 2]!
+        if (!(x >= lo.x && x <= hi.x && y >= lo.y && y <= hi.y && z >= lo.z && z <= hi.z)) continue
       }
+      const draw = drawables[row]
+      if (draw) userFunc(draw, userData)
     }
   }
 
@@ -522,6 +523,8 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
     // remove from the master list
     draw!.removeFromList(refTo(this, 'm_drawableList'))
+    this.m_table.remove(draw!.m_row)
+    draw!.m_row = -1
 
     //
     // because drawables and objects are tightly coupled, not only MUST we maintain

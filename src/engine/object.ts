@@ -959,7 +959,7 @@ export class Object extends Thing implements Snapshot {
     G.TheGameLogic!.m_movedObjects.push(this)
   }
   private bringDrawable(): void {
-    if (this.m_isDrawableBehind && this.m_drawable) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
+    if (this.m_isDrawableBehind && this.m_drawable) this.m_drawable.lag()
     this.m_isDrawableBehind = false
   }
   bringWhatFollows(): void {

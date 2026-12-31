@@ -50,6 +50,13 @@ function Check_Is_Transform_Identity(m: Matrix3D): boolean {
   return true
 }
 
+/** Whom an object of the scene follows. While he lags he has moved, and has not told it yet: whoever asks where it is lets him catch up. */
+export interface Leader {
+  readonly m_isLagging: boolean
+  catchUp(): void
+  getPosition(): { x: number; y: number; z: number }
+}
+
 /** An object of the 3D scene. The flags are numbers in the C++ and true or false here. */
 export abstract class RenderObjClass implements MultiListObject {
   ListNode: MultiListNodeClass | null = null
@@ -70,6 +77,8 @@ export abstract class RenderObjClass implements MultiListObject {
   protected IsTransformIdentity = false
   protected Scene: SceneClass | null = null
   protected Container: RenderObjClass | null = null
+  /** Not in the C++: null in a container. */
+  Leader: Leader | null = null
   protected User_Data: unknown = null
   /** For D3D8.Moves, once it has been asked for. */
   private Number = 0
@@ -84,6 +93,7 @@ export abstract class RenderObjClass implements MultiListObject {
   /** A copy is in no scene and in no container. */
   constructor(src: RenderObjClass | null = null) {
     if (!src) return
+    if (src.Leader !== null) src.Follow()
     this.Bits = src.Bits
     this.Transform.set(src.Transform)
     this.NativeScreenSize = src.NativeScreenSize
@@ -132,7 +142,9 @@ export abstract class RenderObjClass implements MultiListObject {
   Set_Container(con: RenderObjClass | null): void { this.Container = con }
   Get_Container(): RenderObjClass | null { return this.Container }
 
+  private Follow(): void { if (this.Leader!.m_isLagging) this.Leader!.catchUp() }
   Validate_Transform(): void {
+    if (this.Leader !== null) this.Follow()
     // Recurse up the tree to see if any of my parents are saying that their sub-object transforms are dirty.
     // The topmost one is asked only if it is my own container.
     let con = this.Container
@@ -149,11 +161,13 @@ export abstract class RenderObjClass implements MultiListObject {
     if (dirty) this.IsTransformIdentity = Check_Is_Transform_Identity(this.Transform)
   }
   Set_Transform(m: Matrix3D): void {
+    if (this.Leader !== null) this.Follow()
     this.Transform.set(m)
     this.IsTransformIdentity = Check_Is_Transform_Identity(m)
     this.Invalidate_Cached_Bounding_Volumes()
   }
   Set_Position(v: Vector3): void {
+    if (this.Leader !== null) this.Follow()
     this.Transform.Set_Translation(v)
     this.IsTransformIdentity = Check_Is_Transform_Identity(this.Transform)
     this.Invalidate_Cached_Bounding_Volumes()
@@ -168,6 +182,11 @@ export abstract class RenderObjClass implements MultiListObject {
     return this.IsTransformIdentity
   }
   Get_Position(set = new Vector3()): Vector3 {
+    if (this.Leader !== null && this.Leader.m_isLagging) {
+      const { x, y, z } = this.Leader.getPosition()
+      set.Set(x, y, z)
+      return set
+    }
     this.Validate_Transform()
     return this.Transform.Get_Translation(set)
   }
@@ -200,7 +219,7 @@ export abstract class RenderObjClass implements MultiListObject {
     return this.Add_Sub_Object_To_Bone(subobj, this.Get_Bone_Index(bname))
   }
   /** This is public only so objects can recursively call this on their sub-objects */
-  Update_Sub_Object_Transforms(): void {}
+  Update_Sub_Object_Transforms(): void { if (this.Leader !== null) this.Follow() }
 
   Set_Animation_HAnimClass_float_int(_motion: HAnimClass | null, _frame: number, _anim_mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {}
   Peek_Animation(): HAnimClass | null { return null }
@@ -215,13 +234,17 @@ export abstract class RenderObjClass implements MultiListObject {
 
   // Bounding Volumes. The sphere and the box are the object's own.
   Get_Bounding_Sphere(): SphereClass {
+    if (this.Leader !== null) this.Follow()
     if (!(this.Bits & RenderObjClass_BOUNDING_VOLUMES_VALID)) this.Update_Cached_Bounding_Volumes()
     return this.CachedBoundingSphere
   }
   Get_Bounding_Box(): AABoxClass {
+    if (this.Leader !== null) this.Follow()
     if (!(this.Bits & RenderObjClass_BOUNDING_VOLUMES_VALID)) this.Update_Cached_Bounding_Volumes()
     return this.CachedBoundingBox
   }
+  /** No point of its bounding sphere is ever farther than this from where it stands, whatever its animation does. Not in the C++. */
+  Get_Reach(): number { return Infinity }
   Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void {
     sphere.Center.Set(0, 0, 0)
     sphere.Radius = 1
@@ -296,7 +319,10 @@ export abstract class RenderObjClass implements MultiListObject {
   Set_Sub_Objects_Match_LOD(onoff: boolean): void { this.flag(RenderObjClass_SUBOBJS_MATCH_LOD, onoff) }
   Is_Sub_Objects_Match_LOD_Enabled(): boolean { return (this.Bits & RenderObjClass_SUBOBJS_MATCH_LOD) !== 0 }
   Set_Sub_Object_Transforms_Dirty(onoff: boolean): void { this.flag(RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY, onoff) }
-  Are_Sub_Object_Transforms_Dirty(): boolean { return (this.Bits & RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY) !== 0 }
+  Are_Sub_Object_Transforms_Dirty(): boolean {
+    if (this.Leader !== null) this.Follow()
+    return (this.Bits & RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY) !== 0
+  }
 
   protected Update_Cached_Bounding_Volumes(): void {
     this.Get_Obj_Space_Bounding_Box(this.CachedBoundingBox)

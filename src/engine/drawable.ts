@@ -499,6 +499,14 @@ export class Drawable extends Thing implements Snapshot {
   m_shownOffset: Coord3D | null = null
   /** if true, must call replaceModelConditionState() before drawing or accessing drawmodule info */
   m_isModelDirty: boolean = false
+  /** Not in the C++: its row in GameClient.m_table. */
+  m_row = -1
+  /** Not in the C++: its object has moved since it was put there. Drawable.lag */
+  m_isLagging = false
+  private m_canLag: boolean | null = null
+  private m_isCatchingUp = false
+  /** One of its draw modules leaves tracks on the ground. */
+  m_leavesTracks = false
   /** Not in the C++: of all draw modules together. Every weapon tells its ammunition in every frame, and hardly a model shows it. */
   m_projectileBoneFeedbackEnabledSlots = 0
 
@@ -543,7 +551,7 @@ export class Drawable extends Thing implements Snapshot {
 
     this.m_instanceScale = thingTemplate.getAssetScale()
 
-    this.m_isModelDirty = true
+    this.setModelDirty(true)
 
     this.m_receivesDynamicLights = true // a good default... overridden by one of my draw modules if at all
 
@@ -3002,10 +3010,14 @@ export class Drawable extends Thing implements Snapshot {
           const di = dm2.getObjectDrawInterface()
           if (di) di.replaceModelConditionState(this.m_conditionState)
         }
-        this.m_isModelDirty = false
+        this.setModelDirty(false)
       }
     }
     return dm
+  }
+  private setModelDirty(isDirty: boolean): void {
+    this.m_isModelDirty = isDirty
+    if (this.m_row >= 0) G.TheGameClient!.m_table.dirty[this.m_row] = isDirty ? 1 : 0
   }
 
   clearAndSetModelConditionFlags(clr: ModelConditionFlags, set: ModelConditionFlags): void {
@@ -3015,7 +3027,7 @@ export class Drawable extends Thing implements Snapshot {
 
     if (this.m_conditionState.equals(oldFlags)) return
 
-    this.m_isModelDirty = true
+    this.setModelDirty(true)
   }
 
   replaceModelConditionFlags(flags: ModelConditionFlags, forceReplace: boolean = false): void {
@@ -3031,8 +3043,8 @@ export class Drawable extends Thing implements Snapshot {
         const di = dm.getObjectDrawInterface()
         if (di) di.replaceModelConditionState(this.m_conditionState)
       }
-      this.m_isModelDirty = false
-    } else this.m_isModelDirty = true
+      this.setModelDirty(false)
+    } else this.setModelDirty(true)
   }
 
   setIndicatorColor(color: number): void {
@@ -3071,6 +3083,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** bind this drawable to an object ID. for use ONLY by GameLogic! */
   friend_bindToObject(obj: Object | null): void {
+    if (this.m_isLagging) this.catchUp()
     this.m_object = obj
     if (this.getObject()) {
       if (G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT) this.setIndicatorColor(this.getObject()!.getNightIndicatorColor())
@@ -3106,15 +3119,79 @@ export class Drawable extends Thing implements Snapshot {
     }
   }
 
-  override setPosition(pos: Coord3D | null): void {
-    // extend
-    super.setPosition(pos)
+  override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
+    this.tellPlace(this.m_cachedPos)
+    if (this.m_isCatchingUp) for (const dm of this.getDrawModulesNonDirty()) dm.followPlace()
+    else for (const dm of this.getDrawModules()) dm.reactToTransformChange(oldMtx, oldPos, oldAngle)
+  }
+  private tellPlace({ x, y, z }: Coord3D): void {
+    const at = 3 * this.m_row
+    if (at < 0) return
+    const { places } = G.TheGameClient!.m_table
+    places[at] = x
+    places[at + 1] = y
+    places[at + 2] = z
   }
 
-  override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
-    for (const dm of this.getDrawModules()) {
-      dm.reactToTransformChange(oldMtx, oldPos, oldAngle)
-    }
+  /**
+   * In a large battle, in place of setTransformMatrix: its object has moved. What stands in the scene for it goes there only when somebody asks where that is (RenderObjClass.Leader). Of thousands that move few are in the
+   * picture, and nobody asks for the others.
+   */
+  lag(): void {
+    const modules = this.getDrawModules()
+    this.m_canLag ??= !this.isKindOf(KindOfType.KINDOF_STRUCTURE) && modules.every(dm => dm.canLag())
+    if (!this.m_canLag) return this.setTransformMatrix(this.m_object!.getTransformMatrix())
+    this.m_isLagging = true
+    this.tellPlace(this.m_object!.getPosition())
+    if (this.m_leavesTracks) for (const dm of modules) dm.leaveTracks()
+  }
+  catchUp(): void {
+    this.m_isLagging = false
+    this.m_isCatchingUp = true
+    super.setTransformMatrix(this.m_object!.getTransformMatrix())
+    this.m_isCatchingUp = false
+  }
+  override getPosition(): Coord3D { return this.m_isLagging ? this.m_object!.getPosition() : this.m_cachedPos }
+  override getOrientation(): number { return this.m_isLagging ? this.m_object!.getOrientation() : this.m_cachedAngle }
+  override getUnitDirectionVector2D(): Coord3D {
+    if (this.m_isLagging) this.catchUp()
+    return super.getUnitDirectionVector2D()
+  }
+  override getUnitDirectionVector3D(dir: Coord3D): void {
+    if (this.m_isLagging) this.catchUp()
+    super.getUnitDirectionVector3D(dir)
+  }
+  override getHeightAboveTerrain(): number {
+    if (this.m_isLagging) this.catchUp()
+    return super.getHeightAboveTerrain()
+  }
+  override getHeightAboveTerrainOrWater(): number {
+    if (this.m_isLagging) this.catchUp()
+    return super.getHeightAboveTerrainOrWater()
+  }
+  override convertBonePosToWorldPos(bonePos: Coord3D | null, boneTransform: Matrix3D | null, worldPos: Coord3D | null, worldTransform: Matrix3D | null): void {
+    if (this.m_isLagging) this.catchUp()
+    super.convertBonePosToWorldPos(bonePos, boneTransform, worldPos, worldTransform)
+  }
+  override transformPoint(in_: Coord3D | null, out: Coord3D | null): void {
+    if (this.m_isLagging) this.catchUp()
+    super.transformPoint(in_, out)
+  }
+  override setPositionZ(z: number): void {
+    if (this.m_isLagging) this.catchUp()
+    super.setPositionZ(z)
+  }
+  override setPosition(pos: Coord3D | null): void {
+    if (this.m_isLagging) this.catchUp()
+    super.setPosition(pos)
+  }
+  override setOrientation(angle: number): void {
+    if (this.m_isLagging) this.catchUp()
+    super.setOrientation(angle)
+  }
+  override setTransformMatrix(mx: Matrix3D | null): void {
+    this.m_isLagging = false
+    super.setTransformMatrix(mx)
   }
 
   reactToGeometryChange(): void {
@@ -3810,7 +3887,7 @@ export class Drawable extends Thing implements Snapshot {
 
     // when saving we should never have dirty modules, but when loading we will force the modules
     // to be dirty just to be sure that they get re-evaluated after the load
-    if (xfer!.getXferMode() !== XFER_SAVE) this.m_isModelDirty = true
+    if (xfer!.getXferMode() !== XFER_SAVE) this.setModelDirty(true)
 
     if (xfer!.getXferMode() === XFER_LOAD) {
       this.stopAmbientSound() // Restarted in loadPostProcess()
@@ -3909,9 +3986,10 @@ export class Drawable extends Thing implements Snapshot {
   static friend_lockDirtyStuffForIteration(): void {
     if (Drawable.s_modelLockCount === 0) {
       if (G.TheGameClient) { // WB has no GameClient!
-        for (let d = G.TheGameClient.firstDrawable(); d !== null; d = d.getNextDrawable()) {
+        const { dirty, drawables } = G.TheGameClient.m_table
+        for (let row = drawables.length - 1; row >= 0; row--) {
           // this will force us to update stuff.
-          d.getDrawModules()
+          if (dirty[row] !== 0) drawables[row]!.getDrawModules()
         }
       }
     }
