@@ -5067,6 +5067,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     if (parentZone === this.m_zoneManager.getBlockZone(LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND, crusher, scanCell.x, scanCell.y, this.m_map!)) {
       const newCell = this.getCell(PathfindLayerEnum.LAYER_GROUND, scanCell.x, scanCell.y)!
+      // A fault of Zero Hour that stays: only a cell with a unit or an obstacle has an info here, so the search seldom leaves its first block.
       if (!newCell.hasInfo()) {
         return
       }
