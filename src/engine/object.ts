@@ -657,6 +657,9 @@ export class Object extends Thing implements Snapshot {
 
     // Have to remove ourself from looking as well.  RebuildHoleWorkers definately hit here.
     this.handlePartitionCellMaintenance()
+
+    // A saved game puts every worker on the list of the idle ones while it is loaded, and one that is at work stays there. The original would follow a pointer to one that is gone.
+    if (this.isKindOf(KindOfType.KINDOF_DOZER)) for (let i = 0; i < MAX_PLAYER_COUNT; i++) G.TheInGameUI!.removeIdleWorker(this, i)
   }
   getNextObject(): Object | null { return this.m_next }
   updateObjValuesFromMapProperties(properties: Dict | null): void {
