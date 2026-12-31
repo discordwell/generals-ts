@@ -18,26 +18,82 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AI, AICommandInterface, AICommandParms, AICommandType, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AbleToAttackType, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FindPositionOptions, GUICommandType, GameLogicRandomValue, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, JetAIUpdate, KindOfType, LOGICFRAMES_PER_SECOND, Locomotor, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PathfindServicesInterface, PhysicsBehavior, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, Region3D, SleepyUpdatePhase, StaticNameKey, SupplyTruckAIInterface, Team, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, blank, mixin, ref, refTo, untranslated } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, GUICommandType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
 
+const WAYPOINT_PATH_LIMIT = 1024
+
+const DISABLED_HELD_MASK = MAKE_DISABLED_MASK(DisabledType.DISABLED_HELD)
+const OBJECT_STATUS_AIRBORNE_TARGET_MASK = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_AIRBORNE_TARGET)
+
+const key_AIUpdateInterface = new StaticNameKey('AIUpdateInterface')
+
+// Local variables of functions that run each frame. None of these functions is entered again before it is done with them.
+const pointOnPath = new ClosestPointOnPathInfo()
+const distanceToGoal_goalPos = new Coord3D()
+const vectorToOther = new Coord2D()
+const otherVel = new Coord3D()
+const doLocomotor_blocked = ref(false)
+const doLocomotor_goalPos = new Coord3D()
+const doLocomotor_pos = new Coord3D()
+
 export class AIUpdateModuleData extends UpdateModuleData {
   m_locomotorTemplates: Map<LocomotorSetType, (LocomotorTemplate | null)[]> = new Map()
-  m_turretData: (TurretAIData | null)[] = Array.from({ length: 2 }, () => null)
-  m_moodAttackCheckRate: number = 0
+  m_turretData: (TurretAIData | null)[] = [null, null]
+  m_moodAttackCheckRate: number = LOGICFRAMES_PER_SECOND * 2
   m_forbidPlayerCommands: boolean = false
   m_turretsLinked: boolean = false
   m_autoAcquireEnemiesWhenIdle: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  override destroy(): void { return untranslated('AIUpdateModuleData::~AIUpdateModuleData') }
-  override isAiModuleData(): boolean { return untranslated('AIUpdateModuleData::isAiModuleData') }
-  findLocomotorTemplateVector(t: LocomotorSetType): (LocomotorTemplate | null)[] | null { return untranslated('AIUpdateModuleData::findLocomotorTemplateVector') }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('AIUpdateModuleData::buildFieldParse') }
-  static parseLocomotorSet(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('AIUpdateModuleData::parseLocomotorSet') }
-  static parseTurret(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('AIUpdateModuleData::parseTurret') }
+  override destroy(): void {
+    for (const td of this.m_turretData) td?.destroy()
+    super.destroy()
+  }
+  override isAiModuleData(): boolean { return true }
+  findLocomotorTemplateVector(t: LocomotorSetType): (LocomotorTemplate | null)[] | null { return this.m_locomotorTemplates.get(t) ?? null }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    ModuleData.buildFieldParse(p)
+    p.add(AIUpdateModuleData_dataFieldParse)
+  }
+  static parseLocomotorSet(ini: INI, instance: ThingTemplate): void {
+    const self = instance.friend_getAIModuleInfo()
+    if (!self) throw new Error('INI_INVALID_DATA: a locomotor for an object without an AIUpdate block')
+
+    const set = INI.scanIndexList(ini.getNextToken(), TheLocomotorSetNames) as LocomotorSetType
+    // operator[] of std::map makes an empty vector for a set that is not there yet.
+    let templates = self.m_locomotorTemplates.get(set)
+    if (!templates) self.m_locomotorTemplates.set(set, templates = [])
+    if (templates.length !== 0 && ini.getLoadType() !== INILoadType.INI_LOAD_CREATE_OVERRIDES) throw new Error('INI_INVALID_DATA: re-specifying a LocomotorSet is no longer allowed')
+
+    templates.length = 0
+    for (let locoName: string | null = ini.getNextToken(); locoName !== null; locoName = ini.getNextTokenOrNull()) {
+      if (locoName === '' || stricmp(locoName, 'None') === 0) continue
+
+      const locoKey = NAMEKEY(locoName)
+      const lt = G.TheLocomotorStore!.findLocomotorTemplate(locoKey)
+      if (!lt) throw new Error(`INI_INVALID_DATA: Locomotor ${locoName} not found!`)
+      templates.push(lt)
+    }
+  }
+  static parseTurret(ini: INI, instance: unknown, store: Ref<TurretAIData | null>): void {
+    if (store.value) throw new Error('INI_INVALID_DATA: only one turret to a customer, for now')
+
+    const td = new TurretAIData()
+    ini.initFromINIMultiProc(td, TurretAIData.buildFieldParse)
+    store.value = td
+  }
 }
+
+const AIUpdateModuleData_dataFieldParse: readonly FieldParse<AIUpdateModuleData>[] = [
+  ['Turret', AIUpdateModuleData.parseTurret, null, 'm_turretData.0'],
+  ['AltTurret', AIUpdateModuleData.parseTurret, null, 'm_turretData.1'],
+  ['AutoAcquireEnemiesWhenIdle', INI.parseBitString32, TheAutoAcquireEnemiesNames, 'm_autoAcquireEnemiesWhenIdle'],
+  ['MoodAttackCheckRate', INI.parseDurationUnsignedInt, null, 'm_moodAttackCheckRate'],
+  ['ForbidPlayerCommands', INI.parseBool, null, 'm_forbidPlayerCommands'],
+  ['TurretsLinked', INI.parseBool, null, 'm_turretsLinked'],
+  [null, null, null, 0],
+]
 
 const key_DeliverPayloadAIUpdate = new StaticNameKey('DeliverPayloadAIUpdate')
 const key_HackInternetAIUpdate = new StaticNameKey('HackInternetAIUpdate')
@@ -63,53 +119,53 @@ function clearGuardRetaliate(state: AIStateMachine | null): void {
 
 export interface AIUpdateInterface extends AICommandInterface {}
 export class AIUpdateInterface extends UpdateModule implements AICommandInterface {
-  m_priorWaypointID: number = 0
-  m_currentWaypointID: number = 0
+  m_priorWaypointID: number = 0xfacade
+  m_currentWaypointID: number = 0xfacade
   m_stateMachine: AIStateMachine | null = null
   m_nextEnemyScanTime: number = 0
-  m_currentVictimID: ObjectID = 0 as ObjectID
-  m_desiredSpeed: number = 0
-  m_lastCommandSource: CommandSourceType = 0 as CommandSourceType
-  m_guardMode: GuardMode = 0 as GuardMode
-  m_guardTargetType: (GuardTargetType)[] = Array.from({ length: 2 }, () => 0 as GuardTargetType)
-  m_locationToGuard: Coord3D = blank(() => new Coord3D())
-  m_objectToGuard: ObjectID = 0 as ObjectID
+  m_currentVictimID: ObjectID = ObjectID.INVALID_ID
+  m_desiredSpeed: number = FAST_AS_POSSIBLE
+  m_lastCommandSource: CommandSourceType = CommandSourceType.CMD_FROM_AI
+  m_guardMode: GuardMode = GuardMode.GUARDMODE_NORMAL
+  m_guardTargetType: (GuardTargetType)[] = [GuardTargetType.GUARDTARGET_NONE, GuardTargetType.GUARDTARGET_NONE]
+  m_locationToGuard: Coord3D = new Coord3D()
+  m_objectToGuard: ObjectID = ObjectID.INVALID_ID
   m_areaToGuard: PolygonTrigger | null = null
   m_attackInfo: AttackPriorityInfo | null = null
-  m_waypointQueue: (Coord3D)[] = Array.from({ length: 16 }, () => blank(() => new Coord3D()))
+  m_waypointQueue: (Coord3D)[] = Array.from({ length: AIUpdateInterface_MAX_WAYPOINTS }, () => new Coord3D())
   m_waypointCount: number = 0
   m_waypointIndex: number = 0
   m_completedWaypoint: Waypoint | null = null
   m_path: Path | null = null
-  m_requestedVictimID: ObjectID = 0 as ObjectID
-  m_requestedDestination: Coord3D = blank(() => new Coord3D())
-  m_requestedDestination2: Coord3D = blank(() => new Coord3D())
+  m_requestedVictimID: ObjectID = ObjectID.INVALID_ID
+  m_requestedDestination: Coord3D = new Coord3D()
+  m_requestedDestination2: Coord3D = new Coord3D()
   m_pathTimestamp: number = 0
-  m_ignoreObstacleID: ObjectID = 0 as ObjectID
+  m_ignoreObstacleID: ObjectID = ObjectID.INVALID_ID
   m_pathExtraDistance: number = 0
-  m_pathfindGoalCell: ICoord2D = blank(() => new ICoord2D())
-  m_pathfindCurCell: ICoord2D = blank(() => new ICoord2D())
+  m_pathfindGoalCell: ICoord2D = new ICoord2D(-1, -1)
+  m_pathfindCurCell: ICoord2D = new ICoord2D(-1, -1)
   m_blockedFrames: number = 0
   m_curMaxBlockedSpeed: number = 0
-  m_bumpSpeedLimit: number = 0
+  m_bumpSpeedLimit: number = FAST_AS_POSSIBLE
   m_ignoreCollisionsUntil: number = 0
   m_queueForPathFrame: number = 0
-  m_finalPosition: Coord3D = blank(() => new Coord3D())
-  m_repulsor1: ObjectID = 0 as ObjectID
-  m_repulsor2: ObjectID = 0 as ObjectID
-  m_nextGoalPathIndex: number = 0
-  m_moveOutOfWay1: ObjectID = 0 as ObjectID
-  m_moveOutOfWay2: ObjectID = 0 as ObjectID
-  m_locomotorSet: LocomotorSet = null as unknown as LocomotorSet
+  m_finalPosition: Coord3D = new Coord3D()
+  m_repulsor1: ObjectID = ObjectID.INVALID_ID
+  m_repulsor2: ObjectID = ObjectID.INVALID_ID
+  m_nextGoalPathIndex: number = -1
+  m_moveOutOfWay1: ObjectID = ObjectID.INVALID_ID
+  m_moveOutOfWay2: ObjectID = ObjectID.INVALID_ID
+  m_locomotorSet: LocomotorSet = new LocomotorSet()
   m_curLocomotor: Locomotor | null = null
-  m_curLocomotorSet: LocomotorSetType = 0 as LocomotorSetType
-  m_locomotorGoalType: AIUpdateInterface_LocoGoalType = 0 as AIUpdateInterface_LocoGoalType
-  m_locomotorGoalData: Coord3D = blank(() => new Coord3D())
-  m_turretAI: (TurretAI | null)[] = Array.from({ length: 2 }, () => null)
-  m_turretSyncFlag: WhichTurretType = 0 as WhichTurretType
-  m_attitude: AttitudeType = 0 as AttitudeType
+  m_curLocomotorSet: LocomotorSetType = LocomotorSetType.LOCOMOTORSET_INVALID
+  m_locomotorGoalType: AIUpdateInterface_LocoGoalType = AIUpdateInterface_LocoGoalType.NONE
+  m_locomotorGoalData: Coord3D = new Coord3D()
+  m_turretAI: (TurretAI | null)[] = [null, null]
+  m_turretSyncFlag: WhichTurretType = WhichTurretType.TURRET_INVALID
+  m_attitude: AttitudeType = AttitudeType.AI_NORMAL
   m_nextMoodCheckTime: number = 0
-  m_crateCreated: ObjectID = 0 as ObjectID
+  m_crateCreated: ObjectID = ObjectID.INVALID_ID
   m_tmpInt: number = 0
   m_doFinalPosition: boolean = false
   m_waitingForPath: boolean = false
@@ -125,16 +181,52 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_canPathThroughUnits: boolean = false
   m_randomlyOffsetMoodCheck: boolean = false
   m_isAiDead: boolean = false
-  m_isRecruitable: boolean = false
+  m_isRecruitable: boolean = true // Things default to being recruitable.
   m_executingWaypointQueue: boolean = false
   m_retryPath: boolean = false
   m_allowedToChase: boolean = false
   m_isInUpdate: boolean = false
   m_fixLocoInPostProcess: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('AIUpdateInterface::AIUpdateInterface') }
-  override destroy(): void { return untranslated('AIUpdateInterface::~AIUpdateInterface') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('AIUpdateInterface::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('AIUpdateInterface::getModuleNameKey') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+
+    for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
+      const data = this.getAIUpdateModuleData()!.m_turretData[i]
+      if (data) this.m_turretAI[i] = new TurretAI(this.getObject(), data, i as WhichTurretType)
+    }
+
+    // A constructor of the C++ calls its own class's virtual functions, not those of the classes that inherit from it.
+    AIUpdateInterface.prototype.chooseLocomotorSet.call(this, LocomotorSetType.LOCOMOTORSET_NORMAL)
+
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+  }
+  override destroy(): void {
+    this.m_locomotorSet.clear()
+    this.m_curLocomotor = null
+
+    if (this.m_stateMachine) {
+      this.m_stateMachine.halt()
+      this.m_stateMachine.destroy()
+    }
+
+    for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
+      this.m_turretAI[i]?.destroy()
+      this.m_turretAI[i] = null
+    }
+    this.m_stateMachine = null
+
+    // destroyPath(), with this class's own setLocomotorGoalNone(): a destructor of the C++ calls no virtual function of a class that inherits from it.
+    this.m_path?.destroy()
+    this.m_path = null
+    this.m_waitingForPath = false
+    this.m_isAttackPath = false
+    AIUpdateInterface.prototype.setLocomotorGoalNone.call(this)
+
+    this.m_locomotorSet.destroy()
+    super.destroy()
+  }
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AIUpdateInterface(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return key_AIUpdateInterface.key() }
   override crc(xfer: Xfer | null): void {
     super.crc(xfer)
 
@@ -333,8 +425,12 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     }
     // The queue of the pathfinder is not saved, so a unit that waits for its path gets none after loading. The reference repairs that.
   }
-  getAIUpdateModuleData(): AIUpdateModuleData | null { return untranslated('AIUpdateInterface::getAIUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('AIUpdateInterface::friend_newModuleData') }
+  getAIUpdateModuleData(): AIUpdateModuleData | null { return this.getModuleData() as AIUpdateModuleData | null }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new AIUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, AIUpdateModuleData.buildFieldParse)
+    return data
+  }
   privateMoveToPosition(pos: Coord3D | null, cmdSource: CommandSourceType): void {
     if (!this.getObject()!.isMobile()) return
 
@@ -1000,20 +1096,58 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       }
     }
   }
-  override getAIUpdateInterface(): AIUpdateInterface | null { return untranslated('AIUpdateInterface::getAIUpdateInterface') }
-  override getDisabledTypesToProcess(): DisabledMaskType { return untranslated('AIUpdateInterface::getDisabledTypesToProcess') }
-  getDozerAIInterface(): DozerAIInterface | null { return untranslated('AIUpdateInterface::getDozerAIInterface') }
-  getSupplyTruckAIInterface(): SupplyTruckAIInterface | null { return untranslated('AIUpdateInterface::getSupplyTruckAIInterface') }
-  getWorkerAIInterface(): WorkerAIInterface | null { return untranslated('AIUpdateInterface::getWorkerAIInterface') }
-  getHackInternetAIInterface(): HackInternetAIInterface | null { return untranslated('AIUpdateInterface::getHackInternetAIInterface') }
-  getAssaultTransportAIInterface(): AssaultTransportAIInterface | null { return untranslated('AIUpdateInterface::getAssaultTransportAIInterface') }
-  getJetAIUpdate(): JetAIUpdate | null { return untranslated('AIUpdateInterface::getJetAIUpdate') }
-  joinTeam(): void { return untranslated('AIUpdateInterface::joinTeam') }
-  areTurretsLinked(): boolean { return untranslated('AIUpdateInterface::areTurretsLinked') }
-  getAiFreeToExit(exiter: Object | null): AIFreeToExitType { return untranslated('AIUpdateInterface::getAiFreeToExit') }
-  isAllowedToAdjustDestination(): boolean { return untranslated('AIUpdateInterface::isAllowedToAdjustDestination') }
-  isAllowedToMoveAwayFromUnit(): boolean { return untranslated('AIUpdateInterface::isAllowedToMoveAwayFromUnit') }
-  getBuildingToNotPathAround(): ObjectID { return untranslated('AIUpdateInterface::getBuildingToNotPathAround') }
+  override getAIUpdateInterface(): AIUpdateInterface | null { return this }
+  /** Disabled conditions to process (AI will still process held status) */
+  override getDisabledTypesToProcess(): DisabledMaskType { return DISABLED_HELD_MASK }
+  getDozerAIInterface(): DozerAIInterface | null { return null }
+  getSupplyTruckAIInterface(): SupplyTruckAIInterface | null { return null }
+  getWorkerAIInterface(): WorkerAIInterface | null { return null }
+  getHackInternetAIInterface(): HackInternetAIInterface | null { return null }
+  getAssaultTransportAIInterface(): AssaultTransportAIInterface | null { return null }
+  getJetAIUpdate(): JetAIUpdate | null { return null }
+  /** Catch up with the rest of the team. */
+  joinTeam(): void {
+    // the dead don't listen very well
+    if (this.isAiInDeadState()) return
+
+    if (!this.getObject()!.isMobile()) return
+
+    this.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    this.getStateMachine()!.clear()
+    this.getStateMachine()!.setGoalWaypoint(null)
+    const obj = this.getObject()!
+    let other: Object | null = null
+    const team = obj.getTeam()!
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const anObj = iter.cur()
+      if (!anObj) continue
+      if (obj === anObj) continue // it's us.
+      if (anObj.getAI()) {
+        if (!anObj.isDisabledByType(DisabledType.DISABLED_HELD)) {
+          other = anObj
+          break
+        }
+      }
+    }
+    if (other) {
+      const ai = other.getAI()!
+      if (ai.isIdle()) {
+        this.aiMoveToPosition(other.getPosition(), CommandSourceType.CMD_FROM_AI)
+        return
+      }
+      if (ai.getGoalObject()) this.getStateMachine()!.setGoalObject(ai.getGoalObject())
+      else this.getStateMachine()!.setGoalPosition(ai.getGoalPosition())
+      // A fault of the original: "match the state" takes our own state, which clear() has just ended, and not the other's.
+      const state = this.getCurrentStateID()
+      this.setLastCommandSource(CommandSourceType.CMD_FROM_AI)
+      this.getStateMachine()!.setState(state)
+    }
+  }
+  areTurretsLinked(): boolean { return this.getAIUpdateModuleData()!.m_turretsLinked }
+  getAiFreeToExit(exiter: Object | null): AIFreeToExitType { return AIFreeToExitType.FREE_TO_EXIT }
+  isAllowedToAdjustDestination(): boolean { return true }
+  isAllowedToMoveAwayFromUnit(): boolean { return true }
+  getBuildingToNotPathAround(): ObjectID { return ObjectID.INVALID_ID }
   isIdle(): boolean {
     const state = this.getStateMachine()!
     if (state.getCurrentStateID() === AIStateType.AI_IDLE) {
@@ -1035,11 +1169,19 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return true
   }
-  isTaxiingToParking(): boolean { return untranslated('AIUpdateInterface::isTaxiingToParking') }
+  isTaxiingToParking(): boolean { return false }
   isBusy(): boolean {
     return this.getStateMachine()!.isInBusyState()
   }
-  override onObjectCreated(): void { return untranslated('AIUpdateInterface::onObjectCreated') }
+  override onObjectCreated(): void {
+    // create the behavior state machine.
+    // can't do this in the ctor because makeStateMachine is a protected virtual func,
+    // and overrides to virtual funcs don't exist in our ctor. (look it up.)
+    if (this.m_stateMachine === null) {
+      this.m_stateMachine = this.makeStateMachine()
+      this.m_stateMachine!.initDefaultState()
+    }
+  }
   doQuickExit(path: (Coord3D)[] | null): void {
     const locked = this.getStateMachine()!.isLocked()
     this.getStateMachine()!.unlock()
@@ -1219,13 +1361,16 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
         break
     }
   }
-  getGuardLocation(): Coord3D | null { return untranslated('AIUpdateInterface::getGuardLocation') }
-  getGuardObject(): ObjectID { return untranslated('AIUpdateInterface::getGuardObject') }
-  getAreaToGuard(): PolygonTrigger | null { return untranslated('AIUpdateInterface::getAreaToGuard') }
-  getGuardTargetType(): GuardTargetType { return untranslated('AIUpdateInterface::getGuardTargetType') }
-  clearGuardTargetType(): void { return untranslated('AIUpdateInterface::clearGuardTargetType') }
-  getGuardMode(): GuardMode { return untranslated('AIUpdateInterface::getGuardMode') }
-  construct(what: ThingTemplate | null, pos: Coord3D | null, angle: number, owningPlayer: Player | null, isRebuild: boolean): Object | null { return untranslated('AIUpdateInterface::construct') }
+  getGuardLocation(): Coord3D | null { return this.m_locationToGuard }
+  getGuardObject(): ObjectID { return this.m_objectToGuard }
+  getAreaToGuard(): PolygonTrigger | null { return this.m_areaToGuard }
+  getGuardTargetType(): GuardTargetType { return this.m_guardTargetType[1]! }
+  clearGuardTargetType(): void {
+    this.m_guardTargetType[1] = this.m_guardTargetType[0]!
+    this.m_guardTargetType[0] = GuardTargetType.GUARDTARGET_NONE
+  }
+  getGuardMode(): GuardMode { return this.m_guardMode }
+  construct(what: ThingTemplate | null, pos: Coord3D | null, angle: number, owningPlayer: Player | null, isRebuild: boolean): Object | null { return null }
   ignoreObstacle(obj: Object | null): void {
     this.m_ignoreObstacleID = obj ? obj.getID() : ObjectID.INVALID_ID
   }
@@ -1235,7 +1380,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   getAIStateType(): AIStateType {
     return this.getStateMachine()!.getCurrentStateID() as AIStateType
   }
-  getCurrentStateName(): string { return untranslated('AIUpdateInterface::getCurrentStateName') }
+  getCurrentStateName(): string { return this.m_stateMachine!.getCurrentStateName() }
   getEnterTarget(): Object | null {
     const stateType = this.getAIStateType()
 
@@ -1243,70 +1388,688 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return this.getStateMachine()!.getGoalObject()
   }
-  getSneakyTargetingOffset(offset: Coord3D | null): boolean { return untranslated('AIUpdateInterface::getSneakyTargetingOffset') }
-  addTargeter(id: ObjectID, add: boolean): void { return untranslated('AIUpdateInterface::addTargeter') }
-  isTemporarilyPreventingAimSuccess(): boolean { return untranslated('AIUpdateInterface::isTemporarilyPreventingAimSuccess') }
-  setPriorWaypointID(id: number): void { return untranslated('AIUpdateInterface::setPriorWaypointID') }
-  setCurrentWaypointID(id: number): void { return untranslated('AIUpdateInterface::setCurrentWaypointID') }
+  getSneakyTargetingOffset(offset: Coord3D | null): boolean { return false }
+  addTargeter(id: ObjectID, add: boolean): void {}
+  isTemporarilyPreventingAimSuccess(): boolean { return false }
+  setPriorWaypointID(id: number): void { this.m_priorWaypointID = id }
+  setCurrentWaypointID(id: number): void { this.m_currentWaypointID = id }
   getGroup(): AIGroup | null {
     return this.getObject()!.getGroup()
   }
-  isAiInDeadState(): boolean { return untranslated('AIUpdateInterface::isAiInDeadState') }
-  markAsDead(): void { return untranslated('AIUpdateInterface::markAsDead') }
-  isRecruitable(): boolean { return untranslated('AIUpdateInterface::isRecruitable') }
-  setIsRecruitable(isRecruitable: boolean): void { return untranslated('AIUpdateInterface::setIsRecruitable') }
-  getDesiredSpeed(): number { return untranslated('AIUpdateInterface::getDesiredSpeed') }
-  setDesiredSpeed(speed: number): void { return untranslated('AIUpdateInterface::setDesiredSpeed') }
-  setLocomotorGoalPositionOnPath(): void { return untranslated('AIUpdateInterface::setLocomotorGoalPositionOnPath') }
-  setLocomotorGoalPositionExplicit(newPos: Coord3D): void { return untranslated('AIUpdateInterface::setLocomotorGoalPositionExplicit') }
-  setLocomotorGoalOrientation(angle: number): void { return untranslated('AIUpdateInterface::setLocomotorGoalOrientation') }
-  setLocomotorGoalNone(): void { return untranslated('AIUpdateInterface::setLocomotorGoalNone') }
-  isDoingGroundMovement(): boolean { return untranslated('AIUpdateInterface::isDoingGroundMovement') }
-  isValidLocomotorPosition(pos: Coord3D | null): boolean { return untranslated('AIUpdateInterface::isValidLocomotorPosition') }
-  isAircraftThatAdjustsDestination(): boolean { return untranslated('AIUpdateInterface::isAircraftThatAdjustsDestination') }
-  getCurLocomotorSpeed(): number { return untranslated('AIUpdateInterface::getCurLocomotorSpeed') }
-  getLocomotorDistanceToGoal(): number { return untranslated('AIUpdateInterface::getLocomotorDistanceToGoal') }
-  getCurLocomotor(): Locomotor | null { return untranslated('AIUpdateInterface::getCurLocomotor') }
-  getCurLocomotorSetType(): LocomotorSetType { return untranslated('AIUpdateInterface::getCurLocomotorSetType') }
+  isAiInDeadState(): boolean { return this.m_isAiDead }
+  markAsDead(): void {
+    this.m_isAiDead = true
+    this.getObject()!.setEffectivelyDead(true)
+    this.wakeUpNow() // wake us up immediately so that our anim plays promptly!
+  }
+  isRecruitable(): boolean { return this.m_isRecruitable }
+  setIsRecruitable(isRecruitable: boolean): void { this.m_isRecruitable = isRecruitable }
+  getDesiredSpeed(): number { return this.m_desiredSpeed }
+  setDesiredSpeed(speed: number): void { this.m_desiredSpeed = speed }
+  setLocomotorGoalPositionOnPath(): void {
+    this.m_locomotorGoalType = AIUpdateInterface_LocoGoalType.POSITION_ON_PATH
+    this.m_locomotorGoalData.zero()
+  }
+  setLocomotorGoalPositionExplicit(newPos: Coord3D): void {
+    this.m_locomotorGoalType = AIUpdateInterface_LocoGoalType.POSITION_EXPLICIT
+    this.m_locomotorGoalData.set(newPos)
+  }
+  setLocomotorGoalOrientation(angle: number): void {
+    this.m_locomotorGoalType = AIUpdateInterface_LocoGoalType.ANGLE
+    this.m_locomotorGoalData.x = angle
+  }
+  setLocomotorGoalNone(): void { this.m_locomotorGoalType = AIUpdateInterface_LocoGoalType.NONE }
+  isDoingGroundMovement(): boolean {
+    const obj = this.getObject()!
+    if (obj.isDisabledByType(DisabledType.DISABLED_UNMANNED) && obj.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) return true // an unmanned helicopter gets grounded, eventually.
+
+    if (this.m_locomotorSet.getValidSurfaces() === LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return false // air only loco.
+
+    if (this.m_curLocomotor === null) return false // No loco, so we aren't moving.
+
+    // Cur loco is air, so not ground.
+    if (this.m_curLocomotor.getLegalSurfaces() & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return false
+
+    // We are held, so not moving on ground.
+    if (obj.isDisabledByType(DisabledType.DISABLED_HELD)) return false
+
+    // if we're airborne and "allowed to fall", we are probably deliberately in midair
+    // due to rappel or accident...
+    const physics = obj.getPhysics()
+    if (obj.isAboveTerrain() && physics !== null && physics.getAllowToFall()) return false
+
+    // After all exceptions, we must be doing ground movement.
+    return true
+  }
+  isValidLocomotorPosition(pos: Coord3D | null): boolean {
+    const obj = this.getObject()!
+    return G.TheAI!.pathfinder()!.validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Coord3D(obj.getCrusherLevel() > 0, obj.getLayer(), this.m_locomotorSet, pos)
+  }
+  /**
+   * Some aircraft (comanche in particular, which hover) shouldn't stack destinations.
+   * Others, like missles, should stack destinations. AdjustDestination in pathfinder unstacks
+   * destinations, and this routine identifies non-ground units that should unstack.
+   */
+  isAircraftThatAdjustsDestination(): boolean {
+    if (this.m_curLocomotor === null) return false // No loco, so we aren't moving.
+
+    if (this.m_curLocomotor.getAppearance() === LocomotorAppearance.LOCO_HOVER) return true // Hover adjusts.
+    if (this.m_curLocomotor.getAppearance() === LocomotorAppearance.LOCO_WINGS) return true // wings adjusts.
+    if (this.m_curLocomotor.getAppearance() === LocomotorAppearance.LOCO_THRUST) return false // thrust doesn't adjust.
+
+    return false
+  }
+  getCurLocomotorSpeed(): number {
+    if (this.m_curLocomotor !== null) return this.m_curLocomotor.getMaxSpeedForCondition(this.getObject()!.getBodyModule()!.getDamageState())
+
+    return 0
+  }
+  getLocomotorDistanceToGoal(): number {
+    switch (this.m_locomotorGoalType) {
+      case AIUpdateInterface_LocoGoalType.POSITION_EXPLICIT:
+        return 0
+
+      case AIUpdateInterface_LocoGoalType.POSITION_ON_PATH: {
+        const obj = this.getObject()!
+        const path = this.getPath()
+        if (!path) return 0
+        else if (!this.m_curLocomotor) return 0
+        else if (this.m_curLocomotor.isCloseEnoughDist3D() || obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+          let dest = this.getGoalPosition()
+          const lastNode = path.getLastNode()
+          if (lastNode) dest = lastNode.getPosition()
+          const distance = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(obj, dest, DistanceCalculationType.FROM_CENTER_3D)
+          return fround(Math.sqrt(distance)) // Other paths return dots of normalized vectors, so one sqrt ain't so bad
+        } else {
+          const goalPos = distanceToGoal_goalPos
+          const treatAsAircraft = this.getTreatAsAircraftForLocoDistToGoal()
+          let dist: number
+          if (treatAsAircraft) {
+            // airborne locomotor.  Get the goal and distance direct to the goal, don't consider obstacles.
+            dist = path.computeFlightDistToGoal(obj.getPosition(), goalPos)
+          } else {
+            // Ground based locomotor.
+            path.computePointOnPath(obj, this.m_locomotorSet, obj.getPosition()!, pointOnPath)
+            goalPos.set(pointOnPath.posOnPath)
+            dist = pointOnPath.distAlongPath
+          }
+          const lastNode = path.getLastNode()
+          if (lastNode) goalPos.set(lastNode.getPosition()!)
+          // We are trying to get to goal.  So,
+          // If the actual distance is farther, then use the actual distance so we get there.
+          const dx = fround(goalPos.x - obj.getPosition()!.x)
+          const dy = fround(goalPos.y - obj.getPosition()!.y)
+          const distSqr = fround(fround(dx * dx) + fround(dy * dy))
+
+          if (treatAsAircraft) {
+            if (sqr(dist) > distSqr) return fround(Math.sqrt(distSqr))
+            else return dist
+          }
+
+          if (dist < PATHFIND_CELL_SIZE_F || sqr(dist) < distSqr) return fround(Math.sqrt(distSqr))
+          else return dist
+        }
+      }
+
+      case AIUpdateInterface_LocoGoalType.ANGLE:
+      case AIUpdateInterface_LocoGoalType.NONE:
+        // If it isn't a positional goal, we are there already.
+        return 0
+    }
+
+    return 0
+  }
+  getCurLocomotor(): Locomotor | null { return this.m_curLocomotor }
+  getCurLocomotorSetType(): LocomotorSetType { return this.m_curLocomotorSet }
   hasLocomotorForSurface(surfaceType: LocomotorSurfaceType): boolean {
     const surfaceMask = surfaceType
     if (this.m_locomotorSet.findLocomotor(surfaceMask)) return true
     else return false
   }
-  getWhichTurretForWeaponSlot(wslot: WeaponSlotType, turretAngle: Ref<number> | null, turretPitch?: Ref<number> | null): WhichTurretType { return untranslated('AIUpdateInterface::getWhichTurretForWeaponSlot') }
-  getWhichTurretForCurWeapon(): WhichTurretType { return untranslated('AIUpdateInterface::getWhichTurretForCurWeapon') }
-  isWeaponSlotOnTurretAndAimingAtTarget(wslot: WeaponSlotType, victim: Object | null): boolean { return untranslated('AIUpdateInterface::isWeaponSlotOnTurretAndAimingAtTarget') }
-  getTurretRotAndPitch(tur: WhichTurretType, turretAngle: Ref<number> | null, turretPitch: Ref<number> | null): boolean { return untranslated('AIUpdateInterface::getTurretRotAndPitch') }
-  getTurretTurnRate(tur: WhichTurretType): number { return untranslated('AIUpdateInterface::getTurretTurnRate') }
-  setTurretTargetObject(tur: WhichTurretType, o: Object | null, isForceAttacking?: boolean): void { return untranslated('AIUpdateInterface::setTurretTargetObject') }
-  getTurretTargetObject(tur: WhichTurretType, clearDeadTargets?: boolean): Object | null { return untranslated('AIUpdateInterface::getTurretTargetObject') }
-  setTurretTargetPosition(tur: WhichTurretType, pos: Coord3D | null): void { return untranslated('AIUpdateInterface::setTurretTargetPosition') }
-  setTurretEnabled(tur: WhichTurretType, enabled: boolean): void { return untranslated('AIUpdateInterface::setTurretEnabled') }
-  recenterTurret(tur: WhichTurretType): void { return untranslated('AIUpdateInterface::recenterTurret') }
-  isTurretEnabled(tur: WhichTurretType): boolean { return untranslated('AIUpdateInterface::isTurretEnabled') }
-  isTurretInNaturalPosition(tur: WhichTurretType): boolean { return untranslated('AIUpdateInterface::isTurretInNaturalPosition') }
-  queueWaypoint(pos: Coord3D | null): boolean { return untranslated('AIUpdateInterface::queueWaypoint') }
-  clearWaypointQueue(): void { return untranslated('AIUpdateInterface::clearWaypointQueue') }
-  executeWaypointQueue(): void { return untranslated('AIUpdateInterface::executeWaypointQueue') }
-  computePath(pathfinder: PathfindServicesInterface | null, destination: Coord3D | null): boolean { return untranslated('AIUpdateInterface::computePath') }
-  computeAttackPath(pathfinder: PathfindServicesInterface | null, victim: Object | null, victimPos: Coord3D | null): boolean { return untranslated('AIUpdateInterface::computeAttackPath') }
-  doPathfind(pathfinder: PathfindServicesInterface | null): void { return untranslated('AIUpdateInterface::doPathfind') }
-  requestPath(destination: Coord3D | null, isGoalDestination: boolean): void { return untranslated('AIUpdateInterface::requestPath') }
-  requestAttackPath(victimID: ObjectID, victimPos: Coord3D | null): void { return untranslated('AIUpdateInterface::requestAttackPath') }
-  requestApproachPath(destination: Coord3D | null): void { return untranslated('AIUpdateInterface::requestApproachPath') }
-  requestSafePath(repulsor1: ObjectID): void { return untranslated('AIUpdateInterface::requestSafePath') }
-  isWaitingForPath(): boolean { return untranslated('AIUpdateInterface::isWaitingForPath') }
-  isAttackPath(): boolean { return untranslated('AIUpdateInterface::isAttackPath') }
-  cancelPath(): void { return untranslated('AIUpdateInterface::cancelPath') }
-  getPath(): Path | null { return untranslated('AIUpdateInterface::getPath') }
-  destroyPath(): void { return untranslated('AIUpdateInterface::destroyPath') }
-  getPathAge(): number { return untranslated('AIUpdateInterface::getPathAge') }
-  isPathAvailable(destination: Coord3D | null): boolean { return untranslated('AIUpdateInterface::isPathAvailable') }
-  isQuickPathAvailable(destination: Coord3D | null): boolean { return untranslated('AIUpdateInterface::isQuickPathAvailable') }
-  getNumFramesBlocked(): number { return untranslated('AIUpdateInterface::getNumFramesBlocked') }
-  isBlockedAndStuck(): boolean { return untranslated('AIUpdateInterface::isBlockedAndStuck') }
-  canComputeQuickPath(): boolean { return untranslated('AIUpdateInterface::canComputeQuickPath') }
-  computeQuickPath(destination: Coord3D | null): boolean { return untranslated('AIUpdateInterface::computeQuickPath') }
+  getWhichTurretForWeaponSlot(wslot: WeaponSlotType, turretAngle: Ref<number> | null, turretPitch: Ref<number> | null = null): WhichTurretType {
+    for (let i = 0; i < WhichTurretType.MAX_TURRETS; ++i) {
+      const turret = this.m_turretAI[i]
+      if (turret && turret.isWeaponSlotOnTurret(wslot)) {
+        if (turretAngle) turretAngle.value = turret.getTurretAngle()
+        if (turretPitch) turretPitch.value = turret.getTurretPitch()
+
+        return i as WhichTurretType
+      }
+    }
+    return WhichTurretType.TURRET_INVALID
+  }
+  getWhichTurretForCurWeapon(): WhichTurretType {
+    for (let i = 0; i < WhichTurretType.MAX_TURRETS; ++i) if (this.m_turretAI[i]?.isOwnersCurWeaponOnTurret()) return i as WhichTurretType
+
+    return WhichTurretType.TURRET_INVALID
+  }
+  isWeaponSlotOnTurretAndAimingAtTarget(wslot: WeaponSlotType, victim: Object | null): boolean {
+    for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
+      const turret = this.m_turretAI[i]
+      if (turret && turret.isWeaponSlotOnTurret(wslot)) return turret.isTryingToAimAtTarget(victim)
+    }
+    return false
+  }
+  getTurretRotAndPitch(tur: WhichTurretType, turretAngle: Ref<number> | null, turretPitch: Ref<number> | null): boolean {
+    const turret = this.m_turretAI[tur]
+    if (turret) {
+      if (turretAngle) turretAngle.value = turret.getTurretAngle()
+      if (turretPitch) turretPitch.value = turret.getTurretPitch()
+      return true
+    }
+    return false
+  }
+  getTurretTurnRate(tur: WhichTurretType): number { return tur !== WhichTurretType.TURRET_INVALID && this.m_turretAI[tur] !== null ? this.m_turretAI[tur]!.getTurnRate() : 0 }
+  setTurretTargetObject(tur: WhichTurretType, o: Object | null, forceAttacking: boolean = false): void { this.m_turretAI[tur]?.setTurretTargetObject(o, forceAttacking) }
+  getTurretTargetObject(tur: WhichTurretType, clearDeadTargets: boolean = true): Object | null {
+    const turret = this.m_turretAI[tur]
+    if (turret) {
+      const obj = ref<Object | null>(null)
+      const pos = new Coord3D()
+      if (turret.friend_getTurretTarget(obj, pos, clearDeadTargets) === TurretTargetType.TARGET_OBJECT) return obj.value
+    }
+    return null
+  }
+  setTurretTargetPosition(tur: WhichTurretType, pos: Coord3D | null): void { this.m_turretAI[tur]?.setTurretTargetPosition(pos) }
+  setTurretEnabled(tur: WhichTurretType, enabled: boolean): void { this.m_turretAI[tur]?.setTurretEnabled(enabled) }
+  recenterTurret(tur: WhichTurretType): void { this.m_turretAI[tur]?.recenterTurret() }
+  isTurretEnabled(tur: WhichTurretType): boolean { return this.m_turretAI[tur]?.isTurretEnabled() ?? false }
+  isTurretInNaturalPosition(tur: WhichTurretType): boolean { return this.m_turretAI[tur]?.isTurretInNaturalPosition() ?? false }
+  /** Append waypoint to queue for later movement */
+  queueWaypoint(pos: Coord3D | null): boolean {
+    if (this.m_waypointCount < AIUpdateInterface_MAX_WAYPOINTS) {
+      this.m_waypointQueue[this.m_waypointCount++]!.set(pos!)
+      return true
+    }
+    return false
+  }
+  clearWaypointQueue(): void {
+    this.m_waypointCount = 0
+    this.m_executingWaypointQueue = false
+  }
+  /** Start moving along the waypoint path in the queue */
+  executeWaypointQueue(): void {
+    // the dead don't listen very well
+    if (this.isAiInDeadState()) return
+
+    if (this.m_waypointCount > 0) {
+      this.m_waypointIndex = 0
+      this.m_executingWaypointQueue = true
+    }
+  }
+  /** Invoke the pathfinder to compute a path to the desired location. */
+  computePath(pathServices: PathfindServicesInterface | null, destination: Coord3D | null): boolean {
+    if (!this.m_isBlockedAndStuck) this.destroyPath()
+
+    if (this.canComputeQuickPath()) return this.computeQuickPath(destination)
+    this.m_retryPath = false
+    const extent = new Region3D()
+    G.TheTerrainLogic!.getMaximumPathfindExtent(extent)
+    if (!extent.isInRegionNoZ(destination!)) {
+      // We're going off the map.
+      if (!extent.isInRegionNoZ(this.getObject()!.getPosition()!)) {
+        // We're starting off the map.  Since we're off the map, we can't pathfind so just build a path.
+        return this.computeQuickPath(destination)
+      }
+    }
+
+    // Special case of exit factory. jba.
+    if (this.m_stateMachine!.getCurrentStateID() === AIStateType.AI_FOLLOW_EXITPRODUCTION_PATH && this.canPathThroughUnits()) {
+      const ok = this.computeQuickPath(destination)
+      if (ok) {
+        G.TheAI!.pathfinder()!.moveAlliesAwayFromDestination(this.getObject(), destination!)
+        this.setCanPathThroughUnits(false)
+        this.setGoalPositionClipped(destination, CommandSourceType.CMD_FROM_AI)
+        return ok
+      }
+    }
+
+    let theNewPath: Path | null = null
+    G.TheAI!.pathfinder()!.setIgnoreObstacleID(this.getIgnoredObstacleID())
+
+    const originalDestination = destination!.clone()
+    // sanity check - if destination cell is invalid, don't bother pathing
+
+    const surfaces = this.m_locomotorSet.getValidSurfaces()
+    // Returns without setIgnoreObstacleID( INVALID_ID ), as the original does.
+    if (
+      !this.m_isFinalGoal &&
+      G.TheAI!.pathfinder()!.isLinePassable(this.getObject(), surfaces, this.getObject()!.getLayer(), this.getObject()!.getPosition()!, originalDestination, false, true)
+    ) return this.computeQuickPath(destination)
+
+    const destinationLayer = G.TheTerrainLogic!.getLayerForDestination(destination)
+    if (
+      !G.TheAI!.pathfinder()!.validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Coord3D(
+        this.getObject()!.getCrusherLevel() > 0, destinationLayer, this.m_locomotorSet, destination,
+      )
+    ) theNewPath = null
+    else {
+      // compute a ground-based path
+      if (this.m_isBlockedAndStuck) theNewPath = pathServices!.patchPath(this.getObject(), this.m_locomotorSet, this.getPath(), this.m_isBlockedAndStuck)
+      else theNewPath = pathServices!.findPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), destination)
+    }
+    if (theNewPath === null && this.m_path === null) {
+      const pathCostFactor = 0
+      theNewPath = pathServices!.findClosestPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), destination, this.m_isBlockedAndStuck, pathCostFactor, false)
+      this.m_retryPath = true
+    }
+    G.TheAI!.pathfinder()!.setIgnoreObstacleID(ObjectID.INVALID_ID)
+    if (theNewPath) {
+      // destroy previous path
+      this.destroyPath()
+      this.m_path = theNewPath
+      if (this.getCurLocomotor() && this.getCurLocomotor()!.isUltraAccurate()) {
+        // Move exactly to the destination.  Normal ground pathfinding moves to a gridded location.
+        theNewPath.updateLastNode(originalDestination)
+      }
+      this.setLocomotorGoalPositionOnPath()
+      // If I don't collide with things, I don't need to tell them to get out of the way
+      if (!this.getObject()!.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) G.TheAI!.pathfinder()!.moveAllies(this.getObject(), theNewPath)
+    } else {
+      // Keep using the old path.
+      if (this.m_path && this.m_isBlockedAndStuck) {
+        this.destroyPath()
+        // Stop and wait one second.
+
+        this.setQueueForPathTime(LOGICFRAMES_PER_SECOND)
+        const obj = this.getObject()!
+        const goalPos = obj.getPosition()!.clone()
+        G.TheAI!.pathfinder()!.snapPosition(obj, goalPos)
+        this.setFinalPosition(goalPos)
+        this.setLocomotorGoalNone()
+
+        this.m_blockedFrames = 0
+        this.m_isBlocked = false
+        this.m_isBlockedAndStuck = false
+      }
+    }
+    // timestamp when the path was created
+    this.m_pathTimestamp = G.TheGameLogic!.getFrame()
+
+    this.m_blockedFrames = 0
+    this.m_isBlockedAndStuck = false
+    if (this.m_path) return true
+
+    return false
+  }
+  /** Invoke the pathfinder to compute a path to attack the current victim. */
+  computeAttackPath(pathServices: PathfindServicesInterface | null, victim: Object | null, victimPos: Coord3D | null): boolean {
+    // See if it has been too soon.
+    if (this.m_pathTimestamp >= (G.TheGameLogic!.getFrame() - 2) >>> 0) {
+      if (this.m_path && this.m_isBlockedAndStuck) {
+        this.setIgnoreCollisionTime(2 * LOGICFRAMES_PER_SECOND)
+        this.m_blockedFrames = 0
+        this.m_isBlocked = false
+        this.m_isBlockedAndStuck = false
+        return true
+      }
+    }
+    let landBound = false
+    // Note - if a truck happens to pop into the air and gets a move to command, it still
+    // needs to pathfind.  So only skip pathfinding for airborne things that can fly... jba.
+    if (!(this.m_locomotorSet.getValidSurfaces() & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR)) landBound = true
+
+    const source = this.getObject()!
+    if (!victim && !victimPos) return false
+
+    let victimLayer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
+    if (victim) victimLayer = victim.getLayer()
+
+    const weapon = source.getCurrentWeapon()
+    if (!weapon) return false
+
+    // is our weapon within attack range?
+    // if so, just return TRUE with no path.
+    if (victim !== null) {
+      if (weapon.isWithinAttackRange(source, victim)) {
+        let viewBlocked = false
+        if (this.isDoingGroundMovement() && !victim.isSignificantlyAboveTerrain()) {
+          viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, victim, victim.getPosition()!)
+        }
+        if (!viewBlocked) {
+          this.destroyPath()
+          return true
+        }
+      }
+    } else if (victimPos !== null) {
+      if (weapon.isWithinAttackRange_Object_Coord3D(source, victimPos)) {
+        let viewBlocked = false
+        if (this.isDoingGroundMovement()) viewBlocked = G.TheAI!.pathfinder()!.isAttackViewBlockedByObstacle(source, source.getPosition()!, null, victimPos)
+        if (!viewBlocked) {
+          this.destroyPath()
+          return true
+        }
+      }
+    }
+
+    // Contact weapon
+    if (weapon.isContactWeapon()) {
+      // Weapon is basically a contact weapon, like a car bomb.  The approach target logic
+      // has been modified to let it approach the object, so just approach the target position. jba.
+      const tmp = victimPos!.clone()
+      this.destroyPath()
+      if (this.getCurLocomotor()) this.getCurLocomotor()!.setNoSlowDownAsApproachingDest(true)
+      const ok = this.computePath(pathServices, tmp)
+      if (this.m_path === null) return false
+      let dx = fround(victimPos!.x - this.m_path.getLastNode()!.getPosition()!.x)
+      let dy = fround(victimPos!.y - this.m_path.getLastNode()!.getPosition()!.y)
+      if (fround(sqr(dx) + sqr(dy)) < sqr(fround(PATHFIND_CELL_SIZE_F * 3))) this.m_path.updateLastNode(victimPos) // jam in the coordinates of the target.
+      dx = fround(source.getPosition()!.x - this.m_path.getLastNode()!.getPosition()!.x)
+      dy = fround(source.getPosition()!.y - this.m_path.getLastNode()!.getPosition()!.y)
+      if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F)) {
+        // Very short path - we can't get to the goal.
+        this.destroyPath()
+        return false
+      }
+      return ok
+    }
+
+    const localVictimPos = new Coord3D()
+    if (victim !== null) {
+      if (victim.isKindOf(KindOfType.KINDOF_BRIDGE)) {
+        const info = new TBridgeAttackInfo()
+        G.TheTerrainLogic!.getBridgeAttackPoints(victim, info)
+        const distSqr1 = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(source, info.attackPoint1, DistanceCalculationType.FROM_BOUNDINGSPHERE_3D)
+        const distSqr2 = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(source, info.attackPoint2, DistanceCalculationType.FROM_BOUNDINGSPHERE_3D)
+        if (distSqr2 < distSqr1) localVictimPos.set(info.attackPoint2)
+        else localVictimPos.set(info.attackPoint1)
+      } else localVictimPos.set(victim.getPosition()!)
+    } else localVictimPos.set(victimPos!)
+
+    localVictimPos.z = G.TheTerrainLogic!.getLayerHeight(localVictimPos.x, localVictimPos.y, victimLayer)
+
+    if (this.getObject()!.isAboveTerrain() && !landBound) {
+      // for now, airborne objects don't pathfind
+      // build a trivial one-node path containing destination
+
+      weapon.computeApproachTarget(this.getObject(), victim, localVictimPos, 0, localVictimPos)
+
+      // First, see if our path already goes to the destination.
+      if (this.m_path) {
+        const startNode = this.m_path.getFirstNode()!
+        const closeNode = startNode.getNextOptimized()
+        if (closeNode && closeNode.getNextOptimized() === null) {
+          let dxSqr = fround(localVictimPos.x - closeNode.getPosition()!.x)
+          dxSqr = fround(dxSqr * dxSqr)
+          let dySqr = fround(localVictimPos.y - closeNode.getPosition()!.y)
+          dySqr = fround(dySqr * dySqr)
+          if (fround(dxSqr + dySqr) < 0.25) return true
+        }
+      }
+      // destroy previous path
+      this.destroyPath()
+      this.m_path = new Path()
+      this.m_path.prependNode(localVictimPos, PathfindLayerEnum.LAYER_GROUND)
+      const pos = this.getObject()!.getPosition()!.clone()
+      pos.z = localVictimPos.z
+      this.m_path.prependNode(pos, PathfindLayerEnum.LAYER_GROUND)
+      this.m_path.getFirstNode()!.setNextOptimized(this.m_path.getFirstNode()!.getNext())
+      if (G.TheGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
+    } else {
+      // destroy previous path
+      this.destroyPath()
+
+      G.TheAI!.pathfinder()!.setIgnoreObstacleID(this.getIgnoredObstacleID())
+
+      // compute a ground-based path
+      this.m_path = pathServices!.findAttackPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), victim, localVictimPos, weapon)
+      if (this.m_path) {
+        const goal = this.m_path.getLastNode()!.getPosition()!.clone()
+        if (!weapon.isGoalPosWithinAttackRange(this.getObject(), goal, victim, localVictimPos)) {
+          // We didn't actually find a path we can attack from. [8/14/2003]
+          // If the move is a short distance, just do a find closest path to our current
+          // position.  This will unstack us if we are on top of another unit. jba.
+          const objPos = this.getObject()!.getPosition()!.clone()
+          goal.sub(objPos)
+          if (goal.length() < fround(3 * PATHFIND_CELL_SIZE_F)) {
+            this.destroyPath()
+            G.TheAI!.pathfinder()!.adjustDestination(this.getObject(), this.m_locomotorSet, objPos)
+            this.m_path = pathServices!.findClosestPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), objPos, false, fround(0.2), true)
+          }
+          if (this.m_path === null) return false
+        }
+        goal.set(this.m_path!.getLastNode()!.getPosition()!)
+        G.TheAI!.pathfinder()!.updateGoal(this.getObject(), goal, G.TheTerrainLogic!.getLayerForDestination(goal))
+        if (this.m_path!.getBlockedByAlly()) {
+          // If I don't collide with things, I don't need to tell them to get out of the way
+          if (!this.getObject()!.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) G.TheAI!.pathfinder()!.moveAllies(this.getObject(), this.m_path)
+        }
+      }
+      G.TheAI!.pathfinder()!.setIgnoreObstacleID(ObjectID.INVALID_ID)
+    }
+
+    // timestamp when the path was created
+    this.m_pathTimestamp = G.TheGameLogic!.getFrame()
+
+    this.m_blockedFrames = 0
+    this.m_isBlockedAndStuck = false
+    if (this.m_path) return true
+
+    return false
+  }
+  /**
+   * Called by the pathfinder when it processes the pathfind queue. Basically, it's our turn
+   * to call use the PathfindServicesInterface to do a pathfind operation. This shouldn't be called
+   * except by the pathfinder during pathfind queue processing. jba
+   */
+  doPathfind(pathfinder: PathfindServicesInterface | null): void {
+    if (!this.m_waitingForPath) return
+    this.m_waitingForPath = false
+    if (this.m_isSafePath) {
+      this.destroyPath()
+      const pos1 = new Coord3D(-1000, -1000, 0)
+      const pos2 = new Coord3D()
+      let repulsor = G.TheGameLogic!.findObjectByID(this.m_repulsor1)
+      if (repulsor) pos1.set(repulsor.getPosition()!)
+      pos2.set(pos1)
+      repulsor = G.TheGameLogic!.findObjectByID(this.m_repulsor2)
+      if (repulsor) pos2.set(repulsor.getPosition()!)
+      this.m_path = pathfinder!.findSafePath(
+        this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), pos1, pos2,
+        fround(this.getObject()!.getVisionRange() + G.TheAI!.getAiData()!.m_repulsedDistance),
+      )
+      return
+    }
+    if (this.m_isApproachPath && !this.isDoingGroundMovement()) this.m_isApproachPath = false
+    if (this.m_isApproachPath) {
+      this.destroyPath()
+      this.m_path = pathfinder!.findClosestPath(
+        this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), this.m_requestedDestination, this.m_isBlockedAndStuck, fround(0.2), false,
+      )
+      if (this.isDoingGroundMovement() && this.getPath()) {
+        G.TheAI!.pathfinder()!.updateGoal(this.getObject(), this.getPath()!.getLastNode()!.getPosition(), this.getPath()!.getLastNode()!.getLayer())
+      }
+      return
+    }
+    if (this.m_isAttackPath) {
+      let victim: Object | null = null
+      if (this.m_requestedVictimID !== ObjectID.INVALID_ID) victim = G.TheGameLogic!.findObjectByID(this.m_requestedVictimID)
+      if (this.computeAttackPath(pathfinder, victim, this.m_requestedDestination)) {
+        if (this.getPath()) G.TheAI!.pathfinder()!.updateGoal(this.getObject(), this.getPath()!.getLastNode()!.getPosition(), this.getPath()!.getLastNode()!.getLayer())
+        this.m_isAttackPath = true
+        return
+      }
+      this.m_isAttackPath = false
+      if (victim) {
+        this.m_requestedDestination.set(victim.getPosition()!)
+        /* find a pathable destination near the victim.*/
+        G.TheAI!.pathfinder()!.adjustToPossibleDestination(this.getObject(), this.getLocomotorSet(), this.m_requestedDestination)
+        this.ignoreObstacle(victim)
+      }
+    }
+    this.computePath(pathfinder, this.m_requestedDestination)
+    if (this.m_isFinalGoal && this.isDoingGroundMovement() && this.getPath()) {
+      G.TheAI!.pathfinder()!.updateGoal(this.getObject(), this.getPath()!.getLastNode()!.getPosition(), this.getPath()!.getLastNode()!.getLayer())
+    }
+    if (this.m_queueForPathFrame > G.TheGameLogic!.getFrame()) this.m_waitingForPath = true
+    // if we're no longer waiting for a path, make sure we wake up right away!
+    if (!this.m_waitingForPath) this.wakeUpNow()
+  }
+  /**
+   * Requests a path to be found. Note that if it is possible to do it without having to use the
+   * pathfinder (air units just move point to point) it generates the path immediately. Otherwise the path
+   * will be processed when we get to the front of the pathfind queue. jba
+   */
+  requestPath(destination: Coord3D | null, isFinalGoal: boolean): void {
+    this.m_requestedDestination.set(destination!)
+    this.m_isFinalGoal = isFinalGoal
+    this.m_isAttackPath = false
+    this.m_requestedVictimID = ObjectID.INVALID_ID
+    this.m_isApproachPath = false
+    this.m_isSafePath = false
+    if (this.canComputeQuickPath()) {
+      this.computeQuickPath(destination)
+      return
+    }
+    this.m_waitingForPath = true
+    if (this.m_pathTimestamp > (G.TheGameLogic!.getFrame() - 3) >>> 0) {
+      /* Requesting path very quickly.  Can cause a spin. */
+      this.setQueueForPathTime(LOGICFRAMES_PER_SECOND)
+      // See if it has been too soon.
+      if (this.m_path && this.m_isBlockedAndStuck) {
+        this.setIgnoreCollisionTime(2 * LOGICFRAMES_PER_SECOND)
+        this.m_blockedFrames = 0
+        this.m_isBlocked = false
+        this.m_isBlockedAndStuck = false
+      }
+      return
+    }
+    G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+  }
+  requestAttackPath(victimID: ObjectID, victimPos: Coord3D | null): void {
+    this.m_requestedDestination.set(victimPos!)
+    this.m_requestedVictimID = victimID
+    this.m_isAttackPath = true
+    this.m_isApproachPath = false
+    this.m_isSafePath = false
+    this.m_waitingForPath = true
+    if (this.m_pathTimestamp > (G.TheGameLogic!.getFrame() - 3) >>> 0) {
+      /* Requesting path very quickly.  Can cause a spin. */
+      this.setQueueForPathTime(2 * LOGICFRAMES_PER_SECOND)
+      this.setLocomotorGoalNone()
+      return
+    }
+    G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+  }
+  requestApproachPath(destination: Coord3D | null): void {
+    this.m_requestedDestination.set(destination!)
+    this.m_isFinalGoal = true
+    this.m_isAttackPath = false
+    this.m_requestedVictimID = ObjectID.INVALID_ID
+    this.m_isApproachPath = true
+    this.m_isSafePath = false
+    this.m_waitingForPath = true
+    if (this.m_pathTimestamp > (G.TheGameLogic!.getFrame() - 3) >>> 0) {
+      /* Requesting path very quickly.  Can cause a spin. */
+      this.setQueueForPathTime(2 * LOGICFRAMES_PER_SECOND)
+      return
+    }
+    G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+  }
+  /** Requests a safe path away from the repulsor. */
+  requestSafePath(repulsor: ObjectID): void {
+    if (repulsor !== this.m_repulsor1) this.m_repulsor2 = this.m_repulsor1 // save the prior repulsor.
+    this.m_repulsor1 = repulsor
+    this.m_isFinalGoal = false
+    this.m_isAttackPath = false
+    this.m_requestedVictimID = ObjectID.INVALID_ID
+    this.m_isApproachPath = false
+    this.m_isSafePath = true
+    this.m_waitingForPath = true
+    if (this.m_pathTimestamp > (G.TheGameLogic!.getFrame() - 3) >>> 0) {
+      /* Requesting path very quickly.  Can cause a spin. */
+      this.setQueueForPathTime(2 * LOGICFRAMES_PER_SECOND)
+      return
+    }
+    G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+  }
+  isWaitingForPath(): boolean { return this.m_waitingForPath }
+  isAttackPath(): boolean { return this.m_isAttackPath }
+  getPath(): Path | null { return this.m_path }
+  /** Destroy the current path, and set it to null */
+  destroyPath(): void {
+    // destroy previous path
+    this.m_path?.destroy()
+
+    this.m_path = null
+    this.m_waitingForPath = false // we no longer need it.
+    this.m_isAttackPath = false
+    this.setLocomotorGoalNone()
+  }
+  getPathAge(): number { return (G.TheGameLogic!.getFrame() - this.m_pathTimestamp) >>> 0 }
+  /** Is there a path at all that exists from us to the destination location */
+  isPathAvailable(destination: Coord3D | null): boolean {
+    // sanity
+    if (destination === null) return false
+
+    const myPos = this.getObject()!.getPosition()
+
+    return G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(this.m_locomotorSet, myPos, destination)
+  }
+  /** Is there a path (computed using the less accurate but quick method) at all that exists from us to the destination location */
+  isQuickPathAvailable(destination: Coord3D | null): boolean {
+    // sanity
+    if (destination === null) return false
+
+    const myPos = this.getObject()!.getPosition()
+
+    return G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExistForUI(this.m_locomotorSet, myPos, destination)
+  }
+  getNumFramesBlocked(): number { return this.m_blockedFrames }
+  isBlockedAndStuck(): boolean { return this.m_isBlockedAndStuck }
+  /** See if we can do a quick path without pathfinding. */
+  canComputeQuickPath(): boolean {
+    /* Basically, if a unit is moving through the air, we can quick path.  jba. */
+    let landBound = false
+    // Note - if a truck happens to pop into the air and gets a move to command, it still
+    // needs to pathfind.  So only skip pathfinding for airborne things that can fly... jba.
+    if (!(this.m_locomotorSet.getValidSurfaces() & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR)) landBound = true
+
+    let unitIsFlyingThroughTheAir = false
+    if (landBound) unitIsFlyingThroughTheAir = false // Land bound units never fly.
+    else if (!this.isDoingGroundMovement()) unitIsFlyingThroughTheAir = true // If it can fly, and it isn't moving on the ground, we're flying.
+    return unitIsFlyingThroughTheAir
+  }
+  /** Create a quick path. (Just places the start & end point as the path). jba. */
+  computeQuickPath(destination: Coord3D | null): boolean {
+    // for now, quick path objects don't pathfind, generally airborne units
+    // build a trivial one-node path containing destination
+
+    // First, see if our path already goes to the destination.
+    if (this.m_path) {
+      const closeNode = this.m_path.getLastNode()
+      if (closeNode && closeNode.getNextOptimized() === null) {
+        let dxSqr = fround(destination!.x - closeNode.getPosition()!.x)
+        dxSqr = fround(dxSqr * dxSqr)
+        let dySqr = fround(destination!.y - closeNode.getPosition()!.y)
+        dySqr = fround(dySqr * dySqr)
+        let dzSqr = fround(destination!.z - closeNode.getPosition()!.z)
+        dzSqr = fround(dzSqr * dzSqr)
+        if (fround(fround(dxSqr + dySqr) + dzSqr) < 0.25) return true
+      }
+    }
+    // destroy previous path
+    this.destroyPath()
+    if (this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT) && !this.getObject()!.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+      this.m_path = G.TheAI!.pathfinder()!.getAircraftPath(this.getObject(), destination)
+    } else {
+      this.m_path = new Path()
+      this.m_path.prependNode(destination, PathfindLayerEnum.LAYER_GROUND)
+      const pos = this.getObject()!.getPosition()!.clone()
+      pos.z = destination!.z
+      this.m_path.prependNode(pos, this.getObject()!.getLayer())
+      this.m_path.getFirstNode()!.setNextOptimized(this.m_path.getFirstNode()!.getNext())
+
+      if (G.TheGlobalData!.m_debugAI === AIDebugOptions.AI_DEBUG_PATHS) G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
+    }
+
+    // timestamp when the path was created
+    this.m_pathTimestamp = G.TheGameLogic!.getFrame()
+
+    this.m_blockedFrames = 0
+    this.m_isBlockedAndStuck = false
+    return true
+  }
   isMoving(): boolean {
     if (this.isIdle()) {
       return false
@@ -1327,32 +2090,314 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     }
     return false
   }
-  friend_startingMove(): void { return untranslated('AIUpdateInterface::friend_startingMove') }
-  friend_endingMove(): void { return untranslated('AIUpdateInterface::friend_endingMove') }
-  friend_setPath(newPath: Path | null): void { return untranslated('AIUpdateInterface::friend_setPath') }
-  friend_getPath(): Path | null { return untranslated('AIUpdateInterface::friend_getPath') }
-  friend_setGoalObject(obj: Object | null): void { return untranslated('AIUpdateInterface::friend_setGoalObject') }
-  processCollision(physics: PhysicsBehavior | null, other: Object | null): boolean { return untranslated('AIUpdateInterface::processCollision') }
+  /** This is used by the internal move to state to indicate that a move started. */
+  friend_startingMove(): void {
+    this.m_movementComplete = false // we aren't finished moving.
+    this.m_isMoving = true
+    this.m_blockedFrames = 0
+    this.m_isBlockedAndStuck = false
+  }
+  /** This is used by the internal move to state to indicate that a move completed. */
+  friend_endingMove(): void {
+    this.m_movementComplete = true
+    this.m_isMoving = false
+  }
+  /** This is used by the jetai to set a specific path. */
+  friend_setPath(path: Path | null): void {
+    this.destroyPath()
+    this.m_path = path
+  }
+  friend_getPath(): Path | null { return this.m_path }
+  /** This is used by the guard tunnel network state to set a target object. */
+  friend_setGoalObject(obj: Object | null): void {
+    const locked = this.getStateMachine()!.isLocked()
+    this.getStateMachine()!.unlock()
+    this.getStateMachine()!.setGoalObject(obj)
+    if (locked) this.getStateMachine()!.lock('Friend_setGlobalObject re-locking')
+  }
+  /**
+   * Returns TRUE if the physics collide should apply the force. Normally not.
+   * Also determines whether objects are blocked, and if so, if they are stuck. jba.
+   */
+  processCollision(physics: PhysicsBehavior | null, other: Object | null): boolean {
+    if (this.m_ignoreCollisionsUntil > G.TheGameLogic!.getFrame()) return false
+
+    if (this.m_canPathThroughUnits) return false
+
+    const aiOther = other!.getAI()
+    if (aiOther === null) return false
+
+    const selfMoving = this.isMoving()
+    const otherMoving = aiOther.isMoving()
+    if (!this.isDoingGroundMovement()) return false
+    if (!aiOther.isDoingGroundMovement()) return false
+    if (selfMoving) {
+      const blocked = this.blockedBy(other)
+      if (blocked) {
+        if (this.getObject()!.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+          // Panic bounces around.
+          if (this.getStateMachine()!.getCurrentStateID() === AIStateType.AI_PANIC) return true // just bounce off of other humans.
+        }
+        this.m_isBlocked = true // we are blocked.
+        if (otherMoving && aiOther.isWaitingForPath()) return false // let them get their path;
+
+        const maxSpeed = this.calculateMaxBlockedSpeed(other)
+        if (maxSpeed < this.m_curMaxBlockedSpeed) this.m_curMaxBlockedSpeed = maxSpeed
+
+        if (!aiOther.isMovingAwayFrom(this.getObject())) {
+          if (other!.isKindOf(KindOfType.KINDOF_INFANTRY) && !this.getObject()!.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+            //Kris: Patch 1.01 -- November 5, 2003
+            //Prevent busy units from being told to move out of the way!
+            if (other!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || (other!.getAI() && other!.getAI()!.isBusy())) return false
+            aiOther.aiMoveAwayFromUnit(this.getObject(), CommandSourceType.CMD_FROM_AI)
+            return false
+          }
+        }
+
+        if (this.m_blockedFrames === 0) this.m_blockedFrames = 1
+        if (!this.needToRotate()) {
+          // If we are already pointing in the right direction, we may be stuck.
+          if (!otherMoving) {
+            this.m_isBlockedAndStuck = true
+            return false
+          }
+
+          // See if other is blocked by us.
+          if (aiOther.blockedBy(this.getObject())) {
+            if (!aiOther.needToRotate()) {
+              // Deadlocked.
+              if (!this.hasHigherPathPriority(aiOther)) {
+                // get out of his way.
+                this.aiMoveAwayFromUnit(aiOther.getObject(), CommandSourceType.CMD_FROM_AI)
+              }
+            }
+          } else {
+            // Just wait.
+          }
+        } else {
+          // We are rotating, so don't accumulate blocked frames.
+          this.m_blockedFrames = 1
+        }
+      }
+    } else {
+      if (this.isAiInDeadState()) {
+        // Dead infantry get pushed around by crushers.
+        if (this.getObject()!.isKindOf(KindOfType.KINDOF_INFANTRY) && other!.canCrushOrSquish(this.getObject(), CrushSquishTestType.TEST_SQUISH_ONLY)) return true
+      }
+
+      const dx = fround(this.getObject()!.getPosition()!.x - other!.getPosition()!.x)
+      const dy = fround(this.getObject()!.getPosition()!.y - other!.getPosition()!.y)
+      const curDSqr = fround(fround(dx * dx) + fround(dy * dy))
+      if (!otherMoving && curDSqr < fround(fround(PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F) * 0.25)) {
+        if (this.getCurrentStateID() === AIStateType.AI_BUSY) return false
+        if (this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY)) return false // we are doing a special ability.  Shouldn't move at this time.  jba.
+        const otherPos = other!.getPosition()!.clone()
+        if (this.isIdle()) {
+          const safePosition = this.getObject()!.getPosition()!.clone()
+
+          G.TheAI!.pathfinder()!.adjustToPossibleDestination(this.getObject(), this.getLocomotorSet(), safePosition)
+          this.aiMoveToPosition(safePosition, CommandSourceType.CMD_FROM_AI)
+        }
+        if (aiOther.isIdle()) {
+          G.TheAI!.pathfinder()!.adjustToPossibleDestination(other, aiOther.getLocomotorSet(), otherPos)
+          aiOther.aiMoveToPosition(otherPos, CommandSourceType.CMD_FROM_AI)
+        }
+      }
+    }
+    return false
+  }
   getIgnoredObstacleID(): ObjectID {
     return this.m_ignoreObstacleID
   }
-  getCompletedWaypoint(): Waypoint | null { return untranslated('AIUpdateInterface::getCompletedWaypoint') }
-  setCompletedWaypoint(pWay: Waypoint | null): void { return untranslated('AIUpdateInterface::setCompletedWaypoint') }
-  getLocomotorSet(): LocomotorSet { return untranslated('AIUpdateInterface::getLocomotorSet') }
-  setPathExtraDistance(dist: number): void { return untranslated('AIUpdateInterface::setPathExtraDistance') }
-  getPathExtraDistance(): number { return untranslated('AIUpdateInterface::getPathExtraDistance') }
-  chooseLocomotorSet(wst: LocomotorSetType): boolean { return untranslated('AIUpdateInterface::chooseLocomotorSet') }
-  getLastCommandSource(): CommandSourceType { return untranslated('AIUpdateInterface::getLastCommandSource') }
-  getAttackInfo(): AttackPriorityInfo | null { return untranslated('AIUpdateInterface::getAttackInfo') }
-  setAttackInfo(info: AttackPriorityInfo | null): void { return untranslated('AIUpdateInterface::setAttackInfo') }
-  setCurPathfindCell(cell: ICoord2D): void { return untranslated('AIUpdateInterface::setCurPathfindCell') }
-  setPathfindGoalCell(cell: ICoord2D): void { return untranslated('AIUpdateInterface::setPathfindGoalCell') }
-  setPathFromWaypoint(way: Waypoint | null, offset: Coord2D | null): void { return untranslated('AIUpdateInterface::setPathFromWaypoint') }
-  getCurPathfindCell(): ICoord2D | null { return untranslated('AIUpdateInterface::getCurPathfindCell') }
-  getPathfindGoalCell(): ICoord2D | null { return untranslated('AIUpdateInterface::getPathfindGoalCell') }
-  hasHigherPathPriority(otherAI: AIUpdateInterface | null): boolean { return untranslated('AIUpdateInterface::hasHigherPathPriority') }
-  setFinalPosition(pos: Coord3D | null): void { return untranslated('AIUpdateInterface::setFinalPosition') }
-  override update(): UpdateSleepTime { return untranslated('AIUpdateInterface::update') }
+  getCompletedWaypoint(): Waypoint | null { return this.m_completedWaypoint }
+  setCompletedWaypoint(pWay: Waypoint | null): void { this.m_completedWaypoint = pWay }
+  getLocomotorSet(): LocomotorSet { return this.m_locomotorSet }
+  setPathExtraDistance(dist: number): void { this.m_pathExtraDistance = dist }
+  getPathExtraDistance(): number { return this.m_pathExtraDistance }
+  chooseLocomotorSet(wst: LocomotorSetType): boolean {
+    if (wst === LocomotorSetType.LOCOMOTORSET_NORMAL && this.m_upgradedLocomotors) wst = LocomotorSetType.LOCOMOTORSET_NORMAL_UPGRADED
+
+    if (wst === this.m_curLocomotorSet) return true
+
+    if (this.chooseLocomotorSetExplicit(wst)) {
+      this.chooseGoodLocomotorFromCurrentSet()
+      return true
+    }
+
+    return false
+  }
+  getLastCommandSource(): CommandSourceType { return this.m_lastCommandSource }
+  getAttackInfo(): AttackPriorityInfo | null { return this.m_attackInfo }
+  setAttackInfo(info: AttackPriorityInfo | null): void { this.m_attackInfo = info }
+  setCurPathfindCell(cell: ICoord2D): void { this.m_pathfindCurCell.set(cell) }
+  setPathfindGoalCell(cell: ICoord2D): void { this.m_pathfindGoalCell.set(cell) }
+  setPathFromWaypoint(way: Waypoint | null, offset: Coord2D | null): void {
+    this.destroyPath()
+    this.m_path = new Path()
+    this.m_path.prependNode(this.getObject()!.getPosition(), PathfindLayerEnum.LAYER_GROUND)
+    this.m_path.markOptimized()
+    let count = 0
+    const wayPos = new Coord3D()
+    while (way) {
+      wayPos.set(way.getLocation()!)
+      wayPos.x = fround(wayPos.x + offset!.x)
+      wayPos.y = fround(wayPos.y + offset!.y)
+      if (way.getLink(0) === null) G.TheAI!.pathfinder()!.snapPosition(this.getObject(), wayPos)
+      this.m_path.appendNode(wayPos, PathfindLayerEnum.LAYER_GROUND)
+      way = way.getLink(0)
+      count++
+      if (count > WAYPOINT_PATH_LIMIT) break
+    }
+    this.m_waitingForPath = false
+    G.TheAI!.pathfinder()!.setDebugPath(this.m_path)
+    // if we're no longer waiting for a path, make sure we wake up right away!
+    this.wakeUpNow()
+  }
+  getCurPathfindCell(): ICoord2D | null { return this.m_pathfindCurCell }
+  getPathfindGoalCell(): ICoord2D | null { return this.m_pathfindGoalCell }
+  /**
+   * Returns TRUE if this ai has a higher path priority than the other one.
+   * The way to have a higher priority is:
+   * 1. If the paths were assigned when both units were in the same ai group, we use the path priority assigned.
+   * 2. If not, the unit that is in front has the higher priority.
+   * 3. If exactly tied (usually beacause both units got unfortunately snapped to the same location), ObjectID is used to break the tie.
+   */
+  hasHigherPathPriority(otherAI: AIUpdateInterface | null): boolean {
+    const obj = this.getObject()!
+    const other = otherAI!.getObject()!
+
+    // Dozers have highest priority.
+    if (obj.isKindOf(KindOfType.KINDOF_DOZER) && !other.isKindOf(KindOfType.KINDOF_DOZER)) return true
+    if (!obj.isKindOf(KindOfType.KINDOF_DOZER) && other.isKindOf(KindOfType.KINDOF_DOZER)) return false
+
+    // Vehicles always have higher priority than infantry.
+    if (obj.isKindOf(KindOfType.KINDOF_VEHICLE) && other.isKindOf(KindOfType.KINDOF_INFANTRY)) return true
+    if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) && other.isKindOf(KindOfType.KINDOF_VEHICLE)) return false
+
+    // The paths aren't of the same group, so see which unit is in front.
+    const ourDir = obj.getUnitDirectionVector2D()!
+    const otherDir = other.getUnitDirectionVector2D()!
+    if (fround(fround(ourDir.x * otherDir.x) + fround(ourDir.y * otherDir.y)) <= 0) return obj.getID() < other.getID()
+    const combinedDirX = fround(ourDir.x + otherDir.x)
+    const combinedDirY = fround(ourDir.y + otherDir.y)
+    const vectorToOtherX = fround(other.getPosition()!.x - obj.getPosition()!.x)
+    const vectorToOtherY = fround(other.getPosition()!.y - obj.getPosition()!.y)
+    // Dot product is our directions projected onto each other.
+    const dotProduct = fround(fround(combinedDirX * vectorToOtherX) + fround(combinedDirY * vectorToOtherY))
+    if (dotProduct > 0) return false // other is ahead of us along our directional vector.
+    if (dotProduct < 0) return true // We are ahead of other.
+    // Exactly equal.  Use object id's to break the tie.
+    return obj.getID() < other.getID()
+  }
+  setFinalPosition(pos: Coord3D | null): void {
+    this.m_finalPosition.set(pos!)
+    this.m_doFinalPosition = false
+  }
+  /** The "main loop" of the AI subsystem */
+  override update(): UpdateSleepTime {
+    this.m_isInUpdate = true
+
+    this.m_completedWaypoint = null // Reset so state machine update can set it if we just completed the path.
+
+    // assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
+    let subMachineSleep: UpdateSleepTime = UpdateSleepTime.UPDATE_SLEEP_FOREVER
+
+    const stRet = this.getStateMachine()!.updateStateMachine()
+
+    if (IS_STATE_SLEEP(stRet)) {
+      const frames = GET_STATE_SLEEP_FRAMES(stRet)
+      if (frames < subMachineSleep) subMachineSleep = UPDATE_SLEEP(frames)
+    } else {
+      // it's STATE_CONTINUE, STATE_SUCCESS, or STATE_FAILURE,
+      // any of which will probably require next frame
+      subMachineSleep = UpdateSleepTime.UPDATE_SLEEP_NONE
+    }
+
+    // note that this is all OK with sleepiness, since m_movementComplete can
+    // only be set via our statemachine (via friend_startingMove or friend_endMove),
+    // which we just called. thus we should
+    // never have worry about waking ourselves up when this changes, since
+    // if it changes the code will always flow thru here anyway. (srj)
+    if (this.m_movementComplete) {
+      this.setQueueForPathTime(0)
+
+      // destroy path
+      this.destroyPath()
+      this.setLocomotorGoalNone()
+
+      this.getObject()!.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_MOVING)
+
+      const goalPos = new Coord3D()
+      if (G.TheAI!.pathfinder()!.goalPosition(this.getObject(), goalPos)) {
+        // Pop to goal - This shouldn't happen (often), but make sure we got to where we're going.
+        const dx = fround(goalPos.x - this.getObject()!.getPosition()!.x)
+        const dy = fround(goalPos.y - this.getObject()!.getPosition()!.y)
+        if (fround(fround(dx * dx) + fround(dy * dy)) >= fround(PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F)) {
+          // Too far, so just grid current pos.
+          goalPos.set(this.getObject()!.getPosition()!)
+          G.TheAI!.pathfinder()!.snapPosition(this.getObject(), goalPos)
+        }
+        this.setFinalPosition(goalPos)
+        G.TheAI!.pathfinder()!.updateGoal(this.getObject(), goalPos, this.getObject()!.getLayer())
+      }
+      this.m_movementComplete = false
+      this.ignoreObstacle(null)
+    }
+
+    const now = G.TheGameLogic!.getFrame()
+    if (this.m_queueForPathFrame !== 0) {
+      if (now >= this.m_queueForPathFrame) {
+        G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+        this.setQueueForPathTime(0)
+      } else {
+        const sleepForPathDelta = this.m_queueForPathFrame - now
+        if (sleepForPathDelta < subMachineSleep) subMachineSleep = UPDATE_SLEEP(sleepForPathDelta)
+      }
+    }
+
+    const obj = this.getObject()!
+
+    if (
+      !obj.isEffectivelyDead() &&
+      !obj.isDisabledByType(DisabledType.DISABLED_PARALYZED) &&
+      !obj.isDisabledByType(DisabledType.DISABLED_UNMANNED) &&
+      !obj.isDisabledByType(DisabledType.DISABLED_EMP) &&
+      !obj.isDisabledByType(DisabledType.DISABLED_SUBDUED) &&
+      !obj.isDisabledByType(DisabledType.DISABLED_HACKED)
+    ) {
+      // If we are dead, don't let the turrets do anything anymore, or else they will keep attacking
+      for (let i = 0; i < WhichTurretType.MAX_TURRETS; ++i) {
+        const turret = this.m_turretAI[i]
+        if (turret) {
+          const tmp = turret.updateTurretAI()
+          if (tmp < subMachineSleep) subMachineSleep = tmp
+        }
+      }
+    }
+
+    // must do death check outside of the state machine update, to avoid corruption
+    if (this.isAiInDeadState() && !(this.getStateMachine()!.getCurrentStateID() === AIStateType.AI_DEAD)) {
+      /// @todo Yikes! If we are not interruptable, and we die, what do we do? (MSB)
+      this.getStateMachine()!.clear()
+      this.getStateMachine()!.setState(AIStateType.AI_DEAD)
+      this.getStateMachine()!.lock('AIUpdateInterface::update')
+      // strangely, dead things need to NOT sleep at all. (but they don't stay dead for long,
+      // so this is not too bad.)
+      subMachineSleep = UpdateSleepTime.UPDATE_SLEEP_NONE
+    }
+
+    // do this objects movement
+    const tmp = this.doLocomotor()
+    if (tmp < subMachineSleep) subMachineSleep = tmp
+
+    this.m_isInUpdate = false
+
+    if (this.m_completedWaypoint !== null) {
+      // sleep NONE here so that it will get reset next frame.
+      // this happen infrequently, so it shouldn't be an issue.
+      return UpdateSleepTime.UPDATE_SLEEP_NONE
+    } else return subMachineSleep
+  }
   transferAttack(fromID: ObjectID, toID: ObjectID): void {
     const newTarget = G.TheGameLogic!.findObjectByID(toID)
 
@@ -1395,7 +2440,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return null
   }
-  notifyVictimIsDead(): void { return untranslated('AIUpdateInterface::notifyVictimIsDead') }
+  notifyVictimIsDead(): void {}
   getCurrentVictimPos(): Coord3D | null {
     if (this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_ATTACKING)) {
       if (this.m_currentVictimID === ObjectID.INVALID_ID) {
@@ -1405,7 +2450,12 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return null
   }
-  setLocomotorUpgrade(set: boolean): void { return untranslated('AIUpdateInterface::setLocomotorUpgrade') }
+  setLocomotorUpgrade(set: boolean): void {
+    this.m_upgradedLocomotors = set
+    if (this.m_curLocomotorSet === LocomotorSetType.LOCOMOTORSET_NORMAL || this.m_curLocomotorSet === LocomotorSetType.LOCOMOTORSET_NORMAL_UPGRADED) {
+      this.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    }
+  }
   wakeUpAndAttemptToTarget(): void {
     if (!this.isIdle()) {
       return
@@ -1541,7 +2591,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return newVictim
   }
-  getNextMoodCheckTime(): number { return untranslated('AIUpdateInterface::getNextMoodCheckTime') }
+  getNextMoodCheckTime(): number { return this.m_nextMoodCheckTime }
   getMoodMatrixValue(): number {
     let returnVal = 0
     // seems like a weird way to get my controlling object, but I don't see another
@@ -1685,40 +2735,409 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       else us.clearWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_FANATICISM)
     } else us.clearWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_NATIONALISM)
   }
-  canPathThroughUnits(): boolean { return untranslated('AIUpdateInterface::canPathThroughUnits') }
-  setCanPathThroughUnits(canPath: boolean): void { return untranslated('AIUpdateInterface::setCanPathThroughUnits') }
-  notifyCrate(id: ObjectID): void { return untranslated('AIUpdateInterface::notifyCrate') }
-  getCrateID(): ObjectID { return untranslated('AIUpdateInterface::getCrateID') }
-  checkForCrateToPickup(): Object | null { return untranslated('AIUpdateInterface::checkForCrateToPickup') }
-  setIgnoreCollisionTime(frames: number): void { return untranslated('AIUpdateInterface::setIgnoreCollisionTime') }
-  setQueueForPathTime(frames: number): void { return untranslated('AIUpdateInterface::setQueueForPathTime') }
-  friend_setLastCommandSource(source: CommandSourceType): void { return untranslated('AIUpdateInterface::friend_setLastCommandSource') }
-  canAutoAcquire(): boolean { return untranslated('AIUpdateInterface::canAutoAcquire') }
+  canPathThroughUnits(): boolean { return this.m_canPathThroughUnits }
+  setCanPathThroughUnits(canPath: boolean): void {
+    this.m_canPathThroughUnits = canPath
+    if (canPath) this.m_isBlockedAndStuck = false
+  }
+  notifyCrate(id: ObjectID): void { this.m_crateCreated = id }
+  getCrateID(): ObjectID { return this.m_crateCreated }
+  checkForCrateToPickup(): Object | null {
+    if (this.m_crateCreated !== ObjectID.INVALID_ID) {
+      // A fault of the original: it clears the number before it looks for the crate, and so never finds one.
+      this.m_crateCreated = ObjectID.INVALID_ID // we have processed it, so clear it.
+      const crate = G.TheGameLogic!.findObjectByID(this.m_crateCreated)
+      if (crate) {
+        for (const m of crate.getBehaviorModules()) {
+          const collide = m.getCollide()
+          if (!collide) continue
+
+          if (collide.wouldLikeToCollideWith(this.getObject())) return crate
+        }
+      }
+    }
+    return null
+  }
+  setIgnoreCollisionTime(frames: number): void { this.m_ignoreCollisionsUntil = (G.TheGameLogic!.getFrame() + frames) >>> 0 }
+  setQueueForPathTime(frames: number): void {
+    if (frames >= UpdateSleepTime.UPDATE_SLEEP_NONE && this.getWakeFrame() > UPDATE_SLEEP(frames)) {
+      if (this.m_isInUpdate) {
+        // we're changing this while in our own update (probably via a move state).
+        // just do nothing, since update will calculate the correct sleep behavior at the end.
+      } else this.setWakeFrame(this.getObject(), UPDATE_SLEEP(frames))
+    }
+    this.m_queueForPathFrame = frames ? (G.TheGameLogic!.getFrame() + frames) >>> 0 : 0
+  }
+  friend_setLastCommandSource(source: CommandSourceType): void { this.m_lastCommandSource = source }
+  canAutoAcquire(): boolean { return this.getAIUpdateModuleData()!.m_autoAcquireEnemiesWhenIdle !== 0 }
   canAutoAcquireWhileStealthed(): boolean {
     if (this.getObject() && this.getObject()!.getStealth() && this.getObject()!.getStealth()!.isGrantedBySpecialPower()) return true
     return (this.getAIUpdateModuleData()!.m_autoAcquireEnemiesWhenIdle & AutoAcquireStates.AAS_Idle_Stealthed) !== 0
   }
-  override getUpdatePhase(): SleepyUpdatePhase { return untranslated('AIUpdateInterface::getUpdatePhase') }
-  setGoalPositionClipped(in_: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('AIUpdateInterface::setGoalPositionClipped') }
-  isAllowedToRespondToAiCommands(parms: AICommandParms | null): boolean { return untranslated('AIUpdateInterface::isAllowedToRespondToAiCommands') }
+  /**
+   * AIUpdates run in the initial phase.
+   *
+   * It's actually quite important that AI (the thing that drives Locomotors) and Physics
+   * run in the same order, relative to each other, for a given object; otherwise,
+   * interesting oscillations can occur in some situations, with friction being applied
+   * either before or after the locomotive force, making for huge stuttery messes. (srj)
+   */
+  override getUpdatePhase(): SleepyUpdatePhase { return SleepyUpdatePhase.PHASE_INITIAL }
+  setGoalPositionClipped(in_: Coord3D | null, cmdSource: CommandSourceType): void {
+    if (in_) {
+      const tmp = in_.clone()
+      if (cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
+        let fudge = fround(G.TheGlobalData!.m_partitionCellSize * 0.5)
+        if (this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT) && this.getObject()!.isSignificantlyAboveTerrain() && this.m_curLocomotor !== null) {
+          // aircraft must stay further away from the map edges, to prevent getting "lost"
+          fudge = Math.max(fudge, this.m_curLocomotor.getPreferredHeight())
+        }
+        const mapRegion = new Region3D()
+        G.TheTerrainLogic!.getExtent(mapRegion)
+        if (tmp.x < fround(mapRegion.lo.x + fudge)) tmp.x = fround(mapRegion.lo.x + fudge)
+        if (tmp.x > fround(mapRegion.hi.x - fudge)) tmp.x = fround(mapRegion.hi.x - fudge)
+        if (tmp.y < fround(mapRegion.lo.y + fudge)) tmp.y = fround(mapRegion.lo.y + fudge)
+        if (tmp.y > fround(mapRegion.hi.y - fudge)) tmp.y = fround(mapRegion.hi.y - fudge)
+      }
+      this.getStateMachine()!.setGoalPosition(tmp)
+    } else this.getStateMachine()!.setGoalPosition(null)
+  }
+  isAllowedToRespondToAiCommands(parms: AICommandParms | null): boolean {
+    // the dead don't listen very well
+    // (unless they are seeking to feed on the brains of the living)
+    // [urrr, need brains]
+    if (this.getObject()!.isEffectivelyDead()) return false
+
+    // We're catching the sleep mood here. AI Units that are asleep actually ignore all commands.
+    // (See the AI Mood matrix for more info)
+    const moodParms = this.getMoodMatrixValue()
+    if (
+      moodParms & MoodMatrixParameters.MM_Controller_AI && moodParms & MoodMatrixParameters.MM_Mood_Sleep &&
+      parms!.m_cmd !== AICommandType.AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING
+    ) return false
+
+    const data = this.getAIUpdateModuleData()!
+
+    const forbidden = data.m_forbidPlayerCommands
+
+    if (parms!.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER && forbidden) return false
+    // THIS IS JUST FOR THE SPECTREGUNSHIP FOR NOW...
+    // IT LOCKS OUT USER INPUT,
+    // ALLOWING ONLY THE SPECTREUPDATE TO COMMAND IT VIA CMD_FROM_AI
+    // AUTHOR, LORENZEN... 5/15/03
+
+    return true
+  }
   getAttitude(): AttitudeType {
     return this.m_attitude
   }
-  blockedBy(other: Object | null): boolean { return untranslated('AIUpdateInterface::blockedBy') }
-  needToRotate(): boolean { return untranslated('AIUpdateInterface::needToRotate') }
-  calculateMaxBlockedSpeed(other: Object | null): number { return untranslated('AIUpdateInterface::calculateMaxBlockedSpeed') }
-  doLocomotor(): UpdateSleepTime { return untranslated('AIUpdateInterface::doLocomotor') }
-  chooseGoodLocomotorFromCurrentSet(): void { return untranslated('AIUpdateInterface::chooseGoodLocomotorFromCurrentSet') }
+  /** Returns TRUE if we are blocked from moving by the other object. */
+  blockedBy(other: Object | null): boolean {
+    const goalPos = this.getStateMachine()!.getGoalPosition()!
+    const obj = this.getObject()!
+    const pos = obj.getPosition()!
+    const goalCell = this.getPathfindGoalCell()!
+
+    // If we are near our final goal, don't get stuck.
+    if (goalCell.x > 0 && goalCell.y > 0) {
+      const dx = Math.abs(fround(goalPos.x - pos.x))
+      const dy = Math.abs(fround(goalPos.y - pos.y))
+      if (dx < PATHFIND_CELL_SIZE_F && dy < PATHFIND_CELL_SIZE_F) return false // If we're approaching our goal, ignore obstacles.
+    }
+
+    const canCrush = obj.canCrushOrSquish(other, CrushSquishTestType.TEST_CRUSH_OR_SQUISH)
+    if (canCrush) return false // just run over them.
+
+    const aiOther = other!.getAI()
+
+    if (!aiOther!.isDoingGroundMovement()) return false // Can't be blocked if the other is airborne.
+    if (!aiOther) return false // Ignore it.
+
+    if (this.getCurLocomotor() && this.getCurLocomotor()!.isMovingBackwards()) return false // don't collide.
+    const otherMoving = aiOther.m_locomotorGoalType !== AIUpdateInterface_LocoGoalType.NONE
+    const otherPos = other!.getPosition()!
+    let dx = fround(pos.x - otherPos.x)
+    let dy = fround(pos.y - otherPos.y)
+    const curDSqr = fround(fround(dx * dx) + fround(dy * dy))
+
+    // Infantry doesn't tend to impede other infantry...
+    if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) && other!.isKindOf(KindOfType.KINDOF_INFANTRY)) return false // INFANTRY_MOVES_THROUGH_INFANTRY
+
+    if (curDSqr < fround(fround(PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F) * fround(0.0001))) {
+      // Somehow 2 units ended up on the same grid.
+      // Lowest path priority wins.
+      return this.hasHigherPathPriority(aiOther)
+    }
+
+    // we've been blocked for a while.  If we're crossing, just move through.
+    const ourDir = obj.getUnitDirectionVector2D()!
+    const theirDir = other!.getUnitDirectionVector2D()!
+    // Dot product is our directions projected onto each other.
+    const dotProduct = fround(fround(ourDir.x * theirDir.x) + fround(ourDir.y * theirDir.y))
+    if (this.getNumFramesBlocked() > LOGICFRAMES_PER_SECOND) {
+      if (dotProduct <= 0) return false // we are not moving in the same direction.
+    }
+
+    const collisionAngle = G.ThePartitionManager!.getRelativeAngle2D_Object_Coord3D(obj, otherPos)
+    const otherAngle = G.ThePartitionManager!.getRelativeAngle2D_Object_Coord3D(other, pos)
+    let angleLimit = fround(PI / 4) // 45 degrees.
+    if (collisionAngle > fround(PI / 2) || collisionAngle < fround(-PI / 2)) return false // we're moving away.
+    if (!otherMoving) angleLimit = fround(angleLimit * 0.75)
+    if (collisionAngle > angleLimit || collisionAngle < -angleLimit) {
+      if (dotProduct <= 0) return false // we are not moving in the same direction.
+      if (otherMoving && (otherAngle > angleLimit || otherAngle < -angleLimit)) {
+        // See if we're running into each other.
+        dx = fround(dx + fround(ourDir.x - theirDir.x))
+        dy = fround(dy + fround(ourDir.y - theirDir.y))
+        if (curDSqr > fround(fround(dx * dx) + fround(dy * dy))) {
+          if (this.hasHigherPathPriority(aiOther)) return false // Lowest path priority wins.
+        } else return false // moving away, so no need for corrective action.
+      } else return false // Off angle, and they're not moving, so we aren't moving into each other.
+    }
+
+    if (!aiOther.isAiInDeadState()) return true
+
+    return false
+  }
+  /** Returns TRUE if we need to rotate to point in our path's direcion. */
+  needToRotate(): boolean {
+    if (this.isWaitingForPath()) return true // new path will probably require rotation.
+
+    if (this.getCurLocomotor() && this.getCurLocomotor()!.getWanderWidthFactor() > 0) return false // wanderers don't need to rotate.
+
+    let deltaAngle = 0
+    if (this.getPath()) {
+      this.getPath()!.computePointOnPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition()!, pointOnPath)
+      deltaAngle = G.ThePartitionManager!.getRelativeAngle2D_Object_Coord3D(this.getObject(), pointOnPath.posOnPath)
+    }
+
+    if (Math.abs(deltaAngle) > fround(PI / 30)) return true
+
+    return false
+  }
+  /** Returns max speed we can have and not run into unit that is blocking us. */
+  calculateMaxBlockedSpeed(other: Object | null): number {
+    const obj = this.getObject()!
+    const ourDir = obj.getUnitDirectionVector2D()!
+    const otherDir = other!.getUnitDirectionVector2D()!
+    // Dot product is our directions projected onto each other.
+    vectorToOther.x = fround(other!.getPosition()!.x - obj.getPosition()!.x)
+    vectorToOther.y = fround(other!.getPosition()!.y - obj.getPosition()!.y)
+    vectorToOther.normalize()
+    let dotProduct = fround(fround(vectorToOther.x * otherDir.x) + fround(vectorToOther.y * otherDir.y))
+    if (dotProduct < 0) return 0 // They are running into us.
+
+    const speedFactor = dotProduct
+    const otherPhysics = other!.getPhysics()
+    if (!otherPhysics) return this.m_curMaxBlockedSpeed
+    otherVel.set(otherPhysics.getVelocity()!)
+    otherVel.z = 0
+    // Calculate how fast other is moving away from us...
+    const awaySpeed = fround(otherVel.length() * speedFactor)
+
+    // Now calculate the amount we are moving relative to towards them...
+    dotProduct = fround(fround(vectorToOther.x * ourDir.x) + fround(vectorToOther.y * ourDir.y))
+    if (dotProduct <= 0) {
+      // Unexpected - we are moving away.  Shouldn't be blocked...
+      return this.m_curMaxBlockedSpeed
+    }
+    let maxSpeed = fround(awaySpeed / dotProduct)
+    if (other!.getFormationID() !== FormationID.NO_FORMATION_ID && obj.getFormationID() === other!.getFormationID()) {
+      maxSpeed = fround(maxSpeed * fround(0.55)) // don't let formations crowd each other.
+    }
+    if (maxSpeed > this.m_curMaxBlockedSpeed) return this.m_curMaxBlockedSpeed
+    return maxSpeed
+  }
+  /** Compute drive forces */
+  doLocomotor(): UpdateSleepTime {
+    const obj = this.getObject()!
+    if (obj.isKindOf(KindOfType.KINDOF_IMMOBILE)) return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+
+    this.chooseGoodLocomotorFromCurrentSet()
+
+    if (this.m_isBlocked) ++this.m_blockedFrames
+    else this.m_blockedFrames = 0
+
+    this.m_isBlocked = false
+
+    const blocked = doLocomotor_blocked
+    blocked.value = this.m_blockedFrames > 0
+    let requiresConstantCalling = true // assume the worst.
+
+    if (this.m_curLocomotor) {
+      this.m_curLocomotor.setPhysicsOptions(obj)
+
+      if (this.isAiInDeadState() && !this.m_curLocomotor.getLocomotorWorksWhenDead()) {
+        // now it's over, I'm dead, and I haven't done anything that I want,
+        // or, I'm still alive, and there's nothing I want to do
+      } else {
+        switch (this.m_locomotorGoalType) {
+          case AIUpdateInterface_LocoGoalType.POSITION_EXPLICIT: {
+            let speed = this.m_desiredSpeed
+            const myMaxSpeed = this.m_curLocomotor.getMaxSpeedForCondition(obj.getBodyModule()!.getDamageState())
+            if (speed === FAST_AS_POSSIBLE || speed > myMaxSpeed) speed = myMaxSpeed
+            this.m_curLocomotor.locoUpdate_moveTowardsPosition(obj, this.m_locomotorGoalData, 0, speed, blocked)
+            this.m_doFinalPosition = false
+            break
+          }
+
+          case AIUpdateInterface_LocoGoalType.POSITION_ON_PATH: {
+            if (!this.getPath()) {
+              if (this.m_waitingForPath) return UpdateSleepTime.UPDATE_SLEEP_FOREVER // Can't move till we get our path.
+              break
+            }
+            const goalPos = doLocomotor_goalPos
+            let onPathDistToGoal: number
+            if (!this.isDoingGroundMovement()) {
+              // airborne locomotor.  Get the goal and distance direct to the goal, don't consider obstacles.
+              onPathDistToGoal = this.getPath()!.computeFlightDistToGoal(obj.getPosition(), goalPos)
+            } else {
+              // Compute the actual goal position along the path to move towards.  Consider
+              // obstacles, and follow the intermediate path points.
+              this.getPath()!.computePointOnPath(obj, this.m_locomotorSet, obj.getPosition()!, pointOnPath)
+              onPathDistToGoal = pointOnPath.distAlongPath
+              goalPos.set(pointOnPath.posOnPath)
+              // layer is a possible bridge in the path.  Check & set the layer if applicable.
+              G.TheAI!.pathfinder()!.updateLayer(obj, pointOnPath.layer)
+            }
+
+            let speed = this.m_desiredSpeed
+            const myMaxSpeed = this.m_curLocomotor.getMaxSpeedForCondition(obj.getBodyModule()!.getDamageState())
+            if (speed === FAST_AS_POSSIBLE || speed > myMaxSpeed) speed = myMaxSpeed
+
+            if (blocked.value && speed > this.m_curMaxBlockedSpeed) {
+              speed = this.m_curMaxBlockedSpeed
+              if (this.m_bumpSpeedLimit > speed) this.m_bumpSpeedLimit = speed
+              this.m_bumpSpeedLimit = fround(this.m_bumpSpeedLimit * fround(0.95))
+              speed = this.m_bumpSpeedLimit
+            } else {
+              blocked.value = false
+              if (this.m_bumpSpeedLimit < FAST_AS_POSSIBLE) {
+                if (this.m_bumpSpeedLimit < fround(speed * fround(0.2))) this.m_bumpSpeedLimit = fround(speed * fround(0.2))
+                this.m_bumpSpeedLimit = fround(this.m_bumpSpeedLimit * fround(1.05))
+              }
+              if (speed > this.m_bumpSpeedLimit) speed = this.m_bumpSpeedLimit
+            }
+
+            this.m_curLocomotor.locoUpdate_moveTowardsPosition(obj, goalPos, fround(onPathDistToGoal + this.getPathExtraDistance()), speed, blocked)
+
+            this.m_doFinalPosition = false
+            break
+          }
+
+          case AIUpdateInterface_LocoGoalType.ANGLE:
+            this.m_curLocomotor.locoUpdate_moveTowardsAngle(obj, this.m_locomotorGoalData.x)
+            this.m_doFinalPosition = false
+            break
+
+          case AIUpdateInterface_LocoGoalType.NONE:
+            if (this.m_doFinalPosition) {
+              const pos = doLocomotor_pos.set(obj.getPosition()!)
+              const onGround = !obj.isAboveTerrain() && obj.getLayer() === PathfindLayerEnum.LAYER_GROUND
+              const dx = fround(this.m_finalPosition.x - pos.x)
+              const dy = fround(this.m_finalPosition.y - pos.y)
+              const dSqr = fround(fround(dx * dx) + fround(dy * dy))
+              const DARN_CLOSE = 0.25
+              if (dSqr < DARN_CLOSE) {
+                this.m_doFinalPosition = false
+                if (onGround) this.m_finalPosition.z = G.TheTerrainLogic!.getGroundHeight(this.m_finalPosition.x, this.m_finalPosition.y)
+                else this.m_finalPosition.z = pos.z
+                obj.setPosition(this.m_finalPosition)
+              } else {
+                let dist = fround(Math.sqrt(dSqr))
+                if (dist < 1) dist = 1
+                pos.x = fround(pos.x + fround(fround(fround(2 * PATHFIND_CELL_SIZE_F) * dx) / fround(dist * LOGICFRAMES_PER_SECOND)))
+                pos.y = fround(pos.y + fround(fround(fround(2 * PATHFIND_CELL_SIZE_F) * dy) / fround(dist * LOGICFRAMES_PER_SECOND)))
+                if (onGround) pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+                obj.setPosition(pos)
+              }
+            }
+            requiresConstantCalling = this.m_curLocomotor.locoUpdate_maintainCurrentPosition(obj)
+            break
+        }
+      }
+
+      if (!blocked.value && this.m_blockedFrames > 1) this.m_blockedFrames = 1
+
+      // After our movement for the frame, update our AirborneTarget flag.
+      if (obj.getHeightAboveTerrain() > this.m_curLocomotor.getAirborneTargetingHeight()) obj.setStatus(OBJECT_STATUS_AIRBORNE_TARGET_MASK)
+      else obj.clearStatus(OBJECT_STATUS_AIRBORNE_TARGET_MASK)
+
+      this.m_curMaxBlockedSpeed = FAST_AS_POSSIBLE
+    }
+
+    if (
+      this.m_curLocomotor !== null &&
+      this.m_locomotorGoalType === AIUpdateInterface_LocoGoalType.NONE &&
+      !this.m_doFinalPosition &&
+      !this.m_isBlocked &&
+      !requiresConstantCalling
+    ) return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+    else return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+  chooseGoodLocomotorFromCurrentSet(): void {
+    const prevLoco = this.m_curLocomotor
+
+    let newLoco = G.TheAI!.pathfinder()!.chooseBestLocomotorForPosition(this.getObject()!.getLayer(), this.m_locomotorSet, this.getObject()!.getPosition())
+
+    if (newLoco === null) {
+      if (prevLoco !== null) {
+        /* due to physics, we might slight into a cell for which we have no loco
+          (eg, cliff) and get stuck. this is bad. as a solution, we do this.
+          this may look a little funny, but as a practical matter, it works well,
+          since the pathfinder will prevent us from doing any significant "wrong" terrain. */
+        newLoco = prevLoco
+      } else {
+        /* this can happen for a newly-created object, which might come into being in
+          the middle of an obstacle. for now, we just fake it and choose a ground locomotor. */
+        newLoco = this.m_locomotorSet.findLocomotor(LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND)
+      }
+    }
+
+    this.m_curLocomotor = newLoco
+
+    if (prevLoco !== this.m_curLocomotor) {
+      // make sure the group's speed will be recalculated
+      if (this.getGroup()) this.getGroup()!.recomputeGroupSpeed()
+
+      // turn off precision-z-pos anytime the loco changes, just in case,
+      // since it should only be enabled in very special cases
+      this.m_curLocomotor!.setUsePreciseZPos(false)
+      // ditto for no-slow-down.
+      this.m_curLocomotor!.setNoSlowDownAsApproachingDest(false)
+      // ditto for ultra-accuracy.
+      this.m_curLocomotor!.setUltraAccurate(false)
+    }
+  }
   setLastCommandSource(source: CommandSourceType): void {
     this.m_lastCommandSource = source
   }
-  makeStateMachine(): AIStateMachine | null { return untranslated('AIUpdateInterface::makeStateMachine') }
-  getTreatAsAircraftForLocoDistToGoal(): boolean { return untranslated('AIUpdateInterface::getTreatAsAircraftForLocoDistToGoal') }
-  getStateMachine(): AIStateMachine | null { return untranslated('AIUpdateInterface::getStateMachine') }
-  wakeUpNow(): void { return untranslated('AIUpdateInterface::wakeUpNow') }
-  getCurrentStateID(): number { return untranslated('AIUpdateInterface::getCurrentStateID') }
-  friend_addToWaypointGoalPath(pathPoint: Coord3D | null): void { return untranslated('AIUpdateInterface::friend_addToWaypointGoalPath') }
-  friend_getGoalPathPosition(index: number): Coord3D | null { return untranslated('AIUpdateInterface::friend_getGoalPathPosition') }
+  /** subclasses may want to override this, to use a subclass of AIStateMachine. */
+  makeStateMachine(): AIStateMachine | null { return new AIStateMachine(this.getObject(), 'AIUpdateInterfaceMachine') }
+  getTreatAsAircraftForLocoDistToGoal(): boolean {
+    let treatAsAircraft = !this.isDoingGroundMovement()
+    if (this.getPathExtraDistance() > PATHFIND_CLOSE_ENOUGH) {
+      // We are following a waypoint or other multiple point path, so use the "easy" success criteria.
+      treatAsAircraft = true
+    }
+    if (this.m_curLocomotor && this.m_curLocomotor.getAppearance() === LocomotorAppearance.LOCO_HOVER) {
+      // Hovercrafts are very sloppy.  So use aircraft tests for distance to goal.  jba.
+      treatAsAircraft = true
+    }
+    return treatAsAircraft
+  }
+  getStateMachine(): AIStateMachine | null { return this.m_stateMachine }
+  wakeUpNow(): void {
+    if (this.getWakeFrame() > UpdateSleepTime.UPDATE_SLEEP_NONE) {
+      if (this.m_isInUpdate) {
+        // we're changing this while in our own update (probably via a move state).
+        // just do nothing, since update will calculate the correct sleep behavior at the end.
+      } else this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+    }
+  }
+  getCurrentStateID(): number { return this.getStateMachine()!.getCurrentStateID() }
+  friend_addToWaypointGoalPath(pathPoint: Coord3D | null): void { this.getStateMachine()!.addToGoalPath(pathPoint) }
+  friend_getGoalPathPosition(index: number): Coord3D | null { return this.getStateMachine()!.getGoalPathPosition(index) }
   friend_getWaypointGoalPathSize(): number {
     // it is VERY IMPORTANT to check for the current state type as being follow-path,
     // because "getGoalPath" and friends are used for other things (eg, jet takeoff and landing).
@@ -1726,21 +3145,38 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     return this.getStateMachine()!.getGoalPathSize()
   }
-  friend_getCurrentGoalPathIndex(): number { return untranslated('AIUpdateInterface::friend_getCurrentGoalPathIndex') }
-  friend_setCurrentGoalPathIndex(index: number): void { return untranslated('AIUpdateInterface::friend_setCurrentGoalPathIndex') }
-  getGoalObject(): Object | null { return untranslated('AIUpdateInterface::getGoalObject') }
-  getGoalPosition(): Coord3D | null { return untranslated('AIUpdateInterface::getGoalPosition') }
-  friend_getTurretSync(): WhichTurretType { return untranslated('AIUpdateInterface::friend_getTurretSync') }
-  friend_setTurretSync(t: WhichTurretType): void { return untranslated('AIUpdateInterface::friend_setTurretSync') }
-  getPriorWaypointID(): number { return untranslated('AIUpdateInterface::getPriorWaypointID') }
-  getCurrentWaypointID(): number { return untranslated('AIUpdateInterface::getCurrentWaypointID') }
-  clearMoveOutOfWay(): void { return untranslated('AIUpdateInterface::clearMoveOutOfWay') }
-  setTmpValue(val: number): void { return untranslated('AIUpdateInterface::setTmpValue') }
-  getTmpValue(): number { return untranslated('AIUpdateInterface::getTmpValue') }
-  getRetryPath(): boolean { return untranslated('AIUpdateInterface::getRetryPath') }
-  setAllowedToChase(allow: boolean): void { return untranslated('AIUpdateInterface::setAllowedToChase') }
-  isAllowedToChase(): boolean { return untranslated('AIUpdateInterface::isAllowedToChase') }
-  friend_notifyStateMachineChanged(): void { return untranslated('AIUpdateInterface::friend_notifyStateMachineChanged') }
-  chooseLocomotorSetExplicit(wst: LocomotorSetType): boolean { return untranslated('AIUpdateInterface::chooseLocomotorSetExplicit') }
+  friend_getCurrentGoalPathIndex(): number { return this.m_nextGoalPathIndex }
+  friend_setCurrentGoalPathIndex(index: number): void { this.m_nextGoalPathIndex = index }
+  getGoalObject(): Object | null { return this.getStateMachine()!.getGoalObject() }
+  getGoalPosition(): Coord3D | null { return this.getStateMachine()!.getGoalPosition() }
+  friend_getTurretSync(): WhichTurretType { return this.m_turretSyncFlag }
+  friend_setTurretSync(t: WhichTurretType): void { this.m_turretSyncFlag = t }
+  getPriorWaypointID(): number { return this.m_priorWaypointID }
+  getCurrentWaypointID(): number { return this.m_currentWaypointID }
+  clearMoveOutOfWay(): void {
+    this.m_moveOutOfWay1 = ObjectID.INVALID_ID
+    this.m_moveOutOfWay2 = ObjectID.INVALID_ID
+  }
+  setTmpValue(val: number): void { this.m_tmpInt = val }
+  getTmpValue(): number { return this.m_tmpInt }
+  getRetryPath(): boolean { return this.m_retryPath }
+  setAllowedToChase(allow: boolean): void { this.m_allowedToChase = allow }
+  isAllowedToChase(): boolean { return this.m_allowedToChase }
+  friend_notifyStateMachineChanged(): void { this.wakeUpNow() }
+  /** this should only be called by load/save, or by chooseLocomotorSet. it does no sanity checking; it just jams it in. */
+  chooseLocomotorSetExplicit(wst: LocomotorSetType): boolean {
+    const set = this.getAIUpdateModuleData()!.findLocomotorTemplateVector(wst)
+    if (set) {
+      this.m_locomotorSet.clear()
+      this.m_curLocomotor = null
+      for (let i = 0; i < set.length; ++i) {
+        const lt = set[i]
+        if (lt) this.m_locomotorSet.addLocomotor(lt)
+      }
+      this.m_curLocomotorSet = wst
+      return true
+    }
+    return false
+  }
 }
 mixin(AIUpdateInterface, AICommandInterface)
