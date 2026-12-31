@@ -63,6 +63,7 @@ function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge
     RandomValue.theGameLogicBaseSeed = seeds.base
   }
   if (kind === 'new' && G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  if (kind === 'load') G.TheShell!.hideShell() // as the menu does that loads a game, or it stays before the picture
   G.TheGameLogic!.m_frame = frame
   setSeeds()
   if (kind === 'load') {
