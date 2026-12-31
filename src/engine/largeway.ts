@@ -191,7 +191,7 @@ function aroundUnits(ground: LargeGround, obj: Object, isStart: boolean): void {
 const BEFORE = 16
 /** So far around that place it looks for one behind those who shoot already. It has to bring the unit nearer by so many cells, or it waits where it is. */
 const BEHIND = 48
-/** What a way to a place nearer to the victim may cost more */
+/** What a way to a place as near to the victim as it should be may cost more than one to that place, or to the first in range */
 const LONGER = 150
 const WORTH_IT = 3
 
@@ -235,23 +235,27 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   if (!isOnWay) first = (target.x - from.x) * (target.x - from.x) + (target.y - from.y) * (target.y - from.y) < reach * reach ? 0 : trace.count - 1
   // With a group behind it goes in deeper.
   const order = obj.getAIUpdateInterface()!.m_largeOrder
-  if (isOnWay && victim && order?.victim === victim.getID()) for (let deeper = order.depth; deeper > 0 && first + 1 < trace.count && reaches(trace.cells[first + 1]!); deeper--) ++first
+  const isInRows = isOnWay && victim !== null && order?.victim === victim.getID()
+  if (isInRows) for (let deeper = order!.depth; deeper > 0 && first + 1 < trace.count && reaches(trace.cells[first + 1]!); deeper--) ++first
   const place = trace.cells[first]!
   const turn = Math.max(0, first - BEFORE)
   trace.putAside(0, turn + 1)
   noteUnits(ground, trace.cells[turn]!, obj)
   const far = Math.sqrt(distanceOf(place)) + PATHFIND_CELL_SIZE_F
   const near = isOnWay ? far * far : ENDLESS
-  // The first that is as near to the victim as the place on the way. If that takes long, the first at all.
+  const placeCost = trace.costs[first]! - trace.costs[turn]!
+  // The first that is as near to the victim as the place on the way. If that takes long, the first at all, but in rows the nearest to the victim: at the edge of the range it would stand in the way of those behind it.
   let any = -1
   let anyCost = 0
+  let anyDistance = Infinity
   const choose = (cell: number, cost: number): number => {
-    if (cell < 0 || any >= 0 && cost > anyCost + LONGER) return any
+    if (cell < 0 || any >= 0 && cost > Math.max(anyCost, placeCost) + LONGER) return any
     const distance = distanceOf(cell)
-    if (distance > reach * reach || any >= 0 && distance > near || !isFree(cell) || !reaches(cell)) return -1
+    if (distance > reach * reach || distance > near && distance >= anyDistance || !isFree(cell) || !reaches(cell)) return -1
     if (distance <= near) return cell
+    if (any < 0) anyCost = cost
     any = cell
-    anyCost = cost
+    anyDistance = isInRows ? distance : 0
     return -1
   }
   if (traceTo(ground, trace.cells[turn]!, choose)) {

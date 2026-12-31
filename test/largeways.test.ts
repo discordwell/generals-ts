@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIUpdateInterface, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, largeFindPath } from '../src/engine/all.ts'
+import { AICommandType, AIUpdateInterface, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -102,6 +102,30 @@ test('the lanes of a group end at the edge of the map', () => {
     }
   }
   assert.ok(corners > 500)
+})
+
+test('the front of a group that attacks goes in as deep as those behind it need, and does not stop at the edge of its range when that place is taken', () => {
+  const order = new LargeOrder()
+  const { pathfinder, unit, locomotors } = walled(order)
+  const [from, to] = [new Coord3D(105, 505, 0), new Coord3D(805, 505, 0)]
+  const victim = { getPosition: () => to, getID: () => 2, isSignificantlyAboveTerrain: () => false } as unknown as Object
+  const far = ({ x, y }: { x: number; y: number }): number => Math.hypot(x - to.x, y - to.y)
+  const weapon = { getAttackDistance: () => 300, isGoalPosWithinAttackRange: (_: Object, pos: Coord3D) => far(pos) <= 300 } as unknown as Weapon
+  pathfinder.isAttackViewBlockedByObstacle = () => false
+  let taken = 0
+  pathfinder.checkDestination = (_, x, y) => far({ x: x * 10 + 5, y: y * 10 + 5 }) >= taken
+  unit.getPosition = () => from
+  const stops = (depth: number): number => {
+    order.victim = 2
+    order.depth = depth
+    const path = largeFindAttackPath(pathfinder, unit, locomotors, victim, to, weapon)
+    assert.ok(path && path !== 'stays')
+    return far(path.getLastNode()!.getPosition())
+  }
+  assert.ok(stops(0) >= 280)
+  for (const depth of [9, 15, 18, 21]) assert.ok(stops(depth) <= 310 - 10 * depth, `${depth} cells deep`)
+  taken = 200
+  assert.ok(stops(21) <= 220)
 })
 
 test('the ground of a large battle that is renewed in parts is the same as a new one', () => {

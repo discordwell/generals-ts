@@ -30,9 +30,9 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **It looks at the ground and not at units.** How units pass each other is the crowd's matter. Only near its start and near its end the way of somebody who goes alone or is stuck goes around those who stand there.
 - **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
-- **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second.
+- **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second. The original lets a unit that asks twice within three frames stand for a second or two. Here a new order of the player does not count for that.
 - **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. Who comes out of a building takes the side of its goal.
-- **No way there:** the unit goes to the open cell nearest to the goal that it can reach, as in the original.
+- **No way there:** the unit goes to the open cell nearest to the goal that it can reach, as in the original, also when it is walled in.
 
 ## Groups
 
@@ -46,7 +46,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **Narrow places.** For one unit a gap of three cells is as good as a road, for 500 it is not. From 5 units on a group has a ground of its own, on which places less than 14 cells wide are dear. And each order counts how
   many it has sent through each gate: the more, the longer the next one would have to wait there. So a large crowd divides itself among all the ways that there are, also longer ones.
 - **Attackers** follow the way to the victim until they come into range, and take the place in range and in sight that they reach first among those who stand there. When a group attacks one victim, the front goes in so
-  far that the rows behind it come into range too. Who finds no place that is nearer waits, and asks again after two seconds.
+  far that the rows behind it come into range too, or as near to that as there is room: at the edge of its range it would keep them out. Who finds no place that is nearer waits, and asks again after two seconds.
 
 How long ways are, 400 random pairs of places on each of five maps, against the original's search: 99.5 to 100 of 100 in the middle, 102 at 95 of 100, 108 at most, and never none where the original has one.
 Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.
