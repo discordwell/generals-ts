@@ -186,7 +186,8 @@ export class MeshClass extends RenderObjClass {
     let rendered_something = render_base_passes
     if (render_base_passes) {
       // Link each polygon renderer for this mesh into the visible list
-      for (const polygon_renderer of model.PolygonRendererList) polygon_renderer.Get_Texture_Category()!.Add_Render_Task(polygon_renderer, this)
+      const list = model.PolygonRendererList
+      for (let i = 0; i < list.length; i++) list[i]!.Get_Texture_Category()!.Add_Render_Task(list[i]!, this)
     }
 
     // If the rendering context specifies procedural material passes, register them for rendering
@@ -235,7 +236,8 @@ export class MeshClass extends RenderObjClass {
     if (skin) DX8Wrapper.Set_World_Identity()
     else DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_WORLD, this.Transform)
     // Meshes can have multiple passes, and here only the first counts: we just want to draw the geometry once.
-    for (const polygon_renderer of this.Model.PolygonRendererList) if (polygon_renderer.Get_Pass() === 0) polygon_renderer.Render(this.BaseVertexOffset)
+    const list = this.Model.PolygonRendererList
+    for (let i = 0; i < list.length; i++) if (list[i]!.Get_Pass() === 0) list[i]!.Render(this.BaseVertexOffset)
 
     if (changes_opacity) mat.Set_Opacity(oldOpacity)
     if (changes_emissive) mat.Set_Emissive(emissive)
