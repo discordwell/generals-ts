@@ -80,7 +80,7 @@ export class DeletionUpdate extends UpdateModule {
   getDieFrame(): number { return this.m_dieFrame }
 
   calcSleepDelay(minFrames: number, maxFrames: number): number {
-    let delay = GameLogicRandomValue(minFrames | 0, maxFrames | 0) >>> 0
+    let delay = GameLogicRandomValue(minFrames, maxFrames) >>> 0
     if (delay < 1) delay = 1
     this.m_dieFrame = (G.TheGameLogic!.getFrame() + delay) >>> 0
     return delay
