@@ -19,11 +19,9 @@
 // Translated to TypeScript and changed: AITNGuard.h and AITNGuard.cpp.
 
 import {
-  AI, AIAttackState, AIEnterState, AI_TN_GUARD_ATTACK_AGGRESSOR, AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_IDLE, AI_TN_GUARD_INNER, AI_TN_GUARD_OUTER,
-  AI_TN_GUARD_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface,
-  AttackStateMachine_StateType, CanAttackResult, CommandSourceType, Coord3D, DistanceCalculationType, G, GameLogicRandomValue, GuardMode, Object, ObjectID,
-  PartitionFilterPossibleToAttack, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, Relationship,
-  STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo, RTS,
+  AIAttackState, AIEnterState, AI_TN_GUARD_ATTACK_AGGRESSOR, AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_IDLE, AI_TN_GUARD_INNER, AI_TN_GUARD_OUTER, AI_TN_GUARD_RETURN, AbleToAttackType,
+  AttackExitConditionsInterface, AttackStateMachine_StateType, CanAttackResult, CommandSourceType, Coord3D, G, GameLogicRandomValue, GuardMode, Object, ObjectID, Player,
+  Relationship, STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -118,10 +116,6 @@ export class AITNGuardMachine extends StateMachine {
   getGuardMode(): GuardMode { return this.m_guardMode }
   setGuardMode(guardMode: GuardMode): void { this.m_guardMode = guardMode }
 
-  static getStdGuardRange(obj: Object | null): number {
-    return AI.getAdjustedVisionRangeForObject(obj, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD | AI_VISIONFACTOR_GUARDINNER)
-  }
-
   lookForInnerTarget(): boolean {
     const owner = this.getOwner()!
 
@@ -201,22 +195,8 @@ export class AITNGuardMachine extends StateMachine {
   override loadPostProcess(): void {}
 }
 
-function TunnelNetworkScan(owner: Object): Object | null {
-  const filters = [
-    new PartitionFilterRelationship(owner, PartitionFilterRelationship_RelationshipAllowTypes.ALLOW_ENEMIES),
-    new PartitionFilterPossibleToAttack(AbleToAttackType.ATTACK_NEW_TARGET, owner, CommandSourceType.CMD_FROM_AI),
-    new PartitionFilterSameMapStatus(owner),
-  ]
-
-  const visionRange = AITNGuardMachine.getStdGuardRange(owner)
-
-  return G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(owner.getPosition(), visionRange, DistanceCalculationType.FROM_CENTER_2D, filters)
-}
-
 export class AITNGuardInnerState extends State {
   m_exitConditions: TunnelNetworkExitConditions = new TunnelNetworkExitConditions()
-  /** Nobody sets it in the C++ either, so TunnelNetworkScan never runs. */
-  m_scanForEnemy: boolean = false
   m_attackState: AIAttackState | null = null
 
   constructor(machine: StateMachine | null) { super(machine, 'AITNGuardInner') }
@@ -280,17 +260,7 @@ export class AITNGuardInnerState extends State {
 
       // from the reference: onEnter may have made none
       if (this.m_attackState === null) return STATE_SUCCESS
-
-      if (this.m_scanForEnemy) {
-        this.m_scanForEnemy = false // we just do 1 scan.
-        nemesis = TunnelNetworkScan(owner)
-        if (nemesis) {
-          this.m_attackState.onExit(StateExitType.EXIT_RESET)
-          this.m_attackState.getMachine()!.setGoalObject(nemesis)
-          if (tunnels) tunnels.updateNemesis(nemesis)
-          return this.m_attackState.onEnter()
-        }
-      }
+      // Not taken over: m_scanForEnemy, which nobody sets, and with it TunnelNetworkScan and getStdGuardRange.
     } else {
       if (nemesis !== teamVictim && teamVictim !== null) {
         tunnels!.updateNemesis(nemesis)

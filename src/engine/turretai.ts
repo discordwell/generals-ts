@@ -601,7 +601,6 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
 
   friend_getPositiveSweep(): boolean { return this.m_positiveSweep }
   friend_setPositiveSweep(b: boolean): void { this.m_positiveSweep = b }
-  friend_getWhichTurret(): WhichTurretType { return this.m_whichTurret }
   friend_getTargetWasSetByIdleMood(): boolean { return this.m_targetWasSetByIdleMood }
   friend_getVictimInitialTeam(): Team['m_address'] | null { return this.m_victimInitialTeam }
 
