@@ -187,6 +187,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
 
   getApparentControllingPlayer(observingPlayer: Player | null): Player | null { return null }
   recalcApparentControllingPlayer(): void {}
+  showApparentControllingPlayer(): void {}
 
   setPassengerAllowedToFire(permission = true): void { this.m_passengerAllowedToFire = permission }
 

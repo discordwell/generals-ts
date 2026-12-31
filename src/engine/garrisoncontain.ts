@@ -793,6 +793,10 @@ export class GarrisonContain extends OpenContain {
       this.m_hideGarrisonedStateFromNonallies = false
     }
 
+    this.showApparentControllingPlayer()
+  }
+
+  override showApparentControllingPlayer(): void {
     // Only allow the garrison state to be set if the client team knows that it is garrisoned.
     const draw = this.getObject()!.getDrawable()
     if (draw) {

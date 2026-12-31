@@ -41,6 +41,8 @@ export abstract class ContainModuleInterface {
   /** return the player that *appears* to control this unit, given an observing player. if null, use getObject().getControllingPlayer() instead. */
   abstract getApparentControllingPlayer(observingPlayer: Player | null): Player | null
   abstract recalcApparentControllingPlayer(): void
+  /** Its last part, which is only seen. */
+  abstract showApparentControllingPlayer(): void
   abstract onContaining(obj: Object | null, wasSelected: boolean): void
   abstract onRemoving(obj: Object | null): void
   abstract onCapture(oldOwner: Player | null, newOwner: Player | null): void

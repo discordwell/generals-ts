@@ -252,6 +252,10 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
       this.changeTeamOnAllConnectedCaves(this.m_originalTeam?.m_team ?? null, false)
     }
 
+    this.showApparentControllingPlayer()
+  }
+
+  override showApparentControllingPlayer(): void {
     // Handle the team color that is rendered
     const controller = this.getApparentControllingPlayer(G.ThePlayerList!.getLocalPlayer())
     if (controller) {
