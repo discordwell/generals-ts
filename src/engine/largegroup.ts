@@ -2,11 +2,45 @@
 
 import { type LargeGround } from './largeground.ts'
 import { isOpenBetween, largeCellOf, largeGroundOf, partOf, placeOfCell } from './largeway.ts'
-import { Coord3D, G, type Object, PathfindLayerEnum, intRef, ref } from './all.ts'
+import { Coord3D, G, type Object, ObjectID, intRef, ref, refTo, type Xfer } from './all.ts'
 
 /** The block is so much wider than deep: WIDE to DEEP */
 const WIDE = 3
 const DEEP = 2
+/** From so many units on each one takes its own way, and the lanes are as wide as the block. */
+const CROWDED = 40
+
+/** So many columns side by side a group that is not crowded forms on its way. */
+const COLUMNS = 3
+
+/** What an order to a group has given to one of its units, for as long as it goes to this place or attacks this victim. */
+export class LargeOrder {
+  /** Its place */
+  x = 0
+  y = 0
+  /** Where the group goes, how many cells wide the block of its places is, and how wide its lanes on the way */
+  groupX = 0
+  groupY = 0
+  block = 0
+  width = 0
+  /** Of 255, from right to left. -1 in a crowd, where the turn itself says who passes where: see takeLane in largeway.ts. */
+  rank = -1
+  /** When it attacks this one: so many cells further than to the edge of its range it should go. */
+  victim: ObjectID = ObjectID.INVALID_ID
+  depth = 0
+
+  xfer(xfer: Xfer): void {
+    xfer.xferReal(refTo(this, 'x'))
+    xfer.xferReal(refTo(this, 'y'))
+    xfer.xferReal(refTo(this, 'groupX'))
+    xfer.xferReal(refTo(this, 'groupY'))
+    xfer.xferInt(refTo(this, 'block'))
+    xfer.xferInt(refTo(this, 'width'))
+    xfer.xferInt(refTo(this, 'rank'))
+    xfer.xferObjectID(refTo(this, 'victim'))
+    xfer.xferInt(refTo(this, 'depth'))
+  }
+}
 
 interface Place { readonly pos: Coord3D; readonly along: number; readonly across: number; readonly number: number }
 
@@ -49,14 +83,23 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
       const pos = unit.getPosition()!
       return { unit, along: pos.x * aheadX + pos.y * aheadY, across: pos.y * aheadX - pos.x * aheadY, number }
     })
+    const isCrowded = units.length >= CROWDED
+    const columns = Math.min(COLUMNS, same.length)
+    const ranks = new Map<Object, number>()
+    movers.sort((a, b) => a.across - b.across || a.number - b.number).forEach(({ unit }, i) => ranks.set(unit, columns < 2 ? 0 : Math.round(255 * Math.floor(i * columns / same.length) / (columns - 1))))
     inRows(movers, inRow)
     inRows(places, inRow)
     movers.forEach(({ unit }, i) => {
       const pos = places[i]?.pos ?? goal.clone()
-      const ai = unit.getAIUpdateInterface()!
-      ai.m_laneX = pos.x
-      ai.m_laneY = pos.y
-      ai.m_laneWidth = (Math.min(inRow, same.length) - 1) * width
+      const order = new LargeOrder()
+      order.x = pos.x
+      order.y = pos.y
+      order.groupX = goal.x
+      order.groupY = goal.y
+      order.block = (Math.min(inRow, same.length) - 1) * width
+      order.width = isCrowded ? order.block : (columns - 1) * width
+      order.rank = isCrowded ? -1 : ranks.get(unit)!
+      unit.getAIUpdateInterface()!.m_largeOrder = units.length > 1 ? order : null
       if (places[i]) pathfinder.updateGoal(unit, pos, G.TheTerrainLogic!.getLayerForDestination(pos))
       all.push({ unit, pos })
     })
@@ -85,9 +128,10 @@ export function placeAttackers(units: readonly Object[], victim: Object): void {
       room = FRONT
     }
     room -= width
-    const ai = unit.getAIUpdateInterface()!
-    ai.m_depthFor = victim.getID()
-    ai.m_depth = depth
+    const order = new LargeOrder()
+    order.victim = victim.getID()
+    order.depth = depth
+    unit.getAIUpdateInterface()!.m_largeOrder = order
   }
 }
 

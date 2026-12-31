@@ -2,13 +2,14 @@
 
 import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, TILE, largeMap } from './largeground.ts'
 import {
-  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellFlags, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, ref, type Weapon,
+  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellFlags, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, type LargeOrder, ref, type Weapon,
 } from './all.ts'
 
 const fround = Math.fround
 const NEVER = 0x7fffffff
-/** One search over the gates serves all goals in a square of so many cells. */
+/** One search over the gates serves all goals in a square of 1 << 3 cells, or for the places of a group of 1 << 4. */
 const GOAL_SHIFT = 3
+const GROUP_SHIFT = 4
 /** So many searches over the gates are kept. */
 const KEPT = 256
 /** Up to here a way is searched cell by cell, in the square around both ends and so many cells more. */
@@ -75,17 +76,17 @@ export function partOf(ground: LargeGround, cell: number): number {
 }
 
 /** The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from` */
-function gateWays(ground: LargeGround, goal: number, from: number): GateWays {
+function gateWays(ground: LargeGround, goal: number, from: number, shift: number): GateWays {
   let mine = kept.get(ground)
   if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map() })
   const tile = tileOf(ground, goal)
   const place = placeOf(ground, goal)
   const slot = slotFrom(ground, tile, place)
-  const key = (tile * 4 + (place >> 4 + GOAL_SHIFT) * 2 + ((place & 15) >> GOAL_SHIFT)) * 64 + slot
+  const key = ((tile * 4 + (place >> 4 + shift) * 2 + ((place & 15) >> shift)) * 2 + shift - GOAL_SHIFT) * 64 + slot
   const old = mine.ways.get(key)
   if (old && isFinal(ground, old.cost, from, old.final)) return old
   if (!old && mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
-  const ways = searchGates(ground, tile, middleOf(ground, tile, place, slot), old ? -1 : from)
+  const ways = searchGates(ground, tile, middleOf(ground, tile, place, slot, shift), old ? -1 : from)
   mine.ways.set(key, ways)
   return ways
 }
@@ -94,9 +95,9 @@ function isFinal(ground: LargeGround, cost: Int32Array, tile: number, final: num
   return true
 }
 /** For all goals of the square around `place`: the cell nearest to its middle that hangs together with them */
-function middleOf(ground: LargeGround, tile: number, place: number, slot: number): number {
+function middleOf(ground: LargeGround, tile: number, place: number, slot: number, shift: number): number {
   const { cost } = ground.fields[tile]!
-  const size = 1 << GOAL_SHIFT
+  const size = 1 << shift
   const fromX = (place >> 4) & ~(size - 1)
   const fromY = place & 15 & ~(size - 1)
   let best = place
@@ -229,12 +230,12 @@ function firstGate(ground: LargeGround, ways: GateWays, tile: number, place: num
 }
 
 /** Writes the way over the gates into the trace. */
-function traceGates(ground: LargeGround, start: number, goal: number): boolean {
+function traceGates(ground: LargeGround, start: number, goal: number, shift: number): boolean {
   const goalTile = tileOf(ground, goal)
   const goalPlace = placeOf(ground, goal)
   if (slotFrom(ground, goalTile, goalPlace) < 0) return false
   let tile = tileOf(ground, start)
-  const ways = gateWays(ground, goal, tile)
+  const ways = gateWays(ground, goal, tile, shift)
   let place = placeOf(ground, start)
   let slot = firstGate(ground, ways, tile, place)
   if (slot < 0) return false
@@ -470,10 +471,11 @@ function lineCost(ground: LargeGround, height: number, from: number, dx: number,
 }
 
 /**
- * Moves the corners outward to the lane of a unit, so that a group does not graze the same corner one behind the other. Who turns sharply comes from the inner side and passes close to the corner, who turns little passes further
- * out, up to `width` cells, or as far as the ground is open there: so the ways of a group lie side by side and do not cross.
+ * Moves the corners outward to the lane of a unit, so that a group does not graze the same corner one behind the other: up to `width` cells, or as far as the ground is open there.
+ * In a crowd (`rank` -1) who turns sharply comes from the inner side and passes close to the corner, and who turns little passes further out, so the ways lie side by side and do not cross.
+ * A small group forms columns: rank is the unit's from right (0) to left (255).
  */
-function takeLane(ground: LargeGround, height: number, firstCell: number, width: number): void {
+function takeLane(ground: LargeGround, height: number, firstCell: number, width: number, rank: number): void {
   for (let i = 1; i < cornerX.length - 1; i++) {
     const inX = cornerX[i]! - cornerX[i - 1]!
     const inY = cornerY[i]! - cornerY[i - 1]!
@@ -493,7 +495,9 @@ function takeLane(ground: LargeGround, height: number, firstCell: number, width:
       const to = room + step
       if (to <= most && isClear(ground, height, cell, Math.round(awayX * to / turn), Math.round(awayY * to / turn))) room = to
     }
-    for (let offset = Math.round(room * Math.max(0, 1 - turn / SHARP)); offset > 0; offset >>= 1) {
+    const isLeft = inX * outY - inY * outX > 0
+    const share = rank < 0 ? Math.max(0, 1 - turn / SHARP) : (isLeft ? 255 - rank : rank) / 255
+    for (let offset = Math.round(room * share); offset > 0; offset >>= 1) {
       const x = cornerX[i]! + Math.round(awayX * offset / turn)
       const y = cornerY[i]! + Math.round(awayY * offset / turn)
       if (!isOpenBetween(ground, height, firstCell + cornerX[i - 1]! * height + cornerY[i - 1]!, x - cornerX[i - 1]!, y - cornerY[i - 1]!)) continue
@@ -648,7 +652,7 @@ function traceLine(height: number, start: number, dx: number, dy: number): void 
 }
 
 /** The way from one cell to another, into the trace */
-function findTrace(ground: LargeGround, start: number, goal: number): boolean {
+function findTrace(ground: LargeGround, start: number, goal: number, shift: number = GOAL_SHIFT): boolean {
   const sheet = ground.map.sheetOf(start)
   if (sheet === ground.map.sheetOf(goal)) {
     const { height, firstCell } = sheet
@@ -663,7 +667,7 @@ function findTrace(ground: LargeGround, start: number, goal: number): boolean {
     }
     if (Math.abs(dx) <= NEAR && Math.abs(dy) <= NEAR && traceNear(ground, start, goal)) return true
   }
-  return traceGates(ground, start, goal)
+  return traceGates(ground, start, goal, shift)
 }
 
 /** Is this a way for largeFindPath? The original's search has those into a building that is no obstacle to the unit, and on walls. */
@@ -687,7 +691,10 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
   const start = startCell(ground, obj, from, isCenter, cellAt(ground, layer, to, isCenter))
   if (start < 0) return null
   const goal = largeCellOf(ground, layer, to, isCenter, partOf(ground, start))
-  if (goal < 0 || !findTrace(ground, start, goal)) return null
+  const ai = obj.getAIUpdateInterface()
+  const order = ai && ai.m_largeOrder && ai.m_largeOrder.x === to.x && ai.m_largeOrder.y === to.y ? ai.m_largeOrder : null
+  if (goal < 0) return null
+  if (!order || order.rank < 0 || !traceWithGroup(ground, start, goal, order, isCenter)) if (!findTrace(ground, start, goal, order ? GROUP_SHIFT : GOAL_SHIFT)) return null
   if (lazy > 0) {
     const place = cellAt(ground, layer, to, isCenter)
     const isFree = (cell: number): boolean => isFreeFor(ground, obj, cell, isCenter)
@@ -705,13 +712,26 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
       traceCount = best + 1
     }
   }
-  const ai = obj.getAIUpdateInterface()
-  const lane = ai && ai.m_laneWidth > 0 && ai.m_laneX === to.x && ai.m_laneY === to.y ? Math.min(ai.m_laneWidth, WIDEST) : 0
-  if (lane === 0 || ai!.isBlockedAndStuck()) {
+  if (!order || ai!.isBlockedAndStuck()) {
     aroundUnits(ground, obj, true)
     aroundUnits(ground, obj, false)
   }
-  return makePath(ground, obj, from, isCenter, lane)
+  return makePath(ground, obj, from, isCenter, order)
+}
+/** A small group stays together: the way to where the group goes, and only the last part to the unit's own place */
+function traceWithGroup(ground: LargeGround, start: number, goal: number, { groupX, groupY }: LargeOrder, isCenter: boolean): boolean {
+  attackPos.x = groupX
+  attackPos.y = groupY
+  const sheet = ground.map.sheetOf(goal)
+  const middle = largeCellOf(ground, sheet.layer, attackPos, isCenter, partOf(ground, start))
+  if (middle < 0 || apart(ground, start, goal) <= NEAR || !findTrace(ground, start, middle)) return false
+  let last = 0
+  while (last < traceCount && (ground.map.sheetOf(trace[last]!) !== sheet || apart(ground, trace[last]!, goal) > NEAR)) ++last
+  if (last === traceCount) return false
+  putAside(0, last + 1)
+  if (!traceNear(ground, trace[last]!, goal)) return false
+  join(true)
+  return true
 }
 /**
  * The cell of a unit, or if that is closed, as in a building where it unloads, the open one through which it comes out with the shortest way to the goal. -1: there is none near.
@@ -746,7 +766,7 @@ function wayCost(ground: LargeGround, cell: number, goal: number): number {
   if (straight <= STEP_STRAIGHT * NEAR || partOf(ground, goal) < 0) return straight
   const tile = tileOf(ground, cell)
   const place = placeOf(ground, cell)
-  const ways = gateWays(ground, goal, tile)
+  const ways = gateWays(ground, goal, tile, GOAL_SHIFT)
   const slot = firstGate(ground, ways, tile, place)
   return slot < 0 ? straight : ground.fields[tile]!.cost[slot << 8 | place]! + ways.cost[ground.tileGates[ground.tileFirst[tile]! + slot]!]!
 }
@@ -809,7 +829,7 @@ function aroundUnits(ground: LargeGround, obj: Object, isStart: boolean): void {
 }
 
 /** The trace as a path, pulled taut. It ends what noteUnits has begun. */
-function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, lane: number): Path {
+function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, order: LargeOrder | null): Path {
   const { pathfinder } = ground.map
   const path = Path.newInstance()
   path.appendNode(from, obj.getLayer())
@@ -821,7 +841,7 @@ function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boo
     let last = first
     while (last + 1 < traceCount && ground.map.sheetOf(trace[last + 1]!) === sheet) ++last
     pullTaut(ground, first, last)
-    if (lane > 0) takeLane(ground, sheet.height, sheet.firstCell, lane)
+    if (order && order.width > 0) takeLane(ground, sheet.height, sheet.firstCell, Math.min(order.width, WIDEST), order.rank)
     const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
     const begin = first === 0 ? isInOpen ? 1 : 0 : isMap ? 1 : 0
     const end = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
@@ -903,8 +923,8 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const isOnWay = first < traceCount
   if (!isOnWay) first = (target.x - from.x) * (target.x - from.x) + (target.y - from.y) * (target.y - from.y) < reach * reach ? 0 : traceCount - 1
   // With a group behind it goes in deeper.
-  const ai = obj.getAIUpdateInterface()!
-  if (isOnWay && victim && ai.m_depthFor === victim.getID()) for (let deeper = ai.m_depth; deeper > 0 && first + 1 < traceCount && reaches(trace[first + 1]!); deeper--) ++first
+  const order = obj.getAIUpdateInterface()!.m_largeOrder
+  if (isOnWay && victim && order?.victim === victim.getID()) for (let deeper = order.depth; deeper > 0 && first + 1 < traceCount && reaches(trace[first + 1]!); deeper--) ++first
   const place = trace[first]!
   const turn = Math.max(0, first - BEFORE)
   putAside(0, turn + 1)
@@ -924,7 +944,7 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   }
   if (traceTo(ground, trace[turn]!, choose)) {
     join(true)
-    return makePath(ground, obj, from, isCenter, 0)
+    return makePath(ground, obj, from, isCenter, null)
   }
   forgetUnits(ground)
   if (!isOnWay) return null
@@ -1096,7 +1116,7 @@ export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean
     return true
   }
   const tile = tileOf(ground, cell)
-  const slot = firstGate(ground, gateWays(ground, goal, tile), tile, placeOf(ground, cell))
+  const slot = firstGate(ground, gateWays(ground, goal, tile, GOAL_SHIFT), tile, placeOf(ground, cell))
   if (slot < 0) return false
   const { step, gate } = ground.fields[tile]!
   let place = placeOf(ground, cell)
@@ -1118,6 +1138,7 @@ export class LargeQueue {
   private ids: number[] = []
   private first = 0
   private readonly waiting = new Set<number>()
+  private pace = 0
   get size(): number { return this.waiting.size }
   add(id: number): void {
     if (this.waiting.has(id)) return
@@ -1126,12 +1147,12 @@ export class LargeQueue {
   }
   take(): number {
     const id = this.ids[this.first++]!
-    if (this.first === this.ids.length) this.ids.length = this.first = 0
+    if (this.first === this.ids.length) this.ids.length = this.first = this.pace = 0
     this.waiting.delete(id)
     return id
   }
-  /** So many get their way in one frame: thousands within a second. */
-  get share(): number { return Math.max(80, this.waiting.size >> 4) }
+  /** So many get their way in this frame: all that wait now within half a second. */
+  get share(): number { return this.pace = Math.max(this.pace, 80, Math.ceil(this.waiting.size / 15)) }
   /** But no more when the searches among those who stand around have looked at so many cells. */
   static readonly CELLS = 40000
 }
