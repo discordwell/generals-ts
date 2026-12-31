@@ -16,26 +16,91 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/BaikonurLaunchPower.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: BaikonurLaunchPower.cpp and BaikonurLaunchPower.h.
 
-import { Coord3D, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, SpecialPowerModule, SpecialPowerModuleData, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type Coord3D, type FieldParse, G, INI, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, SpecialPowerModule, SpecialPowerModuleData, StaticNameKey,
+  type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('BaikonurLaunchPower')
+
+const dataFieldParse: readonly FieldParse<BaikonurLaunchPowerModuleData>[] = [
+  ['DetonationObject', INI.parseAsciiString, null, 'm_detonationObject'],
+  [null, null, null, 0],
+]
 
 export class BaikonurLaunchPowerModuleData extends SpecialPowerModuleData {
   m_detonationObject: string = ''
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SpecialPowerModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('BaikonurLaunchPowerModuleData::buildFieldParse') }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    SpecialPowerModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Triggers the beginning of the launch for the baikonur launch tower. This is used only by script to trigger the GLA end game. */
 export class BaikonurLaunchPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof SpecialPowerModule>)); untranslated('BaikonurLaunchPower::BaikonurLaunchPower') }
-  override destroy(): void { return untranslated('BaikonurLaunchPower::~BaikonurLaunchPower') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('BaikonurLaunchPower::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('BaikonurLaunchPower::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('BaikonurLaunchPower::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('BaikonurLaunchPower::xfer') }
-  override loadPostProcess(): void { return untranslated('BaikonurLaunchPower::loadPostProcess') }
-  getBaikonurLaunchPowerModuleData(): BaikonurLaunchPowerModuleData | null { return untranslated('BaikonurLaunchPower::getBaikonurLaunchPowerModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('BaikonurLaunchPower::friend_newModuleData') }
-  override doSpecialPower(commandOptions: number): void { return untranslated('BaikonurLaunchPower::doSpecialPower') }
-  override doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void { return untranslated('BaikonurLaunchPower::doSpecialPowerAtLocation') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BaikonurLaunchPower(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getBaikonurLaunchPowerModuleData(): BaikonurLaunchPowerModuleData { return this.getModuleData() as BaikonurLaunchPowerModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new BaikonurLaunchPowerModuleData()
+    if (ini) ini.initFromINIMultiProc(data, BaikonurLaunchPowerModuleData.buildFieldParse)
+    return data
+  }
+
+  override doSpecialPower(commandOptions: number): void {
+    if (this.getObject()!.isDisabled()) return
+
+    // call the base class action cause we are *EXTENDING* functionality
+    super.doSpecialPower(commandOptions)
+
+    this.getObject()!.setModelConditionState(ModelConditionFlagType.MODELCONDITION_DOOR_1_OPENING)
+  }
+
+  override doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void {
+    if (this.getObject()!.isDisabled()) return
+
+    const data = this.getBaikonurLaunchPowerModuleData()
+
+    // call the base class action cause we are *EXTENDING* functionality
+    super.doSpecialPowerAtLocation(loc, angle, commandOptions)
+
+    // Create the detonation
+    const thing = G.TheThingFactory!.findTemplate(data.m_detonationObject)
+    if (thing) {
+      const detonation = G.TheThingFactory!.newObject(thing, this.getObject()!.getTeam())
+      if (detonation) detonation.setPosition(loc)
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }

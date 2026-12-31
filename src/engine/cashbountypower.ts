@@ -16,28 +16,89 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/CashBountyPower.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: CashBountyPower.cpp and CashBountyPower.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, SpecialPowerModule, SpecialPowerModuleData, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, SpecialPowerModule, SpecialPowerModuleData, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('CashBountyPower')
+
+const dataFieldParse: readonly FieldParse<CashBountyPowerModuleData>[] = [
+  ['Bounty', INI.parsePercentToReal, null, 'm_defaultBounty'],
+  [null, null, null, 0],
+]
 
 export class CashBountyPowerModuleData extends SpecialPowerModuleData {
   m_defaultBounty: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SpecialPowerModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('CashBountyPowerModuleData::buildFieldParse') }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    SpecialPowerModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
 export class CashBountyPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof SpecialPowerModule>)); untranslated('CashBountyPower::CashBountyPower') }
-  override destroy(): void { return untranslated('CashBountyPower::~CashBountyPower') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('CashBountyPower::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('CashBountyPower::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('CashBountyPower::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('CashBountyPower::xfer') }
-  override loadPostProcess(): void { return untranslated('CashBountyPower::loadPostProcess') }
-  getCashBountyPowerModuleData(): CashBountyPowerModuleData | null { return untranslated('CashBountyPower::getCashBountyPowerModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('CashBountyPower::friend_newModuleData') }
-  override onObjectCreated(): void { return untranslated('CashBountyPower::onObjectCreated') }
-  override onSpecialPowerCreation(): void { return untranslated('CashBountyPower::onSpecialPowerCreation') }
-  override doSpecialPower(commandOptions: number): void { return untranslated('CashBountyPower::doSpecialPower') }
-  findBounty(): number { return untranslated('CashBountyPower::findBounty') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CashBountyPower(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getCashBountyPowerModuleData(): CashBountyPowerModuleData { return this.getModuleData() as CashBountyPowerModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new CashBountyPowerModuleData()
+    if (ini) ini.initFromINIMultiProc(data, CashBountyPowerModuleData.buildFieldParse)
+    return data
+  }
+
+  override onObjectCreated(): void {
+    const controller = this.getObject()!.getControllingPlayer()
+    if (controller && controller.hasScience(this.getRequiredScience())) {
+      const bounty = this.findBounty()
+      if (bounty > controller.getCashBounty()) controller.setCashBounty(bounty)
+    }
+  }
+
+  findBounty(): number {
+    return this.getCashBountyPowerModuleData().m_defaultBounty
+  }
+
+  /** This is called when you are a finished game object */
+  override onSpecialPowerCreation(): void {
+    super.onSpecialPowerCreation()
+
+    const controller = this.getObject()!.getControllingPlayer()
+    if (controller) {
+      const bounty = this.findBounty()
+      if (bounty > controller.getCashBounty()) controller.setCashBounty(bounty)
+    }
+  }
+
+  override doSpecialPower(commandOptions: number): void {}
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }

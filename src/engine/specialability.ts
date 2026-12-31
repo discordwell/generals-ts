@@ -16,25 +16,79 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SpecialAbility.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SpecialAbility.cpp and SpecialAbility.h.
 
-import { Coord3D, INI, Module, ModuleData, NameKeyType, Object, SpecialPowerModule, SpecialPowerModuleData, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type Coord3D, type INI, type Module, type ModuleData, type NameKeyType, type Object, SpecialPowerModule, SpecialPowerModuleData, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
 
-export class SpecialAbilityModuleData extends SpecialPowerModuleData {
+const nk = new StaticNameKey('SpecialAbility')
 
-}
+export class SpecialAbilityModuleData extends SpecialPowerModuleData {}
 
+/** This is the class that handles processing of any special attack from a unit. There are many different styles and rules for various attacks. */
 export class SpecialAbility extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof SpecialPowerModule>)); untranslated('SpecialAbility::SpecialAbility') }
-  override destroy(): void { return untranslated('SpecialAbility::~SpecialAbility') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SpecialAbility::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SpecialAbility::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SpecialAbility::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SpecialAbility::xfer') }
-  override loadPostProcess(): void { return untranslated('SpecialAbility::loadPostProcess') }
-  getSpecialAbilityModuleData(): SpecialAbilityModuleData | null { return untranslated('SpecialAbility::getSpecialAbilityModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SpecialAbility::friend_newModuleData') }
-  override doSpecialPowerAtObject(obj: Object | null, commandOptions: number): void { return untranslated('SpecialAbility::doSpecialPowerAtObject') }
-  override doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void { return untranslated('SpecialAbility::doSpecialPowerAtLocation') }
-  override doSpecialPower(commandOptions: number): void { return untranslated('SpecialAbility::doSpecialPower') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialAbility(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSpecialAbilityModuleData(): SpecialAbilityModuleData { return this.getModuleData() as SpecialAbilityModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SpecialAbilityModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SpecialAbilityModuleData.buildFieldParse)
+    return data
+  }
+
+  override doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void {
+    if (this.getObject()!.isDisabled()) return
+
+    // sanity
+    if (loc === null) return
+
+    // call the base class action cause we are *EXTENDING* functionality
+    super.doSpecialPowerAtLocation(loc, angle, commandOptions)
+  }
+
+  override doSpecialPowerAtObject(obj: Object | null, commandOptions: number): void {
+    if (this.getObject()!.isDisabled()) return
+
+    if (!obj) return
+
+    // call the base class action cause we are *EXTENDING* functionality
+    super.doSpecialPowerAtObject(obj, commandOptions)
+  }
+
+  override doSpecialPower(commandOptions: number): void {
+    if (this.getObject()!.isDisabled()) return
+
+    // call the base class action cause we are *EXTENDING* functionality
+    super.doSpecialPower(commandOptions)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }
