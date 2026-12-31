@@ -28,7 +28,7 @@
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3, with films that keep their proportions there.
 
 import {
-  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3D8, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
+  CellShroudStatus, ClipLine2D, Clock, type Coord3D, Crate, D3D8, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
   DynamicGameLODLevel, File_access, G, GameMakeColor, ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D,
   PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
   SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
@@ -283,6 +283,7 @@ export class W3DDisplay extends Display {
 
     this.m_isClippedEnabled = false
 
+    Crate.renew?.()
     // release any unused assets from W3D
     W3DDisplay.m_assetManager!.Release_Unused_Assets()
 

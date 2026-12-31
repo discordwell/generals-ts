@@ -21,7 +21,7 @@ export class CratePlayer implements CrateHere {
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) {
     this.gl = gl
     this.module = module
-    void new Drawing(gl, module) // Whoever cannot make one says so now.
+    new Drawing(gl, module).destroy() // Whoever cannot make one says so now.
   }
 
   private get now(): Drawing | null { return this.gl.isContextLost() ? (this.drawing = null) : this.drawing }
@@ -29,8 +29,9 @@ export class CratePlayer implements CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void {
     this.isNew = true
     const name = TOLD[what]!
-    if (name === TOLD[TELL.RESTART]) this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
-    else this.now?.tell(name, number, bytes)
+    if (name !== TOLD[TELL.RESTART]) return this.now?.tell(name, number, bytes)
+    this.now?.destroy()
+    this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
   }
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.now?.addTexture(number, texture, isFlat, filters) }
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number): void { this.now?.drawGround(part, turn, numbers, phase) }

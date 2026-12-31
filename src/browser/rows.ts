@@ -150,8 +150,9 @@ export class CrateRows implements Rows {
 /** It is loaded now, if it was not. */
 const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_Texture() as unknown as Recorded | null
 
-/** Once more after the card was lost. */
+/** Once more behind each game, and after the card was lost. */
 export function installRows(tape: Recorder): void {
+  Crate.renew = () => installRows(tape)
   Crate.rows = new CrateRows(tape)
   Crate.ground = new CrateGround(tape)
   Crate.trees = new CrateTrees(tape)

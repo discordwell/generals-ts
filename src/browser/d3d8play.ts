@@ -251,7 +251,10 @@ export class Player {
         }
         case OP.CRATE: {
           const from = w[at + 4]!
-          if (w[at] === TELL.RESTART) this.larger?.dropSkins()
+          if (w[at] === TELL.RESTART) {
+            this.larger?.dropSkins()
+            this.flat.clear()
+          }
           this.crate?.take(w[at]!, w[at + 1]!, pieces[w[at + 3]!]!.u8.subarray(from, from + w[at + 2]!))
           ;(this.device as Device | null)?.forgetBindings()
           break

@@ -84,6 +84,8 @@ export interface TreeRows {
 }
 
 export const Crate = {
+  /** It forgets all that it knows. The next game has other models, and lets the textures of this one go. */
+  renew: null as (() => void) | null,
   rows: null as Rows | null,
   ground: null as GroundRows | null,
   trees: null as TreeRows | null,

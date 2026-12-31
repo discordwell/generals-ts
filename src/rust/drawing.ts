@@ -59,6 +59,8 @@ export class Drawing {
   private readonly crate: Exports
   /** Of WebGL, by the numbers that the crate knows them by */
   private readonly objects: unknown[] = [null]
+  /** Those that somebody else has made. */
+  private readonly borrowed = new Set<WebGLTexture>()
 
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
     this.gl = gl
@@ -69,6 +71,21 @@ export class Drawing {
     const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects, onBound) })
     this.crate = crate = instance.exports as unknown as Exports
     crate._initialize?.()
+  }
+
+  /** Gives back what it has on the card. Nothing may be asked of it behind that. */
+  destroy(): void {
+    const { gl } = this
+    for (const object of this.objects) {
+      if (object instanceof WebGLTexture) {
+        if (!this.borrowed.has(object)) gl.deleteTexture(object)
+      } else if (object instanceof WebGLBuffer) gl.deleteBuffer(object)
+      else if (object instanceof WebGLVertexArrayObject) gl.deleteVertexArray(object)
+      else if (object instanceof WebGLProgram) gl.deleteProgram(object)
+      else if (object instanceof WebGLFramebuffer) gl.deleteFramebuffer(object)
+      else if (object instanceof WebGLRenderbuffer) gl.deleteRenderbuffer(object)
+    }
+    this.objects.length = 1
   }
 
   private put(...parts: (Uint32Array | Float32Array | Uint8Array)[]): void {
@@ -108,6 +125,7 @@ export class Drawing {
   /** The same for a texture that is on the card already, by its filters for smaller and larger ones and what is beyond its edges. A flat one is no array of layers and stays its owner's: the shroud. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, [minFilter, magFilter, wrapU, wrapV]: Iterable<number>): void {
     const { gl } = this, target = isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY
+    if (isFlat) this.borrowed.add(texture)
     gl.bindTexture(target, texture)
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, minFilter!)
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, magFilter!)
