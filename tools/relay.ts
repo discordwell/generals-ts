@@ -58,9 +58,13 @@ const STAY = 3
 function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 16)}Z ${line}`
   console.log(text)
-  mkdirSync(place, { recursive: true })
-  if (existsSync(LOG) && statSync(LOG).size > LOG_SIZE) renameSync(LOG, `${LOG}.old`)
-  appendFileSync(LOG, `${text}\n`)
+  try {
+    mkdirSync(place, { recursive: true })
+    if (existsSync(LOG) && statSync(LOG).size > LOG_SIZE) renameSync(LOG, `${LOG}.old`)
+    appendFileSync(LOG, `${text}\n`)
+  } catch (error) {
+    console.error(error) // A full disk ends no games.
+  }
 }
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -129,6 +133,7 @@ class Worker {
     this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, ...(isProxied ? ['--proxy'] : [])], {
       cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
+    this.child.on('error', () => {}) // What cannot be told to one that has just ended.
     this.child.on('message', (message: FromVersion) => {
       this.heardAt = Date.now()
       if (message.kind !== 'count') return
@@ -348,6 +353,8 @@ async function serve(port: number, isProxied: boolean): Promise<void> {
     socket.on('error', () => {}).once('data', () => void front.update().catch(reason).then(said => socket.end(said)))
   }), DOOR)
   log(`starts on port ${port}`)
+  // Whatever goes wrong with one of them, the games of the others go on.
+  process.on('uncaughtException', error => log(`a fault: ${reason(error)}`))
   const commit = git('rev-parse', 'HEAD')
   for (const name of readdirSync(place)) if (/^[0-9a-f]{40}$/.test(name) && name !== commit) drop(name)
   await make(commit)
@@ -377,6 +384,7 @@ ExecStart=${quoted}
 Environment="PATH=${process.env.PATH}"
 Restart=always
 RestartSec=2
+OOMPolicy=continue
 NoNewPrivileges=yes
 
 [Install]
