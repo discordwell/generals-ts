@@ -26,6 +26,11 @@ const NOSYS = 52
 /** EAGAIN: std::thread::Builder::spawn gives an error then. */
 const NO_THREAD = -6
 
+function sleep(milliseconds: number): void {
+  if (typeof SharedArrayBuffer !== 'undefined') return void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
+  for (const end = performance.now() + milliseconds; performance.now() < end;);
+}
+
 type Imports = Record<string, Record<string, WebAssembly.ImportValue>>
 type Call = (...words: number[]) => number
 
@@ -83,6 +88,17 @@ export function systemFor(module: WebAssembly.Module, memory: () => WebAssembly.
       return OK
     },
     sched_yield: () => OK,
+    /** The library asks for it only to sleep: one subscription of a clock comes, and one event goes. */
+    poll_oneoff(subscription, event, _count, written) {
+      const now = view()
+      const isMoment = (now.getUint16(subscription! + 40, true) & 1) !== 0
+      const time = Number(now.getBigUint64(subscription! + 24, true) / 1000n) / 1000
+      sleep(isMoment ? time - Number(nanoseconds(now.getUint32(subscription! + 16, true)) / 1000n) / 1000 : time)
+      new Uint8Array(memory().buffer, event, 32).fill(0)
+      now.setBigUint64(event!, now.getBigUint64(subscription!, true), true)
+      now.setUint32(written!, 1, true)
+      return OK
+    },
     proc_exit(code) {
       throw new Exit(code!)
     },

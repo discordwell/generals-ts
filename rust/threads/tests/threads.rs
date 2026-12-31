@@ -48,6 +48,13 @@ fn work_within_work_goes_on_the_same_thread() {
     assert_eq!(sum.load(Relaxed), 100);
 }
 
+#[test]
+fn a_thread_can_sleep() {
+    let start = std::time::Instant::now();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert!((30..3000).contains(&start.elapsed().as_millis()));
+}
+
 /// WebAssembly has no way to go on after a panic.
 #[cfg(not(target_family = "wasm"))]
 #[test]
@@ -77,5 +84,10 @@ fn what_lives_beside_carries_out_its_orders_in_turn() {
             });
         }
         assert_eq!(heard.recv().unwrap(), (0..100).collect::<Vec<_>>());
+        for _ in 0..1000 {
+            list.tell(|list| list.clear());
+            list.wait();
+            assert!(list.is_idle());
+        }
     }
 }

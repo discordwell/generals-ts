@@ -1,10 +1,10 @@
 //! Something that lives on a thread of its own and is told what to do, or on the caller's where there is no other.
 
+use std::hint::spin_loop;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{Sender, channel};
-use std::thread::{Builder, sleep};
-use std::time::Duration;
+use std::thread::Builder;
 
 type Order<T> = Box<dyn FnOnce(&mut T) + Send>;
 
@@ -50,9 +50,13 @@ impl<T: 'static> Beside<T> {
     }
 
     /// Until it has done all that it was told: for the end of a program.
-    pub fn wait(&self) {
+    pub fn wait(&mut self) {
+        let (done, heard) = channel();
+        self.tell(move |_| done.send(()).expect("somebody waits"));
+        heard.recv().expect("the thread beside has failed");
+        // That order itself is still open for a moment.
         while !self.is_idle() {
-            sleep(Duration::from_millis(1));
+            spin_loop();
         }
     }
 

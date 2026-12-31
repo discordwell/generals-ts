@@ -1,9 +1,7 @@
-//! What the page calls, always on the same thread: src/rust/page.ts. It asks for `room`, writes there what it has to say, and calls one of the others.
+//! The engine for the page: what src/rust/page.ts calls, always on the same thread. It asks for `room`, writes there what it has to say, and calls one of the others.
 
-use crate::page::PlayersFolder;
-use crate::{Engine, Words};
+use engine::{Engine, Words};
 use std::cell::RefCell;
-use std::sync::Arc;
 
 #[derive(Default)]
 struct Called {
@@ -33,7 +31,7 @@ extern "C" fn room(size: usize) -> *mut u8 {
 extern "C" fn start() {
     CALLED.with_borrow_mut(|called| {
         let words = Words::new(&String::from_utf8_lossy(&called.room));
-        called.engine = Some(Engine::start(words, [Arc::new(PlayersFolder(0)), Arc::new(PlayersFolder(1))]));
+        called.engine = Some(Engine::start(words, page::folders()));
     });
 }
 

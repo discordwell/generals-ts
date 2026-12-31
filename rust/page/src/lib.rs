@@ -1,6 +1,9 @@
-//! What the engine asks of the page. The other side is src/rust/page.ts, which knows the same names. Every thread may do so.
+//! What a program asks of the page, or natively of the machine: the player's folders, and somebody who hears what it says. Every thread may do so. The other side is src/rust/functions.ts, in Node as well.
 
-/// Tells the page something. The kinds, and what stands in them, are in src/rust/page.ts. Natively it is printed.
+use files::Disk;
+use std::sync::Arc;
+
+/// Tells the page something. The kinds, and what stands in them, are in src/browser/page/worker.ts. Natively it is printed.
 pub fn say(kind: &str, data: &[u8]) {
     #[cfg(target_family = "wasm")]
     // SAFETY: the page only reads, and is done when the call returns.
@@ -21,12 +24,19 @@ unsafe extern "C" {
     fn read_file(folder: u32, path: *const u8, path_size: usize, offset: f64, into: *mut u8, size: usize) -> usize;
 }
 
-/// The folder of a game that the player has chosen: 0 of the game that is played, 1 of Generals beside Zero Hour.
-#[cfg(target_family = "wasm")]
-pub struct PlayersFolder(pub u32);
+/// The folders of the player: of the game that is played, and of Generals beside Zero Hour. Outside of the page they are ZEROHOUR and GENERALS in the environment.
+pub fn folders() -> [Arc<dyn Disk>; 2] {
+    #[cfg(target_family = "wasm")]
+    return [Arc::new(PlayersFolder(0)), Arc::new(PlayersFolder(1))];
+    #[cfg(not(target_family = "wasm"))]
+    ["ZEROHOUR", "GENERALS"].map(|name| -> Arc<dyn Disk> { files::Folder::new(std::env::var_os(name).unwrap_or_default()) })
+}
 
 #[cfg(target_family = "wasm")]
-impl files::Disk for PlayersFolder {
+struct PlayersFolder(u32);
+
+#[cfg(target_family = "wasm")]
+impl Disk for PlayersFolder {
     /// The page gives a line for each: folder or not, size, time, name.
     fn list(&self, path: &str) -> Vec<files::DiskEntry> {
         // SAFETY: the page only reads.

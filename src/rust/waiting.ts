@@ -9,7 +9,8 @@ const WAITS = 1
 const CALLED = 2
 
 export function waitingRoom(helpers: number): Int32Array {
-  const room = new Int32Array(new SharedArrayBuffer((FIRST + helpers * SIZE) * 4))
+  const size = (FIRST + helpers * SIZE) * 4
+  const room = new Int32Array(helpers === 0 ? new ArrayBuffer(size) : new SharedArrayBuffer(size)) // A page that may not share has neither the one nor the other.
   room[NEXT] = 1
   return room
 }

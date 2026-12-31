@@ -86,16 +86,16 @@ export function sendFile(file: string, request: IncomingMessage, response: Serve
   pipeline(createReadStream(file, { start, end: end - 1 }), response, () => {}) // A browser may turn away before the end.
 }
 
+/** All files in the folder and below. */
+export const filesIn = (folder: string): { path: string; size: number; time: number }[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(name => {
+  const stats = statSync(join(folder, name), { throwIfNoEntry: false })
+  return stats?.isFile() ? [{ path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs }] : []
+})
+
 /** Hands out the page on this machine alone, with rooms for games against each other, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository. */
 export async function serve(port: number, games: string | null = null, maps?: string): Promise<{ address: string; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
-  const names = new Map<string, { path: string; size: number; time: number }>()
-  if (games !== null) {
-    for (const name of readdirSync(games, { recursive: true, encoding: 'utf8' })) {
-      const stats = statSync(join(games, name), { throwIfNoEntry: false })
-      if (stats?.isFile()) names.set(name.replaceAll(sep, '/'), { path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs })
-    }
-  }
+  const names = new Map(games === null ? [] : filesIn(games).map(file => [file.path, file]))
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)

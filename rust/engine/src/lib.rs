@@ -1,14 +1,9 @@
-//! The engine as a whole: what the page (src/rust/page.ts) or a native program (main.rs) starts and drives.
+//! The engine as a whole: what the page (through the crate `web`) or a program without a picture (main.rs) starts and drives.
 //!
 //! The picture is drawn on the thread that calls, and the logic has one of its own beside it where there are several.
 
-#[cfg(target_family = "wasm")]
-mod exports;
-mod page;
-
-pub use page::say;
-
 use files::Disk;
+use page::say;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use threads::{Beside, Threads};
@@ -87,7 +82,7 @@ impl Engine {
     }
 
     /// Until all that was said has been answered.
-    pub fn wait(&self) {
+    pub fn wait(&mut self) {
         self.logic.wait();
     }
 

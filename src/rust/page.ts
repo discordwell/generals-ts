@@ -1,12 +1,14 @@
 // The worker in which the engine in Rust runs. It has the same letters with the page as the one with the engine in TypeScript, src/browser/page/worker.ts: the page does not know which one it has.
 // Rust gets a letter as lines NAME=VALUE (rust/engine/src/lib.rs, Words) and writes its own as JSON.
 
+import { filesFolder } from '../browser/disk.ts'
 import { linkTo } from '../browser/link.ts'
 import { canDraw } from '../browser/page/candraw.ts'
 import type { Failure, Start, Tick, Times } from '../browser/page/worker.ts'
-import { engineFunctions, type Letter, type Share } from './functions.ts'
+import { pageFunctions, type Letter } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
+import type { Share } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -89,11 +91,11 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   gl.clearColor(0.1, 0.2, 0.1, 1)
 
   const module = await compiled
-  const share: Share = { folders: isGenerals ? [generals, []] : [zeroHour, generals] }
+  const share: Share = isGenerals ? [generals, []] : [zeroHour, generals]
   // The logic has a thread of its own, and the picture stays on this one.
   const helpers = isThreaded(module) ? Array.from({ length: threads }, () => helperFrom(new URL(RUST.helper, self.location.href).href)) : []
   const program = await load(module, { words: ['engine'], print }, helpers, {
-    share, functions: memory => engineFunctions(share, memory, heard), onSaid: letter => heard(letter as Letter), onFailed: failed,
+    share, functions: memory => pageFunctions(share.map(filesFolder), memory, heard), onSaid: letter => heard(letter as Letter), onFailed: failed,
   })
   const exports = program.exports as unknown as Exports
   initialize(program)
