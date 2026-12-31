@@ -16,17 +16,52 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ShroudCrateCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ShroudCrateCollide.cpp and ShroudCrateCollide.h.
 
-import { CrateCollide, Module, ModuleData, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  CrateCollide, G, type Module, type ModuleData, type NameKeyType, type Object, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
 
+const nk = new StaticNameKey('ShroudCrateCollide')
+
+/** A crate that clears the shroud for the pickerupper */
 export class ShroudCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CrateCollide>)); untranslated('ShroudCrateCollide::ShroudCrateCollide') }
-  override destroy(): void { return untranslated('ShroudCrateCollide::~ShroudCrateCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ShroudCrateCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ShroudCrateCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ShroudCrateCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ShroudCrateCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('ShroudCrateCollide::loadPostProcess') }
-  override executeCrateBehavior(other: Object | null): boolean { return untranslated('ShroudCrateCollide::executeCrateBehavior') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ShroudCrateCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override executeCrateBehavior(other: Object): boolean {
+    const cratePlayer = other.getControllingPlayer()!
+    G.ThePartitionManager!.revealMapForPlayer(cratePlayer.getPlayerIndex())
+
+    // Play a crate pickup sound.
+    const soundToPlay = G.TheAudio!.getMiscAudio()!.m_crateShroud.clone()
+    soundToPlay.setObjectID(other.getID())
+    G.TheAudio!.addAudioEvent(soundToPlay)
+
+    return true
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

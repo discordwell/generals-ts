@@ -16,27 +16,132 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SabotageSupplyCenterCrateCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SabotageSupplyCenterCrateCollide.cpp and SabotageSupplyCenterCrateCollide.h.
 
-import { CrateCollide, CrateCollideModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  Coord3D, CrateCollide, CrateCollide_SabotageVictimType, CrateCollideModuleData, EvaMessage, type FieldParse, G, GameMakeColor, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse,
+  type NameKeyType, type Object, Relationship, StaticNameKey, type Thing, type Xfer, format, ref,
+} from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('SabotageSupplyCenterCrateCollide')
+
+const dataFieldParse: readonly FieldParse<SabotageSupplyCenterCrateCollideModuleData>[] = [
+  ['StealCashAmount', INI.parseUnsignedInt, null, 'm_stealCashAmount'],
+  [null, null, null, 0],
+]
 
 export class SabotageSupplyCenterCrateCollideModuleData extends CrateCollideModuleData {
-  m_stealCashAmount: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CrateCollideModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SabotageSupplyCenterCrateCollideModuleData::buildFieldParse') }
+  m_stealCashAmount = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CrateCollideModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** A crate (actually a saboteur - mobile crate) that steals cash from the target supply center. */
 export class SabotageSupplyCenterCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CrateCollide>)); untranslated('SabotageSupplyCenterCrateCollide::SabotageSupplyCenterCrateCollide') }
-  override destroy(): void { return untranslated('SabotageSupplyCenterCrateCollide::~SabotageSupplyCenterCrateCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SabotageSupplyCenterCrateCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SabotageSupplyCenterCrateCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SabotageSupplyCenterCrateCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SabotageSupplyCenterCrateCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('SabotageSupplyCenterCrateCollide::loadPostProcess') }
-  getSabotageSupplyCenterCrateCollideModuleData(): SabotageSupplyCenterCrateCollideModuleData | null { return untranslated('SabotageSupplyCenterCrateCollide::getSabotageSupplyCenterCrateCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SabotageSupplyCenterCrateCollide::friend_newModuleData') }
-  override isValidToExecute(other: Object | null): boolean { return untranslated('SabotageSupplyCenterCrateCollide::isValidToExecute') }
-  override executeCrateBehavior(other: Object | null): boolean { return untranslated('SabotageSupplyCenterCrateCollide::executeCrateBehavior') }
-  override isSabotageBuildingCrateCollide(): boolean { return untranslated('SabotageSupplyCenterCrateCollide::isSabotageBuildingCrateCollide') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageSupplyCenterCrateCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSabotageSupplyCenterCrateCollideModuleData(): SabotageSupplyCenterCrateCollideModuleData { return this.getModuleData() as SabotageSupplyCenterCrateCollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SabotageSupplyCenterCrateCollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SabotageSupplyCenterCrateCollideModuleData.buildFieldParse)
+    return data
+  }
+
+  override isValidToExecute(other: Object | null): boolean {
+    // Extend functionality.
+    if (!super.isValidToExecute(other)) return false
+
+    // Can't sabotage dead structures
+    if (other!.isEffectivelyDead()) return false
+
+    // We can only sabotage supply centers.
+    if (!other!.isKindOf(KindOfType.KINDOF_FS_SUPPLY_CENTER)) return false
+
+    // Can only sabotage enemy buildings.
+    const r = this.getObject()!.getRelationship(other)
+    if (r !== Relationship.ENEMIES) return false
+
+    return true
+  }
+
+  override executeCrateBehavior(other: Object): boolean {
+    // Check to make sure that the other object is also the goal object in the AIUpdateInterface
+    // in order to prevent an unintentional conversion simply by having the terrorist walk too close to it.
+    // Assume ai is valid because CrateCollide::isValidToExecute(other) checks it.
+    const obj = this.getObject()!
+    const ai = obj.getAIUpdateInterface()
+    if (ai && ai.getGoalObject() !== other) return false
+
+    G.TheRadar!.tryInfiltrationEvent(other)
+
+    this.doSabotageFeedbackFX(other, CrateCollide_SabotageVictimType.SAB_VICTIM_SUPPLY_CENTER)
+
+    // Steal cash!
+    const targetMoney = other.getControllingPlayer()!.getMoney()
+    const objectMoney = obj.getControllingPlayer()!.getMoney()
+    if (targetMoney && objectMoney) {
+      let cash = targetMoney.countMoney()
+      const desiredAmount = this.getSabotageSupplyCenterCrateCollideModuleData().m_stealCashAmount
+      // Check to see if they have the cash, otherwise, take the remainder!
+      cash = Math.min(desiredAmount, cash)
+      if (cash > 0) {
+        // Steal the cash
+        targetMoney.withdraw(cash)
+        objectMoney.deposit(cash)
+        const controller = obj.getControllingPlayer()
+        if (controller) controller.getScoreKeeper()!.addMoneyEarned(cash)
+
+        // Play the "cash stolen" EVA event if the local player is the victim!
+        if (other.isLocallyControlled()) G.TheEva!.setShouldPlay(EvaMessage.EVA_CashStolen)
+
+        // Display cash income floating over the about to be deleted saboteur.
+        let moneyString = format(G.TheGameText!.fetch('GUI:AddCash'), cash)
+        const pos = new Coord3D()
+        pos.set(obj.getPosition()!)
+        pos.z = fround(pos.z + 20) // add a little z to make it show up above the unit.
+        G.TheInGameUI!.addFloatingText(moneyString, pos, GameMakeColor(0, 255, 0, 255))
+
+        // Display cash lost floating over the target
+        moneyString = format(G.TheGameText!.fetch('GUI:LoseCash'), cash)
+        pos.set(other.getPosition()!)
+        pos.z = fround(pos.z + 30) // add a little z to make it show up above the unit.
+        G.TheInGameUI!.addFloatingText(moneyString, pos, GameMakeColor(255, 0, 0, 255))
+      } else {
+        if (other.isLocallyControlled()) G.TheEva!.setShouldPlay(EvaMessage.EVA_BuildingSabotaged)
+      }
+    }
+
+    return true
+  }
+
+  override isSabotageBuildingCrateCollide(): boolean { return true }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,26 +16,102 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SabotageSuperweaponCrateCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SabotageSuperweaponCrateCollide.cpp and SabotageSuperweaponCrateCollide.h.
 
-import { CrateCollide, CrateCollideModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  CrateCollide, CrateCollide_SabotageVictimType, CrateCollideModuleData, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
+  type Object, Relationship, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('SabotageSuperweaponCrateCollide')
+
+const dataFieldParse: readonly FieldParse<SabotageSuperweaponCrateCollideModuleData>[] = [
+  [null, null, null, 0],
+]
 
 export class SabotageSuperweaponCrateCollideModuleData extends CrateCollideModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CrateCollideModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SabotageSuperweaponCrateCollideModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CrateCollideModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** A crate (actually a saboteur - mobile crate) that resets a target superweapon. */
 export class SabotageSuperweaponCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CrateCollide>)); untranslated('SabotageSuperweaponCrateCollide::SabotageSuperweaponCrateCollide') }
-  override destroy(): void { return untranslated('SabotageSuperweaponCrateCollide::~SabotageSuperweaponCrateCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SabotageSuperweaponCrateCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SabotageSuperweaponCrateCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SabotageSuperweaponCrateCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SabotageSuperweaponCrateCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('SabotageSuperweaponCrateCollide::loadPostProcess') }
-  getSabotageSuperweaponCrateCollideModuleData(): SabotageSuperweaponCrateCollideModuleData | null { return untranslated('SabotageSuperweaponCrateCollide::getSabotageSuperweaponCrateCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SabotageSuperweaponCrateCollide::friend_newModuleData') }
-  override isValidToExecute(other: Object | null): boolean { return untranslated('SabotageSuperweaponCrateCollide::isValidToExecute') }
-  override executeCrateBehavior(other: Object | null): boolean { return untranslated('SabotageSuperweaponCrateCollide::executeCrateBehavior') }
-  override isSabotageBuildingCrateCollide(): boolean { return untranslated('SabotageSuperweaponCrateCollide::isSabotageBuildingCrateCollide') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageSuperweaponCrateCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSabotageSuperweaponCrateCollideModuleData(): SabotageSuperweaponCrateCollideModuleData { return this.getModuleData() as SabotageSuperweaponCrateCollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SabotageSuperweaponCrateCollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SabotageSuperweaponCrateCollideModuleData.buildFieldParse)
+    return data
+  }
+
+  override isValidToExecute(other: Object | null): boolean {
+    // Extend functionality.
+    if (!super.isValidToExecute(other)) return false
+
+    // Can't sabotage dead structures
+    if (other!.isEffectivelyDead()) return false
+
+    // We can only sabotage superweapon structures.
+    if (!other!.isKindOf(KindOfType.KINDOF_FS_SUPERWEAPON) && !other!.isKindOf(KindOfType.KINDOF_FS_STRATEGY_CENTER)) return false
+
+    // Can only sabotage enemy buildings.
+    const r = this.getObject()!.getRelationship(other)
+    if (r !== Relationship.ENEMIES) return false
+
+    return true
+  }
+
+  override executeCrateBehavior(other: Object): boolean {
+    // Check to make sure that the other object is also the goal object in the AIUpdateInterface
+    // in order to prevent an unintentional conversion simply by having the terrorist walk too close to it.
+    // Assume ai is valid because CrateCollide::isValidToExecute(other) checks it.
+    const obj = this.getObject()!
+    const ai = obj.getAIUpdateInterface()
+    if (ai && ai.getGoalObject() !== other) return false
+
+    G.TheRadar!.tryInfiltrationEvent(other)
+
+    this.doSabotageFeedbackFX(other, CrateCollide_SabotageVictimType.SAB_VICTIM_SUPERWEAPON)
+
+    // When the sabotage occurs, play the appropriate EVA event if the local player is the victim!
+    if (other.isLocallyControlled()) G.TheEva!.setShouldPlay(EvaMessage.EVA_BuildingSabotaged)
+
+    // Reset ALL special powers!
+    for (const m of other.getBehaviorModules()) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+      sp.startPowerRecharge()
+    }
+
+    return true
+  }
+
+  override isSabotageBuildingCrateCollide(): boolean { return true }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
