@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/AutoDepositUpdate.h. Take this line away when the file is translated.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Player, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Player, type Ref, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
 
 export class upgradePair {
   type: string = ''
@@ -53,4 +53,4 @@ export class AutoDepositUpdate extends UpdateModule {
   getUpgradedSupplyBoost(): number { return untranslated('AutoDepositUpdate::getUpgradedSupplyBoost') }
 }
 
-export function parseUpgradePair(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('parseUpgradePair') }
+export function parseUpgradePair(ini: INI, instance: unknown, store: Ref<upgradePair[]>, userData: unknown): void { return untranslated('parseUpgradePair') }

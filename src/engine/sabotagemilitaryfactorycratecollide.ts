@@ -16,27 +16,95 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SabotageMilitaryFactoryCrateCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SabotageMilitaryFactoryCrateCollide.cpp and SabotageMilitaryFactoryCrateCollide.h.
 
-import { CrateCollide, CrateCollideModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  CrateCollide, CrateCollideModuleData, CrateCollide_SabotageVictimType, DisabledType, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, Relationship,
+  StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('SabotageMilitaryFactoryCrateCollide')
+
+const dataFieldParse: readonly FieldParse<SabotageMilitaryFactoryCrateCollideModuleData>[] = [
+  ['SabotageDuration', INI.parseDurationUnsignedInt, null, 'm_sabotageFrames'],
+  [null, null, null, 0],
+]
 
 export class SabotageMilitaryFactoryCrateCollideModuleData extends CrateCollideModuleData {
-  m_sabotageFrames: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CrateCollideModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SabotageMilitaryFactoryCrateCollideModuleData::buildFieldParse') }
+  m_sabotageFrames = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CrateCollideModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** A crate (actually a saboteur - mobile crate) that temporarily disables a barracks, war factory or airfield. */
 export class SabotageMilitaryFactoryCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CrateCollide>)); untranslated('SabotageMilitaryFactoryCrateCollide::SabotageMilitaryFactoryCrateCollide') }
-  override destroy(): void { return untranslated('SabotageMilitaryFactoryCrateCollide::~SabotageMilitaryFactoryCrateCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SabotageMilitaryFactoryCrateCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SabotageMilitaryFactoryCrateCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SabotageMilitaryFactoryCrateCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SabotageMilitaryFactoryCrateCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('SabotageMilitaryFactoryCrateCollide::loadPostProcess') }
-  getSabotageMilitaryFactoryCrateCollideModuleData(): SabotageMilitaryFactoryCrateCollideModuleData | null { return untranslated('SabotageMilitaryFactoryCrateCollide::getSabotageMilitaryFactoryCrateCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SabotageMilitaryFactoryCrateCollide::friend_newModuleData') }
-  override isValidToExecute(other: Object | null): boolean { return untranslated('SabotageMilitaryFactoryCrateCollide::isValidToExecute') }
-  override executeCrateBehavior(other: Object | null): boolean { return untranslated('SabotageMilitaryFactoryCrateCollide::executeCrateBehavior') }
-  override isSabotageBuildingCrateCollide(): boolean { return untranslated('SabotageMilitaryFactoryCrateCollide::isSabotageBuildingCrateCollide') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
+  override destroy(): void { super.destroy() }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageMilitaryFactoryCrateCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSabotageMilitaryFactoryCrateCollideModuleData(): SabotageMilitaryFactoryCrateCollideModuleData { return this.getModuleData() as SabotageMilitaryFactoryCrateCollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SabotageMilitaryFactoryCrateCollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SabotageMilitaryFactoryCrateCollideModuleData.buildFieldParse)
+    return data
+  }
+
+  override isSabotageBuildingCrateCollide(): boolean { return true }
+
+  override isValidToExecute(other: Object | null): boolean {
+    if (!super.isValidToExecute(other)) return false
+
+    // Can't sabotage dead structures
+    if (other!.isEffectivelyDead()) return false
+
+    // Can't sabotage that!
+    if (other!.isKindOf(KindOfType.KINDOF_AIRCRAFT_CARRIER)) return false
+
+    // We can only sabotage military factory buildings.
+    if (!other!.isKindOf(KindOfType.KINDOF_FS_BARRACKS) && !other!.isKindOf(KindOfType.KINDOF_FS_WARFACTORY) && !other!.isKindOf(KindOfType.KINDOF_FS_AIRFIELD)) return false
+
+    // Can only sabotage enemy buildings.
+    const r = this.getObject()!.getRelationship(other)
+    if (r !== Relationship.ENEMIES) return false
+
+    return true
+  }
+
+  override executeCrateBehavior(other: Object | null): boolean {
+    // Check to make sure that the other object is also the goal object in the AIUpdateInterface
+    // in order to prevent an unintentional conversion simply by having the terrorist walk too close
+    // to it.
+    const obj = this.getObject()!
+    const ai = obj.getAIUpdateInterface()
+    if (ai && ai.getGoalObject() !== other) return false
+
+    G.TheRadar!.tryInfiltrationEvent(other)
+
+    this.doSabotageFeedbackFX(other, CrateCollide_SabotageVictimType.SAB_VICTIM_MILITARY_FACTORY)
+
+    // When the sabotage occurs, play the appropriate EVA
+    // event if the local player is the victim!
+    if (other!.isLocallyControlled()) G.TheEva!.setShouldPlay(EvaMessage.EVA_BuildingSabotaged)
+
+    const frame = (G.TheGameLogic!.getFrame() + this.getSabotageMilitaryFactoryCrateCollideModuleData().m_sabotageFrames) >>> 0
+    other!.setDisabledUntil(DisabledType.DISABLED_HACKED, frame)
+
+    return true
+  }
+
+  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void { super.loadPostProcess() }
 }

@@ -16,26 +16,92 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SabotageCommandCenterCrateCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SabotageCommandCenterCrateCollide.cpp and SabotageCommandCenterCrateCollide.h.
 
-import { CrateCollide, CrateCollideModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  CrateCollide, CrateCollideModuleData, CrateCollide_SabotageVictimType, EvaMessage, type FieldParse, G, type INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, Relationship,
+  StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('SabotageCommandCenterCrateCollide')
+
+const dataFieldParse: readonly FieldParse<SabotageCommandCenterCrateCollideModuleData>[] = [
+  [null, null, null, 0],
+]
 
 export class SabotageCommandCenterCrateCollideModuleData extends CrateCollideModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CrateCollideModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SabotageCommandCenterCrateCollideModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CrateCollideModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** A crate (actually a saboteur - mobile crate) that resets the timers of all special powers of a command center. */
 export class SabotageCommandCenterCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CrateCollide>)); untranslated('SabotageCommandCenterCrateCollide::SabotageCommandCenterCrateCollide') }
-  override destroy(): void { return untranslated('SabotageCommandCenterCrateCollide::~SabotageCommandCenterCrateCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SabotageCommandCenterCrateCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SabotageCommandCenterCrateCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SabotageCommandCenterCrateCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SabotageCommandCenterCrateCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('SabotageCommandCenterCrateCollide::loadPostProcess') }
-  getSabotageCommandCenterCrateCollideModuleData(): SabotageCommandCenterCrateCollideModuleData | null { return untranslated('SabotageCommandCenterCrateCollide::getSabotageCommandCenterCrateCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SabotageCommandCenterCrateCollide::friend_newModuleData') }
-  override isValidToExecute(other: Object | null): boolean { return untranslated('SabotageCommandCenterCrateCollide::isValidToExecute') }
-  override executeCrateBehavior(other: Object | null): boolean { return untranslated('SabotageCommandCenterCrateCollide::executeCrateBehavior') }
-  override isSabotageBuildingCrateCollide(): boolean { return untranslated('SabotageCommandCenterCrateCollide::isSabotageBuildingCrateCollide') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
+  override destroy(): void { super.destroy() }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageCommandCenterCrateCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSabotageCommandCenterCrateCollideModuleData(): SabotageCommandCenterCrateCollideModuleData { return this.getModuleData() as SabotageCommandCenterCrateCollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SabotageCommandCenterCrateCollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SabotageCommandCenterCrateCollideModuleData.buildFieldParse)
+    return data
+  }
+
+  override isSabotageBuildingCrateCollide(): boolean { return true }
+
+  override isValidToExecute(other: Object | null): boolean {
+    if (!super.isValidToExecute(other)) return false
+
+    // Can't sabotage dead structures
+    if (other!.isEffectivelyDead()) return false
+
+    if (!other!.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) return false
+
+    // Can only sabotage enemy buildings.
+    const r = this.getObject()!.getRelationship(other)
+    if (r !== Relationship.ENEMIES) return false
+
+    return true
+  }
+
+  override executeCrateBehavior(other: Object | null): boolean {
+    // Check to make sure that the other object is also the goal object in the AIUpdateInterface
+    // in order to prevent an unintentional conversion simply by having the terrorist walk too close
+    // to it.
+    const obj = this.getObject()!
+    const ai = obj.getAIUpdateInterface()
+    if (ai && ai.getGoalObject() !== other) return false
+
+    G.TheRadar!.tryInfiltrationEvent(other)
+
+    this.doSabotageFeedbackFX(other, CrateCollide_SabotageVictimType.SAB_VICTIM_COMMAND_CENTER)
+
+    // When the sabotage occurs, play the appropriate EVA
+    // event if the local player is the victim!
+    if (other!.isLocallyControlled()) G.TheEva!.setShouldPlay(EvaMessage.EVA_BuildingSabotaged)
+
+    // Reset ALL special powers!
+    for (const m of other!.getBehaviorModules()) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+      sp.startPowerRecharge()
+    }
+
+    return true
+  }
+
+  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void { super.loadPostProcess() }
 }
