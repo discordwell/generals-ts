@@ -25,7 +25,7 @@ import {
   AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList,
   Coord3D, type CRCStep, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions,
   G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch,
-  GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType,
+  GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, InitGameLogicRandom, KEYNAME, KindOfType,
   LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID,
   ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile,
   RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen,
@@ -683,8 +683,11 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // Fill in the game color and Factions before we do the Load Screen
     let game: GameInfo | null = null
     let localSlot = 0
-    if (G.TheNetwork) game = G.TheNetwork.getGameInfo()
-    else if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
+    if (G.TheNetwork) {
+      game = G.TheNetwork.getGameInfo()
+      // The C++ does it when the game is ordered. The client may have taken numbers since then.
+      InitGameLogicRandom(game.getSeed())
+    } else if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
     else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
     else if (isChallengeCampaign) game = G.TheChallengeGameInfo
     G.TheGameInfo = game

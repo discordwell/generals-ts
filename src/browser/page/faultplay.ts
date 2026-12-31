@@ -49,7 +49,7 @@ function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge
   G.TheSkirmishGameInfo?.destroy()
   G.TheSkirmishGameInfo = gameInfoOf(skirmish) as typeof G.TheSkirmishGameInfo
   G.TheChallengeGameInfo = gameInfoOf(challenge) as typeof G.TheChallengeGameInfo
-  G.TheNetwork = network ? new Network(silentLine(network.slot), gameInfoOf(network.settings, network.slot)!) : null
+  G.TheNetwork = network ? new Network(silentLine(network.slot), gameInfoOf(network.settings, network.slot)!, network.slot) : null
   const campaigns = G.TheCampaignManager!
   campaigns.setCampaignAndMission(campaign.name, campaign.mission)
   campaigns.setGameDifficulty(campaign.difficulty as Parameters<typeof campaigns.setGameDifficulty>[0])

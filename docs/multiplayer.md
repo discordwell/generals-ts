@@ -42,10 +42,20 @@ be lost (WebRTC, WebTransport) and needs nothing but a web server. `node tools/l
 `src/net/line.ts` is all that the engine sees. `TheNetwork` (`src/engine/network.ts`) stands where the original has it: between the client's messages and `TheCommandList`. In a network game the player's orders go to the
 line and not into the logic, and `GameEngine.update` runs a frame of the logic when the line has it. A game over the relay is `GAME_LAN`, so that all of the original's questions for a game against others are answered as there.
 
+- **Orders** are not trusted. `src/engine/networkorders.ts` says which kinds of orders a player can give and with which arguments. Anything else is dropped by everybody alike, and so is an order that the game would not have let him give
+  (`isOrderHarmless`). Sciences, upgrades, things and special powers go by their names: their numbers count on from game to game, so two machines may have different ones.
+- **The pace** is in `FramePacer.takeNetworkFrames` and `GameEngine.updateLogic`: the line says how many frames are due, the pictures between two frames show the way from one to the other, and somebody who comes back runs frames for a tenth of a
+  second between two pictures, without their sounds. While the clock of the game stands still the windows go on. When the page is hidden or covered no pictures are wanted, and then `worker.ts` runs the frames by a clock of its own.
+- **The recording** is the one of a skirmish, and shows the same game when it is played.
+
 ## The same everywhere
 
 All players have to come to the same state, whatever browser and processor they have. The mathematics of the logic are our own (`src/engine/gamemath.ts`). Each player's screen, options, sound and speed must not reach the logic:
-the original separates them, and `judge` proves it by playing one stream for each player of the game and comparing the states. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the whole state; with the sums of another machine also across processors.
+the original separates them for the most part. `isNetworkGame()` stands where it does not: how long a camera, a film, a sound or a speech takes, how much detail a machine can show, and whether its sound is on. The random numbers of the logic are put back
+before each frame, whatever the client has drawn meanwhile. `node judge/netplay.ts <folder of the game> <map>` proves it: people who are invented give orders for all slots, sensible ones, spoilt ones and nonsense, and the stream is played by an engine for
+each player, one that watches, one that has played another game before, one with somebody at the windows and one with the least detail and no sound. The whole state of all of them has to be the same. With `--over 150/5/20` it goes over the real relay in
+invented time, 150 ms there and back, 5 of 100 packets lost, the line broken off for 20 seconds. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the
+whole state; with the sums of another machine also across processors.
 Before a game starts the room compares the program, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.
 

@@ -260,6 +260,7 @@ class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
 class Hands {
   private readonly dice = new Dice(seed + 5)
   private readonly rounds: number
+  private readonly unread = new XferNetwork(() => {}, undefined)
   private commands: CommandTranslator | null = null
   constructor(rounds: number) { this.rounds = rounds }
 
@@ -269,6 +270,7 @@ class Hands {
     updateView()
     G.TheParticleSystemManager!.update()
     if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 2) return
+    if (dice.chance(0.1)) this.unread.frame() // To write the state down must not change it.
     if (dice.chance(0.1)) {
       GameLogicRandomValue(0, 1) // As a client that has a fault.
       RandomValue.TheJudgeLogicDraws--

@@ -23,7 +23,7 @@
 
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import {
-  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
 
 type Held = Extract<LineEvent, { kind: 'held' }>
@@ -47,6 +47,7 @@ const STAYS_HERE = new Set<GameMessage_Type>([GameMessage_Type.MSG_LOGIC_CRC, Ga
 export class Network extends SubsystemInterface {
   readonly m_line: Line
   private readonly m_game: GameInfo
+  private readonly m_localSlot: number
   private m_localStatus: NetLocalStatus = 'PREGAME'
   private m_isLoaded = false
   /** The last frame of the line that has been handed to the logic. They are counted from 1 on, as the frames of the logic. */
@@ -68,10 +69,11 @@ export class Network extends SubsystemInterface {
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
 
-  constructor(line: Line, game: GameInfo) {
+  constructor(line: Line, game: GameInfo, localSlot: number) {
     super()
     this.m_line = line
     this.m_game = game
+    this.m_localSlot = localSlot
     this.m_isConnected = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!.isHuman())
   }
 
@@ -84,7 +86,7 @@ export class Network extends SubsystemInterface {
 
   getGameInfo(): GameInfo { return this.m_game }
   /** The place of this machine's player, or -1 for somebody who watches. */
-  getLocalPlayerID(): number { return this.m_line.slot }
+  getLocalPlayerID(): number { return this.m_localSlot }
   getPlayerName(playerNum: number): string { return this.m_game.getConstSlot(playerNum)?.getName() ?? '' }
   getNumPlayers(): number { return this.m_isConnected.filter(Boolean).length }
   isPlayerConnected(playerID: number): boolean { return this.m_isConnected[playerID] ?? false }
@@ -258,7 +260,7 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   for (let i = 0; i < MAX_SLOTS; ++i) if (game.getConstSlot(i)!.isHuman()) game.getSlot(i)!.setIP(i + 1)
   game.m_inGame = true
   game.setLocalIP(localSlot + 1)
-  G.TheNetwork = new Network(line, game)
+  G.TheNetwork = new Network(line, game, localSlot)
   NetworkFile.difference = null
   game.startGame(0)
 
@@ -275,7 +277,4 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   // send a message to the logic for a new game. The original gives the first number only, and its pictures have no limit then.
   const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)
   for (const argument of [GAME_LAN, GameDifficulty.DIFFICULTY_NORMAL, 0, LOGICFRAMES_PER_SECOND]) msg.appendIntegerArgument(argument)
-
-  // Set the random seed
-  InitGameLogicRandom(game.getSeed())
 }
