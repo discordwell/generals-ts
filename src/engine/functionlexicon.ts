@@ -130,7 +130,6 @@ const winLayoutShutdownTable = functionTable({
   DownloadMenuShutdown, PopupReplayShutdown,
 })
 
-
 /** Collection of functions, to find the callbacks of windows by their names. */
 export class FunctionLexicon extends SubsystemInterface {
   /** the lookup tables */
