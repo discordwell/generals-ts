@@ -2,11 +2,12 @@
  * Invents a recording: people who give orders, whose choices follow from a seed. The port plays the game, and each order is written down in the frame in which it is given, as
  * Recorder.cpp does it. What can be ordered is read from the CommandSets of the game at run time.
  *
- *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1]
+ *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1] [--rank 0]
  *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
  *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   ("map <level> <path>" without a campaign) the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
+ * --rank gives each person so many points of experience at the start, as a mission does, for the powers of a general.
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  AbleToAttackType, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanMakeType, CommandOption, CommandSourceType, type CommandButton, Coord3D, G, GameMessage, GameMessageArgumentDataType,
+  AbleToAttackType, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanMakeType, CommandOption, CommandSourceType, type CommandButton, Coord3D, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameMessage, GameMessageArgumentDataType,
   GameMessage_Type, GUICommandType, GuardMode, HeadlessGameEngine, KindOfType, LegalBuildCode, MAX_COMMANDS_PER_SET, NAMEKEY, type Object as GameObject, ObjectStatusTypes, type Player, RecorderModeType, Region3D,
   ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry,
 } from '../src/engine/all.ts'
@@ -26,11 +27,11 @@ const { values, positionals } = parseArgs({
   options: {
     generals: { type: 'boolean', default: false },
     seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
-    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, mission: { type: 'boolean', default: false },
+    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, rank: { type: 'string', default: '0' }, mission: { type: 'boolean', default: false },
   },
 })
 const [game, out, map] = positionals
-if (!game || !out || !map) throw new Error('usage: node judge/orders.ts <folder of Zero Hour> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1] [--leave 0]')
+if (!game || !out || !map) throw new Error('usage: node judge/orders.ts <folder of Zero Hour> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1] [--leave 0] [--rank 0]')
 const seed = Number(values.seed), last = Number(values.last), pace = Number(values.pace), wild = Number(values.wild)
 const slots = values.slots.split(':').map(s => s.split(','))
 
@@ -105,7 +106,9 @@ function head(options: string): Buffer {
   const b = new Bytes().byte(...Buffer.from('GENREP')).int(0).int(0).int(0).byte(0, 0).byte(...new Array<number>(8).fill(0)).wide('orders')
   for (let i = 0; i < 8; i++) b.short(0) // the date
   b.wide('').wide('').int(0).int(0).int(0).ascii(options).ascii('0')
-  return b.int(1).int(2).int(0).int(30).all() // difficulty, GAME_SKIRMISH, rank points, pictures in a second
+  // Difficulty, the kind of game, points of experience, pictures in a second. Only a game for one player gives the points, and the kind changes little else in a recording.
+  const rank = Number(values.rank)
+  return b.int(1).int(rank ? GAME_SINGLE_PLAYER : GAME_SKIRMISH).int(rank).int(30).all()
 }
 
 const orders = new Bytes()
@@ -147,7 +150,17 @@ function buttonsOf(set: string): CommandButton[] {
 }
 
 /** What each person sees of the world in this frame. */
-interface World { all: GameObject[]; extent: Region3D }
+interface World { all: GameObject[]; kinds: Map<string, GameObject[]>; extent: Region3D }
+
+function byKind(objects: GameObject[]): Map<string, GameObject[]> {
+  const kinds = new Map<string, GameObject[]>()
+  for (const o of objects) {
+    const name = o.getTemplate()!.getName(), same = kinds.get(name)
+    if (same) same.push(o)
+    else kinds.set(name, [o])
+  }
+  return kinds
+}
 
 class Person {
   private readonly player: Player
@@ -157,6 +170,8 @@ class Person {
   private productions = 1
   /** Whether what he does now makes no sense. */
   private odd = false
+  /** Who is on his way to somebody, and until when he is left alone. */
+  private readonly errands = new Map<number, number>()
   private world!: World
   private mine: GameObject[] = []
   private enemies: GameObject[] = []
@@ -170,11 +185,9 @@ class Person {
 
   /** How far he has come: rank, sciences, upgrades, and how many of what he has. */
   toString(): string {
-    const owned = new Map<string, number>()
-    for (const o of this.mine) owned.set(o.getTemplate()!.getName(), (owned.get(o.getTemplate()!.getName()) ?? 0) + 1)
     let upgrades = 0
     for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext()) if (this.player.hasUpgradeComplete(u)) upgrades++
-    return `rank ${this.player.getRankLevel()}, ${this.player.m_sciences.length} sciences, ${upgrades} upgrades, money ${this.player.getMoney()!.countMoney()}, made ${[...this.made].map(([name, n]) => `${name} ${n}`).join(', ')}; has ${[...owned].map(([name, n]) => `${name} ${n}`).join(', ')}`
+    return `rank ${this.player.getRankLevel()}, ${this.player.m_sciences.length} sciences, ${upgrades} upgrades, money ${this.player.getMoney()!.countMoney()}, made ${[...this.made].map(([name, n]) => `${name} ${n}`).join(', ')}; has ${[...byKind(this.mine)].map(([name, same]) => `${name} ${same.length}`).join(', ')}`
   }
 
   frame(world: World): void {
@@ -238,11 +251,8 @@ class Person {
 
   /** Chooses somebody, first a kind and then one of them, so that what is rare gets as many orders as what is common. */
   private act(): void {
-    const kinds = new Map<string, GameObject[]>()
-    for (const o of this.mine) {
-      const name = o.getTemplate()!.getName()
-      if (o.isSelectable()) kinds.set(name, [...(kinds.get(name) ?? []), o])
-    }
+    const now = G.TheGameLogic!.getFrame()
+    const kinds = byKind(this.mine.filter(o => o.isSelectable() && !(this.errands.get(o.getID())! > now)))
     if (!kinds.size) return
     const ofBuildings = [...kinds].filter(([, them]) => them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE)), ofOthers = [...kinds].filter(([, them]) => !them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE))
     for (let tries = 0; tries < 3; tries++) {
@@ -297,7 +307,9 @@ class Person {
       case C.GUI_COMMAND_DOZER_CONSTRUCT: {
         if (!thing || (!odd && G.TheBuildAssistant!.canMakeUnit(one, thing) !== CanMakeType.CANMAKE_OK)) return false
         const owned = this.mine.filter(o => o.getTemplate() === thing).length
-        if (owned > 0 && !dice.chance(0.4 / owned)) return false
+        // Without power nothing of the rest works.
+        const dark = !player.getEnergy()!.hasSufficientPower(), power = thing.isKindOf(KindOfType.KINDOF_FS_POWER)
+        if (dark !== power && dark ? !dice.chance(0.2) : owned > 0 && !(dark && power) && !dice.chance(0.4 / owned)) return false
         const angle = dice.chance(0.5) ? thing.getPlacementViewAngle() : dice.between(-3, 3)
         const place = this.site(one, thing, angle, odd)
         if (!place) return false
@@ -426,8 +438,10 @@ class Person {
       order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.site(one, thing, angle, odd) ?? this.place()), ...turned(angle), id(0), options, from)
     } else if (has(button, objects | CommandOption.CONTEXTMODE_COMMAND) && (!has(button, CommandOption.NEED_TARGET_POS) || dice.chance(0.5))) {
       const target = odd ? dice.one(this.world.all) : this.find(o => G.TheActionManager!.canDoSpecialPowerAtObject(one, o, FROM_PLAYER, power, button.getOptions(), false))
-      if (target) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_OBJECT, power_, id(target), options, from)
-      else if (has(button, CommandOption.NEED_TARGET_POS)) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.place()), ...turned(-100), id(0), options, from)
+      if (target) {
+        order(this.player, T.MSG_DO_SPECIAL_POWER_AT_OBJECT, power_, id(target), options, from)
+        this.leaveAlone(who)
+      } else if (has(button, CommandOption.NEED_TARGET_POS)) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.place()), ...turned(-100), id(0), options, from)
       else return false
     } else if (has(button, CommandOption.NEED_TARGET_POS | CommandOption.CONTEXTMODE_COMMAND)) {
       const place = this.place()
@@ -457,7 +471,7 @@ class Person {
 
   private guard(who: GameObject[], mode: GuardMode): boolean {
     this.select(who)
-    const target = this.dice.chance(0.4) ? this.dice.one(this.dice.chance(0.8) ? this.mine : this.world.all) : null
+    const target = this.dice.chance(0.4) ? this.dice.one(this.dice.one([...(this.dice.chance(0.8) ? byKind(this.mine) : this.world.kinds).values()])) : null
     if (target) order(this.player, T.MSG_DO_GUARD_OBJECT, id(target), int(mode))
     else order(this.player, T.MSG_DO_GUARD_POSITION, at(this.place()), int(mode))
     return true
@@ -474,6 +488,7 @@ class Person {
     if (!target) return false
     this.select(who)
     order(this.player, T.MSG_ENTER, id(0), id(target))
+    this.leaveAlone(who)
     return true
   }
 
@@ -506,6 +521,7 @@ class Person {
         if (type === T.MSG_ENTER) order(player, type, id(0), id(target))
         else if (type === T.MSG_DO_SALVAGE) order(player, type, at(target.getPosition()!.clone()))
         else order(player, type, id(target))
+        this.leaveAlone(who)
         return true
       }
     }
@@ -535,10 +551,15 @@ class Person {
     return one.findSpecialPowerWithOverridableDestinationActive(SpecialPowerType.SPECIAL_INVALID) ? SpecialPowerType.SPECIAL_INVALID : null
   }
 
-  /** Somebody that this can be done to, rather near than far. */
+  /** Somebody that this can be done to. All kinds have the same chance. */
   private find(can: (o: GameObject) => boolean): GameObject | null {
-    for (const o of this.dice.some(this.world.all, 400)) if (!o.isEffectivelyDead() && can(o)) return o
+    const kinds = [...this.world.kinds.values()]
+    for (const same of this.dice.some(kinds, kinds.length)) for (const o of this.dice.some(same, 3)) if (!o.isEffectivelyDead() && can(o)) return o
     return null
+  }
+
+  private leaveAlone(who: GameObject[]): void {
+    if (this.dice.chance(0.8)) for (const o of who) this.errands.set(o.getID(), G.TheGameLogic!.getFrame() + 900)
   }
 
   private near(c: Coord3D, radius: number): Coord3D {
@@ -609,9 +630,10 @@ recorder[hand] = function () {
   update.call(this)
   if (G.TheGameLogic!.getFrame() < 2) return
   people ??= values.mission ? [new Person(G.ThePlayerList!.getLocalPlayer()!, new Dice(seed * 1000))] : slots.flatMap(([kind], i) => kind!.startsWith('H') ? [new Person(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i))] : [])
-  const world: World = { all: [], extent: new Region3D() }
-  G.TheTerrainLogic!.getExtent(world.extent)
-  for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) world.all.push(o)
+  const all: GameObject[] = [], extent = new Region3D()
+  G.TheTerrainLogic!.getExtent(extent)
+  for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) all.push(o)
+  const world: World = { all, kinds: byKind(all), extent }
   for (const person of people) person.frame(world)
 }
 try {
