@@ -107,9 +107,8 @@ export class ActionManager extends SubsystemInterface {
 
   canDockAt(obj: Object | null, dockDest: Object | null, commandSource: CommandSourceType): boolean {
     let di: DockUpdateInterface | null = null
-    const modules = dockDest!.getBehaviorModules()
-    for (let i = 0; modules[i]; ++i) {
-      if ((di = modules[i]!.getDockUpdateInterface()) !== null) break
+    for (const m of dockDest!.getBehaviorModules()) {
+      if ((di = m.getDockUpdateInterface()) !== null) break
     }
     if (di === null) return false
     if (this.canTransferSuppliesAt(obj, dockDest)) return true
@@ -194,9 +193,8 @@ export class ActionManager extends SubsystemInterface {
       if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DECK_HEIGHT_OFFSET) && obj.getCarrierDeckHeight() >= obj.getPosition()!.z) return false
       if (!obj.isAboveTerrain()) return false
       if (obj.getControllingPlayer() === objectToEnter.getControllingPlayer()) {
-        const modules = objectToEnter.getBehaviorModules()
-        for (let i = 0; modules[i]; ++i) {
-          const pp = modules[i]!.getParkingPlaceBehaviorInterface()
+        for (const m of objectToEnter.getBehaviorModules()) {
+          const pp = m.getParkingPlaceBehaviorInterface()
           if (pp === null) continue
           if (pp.hasReservedSpace(obj.getID())) return true
           if (pp.shouldReserveDoorWhenQueued(obj.getTemplate()) && pp.hasAvailableSpaceFor(obj.getTemplate())) return true
@@ -204,9 +202,8 @@ export class ActionManager extends SubsystemInterface {
       }
       return false
     }
-    const modules = obj.getBehaviorModules()
-    for (let i = 0; modules[i]; ++i) {
-      const collide = modules[i]!.getCollide()
+    for (const m of obj.getBehaviorModules()) {
+      const collide = m.getCollide()
       if (!collide) continue
       if (collide.wouldLikeToCollideWith(objectToEnter)) return true
     }
@@ -282,9 +279,8 @@ export class ActionManager extends SubsystemInterface {
     if (obj === null || objectToConvert === null) return false
     if (objectToConvert.isEffectivelyDead()) return false
     if (isObjectShroudedForAction(obj, objectToConvert, commandSource)) return false
-    const modules = obj.getBehaviorModules()
-    for (let i = 0; modules[i]; ++i) {
-      const collide = modules[i]!.getCollide()
+    for (const m of obj.getBehaviorModules()) {
+      const collide = m.getCollide()
       if (!collide) continue
       if (collide.wouldLikeToCollideWith(objectToConvert) && collide.isCarBombCrateCollide()) return true
     }
@@ -300,9 +296,8 @@ export class ActionManager extends SubsystemInterface {
     if (!objectToHijack.isKindOf(KindOfType.KINDOF_VEHICLE)) return false
     if (objectToHijack.isKindOf(KindOfType.KINDOF_AIRCRAFT)) return false
     if (objectToHijack.isKindOf(KindOfType.KINDOF_DRONE)) return false
-    const modules = obj.getBehaviorModules()
-    for (let i = 0; modules[i]; ++i) {
-      const collide = modules[i]!.getCollide()
+    for (const m of obj.getBehaviorModules()) {
+      const collide = m.getCollide()
       if (!collide) continue
       if (collide.wouldLikeToCollideWith(objectToHijack) && collide.isHijackedVehicleCrateCollide()) return true
     }
@@ -315,9 +310,8 @@ export class ActionManager extends SubsystemInterface {
     if (isObjectShroudedForAction(obj, objectToSabotage, commandSource)) return false
     const r = obj.getRelationship(objectToSabotage)
     if (r !== Relationship.ENEMIES) return false
-    const modules = obj.getBehaviorModules()
-    for (let i = 0; modules[i]; ++i) {
-      const collide = modules[i]!.getCollide()
+    for (const m of obj.getBehaviorModules()) {
+      const collide = m.getCollide()
       if (!collide) continue
       if (collide.wouldLikeToCollideWith(objectToSabotage) && collide.isSabotageBuildingCrateCollide()) return true
     }
@@ -442,9 +436,6 @@ export class ActionManager extends SubsystemInterface {
       if (objectToSnipe.isKindOf(KindOfType.KINDOF_DRONE)) return false
       if (objectToSnipe.isAirborneTarget()) return false
       if (objectToSnipe.isDisabledByType(DisabledType.DISABLED_UNMANNED)) return false
-      // Not in Electronic Arts' code: a disabled bike may have lost its rider, and ActiveBody::attemptDamage then took the first of an empty list. The reference repairs both.
-      const contain = objectToSnipe.getContain()
-      if (contain && contain.isRiderChangeContain() && contain.getContainedItemsList()!.length === 0) return false
       return true
     }
     return false
