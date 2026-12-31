@@ -242,7 +242,7 @@ export class SpecialPowerStore extends SubsystemInterface {
     // they cannot have all of them.
     //
 
-    // check for requried science
+    // check for required science
     const requiredScience = specialPowerTemplate.getRequiredScience()
     if (requiredScience !== ScienceType.SCIENCE_INVALID) {
       const player = obj.getControllingPlayer()!
