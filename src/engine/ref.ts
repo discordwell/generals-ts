@@ -10,3 +10,25 @@ export class Untranslated extends Error {
     super(`not translated yet: ${name}`)
   }
 }
+
+/** The body of a function that is not translated yet. */
+export const untranslated = (name: string): never => {
+  throw new Untranslated(name)
+}
+
+/** A member that the C++ makes with its object. In a skeleton its class may still lack its constructor; then it is null until somebody translates it. */
+export function blank<T>(make: () => T): T {
+  try {
+    return make()
+  } catch (e) {
+    if (e instanceof Untranslated) return null as T
+    throw e
+  }
+}
+
+/** Gives a class the functions of a further base class of the C++, where that base has code and not only an interface. */
+export function mixin(target: { prototype: object }, base: { prototype: object }): void {
+  for (const name of Object.getOwnPropertyNames(base.prototype)) {
+    if (name !== 'constructor' && !(name in target.prototype)) Object.defineProperty(target.prototype, name, Object.getOwnPropertyDescriptor(base.prototype, name)!)
+  }
+}

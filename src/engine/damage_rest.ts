@@ -1,0 +1,59 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Damage.h. Take this line away when the file is translated.
+
+import { Coord3D, DamageType, DeathType, ObjectID, ObjectStatusTypes, Snapshot, ThingTemplate, Xfer, blank, untranslated } from './all.ts'
+
+export class DamageInfoInput extends Snapshot {
+  m_sourceID: ObjectID = 0 as ObjectID
+  m_sourceTemplate: ThingTemplate | null = null
+  m_sourcePlayerMask: number = 0
+  m_damageType: DamageType = 0 as DamageType
+  m_damageStatusType: ObjectStatusTypes = 0 as ObjectStatusTypes
+  m_damageFXOverride: DamageType = 0 as DamageType
+  m_deathType: DeathType = 0 as DeathType
+  m_amount: number = 0
+  m_kill: boolean = false
+  m_shockWaveVector: Coord3D = blank(() => new Coord3D())
+  m_shockWaveAmount: number = 0
+  m_shockWaveRadius: number = 0
+  m_shockWaveTaperOff: number = 0
+  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
+  override crc(xfer: Xfer | null): void { return untranslated('DamageInfoInput::crc') }
+  override xfer(xfer: Xfer | null): void { return untranslated('DamageInfoInput::xfer') }
+  override loadPostProcess(): void { return untranslated('DamageInfoInput::loadPostProcess') }
+}
+
+export class DamageInfoOutput extends Snapshot {
+  m_actualDamageDealt: number = 0
+  m_actualDamageClipped: number = 0
+  m_noEffect: boolean = false
+  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
+  override crc(xfer: Xfer | null): void { return untranslated('DamageInfoOutput::crc') }
+  override xfer(xfer: Xfer | null): void { return untranslated('DamageInfoOutput::xfer') }
+  override loadPostProcess(): void { return untranslated('DamageInfoOutput::loadPostProcess') }
+}
+
+export class DamageInfo extends Snapshot {
+  in: DamageInfoInput = blank(() => new DamageInfoInput())
+  out: DamageInfoOutput = blank(() => new DamageInfoOutput())
+  override crc(xfer: Xfer | null): void { return untranslated('DamageInfo::crc') }
+  override xfer(xfer: Xfer | null): void { return untranslated('DamageInfo::xfer') }
+  override loadPostProcess(): void { return untranslated('DamageInfo::loadPostProcess') }
+}

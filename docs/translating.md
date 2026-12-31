@@ -35,13 +35,15 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 
 ## Names
 
-- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that is called most keeps the plain name, and a comment at the declaration lists the others.
+- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. The skeletons have settled these names: keep them.
 - `new X(a, b)` is `new X(a, b)`. What the destructor does is the method `destroy()`, which calls the base's last; `deleteInstance(p)` and `delete p` are `p.destroy()`.
-- Several bases: the first is the base class. The others are interfaces, and the `get...Interface()` functions return `this` or `null` as in the C++.
+- Several bases: the first is the base class. The others are interfaces, and the `get...Interface()` functions return `this` or `null` as in the C++. A further base with code of its own (`UpgradeMux`, `ExitInterface` and a few
+  more) gives its functions through `mixin`. Its fields and its constructor's work belong into the class's constructor by hand.
+- A field with the name of a field in a base class is a second field in the C++ and has the class as an ending here: `m_path_RailedTransportAIUpdate`. There are four.
 - A pointer is a reference or `null`. `ObjectID`, `DrawableID`, `TeamID` and the like stay numbers and are looked up at each use, as in the C++.
 - A class or struct that the C++ passes by reference and writes to is written to in place. A plain number, flag, string or pointer that is written to through a reference is a `Ref<T>`: `result.value`. `src/engine/ref.ts` holds it.
 - A struct is copied where the C++ copies it: `a.set(b)`, or `b.clone()` for a new one. Forgetting this is the most likely fault: assignment in JavaScript copies nothing.
-- Operators are methods: `=` `set`, `==` `equals`, `+` `plus`, `-` `minus`, `*` `times`, unary `-` `negated`, `+=` `plusEquals`, `[]` `at`. In a loop use the C++'s own functions that write into a given object, so that no garbage arises.
+- Operators are methods: `=` `set` (`assign` for `BitFlags`, whose `set` is another function), `==` `equals`, `+` `plus`, `-` `minus`, `*` `times`, unary `-` `negated`, `+=` `plusEquals`, `[]` `at`. In a loop use the C++'s own functions that write into a given object, so that no garbage arises.
 - `Coord2D`, `Coord3D`, `ICoord2D`, `ICoord3D`, `Region2D`, `Region3D` and `IRegion2D` are classes with plain fields in `src/engine/basetype.ts`. The vectors and matrices of WWMath have a file each, as in the C++.
 - `AsciiString` and `UnicodeString` are JavaScript strings. A character of an `AsciiString` is one byte, 0 to 255. Functions of the two classes that JavaScript lacks are free functions in `src/engine/asciistring.ts`.
 - Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
@@ -50,7 +52,8 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
   The type of an enum that holds any number in the C++ is `number`: `ObjectID`, `NameKeyType`, `ScienceType`, `PathfindLayerEnum`, `UpdateSleepTime`, `StateReturnType` and a few more.
   A list ends in `null` where the C++ ends it in `NULL`. All are in `src/engine/enums.ts`; an enum that stands in a .cpp file belongs to that file, unless a list of names goes with it.
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
-- What is not translated yet throws `Untranslated` with its C++ name.
+- What is not translated yet throws `Untranslated` with its C++ name. `node tools/skeletons.ts <GeneralsMD/Code>` writes a skeleton for each class of the headers and `src/engine/all.ts`. It leaves files alone in which
+  the line `// Skeleton written by` is gone: take it away when you begin with a file. Where the skeleton has a type `unknown`, put the right one.
 - `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
 - A `FieldParse` table keeps its form, with the field's name for its address: `{ "Speed", INI::parseVelocityReal, NULL, offsetof( RollerData, m_speed ) }` is `['Speed', INI.parseVelocityReal, null, 'm_speed']`.
   The head of `src/engine/ini.ts` has the rest, and what the reference reads otherwise.
