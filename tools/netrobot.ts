@@ -17,7 +17,7 @@
 //   --pace 0.1        how often each does something, 3 times a second. Each time some orders
 //   --single          over one WebSocket and not over several side by side
 //   --map 1           a name, or the number of the map among all for so many
-//   --only LIST       the games of the table, by their names: SCENES
+//   --only LIST       the games of the table, by their names: SCENES. '' plays none
 //   --every 300       frames between two comparisons of the whole state, for which all stop a moment. Without it only the last frame is compared as a whole, and of the others the random numbers
 //   --write           puts the table into docs/multiplayer.md, with the lines of earlier runs (build/netrobot) that this one has not played
 
@@ -287,22 +287,47 @@ const HEAD = [
   '| Game | Player | From order to frame: middle, 95 of 100 | Stood still, times and seconds | The relay stood still, for whom | Up, KB a second | Down | Frames compared | Relay: processor, memory |',
   '|---|---|---|---|---|---|---|---|---|',
 ]
-function rows({ name, scene, players, compared, different, relay }: Result): string[] {
-  return players.map(({ place, line, report, up, down, isWatching }, i) => {
-    const more = [scene.cut?.startsWith(`${i}:`) && `line broken for ${eventOf(scene.cut)!.length} s`, scene.reload?.startsWith(`${i}:`) && 'page loaded again', scene.snip?.startsWith(`${i}:`) && `one of three connections ends every ${scene.snip.slice(2)} s`, scene.slower?.startsWith(`${i}:`) && 'half as fast', scene.least?.startsWith(`${i}:`) && `${scene.least.slice(2)} ms a frame`, isWatching && 'comes later and watches'].filter(Boolean)
-    const [delay, loss] = line.split('/')
-    const held = new Map<string, number>()
-    for (const { reason, slots, ms } of report?.held ?? []) held.set(`${slots.join(', ')} ${reason}`, (held.get(`${slots.join(', ')} ${reason}`) ?? 0) + ms)
-    const back = report?.caughtUp && report.caughtUp.frames > 100 ? `; ${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : ''
-    return `| ${i === 0 ? name : ''} | ${i}: ${place}, ${delay} ms, ${loss} % lost${more.length ? `, ${more.join(', ')}` : ''} | ${report?.delays.length ? `${round(middle(report.delays))}, ${round(middle(report.delays, 0.95))} ms` : ''} | ${report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)} s${back}` : 'NO END'} | ${[...held].map(([who, ms]) => `${who}: ${round(ms / 1000, 1)} s`).join('; ')} | ${round(up / 1000, 1)} | ${round(down / 1000, 1)} | ${i > 0 ? '' : different.length ? `DIFFERENT: ${different.join('; ')}` : `${compared}, no difference`} | ${i > 0 ? '' : `${round(relay.processor, 1)} %, ${relay.memory} MB`} |`
-  })
+/** What is special about a player. */
+const about = ({ scene, players }: Result, i: number): string => {
+  const { place, line, isWatching } = players[i]!
+  const [delay, loss] = line.split('/')
+  const of = (text: string | undefined): string | null => (text?.startsWith(`${i}:`) ? text.slice(2) : null)
+  return [
+    place, `${delay} ms`, loss !== '0' && `${loss} % lost`, of(scene.cut) && `line broken for ${eventOf(scene.cut)!.length} s`, of(scene.reload) && 'page loaded again', of(scene.snip) && `one of three connections ends every ${of(scene.snip)} s`,
+    of(scene.slower) && 'half as fast', of(scene.least) && `${of(scene.least)} ms a frame`, isWatching && 'comes later and watches',
+  ].filter(Boolean).join(', ')
+}
+const heldFor = (report: Report | null): string => {
+  const held = new Map<string, number>()
+  for (const { reason, slots, ms } of report?.held ?? []) held.set(`${slots.join(', ')} ${reason}`, (held.get(`${slots.join(', ')} ${reason}`) ?? 0) + ms)
+  return [...held].filter(([, ms]) => ms >= 100).map(([who, ms]) => `${who}: ${round(ms / 1000, 1)} s`).join('; ')
+}
+const delayOf = (report: Report | null): string => (report?.delays.length ? `${round(middle(report.delays))}, ${round(middle(report.delays, 0.95))}` : '-')
+const stoodOf = (report: Report | null): string => (report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)}` : 'NO END')
+const caughtUpOf = (report: Report | null): string => (report?.caughtUp && report.caughtUp.frames > 100 ? `${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : '')
+const comparedOf = ({ compared, different }: Result): string => (different.length ? `DIFFERENT: ${different.join('; ')}` : `${compared}, no difference`)
+
+const rows = (result: Result): string[] => result.players.map(({ report, up, down }, i) => {
+  const { name, relay } = result
+  return `| ${i === 0 ? name : ''} | ${i}: ${about(result, i)} | ${delayOf(report)} ms | ${[stoodOf(report) + ' s', caughtUpOf(report)].filter(Boolean).join('; ')} | ${heldFor(report)} | ${round(up / 1000, 1)} | ${round(down / 1000, 1)} | ${i > 0 ? '' : comparedOf(result)} | ${i > 0 ? '' : `${round(relay.processor, 1)} %, ${relay.memory} MB`} |`
+})
+
+/** For docs/multiplayer.md: a line for each game. Players of whom the same is said stand together. */
+const SHORT_HEAD = ['| Players | From order to frame, ms: middle, 95 of 100 | Stood still: times, seconds | KB a second up, down | Frames compared |', '|---|---|---|---|---|']
+function shortRow(result: Result): string {
+  const groups = Object.entries(result.players.reduce<Record<string, number[]>>((groups, _, i) => {
+    (groups[about(result, i)] ??= []).push(i)
+    return groups
+  }, {}))
+  const each = (of: (player: Result['players'][number]) => string): string => groups.map(([, players]) => [...new Set(players.map(i => of(result.players[i]!)))].join(' and ')).join('; ')
+  return `| ${groups.map(([what, { length }]) => (length > 1 ? `${length} times ${what}` : what)).join('; ')} | ${each(({ report }) => delayOf(report))} | ${each(({ report }) => stoodOf(report))} | ${each(({ up, down }) => `${round(up / 1000, 1)}, ${round(down / 1000, 1)}`)} | ${comparedOf(result)} |`
 }
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
   const { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map } = values
-  const names = values.only?.split(',').map(name => name.trim()) ?? (process.argv.includes('--lines') ? [] : Object.keys(SCENES))
-  const games: [string, Scene][] = names.length ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map } as Scene]]
+  const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(SCENES))
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map } as Scene]]
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
     const result = await play(name, scene)
@@ -312,7 +337,7 @@ if (!values.player && !values.relay) {
   }
   if (values.write) {
     const all = readdirSync(out).filter(file => file.endsWith('.json')).map(file => JSON.parse(readFileSync(join(out, file), 'utf8')) as Result)
-    const table = [...HEAD, ...Object.keys(SCENES).flatMap(name => all.filter(result => result.name === name).flatMap(rows))].join('\n')
+    const table = [...SHORT_HEAD, ...Object.keys(SCENES).flatMap(name => all.filter(result => result.name === name).map(shortRow))].join('\n')
     const docs = join(root, 'docs/multiplayer.md'), text = readFileSync(docs, 'utf8')
     const [begin, end] = ['<!-- tools/netrobot.ts writes from here -->', '<!-- to here -->']
     if (text.includes(begin)) writeFileSync(docs, `${text.slice(0, text.indexOf(begin))}${begin}\n\n${table}\n\n${text.slice(text.indexOf(end))}`)

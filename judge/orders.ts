@@ -9,6 +9,7 @@
  *
  * Slots, with : between them: H for a person (H0.1 for one with a pace of his own), CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * judge/world.ts makes a hurried world for <folder>, in which there is more to order than in the game.
+ * --large plays by the rules for large battles.
  * --rank gives each person so many points of experience at the start, as a mission does, for the powers of a general.
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
  */
@@ -27,7 +28,7 @@ import { start as begin } from './start.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    generals: { type: 'boolean', default: false },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false },
     seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
     pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, rank: { type: 'string', default: '0' }, mission: { type: 'boolean', default: false },
   },
@@ -111,7 +112,7 @@ if (values.generals) {
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
-const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${mapFor(map, slots.length)};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
+const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${mapFor(map, slots.length)};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''};`)
 const folder = mkdtempSync(join(tmpdir(), 'orders-'))
 const END = (frame: number): Buffer => new Bytes().order(frame, T.MSG_CLEAR_GAME_DATA, 2, []).all()
 writeFileSync(join(folder, 'orders.rep'), Buffer.concat([start, END(last + 1)]))

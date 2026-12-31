@@ -103,8 +103,35 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 
 ## Tried by robots
 
-`node tools/netrobot.ts <folder of the game> --write` plays the real engine against itself in real time, over a real relay and lines that lose and delay packets, and compares the whole state every 30 frames.
+`node tools/netrobot.ts <folder of the game> --write` plays the real engine against itself in real time, over a real relay and lines that the kernel makes slow and lossy. The random numbers of each frame are compared, and at the end the
+whole state. Each game here lasts 90 seconds, all players of a game share one machine that has other work too, and each gives some orders three times a second. Stood still means: no frame for a tenth of a second more than its time. "light" is
+a player without the engine, so that eight fit onto one machine. When somebody is gone the others go on without him after five seconds. KB are counted with the heads of all layers.
+
+`node tools/netpages.ts <folder of the game>` lets real pages meet in a room and play by the mouse, and says where the time goes from a click to the picture. Beside the way to the relay and back these are some 70 ms: up to one picture until the click is read,
+half a frame until the relay closes the next one, a cushion of about ten, up to one picture until the frame runs, and its own picture.
 
 <!-- tools/netrobot.ts writes from here -->
+
+| Players | From order to frame, ms: middle, 95 of 100 | Stood still: times, seconds | KB a second up, down | Frames compared |
+|---|---|---|---|---|
+| 2 times node, 50 ms | 87, 138 and 90, 114 | 7, 1.3 and 6, 0.9 | 2.7, 3.2 | 2699, no difference |
+| 2 times node, 50 ms, 1 % lost | 107, 129 and 113, 125 | 5, 0.8 and 3, 0.5 | 2.8, 3.2 and 2.7, 3.2 | 2699, no difference |
+| 2 times node, 50 ms, 5 % lost | 135, 157 and 134, 160 | 0, 0.0 and 4, 0.4 | 2.7, 3.2 and 2.6, 3.1 | 2699, no difference |
+| 2 times node, 150 ms | 175, 211 and 179, 192 | 1, 0.1 | 2.4, 3.1 and 2.6, 3.1 | 2699, no difference |
+| 2 times node, 150 ms, 1 % lost | 207, 226 and 213, 226 | 1, 0.2 and 2, 0.5 | 2.6, 3.3 and 2.5, 3.2 | 2699, no difference |
+| 2 times node, 150 ms, 5 % lost | 247, 293 and 262, 305 | 5, 0.8 and 1, 0.1 | 2.7, 3.2 and 2.6, 3.2 | 2699, no difference |
+| 2 times node, 300 ms | 329, 351 and 328, 352 | 0, 0.0 | 2.6, 3.3 | 2699, no difference |
+| 2 times node, 300 ms, 1 % lost | 356, 401 and 357, 389 | 0, 0.0 | 2.6, 3.2 and 2.5, 3.1 | 2699, no difference |
+| 2 times node, 300 ms, 5 % lost | 475, 540 and 425, 549 | 5, 0.8 and 6, 1.1 | 2.6, 3.2 and 2.5, 3.2 | 2699, no difference |
+| node, 50 ms; node, 300 ms, 1 % lost | 86, 142; 361, 555 | 3, 0.4; 4, 0.8 | 2.7, 3.2; 2.6, 3.1 | 2699, no difference |
+| node, 50 ms; node, 50 ms, line broken for 20 s | 77, 92; 86, 106 | 2, 5.2; 1, 20.5 | 2.5, 3.0; 2.2, 2.6 | 2699, no difference |
+| node, 50 ms; node, 50 ms, one of three connections ends every 5 s | 78, 128; 83, 100 | 0, 0.0; 0, 0.0 | 2.7, 3.1; 2.9, 3.2 | 2699, no difference |
+| node, 50 ms; node, 50 ms, page loaded again | 86, 195; 102, 146 | 2, 5.3; 1, 0.2 | 2.6, 3.1; 2.6, 3.2 | 2699, no difference |
+| node, 50 ms; node, 50 ms, page loaded again | 73, 88; 70, 88 | 1, 5.4; 0, 0.0 | 2.6, 3.1; 2.6, 3.1 | 2699, no difference |
+| node, 50 ms; node, 50 ms, half as fast | 75, 92; 74, 101 | 0, 0.0; 1, 0.2 | 2.8, 3.2; 2.7, 3.2 | 2699, no difference |
+| node, 50 ms; node, 50 ms, 50 ms a frame | 76, 99; 461, 1778 | 0, 0.0; 0, 0.0 | 2.0, 2.3; 1.8, 2.3 | 2699, no difference |
+| node, 50 ms; 2 times light, 50 ms, 1 % lost; 2 times light, 150 ms; light, 150 ms, 1 % lost; light, 50 ms; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 149, 229; 114, 138 and 107, 124; 187, 211 and 193, 222; 219, 249; 90, 116; 370, 390; - | 6, 1.0; 0, 0.0; 0, 0.0; 0, 0.0; 0, 0.0; 5, 0.8; 0, 0.0 | 2.8, 8.1; 3.9, 8.3 and 4.0, 8.3; 4.1, 8.3 and 4.0, 8.5; 4.1, 8.5; 3.8, 8.3; 2.7, 8.2; 1.0, 6.6 | 2699, no difference |
+| 2 times node, 50 ms; 2 times node, 50 ms, 1 % lost; 2 times node, 150 ms; node, 150 ms, 1 % lost; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 82, 94 and 94, 138; 115, 182 and 109, 131; 180, 237 and 186, 213; 216, 250; 377, 394; - | 3, 0.5 and 4, 0.7; 4, 0.7 and 4, 0.6; 8, 1.2 and 3, 0.4; 4, 0.7; 1, 0.2; 2, 0.3 | 2.8, 3.8 and 2.7, 3.8; 2.7, 3.8; 2.7, 3.9 and 2.5, 3.9; 2.6, 3.8; 2.4, 3.8; 1.5, 2.5 | 2699, no difference |
+| chromium, 50 ms, 1 % lost; firefox, 50 ms, 1 % lost; webkit, 50 ms, 1 % lost; node, 50 ms, 1 % lost | 101, 116; 107, 121; 101, 118; 107, 129 | 1, 0.1; 7, 0.8; 1, 0.1; 1, 0.1 | 2.8, 3.4; 2.7, 3.3; 2.7, 3.3; 2.7, 3.4 | 2699, no difference |
 
 <!-- to here -->
