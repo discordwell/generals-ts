@@ -16,333 +16,2548 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/ParticleSys.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ParticleSys.cpp and ParticleSys.h.
+//
+// All random numbers here are the client's. The reference moves particles with the picture's rate and changes when they fade and end; the original's rules are kept.
+// ParticleSystemManagerDummy is the reference's: a game without a screen has the templates and never a system.
 
-import { Coord3D, DebugDisplayInterface, Drawable, DrawableID, type FieldParse, GameClientRandomVariable, INI, Matrix3D, Object, ObjectID, ParticlePriorityType, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, RGBColor, type Ref, Snapshot, SubsystemInterface, TimeOfDay, Xfer, blank, untranslated } from './all.ts'
+import {
+  ACos, Coord2D, Coord3D, Cos, DEFAULT_VOLUME_PARTICLE_DEPTH, type DebugDisplayInterface, type Drawable, DrawableID, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, G, GameClientRandomValue,
+  GameClientRandomValueReal, GameClientRandomVariable, INI, INILoadType, INT_TO_REAL, MAX_KEYFRAMES, Matrix3D, OPTIMUM_VOLUME_PARTICLE_DEPTH, type Object, ObjectID, ObjectShroudStatus, PI, ParticlePriorityNames,
+  ParticlePriorityType, ParticleShaderTypeNames, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemInfo_ParticleShaderType,
+  ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, ParticleTypeNames, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RGBColor, type Ref, Sin, Snapshot, SubsystemInterface, TWO_PI, type TimeOfDay,
+  Vector3, WindMotionNames, type Xfer, XferMode, XferType, format, ref, refTo,
+} from './all.ts'
+
+const fround = Math.fround
+
+const MAX_SIZE_BONUS = 50
+
+/** `xferUser( &variable, sizeof( GameClientRandomVariable ) )` */
+const randomVariableMemory = new ArrayBuffer(12)
+const randomVariableType = new Int32Array(randomVariableMemory, 0, 1)
+const randomVariableRange = new Float32Array(randomVariableMemory, 4, 2)
+function xferRandomVariable(xfer: Xfer, variable: GameClientRandomVariable): void {
+  randomVariableType[0] = variable.m_type
+  randomVariableRange[0] = variable.m_low
+  randomVariableRange[1] = variable.m_high
+  xfer.xferUser(randomVariableType, 12)
+  if (xfer.getXferMode() === XferMode.XFER_LOAD) variable.setRange(randomVariableRange[0], randomVariableRange[1], randomVariableType[0] as GameClientRandomVariable['m_type'])
+}
 
 export class Keyframe {
   value: number = 0
   frame: number = 0
+  set(that: Keyframe): void { this.value = that.value; this.frame = that.frame }
 }
 
 export class RGBColorKeyframe {
-  color: RGBColor = blank(() => new RGBColor())
+  color: RGBColor = new RGBColor()
   frame: number = 0
+  set(that: RGBColorKeyframe): void { this.color.set(that.color); this.frame = that.frame }
 }
 
+const keyframes = <T>(make: () => T): T[] => Array.from({ length: MAX_KEYFRAMES }, make)
+/** Struct by struct, as the C++ assigns them. */
+function setKeyframes<T extends { set(that: T): void }>(to: T[], from: readonly T[]): void {
+  for (let i = 0; i < MAX_KEYFRAMES; i++) to[i]!.set(from[i]!)
+}
+
+/** This structure is filled out and passed to the constructor of a Particle to initialize it */
 export class ParticleInfo extends Snapshot {
-  m_vel: Coord3D = blank(() => new Coord3D())
-  m_pos: Coord3D = blank(() => new Coord3D())
-  m_emitterPos: Coord3D = blank(() => new Coord3D())
+  /** initial velocity */
+  m_vel: Coord3D = new Coord3D()
+  /** initial position */
+  m_pos: Coord3D = new Coord3D()
+  /** position of the emitter */
+  m_emitterPos: Coord3D = new Coord3D()
+  /** velocity damping coefficient */
   m_velDamping: number = 0
+  /** initial angle around Z axis */
   m_angleZ: number = 0
   m_angularRateZ: number = 0
+  /** angular velocity damping coefficient */
   m_angularDamping: number = 0
+  /** lifetime of this particle */
   m_lifetime: number = 0
+  /** size of the particle */
   m_size: number = 0
+  /** rate of change of size */
   m_sizeRate: number = 0
+  /** damping of size change rate */
   m_sizeRateDamping: number = 0
-  m_alphaKey: (Keyframe)[] = Array.from({ length: 8 }, () => blank(() => new Keyframe()))
-  m_colorKey: (RGBColorKeyframe)[] = Array.from({ length: 8 }, () => blank(() => new RGBColorKeyframe()))
+  m_alphaKey: Keyframe[] = keyframes(() => new Keyframe())
+  m_colorKey: RGBColorKeyframe[] = keyframes(() => new RGBColorKeyframe())
+  /** color "scaling" coefficient */
   m_colorScale: number = 0
+  /** multiplier for wind randomness per particle */
   m_windRandomness: number = 0
+  /** if this is true, then the 0.0 Z rotation should actually correspond to the direction of the emitter. */
   m_particleUpTowardsEmitter: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override crc(xfer: Xfer | null): void { return untranslated('ParticleInfo::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ParticleInfo::xfer') }
-  override loadPostProcess(): void { return untranslated('ParticleInfo::loadPostProcess') }
+
+  set(that: ParticleInfo): void {
+    this.m_vel.set(that.m_vel)
+    this.m_pos.set(that.m_pos)
+    this.m_emitterPos.set(that.m_emitterPos)
+    this.m_velDamping = that.m_velDamping
+    this.m_angleZ = that.m_angleZ
+    this.m_angularRateZ = that.m_angularRateZ
+    this.m_angularDamping = that.m_angularDamping
+    this.m_lifetime = that.m_lifetime
+    this.m_size = that.m_size
+    this.m_sizeRate = that.m_sizeRate
+    this.m_sizeRateDamping = that.m_sizeRateDamping
+    setKeyframes(this.m_alphaKey, that.m_alphaKey)
+    setKeyframes(this.m_colorKey, that.m_colorKey)
+    this.m_colorScale = that.m_colorScale
+    this.m_windRandomness = that.m_windRandomness
+    this.m_particleUpTowardsEmitter = that.m_particleUpTowardsEmitter
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    xfer.xferCoord3D(this.m_vel)
+    xfer.xferCoord3D(this.m_pos)
+    xfer.xferCoord3D(this.m_emitterPos)
+    xfer.xferReal(refTo(this, 'm_velDamping'))
+
+    // angle
+    const tempAngle = ref(0) // temporary value to save out for backwards compatibility when we supported x,y
+    xfer.xferReal(tempAngle)
+    xfer.xferReal(tempAngle)
+    xfer.xferReal(refTo(this, 'm_angleZ'))
+
+    // angular rate
+    xfer.xferReal(tempAngle)
+    xfer.xferReal(tempAngle)
+    xfer.xferReal(refTo(this, 'm_angularRateZ'))
+
+    // m_angularDamping is forgotten in the C++.
+    xfer.xferUnsignedInt(refTo(this, 'm_lifetime'))
+    xfer.xferReal(refTo(this, 'm_size'))
+    xfer.xferReal(refTo(this, 'm_sizeRate'))
+    xfer.xferReal(refTo(this, 'm_sizeRateDamping'))
+
+    // alpha keys
+    for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+      xfer.xferReal(refTo(this.m_alphaKey[i]!, 'value'))
+      xfer.xferUnsignedInt(refTo(this.m_alphaKey[i]!, 'frame'))
+    }
+
+    // color keys
+    for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+      xfer.xferRGBColor(this.m_colorKey[i]!.color)
+      xfer.xferUnsignedInt(refTo(this.m_colorKey[i]!, 'frame'))
+    }
+
+    xfer.xferReal(refTo(this, 'm_colorScale'))
+    xfer.xferBool(refTo(this, 'm_particleUpTowardsEmitter'))
+    xfer.xferReal(refTo(this, 'm_windRandomness'))
+  }
+
+  override loadPostProcess(): void {}
 }
 
+const upVec = new Coord2D(0, 1)
+const emitterDir = new Coord2D()
+const systemPos = new Coord3D()
+const systemToParticle = new Coord3D()
+
+/** An individual particle created by a ParticleSystem. NOTE: Particles cannot exist without a parent particle system. */
 export class Particle extends ParticleInfo {
   m_systemNext: Particle | null = null
   m_systemPrev: Particle | null = null
   m_overallNext: Particle | null = null
   m_overallPrev: Particle | null = null
-  m_system: ParticleSystem | null = null
+  /** the particle system this particle belongs to */
+  m_system: ParticleSystem
+  /** each new particle assigned a number one higher than the previous */
   m_personality: number = 0
-  m_accel: Coord3D = blank(() => new Coord3D())
-  m_lastPos: Coord3D = blank(() => new Coord3D())
-  m_lifetimeLeft: number = 0
-  m_createTimestamp: number = 0
-  m_alpha: number = 0
+  /** current acceleration */
+  m_accel: Coord3D = new Coord3D()
+  /** previous position. Nobody sets it. */
+  m_lastPos: Coord3D = new Coord3D()
+  /** lifetime remaining, if zero -> destroy */
+  m_lifetimeLeft: number
+  /** frame this particle was created */
+  m_createTimestamp: number
+  /** current alpha of this particle */
+  m_alpha: number
+  /** current rate of alpha change */
   m_alphaRate: number = 0
-  m_alphaTargetKey: number = 0
-  m_color: RGBColor = blank(() => new RGBColor())
-  m_colorRate: RGBColor = blank(() => new RGBColor())
-  m_colorTargetKey: number = 0
+  /** next index into key array */
+  m_alphaTargetKey: number = 1
+  /** current color of this particle */
+  m_color: RGBColor = new RGBColor()
+  /** current rate of color change */
+  m_colorRate: RGBColor = new RGBColor()
+  /** next index into key array */
+  m_colorTargetKey: number = 1
+  /** status of particle relative to screen bounds */
   m_isCulled: boolean = false
   m_inSystemList: boolean = false
   m_inOverallList: boolean = false
-  constructor(system: ParticleSystem | null, data: ParticleInfo | null) { super(...([] as unknown as ConstructorParameters<typeof ParticleInfo>)); untranslated('Particle::Particle') }
-  override destroy(): void { return untranslated('Particle::~Particle') }
-  update(): boolean { return untranslated('Particle::update') }
-  doWindMotion(): void { return untranslated('Particle::doWindMotion') }
-  applyForce(force: Coord3D | null): void { return untranslated('Particle::applyForce') }
-  getPosition(): Coord3D | null { return untranslated('Particle::getPosition') }
-  getSize(): number { return untranslated('Particle::getSize') }
-  getAngle(): number { return untranslated('Particle::getAngle') }
-  getAlpha(): number { return untranslated('Particle::getAlpha') }
-  getColor(): RGBColor | null { return untranslated('Particle::getColor') }
-  setColor(color: RGBColor | null): void { return untranslated('Particle::setColor') }
-  isInvisible(): boolean { return untranslated('Particle::isInvisible') }
-  isCulled(): boolean { return untranslated('Particle::isCulled') }
-  setIsCulled(enable: boolean): void { return untranslated('Particle::setIsCulled') }
-  controlParticleSystem(sys: ParticleSystem | null): void { return untranslated('Particle::controlParticleSystem') }
-  detachControlledParticleSystem(): void { return untranslated('Particle::detachControlledParticleSystem') }
-  getPriority(): ParticlePriorityType { return untranslated('Particle::getPriority') }
-  getPersonality(): number { return untranslated('Particle::getPersonality') }
-  setPersonality(p: number): void { return untranslated('Particle::setPersonality') }
-  override crc(xfer: Xfer | null): void { return untranslated('Particle::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('Particle::xfer') }
-  override loadPostProcess(): void { return untranslated('Particle::loadPostProcess') }
-  computeAlphaRate(): void { return untranslated('Particle::computeAlphaRate') }
-  computeColorRate(): void { return untranslated('Particle::computeColorRate') }
+  /** the particle system attached to this particle (not the system that created us) */
+  m_systemUnderControl: ParticleSystem | null = null
+
+  /** Compute alpha rate to get to next key on given frame */
+  computeAlphaRate(): void {
+    // Behind the last key the C++ reads the fields that follow, which gives a rate next to nothing.
+    if (this.m_alphaTargetKey >= MAX_KEYFRAMES || this.m_alphaKey[this.m_alphaTargetKey]!.frame === 0) {
+      this.m_alphaRate = 0
+      return
+    }
+
+    const key = this.m_alphaKey[this.m_alphaTargetKey]!
+    const last = this.m_alphaKey[this.m_alphaTargetKey - 1]!
+    const delta = fround(key.value - last.value)
+    const time = (key.frame - last.frame) >>> 0
+
+    this.m_alphaRate = fround(delta / fround(time))
+  }
+
+  /** Compute color rate to get to next key on given frame */
+  computeColorRate(): void {
+    if (this.m_colorTargetKey >= MAX_KEYFRAMES || this.m_colorKey[this.m_colorTargetKey]!.frame === 0) {
+      this.m_colorRate.red = 0
+      this.m_colorRate.green = 0
+      this.m_colorRate.blue = 0
+      return
+    }
+
+    const key = this.m_colorKey[this.m_colorTargetKey]!
+    const last = this.m_colorKey[this.m_colorTargetKey - 1]!
+    const time = (key.frame - last.frame) >>> 0
+    let delta = fround(key.color.red - last.color.red)
+    this.m_colorRate.red = fround(delta / fround(time))
+
+    delta = fround(key.color.green - last.color.green)
+    this.m_colorRate.green = fround(delta / fround(time))
+
+    delta = fround(key.color.blue - last.color.blue)
+    this.m_colorRate.blue = fround(delta / fround(time))
+  }
+
+  /** Construct a particle from a particle template */
+  constructor(system: ParticleSystem, info: ParticleInfo) {
+    super()
+    this.m_system = system
+
+    this.m_vel.set(info.m_vel)
+    this.m_pos.set(info.m_pos)
+
+    this.m_angleZ = info.m_angleZ
+
+    this.m_windRandomness = info.m_windRandomness
+    this.m_particleUpTowardsEmitter = info.m_particleUpTowardsEmitter
+    this.m_emitterPos.set(info.m_emitterPos)
+
+    this.m_angularRateZ = info.m_angularRateZ
+    this.m_angularDamping = info.m_angularDamping
+
+    this.m_velDamping = info.m_velDamping
+
+    this.m_lifetime = info.m_lifetime
+    this.m_lifetimeLeft = info.m_lifetime
+    this.m_createTimestamp = G.TheGameClient!.getFrame()
+
+    this.m_size = info.m_size
+    this.m_sizeRate = info.m_sizeRate
+    this.m_sizeRateDamping = info.m_sizeRateDamping
+
+    // set up alpha
+    setKeyframes(this.m_alphaKey, info.m_alphaKey)
+
+    this.m_alpha = this.m_alphaKey[0]!.value
+    this.computeAlphaRate()
+
+    // set up colors
+    setKeyframes(this.m_colorKey, info.m_colorKey)
+
+    this.m_color.set(this.m_colorKey[0]!.color)
+    this.computeColorRate()
+
+    this.m_colorScale = info.m_colorScale
+
+    // add this particle to the global list, retaining particle creation order
+    G.TheParticleSystemManager!.addParticle(this, system.getPriority())
+
+    // add this particle to the Particle System list, retaining local creation order
+    this.m_system.addParticle(this)
+  }
+
+  override destroy(): void {
+    // tell the particle system that this particle is gone
+    this.m_system.removeParticle(this)
+
+    // if this particle was controlling another particle system, destroy that system
+    if (this.m_systemUnderControl) {
+      this.m_systemUnderControl.detachControlParticle(this)
+      this.m_systemUnderControl.destroy_ParticleSystem()
+    }
+    this.m_systemUnderControl = null
+
+    // remove from the global list
+    G.TheParticleSystemManager!.removeParticle(this)
+    super.destroy()
+  }
+
+  /** Add the given acceleration */
+  applyForce(force: Coord3D): void {
+    this.m_accel.x = fround(this.m_accel.x + force.x)
+    this.m_accel.y = fround(this.m_accel.y + force.y)
+    this.m_accel.z = fround(this.m_accel.z + force.z)
+  }
+
+  /** Update the behavior of an individual particle. Return false if dead. */
+  update(): boolean {
+    const { m_vel, m_accel, m_pos, m_color, m_colorRate } = this
+
+    // integrate acceleration into velocity
+    m_vel.x = fround(m_vel.x + m_accel.x)
+    m_vel.y = fround(m_vel.y + m_accel.y)
+    m_vel.z = fround(m_vel.z + m_accel.z)
+
+    m_vel.x = fround(m_vel.x * this.m_velDamping)
+    m_vel.y = fround(m_vel.y * this.m_velDamping)
+    m_vel.z = fround(m_vel.z * this.m_velDamping)
+
+    // integrate velocity into position
+    const driftVel = this.m_system.getDriftVelocity()
+    m_pos.x = fround(m_pos.x + fround(m_vel.x + driftVel.x))
+    m_pos.y = fround(m_pos.y + fround(m_vel.y + driftVel.y))
+    m_pos.z = fround(m_pos.z + fround(m_vel.z + driftVel.z))
+
+    // integrate the wind (if specified) into position
+    const windMotion = this.m_system.getWindMotion()
+
+    // see if we should even do anything
+    if (windMotion !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED) this.doWindMotion()
+
+    // update orientation
+    this.m_angleZ = fround(this.m_angleZ + this.m_angularRateZ)
+    this.m_angularRateZ = fround(this.m_angularRateZ * this.m_angularDamping)
+
+    if (this.m_particleUpTowardsEmitter) {
+      // adjust the up position back towards the particle
+      emitterDir.x = fround(m_pos.x - this.m_emitterPos.x)
+      emitterDir.y = fround(m_pos.y - this.m_emitterPos.y)
+      this.m_angleZ = fround(angleBetween(upVec, emitterDir) + PI)
+    }
+
+    // update size
+    this.m_size = fround(this.m_size + this.m_sizeRate)
+    this.m_sizeRate = fround(this.m_sizeRate * this.m_sizeRateDamping)
+
+    //
+    // Update alpha (if used)
+    //
+    if (this.m_system.getShaderType() !== ParticleSystemInfo_ParticleShaderType.ADDITIVE) {
+      this.m_alpha = fround(this.m_alpha + this.m_alphaRate)
+
+      if (this.m_alphaTargetKey < MAX_KEYFRAMES && this.m_alphaKey[this.m_alphaTargetKey]!.frame) {
+        if ((G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0 >= this.m_alphaKey[this.m_alphaTargetKey]!.frame) {
+          this.m_alpha = this.m_alphaKey[this.m_alphaTargetKey]!.value
+          this.m_alphaTargetKey++
+          this.computeAlphaRate()
+        }
+      } else this.m_alphaRate = 0
+
+      if (this.m_alpha < 0) this.m_alpha = 0
+      else if (this.m_alpha > 1) this.m_alpha = 1
+    }
+
+    //
+    // Update color
+    //
+    m_color.red = fround(m_color.red + m_colorRate.red)
+    m_color.green = fround(m_color.green + m_colorRate.green)
+    m_color.blue = fround(m_color.blue + m_colorRate.blue)
+
+    if (this.m_colorTargetKey < MAX_KEYFRAMES && this.m_colorKey[this.m_colorTargetKey]!.frame) {
+      if ((G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0 >= this.m_colorKey[this.m_colorTargetKey]!.frame) {
+        // can't set, because of colorscale
+        this.m_colorTargetKey++
+        this.computeColorRate()
+      }
+    } else {
+      m_colorRate.red = 0
+      m_colorRate.green = 0
+      m_colorRate.blue = 0
+    }
+
+    m_color.red = fround(m_color.red + this.m_colorScale)
+    m_color.green = fround(m_color.green + this.m_colorScale)
+    m_color.blue = fround(m_color.blue + this.m_colorScale)
+
+    if (m_color.red < 0) m_color.red = 0
+    else if (m_color.red > 1) m_color.red = 1
+
+    // The C++ asks for red once more, so green can go below 0.
+    if (m_color.red < 0) m_color.green = 0
+    else if (m_color.green > 1) m_color.green = 1
+
+    if (m_color.blue < 0) m_color.blue = 0
+    else if (m_color.blue > 1) m_color.blue = 1
+
+    // reset the acceleration for accumulation next frame
+    m_accel.zero()
+
+    // monitor lifetime
+    if (this.m_lifetimeLeft && --this.m_lifetimeLeft === 0) return false
+
+    // if we've gone totally invisible, destroy ourselves
+    if (this.isInvisible()) return false
+    return true
+  }
+
+  /** Do wind motion as specified by the particle system template, if present */
+  doWindMotion(): void {
+    // get the angle of the wind
+    const windAngle = this.m_system.getWindAngle()
+
+    // get the system position
+    this.m_system.getPosition(systemPos)
+
+    // when we're attached objects and drawables we offset by that position as well
+    const attachedObj = this.m_system.getAttachedObject()
+    const attachedDraw = this.m_system.getAttachedDrawable()
+    if (attachedObj) {
+      const obj = G.TheGameLogic!.findObjectByID(attachedObj)
+      if (obj) systemPos.add(obj.getPosition())
+    } else if (attachedDraw) {
+      const draw = G.TheGameClient!.findDrawableByID(attachedDraw)
+      if (draw) systemPos.add(draw.getPosition())
+    }
+
+    //
+    // compute a vector from the system position in the world to the particle ... we will use
+    // this to compute how much force we apply
+    //
+    const v = systemToParticle
+    v.x = fround(this.m_pos.x - systemPos.x)
+    v.y = fround(this.m_pos.y - systemPos.y)
+    v.z = fround(this.m_pos.z - systemPos.z)
+
+    // distance amounts for full force from wind and no force at all
+    const fullForceDistance = 75
+    const noForceDistance = 200
+
+    //
+    // given the distance from the wind position to the particle ... figure out how much
+    // force we're going to apply to it.  When it's further away (outside of the full force
+    // distance) we will apply only a fraction of the force
+    //
+    const distFromWind = v.length()
+    if (distFromWind < noForceDistance) {
+      let windForceStrength = fround(2 * this.m_windRandomness)
+
+      // only apply force if still within the circle of influence
+      if (distFromWind > fullForceDistance) {
+        windForceStrength = fround(windForceStrength * fround(1 - fround(fround(distFromWind - fullForceDistance) / fround(noForceDistance - fullForceDistance))))
+      }
+
+      // integate the wind motion into the position
+      this.m_pos.x = fround(this.m_pos.x + fround(Cos(windAngle) * windForceStrength))
+      this.m_pos.y = fround(this.m_pos.y + fround(Sin(windAngle) * windForceStrength))
+    }
+  }
+
+  getPosition(): Coord3D { return this.m_pos }
+  getSize(): number { return this.m_size }
+  getAngle(): number { return this.m_angleZ }
+  getAlpha(): number { return this.m_alpha }
+  getColor(): RGBColor { return this.m_color }
+  setColor(color: RGBColor): void { this.m_color.set(color) }
+
+  /** return true if the particle falls off the edge of the screen */
+  isCulled(): boolean { return this.m_isCulled }
+  /** set particle to not visible because it's outside view frustum */
+  setIsCulled(enable: boolean): void { this.m_isCulled = enable }
+
+  controlParticleSystem(sys: ParticleSystem | null): void { this.m_systemUnderControl = sys }
+  detachControlledParticleSystem(): void { this.m_systemUnderControl = null }
+
+  /** Get priority of a particle ... which is the priority of it's attached system */
+  getPriority(): ParticlePriorityType { return this.m_system.getPriority() }
+
+  getPersonality(): number { return this.m_personality }
+  setPersonality(p: number): void { this.m_personality = p }
+
+  /** Return true if this particle is invisible */
+  isInvisible(): boolean {
+    const { m_color } = this
+    // check that we're not in the process of going to another color. The C++ also looks behind the last key; the reference repairs that.
+    const lastColor = this.m_colorTargetKey >= MAX_KEYFRAMES || this.m_colorKey[this.m_colorTargetKey]!.frame === 0
+    switch (this.m_system.getShaderType()) {
+      case ParticleSystemInfo_ParticleShaderType.ADDITIVE:
+        // if color is black, this particle is invisible
+        return lastColor && fround(fround(m_color.red + m_color.green) + m_color.blue) <= fround(0.06)
+
+      case ParticleSystemInfo_ParticleShaderType.ALPHA:
+        // if alpha is zero, this particle is invisible
+        return this.m_alpha < fround(0.02)
+
+      case ParticleSystemInfo_ParticleShaderType.ALPHA_TEST:
+        // hmm... assume these particles are never invisible
+        return false
+
+      case ParticleSystemInfo_ParticleShaderType.MULTIPLY:
+        // if color is white, this particle is invisible
+        return lastColor && fround(fround(m_color.red * m_color.green) * m_color.blue) > fround(0.95)
+    }
+
+    // should never get here - if we do, data is incorrect
+    return true
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // base class particle info
+    super.xfer(xfer)
+
+    xfer.xferUnsignedInt(refTo(this, 'm_personality'))
+    xfer.xferCoord3D(this.m_accel)
+    xfer.xferCoord3D(this.m_lastPos)
+    xfer.xferUnsignedInt(refTo(this, 'm_lifetimeLeft'))
+    xfer.xferUnsignedInt(refTo(this, 'm_createTimestamp'))
+    xfer.xferReal(refTo(this, 'm_alpha'))
+    xfer.xferReal(refTo(this, 'm_alphaRate'))
+    xfer.xferInt(refTo(this, 'm_alphaTargetKey'))
+    xfer.xferRGBColor(this.m_color)
+    xfer.xferRGBColor(this.m_colorRate)
+    xfer.xferInt(refTo(this, 'm_colorTargetKey'))
+
+    // drawable
+    const drawableID = ref<DrawableID>(DrawableID.INVALID_DRAWABLE_ID)
+    xfer.xferDrawableID(drawableID) // saving for backwards compatibility when we supported drawables.
+
+    // system under control as an id. The C++ reads it here and forgets it, so its loadPostProcess never finds one: after loading, such a system has no particle that moves it.
+    const systemUnderControlID = ref(this.m_systemUnderControl ? this.m_systemUnderControl.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID)
+    xfer.xferUser_Ref(systemUnderControlID, XferType.Enum)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
-export class ParticleSystemInfo extends Snapshot {
-  m_isOneShot: boolean = false
-  m_shaderType: ParticleSystemInfo_ParticleShaderType = 0 as ParticleSystemInfo_ParticleShaderType
-  m_particleType: ParticleSystemInfo_ParticleType = 0 as ParticleSystemInfo_ParticleType
-  m_particleTypeName: string = ''
-  m_angleZ: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_angularRateZ: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_angularDamping: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_velDamping: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_lifetime: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_systemLifetime: number = 0
-  m_startSize: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_startSizeRate: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_sizeRate: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_sizeRateDamping: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_volumeParticleDepth: number = 0
-  m_alphaKey: (ParticleSystemInfo_RandomKeyframe)[] = Array.from({ length: 8 }, () => blank(() => new ParticleSystemInfo_RandomKeyframe()))
-  m_colorKey: (RGBColorKeyframe)[] = Array.from({ length: 8 }, () => blank(() => new RGBColorKeyframe()))
-  m_colorScale: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_burstDelay: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_burstCount: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_initialDelay: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
-  m_driftVelocity: Coord3D = blank(() => new Coord3D())
-  m_gravity: number = 0
-  m_slaveSystemName: string = ''
-  m_slavePosOffset: Coord3D = blank(() => new Coord3D())
-  m_attachedSystemName: string = ''
-  m_emissionVelocityType: ParticleSystemInfo_EmissionVelocityType = 0 as ParticleSystemInfo_EmissionVelocityType
-  m_priority: ParticlePriorityType = 0 as ParticlePriorityType
-  m_emissionVelocity: ParticleSystemInfo_emissionVelocityUnion = new ParticleSystemInfo_emissionVelocityUnion()
-  m_emissionVolumeType: ParticleSystemInfo_EmissionVolumeType = 0 as ParticleSystemInfo_EmissionVolumeType
-  m_emissionVolume: ParticleSystemInfo_emissionVolumeUnion = new ParticleSystemInfo_emissionVolumeUnion()
-  m_isEmissionVolumeHollow: boolean = false
-  m_isGroundAligned: boolean = false
-  m_isEmitAboveGroundOnly: boolean = false
-  m_isParticleUpTowardsEmitter: boolean = false
-  m_windMotion: ParticleSystemInfo_WindMotion = 0 as ParticleSystemInfo_WindMotion
-  m_windAngle: number = 0
-  m_windAngleChange: number = 0
-  m_windAngleChangeMin: number = 0
-  m_windAngleChangeMax: number = 0
-  m_windMotionStartAngle: number = 0
-  m_windMotionStartAngleMin: number = 0
-  m_windMotionStartAngleMax: number = 0
-  m_windMotionEndAngle: number = 0
-  m_windMotionEndAngleMin: number = 0
-  m_windMotionEndAngleMax: number = 0
-  m_windMotionMovingToEndAngle: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override crc(xfer: Xfer | null): void { return untranslated('ParticleSystemInfo::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ParticleSystemInfo::xfer') }
-  override loadPostProcess(): void { return untranslated('ParticleSystemInfo::loadPostProcess') }
-  tintAllColors(tintColor: number): void { return untranslated('ParticleSystemInfo::tintAllColors') }
-}
-
+/** of ParticleSystemInfo: the range of values at this keyframe */
 export class ParticleSystemInfo_RandomKeyframe {
-  var: GameClientRandomVariable = blank(() => new GameClientRandomVariable())
+  var: GameClientRandomVariable = new GameClientRandomVariable()
   frame: number = 0
+  set(that: ParticleSystemInfo_RandomKeyframe): void { this.var.set(that.var); this.frame = that.frame }
 }
 
-export class ParticleSystemInfo_emissionVolumeUnion {
-  line = { start: new Coord3D(), end: new Coord3D() }
-  box = { halfSize: new Coord3D() }
-  sphere = { radius: 0 }
-  cylinder = { radius: 0, length: 0 }
-}
-
-/** The union has no name in the C++. */
+/** The union has no name in the C++. All its members begin at the same place, so they are the same objects here. */
 export class ParticleSystemInfo_emissionVelocityUnion {
-  ortho = { x: new GameClientRandomVariable(), y: new GameClientRandomVariable(), z: new GameClientRandomVariable() }
-  spherical = { speed: new GameClientRandomVariable() }
-  hemispherical = { speed: new GameClientRandomVariable() }
-  cylindrical = { radial: new GameClientRandomVariable(), normal: new GameClientRandomVariable() }
-  outward = { speed: new GameClientRandomVariable(), otherSpeed: new GameClientRandomVariable() }
+  /** initial speed of particle along each axis */
+  readonly ortho = { x: new GameClientRandomVariable(), y: new GameClientRandomVariable(), z: new GameClientRandomVariable() }
+  /** initial speed of particle along random radial direction */
+  readonly spherical = { speed: this.ortho.x }
+  readonly hemispherical = this.spherical
+  /** initial speed of particle in the disk, and perpendicular to it */
+  readonly cylindrical = { radial: this.ortho.x, normal: this.ortho.y }
+  /** speed outward from emission volume, and along "other" axis, such as cylinder length */
+  readonly outward = { speed: this.ortho.x, otherSpeed: this.ortho.y }
+
+  set(that: ParticleSystemInfo_emissionVelocityUnion): void {
+    this.ortho.x.set(that.ortho.x)
+    this.ortho.y.set(that.ortho.y)
+    this.ortho.z.set(that.ortho.z)
+  }
 }
 
+/** The first two numbers of a Coord3D under other names. */
+class RadiusAndLength {
+  readonly #place: Coord3D
+  constructor(place: Coord3D) { this.#place = place }
+  get radius(): number { return this.#place.x }
+  set radius(value: number) { this.#place.x = value }
+  get length(): number { return this.#place.y }
+  set length(value: number) { this.#place.y = value }
+}
+
+/** A union too. computeParticlePosition reads a box as a line. */
+export class ParticleSystemInfo_emissionVolumeUnion {
+  // point just uses system's position
+  readonly line = { start: new Coord3D(), end: new Coord3D() }
+  readonly box = { halfSize: this.line.start }
+  readonly cylinder = new RadiusAndLength(this.line.start)
+  readonly sphere: { radius: number } = this.cylinder
+
+  set(that: ParticleSystemInfo_emissionVolumeUnion): void {
+    this.line.start.set(that.line.start)
+    this.line.end.set(that.line.end)
+  }
+}
+
+const tint = new RGBColor()
+
+/** All of the properties of a particle system, used by both ParticleSystemTemplates and ParticleSystem classes. */
+export class ParticleSystemInfo extends Snapshot {
+  /** if true, destroy system after one burst has occurred */
+  m_isOneShot: boolean = false
+  /** how this particle is rendered */
+  m_shaderType: ParticleSystemInfo_ParticleShaderType = ParticleSystemInfo_ParticleShaderType.INVALID_SHADER
+  /** is a particle a 2D-screen-facing particle, or a Drawable, or a Segment in a streak? */
+  m_particleType: ParticleSystemInfo_ParticleType = ParticleSystemInfo_ParticleType.INVALID_TYPE
+  /** if PARTICLE, texture filename, if DRAWABLE, Drawable name */
+  m_particleTypeName: string = ''
+  /** initial angle around Z axis */
+  m_angleZ: GameClientRandomVariable = new GameClientRandomVariable()
+  m_angularRateZ: GameClientRandomVariable = new GameClientRandomVariable()
+  /** angular velocity damping coefficient */
+  m_angularDamping: GameClientRandomVariable = new GameClientRandomVariable()
+  /** velocity damping factor */
+  m_velDamping: GameClientRandomVariable = new GameClientRandomVariable()
+  /** lifetime of emitted particles */
+  m_lifetime: GameClientRandomVariable = new GameClientRandomVariable()
+  /** lifetime of the particle system */
+  m_systemLifetime: number = 0
+  /** initial size of emitted particles */
+  m_startSize: GameClientRandomVariable = new GameClientRandomVariable()
+  /** change in start size of emitted particles */
+  m_startSizeRate: GameClientRandomVariable = new GameClientRandomVariable()
+  /** rate of change of size */
+  m_sizeRate: GameClientRandomVariable = new GameClientRandomVariable()
+  /** damping of size change */
+  m_sizeRateDamping: GameClientRandomVariable = new GameClientRandomVariable()
+  /** how many layers deep to draw the particle, if >1 */
+  m_volumeParticleDepth: number = DEFAULT_VOLUME_PARTICLE_DEPTH
+  m_alphaKey: ParticleSystemInfo_RandomKeyframe[] = keyframes(() => new ParticleSystemInfo_RandomKeyframe())
+  /** color of particle */
+  m_colorKey: RGBColorKeyframe[] = keyframes(() => new RGBColorKeyframe())
+  /** color coefficient */
+  m_colorScale: GameClientRandomVariable = new GameClientRandomVariable()
+  /** time between particle emissions */
+  m_burstDelay: GameClientRandomVariable = new GameClientRandomVariable()
+  /** number of particles emitted per burst */
+  m_burstCount: GameClientRandomVariable = new GameClientRandomVariable()
+  /** delay before particles begin emitting */
+  m_initialDelay: GameClientRandomVariable = new GameClientRandomVariable()
+  /** additional velocity added to all particles */
+  m_driftVelocity: Coord3D = new Coord3D()
+  /** gravity acceleration (global Z) for particles in this system */
+  m_gravity: number = 0
+  /** if non-empty, create a system whose particles track this system's */
+  m_slaveSystemName: string = ''
+  /** positional offset of slave particles relative to master's */
+  m_slavePosOffset: Coord3D = new Coord3D()
+  /** if non-empty, create a system attached to each particle of this system */
+  m_attachedSystemName: string = ''
+  /** The direction and speed at which particles are emitted */
+  m_emissionVelocityType: ParticleSystemInfo_EmissionVelocityType = ParticleSystemInfo_EmissionVelocityType.INVALID_VELOCITY
+  m_priority: ParticlePriorityType = ParticlePriorityType.PARTICLE_PRIORITY_LOWEST
+  m_emissionVelocity: ParticleSystemInfo_emissionVelocityUnion = new ParticleSystemInfo_emissionVelocityUnion()
+  /** the type of volume where particles are created. Note that the volume is relative to the system's position and orientation */
+  m_emissionVolumeType: ParticleSystemInfo_EmissionVolumeType = ParticleSystemInfo_EmissionVolumeType.INVALID_VOLUME
+  /** the dimensions of the emission volume */
+  m_emissionVolume: ParticleSystemInfo_emissionVolumeUnion = new ParticleSystemInfo_emissionVolumeUnion()
+  /** if true, only create particles at boundary of volume */
+  m_isEmissionVolumeHollow: boolean = false
+  /** if true, align with the ground. if false, then do the normal billboarding. */
+  m_isGroundAligned: boolean = false
+  /** if true, only emit particles when the system is above ground. */
+  m_isEmitAboveGroundOnly: boolean = false
+  /** if true, align the up direction to be towards the emitter. */
+  m_isParticleUpTowardsEmitter: boolean = false
+  /** motion of the wind angle updating */
+  m_windMotion: ParticleSystemInfo_WindMotion = ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED
+  /** angle of the "wind" associated with this system */
+  m_windAngle: number = 0
+  /** current how fast the angle changes (higher=faster change) */
+  m_windAngleChange: number = fround(0.15)
+  m_windAngleChangeMin: number = fround(0.15)
+  m_windAngleChangeMax: number = fround(0.45)
+  /** (for ping pong) angle 1 of the ping pong */
+  m_windMotionStartAngleMin: number = 0
+  m_windMotionStartAngleMax: number = fround(PI / 4)
+  m_windMotionStartAngle: number = this.m_windMotionStartAngleMin
+  /** (for ping pong) angle 2 of the ping pong */
+  m_windMotionEndAngleMin: number = fround(TWO_PI - fround(PI / 4))
+  m_windMotionEndAngleMax: number = TWO_PI
+  m_windMotionEndAngle: number = this.m_windMotionEndAngleMin
+  /** (for ping pong) TRUE if we're moving "towards" the end angle. A Byte in the C++. */
+  m_windMotionMovingToEndAngle: number = 1
+
+  /** This tints all but the first colorKey!!! setFromInt gives 0 to 1 already, and the C++ divides by 255 once more. */
+  tintAllColors(tintColor: number): void {
+    const rgb = tint
+    rgb.setFromInt(tintColor)
+
+    for (let key = 1; key < MAX_KEYFRAMES; ++key) {
+      const { color } = this.m_colorKey[key]!
+      color.red = fround(color.red * fround(rgb.red / 255))
+      color.green = fround(color.green * fround(rgb.green / 255))
+      color.blue = fround(color.blue * fround(rgb.blue / 255))
+    }
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    xfer.xferBool(refTo(this, 'm_isOneShot'))
+    xfer.xferUser_Ref(refTo(this, 'm_shaderType') as Ref<number>, XferType.Enum)
+    xfer.xferUser_Ref(refTo(this, 'm_particleType') as Ref<number>, XferType.Enum)
+    xfer.xferAsciiString(refTo(this, 'm_particleTypeName'))
+
+    // angles
+    const tempRandom = new GameClientRandomVariable() // for backwards compatibility when we supported x,y
+    xferRandomVariable(xfer, tempRandom)
+    xferRandomVariable(xfer, tempRandom)
+    xferRandomVariable(xfer, this.m_angleZ)
+
+    // angular rate
+    xferRandomVariable(xfer, tempRandom)
+    xferRandomVariable(xfer, tempRandom)
+    xferRandomVariable(xfer, this.m_angularRateZ)
+
+    xferRandomVariable(xfer, this.m_angularDamping)
+    xferRandomVariable(xfer, this.m_velDamping)
+    xferRandomVariable(xfer, this.m_lifetime)
+    xfer.xferUnsignedInt(refTo(this, 'm_systemLifetime'))
+    xferRandomVariable(xfer, this.m_startSize)
+    xferRandomVariable(xfer, this.m_startSizeRate)
+    xferRandomVariable(xfer, this.m_sizeRate)
+    xferRandomVariable(xfer, this.m_sizeRateDamping)
+
+    // alpha keys
+    for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+      xferRandomVariable(xfer, this.m_alphaKey[i]!.var)
+      xfer.xferUnsignedInt(refTo(this.m_alphaKey[i]!, 'frame'))
+    }
+
+    // color keys
+    for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+      xfer.xferRGBColor(this.m_colorKey[i]!.color)
+      xfer.xferUnsignedInt(refTo(this.m_colorKey[i]!, 'frame'))
+    }
+
+    xferRandomVariable(xfer, this.m_colorScale)
+    xferRandomVariable(xfer, this.m_burstDelay)
+    xferRandomVariable(xfer, this.m_burstCount)
+    xferRandomVariable(xfer, this.m_initialDelay)
+    xfer.xferCoord3D(this.m_driftVelocity)
+    xfer.xferReal(refTo(this, 'm_gravity'))
+    xfer.xferAsciiString(refTo(this, 'm_slaveSystemName'))
+    xfer.xferCoord3D(this.m_slavePosOffset)
+    xfer.xferAsciiString(refTo(this, 'm_attachedSystemName'))
+
+    // emission velocity type, this must come before m_emissionVelocity
+    xfer.xferUser_Ref(refTo(this, 'm_emissionVelocityType') as Ref<number>, XferType.Enum)
+
+    // particle priority
+    xfer.xferUser_Ref(refTo(this, 'm_priority') as Ref<number>, XferType.Enum)
+
+    // emission velocity
+    switch (this.m_emissionVelocityType) {
+      case ParticleSystemInfo_EmissionVelocityType.ORTHO:
+        xferRandomVariable(xfer, this.m_emissionVelocity.ortho.x)
+        xferRandomVariable(xfer, this.m_emissionVelocity.ortho.y)
+        xferRandomVariable(xfer, this.m_emissionVelocity.ortho.z)
+        break
+
+      case ParticleSystemInfo_EmissionVelocityType.SPHERICAL:
+        xferRandomVariable(xfer, this.m_emissionVelocity.spherical.speed)
+        break
+
+      case ParticleSystemInfo_EmissionVelocityType.HEMISPHERICAL:
+        xferRandomVariable(xfer, this.m_emissionVelocity.hemispherical.speed)
+        break
+
+      case ParticleSystemInfo_EmissionVelocityType.CYLINDRICAL:
+        xferRandomVariable(xfer, this.m_emissionVelocity.cylindrical.radial)
+        xferRandomVariable(xfer, this.m_emissionVelocity.cylindrical.normal)
+        break
+
+      case ParticleSystemInfo_EmissionVelocityType.OUTWARD:
+        xferRandomVariable(xfer, this.m_emissionVelocity.outward.speed)
+        xferRandomVariable(xfer, this.m_emissionVelocity.outward.otherSpeed)
+        break
+    }
+
+    // emission volume type
+    xfer.xferUser_Ref(refTo(this, 'm_emissionVolumeType') as Ref<number>, XferType.Enum)
+
+    // emission volume
+    switch (this.m_emissionVolumeType) {
+      case ParticleSystemInfo_EmissionVolumeType.POINT:
+        // point has no data, it uses the systems position
+        break
+
+      case ParticleSystemInfo_EmissionVolumeType.LINE:
+        xfer.xferCoord3D(this.m_emissionVolume.line.start)
+        xfer.xferCoord3D(this.m_emissionVolume.line.end)
+        break
+
+      case ParticleSystemInfo_EmissionVolumeType.BOX:
+        xfer.xferCoord3D(this.m_emissionVolume.box.halfSize)
+        break
+
+      case ParticleSystemInfo_EmissionVolumeType.SPHERE:
+        xfer.xferReal(refTo(this.m_emissionVolume.sphere, 'radius'))
+        break
+
+      case ParticleSystemInfo_EmissionVolumeType.CYLINDER:
+        xfer.xferReal(refTo(this.m_emissionVolume.cylinder, 'radius'))
+        xfer.xferReal(refTo(this.m_emissionVolume.cylinder, 'length'))
+        break
+    }
+
+    xfer.xferBool(refTo(this, 'm_isEmissionVolumeHollow'))
+    xfer.xferBool(refTo(this, 'm_isGroundAligned'))
+    xfer.xferBool(refTo(this, 'm_isEmitAboveGroundOnly'))
+    xfer.xferBool(refTo(this, 'm_isParticleUpTowardsEmitter'))
+    xfer.xferUser_Ref(refTo(this, 'm_windMotion') as Ref<number>, XferType.Enum)
+    xfer.xferReal(refTo(this, 'm_windAngle'))
+    xfer.xferReal(refTo(this, 'm_windAngleChange'))
+    xfer.xferReal(refTo(this, 'm_windAngleChangeMin'))
+    xfer.xferReal(refTo(this, 'm_windAngleChangeMax'))
+    xfer.xferReal(refTo(this, 'm_windMotionStartAngle'))
+    xfer.xferReal(refTo(this, 'm_windMotionStartAngleMin'))
+    xfer.xferReal(refTo(this, 'm_windMotionStartAngleMax'))
+    xfer.xferReal(refTo(this, 'm_windMotionEndAngle'))
+    xfer.xferReal(refTo(this, 'm_windMotionEndAngleMin'))
+    xfer.xferReal(refTo(this, 'm_windMotionEndAngleMax'))
+    xfer.xferByte(refTo(this, 'm_windMotionMovingToEndAngle'))
+  }
+
+  override loadPostProcess(): void {}
+}
+
+/** A ParticleSystemTemplate, used by the ParticleSystemManager to instantiate ParticleSystems. */
 export class ParticleSystemTemplate extends ParticleSystemInfo {
-  static m_fieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  m_name: string = ''
+  /** the parse table for INI definition */
+  static readonly m_fieldParseTable: readonly FieldParse<ParticleSystemTemplate>[] = [
+    ['Priority', INI.parseIndexList, ParticlePriorityNames, 'm_priority'],
+    ['IsOneShot', INI.parseBool, null, 'm_isOneShot'],
+    ['Shader', INI.parseIndexList, ParticleShaderTypeNames, 'm_shaderType'],
+    ['Type', INI.parseIndexList, ParticleTypeNames, 'm_particleType'],
+    ['ParticleName', INI.parseAsciiString, null, 'm_particleTypeName'],
+    ['AngleZ', INI.parseGameClientRandomVariable, null, 'm_angleZ'],
+    ['AngularRateZ', INI.parseGameClientRandomVariable, null, 'm_angularRateZ'],
+    ['AngularDamping', INI.parseGameClientRandomVariable, null, 'm_angularDamping'],
+    ['VelocityDamping', INI.parseGameClientRandomVariable, null, 'm_velDamping'],
+    ['Gravity', INI.parseReal, null, 'm_gravity'],
+    ['SlaveSystem', INI.parseAsciiString, null, 'm_slaveSystemName'],
+    ['SlavePosOffset', INI.parseCoord3D, null, 'm_slavePosOffset'],
+    ['PerParticleAttachedSystem', INI.parseAsciiString, null, 'm_attachedSystemName'],
+    ['Lifetime', INI.parseGameClientRandomVariable, null, 'm_lifetime'],
+    ['SystemLifetime', INI.parseUnsignedInt, null, 'm_systemLifetime'],
+    ['Size', INI.parseGameClientRandomVariable, null, 'm_startSize'],
+    ['StartSizeRate', INI.parseGameClientRandomVariable, null, 'm_startSizeRate'],
+    ['SizeRate', INI.parseGameClientRandomVariable, null, 'm_sizeRate'],
+    ['SizeRateDamping', INI.parseGameClientRandomVariable, null, 'm_sizeRateDamping'],
+    ['Alpha1', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.0'],
+    ['Alpha2', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.1'],
+    ['Alpha3', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.2'],
+    ['Alpha4', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.3'],
+    ['Alpha5', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.4'],
+    ['Alpha6', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.5'],
+    ['Alpha7', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.6'],
+    ['Alpha8', ParticleSystemTemplate.parseRandomKeyframe, null, 'm_alphaKey.7'],
+    ['Color1', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.0'],
+    ['Color2', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.1'],
+    ['Color3', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.2'],
+    ['Color4', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.3'],
+    ['Color5', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.4'],
+    ['Color6', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.5'],
+    ['Color7', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.6'],
+    ['Color8', ParticleSystemTemplate.parseRGBColorKeyframe, null, 'm_colorKey.7'],
+    ['ColorScale', INI.parseGameClientRandomVariable, null, 'm_colorScale'],
+    ['BurstDelay', INI.parseGameClientRandomVariable, null, 'm_burstDelay'],
+    ['BurstCount', INI.parseGameClientRandomVariable, null, 'm_burstCount'],
+    ['InitialDelay', INI.parseGameClientRandomVariable, null, 'm_initialDelay'],
+    ['DriftVelocity', INI.parseCoord3D, null, 'm_driftVelocity'],
+    ['VelocityType', INI.parseIndexList, EmissionVelocityTypeNames, 'm_emissionVelocityType'],
+    ['VelOrthoX', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.ortho.x'],
+    ['VelOrthoY', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.ortho.y'],
+    ['VelOrthoZ', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.ortho.z'],
+    ['VelSpherical', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.spherical.speed'],
+    ['VelHemispherical', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.hemispherical.speed'],
+    ['VelCylindricalRadial', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.cylindrical.radial'],
+    ['VelCylindricalNormal', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.cylindrical.normal'],
+    ['VelOutward', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.outward.speed'],
+    ['VelOutwardOther', INI.parseGameClientRandomVariable, null, 'm_emissionVelocity.outward.otherSpeed'],
+    ['VolumeType', INI.parseIndexList, EmissionVolumeTypeNames, 'm_emissionVolumeType'],
+    ['VolLineStart', INI.parseCoord3D, null, 'm_emissionVolume.line.start'],
+    ['VolLineEnd', INI.parseCoord3D, null, 'm_emissionVolume.line.end'],
+    ['VolBoxHalfSize', INI.parseCoord3D, null, 'm_emissionVolume.box.halfSize'],
+    ['VolSphereRadius', INI.parseReal, null, 'm_emissionVolume.sphere.radius'],
+    ['VolCylinderRadius', INI.parseReal, null, 'm_emissionVolume.cylinder.radius'],
+    ['VolCylinderLength', INI.parseReal, null, 'm_emissionVolume.cylinder.length'],
+    ['IsHollow', INI.parseBool, null, 'm_isEmissionVolumeHollow'],
+    ['IsGroundAligned', INI.parseBool, null, 'm_isGroundAligned'],
+    ['IsEmitAboveGroundOnly', INI.parseBool, null, 'm_isEmitAboveGroundOnly'],
+    ['IsParticleUpTowardsEmitter', INI.parseBool, null, 'm_isParticleUpTowardsEmitter'],
+    ['WindMotion', INI.parseIndexList, WindMotionNames, 'm_windMotion'],
+    ['WindAngleChangeMin', INI.parseReal, null, 'm_windAngleChangeMin'],
+    ['WindAngleChangeMax', INI.parseReal, null, 'm_windAngleChangeMax'],
+    ['WindPingPongStartAngleMin', INI.parseReal, null, 'm_windMotionStartAngleMin'],
+    ['WindPingPongStartAngleMax', INI.parseReal, null, 'm_windMotionStartAngleMax'],
+    ['WindPingPongEndAngleMin', INI.parseReal, null, 'm_windMotionEndAngleMin'],
+    ['WindPingPongEndAngleMax', INI.parseReal, null, 'm_windMotionEndAngleMax'],
+    [null, null, null, 0],
+  ]
+
+  /** the name of this template */
+  m_name: string
+  /** if non-NULL, use this to create a slave system */
   m_slaveTemplate: ParticleSystemTemplate | null = null
-  constructor(name: string) { super(...([] as unknown as ConstructorParameters<typeof ParticleSystemInfo>)); untranslated('ParticleSystemTemplate::ParticleSystemTemplate') }
-  override destroy(): void { return untranslated('ParticleSystemTemplate::~ParticleSystemTemplate') }
-  getName(): string { return untranslated('ParticleSystemTemplate::getName') }
-  createSlaveSystem(createSlaves?: boolean): ParticleSystem | null { return untranslated('ParticleSystemTemplate::createSlaveSystem') }
-  getFieldParse(): readonly FieldParse<ParticleSystemTemplate>[] { return untranslated('ParticleSystemTemplate::getFieldParse') }
-  static parseRGBColorKeyframe(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRGBColorKeyframe') }
-  static parseRandomKeyframe(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRandomKeyframe') }
-  static parseRandomRGBColor(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRandomRGBColor') }
-  static parseRandomRGBColorRate(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRandomRGBColorRate') }
+
+  constructor(name: string) {
+    super()
+    this.m_name = name
+  }
+
+  getName(): string { return this.m_name }
+  getFieldParse(): readonly FieldParse<ParticleSystemTemplate>[] { return ParticleSystemTemplate.m_fieldParseTable }
+
+  /** Parse a "random keyframe". The format is "FIELD = low high frame". */
+  static parseRandomKeyframe(ini: INI, _instance: unknown, store: Ref<ParticleSystemInfo_RandomKeyframe>, _userData: unknown): void {
+    const key = store.value
+
+    const low = INI.scanReal(ini.getNextToken())
+    const high = INI.scanReal(ini.getNextToken())
+    key.frame = INI.scanUnsignedInt(ini.getNextToken())
+
+    // set the range of the random variable
+    key.var.setRange(low, high)
+  }
+
+  /** Parse a "color keyframe". The format is "FIELD = R:r G:g B:b frame". */
+  static parseRGBColorKeyframe(ini: INI, instance: unknown, store: Ref<RGBColorKeyframe>, _userData: unknown): void {
+    const key = store.value
+
+    INI.parseRGBColor(ini, instance, refTo(key, 'color'), null)
+    INI.parseUnsignedInt(ini, instance, refTo(key, 'frame'), null)
+  }
+
+  /** The preprocessor takes everything out of it. */
+  static parseRandomRGBColor(_ini: INI, _instance: unknown, _store: unknown, _userData: unknown): void {}
+
+  /**
+   * If returns non-NULL, it is a slave system for use ... the create slaves parameter
+   * tells *this* slave system whether or not it should create any slaves itself
+   * automatically during its own constructor
+   */
+  createSlaveSystem(createSlaves = true): ParticleSystem | null {
+    if (this.m_slaveTemplate === null && this.m_slaveSystemName !== '') this.m_slaveTemplate = G.TheParticleSystemManager!.findTemplate(this.m_slaveSystemName)
+
+    let slave: ParticleSystem | null = null
+    if (this.m_slaveTemplate) slave = G.TheParticleSystemManager!.createParticleSystem(this.m_slaveTemplate, createSlaves)
+
+    return slave
+  }
 }
 
+/** The static variables of the functions below. */
+const point = new Coord3D()
+const newVel = new Coord3D()
+const newPos = new Coord3D()
+const info = new ParticleInfo()
+/** What they compute with. */
+const disk = new Coord2D()
+const along = new Coord3D()
+const perp = new Coord3D()
+const up = new Coord3D()
+const vel = new Coord3D()
+const delta = new Coord3D()
+const emissionAdjustment = new Coord3D()
+const p = new Vector3()
+const pr = new Vector3()
+const v = new Vector3()
+const vr = new Vector3()
+const origin = new Vector3(0, 0, 0)
+const emitter = new Vector3()
+const translation = new Vector3()
+const gravity = new Coord3D()
+const mergeInfo = new ParticleInfo()
+
+/** Whether ParticleSystemManager::xfer writes it. */
+const isSaved = (system: ParticleSystem): boolean => !system.isDestroyed() && system.isSaveable()
+
+/**
+ * A particle system, responsible for creating Particles.
+ * If a particle system has finished, but still has particles "in the air", it must wait
+ * before destroying itself in order to ensure everything can be cleaned up if the system
+ * is reset.
+ */
 export class ParticleSystem extends ParticleSystemInfo {
   m_systemParticlesHead: Particle | null = null
   m_systemParticlesTail: Particle | null = null
+  /** current count of particles for this system */
   m_particleCount: number = 0
-  m_systemID: ParticleSystemID = 0 as ParticleSystemID
-  m_attachedToDrawableID: DrawableID = 0 as DrawableID
-  m_attachedToObjectID: ObjectID = 0 as ObjectID
-  m_localTransform: Matrix3D = blank(() => new Matrix3D())
-  m_transform: Matrix3D = blank(() => new Matrix3D())
+  /** unique id given to this system from the particle system manager */
+  m_systemID: ParticleSystemID
+  /** if non-zero, system is parented to this Drawable */
+  m_attachedToDrawableID: DrawableID = DrawableID.INVALID_DRAWABLE_ID
+  /** if non-zero, system is parented to this Object */
+  m_attachedToObjectID: ObjectID = ObjectID.INVALID_ID
+  /** local orientation & position of system */
+  m_localTransform: Matrix3D = new Matrix3D(true)
+  /** composite transform of parent Drawable and local */
+  m_transform: Matrix3D = new Matrix3D(true)
+  /** when zero, emit a particle burst */
   m_burstDelayLeft: number = 0
-  m_delayLeft: number = 0
-  m_startTimestamp: number = 0
-  m_systemLifetimeLeft: number = 0
+  /** decremented until zero */
+  m_delayLeft: number
+  /** timestamp when this particle system was (re)started */
+  m_startTimestamp: number
+  /** lifetime remaining for entire particle system */
+  m_systemLifetimeLeft: number
+  /** increments each time it is aggigned to each new particle so that each particle gets an ever greater number */
   m_personalityStore: number = 0
+  /** For a system that wants to make particles start bigger and bigger.  StartSizeRate */
   m_accumulatedSizeBonus: number = 0
-  m_velCoeff: Coord3D = blank(() => new Coord3D())
-  m_countCoeff: number = 0
-  m_delayCoeff: number = 0
-  m_sizeCoeff: number = 0
-  m_pos: Coord3D = blank(() => new Coord3D())
-  m_lastPos: Coord3D = blank(() => new Coord3D())
+  /** scalar value multiplied by all velocity parameters */
+  m_velCoeff: Coord3D = new Coord3D(1, 1, 1)
+  /** scalar value multiplied by burst count */
+  m_countCoeff: number = 1
+  /** scalar value multiplied by burst delay */
+  m_delayCoeff: number = 1
+  /** scalar value multiplied by initial size */
+  m_sizeCoeff: number = 1
+  /** this is the position to emit at. */
+  m_pos: Coord3D = new Coord3D()
+  /** this is the previous position we emitted at. */
+  m_lastPos: Coord3D = new Coord3D()
+  /** if non-NULL, another system this one has control of */
   m_slaveSystem: ParticleSystem | null = null
-  m_slaveSystemID: ParticleSystemID = 0 as ParticleSystemID
+  m_slaveSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  /** if non-NULL, the system that controls this one */
   m_masterSystem: ParticleSystem | null = null
-  m_masterSystemID: ParticleSystemID = 0 as ParticleSystemID
-  m_template: ParticleSystemTemplate | null = null
+  m_masterSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  /** the template this system was constructed from */
+  m_template: ParticleSystemTemplate
+  /** if non-NULL, this system is controlled by this particle */
   m_controlParticle: Particle | null = null
-  m_isLocalIdentity: boolean = false
-  m_isIdentity: boolean = false
-  m_isForever: boolean = false
+  /** if true, the matrix can be ignored */
+  m_isLocalIdentity: boolean = true
+  /** if true, the matrix can be ignored */
+  m_isIdentity: boolean = true
+  /** System has infinite lifetime */
+  m_isForever: boolean
+  /** if stopped, do not emit particles */
   m_isStopped: boolean = false
+  /** are we destroyed and waiting for particles to die */
   m_isDestroyed: boolean = false
-  m_isFirstPos: boolean = false
-  m_isSaveable: boolean = false
+  /** true if this system hasn't been drawn before. */
+  m_isFirstPos: boolean = true
+  /** true if this system should be saved/loaded */
+  m_isSaveable: boolean = true
+  /** true if this system is already in world space. */
   m_skipParentXfrm: boolean = false
-  constructor(sysTemplate: ParticleSystemTemplate | null, id: ParticleSystemID, createSlaves: boolean) { super(...([] as unknown as ConstructorParameters<typeof ParticleSystemInfo>)); untranslated('ParticleSystem::ParticleSystem') }
-  override destroy(): void { return untranslated('ParticleSystem::~ParticleSystem') }
-  getSystemID(): ParticleSystemID { return untranslated('ParticleSystem::getSystemID') }
-  setPosition(pos: Coord3D | null): void { return untranslated('ParticleSystem::setPosition') }
-  getPosition(pos: Coord3D | null): void { return untranslated('ParticleSystem::getPosition') }
-  setLocalTransform(matrix: Matrix3D | null): void { return untranslated('ParticleSystem::setLocalTransform') }
-  rotateLocalTransformX(x: number): void { return untranslated('ParticleSystem::rotateLocalTransformX') }
-  rotateLocalTransformY(y: number): void { return untranslated('ParticleSystem::rotateLocalTransformY') }
-  rotateLocalTransformZ(z: number): void { return untranslated('ParticleSystem::rotateLocalTransformZ') }
-  setSkipParentXfrm(enable: boolean): void { return untranslated('ParticleSystem::setSkipParentXfrm') }
-  getDriftVelocity(): Coord3D | null { return untranslated('ParticleSystem::getDriftVelocity') }
-  attachToDrawable(draw: Drawable | null): void { return untranslated('ParticleSystem::attachToDrawable') }
-  attachToObject(obj: Object | null): void { return untranslated('ParticleSystem::attachToObject') }
-  update(localPlayerIndex: number): boolean { return untranslated('ParticleSystem::update') }
-  updateWindMotion(): void { return untranslated('ParticleSystem::updateWindMotion') }
-  setControlParticle(p: Particle | null): void { return untranslated('ParticleSystem::setControlParticle') }
-  start(): void { return untranslated('ParticleSystem::start') }
-  stop(): void { return untranslated('ParticleSystem::stop') }
-  destroy_ParticleSystem(): void { return untranslated('ParticleSystem::destroy') }
-  setVelocityMultiplier(value: Coord3D | null): void { return untranslated('ParticleSystem::setVelocityMultiplier') }
-  getVelocityMultiplier(): Coord3D | null { return untranslated('ParticleSystem::getVelocityMultiplier') }
-  setBurstCountMultiplier(value: number): void { return untranslated('ParticleSystem::setBurstCountMultiplier') }
-  getBurstCountMultiplier(): number { return untranslated('ParticleSystem::getBurstCountMultiplier') }
-  setBurstDelayMultiplier(value: number): void { return untranslated('ParticleSystem::setBurstDelayMultiplier') }
-  getBurstDelayMultiplier(): number { return untranslated('ParticleSystem::getBurstDelayMultiplier') }
-  setSizeMultiplier(value: number): void { return untranslated('ParticleSystem::setSizeMultiplier') }
-  getSizeMultiplier(): number { return untranslated('ParticleSystem::getSizeMultiplier') }
-  trigger(): void { return untranslated('ParticleSystem::trigger') }
-  setInitialDelay(delay: number): void { return untranslated('ParticleSystem::setInitialDelay') }
-  getParticleTypeName(): string { return untranslated('ParticleSystem::getParticleTypeName') }
-  isUsingDrawables(): boolean { return untranslated('ParticleSystem::isUsingDrawables') }
-  isUsingStreak(): boolean { return untranslated('ParticleSystem::isUsingStreak') }
-  isUsingSmudge(): boolean { return untranslated('ParticleSystem::isUsingSmudge') }
-  getVolumeParticleDepth(): number { return untranslated('ParticleSystem::getVolumeParticleDepth') }
-  shouldBillboard(): boolean { return untranslated('ParticleSystem::shouldBillboard') }
-  getShaderType(): ParticleSystemInfo_ParticleShaderType { return untranslated('ParticleSystem::getShaderType') }
-  setSlave(slave: ParticleSystem | null): void { return untranslated('ParticleSystem::setSlave') }
-  getSlave(): ParticleSystem | null { return untranslated('ParticleSystem::getSlave') }
-  setMaster(master: ParticleSystem | null): void { return untranslated('ParticleSystem::setMaster') }
-  getMaster(): ParticleSystem | null { return untranslated('ParticleSystem::getMaster') }
-  getSlavePositionOffset(): Coord3D | null { return untranslated('ParticleSystem::getSlavePositionOffset') }
-  setSystemLifetime(frames: number): void { return untranslated('ParticleSystem::setSystemLifetime') }
-  setLifetimeRange(min: number, max: number): void { return untranslated('ParticleSystem::setLifetimeRange') }
-  isSystemForever(): boolean { return untranslated('ParticleSystem::isSystemForever') }
-  getStartFrame(): number { return untranslated('ParticleSystem::getStartFrame') }
-  isDestroyed(): boolean { return untranslated('ParticleSystem::isDestroyed') }
-  setSaveable(b: boolean): void { return untranslated('ParticleSystem::setSaveable') }
-  isSaveable(): boolean { return untranslated('ParticleSystem::isSaveable') }
-  detachControlParticle(p: Particle | null): void { return untranslated('ParticleSystem::detachControlParticle') }
-  static mergeRelatedParticleSystems(masterParticleSystem: ParticleSystem | null, slaveParticleSystem: ParticleSystem | null, slaveNeedsFullPromotion: boolean): ParticleInfo { return untranslated('ParticleSystem::mergeRelatedParticleSystems') }
-  getTemplate(): ParticleSystemTemplate | null { return untranslated('ParticleSystem::getTemplate') }
-  getFirstParticle(): Particle | null { return untranslated('ParticleSystem::getFirstParticle') }
-  addParticle(particleToAdd: Particle | null): void { return untranslated('ParticleSystem::addParticle') }
-  removeParticle(p: Particle | null): void { return untranslated('ParticleSystem::removeParticle') }
-  getParticleCount(): number { return untranslated('ParticleSystem::getParticleCount') }
-  getAttachedObject(): ObjectID { return untranslated('ParticleSystem::getAttachedObject') }
-  getAttachedDrawable(): DrawableID { return untranslated('ParticleSystem::getAttachedDrawable') }
-  setEmissionVolumeSphereRadius(newRadius: number): void { return untranslated('ParticleSystem::setEmissionVolumeSphereRadius') }
-  setEmissionVolumeCylinderRadius(newRadius: number): void { return untranslated('ParticleSystem::setEmissionVolumeCylinderRadius') }
-  getEmisionVolumeType(): ParticleSystemInfo_EmissionVolumeType { return untranslated('ParticleSystem::getEmisionVolumeType') }
-  getPriority(): ParticlePriorityType { return untranslated('ParticleSystem::getPriority') }
-  getWindAngle(): number { return untranslated('ParticleSystem::getWindAngle') }
-  getWindMotion(): ParticleSystemInfo_WindMotion { return untranslated('ParticleSystem::getWindMotion') }
-  override crc(xfer: Xfer | null): void { return untranslated('ParticleSystem::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ParticleSystem::xfer') }
-  override loadPostProcess(): void { return untranslated('ParticleSystem::loadPostProcess') }
-  createParticle(data: ParticleInfo | null, priority: ParticlePriorityType, forceCreate?: boolean): Particle | null { return untranslated('ParticleSystem::createParticle') }
-  generateParticleInfo(particleNum: number, particleCount: number): ParticleInfo | null { return untranslated('ParticleSystem::generateParticleInfo') }
-  computeParticlePosition(): Coord3D | null { return untranslated('ParticleSystem::computeParticlePosition') }
-  computeParticleVelocity(pos: Coord3D | null): Coord3D | null { return untranslated('ParticleSystem::computeParticleVelocity') }
-  computePointOnUnitSphere(): Coord3D | null { return untranslated('ParticleSystem::computePointOnUnitSphere') }
+
+  /** Read particle system properties from given file */
+  constructor(sysTemplate: ParticleSystemTemplate, id: ParticleSystemID, createSlaves: boolean) {
+    super()
+    this.m_template = sysTemplate
+    this.m_systemID = id
+
+    this.m_slavePosOffset.set(sysTemplate.m_slavePosOffset)
+
+    this.m_driftVelocity.set(sysTemplate.m_driftVelocity)
+
+    this.m_gravity = sysTemplate.m_gravity
+
+    this.m_lifetime.set(sysTemplate.m_lifetime)
+    this.m_startSize.set(sysTemplate.m_startSize)
+    this.m_startSizeRate.set(sysTemplate.m_startSizeRate)
+    this.m_sizeRate.set(sysTemplate.m_sizeRate)
+    this.m_sizeRateDamping.set(sysTemplate.m_sizeRateDamping)
+
+    setKeyframes(this.m_alphaKey, sysTemplate.m_alphaKey)
+    setKeyframes(this.m_colorKey, sysTemplate.m_colorKey)
+
+    const low = sysTemplate.m_colorScale.getMinimumValue()
+    const hi = sysTemplate.m_colorScale.getMaximumValue()
+    this.m_colorScale.setRange(fround(low / 255), fround(hi / 255))
+
+    this.m_burstDelay.set(sysTemplate.m_burstDelay)
+
+    this.m_burstCount.set(sysTemplate.m_burstCount)
+
+    this.m_isOneShot = sysTemplate.m_isOneShot
+
+    this.m_delayLeft = REAL_TO_UNSIGNEDINT(sysTemplate.m_initialDelay.getValue())
+
+    this.m_startTimestamp = G.TheGameClient!.getFrame()
+    this.m_systemLifetimeLeft = sysTemplate.m_systemLifetime
+    this.m_isForever = !sysTemplate.m_systemLifetime
+
+    this.m_velDamping.set(sysTemplate.m_velDamping)
+
+    this.m_angleZ.set(sysTemplate.m_angleZ)
+    this.m_angularRateZ.set(sysTemplate.m_angularRateZ)
+    this.m_angularDamping.set(sysTemplate.m_angularDamping)
+
+    this.m_priority = sysTemplate.m_priority
+
+    this.m_emissionVelocityType = sysTemplate.m_emissionVelocityType
+    this.m_emissionVelocity.set(sysTemplate.m_emissionVelocity)
+
+    this.m_emissionVolumeType = sysTemplate.m_emissionVolumeType
+    this.m_emissionVolume.set(sysTemplate.m_emissionVolume)
+
+    this.m_isEmissionVolumeHollow = sysTemplate.m_isEmissionVolumeHollow
+    this.m_isGroundAligned = sysTemplate.m_isGroundAligned
+    this.m_isEmitAboveGroundOnly = sysTemplate.m_isEmitAboveGroundOnly
+    this.m_isParticleUpTowardsEmitter = sysTemplate.m_isParticleUpTowardsEmitter
+
+    this.m_windMotion = sysTemplate.m_windMotion
+    this.m_windAngleChange = sysTemplate.m_windAngleChange
+    this.m_windAngleChangeMin = sysTemplate.m_windAngleChangeMin
+    this.m_windAngleChangeMax = sysTemplate.m_windAngleChangeMax
+    this.m_windMotionStartAngleMin = sysTemplate.m_windMotionStartAngleMin
+    this.m_windMotionStartAngleMax = sysTemplate.m_windMotionStartAngleMax
+    this.m_windMotionEndAngleMin = sysTemplate.m_windMotionEndAngleMin
+    this.m_windMotionEndAngleMax = sysTemplate.m_windMotionEndAngleMax
+    this.m_windMotionMovingToEndAngle = sysTemplate.m_windMotionMovingToEndAngle
+    this.m_windMotionStartAngle = GameClientRandomValueReal(this.m_windMotionStartAngleMin, this.m_windMotionStartAngleMax)
+    this.m_windMotionEndAngle = GameClientRandomValueReal(this.m_windMotionEndAngleMin, this.m_windMotionEndAngleMax)
+    this.m_windAngle = GameClientRandomValueReal(this.m_windMotionStartAngle, this.m_windMotionEndAngle)
+
+    this.m_shaderType = sysTemplate.m_shaderType
+
+    this.m_particleType = sysTemplate.m_particleType
+    this.m_particleTypeName = sysTemplate.m_particleTypeName
+
+    // set up slave particle system, if any
+    if (createSlaves) {
+      const slaveSystem = sysTemplate.createSlaveSystem()
+
+      if (slaveSystem) {
+        this.setSlave(slaveSystem)
+        slaveSystem.setMaster(this)
+      }
+    }
+
+    this.m_attachedSystemName = sysTemplate.m_attachedSystemName
+
+    G.TheParticleSystemManager!.friend_addParticleSystem(this)
+  }
+
+  /** The destructor: destroy particle system and all of its particles. The C++'s function `destroy` is destroy_ParticleSystem. */
+  override destroy(): void {
+    // tell any of our slave systems that we are going away
+    if (this.m_slaveSystem) {
+      this.m_slaveSystem.setMaster(null)
+      this.setSlave(null)
+    }
+
+    // tell any master system that *we* are going away
+    if (this.m_masterSystem) {
+      this.m_masterSystem.setSlave(null)
+      this.setMaster(null)
+    }
+
+    // destroy all particles "in the air"
+    while (this.m_systemParticlesHead) this.m_systemParticlesHead.destroy()
+
+    this.m_attachedToDrawableID = DrawableID.INVALID_DRAWABLE_ID
+    this.m_attachedToObjectID = ObjectID.INVALID_ID
+
+    // if this system was controlled by a particle, detach
+    if (this.m_controlParticle) this.m_controlParticle.detachControlledParticleSystem()
+
+    this.m_controlParticle = null
+
+    G.TheParticleSystemManager!.friend_removeParticleSystem(this)
+    super.destroy()
+  }
+
+  /** get unique system ID */
+  getSystemID(): ParticleSystemID { return this.m_systemID }
+
+  /** make this a slave with a master */
+  setMaster(master: ParticleSystem | null): void {
+    this.m_masterSystem = master
+    this.m_masterSystemID = master ? master.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  }
+  getMaster(): ParticleSystem | null { return this.m_masterSystem }
+
+  /** set a slave system for us */
+  setSlave(slave: ParticleSystem | null): void {
+    this.m_slaveSystem = slave
+    this.m_slaveSystemID = slave ? slave.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  }
+  getSlave(): ParticleSystem | null { return this.m_slaveSystem }
+  getSlavePositionOffset(): Coord3D { return this.m_slavePosOffset }
+
+  setSaveable(b: boolean): void {
+    this.m_isSaveable = b
+    if (this.m_slaveSystem) this.m_slaveSystem.setSaveable(b)
+  }
+  isSaveable(): boolean { return this.m_isSaveable }
+
+  /** (Re)start a stopped particle system */
+  start(): void { this.m_isStopped = false }
+
+  /** Stop a particle system from emitting */
+  stop(): void { this.m_isStopped = true }
+
+  /** `destroy` of the C++: stop emitting, wait for all of our particles to die, then destroy self. */
+  destroy_ParticleSystem(): void {
+    this.m_isDestroyed = true
+    if (this.m_slaveSystem) this.m_slaveSystem.destroy_ParticleSystem() // If we don't it will leak forever.  We are solely responsible for it.
+  }
+  isDestroyed(): boolean { return this.m_isDestroyed }
+
+  /** Get the position of the particle system */
+  getPosition(pos: Coord3D | null): void {
+    const vec = this.m_localTransform.Get_Translation(translation)
+    if (pos) {
+      pos.x = vec.X
+      pos.y = vec.Y
+      pos.z = vec.Z
+    }
+  }
+
+  /** Set the position of the particle system */
+  setPosition(pos: Coord3D | null): void {
+    this.m_localTransform.Set_X_Translation(pos!.x)
+    this.m_localTransform.Set_Y_Translation(pos!.y)
+    this.m_localTransform.Set_Z_Translation(pos!.z)
+    this.m_isLocalIdentity = false
+  }
+
+  /** Set the system's local transform */
+  setLocalTransform(matrix: Matrix3D): void {
+    this.m_localTransform.set(matrix)
+    this.m_isLocalIdentity = false
+  }
+
+  /** Rotate local transform matrix */
+  rotateLocalTransformX(x: number): void {
+    this.m_localTransform.Rotate_X(x)
+    this.m_isLocalIdentity = false
+  }
+  rotateLocalTransformY(y: number): void {
+    this.m_localTransform.Rotate_Y(y)
+    this.m_isLocalIdentity = false
+  }
+  rotateLocalTransformZ(z: number): void {
+    this.m_localTransform.Rotate_Z(z)
+    this.m_isLocalIdentity = false
+  }
+
+  /** disable transforming particle system with parent matrix. */
+  setSkipParentXfrm(enable: boolean): void { this.m_skipParentXfrm = enable }
+
+  /** get the drift velocity of the system */
+  getDriftVelocity(): Coord3D { return this.m_driftVelocity }
+
+  /** Attach this particle system to a Drawable */
+  attachToDrawable(draw: Drawable | null): void {
+    if (draw) this.m_attachedToDrawableID = draw.getID()
+    else this.m_attachedToDrawableID = DrawableID.INVALID_DRAWABLE_ID
+  }
+  getAttachedDrawable(): DrawableID { return this.m_attachedToDrawableID }
+
+  /** Attach this particle system to an Object */
+  attachToObject(obj: Object | null): void {
+    if (obj) this.m_attachedToObjectID = obj.getID()
+    else this.m_attachedToObjectID = ObjectID.INVALID_ID
+  }
+  getAttachedObject(): ObjectID { return this.m_attachedToObjectID }
+
+  /** set the velocity multiplier coefficient */
+  setVelocityMultiplier(value: Coord3D): void { this.m_velCoeff.set(value) }
+  getVelocityMultiplier(): Coord3D { return this.m_velCoeff }
+
+  setBurstCountMultiplier(value: number): void { this.m_countCoeff = value }
+  getBurstCountMultiplier(): number { return this.m_countCoeff }
+
+  setBurstDelayMultiplier(value: number): void { this.m_delayCoeff = value }
+  getBurstDelayMultiplier(): number { return this.m_delayCoeff }
+
+  setSizeMultiplier(value: number): void { this.m_sizeCoeff = value }
+  getSizeMultiplier(): number { return this.m_sizeCoeff }
+
+  /** Force a burst of particles to be emitted immediately. */
+  trigger(): void {
+    this.m_burstDelayLeft = 0
+    this.m_delayLeft = 0
+  }
+
+  setInitialDelay(delay: number): void { this.m_delayLeft = delay }
+
+  /** return the name of the particles */
+  getParticleTypeName(): string { return this.m_particleTypeName }
+  isUsingDrawables(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.DRAWABLE }
+  isUsingStreak(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.STREAK }
+  isUsingSmudge(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.SMUDGE }
+  getVolumeParticleDepth(): number { return this.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? OPTIMUM_VOLUME_PARTICLE_DEPTH : 0 }
+
+  shouldBillboard(): boolean { return !this.m_isGroundAligned }
+
+  getShaderType(): ParticleSystemInfo_ParticleShaderType { return this.m_shaderType }
+
+  /** not the particle life, the system!... Lorenzen */
+  setSystemLifetime(frames: number): void { this.m_systemLifetimeLeft = frames }
+  setLifetimeRange(min: number, max: number): void { this.m_lifetime.setRange(min, max) }
+  isSystemForever(): boolean { return this.m_isForever }
+
+  /** return frame when this system was created */
+  getStartFrame(): number { return this.m_startTimestamp }
+
+  /** set control particle */
+  setControlParticle(p: Particle | null): void { this.m_controlParticle = p }
+  /** called when the particle this system is controlled by dies */
+  detachControlParticle(_p: Particle): void { this.m_controlParticle = null }
+
+  /** get the template used to create this system */
+  getTemplate(): ParticleSystemTemplate { return this.m_template }
+
+  getFirstParticle(): Particle | null { return this.m_systemParticlesHead }
+  getParticleCount(): number { return this.m_particleCount }
+
+  // Access to dynamically changing part of a particle system.
+  setEmissionVolumeSphereRadius(newRadius: number): void {
+    if (this.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.SPHERE) this.m_emissionVolume.sphere.radius = newRadius
+  }
+  setEmissionVolumeCylinderRadius(newRadius: number): void {
+    if (this.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.CYLINDER) this.m_emissionVolume.cylinder.radius = newRadius
+  }
+  getEmisionVolumeType(): ParticleSystemInfo_EmissionVolumeType { return this.m_emissionVolumeType }
+  getPriority(): ParticlePriorityType { return this.m_priority }
+
+  // Access to wind motoin
+  getWindAngle(): number { return this.m_windAngle }
+  getWindMotion(): ParticleSystemInfo_WindMotion { return this.m_windMotion }
+
+  /** Compute a random point on a unit sphere. The density of random points generated is not uniform within the sphere */
+  computePointOnUnitSphere(): Coord3D {
+    do {
+      point.x = GameClientRandomValueReal(-1, 1)
+      point.y = GameClientRandomValueReal(-1, 1)
+      point.z = GameClientRandomValueReal(-1, 1)
+    } while (point.x === 0 && point.y === 0 && point.z === 0)
+
+    point.normalize()
+
+    return point
+  }
+
+  /** Compute a velocity vector based on emission properties */
+  computeParticleVelocity(pos: Coord3D): Coord3D {
+    switch (this.m_emissionVelocityType) {
+      case ParticleSystemInfo_EmissionVelocityType.ORTHO:
+        newVel.x = this.m_emissionVelocity.ortho.x.getValue()
+        newVel.y = this.m_emissionVelocity.ortho.y.getValue()
+        newVel.z = this.m_emissionVelocity.ortho.z.getValue()
+        break
+
+      case ParticleSystemInfo_EmissionVelocityType.CYLINDRICAL: {
+        const radialSpeed = this.m_emissionVelocity.cylindrical.radial.getValue()
+
+        const angle = GameClientRandomValueReal(0, fround(2 * PI))
+        newVel.x = fround(radialSpeed * Cos(angle))
+        newVel.y = fround(radialSpeed * Sin(angle))
+
+        newVel.z = this.m_emissionVelocity.cylindrical.normal.getValue()
+        break
+      }
+
+      // "outward" velocity is directed along the surface normal of the emission volume
+      case ParticleSystemInfo_EmissionVelocityType.OUTWARD: {
+        const speed = this.m_emissionVelocity.outward.speed.getValue()
+        const otherSpeed = this.m_emissionVelocity.outward.otherSpeed.getValue()
+        // The C++ takes the system's position away from `pos` in the next cases, and has it at 0, 0, 0.
+
+        switch (this.m_emissionVolumeType) {
+          case ParticleSystemInfo_EmissionVolumeType.CYLINDER:
+            disk.x = pos.x
+            disk.y = pos.y
+            disk.normalize()
+
+            newVel.x = fround(speed * disk.x)
+            newVel.y = fround(speed * disk.y)
+            newVel.z = otherSpeed
+            break
+
+          case ParticleSystemInfo_EmissionVolumeType.BOX:
+          case ParticleSystemInfo_EmissionVolumeType.SPHERE:
+            newVel.set(pos)
+            newVel.normalize()
+
+            newVel.x = fround(newVel.x * speed)
+            newVel.y = fround(newVel.y * speed)
+            newVel.z = fround(newVel.z * speed)
+            break
+
+          case ParticleSystemInfo_EmissionVolumeType.LINE: {
+            // unit vector along line direction
+            const { start, end } = this.m_emissionVolume.line
+            along.x = fround(end.x - start.x)
+            along.y = fround(end.y - start.y)
+            along.z = fround(end.z - start.z)
+            along.normalize()
+
+            // perp: unit vector perpendicular to the along/up plane, up: unit vector in the up direction (Z)
+            up.x = 0
+            up.y = 0
+            up.z = 1
+            Coord3D.crossProduct(up, along, perp)
+            Coord3D.crossProduct(along, perp, up)
+
+            // "speed" is in 'horizontal' plane, and "otherSpeed" is 'vertical'
+            newVel.x = fround(fround(speed * perp.x) + fround(otherSpeed * up.x))
+            newVel.y = fround(fround(speed * perp.y) + fround(otherSpeed * up.y))
+            newVel.z = fround(fround(speed * perp.z) + fround(otherSpeed * up.z))
+            break
+          }
+
+          case ParticleSystemInfo_EmissionVolumeType.POINT:
+            vel.set(this.computePointOnUnitSphere())
+
+            newVel.x = fround(speed * vel.x)
+            newVel.y = fround(speed * vel.y)
+            newVel.z = fround(speed * vel.z)
+            break
+        }
+
+        break
+      }
+
+      case ParticleSystemInfo_EmissionVelocityType.SPHERICAL: {
+        const speed = this.m_emissionVelocity.spherical.speed.getValue()
+        vel.set(this.computePointOnUnitSphere())
+
+        newVel.x = fround(speed * vel.x)
+        newVel.y = fround(speed * vel.y)
+        newVel.z = fround(speed * vel.z)
+        break
+      }
+
+      case ParticleSystemInfo_EmissionVelocityType.HEMISPHERICAL: {
+        const speed = this.m_emissionVelocity.spherical.speed.getValue()
+
+        do {
+          vel.x = GameClientRandomValueReal(-1, 1)
+          vel.y = GameClientRandomValueReal(-1, 1)
+          vel.z = GameClientRandomValueReal(0, 1)
+        } while (vel.x === 0 && vel.y === 0 && vel.z === 0)
+
+        vel.normalize()
+
+        newVel.x = fround(speed * vel.x)
+        newVel.y = fround(speed * vel.y)
+        newVel.z = fround(speed * vel.z)
+        break
+      }
+
+      default:
+        newVel.x = 0
+        newVel.y = 0
+        newVel.z = 0
+        break
+    }
+
+    // scale the velocity by the velocity multiplier
+    newVel.x = fround(newVel.x * fround(this.m_velCoeff.x * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2))))
+    newVel.y = fround(newVel.y * fround(this.m_velCoeff.y * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2))))
+    newVel.z = fround(newVel.z * fround(this.m_velCoeff.z * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2))))
+
+    return newVel
+  }
+
+  /** Compute a position based on emission properties */
+  computeParticlePosition(): Coord3D {
+    switch (this.m_emissionVolumeType) {
+      case ParticleSystemInfo_EmissionVolumeType.CYLINDER: {
+        const angle = GameClientRandomValueReal(0, fround(2 * PI))
+        let radius: number
+
+        if (this.m_isEmissionVolumeHollow) radius = this.m_emissionVolume.cylinder.radius
+        else radius = GameClientRandomValueReal(0, this.m_emissionVolume.cylinder.radius)
+
+        newPos.x = fround(radius * Cos(angle))
+        newPos.y = fround(radius * Sin(angle))
+
+        const halfLength = fround(this.m_emissionVolume.cylinder.length / 2)
+        newPos.z = GameClientRandomValueReal(-halfLength, halfLength)
+
+        break
+      }
+
+      case ParticleSystemInfo_EmissionVolumeType.SPHERE: {
+        let radius: number
+
+        if (this.m_isEmissionVolumeHollow) radius = this.m_emissionVolume.sphere.radius
+        else radius = GameClientRandomValueReal(0, this.m_emissionVolume.sphere.radius)
+
+        newPos.set(this.computePointOnUnitSphere())
+
+        newPos.x = fround(newPos.x * radius)
+        newPos.y = fround(newPos.y * radius)
+        newPos.z = fround(newPos.z * radius)
+
+        break
+      }
+
+      case ParticleSystemInfo_EmissionVolumeType.BOX: {
+        const { halfSize } = this.m_emissionVolume.box
+        if (this.m_isEmissionVolumeHollow) {
+          // determine which side to generate on.
+          // 0 is bottom, 3 is top,
+          // 1 is left , 4 is right
+          // 2 is front, 5 is right back
+          const side = GameClientRandomValue(0, 6)
+          if (side % 3 === 0) {
+            // generate X, Y
+            newPos.x = GameClientRandomValueReal(-halfSize.x, halfSize.x)
+            newPos.y = GameClientRandomValueReal(-halfSize.y, halfSize.y)
+            if (side === 0) newPos.z = -halfSize.z
+            else newPos.z = halfSize.z
+          } else if (side % 3 === 1) {
+            // generate Y, Z
+            newPos.y = GameClientRandomValueReal(-halfSize.y, halfSize.y)
+            newPos.z = GameClientRandomValueReal(-halfSize.z, halfSize.z)
+            if (side === 1) newPos.x = -halfSize.x
+            else newPos.x = halfSize.y
+          } else if (side % 3 === 2) {
+            // generate X, Z
+            newPos.x = GameClientRandomValueReal(-halfSize.x, halfSize.x)
+            newPos.z = GameClientRandomValueReal(-halfSize.z, halfSize.z)
+            if (side === 2) newPos.y = -halfSize.y
+            else newPos.y = halfSize.y
+          }
+        } else {
+          newPos.x = GameClientRandomValueReal(-halfSize.x, halfSize.x)
+          newPos.y = GameClientRandomValueReal(-halfSize.y, halfSize.y)
+          newPos.z = GameClientRandomValueReal(-halfSize.z, halfSize.z)
+          break
+        }
+      }
+      // The C++ has the `break` in the wrong place: a hollow box goes on here, and its particles stand on the line from its corner to its middle.
+
+      case ParticleSystemInfo_EmissionVolumeType.LINE: {
+        const { start, end } = this.m_emissionVolume.line
+
+        delta.x = fround(end.x - start.x)
+        delta.y = fround(end.y - start.y)
+        delta.z = fround(end.z - start.z)
+
+        const t = GameClientRandomValueReal(0, 1)
+
+        newPos.x = fround(start.x + fround(t * delta.x))
+        newPos.y = fround(start.y + fround(t * delta.y))
+        newPos.z = fround(start.z + fround(t * delta.z))
+        break
+      }
+
+      case ParticleSystemInfo_EmissionVolumeType.POINT:
+      default:
+        newPos.x = 0
+        newPos.y = 0
+        newPos.z = 0
+        break
+    }
+    newPos.x = fround(newPos.x * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2)))
+    newPos.y = fround(newPos.y * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2)))
+    newPos.z = fround(newPos.z * fround(0.5 + fround(G.TheWritableGlobalData!.m_particleScale / 2)))
+    return newPos
+  }
+
+  /** Factory method for particles. */
+  createParticle(info: ParticleInfo, priority: ParticlePriorityType, forceCreate = false): Particle | null {
+    //
+    // if we aren't absolutely forcing this particle to be created (which is needed when
+    // loading and creating particle systems from the save games) we need to check a few
+    // restrictions before this particle can really be created
+    //
+    if (forceCreate === false) {
+      if (G.TheWritableGlobalData!.m_useFX === false) return null
+
+      //
+      // Check if particle is below priorities we allow for this FPS or if it being skipped because
+      // all particesl are being skipped (excluding special fps independent particles at
+      // getMinDynamicParticleSkipPriority())
+      //
+      if (
+        priority < G.TheGameLODManager!.getMinDynamicParticlePriority() ||
+        (priority < G.TheGameLODManager!.getMinDynamicParticleSkipPriority() && G.TheGameLODManager!.isParticleSkipped())
+      ) return null
+
+      if (
+        this.getParticleCount() > 0 && priority === ParticlePriorityType.AREA_EFFECT && this.m_isGroundAligned &&
+        G.TheParticleSystemManager!.getFieldParticleCount() > G.TheWritableGlobalData!.m_maxFieldParticleCount >>> 0
+      ) return null
+
+      // ALWAYS_RENDER particles are exempt from all count limits, and are always created, regardless of LOD issues.
+      if (priority !== ParticlePriorityType.ALWAYS_RENDER) {
+        const numInExcess = (G.TheParticleSystemManager!.getParticleCount() - G.TheWritableGlobalData!.m_maxParticleCount) | 0
+        if (numInExcess > 0) {
+          if (G.TheParticleSystemManager!.removeOldestParticles(numInExcess, priority) !== numInExcess) return null // could not remove enough particles, don't create new stuff
+        }
+
+        if (G.TheWritableGlobalData!.m_maxParticleCount === 0) return null
+      }
+    }
+
+    return new Particle(this, info)
+  }
+
+  /**
+   * Generate a new, random set of ParticleInfo. It is the same object each time.
+   * particleNum and particleCount are used to get 'tween frame particles emitted in the correct
+   * place. (jkmcd)
+   */
+  generateParticleInfo(particleNum: number, particleCount: number): ParticleInfo {
+    if (particleCount === 0) return info
+
+    // NOTE: position MUST be computed before velocity, in case OUTWARD velocity is
+    // specified, which must know where the particle is in space.
+    info.m_pos.set(this.computeParticlePosition())
+    info.m_vel.set(this.computeParticleVelocity(info.m_pos))
+
+    // transform the position and velocity, if necessary
+    if (this.m_isIdentity === false) {
+      // transform particle position to world coordinates
+      // emissionAdjustment is the adjustment for inter-frame emission
+      if (this.m_isFirstPos) {
+        this.m_lastPos.set(this.m_pos)
+        this.m_isFirstPos = false
+      }
+
+      emissionAdjustment.x = fround(fround(1 - fround(INT_TO_REAL(particleNum) / fround(particleCount))) * fround(this.m_pos.x - this.m_lastPos.x))
+      emissionAdjustment.y = fround(fround(1 - fround(INT_TO_REAL(particleNum) / fround(particleCount))) * fround(this.m_pos.y - this.m_lastPos.y))
+      emissionAdjustment.z = fround(fround(1 - fround(INT_TO_REAL(particleNum) / fround(particleCount))) * fround(this.m_pos.z - this.m_lastPos.z))
+
+      p.X = info.m_pos.x
+      p.Y = info.m_pos.y
+      p.Z = info.m_pos.z
+
+      this.m_transform.mulVector3(p, pr)
+
+      info.m_pos.x = fround(pr.X - emissionAdjustment.x)
+      info.m_pos.y = fround(pr.Y - emissionAdjustment.y)
+      info.m_pos.z = fround(pr.Z - emissionAdjustment.z)
+
+      // transform particle velocity to world coordinates
+      v.X = info.m_vel.x
+      v.Y = info.m_vel.y
+      v.Z = info.m_vel.z
+
+      Matrix3D.Rotate_Vector(this.m_transform, v, vr)
+
+      info.m_vel.x = vr.X
+      info.m_vel.y = vr.Y
+      info.m_vel.z = vr.Z
+    }
+
+    info.m_velDamping = this.m_velDamping.getValue()
+    info.m_angularDamping = this.m_angularDamping.getValue()
+
+    info.m_angleZ = this.m_angleZ.getValue()
+    info.m_angularRateZ = this.m_angularRateZ.getValue()
+
+    info.m_lifetime = REAL_TO_UNSIGNEDINT(this.m_lifetime.getValue())
+
+    info.m_size = fround(fround(this.m_startSize.getValue() * this.m_sizeCoeff) * G.TheWritableGlobalData!.m_particleScale)
+    info.m_sizeRate = fround(fround(this.m_sizeRate.getValue() * this.m_sizeCoeff) * G.TheWritableGlobalData!.m_particleScale)
+    info.m_sizeRateDamping = this.m_sizeRateDamping.getValue()
+
+    // Keeping a running tally makes each successive particle spawned start a bit bigger (or smaller).
+    info.m_size = fround(info.m_size + this.m_accumulatedSizeBonus)
+    this.m_accumulatedSizeBonus = fround(this.m_accumulatedSizeBonus + this.m_startSizeRate.getValue())
+    if (this.m_accumulatedSizeBonus !== 0) this.m_accumulatedSizeBonus = this.m_accumulatedSizeBonus < MAX_SIZE_BONUS ? this.m_accumulatedSizeBonus : MAX_SIZE_BONUS
+
+    for (let i = 0; i < MAX_KEYFRAMES; i++) {
+      info.m_alphaKey[i]!.value = this.m_alphaKey[i]!.var.getValue()
+      info.m_alphaKey[i]!.frame = this.m_alphaKey[i]!.frame
+      info.m_colorKey[i]!.set(this.m_colorKey[i]!)
+    }
+
+    info.m_colorScale = this.m_colorScale.getValue()
+    this.m_transform.mulVector3(origin, emitter)
+    info.m_emitterPos.x = emitter.X
+    info.m_emitterPos.y = emitter.Y
+    info.m_emitterPos.z = emitter.Z
+    info.m_particleUpTowardsEmitter = this.m_isParticleUpTowardsEmitter
+
+    info.m_windRandomness = GameClientRandomValueReal(fround(0.7), fround(1.3))
+
+    return info
+  }
+
+  /** Update this particle system, potentially generating new particles. Return false if dead. */
+  update(localPlayerIndex: number): boolean {
+    if (G.TheWritableGlobalData!.m_useFX === false) return false
+
+    // do initial delay ... note, this currently delays the lifetime
+    if (this.m_delayLeft) {
+      --this.m_delayLeft
+
+      // system actually "starts" once initial delay is over
+      if (this.m_delayLeft === 0) this.m_startTimestamp = G.TheGameClient!.getFrame()
+
+      return true
+    }
+
+    // update the wind motion
+    if (this.m_windMotion !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED) this.updateWindMotion()
+
+    // if this system is attached to a Drawable/Object, update the current transform
+    // matrix so generated particles' are relative to the parent Drawable's
+    // position and orientation
+    let transformSet = false
+    let parentXfrm: Matrix3D | null = null
+    let isShrouded = false
+
+    if (this.m_attachedToDrawableID) {
+      const attachedTo = G.TheGameClient!.findDrawableByID(this.m_attachedToDrawableID)
+
+      if (attachedTo) {
+        if (attachedTo.getFullyObscuredByShroud()) isShrouded = true
+
+        parentXfrm = attachedTo.getTransformMatrix()
+
+        this.m_lastPos.set(this.m_pos)
+        this.m_pos.set(attachedTo.getPosition())
+      } else {
+        // Drawable has been destroyed - lose our attachment to it
+        this.m_attachedToDrawableID = DrawableID.INVALID_DRAWABLE_ID
+
+        // destroy ourselves
+        this.destroy_ParticleSystem()
+      }
+    } else if (this.m_attachedToObjectID) {
+      const objectAttachedTo = G.TheGameLogic!.findObjectByID(this.m_attachedToObjectID)
+
+      if (objectAttachedTo) {
+        if (!isShrouded) isShrouded = objectAttachedTo.getShroudedStatus(localPlayerIndex) >= ObjectShroudStatus.OBJECTSHROUD_FOGGED
+
+        const draw = objectAttachedTo.getDrawable()
+        if (draw) parentXfrm = draw.getTransformMatrix()
+        else parentXfrm = objectAttachedTo.getTransformMatrix()
+
+        this.m_lastPos.set(this.m_pos)
+        this.m_pos.set(objectAttachedTo.getPosition())
+      } else {
+        // Drawable has been destroyed - lose our attachment to it
+        this.m_attachedToObjectID = ObjectID.INVALID_ID
+
+        // destroy ourselves
+        this.destroy_ParticleSystem()
+      }
+    }
+
+    if (parentXfrm) {
+      if (this.m_skipParentXfrm) {
+        // this particle system is already in world space so no need to apply parent xform.
+        this.m_transform.set(this.m_localTransform)
+      } else {
+        // if system has its own local transform, concatenate them
+        if (this.m_isLocalIdentity === false) this.m_transform.mul(parentXfrm, this.m_localTransform)
+        else this.m_transform.set(parentXfrm)
+      }
+
+      this.m_isIdentity = false
+      transformSet = true
+    }
+
+    if (transformSet === false) {
+      if (this.m_isLocalIdentity === false) {
+        this.m_transform.set(this.m_localTransform)
+        this.m_isIdentity = false
+      } else this.m_isIdentity = true
+    }
+
+    // if we are controlled by a particle, its position is local origin
+    if (this.m_controlParticle) {
+      const controlPos = this.m_controlParticle.getPosition()
+      this.m_transform.Set_X_Translation(controlPos.x)
+      this.m_transform.Set_Y_Translation(controlPos.y)
+      this.m_transform.Set_Z_Translation(controlPos.z)
+      this.m_isIdentity = false
+      this.m_lastPos.set(this.m_pos)
+      this.m_pos.set(controlPos)
+    }
+
+    //
+    // Generate new particles if the system hasn't been 'stopped' or 'destroyed'
+    // If we are a slave system, do not generate particles ourselves - our master will force us to
+    //
+    if (this.m_isDestroyed === false) {
+      if (this.m_isForever || (this.m_isForever === false && this.m_systemLifetimeLeft > 0)) {
+        if (!isShrouded && this.m_isStopped === false && this.m_masterSystem === null) {
+          if (this.m_burstDelayLeft === 0) {
+            const priority = this.getPriority()
+
+            // emit a burst of particles
+            let count = REAL_TO_INT(this.m_burstCount.getValue())
+
+            count = REAL_TO_INT(fround(fround(count) * this.m_countCoeff))
+
+            for (let i = 0; i < count; i++) {
+              // generate this particle's unique attributes
+              const info = this.generateParticleInfo(i, count)
+              if (!this.m_isEmitAboveGroundOnly || info.m_pos.z >= G.TheTerrainLogic!.getGroundHeight(info.m_pos.x, info.m_pos.y)) {
+                // actually create a particle
+                const p = this.createParticle(info, priority)
+                if (p === null) continue
+
+                if (this.m_attachedSystemName !== '') {
+                  const tmp = G.TheParticleSystemManager!.findTemplate(this.m_attachedSystemName)
+                  if (tmp) {
+                    const sys = G.TheParticleSystemManager!.createParticleSystem(tmp, true)!
+                    sys.setControlParticle(p)
+                    p.controlParticleSystem(sys)
+                  }
+                }
+
+                // create a slave particle, if necessary
+                if (this.m_slaveSystem) {
+                  const mergeInfo = ParticleSystem.mergeRelatedParticleSystems(this, this.m_slaveSystem, false)
+
+                  // create slaved particle
+                  this.m_slaveSystem.createParticle(mergeInfo, priority)
+                }
+              }
+            }
+
+            // compute next burst delay
+            this.m_burstDelayLeft = REAL_TO_UNSIGNEDINT(this.m_burstDelay.getValue())
+            this.m_burstDelayLeft = REAL_TO_UNSIGNEDINT(fround(fround(this.m_burstDelayLeft) * this.m_delayCoeff))
+          } else this.m_burstDelayLeft--
+        } // end if stopped check
+      } // end if system lifetime check
+    } // end if is destroyed
+
+    //
+    // Update all particles in the system
+    //
+    let p = this.m_systemParticlesHead
+    while (p) {
+      // apply 'gravity' force
+      if (this.m_gravity !== 0) {
+        gravity.z = this.m_gravity
+        p.applyForce(gravity)
+      }
+
+      if (p.update() === false) {
+        const oldParticle: Particle = p
+        p = p.m_systemNext
+        oldParticle.destroy()
+      } else p = p.m_systemNext
+    }
+
+    //
+    // If we have been "destroyed", wait for all of our particles to die off,
+    // then destroy ourselves (return false).
+    //
+    if (this.m_isDestroyed && !this.m_systemParticlesHead) return false
+
+    // monitor particle system lifetime
+    if (this.m_isForever === false) {
+      // decrement lifetime if not zero
+      if (this.m_systemLifetimeLeft) this.m_systemLifetimeLeft--
+
+      // if there are still particles "in the air", don't destroy yet
+      if (this.getParticleCount()) return true
+
+      // check if time is up
+      if (this.m_systemLifetimeLeft === 0) return false
+    }
+
+    return true
+  }
+
+  /** Update the wind motion */
+  updateWindMotion(): void {
+    switch (this.m_windMotion) {
+      case ParticleSystemInfo_WindMotion.WIND_MOTION_PING_PONG: {
+        const startAngle = this.m_windMotionStartAngle
+        const endAngle = this.m_windMotionEndAngle
+
+        // how big is the total angle span. This only works when start angle is less than end angle
+        const totalSpan = fround(endAngle - startAngle)
+        const halfSpan = fround(totalSpan / 2)
+
+        // given our current angle ... how far away from the "center" of the span are we
+        const diffFromCenter = Math.abs(fround(fround(halfSpan - this.m_windAngle) + startAngle))
+
+        //
+        // given our distance from the center ... we need to compute how much we will change
+        // the angle.  When we are closer to the center we change it faster (more), and when
+        // we are near the edges we change is slower (less)
+        //
+        let change = fround(fround(1 - fround(diffFromCenter / halfSpan)) * this.m_windAngleChange)
+
+        // we will always change a little bit
+        const MINIMUM_CHANGE = fround(0.005) // lower #'s have softer swings at the edge angles
+        if (change < MINIMUM_CHANGE) change = MINIMUM_CHANGE
+
+        //
+        // if we are moving toward the end angle we add the change, if we're moving away
+        // from it we subtract it
+        //
+        if (this.m_windMotionMovingToEndAngle) {
+          // add angle
+          this.m_windAngle = fround(this.m_windAngle + change)
+
+          // see if we're at the end and should switch directions
+          if (this.m_windAngle >= endAngle) {
+            // change directions
+            this.m_windMotionMovingToEndAngle = 0
+
+            // pick a new change delta
+            this.m_windAngleChange = GameClientRandomValueReal(this.m_windAngleChangeMin, this.m_windAngleChangeMax)
+
+            // pick new start and end angles
+            this.m_windMotionStartAngle = GameClientRandomValueReal(this.m_windMotionStartAngleMin, this.m_windMotionStartAngleMax)
+            this.m_windMotionEndAngle = GameClientRandomValueReal(this.m_windMotionEndAngleMin, this.m_windMotionEndAngleMax)
+          }
+        } else {
+          // subtract angle
+          this.m_windAngle = fround(this.m_windAngle - change)
+
+          // see if we're at the end and should switch directions
+          if (this.m_windAngle <= startAngle) {
+            // change directions
+            this.m_windMotionMovingToEndAngle = 1
+
+            // pick a new change delta
+            this.m_windAngleChange = GameClientRandomValueReal(this.m_windAngleChangeMin, this.m_windAngleChangeMax)
+
+            // pick new start and end angles
+            this.m_windMotionStartAngle = GameClientRandomValueReal(this.m_windMotionStartAngleMin, this.m_windMotionStartAngleMax)
+            this.m_windMotionEndAngle = GameClientRandomValueReal(this.m_windMotionEndAngleMin, this.m_windMotionEndAngleMax)
+          }
+        }
+
+        break
+      }
+
+      case ParticleSystemInfo_WindMotion.WIND_MOTION_CIRCULAR:
+        // give us a wind angle change if one hasn't been specifed (this plays nice with the particle editor)
+        if (this.m_windAngleChange === 0) this.m_windAngleChange = GameClientRandomValueReal(this.m_windAngleChangeMin, this.m_windAngleChangeMax)
+
+        // add to our wind angle
+        this.m_windAngle = fround(this.m_windAngle + this.m_windAngleChange)
+
+        // keep in 0 to 2PI range just to keep the numbers safe and sane
+        if (this.m_windAngle > TWO_PI) this.m_windAngle = fround(this.m_windAngle - TWO_PI)
+        else if (this.m_windAngle < 0) this.m_windAngle = fround(this.m_windAngle + TWO_PI)
+
+        break
+    }
+  }
+
+  addParticle(particleToAdd: Particle): void {
+    if (particleToAdd.m_inSystemList) return
+
+    if (!this.m_systemParticlesHead) this.m_systemParticlesHead = particleToAdd
+
+    if (this.m_systemParticlesTail) {
+      this.m_systemParticlesTail.m_systemNext = particleToAdd
+      particleToAdd.m_systemPrev = this.m_systemParticlesTail
+    } else particleToAdd.m_systemPrev = null
+
+    this.m_systemParticlesTail = particleToAdd
+    particleToAdd.m_systemNext = null
+    particleToAdd.m_inSystemList = true
+
+    ++this.m_particleCount
+
+    particleToAdd.setPersonality(this.m_personalityStore)
+    this.m_personalityStore = (this.m_personalityStore + 1) >>> 0
+  }
+
+  /** Remove given particle from the list - ONLY FOR USE BY PARTICLE */
+  removeParticle(particleToRemove: Particle): void {
+    if (!particleToRemove.m_inSystemList) return
+
+    // remove links from prev & next objs
+    if (particleToRemove.m_systemNext) particleToRemove.m_systemNext.m_systemPrev = particleToRemove.m_systemPrev
+    if (particleToRemove.m_systemPrev) particleToRemove.m_systemPrev.m_systemNext = particleToRemove.m_systemNext
+
+    // update head & tail if neccessary
+    if (particleToRemove === this.m_systemParticlesHead) this.m_systemParticlesHead = particleToRemove.m_systemNext
+    if (particleToRemove === this.m_systemParticlesTail) this.m_systemParticlesTail = particleToRemove.m_systemPrev
+
+    particleToRemove.m_systemNext = particleToRemove.m_systemPrev = null
+    particleToRemove.m_inSystemList = false
+    --this.m_particleCount
+  }
+
+  /**
+   * called to merge two systems info. If slaveNeedsFullPromotion is true, then the slave needs to be aware of how many particles
+   * to generate as well. What it returns is the same object each time.
+   */
+  static mergeRelatedParticleSystems(masterParticleSystem: ParticleSystem | null, slaveParticleSystem: ParticleSystem | null, slaveNeedsFullPromotion: boolean): ParticleInfo {
+    if (!masterParticleSystem || !slaveParticleSystem) return new ParticleInfo()
+
+    // copy info
+    mergeInfo.set(masterParticleSystem.generateParticleInfo(1, 1))
+
+    // generate one from the slave system
+    const info = slaveParticleSystem.generateParticleInfo(1, 1)
+
+    // override unique attributes of slave particle
+    mergeInfo.m_lifetime = info.m_lifetime
+
+    // size becomes a scale factor of master's particles
+    mergeInfo.m_size = fround(mergeInfo.m_size * info.m_size)
+    mergeInfo.m_sizeRate = fround(mergeInfo.m_sizeRate * info.m_sizeRate)
+    mergeInfo.m_sizeRateDamping = fround(mergeInfo.m_sizeRateDamping * info.m_sizeRateDamping)
+
+    mergeInfo.m_angleZ = info.m_angleZ
+    mergeInfo.m_angularRateZ = info.m_angularRateZ
+    mergeInfo.m_angularDamping = info.m_angularDamping
+
+    setKeyframes(mergeInfo.m_alphaKey, info.m_alphaKey)
+    setKeyframes(mergeInfo.m_colorKey, info.m_colorKey)
+
+    mergeInfo.m_colorScale = info.m_colorScale
+
+    // offset slave's position relative to master's
+    const offset = slaveParticleSystem.getSlavePositionOffset()
+    mergeInfo.m_pos.x = fround(mergeInfo.m_pos.x + offset.x)
+    mergeInfo.m_pos.y = fround(mergeInfo.m_pos.y + offset.y)
+    mergeInfo.m_pos.z = fround(mergeInfo.m_pos.z + offset.z)
+
+    if (slaveNeedsFullPromotion) {
+      slaveParticleSystem.m_burstCount.set(masterParticleSystem.m_burstCount)
+      slaveParticleSystem.m_burstDelay.set(masterParticleSystem.m_burstDelay)
+
+      slaveParticleSystem.m_priority = masterParticleSystem.m_priority
+      slaveParticleSystem.m_emissionVelocity.set(masterParticleSystem.m_emissionVelocity)
+      slaveParticleSystem.m_emissionVelocityType = masterParticleSystem.m_emissionVelocityType
+      slaveParticleSystem.m_emissionVolume.set(masterParticleSystem.m_emissionVolume)
+      slaveParticleSystem.m_emissionVolumeType = masterParticleSystem.m_emissionVolumeType
+      slaveParticleSystem.m_isEmissionVolumeHollow = masterParticleSystem.m_isEmissionVolumeHollow
+
+      slaveParticleSystem.m_startSize.setRange(
+        fround(masterParticleSystem.m_startSize.getMinimumValue() * slaveParticleSystem.m_startSize.getMinimumValue()),
+        fround(masterParticleSystem.m_startSize.getMaximumValue() * slaveParticleSystem.m_startSize.getMaximumValue()),
+        masterParticleSystem.m_startSize.getDistributionType())
+
+      slaveParticleSystem.m_sizeRate.setRange(
+        fround(masterParticleSystem.m_sizeRate.getMinimumValue() * slaveParticleSystem.m_sizeRate.getMinimumValue()),
+        fround(masterParticleSystem.m_sizeRate.getMaximumValue() * slaveParticleSystem.m_sizeRate.getMaximumValue()),
+        masterParticleSystem.m_sizeRate.getDistributionType())
+
+      slaveParticleSystem.m_sizeRateDamping.setRange(
+        fround(masterParticleSystem.m_sizeRateDamping.getMinimumValue() * slaveParticleSystem.m_sizeRateDamping.getMinimumValue()),
+        fround(masterParticleSystem.m_sizeRateDamping.getMaximumValue() * slaveParticleSystem.m_sizeRateDamping.getMaximumValue()),
+        masterParticleSystem.m_sizeRateDamping.getDistributionType())
+    }
+
+    return mergeInfo
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // base class info
+    super.xfer(xfer)
+
+    xfer.xferUser_Ref(refTo(this, 'm_systemID'), XferType.Enum)
+    xfer.xferDrawableID(refTo(this, 'm_attachedToDrawableID'))
+    xfer.xferObjectID(refTo(this, 'm_attachedToObjectID'))
+    xfer.xferBool(refTo(this, 'm_isLocalIdentity'))
+    xfer.xferUser(this.m_localTransform.Row, 48)
+    xfer.xferBool(refTo(this, 'm_isIdentity'))
+    xfer.xferUser(this.m_transform.Row, 48)
+    xfer.xferUnsignedInt(refTo(this, 'm_burstDelayLeft'))
+    xfer.xferUnsignedInt(refTo(this, 'm_delayLeft'))
+    xfer.xferUnsignedInt(refTo(this, 'm_startTimestamp'))
+
+    // The reference's repair, here and in loadPostProcess: no saved system names a master or slave that is not saved. The original cannot load such a game.
+    // A slave without its master makes no more particles.
+    const saving = xfer.getXferMode() === XferMode.XFER_SAVE
+    const loading = xfer.getXferMode() === XferMode.XFER_LOAD
+    const detachedFromUnsavedMaster = saving && this.m_masterSystem !== null && !isSaved(this.m_masterSystem)
+
+    // system lifetime left
+    const systemLifetimeLeft = ref(detachedFromUnsavedMaster ? 0 : this.m_systemLifetimeLeft)
+    xfer.xferUnsignedInt(systemLifetimeLeft)
+    if (loading) this.m_systemLifetimeLeft = systemLifetimeLeft.value
+
+    // personality store
+    xfer.xferUnsignedInt(refTo(this, 'm_personalityStore'))
+
+    // is forever
+    const isForever = ref(detachedFromUnsavedMaster ? false : this.m_isForever)
+    xfer.xferBool(isForever)
+    if (loading) this.m_isForever = isForever.value
+
+    // accumulated size bonus
+    xfer.xferReal(refTo(this, 'm_accumulatedSizeBonus'))
+
+    // is stopped
+    const isStopped = ref(detachedFromUnsavedMaster ? true : this.m_isStopped)
+    xfer.xferBool(isStopped)
+    if (loading) this.m_isStopped = isStopped.value
+
+    // we never save destroyed particle systems so there is no need to consider m_isDestroyed
+    // m_isDestroyed <-- do nothing with me
+
+    // ditto for m_isSaveable
+    // m_isSaveable <-- do nothing with me
+
+    xfer.xferCoord3D(this.m_velCoeff)
+    xfer.xferReal(refTo(this, 'm_countCoeff'))
+    xfer.xferReal(refTo(this, 'm_delayCoeff'))
+    xfer.xferReal(refTo(this, 'm_sizeCoeff'))
+    xfer.xferCoord3D(this.m_pos)
+    xfer.xferCoord3D(this.m_lastPos)
+    xfer.xferBool(refTo(this, 'm_isFirstPos'))
+
+    // slave system id and master system id
+    if (saving) {
+      xfer.xferUser_Ref(ref(this.m_slaveSystem !== null && isSaved(this.m_slaveSystem) ? this.m_slaveSystemID : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID), XferType.Enum)
+      xfer.xferUser_Ref(ref(this.m_masterSystem !== null && isSaved(this.m_masterSystem) ? this.m_masterSystemID : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID), XferType.Enum)
+    } else {
+      xfer.xferUser_Ref(refTo(this, 'm_slaveSystemID'), XferType.Enum)
+      xfer.xferUser_Ref(refTo(this, 'm_masterSystemID'), XferType.Enum)
+    }
+
+    // particle count
+    const particleCount = ref(this.m_particleCount)
+    xfer.xferUnsignedInt(particleCount)
+
+    // particles
+    if (saving) {
+      // go through all particles in this system
+      for (let particle = this.m_systemParticlesHead; particle; particle = particle.m_systemNext) {
+        // write particle information
+        xfer.xferSnapshot(particle)
+      }
+    } else {
+      const priority = this.getPriority()
+      const info = this.generateParticleInfo(0, 1)
+
+      // read each particle data block
+      for (let i = 0; i < particleCount.value; ++i) {
+        // create a new particle
+        const particle = this.createParticle(info, priority, true)
+
+        // read in the particle data
+        xfer.xferSnapshot(particle)
+      }
+    }
+  }
+
+  override loadPostProcess(): void {
+    // call base class post process
+    super.loadPostProcess()
+
+    // reconnect slave pointers if needed
+    if (this.m_slaveSystemID !== ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID) {
+      if (this.m_slaveSystem !== null) throw new Error('SC_INVALID_DATA: ParticleSystem::loadPostProcess - m_slaveSystem is not NULL but should be')
+
+      // assign system
+      this.m_slaveSystem = G.TheParticleSystemManager!.findParticleSystem(this.m_slaveSystemID)
+
+      if (this.m_slaveSystem === null || this.m_slaveSystem.isDestroyed()) {
+        this.m_slaveSystem = null
+        this.m_slaveSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+      }
+    }
+
+    // reconnect master pointers if needed
+    if (this.m_masterSystemID !== ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID) {
+      if (this.m_masterSystem !== null) throw new Error('SC_INVALID_DATA: ParticleSystem::loadPostProcess - m_masterSystem is not NULL but should be')
+
+      // assign system
+      this.m_masterSystem = G.TheParticleSystemManager!.findParticleSystem(this.m_masterSystemID)
+
+      if (this.m_masterSystem === null || this.m_masterSystem.isDestroyed()) {
+        this.m_masterSystem = null
+        this.m_masterSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+        this.destroy_ParticleSystem()
+      }
+    }
+  }
 }
 
-export class ParticleSystemManager extends SubsystemInterface implements Snapshot {
-  m_allParticlesHead: (Particle | null)[] = Array.from({ length: 14 }, () => null)
-  m_allParticlesTail: (Particle | null)[] = Array.from({ length: 14 }, () => null)
-  m_uniqueSystemID: ParticleSystemID = 0 as ParticleSystemID
-  m_allParticleSystemList: (ParticleSystem | null)[] = []
+/** The particle system manager, responsible for maintaining all ParticleSystems */
+export abstract class ParticleSystemManager extends SubsystemInterface implements Snapshot {
+  m_allParticlesHead: (Particle | null)[] = Array.from({ length: ParticlePriorityType.NUM_PARTICLE_PRIORITIES }, () => null)
+  m_allParticlesTail: (Particle | null)[] = Array.from({ length: ParticlePriorityType.NUM_PARTICLE_PRIORITIES }, () => null)
+  /** unique system ID to assign to each system created */
+  m_uniqueSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  /** A std::list. While update walks it, new systems come at its end, and only the one at hand is taken out. */
+  m_allParticleSystemList: ParticleSystem[] = []
   m_particleCount: number = 0
+  /** this does not need to be xfered, since it is evaluated every frame */
   m_fieldParticleCount: number = 0
   m_particleSystemCount: number = 0
+  /** number of particles displayed on screen per frame */
   m_onScreenParticleCount: number = 0
   m_lastLogicFrameUpdate: number = 0
+  /** used to tell particle systems which particles can be skipped due to player shroud status */
   m_localPlayerIndex: number = 0
-  m_templateMap: Map<string, ParticleSystemTemplate | null> = new Map()
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('ParticleSystemManager::~ParticleSystemManager') }
-  override init(): void { return untranslated('ParticleSystemManager::init') }
-  override reset(): void { return untranslated('ParticleSystemManager::reset') }
-  override update(): void { return untranslated('ParticleSystemManager::update') }
-  getOnScreenParticleCount(): number { return untranslated('ParticleSystemManager::getOnScreenParticleCount = 0') }
-  setOnScreenParticleCount(count: number): void { return untranslated('ParticleSystemManager::setOnScreenParticleCount') }
-  findTemplate(name: string): ParticleSystemTemplate | null { return untranslated('ParticleSystemManager::findTemplate') }
-  findParentTemplate(name: string, parentNum: number): ParticleSystemTemplate | null { return untranslated('ParticleSystemManager::findParentTemplate') }
-  newTemplate(name: string): ParticleSystemTemplate | null { return untranslated('ParticleSystemManager::newTemplate') }
-  createParticleSystem(sysTemplate: ParticleSystemTemplate | null, createSlaves?: boolean): ParticleSystem | null { return untranslated('ParticleSystemManager::createParticleSystem') }
-  createAttachedParticleSystemID(sysTemplate: ParticleSystemTemplate | null, attachTo: Object | null, createSlaves?: boolean): ParticleSystemID { return untranslated('ParticleSystemManager::createAttachedParticleSystemID') }
-  findParticleSystem(id: ParticleSystemID): ParticleSystem | null { return untranslated('ParticleSystemManager::findParticleSystem') }
-  destroyParticleSystemByID(id: ParticleSystemID): void { return untranslated('ParticleSystemManager::destroyParticleSystemByID') }
-  beginParticleSystemTemplate(): IterableIterator<[string, ParticleSystemTemplate | null]> { return untranslated('ParticleSystemManager::beginParticleSystemTemplate') }
-  endParticleSystemTemplate(): unknown { return untranslated('ParticleSystemManager::endParticleSystemTemplate') }
-  destroyAttachedSystems(obj: Object | null): void { return untranslated('ParticleSystemManager::destroyAttachedSystems') }
-  setLocalPlayerIndex(index: number): void { return untranslated('ParticleSystemManager::setLocalPlayerIndex') }
-  addParticle(particleToAdd: Particle | null, priority: ParticlePriorityType): void { return untranslated('ParticleSystemManager::addParticle') }
-  removeParticle(particleToRemove: Particle | null): void { return untranslated('ParticleSystemManager::removeParticle') }
-  removeOldestParticles(count: number, priorityCap: ParticlePriorityType): number { return untranslated('ParticleSystemManager::removeOldestParticles') }
-  getParticleCount(): number { return untranslated('ParticleSystemManager::getParticleCount') }
-  getFieldParticleCount(): number { return untranslated('ParticleSystemManager::getFieldParticleCount') }
-  getParticleSystemCount(): number { return untranslated('ParticleSystemManager::getParticleSystemCount') }
-  getAllParticleSystems(): (ParticleSystem | null)[] { return untranslated('ParticleSystemManager::getAllParticleSystems') }
-  doParticles(rinfo: Ref<unknown>): void { return untranslated('ParticleSystemManager::doParticles = 0') }
-  queueParticleRender(): void { return untranslated('ParticleSystemManager::queueParticleRender = 0') }
-  preloadAssets(timeOfDay: TimeOfDay): void { return untranslated('ParticleSystemManager::preloadAssets') }
-  friend_addParticleSystem(particleSystemToAdd: ParticleSystem | null): void { return untranslated('ParticleSystemManager::friend_addParticleSystem') }
-  friend_removeParticleSystem(particleSystemToRemove: ParticleSystem | null): void { return untranslated('ParticleSystemManager::friend_removeParticleSystem') }
-  crc(xfer: Xfer | null): void { return untranslated('ParticleSystemManager::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('ParticleSystemManager::xfer') }
-  loadPostProcess(): void { return untranslated('ParticleSystemManager::loadPostProcess') }
+  /** a hash map of all particle system templates */
+  m_templateMap: Map<string, ParticleSystemTemplate> = new Map()
+
+  override destroy(): void {
+    ParticleSystemManager.prototype.reset.call(this)
+
+    for (const sysTemplate of this.m_templateMap.values()) sysTemplate.destroy()
+    super.destroy()
+  }
+
+  /** Initialize the manager */
+  override init(): void {
+    // Read INI data and build templates
+    const ini = new INI()
+    ini.load('Data\\INI\\ParticleSystem.ini', INILoadType.INI_LOAD_OVERWRITE, null)
+
+    // sanity, our lists must be empty!!
+    this.m_allParticlesHead.fill(null)
+    this.m_allParticlesTail.fill(null)
+  }
+
+  /** Reset the manager and all particle systems */
+  override reset(): void {
+    while (this.getParticleSystemCount()) this.m_allParticleSystemList[0]!.destroy()
+
+    // sanity, our lists must be empty!!
+    this.m_allParticlesHead.fill(null)
+    this.m_allParticlesTail.fill(null)
+
+    this.m_particleCount = 0
+    this.m_fieldParticleCount = 0
+    this.m_particleSystemCount = 0
+
+    this.m_uniqueSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+
+    this.m_lastLogicFrameUpdate = 0xffffffff
+    // leave templates as-is
+  }
+
+  /** Update all particle systems */
+  override update(): void {
+    if (this.m_lastLogicFrameUpdate === G.TheGameLogic!.getFrame()) return
+
+    // update the last logic frame.
+    this.m_lastLogicFrameUpdate = G.TheGameLogic!.getFrame()
+
+    for (let it = 0; it < this.m_allParticleSystemList.length;) {
+      const sys = this.m_allParticleSystemList[it]!
+
+      if (sys.update(this.m_localPlayerIndex) === false) sys.destroy() // which takes it out of the list
+      else ++it
+    }
+  }
+
+  /** returns the number of particles on screen */
+  abstract getOnScreenParticleCount(): number
+  /** sets the count of the particles on screen after each frame */
+  setOnScreenParticleCount(count: number): void { this.m_onScreenParticleCount = count }
+
+  /** Given a file containing particle system properties, create a new instance of it */
+  createParticleSystem(sysTemplate: ParticleSystemTemplate | null, createSlaves = true): ParticleSystem | null {
+    // sanity
+    if (sysTemplate === null) return null
+
+    this.m_uniqueSystemID = (this.m_uniqueSystemID + 1) | 0
+    return new ParticleSystem(sysTemplate, this.m_uniqueSystemID, createSlaves)
+  }
+
+  /** given a template, instantiate a particle system attached to the given object, and return its ID, NOT its pointer */
+  createAttachedParticleSystemID(sysTemplate: ParticleSystemTemplate | null, attachTo: Object | null, createSlaves = true): ParticleSystemID {
+    const pSystem = G.TheParticleSystemManager!.createParticleSystem(sysTemplate, createSlaves)
+    if (pSystem && attachTo) pSystem.attachToObject(attachTo)
+    return pSystem ? pSystem.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
+  }
+
+  /** Find a particle system with the matching system id */
+  findParticleSystem(id: ParticleSystemID): ParticleSystem | null {
+    if (id === ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID) return null // my, that was easy
+
+    for (const system of this.m_allParticleSystemList) if (system.getSystemID() === id) return system
+
+    return null
+  }
+
+  /** destroy the particle system with the given id (if it still exists) */
+  destroyParticleSystemByID(id: ParticleSystemID): void {
+    const pSystem = this.findParticleSystem(id)
+    if (pSystem) pSystem.destroy_ParticleSystem()
+  }
+
+  /** Locate an existing ParticleSystemTemplate */
+  findTemplate(name: string): ParticleSystemTemplate | null {
+    return this.m_templateMap.get(name) ?? null
+  }
+
+  /** Create a new ParticleSystemTemplate */
+  newTemplate(name: string): ParticleSystemTemplate {
+    let sysTemplate = this.findTemplate(name)
+    if (sysTemplate === null) {
+      sysTemplate = new ParticleSystemTemplate(name)
+      this.m_templateMap.set(name, sysTemplate)
+    }
+
+    return sysTemplate
+  }
+
+  /** Find a particle system's parent. Should really only be called by TheScriptEngine */
+  findParentTemplate(name: string, parentNum: number): ParticleSystemTemplate | null {
+    if (name === '') return null
+
+    for (const sysTemplate of this.m_templateMap.values()) {
+      if (name === sysTemplate.m_slaveSystemName) {
+        if (!parentNum--) return sysTemplate
+      }
+    }
+
+    return null
+  }
+
+  /** The walk over the templates. The C++ has endParticleSystemTemplate for its end. */
+  beginParticleSystemTemplate(): IterableIterator<[string, ParticleSystemTemplate]> { return this.m_templateMap.entries() }
+
+  /** Destroy any particle systems that are attached to this object */
+  destroyAttachedSystems(obj: Object | null): void {
+    // sanity
+    if (obj === null) return
+
+    // iterate through all systems
+    for (const system of this.m_allParticleSystemList) {
+      if (system.getAttachedObject() === obj.getID()) system.destroy_ParticleSystem()
+    }
+  }
+
+  setLocalPlayerIndex(index: number): void { this.m_localPlayerIndex = index }
+
+  /** Add a particle to the global particle list. */
+  addParticle(particleToAdd: Particle, priority: ParticlePriorityType): void {
+    if (particleToAdd.m_inOverallList) return
+
+    if (!this.m_allParticlesHead[priority]) this.m_allParticlesHead[priority] = particleToAdd
+
+    const tail = this.m_allParticlesTail[priority]!
+    if (tail) {
+      tail.m_overallNext = particleToAdd
+      particleToAdd.m_overallPrev = tail
+    } else particleToAdd.m_overallPrev = null
+
+    this.m_allParticlesTail[priority] = particleToAdd
+    particleToAdd.m_overallNext = null
+    particleToAdd.m_inOverallList = true
+
+    ++this.m_particleCount
+  }
+
+  /** Remove a particle from the global particle list. */
+  removeParticle(particleToRemove: Particle): void {
+    if (!particleToRemove.m_inOverallList) return
+
+    // get priority of the particle we're removing
+    const priority = particleToRemove.getPriority()
+
+    // remove links from prev & next objs
+    if (particleToRemove.m_overallNext) particleToRemove.m_overallNext.m_overallPrev = particleToRemove.m_overallPrev
+    if (particleToRemove.m_overallPrev) particleToRemove.m_overallPrev.m_overallNext = particleToRemove.m_overallNext
+
+    // update head & tail if neccessary
+    if (particleToRemove === this.m_allParticlesHead[priority]) this.m_allParticlesHead[priority] = particleToRemove.m_overallNext
+    if (particleToRemove === this.m_allParticlesTail[priority]) this.m_allParticlesTail[priority] = particleToRemove.m_overallPrev
+
+    particleToRemove.m_overallNext = particleToRemove.m_overallPrev = null
+    particleToRemove.m_inOverallList = false
+    --this.m_particleCount
+  }
+
+  /** Add a particle system to the master particle system list. */
+  friend_addParticleSystem(particleSystemToAdd: ParticleSystem): void {
+    this.m_allParticleSystemList.push(particleSystemToAdd)
+    ++this.m_particleSystemCount
+  }
+
+  /** Remove a particle system from the master particle system list. */
+  friend_removeParticleSystem(particleSystemToRemove: ParticleSystem): void {
+    const it = this.m_allParticleSystemList.indexOf(particleSystemToRemove)
+    if (it !== -1) {
+      this.m_allParticleSystemList.splice(it, 1)
+      --this.m_particleSystemCount
+    }
+  }
+
+  /**
+   * Remove the oldest N number of particles from the lowest priority lists first.  We will
+   * not remove particles from any priorities higher or equal to the priorityCap parameter.
+   */
+  removeOldestParticles(count: number, priorityCap: ParticlePriorityType): number {
+    const countToRemove = count
+
+    while (count-- && this.getParticleCount()) {
+      for (let i: number = ParticlePriorityType.PARTICLE_PRIORITY_LOWEST; i < priorityCap; ++i) {
+        const head = this.m_allParticlesHead[i]
+        if (head) {
+          head.destroy()
+          break // exit for
+        }
+      }
+    }
+
+    // The number of particles actually removed, the C++ says. The last `count--` goes below 0, so it is one more, and createParticle makes no particle while there are too many.
+    return countToRemove - count
+  }
+
+  getParticleCount(): number { return this.m_particleCount }
+  getFieldParticleCount(): number { return this.m_fieldParticleCount }
+  getParticleSystemCount(): number { return this.m_particleSystemCount }
+  getAllParticleSystems(): ParticleSystem[] { return this.m_allParticleSystemList }
+
+  /** `rinfo` is the RenderInfoClass of whoever draws. */
+  abstract doParticles(rinfo: unknown): void
+  abstract queueParticleRender(): void
+
+  /** Preload particle system textures */
+  preloadAssets(_timeOfDay: TimeOfDay): void {
+    for (const tmplate of this.m_templateMap.values()) {
+      if (tmplate.m_particleType === ParticleSystemInfo_ParticleType.PARTICLE && tmplate.m_particleTypeName !== '') G.TheDisplay!.preloadTextureAssets(tmplate.m_particleTypeName)
+    }
+  }
+
+  crc(_xfer: Xfer): void {}
+
+  xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // unique system ID counter
+    xfer.xferUser_Ref(refTo(this, 'm_uniqueSystemID'), XferType.Enum)
+
+    // count of particle systems in the world
+    const systemCount = ref(this.m_particleSystemCount)
+    xfer.xferUnsignedInt(systemCount)
+
+    // particle systems data
+    const systemName = ref('')
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // iterate each particle system
+      for (const system of this.m_allParticleSystemList) {
+        // ignore destroyed systems and non-saveable systems
+        if (!isSaved(system)) {
+          xfer.xferAsciiString(ref('')) // write null string as key for destroyed system.
+          continue
+        }
+
+        // write template name
+        systemName.value = system.getTemplate().getName()
+        xfer.xferAsciiString(systemName)
+
+        // write system data
+        xfer.xferSnapshot(system)
+      }
+    } else {
+      // read each particle system
+      for (let i = 0; i < systemCount.value; ++i) {
+        // read system name and find template
+        xfer.xferAsciiString(systemName)
+        if (systemName.value === '') continue // destroyed particle system.
+        const systemTemplate = this.findTemplate(systemName.value)
+
+        // sanity
+        if (systemTemplate === null) throw new Error(`SC_INVALID_DATA: ParticleSystemManager::xfer - Unknown particle system template '${systemName.value}'`)
+
+        // create system
+        const system = this.createParticleSystem(systemTemplate, false)
+        if (system === null) throw new Error(`SC_INVALID_DATA: ParticleSystemManager::xfer - Unable to allocate particle system '${systemName.value}'`)
+
+        // read system data
+        xfer.xferSnapshot(system)
+      }
+    }
+  }
+
+  loadPostProcess(): void {}
 }
 
-export function ParticleSystemDebugDisplay(dd: DebugDisplayInterface | null, arg1: void | null, fp?: unknown): void { return untranslated('ParticleSystemDebugDisplay') }
+/** Of the reference: the particle systems of a game without a screen. It reads the templates, and findTemplate finds them. */
+export class ParticleSystemManagerDummy extends ParticleSystemManager {
+  override createParticleSystem(_sysTemplate: ParticleSystemTemplate | null, _createSlaves = true): ParticleSystem | null { return null }
+  override update(): void {}
+  override draw(): void {}
+  isXferEnabled(): boolean { return false }
+  override getOnScreenParticleCount(): number { return 0 }
+  override doParticles(_rinfo: unknown): void {}
+  override queueParticleRender(): void {}
+  override xfer(_xfer: Xfer): void {}
+}
+
+/** Output particle system statistics to the screen */
+export function ParticleSystemDebugDisplay(dd: DebugDisplayInterface | null, _userData: unknown, _fp: unknown = null): void {
+  if (!dd) return
+
+  dd.setCursorPos(0, 0)
+  dd.setRightMargin(2)
+
+  dd.printf(format('Total Particles: %d\n', G.TheParticleSystemManager!.getParticleCount()))
+  dd.printf(format('Total Particles (On Screen): %d\n', G.TheParticleSystemManager!.getOnScreenParticleCount()))
+  dd.printf(format('Total Particle Systems: %d\n', G.TheParticleSystemManager!.getParticleSystemCount()))
+
+  const templateMap = new Map<string, number>()
+  const templateMapParticleCount = new Map<string, number>()
+
+  for (const it of G.TheParticleSystemManager!.getAllParticleSystems()) {
+    const templateName = it.getTemplate().getName()
+    templateMap.set(templateName, (templateMap.get(templateName) ?? 0) + 1)
+    templateMapParticleCount.set(templateName, (templateMapParticleCount.get(templateName) ?? 0) + it.getParticleCount())
+  }
+
+  // A std::map: in the order of the names
+  for (const templateName of [...templateMap.keys()].sort()) {
+    const instances = templateMap.get(templateName)!
+    dd.printf(format('  %s: %d instances', templateName, instances))
+    dd.printf(format('  (Avg per system %.2f)', fround(INT_TO_REAL(templateMapParticleCount.get(templateName)!) / fround(instances))))
+    dd.printf('\n')
+  }
+}
+
+function angleBetween(vecA: Coord2D, vecB: Coord2D): number {
+  const lengthA = vecA.length()
+  const lengthB = vecB.length()
+  if (lengthA === 0 || lengthB === 0) return 0
+
+  const dotProduct = fround(fround(vecA.x * vecB.x) + fround(vecA.y * vecB.y))
+  const cosTheta = fround(dotProduct / fround(lengthA * lengthB))
+
+  // If the dotproduct is 0.0, then they are orthogonal
+  if (dotProduct === 0) {
+    if (vecB.x > 0) return PI
+
+    return 0
+  }
+
+  const theta = ACos(cosTheta)
+
+  if (vecB.x > 0) return theta
+
+  return -theta
+}
