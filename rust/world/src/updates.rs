@@ -1,0 +1,368 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: of Module.h, BehaviorModule.h and UpdateModule.h what every module has, and of GameLogic.cpp who has his turn when: the heap of the sleepy updates.
+//!
+//! The heap is the exact order's. The fast one needs no order among those who are due in one phase: it has a list of modules for each who has turns, and for each phase when the first of them is due.
+
+use crate::handles::{Idx, Mine};
+use crate::turn::W;
+use crate::world::World;
+use fields::fields;
+use xfer::{Snapshot, Xfer};
+
+/// UpdateSleepTime: for how many frames a module sleeps. 1, UPDATE_SLEEP_NONE, is the next frame.
+pub type SleepTime = u32;
+pub const UPDATE_SLEEP_NONE: SleepTime = 1;
+pub const UPDATE_SLEEP_FOREVER: SleepTime = 0x3fffffff;
+
+/// SleepyUpdatePhase
+pub const PHASE_INITIAL: u8 = 0;
+pub const PHASE_PHYSICS: u8 = 1;
+pub const PHASE_NORMAL: u8 = 2;
+pub const PHASE_FINAL: u8 = 3;
+pub const PHASES: usize = 4;
+
+fields! {
+    /// Module, ObjectModule and BehaviorModule in one: three versions and no field in a saved game.
+    #[derive(Clone)]
+    pub struct BehaviorModule, state {
+        /// The number of its ModuleData in the rules. It is given when the module is made and stays.
+        m_moduleData: u32, state;
+    }
+}
+impl Snapshot for BehaviorModule {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        (0..3).try_for_each(|_| xfer::xferVersion(xfer, 1).map(drop))
+    }
+}
+
+fields! {
+    #[derive(Clone)]
+    pub struct UpdateModule : BehaviorModule, state {
+        /// An absolute frame, with the phase in its two lowest bits. Only this file writes it.
+        m_nextCallFrameAndPhase: u32, state;
+        /// Its number in the heap, or its place among the modules of its object. NOT_THERE while nobody waits for it.
+        m_indexInLogic: u32 = NOT_THERE, state;
+    }
+}
+pub(crate) const NOT_THERE: u32 = u32::MAX;
+impl Snapshot for UpdateModule {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xfer::xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        let phase = self.m_nextCallFrameAndPhase & 3;
+        xfer.at("UpdateModule", "m_nextCallFrameAndPhase");
+        xfer::Saved::xfer(&mut self.m_nextCallFrameAndPhase, xfer)?;
+        if xfer.getXferMode() == xfer::XferMode::XFER_LOAD {
+            // ensure the phase matches.
+            self.m_nextCallFrameAndPhase = self.m_nextCallFrameAndPhase & !3 | phase;
+            // It is restored when all is loaded.
+            self.m_indexInLogic = NOT_THERE
+        }
+        Ok(())
+    }
+}
+crate::class!(BehaviorModule = 1, private, open);
+crate::class!(UpdateModule = 2, private, open, is BehaviorModule);
+
+impl UpdateModule {
+    /// For a constructor whose module begins later than as soon as it can: `setWakeFrame` before the object is in the game.
+    pub fn of(when: u32) -> UpdateModule {
+        UpdateModule { m_nextCallFrameAndPhase: priority(when, 0), ..Default::default() }
+    }
+    pub fn friend_getNextCallFrame(&self) -> u32 {
+        self.m_nextCallFrameAndPhase >> 2
+    }
+    pub fn getUpdatePhase(&self) -> u8 {
+        self.m_nextCallFrameAndPhase as u8 & 3
+    }
+    #[inline(always)]
+    fn friend_setNextCallFrame(&mut self, frame: u32) -> u32 {
+        self.m_nextCallFrameAndPhase = priority(frame, self.getUpdatePhase());
+        self.m_nextCallFrameAndPhase
+    }
+}
+/// anything greater than "forever" is still "forever"
+#[inline(always)]
+fn priority(frame: u32, phase: u8) -> u32 {
+    (if frame > UPDATE_SLEEP_FOREVER { UPDATE_SLEEP_FOREVER } else { frame }) << 2 | phase as u32
+}
+
+/// Who has his turn when.
+#[derive(Default)]
+pub(crate) struct Updates {
+    isExact: bool,
+    pub heap: Heap,
+    /// By phase and place of who has turns: his modules of the phase, in the order in which he has them, each with its next frame.
+    pub of: [Vec<Vec<(u32, u32)>>; PHASES],
+    /// By phase and place: before this frame none of his modules is due. It may be too early, never too late.
+    pub wake: [Vec<u32>; PHASES],
+}
+
+/// m_sleepyUpdates, a vector that is maintained as a priority queue. A module keeps its number in it, and the queue is made of these numbers: so to move something in it touches a few small arrays and none of the modules.
+#[derive(Default)]
+pub(crate) struct Heap {
+    pub modules: Vec<u32>,
+    pub free: Vec<u32>,
+    pub heap: Vec<u32>,
+    pub priorities: Vec<u32>,
+    pub places: Vec<u32>,
+    /// m_curUpdateModule
+    pub current: u32,
+}
+
+impl Heap {
+    #[inline(always)]
+    fn put(&mut self, i: usize, number: u32, priority: u32) {
+        (self.heap[i], self.priorities[i]) = (number, priority);
+        self.places[number as usize] = i as u32
+    }
+    /// pushSleepyUpdate
+    fn push(&mut self, module: u32, priority: u32) -> u32 {
+        let number = self.free.pop().unwrap_or_else(|| {
+            self.modules.push(0);
+            self.places.push(0);
+            self.modules.len() as u32 - 1
+        });
+        self.modules[number as usize] = module;
+        self.heap.push(number);
+        self.priorities.push(priority);
+        let i = self.heap.len() - 1;
+        self.places[number as usize] = i as u32;
+        self.rebalanceParent(i);
+        number
+    }
+    /// eraseSleepyUpdate: swap with the final item, toss the final item, then rebalance
+    pub fn erase(&mut self, number: u32) {
+        let i = self.places[number as usize] as usize;
+        self.free.push(number);
+        if let (Some(last), Some(priority)) = (self.heap.pop(), self.priorities.pop())
+            && i < self.heap.len()
+        {
+            self.put(i, last, priority);
+            self.rebalance(i)
+        }
+    }
+    // The C++ swaps a pair at each step of the two functions below. Here the one that moves is put down at the end.
+    fn rebalanceParent(&mut self, mut i: usize) -> usize {
+        let (number, priority, from) = (self.heap[i], self.priorities[i], i);
+        while i > 0 {
+            let parent = ((i + 1) >> 1) - 1;
+            if self.priorities[parent] <= priority {
+                break;
+            }
+            self.put(i, self.heap[parent], self.priorities[parent]);
+            i = parent
+        }
+        if i != from {
+            self.put(i, number, priority)
+        }
+        i
+    }
+    fn rebalanceChild(&mut self, mut i: usize) {
+        let (number, priority, from, size) = (self.heap[i], self.priorities[i], i, self.heap.len());
+        let mut child = ((i + 1) << 1) - 1;
+        while child < size {
+            // choose the higher-priority of the two children; we must be higher-pri than that.
+            if child < size - 1 && self.priorities[child] > self.priorities[child + 1] {
+                child += 1
+            }
+            // if we're higher-pri than our children, we're done.
+            if priority <= self.priorities[child] {
+                break;
+            }
+            self.put(i, self.heap[child], self.priorities[child]);
+            i = child;
+            child = ((i + 1) << 1) - 1
+        }
+        if i != from {
+            self.put(i, number, priority)
+        }
+    }
+    fn rebalance(&mut self, i: usize) {
+        let i = self.rebalanceParent(i);
+        self.rebalanceChild(i)
+    }
+    /// The one whose turn it was: the C++ puts its new frame where it stands and balances from the top, where it stood.
+    pub fn done(&mut self, number: u32, priority: u32) {
+        let i = self.places[number as usize] as usize;
+        self.priorities[i] = priority;
+        self.rebalance(0)
+    }
+    pub fn change(&mut self, number: u32, priority: u32) {
+        let i = self.places[number as usize] as usize;
+        self.priorities[i] = priority;
+        self.rebalance(i)
+    }
+}
+
+impl Updates {
+    pub fn new(isExact: bool) -> Updates {
+        Updates { isExact, heap: Heap { current: NOT_THERE, ..Default::default() }, ..Default::default() }
+    }
+    /// Places for so many.
+    pub fn room(&mut self, places: usize) {
+        if !self.isExact && self.wake[0].len() < places {
+            self.of.iter_mut().for_each(|of| of.resize_with(places, Vec::new));
+            self.wake.iter_mut().for_each(|wake| wake.resize(places, u32::MAX))
+        }
+    }
+}
+
+/// Of GameLogic::registerObject
+pub(crate) fn enter(world: &mut World, module: Idx<UpdateModule>, phase: u8, when: u32) {
+    let mut first = if when != 0 { when } else { world[module].friend_getNextCallFrame() };
+    if first == 0 {
+        // that didn't bother to call setWakeFrame() in its ctor. this is legal.
+        first = if world.frame == 0 { 1 } else { world.frame }
+    }
+    world[module].m_nextCallFrameAndPhase = phase as u32;
+    let priority = world[module].friend_setNextCallFrame(first);
+    let who = world.owner_of(module.bits());
+    let updates = &mut world.updates;
+    world[module].m_indexInLogic = if updates.isExact {
+        updates.heap.push(module.bits(), priority)
+    } else {
+        let place = Idx::<()>::of_bits(who).map_or(0, Idx::place);
+        let (wake, of) = (&mut updates.wake[phase as usize][place], &mut updates.of[phase as usize][place]);
+        *wake = if first < *wake { first } else { *wake };
+        of.push((module.bits(), priority >> 2));
+        of.len() as u32 - 1
+    }
+}
+
+/// Of GameLogic::processDestroyList: none of his modules has a turn any more.
+pub(crate) fn leave<T>(world: &mut World, who: Idx<T>, modules: impl Iterator<Item = Idx<UpdateModule>>) {
+    if !world.isExact() {
+        world.updates.of.iter_mut().for_each(|of| of[who.place()].clear());
+        world.updates.wake.iter_mut().for_each(|wake| wake[who.place()] = u32::MAX);
+        return;
+    }
+    // Since erasing a single entry can shuffle others, the C++ looks through the whole heap for them, then erases the last first. Sorted by their places they come in the same order.
+    let mut numbers: Vec<u32> =
+        modules.map(|module| std::mem::replace(&mut world[module].m_indexInLogic, NOT_THERE)).filter(|number| *number != NOT_THERE).collect();
+    let heap = &mut world.updates.heap;
+    numbers.sort_by_key(|number| heap.places[*number as usize]);
+    for number in numbers.into_iter().rev() {
+        heap.erase(number)
+    }
+}
+
+/// GameLogic::friend_awakenUpdateModule
+#[inline]
+pub(crate) fn awaken(w: &mut W, module: Mine<UpdateModule>, when: u32) {
+    // You should not call setWakeFrame() from inside your update(), because it will be ignored, in favor of the return code from update.
+    if w.current() == module.0.bits() {
+        return;
+    }
+    let (now, next) = (w.getFrame(), w[module].friend_getNextCallFrame());
+    // subtle but important case: if we are already awake, and someone calls setWakeFrame(self, UPDATE_SLEEP_NONE), we don't want to reset our wake frame, since that would prevent us from getting called THIS frame.
+    if when == next || now > 0 && next == now && when == now + 1 {
+        return;
+    }
+    // SAFETY: only this file has a way to write to a module as one of the class UpdateModule.
+    let priority = w.module_mut(module).friend_setNextCallFrame(when);
+    let number = w[module].m_indexInLogic;
+    // Something that happens while the object is made: it does not wait for its turn yet.
+    if number != NOT_THERE {
+        w.set_next(number, priority)
+    }
+}
+
+/// UpdateModule::update and what GameLogic::update does around it. `turn` calls `update`, or does not when its object is disabled, and says for how many frames the module sleeps.
+pub type Turn = fn(&mut W, Mine<UpdateModule>) -> SleepTime;
+
+/// All who are due in this frame, one after the other, as the heap has them.
+pub(crate) fn in_order(world: &mut World, turn: Turn) {
+    let now = world.frame;
+    let mut out = std::mem::take(&mut world.out);
+    while let Some(&number) = world.updates.heap.heap.first() {
+        // we're done, everyone else is sleeping.
+        if world.updates.heap.priorities[0] >> 2 > now {
+            break;
+        }
+        let Some(module) = Idx::<UpdateModule>::of_bits(world.updates.heap.modules[number as usize]) else { break };
+        let who = world.owner_of(module.bits());
+        world.updates.heap.current = module.bits();
+        let sleep = {
+            let mut w = W::alone(world, &mut out, 0);
+            w.begin_turn_of(who);
+            turn(&mut w, Mine(module))
+        };
+        world.updates.heap.current = NOT_THERE;
+        let priority = world[module].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });
+        world.updates.heap.done(number, priority)
+    }
+    world.out = out
+}
+
+/// A turn in a batch: all modules of the phase that are due, in the order in which their object has them.
+#[inline]
+pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
+    let (now, place) = (w.getFrame(), w.whose::<UpdateModule>().0.place());
+    // Nobody comes or goes while a batch runs, so the list stays as long as it is.
+    let count = w.world().updates.of[phase as usize][place].len();
+    for i in 0..count {
+        let (module, next) = w.world().updates.of[phase as usize][place][i];
+        if next > now {
+            continue;
+        }
+        let Some(module) = Idx::<UpdateModule>::of_bits(module) else { continue };
+        w.out.current = module.bits();
+        w.begin_random(module.class());
+        let sleep = turn(w, Mine(module));
+        w.out.current = NOT_THERE;
+        let priority = w.module_mut(Mine(module)).friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });
+        // SAFETY: as in `set_next`.
+        unsafe { *w.next_ptr(phase, place, i) = priority >> 2 }
+    }
+    let wake = w.world().updates.of[phase as usize][place].iter().map(|(_, next)| *next).min().unwrap_or(u32::MAX);
+    // SAFETY: as in `set_next`.
+    unsafe { *w.wake_ptr(phase, place) = wake }
+}
+
+impl W<'_> {
+    #[inline(always)]
+    fn current(&self) -> u32 {
+        if self.isExact() { self.world().updates.heap.current } else { self.out.current }
+    }
+    #[inline(always)]
+    fn module_mut(&mut self, module: Mine<UpdateModule>) -> &mut UpdateModule {
+        &mut self[module]
+    }
+    fn set_next(&mut self, number: u32, priority: u32) {
+        if self.isExact() {
+            return self.world_mut().updates.heap.change(number, priority);
+        }
+        let place = self.whose::<UpdateModule>().0.place();
+        let (next, phase) = (priority >> 2, priority as u8 & 3);
+        // SAFETY: these are of the one whose turn it is, and nobody else looks at them while a batch runs.
+        unsafe {
+            *self.next_ptr(phase, place, number as usize) = next;
+            let wake = self.wake_ptr(phase, place);
+            *wake = if next < *wake { next } else { *wake }
+        }
+    }
+    fn wake_ptr(&self, phase: u8, place: usize) -> *mut u32 {
+        self.world().updates.wake[phase as usize][place..].as_ptr().cast_mut()
+    }
+    fn next_ptr(&self, phase: u8, place: usize, i: usize) -> *mut u32 {
+        (&raw const self.world().updates.of[phase as usize][place][i].1).cast_mut()
+    }
+}

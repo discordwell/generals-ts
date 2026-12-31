@@ -2,6 +2,150 @@
 
 `rust/` is a second engine beside the one in `src/engine`: the same rules, written anew to be fast with thousands of units. The one in TypeScript stays. This page grows with it.
 
+## The shape
+
+How the simulation is written. It is binding for all crates: whoever knows one of them finds his way in the others, and whoever knows the C++ finds his way in all.
+
+### The choice
+
+Three layouts were built side by side in a day, each with the same small fight in both orders and the same four pieces of the engine: every field in a column of its own, all of a thing in one row with its modules behind it, and the original's classes as structs in pools. All three
+gave the reference's checksums. What was taken is **the original's classes as structs in pools**, with parts of the two others. Speed did not decide: what is fast are the searches, and they run over small columns in all three. What decided was how a hundred such modules are written.
+
+NUMBERS
+
+- **From the pools:** structs and names as in the C++, references that are numbers, a deed that has the whole world and reads like the original, and a translator from the TypeScript (it writes 94 of 100 statements).
+- **From the rows:** what somebody is told he does himself, side by side with others, and the cells are filled by all threads. So with eight threads the first one has 18 of 100 of the work where the pools alone had 41 and more.
+- **From the columns:** functions without type parameters. The order is not a type but a number that the world has, so a function is compiled once, can be a pointer, and crates call each other in circles. And the list of places that look at somebody after they have done something to him.
+- **Left behind:** one table for each kind of module with one row for each object (an object has several modules of a class), a central list of letters and deeds that everybody has to change, type parameters on every function.
+
+### Crates
+
+```
+math text enums bitflags ini xfer fields files formats rules     numbers, files, what the INI files say
+world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
+object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
+moving damage weapons contain ai ...                             an area each: what its classes do
+logic                                                            knows them all: the list of module classes, who comes and goes, the frame
+fight                                                            a small fight of our own: the example, the test of both orders, what is measured
+```
+
+A crate depends on those above it in this list and on areas that lie below its own; everything else it calls through `object/src/calls.rs`. A change in an area compiles that area and `logic`: some seconds. A change in `object` compiles all areas, so it holds structs and short questions and no rules.
+
+### A class, its rows, a reference
+
+```rust
+fields! {
+    #[derive(Clone)]
+    pub struct GarrisonContain : OpenContain, state {
+        /// our original team before we were garrisoned
+        m_originalTeam: Option<Idx<Team>>, state;
+        m_garrisonPointsInUse: i32, state;
+    }
+}
+class!(GarrisonContain = classes::GARRISON_CONTAIN, shared, is OpenContain UpdateModule BehaviorModule);
+```
+
+- The struct is the C++ class: its fields with their names, the class above it in `base` and reached as if its fields stood here (`w[this].m_containList`). Lists are `Vec`, sets of flags are those of `bitflags`.
+- **`Idx<T>` is a pointer:** a number with the class in its upper bits. `Option<Idx<T>>` is one that may be null. `up()` is a cast to a class above and gives the same number, `down::<T>()` is `dynamic_cast`. It is kept where the C++ keeps a pointer, since a row is given to somebody
+  else only when its owner has gone at the end of a frame; what outlives him is an ObjectID, and `w.findObjectByID(id)` finds nobody once he has gone. `Obj` is `Idx<Object>`.
+- **`Mine<T>`** is the same for a row of the one whose turn it is. Only through it a turn can write. `update` is given its own, others come from `w.mine(idx)`, which looks.
+- `shared` or `private`: do others read it in their turns? What only its owner reads is private, and Rust refuses another one's look at it. Start with private.
+- Its number comes from the list in `object/src/lib.rs`. A number is given once and stays: it is in the state as bytes and in the random numbers of the fast order.
+- What is there once (the ground, the partition manager, the players) is a `One`: `w.the::<TerrainLogic>()`. Templates and all that comes from INI files is `rules(w)`: it can be held while the world changes. The data of a module: `data::<GarrisonContainModuleData>(w, this)`.
+
+### A turn and a deed
+
+A rule is an ordinary function whose first argument is the world, `w`. Its type says what it may do:
+
+| | Reads | Writes | |
+|---|---|---|---|
+| `w: &W` | everybody | nobody | a question |
+| `w: &mut W` | everybody: in the fast order as he was before the batch, himself as he is now | himself, `w[mine]` | a **turn**: `update` of a module, a state |
+| `w: &mut Now` | everybody, as he is | everybody, `w[idx]` | a **deed**: damage, going in, whatever is made. It counts at once, in both orders, and reads like the C++ |
+
+A `&mut Now` goes wherever a `&mut W` or a `&W` is asked for, and never the other way: so a turn cannot call a deed by mistake, it does not compile. It says when:
+
+```rust
+/// Fire the owner's weapon once and exit.
+pub fn update(w: &mut W, this: Mine<AIAttackState>) -> StateReturn {
+    // ... may it, can it, does the victim live?
+    Weapon::fireWeapon(w, weapon, victim);                      // ends in w.then(rank::DAMAGE, me, move |w| dealDamageInternal(w, template, Some(me), victimID, &pos, false))
+    w.again(move |w| chooseNextVictim(w, this, victim));        // the original goes on reading here: has it killed him?
+    Success
+}
+```
+
+- **`w.then(rank, whom, |w| ...)`** is a deed. In the exact order it is done when the line is over. In the fast one it waits until all have had their turn, and `rank` says when (docs/fast-order.md). So it answers nothing.
+- **`w.tell(rank, whom, |w| ...)`** lets him do it himself: it is his turn there, `w.me()`, and he writes only to himself. All who are told something do it at the same time. For what is done often and touches one: the many `then` of a frame run on one thread.
+- **`w.again(|w| ...)`** is the rest of a rule that has to know what came of its deeds. 15 functions of the engine need it: the first three kinds in the plan's table of turns that ask again.
+- **Something made and set up** is one deed as a whole: the lines from the first `new` to the last become one function with `&mut Now`. It is the original's text, moved.
+- **What one does to oneself** counts at once, in both orders.
+- Inside of a deed somebody else's turn is `w.be(rider)`: `setPosition(&mut w.be(rider), &pos)`.
+- **Chance:** `w.int(lo, hi)`, `w.real(lo, hi)`, as GameLogicRandomValue. Which numbers these are is the order's business.
+- A rule never asks which order it is. `isExact` is for the partition manager, the path finder's queue and the frame.
+
+A builder begins with `then` for everything that is not himself. Where a measurement says so it becomes `tell`.
+
+### Functions of a class
+
+- What a row knows of itself is a method: `w[obj].isEffectivelyDead()`.
+- What needs the world is a function of the class with `w` first and then `this`: `Weapon::isWithinAttackRange(w, weapon, source, target)`.
+- The struct stands in `object` when several areas look into it, and what it does in the crate of its area: `#[members] impl PhysicsBehavior { pub fn update(w: &mut W, this: Mine<PhysicsBehavior>) -> SleepTime { ... } }`. Whoever has `use moving::*` calls it as if it stood beside the struct.
+- **Upwards** (damage lies above movement, and a fall hurts): the function is declared in `object/src/calls.rs`, called `Object_attemptDamage(w, victim, &mut info)`, and its area puts it into the slot. One that nobody has put in yet says its name when it is called. That is also the place for a stand-in.
+
+### Modules and virtual functions
+
+What the C++ has as virtual functions stands in a table of the class, and a class takes over from the one above it what it does not have itself:
+
+```rust
+impl GarrisonContain {
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..OpenContain::MODULE };
+    const CONTAIN: ContainModuleInterface = ContainModuleInterface { isGarrisonable: |_, _| true, ..OpenContain::CONTAIN };
+}
+ContainModuleInterface::onContaining(w, contain, rider)         // calls the function of whatever class it is
+```
+
+An interface is written with `virtuals!` (`object/src/modules.rs`). A new class of modules is a file in its area and one line in the list of `logic`.
+
+### States
+
+A machine is plain numbers in the row of whoever has it: which state, until when it sleeps, its goal. What a state does and where it leads is the same for all, and stands in a table: `ai/src/statemachine.rs` runs it, `ai/src/aistates.rs` has the attack as the example. What a state
+remembers lies in the row too, and is set back when the state is entered: no turn makes or deletes a machine.
+
+### Saving, the judge's dump, the whole state
+
+One declaration, `fields!` (below, "The rules, saved games and the judge"). Pointers that a saved game has as IDs, and lists in the middle of a class, are written by hand near the C++'s `xfer`. `World::put_state` gives everything as bytes, `take_state` takes it, and the other machine goes on
+exactly; `World::sums` is a sum for each class, which says where two machines have parted.
+
+### Sixty-four players
+
+The number of players is one constant. A set of players is `u128`; a saved game, the dump and the exact order have the original's 16 bits. Nothing of the size of the map is kept for each player: who sees a cell is kept in squares of cells that exist only where somebody of that player
+is, or as one bit for each cell. Who is whose enemy is one table of bits.
+
+### Forbidden
+
+- To read or write by the place in an array, to go over a pool as it lies, a `HashMap`, the time, an address: the order comes from numbers of things, cells or lots.
+- To keep a `Mine`, or an `Idx` where the C++ has an ObjectID.
+- To write to somebody else around `then` and `tell`, for example by an atomic number or a lock. The columns of the partition manager are the one place that has them, and say why.
+- To look at somebody to whom the same turn has just done something. Tests with debug assertions keep a list of such places, in both orders: `world::readAgain()`. It has to be empty or explained.
+- `unsafe` in an area. `world` has it, and says why at each place.
+- To ask the drawing, the sound or a window for anything. What is to be seen or heard is written down and read by the picture.
+- A crate of somebody else in the simulation; floats made by others (below).
+
+### Held against the judge
+
+- **Today:** `rust/x test fight` holds both orders against `judge/fight.ts`, the same rules in TypeScript written apart: the example of a checksum for each frame.
+- **An area from its first day:** same calls, same answers (paths, searches, bones, rules), and frames with holes: both engines load the same saved game and run it with only some modules having turns and some deeds only written down (at the end of this page).
+- **The whole:** the exact order gives the judge's dump. Only it is compared with the original, over the recording, the battles and the missions. The fast order runs through the same functions, and is compared with the TypeScript engine's fast order.
+- **While one works:** debug assertions stop at a row that is nobody's, at a `Mine` of somebody else, and at a look at others in the batch in which all move.
+
+### Threads
+
+`Threads` cuts a batch into pieces of 64 units, and whoever is free takes the next one. What each leaves behind lies on cache lines of its own. Turns, what somebody is told, the filling of the cells, searches and sums run on all threads; deeds run on one. The result is the same with any
+number, and tests run on one, three and eight, and with every batch from its end (`World::backwards`).
+
+`FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
+
 ## Building
 
 `rust/x` does everything, on Linux and macOS, with [rustup](https://rustup.rs) and, for WebAssembly, Node:
@@ -72,25 +216,14 @@ The crate `math` has what `src/engine` keeps in `gamemath.ts`, `wwmath.ts`, `mat
 - A float becomes an int by `toInt` (`REAL_TO_INT`), or by one of the other rules of `basetype.rs`, never by `as`: `as` gives another number for what does not fit.
 - Whoever looks at the bits of a float (a checksum, a file) asks `realBits` and not `to_bits`: which NaN an operation gives depends on the machine.
 - `gamemath.rs` is written by `tools/gamemath-rust.ts` from the C, by way of clang's syntax tree, as `gamemath.ts` is by `tools/gamemath.ts`.
-- A rule asks for a random number through the trait `RandomStream`. In the exact order `Seed` stands behind it, the original's generator. In the fast order it is `UnitRandom::new(seed, unit, frame, batch)`:
-  each unit has numbers of its own, made of the seed of the game, its ObjectID, the frame and a count, and nothing of it is kept or saved. `batch` tells the batches of a frame apart in which a unit draws.
+- A rule asks for a random number through the trait `RandomStream`. In the exact order `Seed` stands behind it, the original's generator, and in the fast one `UnitRandom`, which has numbers of its own for each unit. In a rule both are `w.int(lo, hi)`.
 - `four` has what thousands of units need in a frame for four numbers at once: `sinCos`, `atan2`, `acos`, `toAngle`, `normalizeAngle`, square root, distance, products, the matrix of a unit from its angle and the ground,
   and random numbers in `unitrandom`. Each lane has the bits of the function for one number, so it makes no difference which of the two a rule takes, and who is left over at the end of a row goes one by one.
 
 `node judge/rust-math.ts <GeneralsX> <GameMath> <GameEngine> --ways native,node,chromium,firefox,webkit` holds all of it against the compiled C and C++, over the inputs of `judge/numbers.ts`, `judge/wwmath.ts` and `judge/random.ts`.
 With `--every 4096` the functions of one float are compared for every float there is. The tests `same:` hold the functions for four numbers against those for one. `rust/x test mathjudge` does the first block of each, without the C.
 
-### The random numbers of the fast order
-
-They belong to the rules, so both engines draw the same: `rust/math/src/unitrandom.rs` and `src/engine/unitrandom.ts`, held against each other by one checksum in the tests of both. All is of 32 bits without a sign and wraps.
-
-- **A number** is made of four: the seed of the game, the ObjectID of the unit, the frame and a count. `x, y, z, w = unit, frame, count, seed`, each times 1664525 plus 1013904223. Then twice `x += y * w; y += z * x; z += x * y; w += y * z`, one after the
-  other, and between the two rounds `v ^= v >> 16` for each of the four. The number is `w ^ w >> 16`.
-- **The count** begins in each batch of a frame at `batch * 65536` and goes up by one with each number that is drawn. A number becomes an int or a real as in the original (`GetGameLogicRandomValue`), and where that takes none, as between equal reals, none is drawn.
-- **The lot** decides where somebody has to be first: ascending by `mix(lots ^ number)`, with `lots = mix(mix(seed ^ 0x9e3779b9) ^ (frame * 8 + batch))`. `mix(h)` is `h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16`, and never gives the same
-  for two different numbers.
-
-TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or with their bits turned around, whether one goes from unit to unit, from frame to frame, from draw to draw, or to every 256th unit once a second. `rust/math/tests/unitrandom.rs` asks what a player would: does any unit or place in the row win more often?
+The random numbers and the lots of the fast order belong to the rules and stand in [fast-order.md](fast-order.md). `rust/math/tests/unitrandom.rs` asks what a player would: does any unit or place in the row win more often?
 
 ## The rules, saved games and the judge: one declaration
 
@@ -131,6 +264,12 @@ All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and 
 | `bitflags` | Sets of kinds, states and conditions, with their names in INI files and saved games |
 | `files` | The player's folders, the archives in them and what the game writes; RefPack and zlib. `Disk` is what asks the operating system or the page |
 | `formats` | Models, bones, animations and where these have the bones in a frame, pictures, pointers, texts, heads of sounds, the chunks of maps and scripts: from the bytes of a file to plain structs |
+| `world` | Rows, references, turns and deeds, both orders, the heap, the whole state as bytes: what every rule stands on |
+| `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
+| `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
+| `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
+| `logic` | The list of module classes, who comes and goes, the frame |
+| `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
 | `draw`, `drawpage` | The picture of the world in WebGL 2, made for thousands of units ([rust-draw.md](rust-draw.md)), and that alone in a page, to be tried and measured |

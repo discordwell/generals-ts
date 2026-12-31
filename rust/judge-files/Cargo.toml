@@ -15,6 +15,7 @@ formats = { path = "../formats" }
 ini = { path = "../ini" }
 math = { path = "../math" }
 page = { path = "../page" }
+object = { path = "../object" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 xfer = { path = "../xfer" }

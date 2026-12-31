@@ -63,6 +63,15 @@ impl<T> fmt::Debug for Ref<T> {
     }
 }
 
+impl<T> xfer::State for Ref<T> {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.0.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.0.take(from)
+    }
+}
+
 struct Entry<T> {
     template: T,
     m_nextOverride: Ref<T>,

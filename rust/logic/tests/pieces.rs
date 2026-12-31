@@ -1,0 +1,271 @@
+//! What the first modules do, played with things that are made up here, in both orders where both can be seen.
+
+use ai::AIUpdateInterfaceMembers;
+use bitflags::KindOfMaskType;
+use contain::{GarrisonContainModuleData, MAX_GARRISON_POINTS, OpenContainMembers};
+use damage::ObjectDamage;
+use enums::*;
+use math::basetype::Coord3D;
+use object::*;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, Sees, World};
+
+const FAST: Order = Order::Fast(1);
+
+struct Scene {
+    w: World,
+    soldier: ThingTemplateRef,
+    house: ThingTemplateRef,
+    gun: WeaponTemplateRef,
+    teams: Vec<Idx<Team>>,
+}
+fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
+    let mut rules = Rules {
+        m_gravity: -1.0,
+        m_groundStiffness: 0.5,
+        m_unitDamagedThresh: 0.7,
+        m_unitReallyDamagedThresh: 0.35,
+        m_historicDamageLimit: 60,
+        ..Default::default()
+    };
+    change(&mut rules);
+    let mut thing = |name: &str, kinds: &[KindOfType], worth: i32, modules: Vec<ModuleInfo>| {
+        let template = ThingTemplate {
+            m_kindof: KindOfMaskType::of(kinds.iter().copied()),
+            m_isTrainable: true,
+            m_experienceValues: [worth; 4],
+            m_experienceRequired: [0, 10, 30, 90],
+            m_occlusionDelay: 5,
+            m_behaviorModuleInfo: modules,
+            ..Default::default()
+        };
+        let key = rules.TheNameKeyGenerator.nameToKey(name.as_bytes());
+        rules.TheThingFactory.put(key, template, false)
+    };
+    let soldier = thing("soldier", &[KindOfType::KINDOF_INFANTRY], 10, vec![]);
+    let house = thing("house", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], 20, vec![]);
+    let datas = &mut rules.moduleDatas;
+    let body = |health| ActiveBodyModuleData { m_maxHealth: health, m_initialHealth: health, ..Default::default() };
+    let inside = GarrisonContainModuleData { base: OpenContainModuleData { m_containMax: 2, ..Default::default() }, ..Default::default() };
+    let physics = PhysicsBehaviorModuleData { m_minFallSpeedForDamage: 0.0, ..Default::default() };
+    rules.TheThingFactory[soldier].m_behaviorModuleInfo = vec![
+        ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics) },
+        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(100.0)) },
+        ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(UpdateModuleData::default()) },
+    ];
+    rules.TheThingFactory[house].m_behaviorModuleInfo = vec![
+        ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(1000.0)) },
+        ModuleInfo { class: contain::GarrisonContain::NUMBER, data: datas.add(inside) },
+    ];
+    let gun = WeaponTemplate {
+        m_primaryDamage: 60.0,
+        m_attackRange: 100.0,
+        m_minDelayBetweenShots: 3,
+        m_maxDelayBetweenShots: 3,
+        m_continueAttackRange: 50.0,
+        ..Default::default()
+    };
+    let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
+    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let teams = (0..3).map(|player| w.now(Obj::default(), |w| w.add_free(Team { m_id: player + 1, m_player: player as u8, ..Default::default() }))).collect();
+    Scene { w, soldier, house, gun, teams }
+}
+impl Scene {
+    fn thing(&mut self, template: ThingTemplateRef, side: usize, x: Real, y: Real, z: Real) -> Obj {
+        let team = self.teams[side];
+        self.w.now(Obj::default(), |w| {
+            let it = TheThingFactory_newObject(w, template, Some(team));
+            setTransformMatrix(&mut w.be(it), &logic::at(x, y, z));
+            it
+        })
+    }
+    fn soldier(&mut self, side: usize, x: Real, y: Real) -> Obj {
+        let (it, gun) = (self.thing(self.soldier, side, x, y, 0.0), self.gun);
+        self.w.now(it, |w| logic::giveWeapon(w, it, gun));
+        it
+    }
+    fn house(&mut self) -> (Obj, Idx<contain::GarrisonContain>) {
+        let house = self.thing(self.house, 2, 0.0, 0.0, 0.0);
+        let garrison: Idx<contain::GarrisonContain> = self.w[house].m_contain.and_then(|it| it.down()).unwrap();
+        for i in 0..MAX_GARRISON_POINTS {
+            let a = i as Real;
+            self.w[garrison].m_garrisonPoint[i] = Coord3D { x: 20.0 * math::trig::Cos(a), y: 20.0 * math::trig::Sin(a), z: 5.0 }
+        }
+        (house, garrison)
+    }
+    /// He turns to him and begins.
+    fn attack(&mut self, who: Obj, victim: Obj) {
+        self.w.now(who, |w| {
+            let (from, to) = (*w[who].getPosition(), *w[victim].getPosition());
+            let mut mtx = logic::at(from.x, from.y, from.z);
+            mtx.Rotate_Z(math::wwmath::WWMath::Atan2(to.y - from.y, to.x - from.x));
+            setTransformMatrix(w, &mtx);
+            let ai = w.mine(w[who].m_ai.unwrap());
+            AIUpdateInterface::aiAttackObject(w, ai, victim)
+        })
+    }
+    fn health(&self, it: Obj) -> Real {
+        self.w[self.w[it].m_body.unwrap()].m_currentHealth
+    }
+    fn isDead(&self, it: Obj) -> bool {
+        self.w[it].isEffectivelyDead()
+    }
+}
+
+/// Two who aim at each other: in the exact order whoever has the first turn kills before the other has his, in the fast one both shots count.
+#[test]
+fn both_shots_of_a_frame_count_in_the_fast_order() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let (a, b) = (s.soldier(0, 0.0, 0.0), s.soldier(1, 50.0, 0.0));
+        s.attack(a, b);
+        s.attack(b, a);
+        (0..14).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(s.isDead(a) as u32 + s.isDead(b) as u32, if order == FAST { 2 } else { 1 }, "{order:?}");
+        // who has killed has learnt from it, dead or not
+        for (one, other) in [(a, b), (b, a)] {
+            assert_eq!(s.w[one].m_experienceTracker.m_currentExperience, if s.isDead(other) { 10 } else { 0 })
+        }
+    }
+}
+
+/// Fire, then ask whether he is dead, then look for the next one: the rest waits for the shot, so it is the same in both orders.
+#[test]
+fn the_next_victim_is_chosen_when_the_shot_has_hit() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let (a, b, c) = (s.soldier(0, 0.0, 0.0), s.soldier(1, 50.0, 0.0), s.soldier(1, 60.0, 5.0));
+        s.attack(a, b);
+        (0..40).for_each(|_| logic::update(&mut s.w));
+        assert!(s.isDead(b) && s.isDead(c), "{order:?}: {} {}", s.health(b), s.health(c));
+        assert_eq!(s.w[a].m_experienceTracker.m_currentLevel, VeterancyLevel::LEVEL_VETERAN);
+        assert!((s.health(a) - 120.0).abs() < 0.001)
+    }
+}
+
+/// Three want into a house with two places. In the exact order the first two get in; in the fast one the lot decides, and nobody has an advantage by his number.
+#[test]
+fn the_last_place_goes_by_lot() {
+    let mut inside = [0; 3];
+    for frame in 0..300 {
+        let mut s = scene(FAST, |_| {});
+        s.w.frame = 1 + frame;
+        let (house, garrison) = s.house();
+        let men = [s.soldier(0, 5.0, 0.0), s.soldier(0, 6.0, 0.0), s.soldier(0, 7.0, 0.0)];
+        s.w.batch(0, 3, Sees::All, |w, i| {
+            w.begin(men[i], 1);
+            OpenContain::enter(w, garrison.up())
+        });
+        assert_eq!(s.w[garrison].getContainCount(), 2);
+        (0..3).for_each(|i| inside[i] += (s.w[men[i]].m_containedBy == Some(house)) as u32)
+    }
+    assert!(inside.iter().all(|n| (170..230).contains(n)), "{inside:?}")
+}
+
+/// One dies inside, one is taken out: the house belongs to those who are in it, and then to its first owner again.
+#[test]
+fn one_dies_inside_and_one_is_taken_out() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let (house, garrison) = s.house();
+        let (a, b, enemy) = (s.soldier(0, 5.0, 0.0), s.soldier(0, 6.0, 0.0), s.soldier(1, 80.0, 0.0));
+        for it in [a, b] {
+            s.w.now(it, |w| OpenContain::enter(w, garrison.up()))
+        }
+        assert_eq!(s.w[house].m_team, Some(s.teams[0]));
+        assert!(s.w[a].isDisabledByType(DisabledType::DISABLED_HELD) && s.w[house].testStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_ATTACK));
+
+        // Both shoot out of the windows, each from his own place.
+        [a, b].iter().for_each(|it| s.attack(*it, enemy));
+        logic::update(&mut s.w);
+        let places = [a, b].map(|it| s.w[garrison].getObjectGarrisonPointIndex(it));
+        assert!(places[0].is_some() && places[1].is_some() && places[0] != places[1], "{order:?}: {places:?}");
+        (0..6).for_each(|_| logic::update(&mut s.w));
+        assert!(s.isDead(enemy));
+
+        // One dies inside, and in the next frame he is no longer in the list.
+        let mut blow = DamageInfo {
+            in_: DamageInfoInput {
+                m_damageType: DamageType::DAMAGE_KILL_GARRISONED,
+                m_amount: 1.0,
+                m_sourceID: ObjectID(s.w.number(enemy) as i32),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        s.w.now(house, |w| Object::attemptDamage(w, house, &mut blow));
+        assert!(s.isDead(a) && !s.isDead(b));
+        logic::update(&mut s.w);
+        assert_eq!((s.w[garrison].getContainCount(), s.w[a].m_containedBy, s.w[house].m_team), (1, None, Some(s.teams[0])));
+
+        // The house falls: the last one stands outside, and it is nobody's again.
+        s.w.now(house, |w| Object::kill(w, house));
+        assert_eq!((s.w[garrison].getContainCount(), s.w[house].m_team), (0, Some(s.teams[2])));
+        assert!(!s.w[b].isDisabledByType(DisabledType::DISABLED_HELD) && s.w[garrison].m_garrisonPointsInUse == 0)
+    }
+}
+
+/// Whoever falls gets hurt when he lands. The saved module is the original's 97 bytes.
+#[test]
+fn who_falls_is_hurt() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let it = s.thing(s.soldier, 0, 0.0, 0.0, 60.0);
+        (0..14).for_each(|_| logic::update(&mut s.w));
+        assert!(s.w[it].getPosition().z == 0.0 && s.health(it) < 100.0, "{order:?}: {}", s.health(it));
+        let physics = s.w[it].m_physics.unwrap();
+        let mut save = xfer::XferSave::default();
+        s.w.now(it, |w| (moduleClass(w, physics.up()).xfer)(w, physics.up(), &mut save)).unwrap();
+        assert_eq!(save.data.len(), 97)
+    }
+}
+
+/// Damage in a radius goes to enemies and not to friends, and whoever is hit is thrown.
+#[test]
+fn damage_in_a_radius() {
+    for order in [Order::Exact, FAST] {
+        let mut bomb = WeaponTemplateRef::NONE;
+        let mut s = scene(order, |rules| {
+            let template = WeaponTemplate {
+                m_primaryDamage: 40.0,
+                m_primaryDamageRadius: 10.0,
+                m_secondaryDamage: 15.0,
+                m_secondaryDamageRadius: 30.0,
+                m_shockWaveAmount: 5.0,
+                m_shockWaveRadius: 100.0,
+                m_affectsMask: WeaponAffectsMaskType::WEAPON_AFFECTS_ENEMIES.0 as u32,
+                ..Default::default()
+            };
+            bomb = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"bomb"), template, false)
+        });
+        let (a, friend, near, far) = (s.soldier(0, 0.0, 0.0), s.soldier(0, 50.0, 5.0), s.soldier(1, 50.0, 0.0), s.soldier(1, 70.0, 0.0));
+        s.w.now(a, |w| weapons::dealDamageInternal(w, bomb, Some(a), ObjectID::INVALID_ID, &Coord3D { x: 50.0, y: 0.0, z: 0.0 }, false));
+        assert_eq!([friend, near, far].map(|it| s.health(it)), [100.0, 60.0, 85.0]);
+        assert!(s.w[s.w[far].m_physics.unwrap()].m_accel.z > 0.0)
+    }
+}
+
+/// The whole state goes into another world as bytes, and both go on the same: in both orders, on one thread and on three.
+#[test]
+fn another_world_goes_on_from_the_state() {
+    for order in [Order::Exact, FAST] {
+        let make = || {
+            let mut s = scene(order, |_| {});
+            let men: Vec<Obj> = (0..40).map(|i| s.soldier(i % 2, (i / 2) as Real * 6.0, (i % 2) as Real * 40.0)).collect();
+            (0..40).for_each(|i| s.attack(men[i], men[(i * 7 + 1) % 40 / 2 * 2 + (i + 1) % 2]));
+            s
+        };
+        let (mut one, mut other) = (make(), make());
+        (0..9).for_each(|_| logic::update(&mut one.w));
+        let mut bytes = Vec::new();
+        one.w.put_state(&mut bytes);
+        other.w.take_state(&mut &bytes[..]).unwrap();
+        for _ in 0..30 {
+            logic::update(&mut one.w);
+            logic::update(&mut other.w);
+            assert_eq!(one.w.sums(), other.w.sums())
+        }
+        assert!(one.w.the::<Players>().lost.iter().sum::<u32>() > 5)
+    }
+}

@@ -25,12 +25,14 @@ mod locomotor;
 mod physicsupdate;
 mod science;
 mod store;
+mod thingtemplate;
 mod weapon;
 pub use armor::*;
 pub use locomotor::*;
 pub use physicsupdate::*;
 pub use science::*;
 pub use store::*;
+pub use thingtemplate::*;
 pub use weapon::*;
 
 pub use ini::{INI, INIBlockParse, INILoadType, Result, error};
@@ -48,11 +50,17 @@ pub struct Rules {
     pub TheArmorStore: ArmorStore,
     pub TheLocomotorStore: LocomotorStore,
     pub TheWeaponStore: WeaponStore,
+    pub TheThingFactory: ThingFactory,
+    pub moduleDatas: ModuleDatas,
     // These have only their names yet.
     pub TheFXListStore: Known,
     pub TheParticleSystemManager: Known,
     /// GlobalData's
     pub m_gravity: Real,
+    pub m_groundStiffness: Real,
+    pub m_unitDamagedThresh: Real,
+    pub m_unitReallyDamagedThresh: Real,
+    pub m_historicDamageLimit: u32,
     pub TheGameText: GameText,
 }
 

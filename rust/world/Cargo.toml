@@ -1,0 +1,14 @@
+[package]
+name = "world"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fields = { path = "../fields" }
+math = { path = "../math" }
+threads = { path = "../threads" }
+xfer = { path = "../xfer" }

@@ -1,0 +1,15 @@
+[package]
+name = "fight"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fields = { path = "../fields" }
+math = { path = "../math" }
+threads = { path = "../threads" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

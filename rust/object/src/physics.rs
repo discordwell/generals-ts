@@ -1,0 +1,108 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: PhysicsUpdate.h: what a PhysicsBehavior knows of itself. What it does is in the crate `moving`.
+
+use enums::*;
+use fields::fields;
+use math::basetype::Coord3D;
+use math::trig::Sqrt;
+use rules::{PhysicsBehaviorModuleData, Real};
+use world::UpdateModule;
+
+fields! {
+    /// Simple rigid body physics update module. In the order of the saved game.
+    #[derive(Clone)]
+    pub struct PhysicsBehavior : UpdateModule, version 2 {
+        /// rate of rotation around up vector
+        m_yawRate: Real, save;
+        /// rate of rotation around forward vector
+        m_rollRate: Real, save;
+        /// rate or rotation around side vector
+        m_pitchRate: Real, save;
+        /// current acceleration
+        m_accel: Coord3D, save;
+        /// last frame's acceleration
+        m_prevAccel: Coord3D, save;
+        /// current velocity
+        m_vel: Coord3D, save;
+        /// A place that nobody asks for any more.
+        m_prevPos: Coord3D, save(until 2);
+        m_turning: PhysicsTurningType = PhysicsTurningType::TURN_NONE, save;
+        m_ignoreCollisionsWith: ObjectID, save;
+        m_flags: i32, save;
+        m_mass: Real, save;
+        /// object(s) being overlapped, if any
+        m_currentOverlap: ObjectID, save;
+        /// last frame's object(s) being overlapped
+        m_previousOverlap: ObjectID, save;
+        /// frames at which "recent" applyMotiveForce is no longer considered
+        m_motiveForceExpires: u32, save;
+        /// modifier to ground stiffness
+        m_extraBounciness: Real, save;
+        /// modifier to friction(s)
+        m_extraFriction: Real, save;
+        /// magnitude of cur vel (recalced when m_vel changes)
+        m_velMag: Real, save;
+        /// ID of the last object I collided with, can be quite old.
+        m_lastCollidee: ObjectID, state;
+        /// By the kind of object, when it is made: whether a module of it handles the collisions of a projectile (m_pui).
+        m_isProjectile: bool, state;
+        /// original state of allow bounce. A fault of the C++: nobody ever sets it.
+        m_originalAllowBounce: bool, state;
+    }
+}
+
+pub const INVALID_VEL_MAG: Real = -1.0;
+
+impl PhysicsBehavior {
+    pub fn new(data: &PhysicsBehaviorModuleData) -> Self {
+        let mut this = PhysicsBehavior { m_mass: data.m_mass, ..Default::default() };
+        this.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_BOUNCE, data.m_allowBouncing);
+        this.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_COLLIDE_FORCE, data.m_allowCollideForce);
+        this
+    }
+    pub fn setFlag(&mut self, f: PhysicsBehavior_PhysicsFlagsType, set: bool) {
+        if set { self.m_flags |= f.0 } else { self.m_flags &= !f.0 }
+    }
+    pub fn getFlag(&self, f: PhysicsBehavior_PhysicsFlagsType) -> bool {
+        self.m_flags & f.0 != 0
+    }
+    pub fn setStunned(&mut self, allow: bool) {
+        self.setFlag(PhysicsBehavior_PhysicsFlagsType::IS_STUNNED, allow)
+    }
+    pub fn isMotive(&self, frame: u32) -> bool {
+        self.m_motiveForceExpires > frame
+    }
+    pub fn isIgnoringCollisionsWith(&self, id: ObjectID) -> bool {
+        id != ObjectID::INVALID_ID && id == self.m_ignoreCollisionsWith
+    }
+    pub fn applyYPRDamping(&mut self, factor: Real) {
+        self.m_pitchRate *= factor;
+        self.m_rollRate *= factor;
+        self.m_yawRate *= factor;
+        self.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, self.m_pitchRate != 0.0 || self.m_rollRate != 0.0 || self.m_yawRate != 0.0)
+    }
+    /// It keeps the answer until the velocity changes.
+    pub fn getVelocityMagnitude(&mut self) -> Real {
+        if self.m_velMag == INVALID_VEL_MAG {
+            self.m_velMag = Sqrt(self.m_vel.lengthSqr())
+        }
+        self.m_velMag
+    }
+}

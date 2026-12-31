@@ -1,0 +1,61 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! What one area calls of another that lies above it, each with the name of its class. The crate `logic` puts the functions in.
+
+use crate::*;
+use enums::PathfindLayerEnum;
+use math::basetype::Coord3D;
+use math::matrix3d::Matrix3D;
+use world::{Idx, Mine, Now, W, calls};
+
+calls! {
+    // damage
+    /// The victim's health goes, and with it perhaps he. What came of it stands in `damageInfo.out`.
+    fn Object_attemptDamage(w: &mut Now, victim: Obj, damageInfo: &mut DamageInfo);
+    /// Do unmodifiable damage equal to their max health to kill.
+    fn Object_kill(w: &mut Now, victim: Obj);
+    fn Object_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj);
+    // logic
+    /// ThingFactory::newObject
+    fn TheThingFactory_newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>) -> Obj;
+    /// Mark the object as destroyed, and place on list for deletion at the end of the next update.
+    fn TheGameLogic_destroyObject(w: &mut Now, object: Obj);
+    /// What hangs on a new place: cells, areas of scripts, who follows. The matrix is there already.
+    fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
+    // ground, partition
+    fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real;
+    /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the original's search.
+    fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)>;
+    // moving
+    fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
+    fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);
+}
+
+/// Object::setTransformMatrix for the one whose turn it is.
+pub fn setTransformMatrix(w: &mut W, mx: &Matrix3D) {
+    let me = w.me();
+    w[me].keepTransform(mx);
+    Object_reactToTransformChange(w, me)
+}
+/// Object::setPosition for the one whose turn it is.
+pub fn setPosition(w: &mut W, pos: &Coord3D) {
+    let mut mx = w[w.me()].m_transform;
+    mx.Set_Translation(&vector(pos));
+    setTransformMatrix(w, &mx)
+}

@@ -1,0 +1,27 @@
+[package]
+name = "logic"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+bitflags = { path = "../bitflags" }
+contain = { path = "../contain" }
+damage = { path = "../damage" }
+enums = { path = "../enums" }
+math = { path = "../math" }
+moving = { path = "../moving" }
+object = { path = "../object" }
+rules = { path = "../rules" }
+text = { path = "../text" }
+threads = { path = "../threads" }
+weapons = { path = "../weapons" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }
+
+[dev-dependencies]
+fields = { path = "../fields" }

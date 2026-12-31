@@ -76,6 +76,8 @@ macro_rules! declaration {
             $( $whole:literal : $wholeparse:expr ; )*
         }
     ) => {
+        // What is above lies first, so a reference to a row is one to its base too (crate `world`).
+        #[repr(C)]
         $(#[$meta])*
         $vis struct $class {
             $(pub base: $base,)?

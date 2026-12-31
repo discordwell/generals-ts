@@ -2,6 +2,7 @@
 
 use files::FileSystem;
 use formats::gametext::GameText;
+use object::PhysicsBehavior;
 use rules::*;
 use std::fmt::Debug;
 use std::time::Instant;
