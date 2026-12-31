@@ -76,6 +76,19 @@ index 157bd796d..44fea4c58 100644
  
  			if( isClose )
  			{
+diff --git a/Core/GameEngine/Source/GameClient/View.cpp b/Core/GameEngine/Source/GameClient/View.cpp
+index 2065f79c3..4671ce9e8 100644
+--- a/Core/GameEngine/Source/GameClient/View.cpp
++++ b/Core/GameEngine/Source/GameClient/View.cpp
+@@ -164,7 +164,7 @@ void View::scrollBy( const Coord2D *delta )
+  */
+ void View::setAngle( Real radians )
+ {
+-	m_angle = WWMath::Normalize_Angle(radians);
++	m_angle = radians;	// generals-ts: W3DView normalizes where Electronic Arts' code does
+ }
+ 
+ #define CLAMP_VIEW_PITCH 1
 diff --git a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
 index e5e359ef3..fd2a39162 100644
 --- a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
@@ -203,6 +216,65 @@ index 8ce051089..c5593b6a1 100644
  	{ NAMEKEY_INVALID, "W3DMainMenuMapBorder",                (void*)W3DMainMenuMapBorder },
  	{ NAMEKEY_INVALID, "W3DMainMenuButtonDropShadowDraw",     (void*)W3DMainMenuButtonDropShadowDraw },
  	{ NAMEKEY_INVALID, "W3DMainMenuRandomTextDraw",           (void*)W3DMainMenuRandomTextDraw },
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+index 34fcee972..a1d80d9db 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+@@ -162,7 +162,13 @@ static HorPlusLayout calcHorPlusLayout(Real aspectRatio, Real baseHorizontalFOV)
+ //-------------------------------------------------------------------------------------------------
+ static void normAngle(Real &angle)
+ {
+-	angle = WWMath::Normalize_Angle(angle);
++	// generals-ts: as Electronic Arts' code
++	if (angle < -10*PI || angle > 10*PI)
++		angle = 0;
++	while (angle < -PI)
++		angle += 2*PI;
++	while (angle > PI)
++		angle -= 2*PI;
+ }
+ 
+ 
+@@ -1665,6 +1671,7 @@ void W3DView::update()
+ 						if (m_snapImmediate)
+ 						{
+ 							View::setAngle(idealZRot);
++							normAngle(m_angle);
+ 						}
+ 						else
+ 						{
+@@ -1674,6 +1681,7 @@ void W3DView::update()
+ 							Real diffRot = idealZRot - oldZRot;
+ 							normAngle(diffRot);
+ 							View::setAngle(m_angle + diffRot * 0.1f);
++							normAngle(m_angle);
+ 						}
+ 					}
+ 				}
+@@ -3554,6 +3562,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+ 				normAngle(angleDiff);
+ 				angleDiff *= blend;
+ 				View::setAngle(m_angle + angleDiff);
++				normAngle(m_angle);
+ 				m_timeMultiplier = m_rcInfo.startTimeMultiplier + REAL_TO_INT_FLOOR(0.5 + (m_rcInfo.endTimeMultiplier-m_rcInfo.startTimeMultiplier)*factor);
+ 			}
+ 			else
+@@ -3567,6 +3576,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+ 		Real factor = m_rcInfo.ease(m_rcInfo.curFrame/m_rcInfo.numFrames);
+ 		Real angle = WWMath::Lerp(m_rcInfo.angle.startAngle, m_rcInfo.angle.endAngle, factor);
+ 		View::setAngle(angle);
++		normAngle(m_angle);
+ 		m_timeMultiplier = m_rcInfo.startTimeMultiplier + REAL_TO_INT_FLOOR(0.5 + (m_rcInfo.endTimeMultiplier-m_rcInfo.startTimeMultiplier)*factor);
+ 	}
+ 
+@@ -3767,6 +3777,7 @@ void W3DView::moveAlongWaypointPath(Real milliseconds)
+ 		DEBUG_LOG(("Huh."));
+ 	}
+ 	View::setAngle(m_angle + (avgFactor*deltaAngle));
++	normAngle(m_angle);
+ 
+ 	Real timeMultiplier = m_mcwpInfo.timeMultiplier[m_mcwpInfo.curSegment]*factor1 +
+ 			m_mcwpInfo.timeMultiplier[m_mcwpInfo.curSegment+1]*factor2;
 diff --git a/Core/GeneralsX/CompatLib/Include/string_compat.h b/Core/GeneralsX/CompatLib/Include/string_compat.h
 index bc974e81d..9b7767766 100644
 --- a/Core/GeneralsX/CompatLib/Include/string_compat.h
