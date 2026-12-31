@@ -358,7 +358,7 @@ export class WeaponSet extends Snapshot {
       // Only reject this if the command is from a player. If scripts or AI order attacks, they don't
       // care about relationships (and fixes broken scripts).
       if (commandSource === CommandSourceType.CMD_FROM_PLAYER && (!victim.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_TARGETABLE) || r === Relationship.ALLIES)) {
-        // Unless the object has a map propertly that sets it to be targetable (and not allied), then give up.
+        // Unless the object has a map property that sets it to be targetable (and not allied), then give up.
         return CanAttackResult.ATTACKRESULT_NOT_POSSIBLE
       }
     }
