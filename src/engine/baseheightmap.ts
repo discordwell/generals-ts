@@ -1414,6 +1414,9 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   clearAllScorches(): void {
     this.m_scorches = []
     this.m_scorchesInBuffer = 0
+    // As the reference repaired it: in the original the old ones stay to be seen until there is a new one.
+    this.m_curNumScorchVertices = 0
+    this.m_curNumScorchIndices = 0
   }
 
   /** Adds a scorch mark. */

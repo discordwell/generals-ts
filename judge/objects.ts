@@ -1,12 +1,12 @@
 // Every object of the game in each of its states, ours against the reference's picture, by numbers.
 //
-//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--without TEXT] [--all] [--act move,0.3]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
+//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--without TEXT] [--all] [--act move,0.3] [--from 30]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
 //   node judge/objects.ts compare REFERENCE OURS [--worst 40]  writes a line for each cell into OURS/scores.txt, the worst first, and their pictures into OURS/cells
 //   node judge/objects.ts sum FILE...                                           how many cells lie below which difference, from several scores.txt
 //
 // TEMPLATES is what the order "templates" of the reference wrote. The orders place the objects in a grid on a flat place of a map that is empty for SIZE around X,Y, the same in both programs
 // (judge/pictures-objects.ts), and take a picture soon after that and one later, when what opens has opened. --sky is 0 by day, 1 at night, 2 with snow, 3 for both. States that show the same models with the same movements are taken once, also from different templates;
-// --all takes each. --act lets every template live once and do something, one of the words of the order "all" with a number, for move and attack in widths of a cell; then there are three moments. --only and --without choose templates by a pattern. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
+// --all takes each. --act lets every template live once and do something, one of the words of the order "all" with a number, for move and attack in widths of a cell; then there are three moments. Every picture between is drawn as well, since what opens and changes does so while it is drawn. --only and --without choose templates by a pattern. --from is the frame of the game at which it begins, for a map whose scripts have a scene first. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
 //
 // The difference of a point is the smallest one to the nine points around it in the other picture, so that edges which stand half a point apart count nothing. Only points count in which one of the two pictures differs from
 // the empty place: "mean" is their mean difference, 0 to 255, "bad" the share of them that differ by more than 24, "covers" their number, for the reference and for ours.
@@ -73,7 +73,7 @@ function wordsOf(flags: string[]): string {
 
 interface Place { map: string, x: number, y: number, size: number }
 
-function plan(templates: Template[], out: string, place: Place, sky: number, only: string, without: string, isAll: boolean, act: string): void {
+function plan(templates: Template[], out: string, place: Place, sky: number, only: string, without: string, isAll: boolean, act: string, from: number): void {
   const seen = new Set<string>()
   // At night and with snow: once each template as it is, and beyond that only what is not to be seen by day.
   if (sky !== 0 && !isAll) for (const { look, states } of templates) for (const state of states[0]!) seen.add(`${look} ${state.look}`)
@@ -108,10 +108,10 @@ function plan(templates: Template[], out: string, place: Place, sky: number, onl
     const perRun = columns * rows * PICTURES_A_RUN
     for (let run = 0; run * perRun < things.length; run++) {
       const orders = [`# ${WIDTH}x${HEIGHT} -noshellmap`, `draw 45 mission 1 ${place.map}`, 'game 1 reveal', 'game 1 bare', 'game 1 quiet', `game 1 sky ${sky & 1 ? 4 : 2} ${sky >> 1}`]
-      orders.push(`game 2 camera ${place.x} ${place.y} 0 ${PITCH} ${distance.toFixed(1)}`, 'game 30 picture empty', `game 31 ahead ${deed === '' ? 3 : 30}`)
+      orders.push(`game 2 camera ${place.x} ${place.y} 0 ${PITCH} ${distance.toFixed(1)}`, `game ${from} picture empty`, `game ${from + 1} ahead 40`)
       const cells: string[] = []
       const mine = things.slice(run * perRun, (run + 1) * perRun)
-      let frame = 40
+      let frame = from + 10
       for (let group = 0; group * columns * rows < mine.length; group++, frame += 44) {
         orders.push(`game ${frame} clear`)
         mine.slice(group * columns * rows, (group + 1) * columns * rows).forEach((thing, at) => {
@@ -238,11 +238,11 @@ function sum(files: string[]): void {
   for (const limit of [0.5, 1, 2, 4, 8, 16, 32]) console.log(`below ${String(limit).padEnd(4)} ${values.filter(value => value < limit).length} (${((100 * values.filter(value => value < limit).length) / values.length).toFixed(1)} of 100)`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, without: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, act: { type: 'string', default: '' }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, without: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, act: { type: 'string', default: '' }, from: { type: 'string', default: '30' }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
 const [what, ...paths] = positionals
 if (what === 'plan' && paths.length === 2 && values.map !== '') {
   const [x, y, size] = values.place.split(',').map(Number)
-  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.without, values.all, values.act)
+  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.without, values.all, values.act, Number(values.from))
 } else if (what === 'compare' && paths.length === 2) compare(paths[0]!, paths[1]!, Number(values.worst))
 else if (what === 'sum' && paths.length > 0) sum(paths.flatMap(path => (path.endsWith('.txt') ? [path] : readdirSync(path).map(name => join(path, name, 'scores.txt')).filter(existsSync))))
 else throw new Error('see the head of this file')

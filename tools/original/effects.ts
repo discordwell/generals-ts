@@ -55,7 +55,7 @@ write('Core/GameEngine/Source/GameClient/System/ParticleSys.cpp', put(modern(rea
   [' cos( angle )', ' Cos( angle )'], [' sin( angle )', ' Sin( angle )'],	// of the deterministic mathematics
   ['if( m_systemUnderControlID == nullptr )', 'if( m_systemUnderControl == nullptr )']))
 change('Core/GameEngine/Source/Common/INI/INIParticleSys.cpp', ['\tsysTemplate->validate();\n', ''])
-change('GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp', ['templ->m_particleAlignment != ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD', 'templ->m_isGroundAligned'])
+for (const game of ['Generals', 'GeneralsMD']) change(`${game}/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp`, ['templ->m_particleAlignment != ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD', 'templ->m_isGroundAligned'])
 change('GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp', [`	if( !freezeTime && TheGameLogic->hasUpdated() )
 	{
 		TheParticleSystemManager->setLocalPlayerIndex(localPlayerIndex);

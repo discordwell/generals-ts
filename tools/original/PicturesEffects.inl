@@ -152,7 +152,11 @@ bool effectOrder( const std::string &what, const std::string &rest )
 		draw->setPosition( &pos );
 		static NameKeyType key = NAMEKEY( "LaserUpdate" );
 		LaserUpdate *update = static_cast<LaserUpdate *>( draw->findClientUpdateModule( key ) );
+#if RTS_GENERALS
+		if( update ) update->initLaser( nullptr, &pos, &target, frames );
+#else
 		if( update ) update->initLaser( nullptr, nullptr, &pos, &target, "", frames );
+#endif
 		s_lasers.push_back( draw->getID() );
 	}
 	else if( what == "scorch" )
