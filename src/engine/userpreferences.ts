@@ -16,24 +16,101 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/UserPreferences.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: UserPreferences.cpp and UserPreferences.h.
+//
+// The file comes from TheFileSystem and not from fopen(). OptionPreferences belongs to OptionsMenu.cpp and LANPreferences to LanLobbyMenu.cpp.
 
-import { Money, type Ref, type UnsignedInt, untranslated } from './all.ts'
+import { File_access, G, Money, type Ref, atof, atoi, format, nextToken, ref, toLower, trim, untranslated } from './all.ts'
 
-export class UserPreferences {
+const intAsStr = (val: number): string => format('%d', val)
+const boolAsStr = (val: boolean): string => format('%d', val)
+const realAsStr = (val: number): string => format('%g', val)
+
+const LINE_LEN = 2048
+
+/** A std::map: whoever walks it sorts the keys. */
+export class UserPreferences extends Map<string, string> {
   m_filename: string = ''
-  constructor() {  }
-  destroy(): void { return untranslated('UserPreferences::~UserPreferences') }
-  load(fname: string): boolean { return untranslated('UserPreferences::load') }
-  write(): boolean { return untranslated('UserPreferences::write') }
-  getBool(key: string, defaultValue: boolean): boolean { return untranslated('UserPreferences::getBool') }
-  getReal(key: string, defaultValue: number): number { return untranslated('UserPreferences::getReal') }
-  getInt(key: string, defaultValue: number): number { return untranslated('UserPreferences::getInt') }
-  getAsciiString(key: string, defaultValue: string): string { return untranslated('UserPreferences::getAsciiString') }
-  setBool(key: string, val: boolean): void { return untranslated('UserPreferences::setBool') }
-  setReal(key: string, val: number): void { return untranslated('UserPreferences::setReal') }
-  setInt(key: string, val: number): void { return untranslated('UserPreferences::setInt') }
-  setAsciiString(key: string, val: string): void { return untranslated('UserPreferences::setAsciiString') }
+
+  constructor() { super() }
+  destroy(): void {}
+
+  load(fname: string): boolean {
+    this.m_filename = G.TheWritableGlobalData!.getPath_UserData()
+    this.m_filename += fname
+
+    const fp = G.TheFileSystem!.openFile(this.m_filename, File_access.READ | File_access.TEXT)
+    if (fp) {
+      const bytes = fp.readEntireAndClose()
+      for (let start = 0, end = 0; start < bytes.length; start = end) {
+        // fgets: a line that is longer than the buffer goes on as the next one.
+        end = Math.min(bytes.indexOf(10, start) + 1 || bytes.length, start + LINE_LEN - 1)
+        const buf = String.fromCharCode(...bytes.subarray(start, end)).split('\0')[0]!
+
+        const line = ref(trim(buf))
+        const key = ref('')
+        nextToken(line, key, '=')
+        let val = line.value.slice(1)
+
+        key.value = trim(key.value)
+        val = trim(val)
+
+        if (key.value === '' || val === '') continue
+
+        this.set(key.value, val)
+      }
+      return true
+    }
+    return false
+  }
+
+  write(): boolean {
+    if (this.m_filename === '') return false
+
+    const fp = G.TheFileSystem!.openFile(this.m_filename, File_access.WRITE | File_access.CREATE | File_access.TEXT)
+    if (fp) {
+      let text = ''
+      for (const key of [...this.keys()].sort()) text += `${key} = ${this.get(key)!}\n`
+      fp.write(Uint8Array.from(text, c => c.charCodeAt(0)), text.length)
+      fp.close()
+      return true
+    }
+    return false
+  }
+
+  getBool(key: string, defaultValue: boolean): boolean {
+    let val = this.getAsciiString(key, '')
+    if (val === '') return defaultValue
+
+    val = toLower(val)
+    return val === '1' || val === 't' || val === 'true' || val === 'y' || val === 'yes' || val === 'ok'
+  }
+
+  getReal(key: string, defaultValue: number): number {
+    const val = this.getAsciiString(key, '')
+    if (val === '') return defaultValue
+
+    return Math.fround(atof(val))
+  }
+
+  getInt(key: string, defaultValue: number): number {
+    const val = this.getAsciiString(key, '')
+    if (val === '') return defaultValue
+
+    return atoi(val)
+  }
+
+  getAsciiString(key: string, defaultValue: string): string {
+    const it = this.get(key)
+    if (it === undefined) return defaultValue
+
+    return it
+  }
+
+  setBool(key: string, val: boolean): void { this.set(key, boolAsStr(val)) }
+  setReal(key: string, val: number): void { this.set(key, realAsStr(val)) }
+  setInt(key: string, val: number): void { this.set(key, intAsStr(val)) }
+  setAsciiString(key: string, val: string): void { this.set(key, val) }
 }
 
 export class OptionPreferences extends UserPreferences {

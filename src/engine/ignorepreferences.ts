@@ -16,13 +16,35 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/IgnorePreferences.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: UserPreferences.cpp and IgnorePreferences.h.
 
-import { UserPreferences, untranslated } from './all.ts'
+import { G, UserPreferences, atoi, format } from './all.ts'
 
 export class IgnorePreferences extends UserPreferences {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UserPreferences>));  }
-  override destroy(): void { return untranslated('IgnorePreferences::~IgnorePreferences') }
-  setIgnore(userName: string, profileID: number, ignore: boolean): void { return untranslated('IgnorePreferences::setIgnore') }
-  getIgnores(): Map<number, string> { return untranslated('IgnorePreferences::getIgnores') }
+  constructor() {
+    super()
+    const localProfile = G.TheGameSpyInfo?.getLocalProfileID() ?? 0
+    const userPrefFilename = format('GeneralsOnline\\IgnorePref%d.ini', localProfile)
+    this.load(userPrefFilename)
+  }
+  override destroy(): void { super.destroy() }
+
+  setIgnore(userName: string, profileID: number, ignore: boolean): void {
+    const strVal = format('%d', profileID)
+    if (ignore) this.set(strVal, userName)
+    else this.delete(strVal)
+  }
+
+  getIgnores(): Map<number, string> {
+    const ignores = new Map<number, string>()
+
+    for (const profileStr of [...this.keys()].sort()) {
+      const lastLoginStr = this.get(profileStr)!
+      const profileID = atoi(profileStr)
+
+      ignores.set(profileID, lastLoginStr)
+    }
+
+    return ignores
+  }
 }

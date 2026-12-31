@@ -16,17 +16,23 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/GameSpyMiscPreferences.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: UserPreferences.cpp and GameSpyMiscPreferences.h.
 
-import { UserPreferences, untranslated } from './all.ts'
+import { G, UserPreferences, format } from './all.ts'
 
 export class GameSpyMiscPreferences extends UserPreferences {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UserPreferences>));  }
-  override destroy(): void { return untranslated('GameSpyMiscPreferences::~GameSpyMiscPreferences') }
-  getLocale(): number { return untranslated('GameSpyMiscPreferences::getLocale') }
-  setLocale(val: number): void { return untranslated('GameSpyMiscPreferences::setLocale') }
-  getCachedStats(): string { return untranslated('GameSpyMiscPreferences::getCachedStats') }
-  setCachedStats(val: string): void { return untranslated('GameSpyMiscPreferences::setCachedStats') }
-  getQuickMatchResLocked(): boolean { return untranslated('GameSpyMiscPreferences::getQuickMatchResLocked') }
-  getMaxMessagesPerUpdate(): number { return untranslated('GameSpyMiscPreferences::getMaxMessagesPerUpdate') }
+  constructor() {
+    super()
+    const localProfile = G.TheGameSpyInfo?.getLocalProfileID() ?? 0
+    const userPrefFilename = format('GeneralsOnline\\GSMiscPref%d.ini', localProfile)
+    this.load(userPrefFilename)
+  }
+  override destroy(): void { super.destroy() }
+
+  getLocale(): number { return this.getInt('Locale', 0) }
+  setLocale(val: number): void { this.setInt('Locale', val) }
+  getCachedStats(): string { return this.getAsciiString('CachedStats', '') }
+  setCachedStats(val: string): void { this.setAsciiString('CachedStats', val) }
+  getQuickMatchResLocked(): boolean { return this.getBool('QMResLock', false) }
+  getMaxMessagesPerUpdate(): number { return this.getInt('MaxMessagesPerUpdate', 100) }
 }

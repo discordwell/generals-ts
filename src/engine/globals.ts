@@ -128,6 +128,7 @@ export const G = {
   TheNetwork: null as NetworkInterface | null,
   TheLAN: null as { GetMyGame(): GameInfo | null } | null,
   TheGameSpyGame: null as GameInfo | null,
+  TheGameSpyInfo: null as { getLocalProfileID(): number } | null,
   /** The C++'s OVERRIDE<T>: here the first of the chain, and whoever reads it asks for getFinalOverride(). */
   TheWaterTransparency: null as WaterTransparencySetting | null,
   TheWeatherSetting: null as WeatherSetting | null,
