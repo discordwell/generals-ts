@@ -22,7 +22,7 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
+  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
   LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, gm_cos, gm_sin, gm_tan,
 } from './all.ts'
 
@@ -123,12 +123,21 @@ function leaveMenu(): boolean {
   return button !== null
 }
 
+const isOpen = (window: GameWindow | null | undefined): boolean => window != null && !window.winIsHidden()
+const isPurchaseOpen = (): boolean => isOpen(G.TheControlBar!.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE])
+/** In a game Escape first closes what the player has opened, as the input function of each of these windows means to. In the original they have not got the keyboard, and the menu takes their place. */
+const isWindowOpen = (): boolean => !G.TheInGameUI!.isQuitMenuVisible() && (isPurchaseOpen() || isOpen(DiplomacyFile.theWindow))
+function closeWindow(): void {
+  if (isPurchaseOpen()) G.TheControlBar!.hidePurchaseScience()
+  else HideDiplomacy(false)
+}
+
 /** So many frames at 30 a second does an eighth of a circle take. */
 const TURN_FRAMES = 12
 
 /**
  * Keys that the original does not have: control and I the next worker without work, control and + or - the speed of the game, shift and P a pause, control and 4 or 6 of the number pad, or control, shift and an arrow,
- * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu.
+ * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu, and closes a window of the game.
  */
 export class ComfortTranslator extends GameMessageTranslator {
   /** What is left of the turn. */
@@ -154,6 +163,7 @@ export class ComfortTranslator extends GameMessageTranslator {
 
   private actOf(key: number, isControl: boolean, isShift: boolean): (() => void) | null {
     const K = KeyDefType
+    if (key === K.KEY_ESC) return isWindowOpen() ? closeWindow : null
     if (!isControl) return isShift && key === K.KEY_P ? pause : null
     switch (key) {
       case K.KEY_I: return isShift ? null : () => G.TheInGameUI!.selectNextIdleWorker()
