@@ -183,7 +183,7 @@ export class ParticleSystemTemplate extends ParticleSystemInfo {
   override destroy(): void { return untranslated('ParticleSystemTemplate::~ParticleSystemTemplate') }
   getName(): string { return untranslated('ParticleSystemTemplate::getName') }
   createSlaveSystem(createSlaves?: boolean): ParticleSystem | null { return untranslated('ParticleSystemTemplate::createSlaveSystem') }
-  getFieldParse(): FieldParse | null { return untranslated('ParticleSystemTemplate::getFieldParse') }
+  getFieldParse(): readonly FieldParse<ParticleSystemTemplate>[] { return untranslated('ParticleSystemTemplate::getFieldParse') }
   static parseRGBColorKeyframe(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRGBColorKeyframe') }
   static parseRandomKeyframe(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRandomKeyframe') }
   static parseRandomRGBColor(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('ParticleSystemTemplate::parseRandomRGBColor') }

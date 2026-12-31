@@ -16,46 +16,121 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/MiscAudio.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: MiscAudio.h and the table of INIMiscAudio.cpp.
 
-import { type AudioEventRTS, type FieldParse } from './all.ts'
+import { AudioEventRTS, type FieldParse, INI } from './all.ts'
 
 export class MiscAudio {
-  static m_fieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  m_radarUnitUnderAttackSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarHarvesterUnderAttackSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarStructureUnderAttackSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarUnderAttackSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarInfiltrationSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarOnlineSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_radarOfflineSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_defectorTimerTickSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_defectorTimerDingSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_lockonTickSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_allCheerSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_battleCrySound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_guiClickSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_noCanDoSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_stealthDiscoveredSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_stealthNeutralizedSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_moneyDepositSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_moneyWithdrawSound: AudioEventRTS = null as unknown as AudioEventRTS
-  m_buildingDisabled: AudioEventRTS = null as unknown as AudioEventRTS
-  m_buildingReenabled: AudioEventRTS = null as unknown as AudioEventRTS
-  m_vehicleDisabled: AudioEventRTS = null as unknown as AudioEventRTS
-  m_vehicleReenabled: AudioEventRTS = null as unknown as AudioEventRTS
-  m_splatterVehiclePilotsBrain: AudioEventRTS = null as unknown as AudioEventRTS
-  m_terroristInCarMoveVoice: AudioEventRTS = null as unknown as AudioEventRTS
-  m_terroristInCarAttackVoice: AudioEventRTS = null as unknown as AudioEventRTS
-  m_terroristInCarSelectVoice: AudioEventRTS = null as unknown as AudioEventRTS
-  m_crateHeal: AudioEventRTS = null as unknown as AudioEventRTS
-  m_crateShroud: AudioEventRTS = null as unknown as AudioEventRTS
-  m_crateSalvage: AudioEventRTS = null as unknown as AudioEventRTS
-  m_crateFreeUnit: AudioEventRTS = null as unknown as AudioEventRTS
-  m_crateMoney: AudioEventRTS = null as unknown as AudioEventRTS
-  m_unitPromoted: AudioEventRTS = null as unknown as AudioEventRTS
-  m_repairSparks: AudioEventRTS = null as unknown as AudioEventRTS
-  m_sabotageShutDownBuilding: AudioEventRTS = null as unknown as AudioEventRTS
-  m_sabotageResetTimerBuilding: AudioEventRTS = null as unknown as AudioEventRTS
-  m_aircraftWheelScreech: AudioEventRTS = null as unknown as AudioEventRTS
+  static readonly m_fieldParseTable: readonly FieldParse<MiscAudio>[] = [
+    ['RadarNotifyUnitUnderAttackSound', INI.parseAudioEventRTS, null, 'm_radarUnitUnderAttackSound'],
+    ['RadarNotifyHarvesterUnderAttackSound', INI.parseAudioEventRTS, null, 'm_radarHarvesterUnderAttackSound'],
+    ['RadarNotifyStructureUnderAttackSound', INI.parseAudioEventRTS, null, 'm_radarStructureUnderAttackSound'],
+    ['RadarNotifyUnderAttackSound', INI.parseAudioEventRTS, null, 'm_radarUnderAttackSound'],
+    ['RadarNotifyInfiltrationSound', INI.parseAudioEventRTS, null, 'm_radarInfiltrationSound'],
+    ['RadarNotifyOnlineSound', INI.parseAudioEventRTS, null, 'm_radarOnlineSound'],
+    ['RadarNotifyOfflineSound', INI.parseAudioEventRTS, null, 'm_radarOfflineSound'],
+    ['DefectorTimerTickSound', INI.parseAudioEventRTS, null, 'm_defectorTimerTickSound'],
+    ['DefectorTimerDingSound', INI.parseAudioEventRTS, null, 'm_defectorTimerDingSound'],
+    ['LockonTickSound', INI.parseAudioEventRTS, null, 'm_lockonTickSound'],
+    ['AllCheerSound', INI.parseAudioEventRTS, null, 'm_allCheerSound'],
+    ['BattleCrySound', INI.parseAudioEventRTS, null, 'm_battleCrySound'],
+    ['GUIClickSound', INI.parseAudioEventRTS, null, 'm_guiClickSound'],
+    ['NoCanDoSound', INI.parseAudioEventRTS, null, 'm_noCanDoSound'],
+    ['StealthDiscoveredSound', INI.parseAudioEventRTS, null, 'm_stealthDiscoveredSound'],
+    ['StealthNeutralizedSound', INI.parseAudioEventRTS, null, 'm_stealthNeutralizedSound'],
+    ['MoneyDepositSound', INI.parseAudioEventRTS, null, 'm_moneyDepositSound'],
+    ['MoneyWithdrawSound', INI.parseAudioEventRTS, null, 'm_moneyWithdrawSound'],
+    ['BuildingDisabled', INI.parseAudioEventRTS, null, 'm_buildingDisabled'],
+    ['BuildingReenabled', INI.parseAudioEventRTS, null, 'm_buildingReenabled'],
+    ['VehicleDisabled', INI.parseAudioEventRTS, null, 'm_vehicleDisabled'],
+    ['VehicleReenabled', INI.parseAudioEventRTS, null, 'm_vehicleReenabled'],
+    ['SplatterVehiclePilotsBrain', INI.parseAudioEventRTS, null, 'm_splatterVehiclePilotsBrain'],
+    ['TerroristInCarMoveVoice', INI.parseAudioEventRTS, null, 'm_terroristInCarMoveVoice'],
+    ['TerroristInCarAttackVoice', INI.parseAudioEventRTS, null, 'm_terroristInCarAttackVoice'],
+    ['TerroristInCarSelectVoice', INI.parseAudioEventRTS, null, 'm_terroristInCarSelectVoice'],
+    ['CrateHeal', INI.parseAudioEventRTS, null, 'm_crateHeal'],
+    ['CrateShroud', INI.parseAudioEventRTS, null, 'm_crateShroud'],
+    ['CrateSalvage', INI.parseAudioEventRTS, null, 'm_crateSalvage'],
+    ['CrateFreeUnit', INI.parseAudioEventRTS, null, 'm_crateFreeUnit'],
+    ['CrateMoney', INI.parseAudioEventRTS, null, 'm_crateMoney'],
+    ['UnitPromoted', INI.parseAudioEventRTS, null, 'm_unitPromoted'],
+    ['RepairSparks', INI.parseAudioEventRTS, null, 'm_repairSparks'],
+    ['SabotageShutDownBuilding', INI.parseAudioEventRTS, null, 'm_sabotageShutDownBuilding'],
+    ['SabotageResetTimeBuilding', INI.parseAudioEventRTS, null, 'm_sabotageResetTimerBuilding'],
+    ['AircraftWheelScreech', INI.parseAudioEventRTS, null, 'm_aircraftWheelScreech'],
+    [null, null, null, 0],
+  ]
+
+  /** radar sounds to play when unit under attack */
+  readonly m_radarUnitUnderAttackSound = new AudioEventRTS()
+  /** radar sounds to play when harvester under attack */
+  readonly m_radarHarvesterUnderAttackSound = new AudioEventRTS()
+  /** radar sounds to play when structure under attack */
+  readonly m_radarStructureUnderAttackSound = new AudioEventRTS()
+  /** radar sounds to play when ? under attack */
+  readonly m_radarUnderAttackSound = new AudioEventRTS()
+  /** radar sounds to play when something is infiltrated */
+  readonly m_radarInfiltrationSound = new AudioEventRTS()
+  /** radar sounds to play when radar goes online */
+  readonly m_radarOnlineSound = new AudioEventRTS()
+  /** radar sounds to play when radar goes offline */
+  readonly m_radarOfflineSound = new AudioEventRTS()
+  /** snd to play during transient invulnerability while defecting // lorenzen */
+  readonly m_defectorTimerTickSound = new AudioEventRTS()
+  /** snd to play when you become vulnerable again // lorenzen */
+  readonly m_defectorTimerDingSound = new AudioEventRTS()
+  /** snd to play during stealth-fighter-lockon period */
+  readonly m_lockonTickSound = new AudioEventRTS()
+  /** snd to play when user presses 'cheer' key */
+  readonly m_allCheerSound = new AudioEventRTS()
+  /** snd to play when user presses 'battlecry' key */
+  readonly m_battleCrySound = new AudioEventRTS()
+  /** snd to play when user presses button in GUI */
+  readonly m_guiClickSound = new AudioEventRTS()
+  /** Global "No Can Do" sound */
+  readonly m_noCanDoSound = new AudioEventRTS()
+  /** I have just discovered an enemy stealth unit */
+  readonly m_stealthDiscoveredSound = new AudioEventRTS()
+  /** One of my stealthed units has just been discovered by the enemy */
+  readonly m_stealthNeutralizedSound = new AudioEventRTS()
+  /** Money was deposited in my bank */
+  readonly m_moneyDepositSound = new AudioEventRTS()
+  /** Money was withdrawn from my bank */
+  readonly m_moneyWithdrawSound = new AudioEventRTS()
+  /** Building has lost power, been hit with an EMP, or disable hacked. */
+  readonly m_buildingDisabled = new AudioEventRTS()
+  /** Building has recovered from being disabled. */
+  readonly m_buildingReenabled = new AudioEventRTS()
+  /** Vehicle has been disabled via EMP or hacker attack. */
+  readonly m_vehicleDisabled = new AudioEventRTS()
+  /** Vehicle has recovered from being disabled. */
+  readonly m_vehicleReenabled = new AudioEventRTS()
+  /** Pilot has been sniped by Jarmen Kell. */
+  readonly m_splatterVehiclePilotsBrain = new AudioEventRTS()
+  /** Terrorist issues a move order while in a car. */
+  readonly m_terroristInCarMoveVoice = new AudioEventRTS()
+  /** Terrorist issues attack order while in a car. */
+  readonly m_terroristInCarAttackVoice = new AudioEventRTS()
+  /** Terrorist is selected while in a car. */
+  readonly m_terroristInCarSelectVoice = new AudioEventRTS()
+  /** When heal crate is picked up. */
+  readonly m_crateHeal = new AudioEventRTS()
+  /** When shroud crate is picked up. */
+  readonly m_crateShroud = new AudioEventRTS()
+  /** When salvage crate is picked up. */
+  readonly m_crateSalvage = new AudioEventRTS()
+  /** When free unit crate is picked up. */
+  readonly m_crateFreeUnit = new AudioEventRTS()
+  /** When money crate is picked up. */
+  readonly m_crateMoney = new AudioEventRTS()
+  /** Unit is promoted. */
+  readonly m_unitPromoted = new AudioEventRTS()
+  /** Battle drone repairs unit. */
+  readonly m_repairSparks = new AudioEventRTS()
+  /** When Saboteur hits a building */
+  readonly m_sabotageShutDownBuilding = new AudioEventRTS()
+  /** When Saboteur hits a building */
+  readonly m_sabotageResetTimerBuilding = new AudioEventRTS()
+  /** When a jet lands on a runway. */
+  readonly m_aircraftWheelScreech = new AudioEventRTS()
 }

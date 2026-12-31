@@ -28,6 +28,7 @@ export class TechAndSupplyImages {
 export class WinTimeStamp {
   m_lowTimeStamp: number = 0
   m_highTimeStamp: number = 0
+  set(that: WinTimeStamp): this { this.m_lowTimeStamp = that.m_lowTimeStamp; this.m_highTimeStamp = that.m_highTimeStamp; return this }
 }
 
 export class WaypointMap extends Map<string, Coord3D> {
@@ -51,11 +52,11 @@ export class MapMetaData {
   m_fileName: string = ''
 }
 
-export class MapCache {
+export class MapCache extends Map<string, MapMetaData> {
   static m_mapCacheName: string | null = null
   m_seen: Map<string, boolean> = new Map()
   m_allowedMaps: Set<string> = new Set()
-  constructor() {  }
+  constructor() { super() }
   updateCache(): void { return untranslated('MapCache::updateCache') }
   getMapDir(): string { return untranslated('MapCache::getMapDir') }
   getUserMapDir(): string { return untranslated('MapCache::getUserMapDir') }

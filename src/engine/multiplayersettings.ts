@@ -28,7 +28,7 @@ export class MultiplayerColorDefinition {
   m_rgbValueNight: RGBColor = blank(() => new RGBColor())
   m_colorNight: number = 0
   constructor() {  }
-  getFieldParse(): FieldParse | null { return untranslated('MultiplayerColorDefinition::getFieldParse') }
+  getFieldParse(): readonly FieldParse<MultiplayerColorDefinition>[] { return untranslated('MultiplayerColorDefinition::getFieldParse') }
   getTooltipName(): string { return untranslated('MultiplayerColorDefinition::getTooltipName') }
   getRGBValue(): RGBColor { return untranslated('MultiplayerColorDefinition::getRGBValue') }
   getRGBNightValue(): RGBColor { return untranslated('MultiplayerColorDefinition::getRGBNightValue') }
@@ -60,7 +60,7 @@ export class MultiplayerSettings extends SubsystemInterface {
   override init(): void { return untranslated('MultiplayerSettings::init') }
   override update(): void { return untranslated('MultiplayerSettings::update') }
   override reset(): void { return untranslated('MultiplayerSettings::reset') }
-  getFieldParse(): FieldParse | null { return untranslated('MultiplayerSettings::getFieldParse') }
+  getFieldParse(): readonly FieldParse<MultiplayerSettings>[] { return untranslated('MultiplayerSettings::getFieldParse') }
   findMultiplayerColorDefinitionByName(name: string): MultiplayerColorDefinition | null { return untranslated('MultiplayerSettings::findMultiplayerColorDefinitionByName') }
   newMultiplayerColorDefinition(name: string): MultiplayerColorDefinition | null { return untranslated('MultiplayerSettings::newMultiplayerColorDefinition') }
   getStartCountdownTimerSeconds(): number { return untranslated('MultiplayerSettings::getStartCountdownTimerSeconds') }

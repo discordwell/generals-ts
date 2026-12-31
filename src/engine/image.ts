@@ -49,7 +49,7 @@ export class Image {
   setStatus(bit: number): number { return untranslated('Image::setStatus') }
   clearStatus(bit: number): number { return untranslated('Image::clearStatus') }
   getStatus(): number { return untranslated('Image::getStatus') }
-  getFieldParse(): FieldParse | null { return untranslated('Image::getFieldParse') }
+  getFieldParse(): readonly FieldParse<Image>[] { return untranslated('Image::getFieldParse') }
   static parseImageCoords(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('Image::parseImageCoords') }
   static parseImageStatus(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('Image::parseImageStatus') }
 }
