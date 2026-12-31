@@ -116,8 +116,6 @@ export const G = {
     getHeightMapHeight(x: number, y: number, normal: Coord3D | null): number
     isCliffCell(x: number, y: number): boolean
   } | null,
-  /** W3DShadowManager, which belongs to the drawing. */
-  TheW3DShadowManager: null as { setShadowColor(color: number): void } | null,
   TheVideoPlayer: null as VideoPlayerInterface | null,
   TheAI: null as AI | null,
   TheTerrainLogic: null as TerrainLogic | null,

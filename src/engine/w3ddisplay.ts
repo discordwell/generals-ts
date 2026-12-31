@@ -43,6 +43,8 @@ export interface RTS3DScene {
 }
 
 export interface W3DShadowManager {
+  /** sets the shadow color and alpha, value in ARGB format. */
+  setShadowColor(color: number): void
   addShadow(robj: RenderObjClass, shadowInfo?: Shadow_ShadowTypeInfo | null, draw?: Drawable | null): Shadow | null
 }
 
