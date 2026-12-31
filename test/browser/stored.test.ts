@@ -1,7 +1,7 @@
 // What the browser keeps of the game's files, whatever happens to the tab: src/browser/stored.ts and storage.ts in a real browser.
 
 import { deepEqual, match } from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -33,14 +33,14 @@ const worker = `
   onmessage = async ({ data: [does_, ...more] }) => postMessage((await does[does_](...more)) ?? null)`
 
 for (const name of ['chromium', 'firefox', 'webkit'] as const) {
-  test(`what is kept in ${name}`, { skip: !existsSync(playwright[name].executablePath()), timeout: 60_000 }, async context => {
+  test(`what is kept in ${name}`, { timeout: 60_000 }, async context => {
     const { outputFiles } = await build({ stdin: { contents: worker, resolveDir: '/' }, bundle: true, format: 'esm', target: 'es2023', write: false })
     const server = createServer((request, response) =>
       void (request.url === '/' ? response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Files</title>') : response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)))
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     // Playwright's WebKit keeps nothing in a window without a folder of its own.
     const folder = mkdtempSync(join(tmpdir(), 'stored-'))
-    const browser = await startOrSkip(context, () => playwright[name].launchPersistentContext(folder))
+    const browser = await startOrSkip(context, name, () => playwright[name].launchPersistentContext(folder))
     try {
       if (!browser) return
       const page = await browser.newPage()
@@ -87,7 +87,7 @@ for (const name of ['chromium', 'firefox', 'webkit'] as const) {
         deepEqual(await ask('e', 'look', map), 'm100')
       })
 
-      await context.test('a saved game for which there is no room leaves the one before', { skip: name !== 'chromium' }, async () => {
+      await context.test('a saved game for which there is no room leaves the one before', { skip: name !== 'chromium' && 'only chromium can be told how much room there is' }, async () => {
         await ask('b', 'set', SAVE, 's', 1000)
         const session = await page.context().newCDPSession(page)
         await session.send('Storage.overrideQuotaForOrigin', { origin: address.slice(0, -1), quotaSize: 100_000 })
@@ -100,7 +100,7 @@ for (const name of ['chromium', 'firefox', 'webkit'] as const) {
     } finally {
       await browser?.close()
       server.close()
-      rmSync(folder, { recursive: true, force: true })
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 }) // Windows lets go of its files a little later.
     }
   })
 }

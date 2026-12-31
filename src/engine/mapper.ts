@@ -82,7 +82,7 @@ export class INIClass {
 }
 const No_Args = new INIClass(null)
 
-/** Random4Class, the Mersenne twister. */
+/** Random4Class, the Mersenne twister of Makoto Matsumoto and Takuji Nishimura: NOTICES.md. */
 const rand4 = {
   mt: new Uint32Array(624),
   mti: 624,

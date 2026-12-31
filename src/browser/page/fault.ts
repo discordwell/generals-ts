@@ -43,6 +43,8 @@ export function button(text: string, act: () => void): HTMLButtonElement {
   return element
 }
 
+const saved = (name: string): string => `The file ${name} is on your disk now, and nothing was sent anywhere. It holds parts of the game, such as its texts and a picture: keep it, and do not publish it.`
+
 const nameOf = (told: Told, time: Date): string =>
   `generals-${time.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-frame-${told.games.at(-1)?.end.frame ?? 0}${ENDING}`
 
@@ -66,7 +68,7 @@ export async function offerLost({ running }: Storage, journal: FileSystemFileHan
     button('Save what is needed to repeat it', async () => {
       const name = nameOf(lost, time)
       saveFile(name, await lost.file('lost', time, null, null))
-      forget(`The file ${name} is on your disk now. Nothing was sent anywhere.`)
+      forget(saved(name))
     }),
     ' ', button('Forget it', () => forget('')),
   )
@@ -159,7 +161,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
       const file = await collect(reason) // Then the last frame is known too.
       const name = nameOf(told, new Date())
       saveFile(name, file)
-      return `The file ${name} is on your disk now. Nothing was sent anywhere.`
+      return saved(name)
     } catch (reason) {
       return `The file could not be written: ${reason instanceof Error ? reason.message : reason}`
     }

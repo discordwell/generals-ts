@@ -9,14 +9,14 @@ importers:
   .:
     devDependencies:
       '@fontsource/arimo':
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/cousine':
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/tinos':
-        specifier: 6.0.2
-        version: 6.0.2
+        specifier: 5.3.1
+        version: 5.3.1
       '@types/node':
         specifier: 24.0.0
         version: 24.0.0
@@ -188,14 +188,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/arimo@6.0.2':
-    resolution: {integrity: sha512-xtsuAI+GJdBAaeU8FqDwKpbmv8Pta0LCbA4Z4QKvei6EEMWv5Ue02nUgCamsK2zQviM51vdvOVd2MRylCarvKA==}
+  '@fontsource/arimo@5.3.1':
+    resolution: {integrity: sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA==}
 
-  '@fontsource/cousine@6.0.2':
-    resolution: {integrity: sha512-i9lSsLEF8DZPk/zv0ld9e51EC+/7MR6mficW6IeONaj47KSJwUVhyLPoLvtsRDng9dt1VysX9uS0x55E9i5h0g==}
+  '@fontsource/cousine@5.3.1':
+    resolution: {integrity: sha512-uwmubVPWWAgbwvanGrzApCdO51/jZeoHZ54rS7AFMXPgqYA+OD3Atq3IzT8UOoB6IsdzrwltX7Dsc59X+L5AiA==}
 
-  '@fontsource/tinos@6.0.2':
-    resolution: {integrity: sha512-XOwspsjr9TTNX32XDmXQYarQ85RyPMmHd6224lTyqDYTIppHDYEVTszYeJFHylWF87bR8HuEP4b8IiDITyXl0Q==}
+  '@fontsource/tinos@5.3.1':
+    resolution: {integrity: sha512-bXnM8Sg4+g2ooAqgxq4MJOypjiYuI0vxNUFdw1pMXHDrAynqwDi+oaRRGDMbe0FidsGO51dg65LqhLXsNngdAA==}
 
   '@types/node@24.0.0':
     resolution: {integrity: sha512-yZQa2zm87aRVcqDyH5+4Hv9KYgSdgwX1rFnGvpbzMaC7YAljmhBET93TPiTd3ObwTL+gSpIzPKg5BqVxdCvxKg==}
@@ -303,11 +303,11 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource/arimo@6.0.2': {}
+  '@fontsource/arimo@5.3.1': {}
 
-  '@fontsource/cousine@6.0.2': {}
+  '@fontsource/cousine@5.3.1': {}
 
-  '@fontsource/tinos@6.0.2': {}
+  '@fontsource/tinos@5.3.1': {}
 
   '@types/node@24.0.0':
     dependencies:

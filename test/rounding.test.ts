@@ -147,7 +147,7 @@ const FAULTS: [string, string, string, RegExp][] = [
   ['an operation that is left out', 'fround(lift + 1.5)', 'lift', /near here \+ is missing/],
 ]
 
-test('finds every wrong rounding that is planted, and none in a right translation', { skip: spawnSync('clang++', ['--version']).error && 'needs clang++' }, () => {
+test('finds every wrong rounding that is planted, and none in a right translation', { skip: process.platform === 'win32' ? 'it reads a build on Linux' : spawnSync('clang++', ['--version']).status !== 0 && 'needs clang++' }, () => {
   const folder = mkdtempSync(join(tmpdir(), 'kite-'))
   try {
     writeFileSync(join(folder, 'Kite.cpp'), CPP)

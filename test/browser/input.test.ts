@@ -3,6 +3,7 @@
 import { deepEqual } from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { startOrSkip } from './start.ts'
 
 const { build } = await import('esbuild')
 const { chromium } = await import('playwright')
@@ -32,9 +33,10 @@ const both = `
   }`
 
 test('mouse and keyboard of the page', async context => {
-  const { outputFiles } = await build({ stdin: { contents: both, resolveDir: fileURLToPath(new URL('.', import.meta.url)) }, bundle: true, format: 'iife', target: 'es2022', write: false })
-  const browser = await chromium.launch()
+  const browser = await startOrSkip(context, 'chromium', () => chromium.launch())
+  if (!browser) return
   try {
+    const { outputFiles } = await build({ stdin: { contents: both, resolveDir: fileURLToPath(new URL('.', import.meta.url)) }, bundle: true, format: 'iife', target: 'es2022', write: false })
     const page = await browser.newPage()
     await page.setContent('<!doctype html><canvas width="800" height="600" tabindex="0"></canvas>')
     await page.addScriptTag({ content: outputFiles[0]!.text })

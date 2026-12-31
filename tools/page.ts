@@ -7,30 +7,47 @@
 
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
-import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
-const NOTICE = `/* The engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript and changed.
-   GNU General Public License v3 with additional terms: see LICENSE.md. Not made or supported by Electronic Arts.
-   The films are decoded after FFmpeg's Bink decoder, Copyright (c) 2007-2011 Peter Ross, 2009 Konstantin Shishkov, 2009 Daniel Verkamp, GNU Lesser General Public License v2.1 or later, changed.
-   Mathematics: Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this
-   software is freely granted, provided that this notice is preserved. */`
+const TEXTS = ['LICENSE.md', 'NOTICES.md']
 
-/** The commit that the page is built from, for the files of src/browser/page/fault.ts. */
-function commit(): string {
-  const git = (...words: string[]): string => spawnSync('git', ['-C', root, ...words], { encoding: 'utf8' }).stdout?.trim() ?? ''
-  return `${git('rev-parse', 'HEAD') || 'unknown'}${git('status', '--porcelain', '--untracked-files=no') && ' and changes'}`
+/** Of this folder's own repository, not of one around it. */
+const git = (...words: string[]): string =>
+  spawnSync('git', ['-C', root, ...words], { encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(resolve(root)) } }).stdout?.trim() ?? ''
+
+/** What the page says about itself. */
+function origin(): { commit: string; repository: string; source: string } {
+  const head = git('rev-parse', 'HEAD')
+  const hasChanges = git('status', '--porcelain', '--untracked-files=no') !== ''
+  // The licence asks everybody who hands the page on to say where its source is. Whoever changes the program puts the place of their own into package.json.
+  const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
+  const isPublished = !hasChanges && git('branch', '--remotes', '--contains', 'HEAD') !== ''
+  return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, repository, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 
-const settings = (isDevelopment: boolean): BuildOptions => ({
-  entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: NOTICE },
-  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit()) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+const notice = (source: string): string => `/* generals-ts: a changed version of the engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript.
+   Source: ${source}
+   GNU General Public License v3 with additional terms, without warranty: LICENSE.md. Not made, supported or endorsed by Electronic Arts, whose trademarks Command & Conquer and Generals are.
+   Works of others in it, all of them changed, with their licences in NOTICES.md: Copyright 2025, 2026 TheSuperHackers. Copyright 2026 GeneralsX contributors.
+   FFmpeg's Bink decoder, Copyright (c) 2007-2011 Peter Ross, 2009 Konstantin Shishkov, 2009 Daniel Verkamp, GNU Lesser General Public License v2.1 or later.
+   GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
+   puff, Copyright (C) 2002-2013 Mark Adler. */`
+
+const html = (): string => {
+  const { repository, source } = origin()
+  return readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%REPOSITORY%', repository).replaceAll('%SOURCE%', source)
+}
+
+const settings = (isDevelopment: boolean, { commit, source } = origin()): BuildOptions => ({
+  entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
+  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The whole file, or the part of it that the request asks for. */
@@ -60,9 +77,9 @@ export async function serve(port: number, games: string | null = null): Promise<
     if (path === '') {
       const { outputFiles } = await build({ ...settings(true), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
-      return send('text/html', readFileSync(join(page, 'index.html')))
+      return send('text/html', html())
     }
-    if (path === 'LICENSE.md') return send('text/plain', readFileSync(join(root, 'LICENSE.md')))
+    if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(path.endsWith('.woff2') ? 'font/woff2' : 'text/javascript', made.get(path)!)
     if (path === 'games/index.json') return send('application/json', JSON.stringify([...names.values()]))
     if (path.startsWith('games/') && names.has(path.slice(6))) return sendFile(join(games!, path.slice(6)), request, response)
@@ -77,9 +94,8 @@ async function writeDist(): Promise<void> {
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
   await build({ ...settings(false), minify: true, outdir: dist })
-  cpSync(join(page, 'index.html'), join(dist, 'index.html'))
-  cpSync(join(root, 'LICENSE.md'), join(dist, 'LICENSE.md'))
-  for (const font of ['arimo', 'cousine', 'tinos']) cpSync(join(root, 'node_modules/@fontsource', font, 'LICENSE'), join(dist, `LICENSE-${font}.txt`))
+  writeFileSync(join(dist, 'index.html'), html())
+  for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

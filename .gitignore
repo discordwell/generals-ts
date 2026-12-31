@@ -8,7 +8,7 @@ oldpad.md
 # Files of players who hand over a fault: they hold a picture and texts of the game.
 *.fault
 
-# The game's data is never committed. A script fetches it into data/.
+# The game's data is never committed. It is read from the player's own copy.
 /data/
 *.mix
 *.MIX

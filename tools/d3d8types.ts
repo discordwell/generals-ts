@@ -1,7 +1,7 @@
 /**
  * Writes the constants of Direct3D 8: every enum value and every `#define` with a number.
  *
- *   node tools/d3d8types.ts <folder with d3d8.h, d3d8types.h and d3d8caps.h> > src/engine/d3d8types.ts
+ *   node tools/d3d8types.ts <folder with d3d8.h, d3d8types.h and d3d8caps.h, as Wine and DXVK have them> > src/engine/d3d8types.ts
  *
  * Names and numbers only. Macros with parameters and the structures stand in src/engine/d3d8.ts.
  */
@@ -79,4 +79,4 @@ for (const file of ['d3d8types.h', 'd3d8caps.h', 'd3d8.h']) {
   group(names)
 }
 
-process.stdout.write(`// Written by tools/d3d8types.ts: the names and numbers of Direct3D 8.\n\n${out.join('\n').trimEnd()}\n`)
+process.stdout.write(`// Written by tools/d3d8types.ts: the names and numbers of Direct3D 8. Those of the headers of Wine, Copyright (C) 2002 Jason Edmeades: NOTICES.md.\n\n${out.join('\n').trimEnd()}\n`)

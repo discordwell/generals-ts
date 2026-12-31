@@ -1,4 +1,4 @@
-// Written by tools/d3d8types.ts: the names and numbers of Direct3D 8.
+// Written by tools/d3d8types.ts: the names and numbers of Direct3D 8. Those of the headers of Wine, Copyright (C) 2002 Jason Edmeades: NOTICES.md.
 
 export const D3DCLEAR_TARGET = 1, D3DCLEAR_ZBUFFER = 2, D3DCLEAR_STENCIL = 4
 

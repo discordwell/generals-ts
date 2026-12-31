@@ -14,7 +14,7 @@ Bones are read by the simulation, and there the reference differs in three place
 sine from the C library.
 
 - One C++ file becomes one TypeScript file of the same name. Classes, functions, fields and constants keep their C++ names. Statements keep their order.
-- Each file starts with the original's copyright and GPL notice, and a line that says it was translated to TypeScript and changed.
+- Each file starts with the original's copyright and GPL notice, and a line that says it was translated to TypeScript and changed. What stems from somebody else than Electronic Arts goes into `NOTICES.md` as well, with its licence.
 - The simulation runs in Node without a browser. It reads no clock, no `Math.random` and no DOM. The client only reads its state or queues messages.
 - No special case for a map, a frame or an object. A difference from the reference has a cause in the translation.
 - Node runs the files as they are, so only TypeScript that can be stripped: no `enum`, no `namespace`, no parameter properties. Imports end in `.ts`.

@@ -1,0 +1,5 @@
+packages:
+  - .
+# esbuild runs without its install script, and playwright gets its browsers when somebody asks for them (README.md).
+allowBuilds:
+  esbuild: false

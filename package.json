@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.md",
+  "repository": "https://github.com/discordwell/generals-ts",
   "engines": {
     "node": ">=24"
   },
@@ -13,15 +14,12 @@
     "test": "node --test \"test/**/*.test.ts\""
   },
   "devDependencies": {
-    "@fontsource/arimo": "6.0.2",
-    "@fontsource/cousine": "6.0.2",
-    "@fontsource/tinos": "6.0.2",
+    "@fontsource/arimo": "5.3.1",
+    "@fontsource/cousine": "5.3.1",
+    "@fontsource/tinos": "5.3.1",
     "@types/node": "24.0.0",
     "esbuild": "0.28.2",
     "playwright": "1.66.1",
     "typescript": "5.8.3"
-  },
-  "pnpm": {
-    "ignoredBuiltDependencies": ["esbuild"]
   }
 }
