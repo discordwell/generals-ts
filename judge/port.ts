@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
-import { nodeFolder } from './disk.ts'
+import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { Speed } from './speed.ts'
 import { runScript, scriptsRun } from './scripts.ts'
@@ -52,7 +52,7 @@ begin(what)
 // The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
 G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
-const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws'], values.view ? viewState : null) : null
+const dump = values.dump ? new XferJudge(textFile(values.dump), values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws'], values.view ? viewState : null) : null
 const speed = values.speed ? new Speed(Number(values.speed), values.profile, values.slow) : null
 const last = Number(values.last ?? Infinity)
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.

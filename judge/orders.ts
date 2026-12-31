@@ -3,6 +3,7 @@
  * Recorder.cpp does it. What can be ordered is read from the CommandSets of the game at run time.
  *
  *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1] [--rank 0]
+ *   node judge/orders.ts <folder> <out.rep> 3 --slots H:H:H:H         the third of the game's maps for so many players
  *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
  *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   ("map <level> <path>" without a campaign) the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
@@ -631,11 +632,6 @@ class Person {
 const list = slots.map(([kind = 'H', template = '-1', start = '-1', team = '-1'], i) =>
   kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
 while (list.length < 8) list.push('X')
-const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
-const folder = mkdtempSync(join(tmpdir(), 'orders-'))
-const END = (frame: number): Buffer => new Bytes().order(frame, T.MSG_CLEAR_GAME_DATA, 2, []).all()
-writeFileSync(join(folder, 'orders.rep'), Buffer.concat([start, END(last + 1)]))
-
 mountFolder('', nodeFolder(resolve(game)))
 if (values.generals) playGenerals()
 else {
@@ -650,6 +646,16 @@ if (values.generals) {
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
+/** The map's folder. A number is the place among all maps, by name, on which so many can play. */
+function mapName(): string {
+  if (!/^\d+$/.test(map!)) return map!
+  const maps = [...G.TheMapCache!].filter(([, about]) => about.m_isMultiplayer && about.m_isOfficial && about.m_numPlayers === slots.length).map(([path]) => path.split('\\').at(-2)!).sort()
+  return maps[(Number(map) - 1) % maps.length] ?? map!
+}
+const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${mapName()};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
+const folder = mkdtempSync(join(tmpdir(), 'orders-'))
+const END = (frame: number): Buffer => new Bytes().order(frame, T.MSG_CLEAR_GAME_DATA, 2, []).all()
+writeFileSync(join(folder, 'orders.rep'), Buffer.concat([start, END(last + 1)]))
 const recorder = G.TheRecorder!
 if (values.mission) begin(map.startsWith('map ') ? map : `mission ${map}`)
 else {

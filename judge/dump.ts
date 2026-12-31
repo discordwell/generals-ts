@@ -1,13 +1,12 @@
 /** Writes the state of the port's simulation as tools/original/judge.patch does it with the reference's: XferJudge.h says what a dump is. */
-import { closeSync, openSync, writeFileSync } from 'node:fs'
-import { G, GetGameLogicRandomSeedCRC, Object as GameObject, RandomValue, Xfer, XferMode, type Coord3D, type Matrix3D, type Ref, type Snapshot } from '../src/engine/all.ts'
+import { asciiBytes, G, GetGameLogicRandomSeedCRC, Object as GameObject, RandomValue, wideBytes, Xfer, XferMode, type Coord3D, type Matrix3D, type Ref, type Snapshot } from '../src/engine/all.ts'
 
 const BASIS = 2166136261 | 0
 
 export class XferJudge extends Xfer {
   private sum = BASIS
   private detail = false
-  private declare readonly file: number
+  private declare readonly out: (text: string) => void
   private text = ''
   private draws: string[] = []
   private declare readonly first: number
@@ -18,11 +17,11 @@ export class XferJudge extends Xfer {
   private declare readonly countClient: boolean
   private declare readonly view: Snapshot | null
 
-  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game, and `view` in every frame. */
-  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false, view: Snapshot | null = null) {
+  /** `out` gets the text in large pieces. With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game, and `view` in every frame. */
+  constructor(out: (text: string) => void, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false, view: Snapshot | null = null) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
-    this.file = openSync(path, 'w')
+    this.out = out
     const range = /^(\d+)-(\d+)$/.exec(detail ?? '')
     this.first = range ? Number(range[1]) : 1
     this.last = range ? Number(range[2]) : 0
@@ -40,15 +39,14 @@ export class XferJudge extends Xfer {
   override skip(_dataSize: number): void {}
   finish(): void {
     this.write('end\n')
-    writeFileSync(this.file, this.text)
-    closeSync(this.file)
+    this.out(this.text)
   }
 
   /** A stream would keep a whole game in memory, since nothing here waits. */
   private write(text: string): void {
     this.text += text
     if (this.text.length < 1 << 20) return
-    writeFileSync(this.file, this.text)
+    this.out(this.text)
     this.text = ''
   }
 
@@ -56,15 +54,15 @@ export class XferJudge extends Xfer {
     let sum = this.sum
     for (let i = 0; i < dataSize; i++) sum = Math.imul(sum ^ data[i]!, 16777619)
     this.sum = sum
-    if (this.detail) this.write(`. ${where()} raw ${Buffer.from(data.buffer, data.byteOffset, dataSize).toString('hex')}\n`)
+    if (this.detail) this.write(`. ${where()} raw ${Array.from(data.subarray(0, dataSize), byte => byte.toString(16).padStart(2, '0')).join('')}\n`)
   }
 
   // The reference's dump hands these over in a form of its own.
   override xferAsciiString(text: Ref<string>): void {
-    this.xferImplementation(Buffer.from(text.value, 'latin1'), text.value.length)
+    this.xferImplementation(asciiBytes(text.value), text.value.length)
   }
   override xferUnicodeString(text: Ref<string>): void {
-    this.xferImplementation(Buffer.from(text.value, 'utf16le'), text.value.length * 2)
+    this.xferImplementation(wideBytes(text.value), text.value.length * 2)
   }
   override xferDrawableID(_id: Ref<number>): void {}
   override xferMatrix3D(mtx: Matrix3D): void {
@@ -112,16 +110,18 @@ export class XferJudge extends Xfer {
 
 const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0')
 
-/** The function that handed the field over or drew the number, for the comparison to name. It is asked a million times in some thirty frames, so no stack is written out as text. */
+/** The function that handed the field over or drew the number, for the comparison to name. It is asked a million times in some thirty frames, so no stack is written out as text. Only V8 can say it. */
 function where(): string {
   const usual = Error.prepareStackTrace
+  let place = '?'
   Error.prepareStackTrace = (_, sites) => {
     const site = sites.find(at => !/(?:xfer|dump|randomvalue)\.ts$/.test(at.getFileName() ?? ''))
-    return site ? `${[site.getTypeName(), site.getFunctionName()].filter(Boolean).join('.')}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}` : '?'
+    if (site) place = `${[site.getTypeName(), site.getFunctionName()].filter(Boolean).join('.')}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}`
+    return ''
   }
   const at = {} as { stack: string }
-  Error.captureStackTrace(at, where)
-  const place = at.stack
+  Error.captureStackTrace?.(at, where)
+  void at.stack
   Error.prepareStackTrace = usual
   return place
 }

@@ -25,5 +25,6 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
 ## The same everywhere
 
 All players have to come to the same state, whatever browser and processor they have. The mathematics of the logic are our own (`src/engine/gamemath.ts`). Each player's screen, options, sound and speed must not reach the logic:
-the original separates them, and `judge` proves it by playing one stream for each player of the game and comparing the states. Before a game starts the room compares the program, the rules' files and the map.
+the original separates them, and `judge` proves it by playing one stream for each player of the game and comparing the states. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the whole state; with the sums of another machine also across processors.
+Before a game starts the room compares the program, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.

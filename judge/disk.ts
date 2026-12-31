@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, openSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DiskFolder } from '../src/engine/disk.ts'
 
@@ -17,3 +17,9 @@ export const nodeFolder = (root: string): DiskFolder => ({
     }
   },
 })
+
+/** A new file that grows by what it is given. */
+export function textFile(path: string): (text: string) => void {
+  const file = openSync(path, 'w')
+  return text => writeFileSync(file, text)
+}

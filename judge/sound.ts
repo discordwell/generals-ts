@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util'
 import { Miles } from '../src/browser/miles.ts'
 import { AudioAffect, AudioEventRTS, AudioFileCache, AudioHandleSpecialValues, type AudioManager, AudioType, Coord3D, G, HeadlessGameEngine, MilesAudioManager, RecorderModeType, mountFolder, setStringInRegistry } from '../src/engine/all.ts'
 import { MSS32, type MilesSoundSystem } from '../src/engine/mss.ts'
-import { nodeFolder } from './disk.ts'
+import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, dump: { type: 'string' }, orders: { type: 'string' } } })
@@ -196,7 +196,7 @@ function look(frame: number): void {
   }
 }
 
-const dump = values.dump ? new XferJudge(values.dump, undefined) : null
+const dump = values.dump ? new XferJudge(textFile(values.dump), undefined) : null
 const last = Number(values.last ?? Infinity)
 const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff
 let frames = 0
