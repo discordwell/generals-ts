@@ -226,9 +226,6 @@ impl Pictures {
         gl::bind_vertex_array(0);
         gl::active_texture(gl::TEXTURE0);
         gl::bind_texture(gl::TEXTURE_2D, texture);
-        for state in [gl::BLEND, gl::DEPTH_TEST, gl::STENCIL_TEST, gl::CULL_FACE] {
-            gl::disable(state);
-        }
         for level in first..=last {
             gl::target_layer(self.texture, level, number);
             gl::viewport(0, 0, (SIZE >> level) as i32, (SIZE >> level) as i32);

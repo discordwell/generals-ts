@@ -12,6 +12,8 @@ export interface EffectsOrder extends Place {
   wasm: ArrayBuffer
   /** Which templates, by their place in the list of all; all of them if there are none */
   only: number[]
+  /** In place of single systems the lists of effects that the game starts for a shot, a hit or a death */
+  hasLists: boolean
   /** After so many frames each is drawn */
   frames: number[]
   /** Draws them above the ground, which hot air needs to be seen */
@@ -89,11 +91,12 @@ async function compare(data: EffectsOrder): Promise<void> {
   const everywhere = new Engine.AABoxClass(new Vector3(0, 0, 0), new Vector3(1e6, 1e6, 1e6))
   const terrain = G.TheTerrainRenderObject as unknown as { Render?: unknown }
   const display = G.TheDisplay as unknown as { DRAW?: () => void }
-  const templates = [...manager.m_templateMap.values()]
-  const only = data.only.length > 0 ? data.only : templates.map((_, i) => i)
+  const templates = [...manager.m_templateMap.values()], lists = [...G.TheFXListStore!.m_fxmap.values()]
+  const only = data.only.length > 0 ? data.only : (data.hasLists ? lists : templates).map((_, i) => i)
   for (const number of only) {
     for (const system of [...manager.getAllParticleSystems()]) system.destroy()
-    manager.createParticleSystem(templates[number]!)?.setPosition(middle)
+    if (data.hasLists) Engine.FXList.doFXPos(lists[number]!, middle, new Engine.Matrix3D(true), 600, middle)
+    else manager.createParticleSystem(templates[number]!)?.setPosition(middle)
     display.DRAW = () => manager.update() // Only the last round of each is wanted.
     for (let frame = 1; frame <= Math.max(...data.frames); frame++) {
       round()

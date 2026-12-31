@@ -7,7 +7,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
   const uniforms: WebGLUniformLocation[] = []
   const decoder = new TextDecoder()
   let layers: WebGLFramebuffer | null = null
-  let before: WebGLFramebuffer | null = null
+  let putBack = (): void => {}
   const bytes = (from: number, length: number): Uint8Array => new Uint8Array(memory().buffer, from, length)
   const text = (from: number, length: number): string => decoder.decode(bytes(from, length).slice())
 
@@ -73,14 +73,24 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     },
     copy_tex_sub_image_2d: (target, level, toX, toY, x, y, width, height) => gl.copyTexSubImage2D(target!, level!, toX!, toY!, x!, y!, width!, height!),
     copy_tex_sub_image_3d: (target, level, toX, toY, layer, x, y, width, height) => gl.copyTexSubImage3D(target!, level!, toX!, toY!, layer!, x!, y!, width!, height!),
-    // Drawing into a layer of a texture, and back to what was drawn into before
+    // Drawing into a layer of a texture, whatever somebody else has set before, and back to all of it
     begin_target: () => {
-      before = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
-      layers ??= gl.createFramebuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, layers)
+      const states = [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.STENCIL_TEST].filter(state => gl.isEnabled(state))
+      const target = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, mask = gl.getParameter(gl.COLOR_WRITEMASK) as [boolean, boolean, boolean, boolean]
+      const [x, y, width, height] = gl.getParameter(gl.VIEWPORT) as Int32Array, [r, g, b, a] = gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array
+      for (const state of states) gl.disable(state)
+      gl.colorMask(true, true, true, true)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, (layers ??= gl.createFramebuffer()))
+      putBack = () => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target)
+        for (const state of states) gl.enable(state)
+        gl.colorMask(...mask)
+        gl.viewport(x!, y!, width!, height!)
+        gl.clearColor(r!, g!, b!, a!)
+      }
     },
     target_layer: (texture, level, layer) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, get(texture!), level!, layer!),
-    end_target: () => gl.bindFramebuffer(gl.FRAMEBUFFER, before),
+    end_target: () => putBack(),
     limit_anisotropy: () => { const has = gl.getExtension('EXT_texture_filter_anisotropic'); return has ? (gl.getParameter(has.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1 },
     /** The most samples for a point of this kind. */
     limit_samples: format => (gl.getInternalformatParameter(gl.RENDERBUFFER, format!, gl.SAMPLES) as Int32Array | null)?.[0] ?? 0,
