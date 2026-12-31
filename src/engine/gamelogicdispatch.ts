@@ -63,7 +63,7 @@ function doMoveTo(obj: Object, pos: Coord3D): void {
 function doSetRallyPoint(obj: Object, pos: Coord3D): void {
   const isLocalPlayer = obj.isLocallyControlled()
 
-  // There has to be a path from the object to the point, for the basic human locomotor. The locomotor that is made here draws two random numbers.
+  // There has to be a path from the object to the point, for the basic human locomotor. The locomotor that is made here draws three random numbers.
   const key = NAMEKEY('BasicHumanLocomotor')
   const locomotorSet = new LocomotorSet()
   locomotorSet.addLocomotor(G.TheLocomotorStore!.findLocomotorTemplate(key))
@@ -736,7 +736,7 @@ export class GameLogic_Dispatch {
 
         // get the unit production interface
         const pu = producer.getProductionUpdateInterface()
-        if (pu === null) return // not break: the group of the selection stays
+        if (pu === null) return // not break, so the group of the selection is not destroyed
 
         // cancel the production
         pu.cancelUnitCreate(productionID)
@@ -934,7 +934,7 @@ export class GameLogic_Dispatch {
               }
             }
           }
-          // Nothing destroys a group that has objects in it.
+          // A group that has objects in it is left as it is.
           if (allSelectedObjects.isEmpty()) G.TheAI!.destroyGroup(allSelectedObjects)
         }
         break
