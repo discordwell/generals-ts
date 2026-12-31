@@ -206,7 +206,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     if (this.m_stateMachine) {
       this.m_stateMachine.halt()
-      this.m_stateMachine.destroy()
+      this.m_stateMachine.Release_Ref()
     }
 
     for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
