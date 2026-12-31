@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type AIUpdateInterface, Coord3D, GeometryInfo, GeometryType, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
 
-function unitAt(x: number, y: number, id: number): GameObject {
-  const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, 12, 8)
+function unitAt(x: number, y: number, id: number, long = 12): GameObject {
+  const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, long, 8)
   return {
     getPosition: () => new Coord3D(x, y, 0), getUnitDirectionVector2D: () => ({ x: 1, y: 0 }), getGeometryInfo: () => shape, getID: () => id, isKindOf: () => false, isEffectivelyDead: () => false,
     getCrusherLevel: () => 1, getCrushableLevel: () => 1, canCrushOrSquish: () => false, m_interfaces: { m_collide: [] }, getBehaviorModules: () => [],
@@ -18,4 +18,13 @@ test('a unit in a large battle steers on when somebody beside it is gone since t
   const ai = { getIgnoredObstacleID: () => 3, getObject: () => null } as unknown as AIUpdateInterface
   crowd.remove(other)
   assert.equal(crowd.steer(driver, ai, new Coord3D(700, 500, 0), 200, 2), 2)
+})
+
+test('a unit in a large battle sees one that is longer than a square of the grid is wide', () => {
+  const crowd = new LargeCrowd(0, 0, 1000, 1000)
+  crowd.add(unitAt(500, 500, 1), 0)
+  crowd.add(unitAt(600, 500, 2, 60), 0)
+  crowd.settle()
+  const near = crowd.nearby(0, 541, 500, 0, 1, true)
+  assert.equal(near.next(Infinity), 1)
 })

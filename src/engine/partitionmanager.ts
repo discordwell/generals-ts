@@ -2303,7 +2303,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     // In a large battle the units on the ground stand in arrays, and the cells have only what is left. Of the units none is touched but the nearest ones, until the filters allow one.
     if (this.m_crowd) {
-      const ownRadius = objToUse ? objToUse.getGeometryInfo().getBoundingCircleRadius() : 0
+      const ownRadius = objToUse ? objToUse.getGeometryInfo().getBoundingSphereRadius() : 0
       const near = this.m_crowd.nearby(statics.depth, objPos.x, objPos.y, maxDist + ownRadius, players, iterArg === null)
       for (let n = 0; ; ++n) {
         const place: number = iterArg ? (n < near.count ? near.who[n]! : -1) : near.next(closestObj ? Math.sqrt(closestDistSqr) + ownRadius : Infinity)

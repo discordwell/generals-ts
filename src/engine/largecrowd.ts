@@ -120,6 +120,8 @@ export class LargeCrowd {
   private long = new Float64Array(0)
   private wide = new Float64Array(0)
   private reach = new Float64Array(0)
+  /** The largest of these that there has been, or half a square: so far outside its square a unit can still be touched. */
+  private farthest = SQUARE / 2
   /** The place in TURN_COS of the direction that it took last */
   private turn = new Uint8Array(0)
 
@@ -253,7 +255,9 @@ export class LargeCrowd {
     this.headY[i] = head.y
     this.long[i] = shape.getMajorRadius()
     this.wide[i] = shape.getMinorRadius()
-    this.reach[i] = Math.max(shape.getBoundingCircleRadius(), shape.getMajorRadius())
+    const reach = Math.max(shape.getBoundingCircleRadius(), shape.getMajorRadius())
+    this.reach[i] = reach
+    if (reach > this.farthest) this.farthest = reach
   }
 
   /** It stands or looks otherwise than in the last frame, or touches somebody. */
@@ -290,9 +294,9 @@ export class LargeCrowd {
   /** Writes the units into `near` that stand so close to a place, beside their own size, and gives their number. */
   private look(x: number, y: number, distance: number): number {
     const { first, sorted, fromX, fromY, squaresX, squaresY, reach } = this
-    // No unit reaches farther than half a square
-    const x1 = Math.max(0, Math.floor((x - distance - fromX) / SQUARE - 0.5)), x2 = Math.min(squaresX - 1, Math.floor((x + distance - fromX) / SQUARE + 0.5))
-    const y1 = Math.max(0, Math.floor((y - distance - fromY) / SQUARE - 0.5)), y2 = Math.min(squaresY - 1, Math.floor((y + distance - fromY) / SQUARE + 0.5))
+    const most = distance + this.farthest
+    const x1 = Math.max(0, Math.floor((x - most - fromX) / SQUARE)), x2 = Math.min(squaresX - 1, Math.floor((x + most - fromX) / SQUARE))
+    const y1 = Math.max(0, Math.floor((y - most - fromY) / SQUARE)), y2 = Math.min(squaresY - 1, Math.floor((y + most - fromY) / SQUARE))
     let count = 0
     for (let sx = x1; sx <= x2; sx++) {
       for (let at = first[sx * squaresY + y1]!, end = first[sx * squaresY + y2 + 1]!; at < end; at++) {
@@ -325,9 +329,9 @@ export class LargeCrowd {
     near.count = 0
     const { first, sorted, squaresX, squaresY, reach, player, objects } = this
     distance += STEP
-    const isAll = distance > 40 * SQUARE
-    const x1 = isAll ? 0 : Math.max(0, Math.floor((x - distance - this.fromX) / SQUARE - 0.5)), x2 = isAll ? 0 : Math.min(squaresX - 1, Math.floor((x + distance - this.fromX) / SQUARE + 0.5))
-    const y1 = Math.min(squaresY - 1, Math.max(0, Math.floor((y - distance - this.fromY) / SQUARE - 0.5))), y2 = Math.max(0, Math.min(squaresY - 1, Math.floor((y + distance - this.fromY) / SQUARE + 0.5)))
+    const isAll = distance > 40 * SQUARE, most = distance + this.farthest
+    const x1 = isAll ? 0 : Math.max(0, Math.floor((x - most - this.fromX) / SQUARE)), x2 = isAll ? 0 : Math.min(squaresX - 1, Math.floor((x + most - this.fromX) / SQUARE))
+    const y1 = Math.min(squaresY - 1, Math.max(0, Math.floor((y - most - this.fromY) / SQUARE))), y2 = Math.max(0, Math.min(squaresY - 1, Math.floor((y + most - this.fromY) / SQUARE)))
     for (let sx = x1; sx <= x2; sx++) {
       for (let at = isAll ? 0 : first[sx * squaresY + y1]!, end = isAll ? first[first.length - 1]! : first[sx * squaresY + y2 + 1]!; at < end; at++) {
         const j = sorted[at]!
@@ -383,6 +387,7 @@ export class LargeCrowd {
       }
       return Math.min(speed, this.aimSpeed[i]!)
     }
+    this.behind[i] = 0
     let wayX = goal.x - x, wayY = goal.y - y
     const distance = Math.sqrt(wayX * wayX + wayY * wayY)
     if (distance < 0.5) return speed

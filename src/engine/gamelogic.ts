@@ -478,6 +478,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_height = DEFAULT_WORLD_HEIGHT
     this.m_objList = null
     this.forgetSleepyUpdates()
+    this.m_movedObjects.length = 0
     this.m_curUpdateModule = null
 
     //
