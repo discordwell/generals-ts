@@ -1,7 +1,7 @@
 /**
  * Whole games in which a computer takes somebody's place (src/engine/takeover.ts), to see whether it plays on as a computer would that has played from the start.
  *
- *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,person] [--level M] [--against M] [--money 10000] [--pace 0.5] [--after 1-20] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
+ *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,calm] [--level M] [--against M] [--money 10000] [--pace 0.03] [--after 1-20] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
  *
  * A game is a number: map, sides, places and seed follow from it. Two play against each other, or four in two teams in each fourth game. The second is always a computer, and the first is
  *   computer   one from the start, for comparison
@@ -10,6 +10,7 @@
  *   person     somebody whose orders follow from the seed, --pace so many in a frame, taken over after 1 to 20 minutes for good
  *   back       the same, and he comes back again and again
  *   calm       somebody who only builds, trains and learns, so that there is an odd base and an army when he is taken over
+ *   left       the same, but nobody takes over: he does nothing any more
  * --level is his strength and that of his allies, --against that of the others. --minutes writes how they stand each minute. --bare takes the areas and paths of computer players off the map. The folder can be a world of judge/world.ts. --keep <folder> writes the recording of each game there, its dump for judge/compare.ts, and a saved game half a minute behind each change.
  */
 import { spawn } from 'node:child_process'
@@ -28,8 +29,8 @@ import { start } from './start.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    games: { type: 'string', default: '0-19' }, kinds: { type: 'string', default: 'computer,first,again,person' }, level: { type: 'string', default: 'M' }, last: { type: 'string', default: '72000' }, jobs: { type: 'string', default: '4' },
-    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.5' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
+    games: { type: 'string', default: '0-19' }, kinds: { type: 'string', default: 'computer,first,again,calm' }, level: { type: 'string', default: 'M' }, last: { type: 'string', default: '72000' }, jobs: { type: 'string', default: '4' },
+    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.03' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
   },
 })
 const [folder] = positionals
@@ -117,7 +118,8 @@ async function play(number: number, kind: string): Promise<Result> {
   const result: Result = { game: number, kind, map, sides: [], players: count, takes: [], end: 0, winner: null, standings: [] }
   const logic = G.TheGameLogic!, last = Number(values.last)
   let players: Player[] = [], person: Person | null = null
-  const hasPerson = kind === 'person' || kind === 'back' || kind === 'calm'
+  const isCalm = kind === 'calm' || kind === 'left'
+  const hasPerson = kind === 'person' || kind === 'back' || kind === 'calm' || kind === 'left'
   let next = kind === 'first' || kind === 'again' ? 2 : hasPerson ? Math.floor(dice.between(earliest!, latest!) * MINUTE) : Infinity
   if (values.keep) mkdirSync(values.keep, { recursive: true })
   const kept = join(values.keep ?? '', `${number}-${kind}`), dump = values.keep ? new XferJudge(textFile(`${kept}.txt`), undefined, 30) : null
@@ -132,8 +134,8 @@ async function play(number: number, kind: string): Promise<Result> {
         result.sides = players.map(p => p.getSide())
         if (values.bare) strip()
         if (hasPerson) {
-          person = new Person(players[0]!, new Dice(number), { pace: Number(values.pace), wild: kind === 'calm' ? 0 : 0.05, leaves: Infinity }, (player, type, args) => {
-            if (kind !== 'calm' || CALM.has(type)) G.TheCommandList!.appendMessage(messageOf(player, type, args))
+          person = new Person(players[0]!, new Dice(number), { pace: Number(values.pace), wild: isCalm ? 0 : 0.05, leaves: Infinity }, (player, type, args) => {
+            if (!isCalm || CALM.has(type)) G.TheCommandList!.appendMessage(messageOf(player, type, args))
           })
         }
       }
@@ -149,7 +151,10 @@ async function play(number: number, kind: string): Promise<Result> {
       }
       if (frame === next) {
         changed = frame
-        if (me.getPlayerType() === PlayerType.PLAYER_HUMAN) {
+        if (kind === 'left') {
+          next = Infinity
+          person = null
+        } else if (me.getPlayerType() === PlayerType.PLAYER_HUMAN) {
           const msg = new GameMessage(MSG_TAKE_OVER)
           msg.appendIntegerArgument(level)
           say(msg)
@@ -161,7 +166,7 @@ async function play(number: number, kind: string): Promise<Result> {
         }
       }
       if (person && me.getPlayerType() === PlayerType.PLAYER_HUMAN && frame > 1) {
-        if (kind === 'calm' && frame % 300 === 60) buildAtSupplies(me)
+        if (isCalm && frame % 300 === 60) buildAtSupplies(me)
         person.frame(worldNow())
       }
       if (frame % MINUTE === 0 && result.standings.length < frame / MINUTE) result.standings.push(standingsOf(players))
