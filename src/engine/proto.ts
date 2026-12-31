@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: proto.cpp and proto.h. The loader of meshes stands in mesh.ts and that of the old HModels in hmdldef.ts.
 
+import { untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import type { RenderObjClass } from './rendobj.ts'
 
@@ -30,6 +31,10 @@ export abstract class PrototypeClass {
   DeleteSelf(): void {}
   friend_setNextHash(n: PrototypeClass | null): void { this.NextHash = n }
   friend_getNextHash(): PrototypeClass | null { return this.NextHash }
+
+  // Not translated yet.
+  destroy(): void { return untranslated('PrototypeClass::~PrototypeClass') }
+  set(that: PrototypeClass): PrototypeClass { return untranslated('PrototypeClass::operator=') }
 }
 
 /** Keeps an object and gives copies of it. */
@@ -42,6 +47,11 @@ export class PrimitivePrototypeClass extends PrototypeClass {
   Get_Name(): string { return this.Proto.Get_Name() }
   Get_Class_ID(): number { return this.Proto.Class_ID() }
   Create(): RenderObjClass { return this.Proto.Clone() }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('PrimitivePrototypeClass::glueEnforcer') }
+  override DeleteSelf(): void { return untranslated('PrimitivePrototypeClass::DeleteSelf') }
+  override destroy(): void { return untranslated('PrimitivePrototypeClass::~PrimitivePrototypeClass') }
 }
 
 /** Recognizes a certain chunk type in a W3D file and creates a PrototypeClass from it. */
@@ -49,4 +59,8 @@ export abstract class PrototypeLoaderClass {
   abstract Chunk_Type(): number
   /** null if the chunk is broken. */
   abstract Load_W3D(cload: ChunkLoadClass): PrototypeClass | null
+
+  // Not translated yet.
+  destroy(): void { return untranslated('PrototypeLoaderClass::~PrototypeLoaderClass') }
+  set(that: PrototypeLoaderClass): PrototypeLoaderClass { return untranslated('PrototypeLoaderClass::operator=') }
 }

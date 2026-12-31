@@ -20,6 +20,7 @@
 //
 // Without a screen (m_headless) nothing is coloured, as in the reference: it needs the pictures of the textures. Not here are the functions Report_Used_..., which only write into the log.
 
+import { type Bool, HAnimClass, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import {
   Convert_Pixel, Filename_Of, HSV_To_RGB, MIP_LEVELS_ALL, MeshClass, PixelSize, PrimitivePrototypeClass, RGB_To_HSV, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH,
@@ -323,4 +324,17 @@ export class W3DAssetManager extends WW3DAssetManager {
       for (let i = 0; i < material.Vertex_Material_Count(); i++) material.Peek_Vertex_Material(i).Make_Unique()
     }
   }
+
+  // Not translated yet.
+  m_GrannyAnimManager: unknown = null
+  override destroy(): void { return untranslated('W3DAssetManager::~W3DAssetManager') }
+  override Create_Render_Obj(name: string | null): RenderObjClass | null { return untranslated('W3DAssetManager::Create_Render_Obj') }
+  override Get_HAnim(name: string | null): HAnimClass | null { return untranslated('W3DAssetManager::Get_HAnim') }
+  Report_Used_Assets(): void { return untranslated('W3DAssetManager::Report_Used_Assets') }
+  Report_Used_Prototypes(): void { return untranslated('W3DAssetManager::Report_Used_Prototypes') }
+  Report_Used_Textures(): void { return untranslated('W3DAssetManager::Report_Used_Textures') }
+  Report_Used_Font3DDatas(): void { return untranslated('W3DAssetManager::Report_Used_Font3DDatas') }
+  Report_Used_FontChars(): void { return untranslated('W3DAssetManager::Report_Used_FontChars') }
+  Make_Mesh_Unique_RenderObjClass_Bool(robj: RenderObjClass | null, colors: boolean): void { return untranslated('W3DAssetManager::Make_Mesh_Unique(RenderObjClass *, Bool)') }
+  Make_HLOD_Unique_RenderObjClass_Bool(robj: RenderObjClass | null, colors: boolean): void { return untranslated('W3DAssetManager::Make_HLOD_Unique(RenderObjClass *, Bool)') }
 }

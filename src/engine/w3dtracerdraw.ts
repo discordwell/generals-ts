@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DTracerDraw.h and W3DTracerDraw.cpp.
 
 import {
-  type Coord3D, DrawModule, G, type Line3DClass, Matrix3D, type Module, type ModuleData, type NameKeyType, RGBColor, StaticNameKey, type Thing, type TracerDrawInterface, Vector3, W3DDisplay, type Xfer,
+  type Coord3D, DrawModule, G, type Line3DClass_StandIn, Matrix3D, type Module, type ModuleData, type NameKeyType, RGBColor, StaticNameKey, type Thing, type TracerDrawInterface, Vector3, W3DDisplay, type Xfer,
   ref,
 } from './all.ts'
 
@@ -35,7 +35,7 @@ const pos = new Matrix3D()
 /** W3D tracer draw */
 export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
   /** the tracer render object in the W3D scene */
-  m_theTracer: Line3DClass | null = null
+  m_theTracer: Line3DClass_StandIn | null = null
   /** length of tracer */
   m_length = 20
   /** width of tracer */

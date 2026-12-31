@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DPoliceCarDraw.h and W3DPoliceCarDraw.cpp. The reference moves the light with the time that has passed, here it goes on with each picture.
 
 import {
-  GameClientRandomValueReal, type Matrix3D, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, Vector3, W3DDisplay, type W3DDynamicLight, W3DTruckDraw, type Xfer, ref,
+  GameClientRandomValueReal, type Matrix3D, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, Vector3, W3DDisplay, type W3DDynamicLight_StandIn, W3DTruckDraw, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -29,7 +29,7 @@ const nk = new StaticNameKey('W3DPoliceCarDraw')
 /** W3D police car draw */
 export class W3DPoliceCarDraw extends W3DTruckDraw {
   /** light for the POLICECAR */
-  m_light: W3DDynamicLight | null = null
+  m_light: W3DDynamicLight_StandIn | null = null
   m_curFrame = GameClientRandomValueReal(0, 10)
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
@@ -53,7 +53,7 @@ export class W3DPoliceCarDraw extends W3DTruckDraw {
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
   /** create the dynamic light for the search light */
-  createDynamicLight(): W3DDynamicLight | null {
+  createDynamicLight(): W3DDynamicLight_StandIn | null {
     // get me a dynamic light from the scene
     const light = W3DDisplay.m_3DScene ? W3DDisplay.m_3DScene.getADynamicLight() : null
     if (light) {

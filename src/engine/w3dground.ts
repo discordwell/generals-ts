@@ -24,7 +24,7 @@
 
 import type {
   BaseHeightMapRenderObjClass, CameraClass, Coord3D, DrawableID, GeometryInfo, Matrix3D, Object, ObjectID, Ref, Region2D, RenderInfoClass, RenderObjClass, SmudgeManager, Snapshot,
-  TerrainTracksRenderObjClassSystem, TextureClass, Vector3, W3DShadowManager, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
+  TerrainTracksRenderObjClassSystem_StandIn, TextureClass, Vector3, W3DShadowManager_StandIn, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 
@@ -34,7 +34,7 @@ export const DX8_FVF_XYZNDUV1 = 9
 export const DX8_FVF_XYZNDUV2 = 11
 
 /** Many vertices, one after the other. */
-export class DX8VertexBufferClass {
+export class DX8VertexBufferClass_StandIn {
   readonly fields: number
   readonly f: Float32Array
   /** The same memory, for diffuse. */
@@ -49,7 +49,7 @@ export class DX8VertexBufferClass {
   }
 }
 
-export class DX8IndexBufferClass {
+export class DX8IndexBufferClass_StandIn {
   readonly indices: Uint16Array
   changes = 0
 
@@ -57,7 +57,7 @@ export class DX8IndexBufferClass {
 }
 
 /** The VERTEX_FORMAT of the ground. */
-export class VertexFormatXYZDUV2 {
+export class VertexFormatXYZDUV2_StandIn {
   x = 0
   y = 0
   z = 0
@@ -68,8 +68,8 @@ export class VertexFormatXYZDUV2 {
   v2 = 0
 }
 
-/** A ShaderClass is the number of its bits. These are the values that occur here. */
-export const ShaderClass = {
+/** A ShaderClass_StandIn is the number of its bits. These are the values that occur here. */
+export const ShaderClass_StandIn = {
   PASS_LEQUAL: 3, PASS_ALWAYS: 7, DEPTH_WRITE_DISABLE: 0, DEPTH_WRITE_ENABLE: 1, COLOR_WRITE_ENABLE: 1, SRCBLEND_ONE: 1, SRCBLEND_SRC_ALPHA: 2, DSTBLEND_ZERO: 0, DSTBLEND_ONE_MINUS_SRC_ALPHA: 5,
   FOG_DISABLE: 0, GRADIENT_DISABLE: 0, GRADIENT_MODULATE: 1, SECONDARY_GRADIENT_DISABLE: 0, TEXTURING_ENABLE: 1, ALPHATEST_DISABLE: 0, ALPHATEST_ENABLE: 1, CULL_MODE_DISABLE: 0,
   CULL_MODE_ENABLE: 1, DETAILCOLOR_DISABLE: 0, DETAILCOLOR_SCALE: 2, DETAILALPHA_DISABLE: 0,
@@ -81,7 +81,7 @@ export const SHADE_CNST = (
   depth_compare | (depth_mask << 3) | (color_mask << 4) | (dst_blend << 5) | (fog << 8) | (pri_grad << 10) | (sec_grad << 13) | (src_blend << 14) | (texture << 16) | (alpha_test << 18) |
   (cullmode << 19) | (post_det_color << 20) | (post_det_alpha << 24)
 
-const S = ShaderClass
+const S = ShaderClass_StandIn
 /** Texturing, zbuffer, primary gradient, no blending */
 export const ShaderClass__PresetOpaqueShader = SHADE_CNST(S.PASS_LEQUAL, S.DEPTH_WRITE_ENABLE, S.COLOR_WRITE_ENABLE, S.SRCBLEND_ONE, S.DSTBLEND_ZERO, S.FOG_DISABLE, S.GRADIENT_MODULATE,
   S.SECONDARY_GRADIENT_DISABLE, S.TEXTURING_ENABLE, S.ALPHATEST_DISABLE, S.CULL_MODE_ENABLE, S.DETAILCOLOR_DISABLE, S.DETAILALPHA_DISABLE)
@@ -103,15 +103,15 @@ export const D3DCOLORWRITEENABLE_BLUE = 4
 export const D3DCOLORWRITEENABLE_ALPHA = 8
 export const D3DTSS_TEXCOORDINDEX = 11
 
-export interface DX8_CleanupHook {
+export interface DX8_CleanupHook_StandIn {
   ReleaseResources(): void
   ReAcquireResources(): void
 }
 
-export interface DX8Wrapper {
+export interface DX8Wrapper_StandIn {
   /** _Get_D3D_Device8()->TestCooperativeLevel() == D3D_OK */
   TestCooperativeLevel(): boolean
-  SetCleanupHook(pCleanupHook: DX8_CleanupHook): void
+  SetCleanupHook(pCleanupHook: DX8_CleanupHook_StandIn): void
   getBackBufferFormat(): WW3DFormat
   Set_Shader(shader: number): void
   /** ShaderClass::Invalidate */
@@ -122,8 +122,8 @@ export interface DX8Wrapper {
   Set_Transform(transform: number, m: Matrix3D): void
   Set_DX8_Render_State(state: number, value: number): void
   Set_DX8_Texture_Stage_State(stage: number, state: number, value: number): void
-  Set_Index_Buffer(ib: DX8IndexBufferClass | null, index_base_offset: number): void
-  Set_Vertex_Buffer(vb: DX8VertexBufferClass | null): void
+  Set_Index_Buffer(ib: DX8IndexBufferClass_StandIn | null, index_base_offset: number): void
+  Set_Vertex_Buffer(vb: DX8VertexBufferClass_StandIn | null): void
   Draw_Triangles(start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void
   Apply_Render_State_Changes(): void
   Invalidate_Cached_Render_States(): void
@@ -137,7 +137,7 @@ export const W3DShaderManager_ShaderTypes = {
 } as const
 export type W3DShaderManager_ShaderTypes = (typeof W3DShaderManager_ShaderTypes)[keyof typeof W3DShaderManager_ShaderTypes]
 
-export interface W3DShaderManager {
+export interface W3DShaderManager_StandIn {
   init(): void
   shutdown(): void
   getShaderPasses(shader: W3DShaderManager_ShaderTypes): number
@@ -148,7 +148,8 @@ export interface W3DShaderManager {
 
 /** LightClass::LightType */
 export const LightClass_LightType = { POINT: 0, DIRECTIONAL: 1, SPOT: 2 } as const
-export interface LightClass extends RenderObjClass {
+export type LightClass_LightType = (typeof LightClass_LightType)[keyof typeof LightClass_LightType]
+export interface LightClass_StandIn extends RenderObjClass {
   Get_Type(): number
   Set_Ambient(color: Vector3): void
   Get_Ambient(set_c: Vector3): void
@@ -165,7 +166,7 @@ export interface FrustumClass {
   readonly Corners: readonly Vector3[]
 }
 
-export interface W3DTreeBuffer extends Snapshot {
+export interface W3DTreeBuffer_StandIn extends Snapshot {
   addTree(id: DrawableID, location: Coord3D, scale: number, angle: number, randomScaleAmount: number, data: W3DTreeDrawModuleData): void
   updateTreePosition(id: DrawableID, location: Coord3D, angle: number): boolean
   removeTree(id: DrawableID): void
@@ -175,11 +176,11 @@ export interface W3DTreeBuffer extends Snapshot {
   setBounds(bounds: Region2D): void
   setTextureLOD(lod: number): void
   doFullUpdate(): void
-  drawTrees(camera: CameraClass, pDynamicLights: readonly LightClass[]): void
+  drawTrees(camera: CameraClass, pDynamicLights: readonly LightClass_StandIn[]): void
   allocateTreeBuffers(): void
   freeTreeBuffers(): void
 }
-export interface W3DPropBuffer extends Snapshot {
+export interface W3DPropBuffer_StandIn extends Snapshot {
   addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void
   removeProp(id: number): void
   removePropsForConstruction(pos: Coord3D, geom: GeometryInfo, angle: number): void
@@ -187,7 +188,7 @@ export interface W3DPropBuffer extends Snapshot {
   notifyShroudChanged(): void
   doFullUpdate(): void
 }
-export interface W3DBibBuffer {
+export interface W3DBibBuffer_StandIn {
   destroy(): void
   /** They keep no Vector3 that they are given. */
   addBib(corners: readonly Vector3[], id: ObjectID, highlight: boolean): void
@@ -199,12 +200,12 @@ export interface W3DBibBuffer {
   allocateBibBuffers(): void
   freeBibBuffers(): void
 }
-export interface W3DWaypointBuffer {
+export interface W3DWaypointBuffer_StandIn {
   destroy(): void
   drawWaypoints(rinfo: RenderInfoClass): void
   freeWaypointBuffers(): void
 }
-export interface W3DShroud {
+export interface W3DShroud_StandIn {
   destroy(): void
   init(pMap: WorldHeightMap | null, worldCellSizeX: number, worldCellSizeY: number): void
   reset(): void
@@ -219,18 +220,18 @@ export interface HoldsResources {
   ReAcquireResources(): void
 }
 
-/** `new W3DTreeBuffer` and so on of the C++. */
+/** `new W3DTreeBuffer_StandIn` and so on of the C++. */
 export interface W3DGroundParts {
-  newW3DTreeBuffer(): W3DTreeBuffer
-  newW3DPropBuffer(): W3DPropBuffer
-  newW3DBibBuffer(): W3DBibBuffer
-  newW3DWaypointBuffer(): W3DWaypointBuffer
-  newW3DShroud(): W3DShroud
+  newW3DTreeBuffer(): W3DTreeBuffer_StandIn
+  newW3DPropBuffer(): W3DPropBuffer_StandIn
+  newW3DBibBuffer(): W3DBibBuffer_StandIn
+  newW3DWaypointBuffer(): W3DWaypointBuffer_StandIn
+  newW3DShroud(): W3DShroud_StandIn
   newWaterRenderObjClass(): WaterRenderObjClass
-  newTerrainTracksRenderObjClassSystem(): TerrainTracksRenderObjClassSystem
-  newW3DShadowManager(): W3DShadowManager
+  newTerrainTracksRenderObjClassSystem(): TerrainTracksRenderObjClassSystem_StandIn
+  newW3DShadowManager(): W3DShadowManager_StandIn
   newW3DSmudgeManager(): SmudgeManager
-  newLightClass(type: number): LightClass
+  newLightClass(type: number): LightClass_StandIn
   /** The ground at a lower level of detail. */
   newFlatHeightMapRenderObjClass(): BaseHeightMapRenderObjClass
   /** The clouds slide over the ground. */
@@ -240,7 +241,7 @@ export interface W3DGroundParts {
 }
 
 export const W3DGround = {
-  DX8Wrapper: null as DX8Wrapper | null,
-  W3DShaderManager: null as W3DShaderManager | null,
+  DX8Wrapper: null as DX8Wrapper_StandIn | null,
+  W3DShaderManager: null as W3DShaderManager_StandIn | null,
   parts: null as W3DGroundParts | null,
 }

@@ -20,6 +20,7 @@
 //
 // src/formats/w3d.ts reads the chunk of an HLodDefClass. Not here is what only the tools call: making a definition from an object, and writing it.
 
+import { HTreeClass, type Ref, untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HLod, type SubObjectArray, type W3dHLod } from '../formats/w3d.ts'
 import { W3D_CHUNK_HLOD } from '../formats/w3d_file.ts'
@@ -63,6 +64,19 @@ export class HLodDefClass {
     return true
   }
   Get_Name(): string { return this.Name }
+
+  // Not translated yet.
+  LodCount: number = 0
+  glueEnforcer(): number { return untranslated('HLodDefClass::glueEnforcer') }
+  destroy(): void { return untranslated('HLodDefClass::~HLodDefClass') }
+  Save(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save') }
+  Initialize(src_lod: HLodClass): void { return untranslated('HLodDefClass::Initialize') }
+  Save_Header(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Header') }
+  Save_Lod_Array(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Lod_Array') }
+  Save_Aggregate_Array(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Aggregate_Array') }
+  Free(): void { return untranslated('HLodDefClass::Free') }
+  read_header(cload: Ref<unknown>): boolean { return untranslated('HLodDefClass::read_header') }
+  read_proxy_array(cload: Ref<unknown>): boolean { return untranslated('HLodDefClass::read_proxy_array') }
 }
 
 export class HLodPrototypeClass extends PrototypeClass {
@@ -75,6 +89,11 @@ export class HLodPrototypeClass extends PrototypeClass {
   Get_Class_ID(): number { return RenderObjClass_CLASSID_HLOD }
   Create(): RenderObjClass { return new HLodClass(this.Definition) }
   Get_Definition(): HLodDefClass { return this.Definition }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('HLodPrototypeClass::glueEnforcer') }
+  override DeleteSelf(): void { return untranslated('HLodPrototypeClass::DeleteSelf') }
+  override destroy(): void { return untranslated('HLodPrototypeClass::~HLodPrototypeClass') }
 }
 
 export class HLodLoaderClass extends PrototypeLoaderClass {
@@ -702,4 +721,11 @@ export class HLodClass extends Animatable3DObjClass {
     for (const { Model } of this.AdditionalModels.Nodes) if (Model.Class_ID() === RenderObjClass_CLASSID_PARTICLEEMITTER) Model.Set_Hidden(onoff)
     super.Set_Hidden(onoff)
   }
+
+  // Not translated yet.
+  LodCount: number = 0
+  glueEnforcer(): number { return untranslated('HLodClass::glueEnforcer') }
+  set_HLodClass(arg0: HLodClass): HLodClass { return untranslated('HLodClass::operator=(const HLodClass &)') }
+  override Scale_float_float_float(scalex: number, scaley: number, scalez: number): void { return untranslated('HLodClass::Scale(float, float, float)') }
+  override Set_HTree(htree: HTreeClass | null): void { return untranslated('HLodClass::Set_HTree') }
 }

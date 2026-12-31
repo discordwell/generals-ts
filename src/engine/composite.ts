@@ -18,10 +18,9 @@
 
 // Translated to TypeScript and changed: composite.cpp and composite.h.
 
+import { untranslated } from './all.ts'
 import { AABoxClass, MinMaxAABoxClass } from './aabox.ts'
-import type {
-  AABoxCollisionTestClass, AABoxIntersectionTestClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, SceneClass,
-} from './drawing.ts'
+import type { AABoxCollisionTestClass, AABoxIntersectionTestClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, SceneClass } from './all.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
 import { RenderObjClass } from './rendobj.ts'
 import { SphereClass } from './sphere.ts'
@@ -143,4 +142,8 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
     super.Set_User_Data(value)
     if (recursive) for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) this.Get_Sub_Object(i)!.Set_User_Data(value, recursive)
   }
+
+  // Not translated yet.
+  override destroy(): void { return untranslated('CompositeRenderObjClass::~CompositeRenderObjClass') }
+  set_CompositeRenderObjClass(that: CompositeRenderObjClass): CompositeRenderObjClass { return untranslated('CompositeRenderObjClass::operator=(const CompositeRenderObjClass &)') }
 }

@@ -20,6 +20,7 @@
 // Translated to TypeScript and changed: what fills the textures of the ground in TerrainTex.h and TerrainTex.cpp, as pixels without a graphics card.
 // Whoever draws makes the smaller sizes (D3DXFilterTexture with a box) and does what Apply does. Not here: the textures of light, clouds and scorch marks.
 
+import { untranslated } from './all.ts'
 import { G, RefCountClass, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_PIXEL_EXTENT, type WorldHeightMap } from './all.ts'
 
 export const TILE_OFFSET = 8
@@ -130,6 +131,10 @@ export class TerrainTextureClass extends RefCountClass {
     }
     return Height !== 0
   }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('TerrainTextureClass::glueEnforcer') }
+  Apply(stage: number): void { return untranslated('TerrainTextureClass::Apply') }
 }
 
 /** The base texture once more, for the pass of the blended edges. This way both share the same texture memory, and there are no seams between blended tiles. */
@@ -140,6 +145,10 @@ export class AlphaTerrainTextureClass extends RefCountClass {
     super()
     this.D3DTexture = pBaseTex.D3DTexture
   }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('AlphaTerrainTextureClass::glueEnforcer') }
+  Apply(stage: number): void { return untranslated('AlphaTerrainTextureClass::Apply') }
 }
 
 export class AlphaEdgeTextureClass extends RefCountClass {
@@ -190,4 +199,9 @@ export class AlphaEdgeTextureClass extends RefCountClass {
     }
     return Height
   }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('AlphaEdgeTextureClass::glueEnforcer') }
+  Apply(stage: number): void { return untranslated('AlphaEdgeTextureClass::Apply') }
+  update256(htMap: WorldHeightMap | null): number { return untranslated('AlphaEdgeTextureClass::update256') }
 }

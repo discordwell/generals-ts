@@ -20,7 +20,7 @@
 
 import {
   Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass, StaticNameKey, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
+  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -87,7 +87,7 @@ export class W3DLaserDrawModuleData extends ModuleData {
 /** W3D laser draw */
 export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   /** line 3D for effect */
-  m_line3D: (SegmentedLineClass | null)[] = []
+  m_line3D: (SegmentedLineClass_StandIn | null)[] = []
   m_texture: TextureClass | null
   /** aspect ratio of texture */
   m_textureAspectRatio = 1

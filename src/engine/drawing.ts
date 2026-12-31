@@ -16,53 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: what rendobj.cpp, hlod.cpp and animobj.cpp ask of the classes of camera.h, scene.h, rinfo.h, coltest.h (without its ray), inttest.h, decalsys.h.
-//
-// These classes only draw or pick with the mouse and are not translated yet. Whoever translates one makes a file for it and takes its interface away here.
+// Translated to TypeScript and changed: two constants of scene.h and rinfo.h.
 
-import type { RenderObjClass } from './rendobj.ts'
-import type { Vector2 } from './vector2.ts'
-import type { Vector3 } from './vector3.ts'
 
-export interface CameraClass {
-  Get_Position(): Vector3
-  Get_Viewport(): { Width(): number; Height(): number }
-  Get_View_Plane(set_min: Vector2, set_max: Vector2): void
-}
 /** SceneClass::RegType */
 export const SceneClass_ON_FRAME_UPDATE = 0
-export interface SceneClass {
-  Add_Render_Object(obj: RenderObjClass): void
-  Remove_Render_Object(obj: RenderObjClass): void
-  Register(obj: RenderObjClass, for_what: number): void
-  Unregister(obj: RenderObjClass, for_what: number): void
-}
-export interface RenderInfoClass {
-  Camera: CameraClass
-}
 /** SpecialRenderInfoClass::RENDER_SHADOW */
 export const RENDER_SHADOW = 1
-export interface SpecialRenderInfoClass extends RenderInfoClass {
-  RenderType: number
-}
-export interface DecalGeneratorClass {
-  Get_Decal_ID(): number
-}
-/** A test finds what it hits and keeps the nearest in Result. */
-export interface CollisionTestClass {
-  CollisionType: number
-}
-export interface AABoxCollisionTestClass extends CollisionTestClass {
-  readonly Box: object
-  readonly Move: Vector3
-}
-export interface OBBoxCollisionTestClass extends CollisionTestClass {
-  readonly Box: object
-  readonly Move: Vector3
-}
-export interface AABoxIntersectionTestClass extends CollisionTestClass {
-  readonly Box: object
-}
-export interface OBBoxIntersectionTestClass extends CollisionTestClass {
-  readonly Box: object
-}

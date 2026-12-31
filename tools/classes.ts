@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { build, declarations, electronicArts, including, type Node } from './clang.ts'
+import { build, declarations, drawing, electronicArts, including, type Node } from './clang.ts'
 
 export interface Method {
   name: string
@@ -61,12 +61,17 @@ function method(n: Raw): Method {
   }
 }
 
-export async function classesOf(code: string): Promise<Classes> {
-  const cache = join(build, 'classes.json')
+/** With the folder that has DXVK's d3d8.h the classes that draw are read too. */
+export async function classesOf(code: string, direct3d?: string): Promise<Classes> {
+  const cache = join(build, direct3d ? 'drawing.json' : 'classes.json')
   const made = (f: string): number => statSync(f).mtimeMs
   if (existsSync(cache) && ['tools/classes.ts', 'tools/clang.ts', 'tools/original/absent.h'].every(f => made(f) < made(cache))) return JSON.parse(readFileSync(cache, 'utf8')) as Classes
 
-  const source = electronicArts('classes', code)
+  const source = electronicArts(direct3d ? 'drawing' : 'classes', code)
+  if (direct3d) {
+    source.headers.push(...drawing(code))
+    source.flags.push(`-I${direct3d}`)
+  }
   const all: Classes = { classes: [], functions: [], typedefs: {}, variables: [] }
   const add = (n: Raw, scope: string, file: string): void => {
     if (n.isImplicit || !n.name) return
@@ -85,7 +90,7 @@ export async function classesOf(code: string): Promise<Classes> {
     })
     for (const c of inner) add(c, name, file)
   }
-  for await (const { node, file } of declarations(source, [including('classes', source.headers)])) {
+  for await (const { node, file } of declarations(source, [including(source.name, source.headers)])) {
     const own = (node as unknown as Raw).loc?.file ?? (node as unknown as Raw).loc?.expansionLoc?.file ?? file
     if (own.startsWith(source.root[0])) add(node as unknown as Raw, '', own.slice(source.root[0].length + 1))
   }

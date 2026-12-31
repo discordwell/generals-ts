@@ -23,14 +23,14 @@
 
 import {
   AABoxClass, CastResultStruct, CollisionMath, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DRS_COLORWRITEENABLE,
-  D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
+  D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
   LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D,
-  RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
-  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, WWMath,
+  RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass_StandIn as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
+  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, WWMath,
   WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref, unlitShader,
-  type CameraClass, type Coord3D, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass,
-  type Object, type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
-  type W3DAssetManager, type W3DBibBuffer, type W3DPropBuffer, type W3DShroud, type W3DTerrainLogic, type W3DTreeBuffer, type W3DTreeDrawModuleData, type W3DWaypointBuffer, type Xfer,
+  type CameraClass, type Coord3D, type DX8_CleanupHook_StandIn, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass_StandIn,
+  type Object, type ObjectID, type RGBColor, type RTS3DScene_StandIn, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
+  type W3DAssetManager, type W3DBibBuffer_StandIn, type W3DPropBuffer_StandIn, type W3DShroud_StandIn, type W3DTerrainLogic, type W3DTreeBuffer_StandIn, type W3DTreeDrawModuleData, type W3DWaypointBuffer_StandIn, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -104,7 +104,7 @@ const l2r = new Vector3()
 const n2f = new Vector3()
 const normalAtTexel = new Vector3()
 const lightRay = Array.from({ length: MAX_GLOBAL_LIGHTS }, () => new Vector3())
-const vertex = new VertexFormatXYZDUV2()
+const vertex = new VertexFormatXYZDUV2_StandIn()
 // of doTheLight
 const lightDirection = new Vector3()
 const lightLoc = new Vector3()
@@ -119,22 +119,22 @@ const distance = [0, MAP_XY_FACTOR, fround(Math.sqrt(2) * MAP_XY_FACTOR), MAP_XY
 const shoreFlipped = [1, 3, 0, 1, 2, 3]
 const shoreNotFlipped = [0, 2, 3, 0, 1, 2]
 /** The DynamicVBAccessClass and DynamicIBAccessClass of renderShoreLines. */
-const shoreBuffers = { vb: null as DX8VertexBufferClass | null, ib: null as DX8IndexBufferClass | null }
+const shoreBuffers = { vb: null as DX8VertexBufferClass_StandIn | null, ib: null as DX8IndexBufferClass_StandIn | null }
 
 /**
  * Custom W3D render object that's used to process the terrain.  It handles
  * virtually everything to do with the terrain, including: drawing, lighting,
  * scorchmarks and intersection tests.
  */
-export abstract class BaseHeightMapRenderObjClass extends RenderObjClass implements DX8_CleanupHook, Snapshot {
+export abstract class BaseHeightMapRenderObjClass extends RenderObjClass implements DX8_CleanupHook_StandIn, Snapshot {
   /** dimensions of heightmap */
   m_x = 0
   m_y = 0
 
   /** Scorch vertex buffer. */
-  m_vertexScorch: DX8VertexBufferClass | null = null
+  m_vertexScorch: DX8VertexBufferClass_StandIn | null = null
   /** indices defining a triangles for the scorch drawing. */
-  m_indexScorch: DX8IndexBufferClass | null = null
+  m_indexScorch: DX8IndexBufferClass_StandIn | null = null
   m_scorchTexture: TextureClass | null = null
   /** number of vertices used in m_vertexScorch. */
   m_curNumScorchVertices = 0
@@ -182,13 +182,13 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   /** Texture holding destination alpha LUT for water depth. */
   m_destAlphaTexture: TextureClass | null = null
 
-  m_treeBuffer: W3DTreeBuffer | null = null
-  m_propBuffer: W3DPropBuffer | null = null
-  m_bibBuffer: W3DBibBuffer | null = null
-  m_waypointBuffer: W3DWaypointBuffer | null = null
+  m_treeBuffer: W3DTreeBuffer_StandIn | null = null
+  m_propBuffer: W3DPropBuffer_StandIn | null = null
+  m_bibBuffer: W3DBibBuffer_StandIn | null = null
+  m_waypointBuffer: W3DWaypointBuffer_StandIn | null = null
   m_roadBuffer: W3DRoadBuffer | null = null
   m_bridgeBuffer: W3DBridgeBuffer | null
-  m_shroud: W3DShroud | null = null
+  m_shroud: W3DShroud_StandIn | null = null
 
   /** all shoreline terrain. */
   m_shoreLineTilePositions: shoreLineTileInfo[] = []
@@ -241,8 +241,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     super.destroy()
   }
 
-  abstract doPartialUpdate(partialRange: IRegion2D, htMap: WorldHeightMap, pLights: readonly LightClass[] | null): void
-  abstract updateBlock(x0: number, y0: number, x1: number, y1: number, pMap: WorldHeightMap | null, pLights: readonly LightClass[] | null): number
+  abstract doPartialUpdate(partialRange: IRegion2D, htMap: WorldHeightMap, pLights: readonly LightClass_StandIn[] | null): void
+  abstract updateBlock(x0: number, y0: number, x1: number, y1: number, pMap: WorldHeightMap | null, pLights: readonly LightClass_StandIn[] | null): number
 
   /** Frees the w3d resources used to draw the terrain. */
   freeMapResources(): number {
@@ -290,7 +290,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
 
   doTextures(flag: boolean): void { this.m_disableTextures = !flag }
-  getShroud(): W3DShroud | null { return this.m_shroud }
+  getShroud(): W3DShroud_StandIn | null { return this.m_shroud }
   getNumExtraBlendTiles(visible: boolean): number { return 0 }
   getNumShoreLineTiles(visible: boolean): number { return visible ? this.m_numVisibleShoreLineTiles : this.m_shoreLineTilePositions.length }
   /** return minimum height of entire terrain */
@@ -311,14 +311,14 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     if (this.m_curNumScorchIndices === 0) {
       return
     }
-    const DX8Wrapper = W3DGround.DX8Wrapper!
-    DX8Wrapper.Set_Index_Buffer(this.m_indexScorch, 0)
-    DX8Wrapper.Set_Vertex_Buffer(this.m_vertexScorch)
-    DX8Wrapper.Set_Shader(ShaderClass__PresetAlphaShader)
+    const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
+    DX8Wrapper_StandIn.Set_Index_Buffer(this.m_indexScorch, 0)
+    DX8Wrapper_StandIn.Set_Vertex_Buffer(this.m_vertexScorch)
+    DX8Wrapper_StandIn.Set_Shader(ShaderClass__PresetAlphaShader)
 
-    DX8Wrapper.Set_Texture(0, this.m_scorchTexture)
+    DX8Wrapper_StandIn.Set_Texture(0, this.m_scorchTexture)
     if (!this.Is_Hidden()) {
-      DX8Wrapper.Draw_Triangles(0, this.m_curNumScorchIndices / 3, 0, this.m_curNumScorchVertices)
+      DX8Wrapper_StandIn.Draw_Triangles(0, this.m_curNumScorchIndices / 3, 0, this.m_curNumScorchVertices)
     }
   }
 
@@ -455,7 +455,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
    * vertex and let D3D do the lighting, but it is slower to render, and can only
    * handle 4 lights at this point.
    */
-  doTheLight(vb: VertexFormatXYZDUV2, light: readonly Vector3[], normal: Vector3, pLights: readonly LightClass[] | null, alpha: number): void {
+  doTheLight(vb: VertexFormatXYZDUV2_StandIn, light: readonly Vector3[], normal: Vector3, pLights: readonly LightClass_StandIn[] | null, alpha: number): void {
     const TheGlobalData = G.TheWritableGlobalData!
     let shade: number
     let shadeR = TheGlobalData.m_terrainAmbient[0]!.red // only the first terrain light contributes to ambient
@@ -1242,7 +1242,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
    * Also allocates all rendering resources such as vertex buffers, index buffers,
    * shaders, and materials.
    */
-  initHeightData(x: number, y: number, pMap: WorldHeightMap | null, pLights: readonly LightClass[] | null, updateExtraPassTiles = true): number {
+  initHeightData(x: number, y: number, pMap: WorldHeightMap | null, pLights: readonly LightClass_StandIn[] | null, updateExtraPassTiles = true): number {
     this.setMap(pMap) // update our heightmap pointer in case it changed since last call.
 
     const TheGlobalData = G.TheWritableGlobalData!
@@ -1322,8 +1322,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
 
   /** Allocates the vertex buffer and texture for scorches. */
   allocateScorchBuffers(): void {
-    this.m_vertexScorch = new DX8VertexBufferClass(DX8_FVF_XYZDUV1, MAX_SCORCH_VERTEX)
-    this.m_indexScorch = new DX8IndexBufferClass(MAX_SCORCH_INDEX)
+    this.m_vertexScorch = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1, MAX_SCORCH_VERTEX)
+    this.m_indexScorch = new DX8IndexBufferClass_StandIn(MAX_SCORCH_INDEX)
     this.m_scorchTexture = W3DGround.parts!.newScorchTextureClass()
     this.m_scorchesInBuffer = 0 // If we just allocated the buffers, we got no scorches in the buffer.
     this.m_curNumScorchVertices = 0
@@ -1503,7 +1503,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     vertex.u2 = 1
     vertex.v2 = 1
 
-    const pMyScene = this.Scene as RTS3DScene | null
+    const pMyScene = this.Scene as RTS3DScene_StandIn | null
     this.doTheLight(vertex, lightRay, normalAtTexel, pMyScene ? pMyScene.getLightList() : null, 1)
     return vertex.diffuse | 0
   }
@@ -1618,7 +1618,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
    * even though maps can be up to 1024x1024.  This function determines which subset
    * is rendered.
    */
-  updateCenter(camera: CameraClass, pLights: readonly LightClass[] | null): void {
+  updateCenter(camera: CameraClass, pLights: readonly LightClass_StandIn[] | null): void {
     if (this.m_map === null) {
       return
     }
@@ -1653,19 +1653,19 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     return W3DGround.DX8Wrapper!.getBackBufferFormat() === WW3DFormat.WW3D_FORMAT_A8R8G8B8 // can't apply effect on cards without destination alpha
   }
   private setShoreLineStates(): void {
-    const DX8Wrapper = W3DGround.DX8Wrapper!
-    DX8Wrapper.Set_Shader(unlitShader)
-    DX8Wrapper.Set_Material(VertexMaterialClass_PRELIT_DIFFUSE)
-    DX8Wrapper.Set_Texture(0, this.m_destAlphaTexture)
-    DX8Wrapper.Set_Transform(D3DTS_WORLD, new Matrix3D(true))
+    const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
+    DX8Wrapper_StandIn.Set_Shader(unlitShader)
+    DX8Wrapper_StandIn.Set_Material(VertexMaterialClass_PRELIT_DIFFUSE)
+    DX8Wrapper_StandIn.Set_Texture(0, this.m_destAlphaTexture)
+    DX8Wrapper_StandIn.Set_Transform(D3DTS_WORLD, new Matrix3D(true))
     // Enabled writes to destination alpha only
-    DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA)
-    DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0)
+    DX8Wrapper_StandIn.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA)
+    DX8Wrapper_StandIn.Set_DX8_Texture_Stage_State(0, D3DTSS_TEXCOORDINDEX, 0)
   }
   /** Writes a tile behind the `count` that are in the buffers already. */
   private addShoreLineTile(count: number, shoreInfo: shoreLineTileInfo, flip: boolean): void {
-    const { f, u } = (shoreBuffers.vb ??= new DX8VertexBufferClass(DX8_FVF_XYZNDUV2, DEFAULT_MAX_BATCH_SHORELINE_TILES * 4))
-    const ib = (shoreBuffers.ib ??= new DX8IndexBufferClass(DEFAULT_MAX_BATCH_SHORELINE_TILES * 6)).indices
+    const { f, u } = (shoreBuffers.vb ??= new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV2, DEFAULT_MAX_BATCH_SHORELINE_TILES * 4))
+    const ib = (shoreBuffers.ib ??= new DX8IndexBufferClass_StandIn(DEFAULT_MAX_BATCH_SHORELINE_TILES * 6)).indices
     for (let i = 0; i < 4; i++) {
       const vb = (count * 4 + i) * DX8_FVF_XYZNDUV2
       f[vb] = shoreInfo.verts[3 * i]!
@@ -1681,12 +1681,12 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
   private flushShoreLineTiles(count: number): void {
     if (count === 0) return
-    const DX8Wrapper = W3DGround.DX8Wrapper!
+    const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
     shoreBuffers.vb!.changes++
     shoreBuffers.ib!.changes++
-    DX8Wrapper.Set_Index_Buffer(shoreBuffers.ib, 0)
-    DX8Wrapper.Set_Vertex_Buffer(shoreBuffers.vb)
-    DX8Wrapper.Draw_Triangles(0, count * 2, 0, count * 4) // draw a quad, 2 triangles, 4 verts
+    DX8Wrapper_StandIn.Set_Index_Buffer(shoreBuffers.ib, 0)
+    DX8Wrapper_StandIn.Set_Vertex_Buffer(shoreBuffers.vb)
+    DX8Wrapper_StandIn.Draw_Triangles(0, count * 2, 0, count * 4) // draw a quad, 2 triangles, 4 verts
     this.m_numVisibleShoreLineTiles += count
   }
   private endShoreLines(): void {
@@ -1800,10 +1800,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     if (this.m_map === null) return
     if (this.Scene === null) return
     if (this.m_treeBuffer) {
-      const DX8Wrapper = W3DGround.DX8Wrapper!
-      DX8Wrapper.Set_Transform(D3DTS_WORLD, this.Transform)
-      DX8Wrapper.Set_Material(this.m_vertexMaterialClass)
-      this.m_treeBuffer.drawTrees(camera, (this.Scene as RTS3DScene).getDynamicLights())
+      const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
+      DX8Wrapper_StandIn.Set_Transform(D3DTS_WORLD, this.Transform)
+      DX8Wrapper_StandIn.Set_Material(this.m_vertexMaterialClass)
+      this.m_treeBuffer.drawTrees(camera, (this.Scene as RTS3DScene_StandIn).getDynamicLights())
     }
   }
 
@@ -1828,6 +1828,13 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   loadPostProcess(): void {
     // empty. jba [8/11/2003]
   }
+
+  // Not translated yet.
+  m_numScorches: number = 0
+  m_doXNextTime: boolean = false
+  m_numShoreLineTiles: number = 0
+  m_shoreLineTilePositionsSize: number = 0
+  m_shoreLineSortInfosSize: number = 0
 }
 
 const MAP_XY_FACTOR_INV = fround(1 / MAP_XY_FACTOR)

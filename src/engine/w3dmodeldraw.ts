@@ -32,7 +32,7 @@ import {
   type HTreeClass, INI, isNone, KindOfType, MAP_XY_FACTOR, type Matchable, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Module, ModuleData, MSEC_PER_LOGICFRAME_REAL, type MultiIniFieldParse,
   NAMEKEY, NameKeyType, OBBoxClass, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType, REAL_TO_INT,
   REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType, SparseMatchFinder,
-  StaticGameLODLevel, StaticNameKey, TerrainDecalType, type TerrainTracksRenderObjClass, TheAnimModeNames, TheWeaponSlotTypeNames, type Thing, type ThingTemplate, TimeOfDay, toLower, Vector3,
+  StaticGameLODLevel, StaticNameKey, TerrainDecalType, type TerrainTracksRenderObjClass_StandIn, TheAnimModeNames, TheWeaponSlotTypeNames, type Thing, type ThingTemplate, TimeOfDay, toLower, Vector3,
   W3DDisplay, Weather, WeaponSlotType, WhichTurretType, type Xfer, XferMode, XferType,
 } from './all.ts'
 
@@ -1084,7 +1084,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   m_shadow: Shadow | null = null
   m_terrainDecal: Shadow | null = null
   /** This is rendered under object */
-  m_trackRenderObject: TerrainTracksRenderObjClass | null = null
+  m_trackRenderObject: TerrainTracksRenderObjClass_StandIn | null = null
   /** The ID numbers of the particle systems currently running. */
   m_particleSystemIDs: W3DModelDraw_ParticleSysTrackerType[] = []
   m_subObjectVec: ModelConditionInfo_HideShowSubObjInfo[] = []

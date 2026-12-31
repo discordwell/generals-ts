@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: mesh.cpp, mesh.h and the loader of meshes in proto.cpp, as far as the asset manager and HLodClass need them. Drawing, decals and collisions are
 // not translated yet.
 
+import { DecalMeshClass, IndexBufferClass, LightEnvironmentClass, MaterialPassClass, type Ref, VertexMaterialClass, blank } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Mesh, type W3dMesh } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
@@ -125,6 +126,45 @@ export class MeshClass extends RenderObjClass {
   override Cast_OBBox(): boolean { return untranslated('MeshClass::Cast_OBBox') }
   override Intersect_AABox(): boolean { return untranslated('MeshClass::Intersect_AABox') }
   override Intersect_OBBox(): boolean { return untranslated('MeshClass::Intersect_OBBox') }
+
+  // Not translated yet.
+  static Legacy_Meshes_Fogged: boolean = false
+  DecalMesh: DecalMeshClass | null = null
+  LightEnvironment: LightEnvironmentClass | null = null
+  m_localLightEnv: LightEnvironmentClass = blank(() => new LightEnvironmentClass())
+  m_alphaOverride: number = 0
+  m_materialPassEmissiveOverride: number = 0
+  m_materialPassAlphaOverride: number = 0
+  BaseVertexOffset: number = 0
+  NextVisibleSkin: MeshClass | null = null
+  MeshDebugId: number = 0
+  IsDisabledByDebugger: boolean = false
+  glueEnforcer(): number { return untranslated('MeshClass::glueEnforcer') }
+  set_MeshClass(arg0: MeshClass): MeshClass { return untranslated('MeshClass::operator=(const MeshClass &)') }
+  override destroy(): void { return untranslated('MeshClass::~MeshClass') }
+  Render_Material_Pass(pass: MaterialPassClass | null, ib: IndexBufferClass | null): void { return untranslated('MeshClass::Render_Material_Pass') }
+  Init(builder: unknown, matinfo: MaterialInfoClass | null, name: string | null, hmodelname: string | null): unknown { return untranslated('MeshClass::Init') }
+  Load_W3D(cload: Ref<unknown>): unknown { return untranslated('MeshClass::Load_W3D') }
+  Generate_Culling_Tree(): void { return untranslated('MeshClass::Generate_Culling_Tree') }
+  Get_Draw_Call_Count(): number { return untranslated('MeshClass::Get_Draw_Call_Count') }
+  Contains(point: Vector3): boolean { return untranslated('MeshClass::Contains') }
+  Get_Deformed_Vertices(dst_vert: Vector3 | null, dst_norm: Vector3 | null): void { return untranslated('MeshClass::Get_Deformed_Vertices') }
+  Get_Deformed_Vertices_Vector3(dst_vert: Vector3 | null): void { return untranslated('MeshClass::Get_Deformed_Vertices(Vector3 *)') }
+  Set_Lighting_Environment(light_env: LightEnvironmentClass | null): void { return untranslated('MeshClass::Set_Lighting_Environment') }
+  Get_Lighting_Environment(): LightEnvironmentClass | null { return untranslated('MeshClass::Get_Lighting_Environment') }
+  Get_Alpha_Override(): number { return untranslated('MeshClass::Get_Alpha_Override') }
+  Set_Next_Visible_Skin(next_visible: MeshClass | null): void { return untranslated('MeshClass::Set_Next_Visible_Skin') }
+  Peek_Next_Visible_Skin(): MeshClass | null { return untranslated('MeshClass::Peek_Next_Visible_Skin') }
+  Set_Base_Vertex_Offset(base: number): void { return untranslated('MeshClass::Set_Base_Vertex_Offset') }
+  Get_Base_Vertex_Offset(): number { return untranslated('MeshClass::Get_Base_Vertex_Offset') }
+  Replace_VertexMaterial(vmat: VertexMaterialClass | null, new_vmat: VertexMaterialClass | null): void { return untranslated('MeshClass::Replace_VertexMaterial') }
+  Get_Debug_Id(): number { return untranslated('MeshClass::Get_Debug_Id') }
+  Set_Debugger_Disable(b: boolean): void { return untranslated('MeshClass::Set_Debugger_Disable') }
+  Is_Disabled_By_Debugger(): boolean { return untranslated('MeshClass::Is_Disabled_By_Debugger') }
+  override Add_Dependencies_To_List(file_list: Ref<unknown>, textures_only?: boolean): void { return untranslated('MeshClass::Add_Dependencies_To_List') }
+  Free(): void { return untranslated('MeshClass::Free') }
+  install_materials(loadinfo: unknown): void { return untranslated('MeshClass::install_materials') }
+  clone_materials(srcmesh: MeshClass): void { return untranslated('MeshClass::clone_materials') }
 }
 
 /** A mesh from the data of a file, with textures from the asset manager. */

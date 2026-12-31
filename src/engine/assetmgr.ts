@@ -20,6 +20,7 @@
 //
 // References are not counted. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
 
+import { MetalMapManagerClass, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
 import { Load_3D_Assets } from '../formats/w3d.ts'
@@ -40,6 +41,9 @@ export abstract class AssetIterator {
   Next(): void { this.Index++ }
   abstract Is_Done(): boolean
   abstract Current_Item_Name(): string | null
+
+  // Not translated yet.
+  destroy(): void { return untranslated('AssetIterator::~AssetIterator') }
 }
 export abstract class RenderObjIterator extends AssetIterator {
   abstract Current_Item_Class_ID(): number
@@ -319,4 +323,21 @@ export class WW3DAssetManager {
   Set_WW3D_Load_On_Demand(on_off: boolean): void { this.WW3D_Load_On_Demand = on_off }
   Get_Activate_Fog_On_Load(): boolean { return this.Activate_Fog_On_Load }
   Set_Activate_Fog_On_Load(on_off: boolean): void { this.Activate_Fog_On_Load = on_off }
+
+  // Not translated yet.
+  TextureCache: unknown = null
+  Font3DDatas: unknown = null
+  MetalManager: MetalMapManagerClass | null = null
+  static Log_Texture_Statistics(): void { return untranslated('WW3DAssetManager::Log_Texture_Statistics') }
+  Load_Procedural_Textures(): void { return untranslated('WW3DAssetManager::Load_Procedural_Textures') }
+  Peek_Metal_Map_Manager(): MetalMapManagerClass | null { return untranslated('WW3DAssetManager::Peek_Metal_Map_Manager') }
+  Get_Font3DInstance(name: string | null): unknown { return untranslated('WW3DAssetManager::Get_Font3DInstance') }
+  Log_All_Textures(): void { return untranslated('WW3DAssetManager::Log_All_Textures') }
+  Create_Font3DData_Iterator(): AssetIterator | null { return untranslated('WW3DAssetManager::Create_Font3DData_Iterator') }
+  Add_Font3DData(font: unknown): void { return untranslated('WW3DAssetManager::Add_Font3DData') }
+  Remove_Font3DData(font: unknown): void { return untranslated('WW3DAssetManager::Remove_Font3DData') }
+  Get_Font3DData(name: string | null): unknown { return untranslated('WW3DAssetManager::Get_Font3DData') }
+  Release_All_Font3DDatas(): void { return untranslated('WW3DAssetManager::Release_All_Font3DDatas') }
+  Release_Unused_Font3DDatas(): void { return untranslated('WW3DAssetManager::Release_Unused_Font3DDatas') }
+  Free(): void { return untranslated('WW3DAssetManager::Free') }
 }

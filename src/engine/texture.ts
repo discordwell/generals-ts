@@ -20,6 +20,7 @@
 //
 // A texture is a name, how it is to be drawn, and its pictures once somebody has loaded them. Nothing here loads or draws.
 
+import { SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { WW3DFormat as Format } from '../formats/dds.ts'
 import type { W3dTexture } from '../formats/w3d.ts'
@@ -65,6 +66,13 @@ export class TextureFilterClass {
   Get_V_Addr_Mode(): number { return this.VAddressMode }
   Set_U_Addr_Mode(mode: number): void { this.UAddressMode = mode }
   Set_V_Addr_Mode(mode: number): void { this.VAddressMode = mode }
+
+  // Not translated yet.
+  Apply(stage: number): void { return untranslated('TextureFilterClass::Apply') }
+  static _Init_Filters(texture_filter: unknown): void { return untranslated('TextureFilterClass::_Init_Filters') }
+  static _Set_Default_Min_Filter(filter: unknown): void { return untranslated('TextureFilterClass::_Set_Default_Min_Filter') }
+  static _Set_Default_Mag_Filter(filter: unknown): void { return untranslated('TextureFilterClass::_Set_Default_Mag_Filter') }
+  static _Set_Default_Mip_Filter(filter: unknown): void { return untranslated('TextureFilterClass::_Set_Default_Mip_Filter') }
 }
 
 export class TextureClass {
@@ -140,12 +148,30 @@ export class TextureClass {
     this.Height = surfaces[0]!.Height
   }
   Get_Surface_Level(level: number = 0): SurfaceClass | null { return this.Surfaces[level] ?? null }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('TextureClass::glueEnforcer') }
+  Init(): void { return untranslated('TextureClass::Init') }
+  Get_D3D_Surface_Level(level?: number): unknown { return untranslated('TextureClass::Get_D3D_Surface_Level') }
+  Get_Level_Description(desc: SurfaceClass_SurfaceDescription, level?: number): void { return untranslated('TextureClass::Get_Level_Description') }
+  Apply(stage: number): void { return untranslated('TextureClass::Apply') }
+  Get_Texture_Memory_Usage(): number { return untranslated('TextureClass::Get_Texture_Memory_Usage') }
+  As_TextureClass(): TextureClass | null { return untranslated('TextureClass::As_TextureClass') }
 }
 export class CubeTextureClass extends TextureClass {
   override Get_Asset_Type(): number { return TEX_CUBEMAP }
+
+  // Not translated yet.
+  override Apply_New_Surface(tex: unknown, initialized: boolean, disable_auto_invalidation?: boolean): void { return untranslated('CubeTextureClass::Apply_New_Surface') }
+  As_CubeTextureClass(): CubeTextureClass | null { return untranslated('CubeTextureClass::As_CubeTextureClass') }
 }
 export class VolumeTextureClass extends TextureClass {
   override Get_Asset_Type(): number { return TEX_VOLUME }
+
+  // Not translated yet.
+  Depth: number = 0
+  override Apply_New_Surface(tex: unknown, initialized: boolean, disable_auto_invalidation?: boolean): void { return untranslated('VolumeTextureClass::Apply_New_Surface') }
+  As_VolumeTextureClass(): VolumeTextureClass | null { return untranslated('VolumeTextureClass::As_VolumeTextureClass') }
 }
 
 /** Whoever draws puts in what reads the file of a texture. */

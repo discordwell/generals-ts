@@ -18,19 +18,20 @@
 
 // Translated to TypeScript and changed: boxrobj.cpp and boxrobj.h. Drawing a box and hitting one with a ray or another box are not translated yet.
 
+import { AABoxCollisionTestClass, AABoxIntersectionTestClass, Matrix3D, OBBoxClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, RenderInfoClass, SpecialRenderInfoClass, blank } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Box } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
   PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_OBBOX, Vector3, untranslated,
-  type AABoxClass, type SphereClass,
+  AABoxClass, type SphereClass,
 } from './all.ts'
 
 const fround = Math.fround
 
 
 /** A box that stands for a mesh when something is to hit it. */
-abstract class BoxRenderObjClass extends RenderObjClass {
+export abstract class BoxRenderObjClass extends RenderObjClass {
   protected Name = ''
   protected readonly Color = new Vector3(1, 1, 1)
   protected readonly ObjSpaceCenter = new Vector3(0, 0, 0)
@@ -90,11 +91,33 @@ abstract class BoxRenderObjClass extends RenderObjClass {
 export class AABoxRenderObjClass extends BoxRenderObjClass {
   Clone(): RenderObjClass { return new AABoxRenderObjClass(this) }
   override Class_ID(): number { return RenderObjClass_CLASSID_AABOX }
+
+  // Not translated yet.
+  CachedBox: AABoxClass = blank(() => new AABoxClass())
+  glueEnforcer(): number { return untranslated('AABoxRenderObjClass::glueEnforcer') }
+  set_AABoxRenderObjClass(arg0: AABoxRenderObjClass): AABoxRenderObjClass { return untranslated('AABoxRenderObjClass::operator=(const AABoxRenderObjClass &)') }
+  override Set_Transform(m: Matrix3D): void { return untranslated('AABoxRenderObjClass::Set_Transform') }
+  override Set_Position(v: Vector3): void { return untranslated('AABoxRenderObjClass::Set_Position') }
+  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('AABoxRenderObjClass::Get_Obj_Space_Bounding_Sphere') }
+  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('AABoxRenderObjClass::Get_Obj_Space_Bounding_Box') }
+  Get_Box(): AABoxClass { return untranslated('AABoxRenderObjClass::Get_Box') }
+  update_cached_box(): void { return untranslated('AABoxRenderObjClass::update_cached_box') }
 }
 /** The box turns with its transform. */
 export class OBBoxRenderObjClass extends BoxRenderObjClass {
   Clone(): RenderObjClass { return new OBBoxRenderObjClass(this) }
   override Class_ID(): number { return RenderObjClass_CLASSID_OBBOX }
+
+  // Not translated yet.
+  CachedBox: OBBoxClass = blank(() => new OBBoxClass())
+  glueEnforcer(): number { return untranslated('OBBoxRenderObjClass::glueEnforcer') }
+  set_OBBoxRenderObjClass(arg0: OBBoxRenderObjClass): OBBoxRenderObjClass { return untranslated('OBBoxRenderObjClass::operator=(const OBBoxRenderObjClass &)') }
+  override Set_Transform(m: Matrix3D): void { return untranslated('OBBoxRenderObjClass::Set_Transform') }
+  override Set_Position(v: Vector3): void { return untranslated('OBBoxRenderObjClass::Set_Position') }
+  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('OBBoxRenderObjClass::Get_Obj_Space_Bounding_Sphere') }
+  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('OBBoxRenderObjClass::Get_Obj_Space_Bounding_Box') }
+  Get_Box(): OBBoxClass { return untranslated('OBBoxRenderObjClass::Get_Box') }
+  update_cached_box(): void { return untranslated('OBBoxRenderObjClass::update_cached_box') }
 }
 
 export class BoxPrototypeClass extends PrototypeClass {
@@ -108,6 +131,10 @@ export class BoxPrototypeClass extends PrototypeClass {
   Create(): RenderObjClass {
     return this.Definition.Attributes & F.W3D_BOX_ATTRIBUTE_ORIENTED ? new OBBoxRenderObjClass(this.Definition) : new AABoxRenderObjClass(this.Definition)
   }
+
+  // Not translated yet.
+  glueEnforcer(): number { return untranslated('BoxPrototypeClass::glueEnforcer') }
+  override DeleteSelf(): void { return untranslated('BoxPrototypeClass::DeleteSelf') }
 }
 export class BoxLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return F.W3D_CHUNK_BOX }

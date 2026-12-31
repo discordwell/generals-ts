@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 const LIBRARIES = ['Compression.h', 'WWMath/aaplane.h', 'WWMath/colmath.h', 'WWMath/culltype.h', 'WWMath/plane.h', 'WWMath/tri.h', 'WW3D2/rendobj.h']
 
 /** Headers of Windows, DirectX and GameSpy that are not published. tools/original/absent.h stands for each of them. */
-const ABSENT = `atlbase.h atlcom.h comutil.h D3DX8Math.h dinput.h direct.h EABrowserDispatch/BrowserDispatch.h EXCPT.H fstream.h GameSpy/GP/GP.h GameSpy/gstats/gpersist.h
+const ABSENT = `atlbase.h atlcom.h comutil.h D3DX8.h D3DX8Core.h D3DX8Math.h D3DX8Tex.h dinput.h dsound.h bink.h mss.h oaidl.h windowsx.h ddraw.h direct.h EABrowserDispatch/BrowserDispatch.h EXCPT.H fstream.h GameSpy/GP/GP.h GameSpy/gstats/gpersist.h
   GameSpy/Peer/Peer.h hash_map imagehlp.h io.h lmcons.h mapicode.h mmsystem.h new.h objbase.h ocidl.h oleauto.h process.h shellapi.h shlguid.h shlobj.h snmp.h
   TCHAR.H unknwn.h vfw.h windows.h windows_base.h winerror.h wininet.h winreg.h winsock.h winsock2.h wmsdk.h`.split(/\s+/)
 
@@ -63,6 +63,12 @@ export function overlay(name: string, folders: [string, string][], changed: Map<
   writeFileSync(file, JSON.stringify({ version: 0, 'case-sensitive': 'false', 'use-external-names': 'false', roots }))
   return file
 }
+
+/** What draws: WW3D2 and the device layer. Left out: the browser window of 2003, films of the screen, the level editor's and CD drives. */
+export const drawing = (code: string): string[] => unique([
+  ...readdirSync(join(code, 'Libraries/Source/WWVegas/WW3D2')).filter(f => f.endsWith('.h')).map(f => `WW3D2/${f}`),
+  ...readdirSync(join(code, 'GameEngineDevice/Include'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.h')),
+].filter(f => !/(dx8webbrowser|framgrab|W3DWebBrowser|W3DGranny|Win32CDManager|W3DAssetManagerExposed|Win32BIGFile|Win32LocalFile|MilesAudioManager|BinkVideoPlayer|Win32GameEngine)/i.test(f)))
 
 /** The release build of GameEngine.dsp. */
 export function electronicArts(name: string, code: string, changed?: Map<string, string>): Source {

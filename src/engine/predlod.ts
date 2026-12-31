@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: predlod.cpp and predlod.h, without Optimize_LODs, which nobody calls in the game.
 
+import { untranslated } from './all.ts'
 import type { RenderObjClass } from './rendobj.ts'
 
 const fround = Math.fround
@@ -42,4 +43,13 @@ export class PredictiveLODOptimizerClass {
   static Free(): void {
     PredictiveLODOptimizerClass.Clear()
   }
+
+  // Not translated yet.
+  static ArraySize: number = 0
+  static NumObjects: number = 0
+  static VisibleObjArray1: unknown = null
+  static VisibleObjArray2: unknown = null
+  static VisibleObjArraySize: number = 0
+  static Optimize_LODs(max_cost: number): void { return untranslated('PredictiveLODOptimizerClass::Optimize_LODs') }
+  static AllocVisibleObjArrays(num_objects: number): void { return untranslated('PredictiveLODOptimizerClass::AllocVisibleObjArrays') }
 }

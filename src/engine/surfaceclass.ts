@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: surfaceclass.cpp and surfaceclass.h, as far as W3DAssetManager.cpp needs them. The pixels lie in memory and not in Direct3D.
 
+import { type Ref, SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import type { Vector3 } from './vector3.ts'
 
@@ -84,4 +85,30 @@ export class SurfaceClass {
     this.bits = bits
   }
   clone(): SurfaceClass { return new SurfaceClass(this.Width, this.Height, this.Format, this.bits.slice()) }
+
+  // Not translated yet.
+  D3DSurface: unknown = null
+  SurfaceFormat: unknown = null
+  glueEnforcer(): number { return untranslated('SurfaceClass::glueEnforcer') }
+  destroy(): void { return untranslated('SurfaceClass::~SurfaceClass') }
+  Get_Description(surface_desc: SurfaceClass_SurfaceDescription): void { return untranslated('SurfaceClass::Get_Description') }
+  Lock(pitch: Ref<number> | null): void | null { return untranslated('SurfaceClass::Lock') }
+  Unlock(): void { return untranslated('SurfaceClass::Unlock') }
+  Clear(): void { return untranslated('SurfaceClass::Clear') }
+  Copy(dstx: number, dsty: number, srcx: number, srcy: number, width: number, height: number, other: SurfaceClass | null): void { return untranslated('SurfaceClass::Copy') }
+  Copy_unsignedchar(other: number | null): void { return untranslated('SurfaceClass::Copy(const unsigned char *)') }
+  Copy_Vector2i_Vector2i_unsignedchar(min: Ref<unknown>, max: Ref<unknown>, other: number | null): void { return untranslated('SurfaceClass::Copy(Vector2i &, Vector2i &, const unsigned char *)') }
+  Stretch_Copy(dstx: number, dsty: number, dstwidth: number, dstheight: number, srcx: number, srcy: number, srcwidth: number, srcheight: number, source: SurfaceClass | null): void { return untranslated('SurfaceClass::Stretch_Copy') }
+  FindBB(min: unknown, max: unknown): void { return untranslated('SurfaceClass::FindBB') }
+  Is_Transparent_Column(column: number): boolean { return untranslated('SurfaceClass::Is_Transparent_Column') }
+  CreateCopy(width: Ref<number> | null, height: Ref<number> | null, size: Ref<number> | null, flip?: boolean): number | null { return untranslated('SurfaceClass::CreateCopy') }
+  Peek_D3D_Surface(): unknown { return untranslated('SurfaceClass::Peek_D3D_Surface') }
+  Attach(surface: unknown): void { return untranslated('SurfaceClass::Attach') }
+  Detach(): void { return untranslated('SurfaceClass::Detach') }
+  DrawHLine(y: number, x1: number, x2: number, color: number): void { return untranslated('SurfaceClass::DrawHLine') }
+  DrawPixel(x: number, y: number, color: number): void { return untranslated('SurfaceClass::DrawPixel') }
+  Get_Pixel(rgb: Vector3, x: number, y: number): void { return untranslated('SurfaceClass::Get_Pixel') }
+  Hue_Shift(hsv_shift: Vector3): void { return untranslated('SurfaceClass::Hue_Shift') }
+  Is_Monochrome(): boolean { return untranslated('SurfaceClass::Is_Monochrome') }
+  Get_Surface_Format(): unknown { return untranslated('SurfaceClass::Get_Surface_Format') }
 }

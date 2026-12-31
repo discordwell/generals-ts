@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DRopeDraw.h and W3DRopeDraw.cpp.
 
 import {
-  type Coord3D, Cos, DrawModule, GameClientRandomValueReal, type Line3DClass, type Matrix3D, type Module, type ModuleData, type NameKeyType, PI, RGBColor, type RopeDrawInterface, Sin, StaticNameKey,
+  type Coord3D, Cos, DrawModule, GameClientRandomValueReal, type Line3DClass_StandIn, type Matrix3D, type Module, type ModuleData, type NameKeyType, PI, RGBColor, type RopeDrawInterface, Sin, StaticNameKey,
   type Thing, Vector3, W3DDisplay, type Xfer, XferMode, ref, refTo,
 } from './all.ts'
 
@@ -34,8 +34,8 @@ const start = new Vector3()
 const end = new Vector3()
 
 interface SegInfo {
-  line: Line3DClass | null
-  softLine: Line3DClass | null
+  line: Line3DClass_StandIn | null
+  softLine: Line3DClass_StandIn | null
   wobbleAxisX: number
   wobbleAxisY: number
 }

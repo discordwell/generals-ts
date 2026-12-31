@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: castres.h, coltest.h and colmathline.cpp. Only what a ray needs that is cast at the ground: lines against triangles and against boxes along the axes.
 
+import { untranslated } from './all.ts'
 import type { AABoxClass } from './aabox.ts'
 import { COLL_TYPE_0 } from './enums.ts'
 import type { LineSegClass } from './lineseg.ts'
@@ -69,6 +70,12 @@ export class RayCollisionTestClass {
     this.CheckTranslucent = check_translucent
     this.CheckHidden = check_hidden
   }
+
+  // Not translated yet.
+  Cull(min: Vector3, max: Vector3): boolean { return untranslated('RayCollisionTestClass::Cull') }
+  Cull_AABoxClass(box: AABoxClass): boolean { return untranslated('RayCollisionTestClass::Cull(const AABoxClass &)') }
+  Cast_To_Triangle(tri: TriClass): boolean { return untranslated('RayCollisionTestClass::Cast_To_Triangle') }
+  set(arg0: RayCollisionTestClass): RayCollisionTestClass { return untranslated('RayCollisionTestClass::operator=') }
 }
 
 /** ContactPoint = P0 + Fraction * DP */

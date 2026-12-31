@@ -36,6 +36,23 @@ typedef long LONG, HRESULT, LPARAM, WPARAM, LRESULT;
 typedef __int64 LONGLONG;
 typedef int SOCKET;
 struct GUID {};
+typedef const GUID &REFIID, &REFGUID;
+typedef void *LPDISPATCH;
+typedef float FLOAT;
+struct LARGE_INTEGER { LONGLONG QuadPart; };
+struct RGNDATA {};
+struct PALETTEENTRY { BYTE peRed, peGreen, peBlue, peFlags; };
+struct IUnknown { virtual HRESULT QueryInterface(REFIID, void **) = 0; virtual ULONG AddRef() = 0; virtual ULONG Release() = 0; };
+#define CONST const
+#define WINBOOL int
+#define DEFINE_GUID(...)
+#define STDMETHOD(m) virtual HRESULT m
+#define STDMETHOD_(t, m) virtual t m
+#define PURE = 0
+#define THIS void
+#define THIS_
+#define DECLARE_INTERFACE_(a, b) struct a : public b
+#define DECLARE_INTERFACE(a) struct a
 struct CRITICAL_SECTION {};
 struct SYSTEMTIME { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; };
 struct sockaddr_in {};

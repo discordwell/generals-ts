@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: pivot.cpp and pivot.h, without LAZY_CAP_MTX_ALLOC.
 
+import { untranslated } from './all.ts'
 import { Matrix3D } from './matrix3d.ts'
 
 const CapOrientation = new Matrix3D()
@@ -70,4 +71,8 @@ export class PivotClass {
     }
   }
   Is_Captured(): boolean { return this.IsCaptured }
+
+  // Not translated yet.
+  Unused: boolean = false
+  destroy(): void { return untranslated('PivotClass::~PivotClass') }
 }

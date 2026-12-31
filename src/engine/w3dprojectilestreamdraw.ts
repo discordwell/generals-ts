@@ -20,7 +20,7 @@
 
 import {
   type Coord3D, DrawModule, type FieldParse, INI, MAX_PROJECTILE_STREAM, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type ProjectileStreamUpdate,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass, StaticNameKey, type TextureClass, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
+  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, type TextureClass, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const nk = new StaticNameKey('W3DProjectileStreamDraw')
@@ -58,7 +58,7 @@ export class W3DProjectileStreamDrawModuleData extends ModuleData {
 export class W3DProjectileStreamDraw extends DrawModule {
   m_texture: TextureClass | null
   /** Persist, so I can ensure they live a full cycle, and minimize re-creates by holding on */
-  m_allLines: (SegmentedLineClass | null)[] = new Array(MAX_PROJECTILE_STREAM).fill(null)
+  m_allLines: (SegmentedLineClass_StandIn | null)[] = new Array(MAX_PROJECTILE_STREAM).fill(null)
   m_linesValid = 0
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {

@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: collect.cpp and collect.h.
 
+import { AABoxClass, AABoxCollisionTestClass, AABoxIntersectionTestClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, SphereClass, blank, untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Collection, type W3dCollection } from '../formats/w3d.ts'
 import { W3D_CHUNK_COLLECTION } from '../formats/w3d_file.ts'
@@ -165,6 +166,21 @@ export class CollectionClass extends CompositeRenderObjClass {
     proxy.Set_Transform(from.Get_Transform())
     return true
   }
+
+  // Not translated yet.
+  BoundSphere: SphereClass = blank(() => new SphereClass())
+  BoundBox: AABoxClass = blank(() => new AABoxClass())
+  set_CollectionClass(arg0: CollectionClass): CollectionClass { return untranslated('CollectionClass::operator=(const CollectionClass &)') }
+  override destroy(): void { return untranslated('CollectionClass::~CollectionClass') }
+  override Get_Num_Polys(): number { return untranslated('CollectionClass::Get_Num_Polys') }
+  override Cast_Ray(raytest: RayCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_Ray') }
+  override Cast_AABox(boxtest: AABoxCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_AABox') }
+  override Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean { return untranslated('CollectionClass::Cast_OBBox') }
+  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean { return untranslated('CollectionClass::Intersect_AABox') }
+  override Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('CollectionClass::Intersect_OBBox') }
+  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('CollectionClass::Get_Obj_Space_Bounding_Sphere') }
+  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('CollectionClass::Get_Obj_Space_Bounding_Box') }
+  Free(): void { return untranslated('CollectionClass::Free') }
 }
 
 export class CollectionPrototypeClass extends PrototypeClass {

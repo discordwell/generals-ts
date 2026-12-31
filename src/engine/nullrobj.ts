@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: nullrobj.cpp and nullrobj.h.
 
+import { untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Null } from '../formats/w3d.ts'
 import { W3D_CHUNK_NULL_OBJECT } from '../formats/w3d_file.ts'
@@ -49,6 +50,9 @@ export class Null3DObjClass extends RenderObjClass {
     box.Center.Set(0, 0, 0)
     box.Extent.Set(RADIUS, RADIUS, RADIUS)
   }
+
+  // Not translated yet.
+  set_Null3DObjClass(that: Null3DObjClass): Null3DObjClass { return untranslated('Null3DObjClass::operator=(const Null3DObjClass &)') }
 }
 
 export class NullPrototypeClass extends PrototypeClass {
@@ -60,6 +64,11 @@ export class NullPrototypeClass extends PrototypeClass {
   Get_Name(): string { return this.Name }
   Get_Class_ID(): number { return RenderObjClass_CLASSID_NULL }
   Create(): RenderObjClass { return new Null3DObjClass(this.Name) }
+
+  // Not translated yet.
+  Definition: unknown = null
+  glueEnforcer(): number { return untranslated('NullPrototypeClass::glueEnforcer') }
+  override DeleteSelf(): void { return untranslated('NullPrototypeClass::DeleteSelf') }
 }
 export class NullLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_NULL_OBJECT }

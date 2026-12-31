@@ -1,23 +1,27 @@
 /**
  * Writes a skeleton for each class of the engine's headers: its fields, and each function throwing `Untranslated` with its C++ name.
  *
- *   node tools/skeletons.ts <GeneralsMD/Code of Electronic Arts>
+ *   node tools/skeletons.ts <GeneralsMD/Code of Electronic Arts> [<folder with DXVK's d3d8.h>]
  *
  * It writes only files that are not there, and leaves out what another file of src/engine exports already. So it can run again at any time. src/engine/all.ts is
- * written anew: each class behind its bases.
+ * written anew: each class behind its bases. With the second folder it writes the classes that draw, WW3D2 and the device layer, and puts them behind all others in src/engine/all.ts.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { classesOf, type Class, type Method } from './classes.ts'
 
-const code = process.argv[2]
+const [code, direct3d] = process.argv.slice(2)
 if (!code) throw new Error('usage: node tools/skeletons.ts <GeneralsMD/Code>')
 const OUT = 'src/engine'
-const all = await classesOf(code)
+const all = await classesOf(code, direct3d)
 const notice = readFileSync(join(code, 'GameEngine/Include/Common/KindOf.h'), 'latin1').split('*/')[0]!.replaceAll('\r', '')
 /** Left out: memory pools, CDs, threads, dumps, and QuickTrig.h, which nobody calls. randomvalue.ts has the three headers of random numbers. */
 const LEFT_OUT = /\/(CDCheck|CDManager|CriticalSection|GameMemory|OSDisplay|QuickTrig|ScopedMutex|StackDump|(Audio|Client|Logic)RandomValue)\.h$/
-const inEngine = (file: string): boolean => /^GameEngine\/Include\/(Common|GameLogic|GameClient)\//.test(file) && !LEFT_OUT.test(file)
+/** Of what draws, nobody in the game calls these: tools of the artists, statistics, other ways to print a text, threads of the loader, what replaced the window of 2003. */
+const NOT_DRAWN = /\/(animatedsoundmgr|assetstatus|bitmaphandler|bmp2d|bw_?render|dx8rendererdebugger|font3d|h?cmorph\w*|hmorphanim|meshbuild|motchan|HAnim|h\w*anim\w*|htree\w*|snappts|soundlibrarybridge|sr_util|stripoptimizer|textdraw|txt|visrasterizer|w3d_file|w3d_obsolete|w3d_util|W3DMirror|W3DGameLogic|W3DTerrainLogic|W3D\w*Draw|WorldHeightMap|W3DThingFactory|W3DModuleFactory|W3DDebugDisplay)\.h$/i
+const inEngine = (file: string): boolean => direct3d
+  ? /^(Libraries\/Source\/WWVegas\/WW3D2|GameEngineDevice\/Include)\//.test(file) && !NOT_DRAWN.test(file)
+  : /^GameEngine\/Include\/(Common|GameLogic|GameClient)\//.test(file) && !LEFT_OUT.test(file)
 const fileOf = (header: string): string => `${basename(header, '.h').toLowerCase()}.ts`
 
 /** What is written by hand already, or by another tool. */
@@ -140,6 +144,7 @@ function plainName(m: Method): string {
   return operator ? OPERATORS[operator[1]!] ?? 'operator_' : m.name.replace(/\W/g, '_')
 }
 
+const lacking: [path: string, text: string, imports: Set<string>][] = []
 /** For each class the names of its functions by their C++ name and parameters, those of its bases included. A function that overrides keeps the name that its base gave it. */
 const named = new Map<string, Map<string, string>>()
 function names(c: Class): Map<string, string> {
@@ -223,6 +228,23 @@ function skeleton(c: Class): string {
   return `${merged}${head}\n${lines.join('\n')}\n}\n${mixed.map(b => `mixin(${name}, ${ts(b)})\n`).join('')}`
 }
 
+/** What a class that is translated in part still lacks goes to its end. A function that another file or a base has under this name is left alone. */
+if (direct3d) for (const f of byHand) {
+  const path = join(OUT, f)
+  const before = readFileSync(path, 'utf8')
+  const imports = new Set<string>()
+  const text = before.replace(/^export (?:abstract )?class (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm, (body: string, name: string) => {
+    const c = all.classes.find(c => ts(c.name) === name && inEngine(c.file))
+    if (!c) return body
+    const has = (line: string): boolean => new RegExp(`^  (?:(?:static|override|readonly|private|protected|abstract|declare|get|set) )*${/^ {2}(?:(?:static|override) )*(\w+)/.exec(line)![1]}\\b`, 'm').test(body)
+    const lacks = skeleton(c).split('\n').filter(l => /^ {2}(?!constructor|\/\*\*)/.test(l) && /^ {2}(?:(?:static|override) )*\w+(\(|:)/.test(l) && !has(l))
+    if (!lacks.length) return body
+    for (const l of lacks) for (const [w] of l.matchAll(/\b[A-Z_]\w+\b/g)) imports.add(w)
+    return `${body.slice(0, -1)}\n  // Not translated yet.\n${lacks.join('\n')}\n}`
+  })
+  if (text !== before) lacking.push([path, text, imports])
+}
+
 const files = new Map<string, { classes: Class[]; functions: Method[] }>()
 /** Where a file is written by hand already, the classes that it lacks stand beside it. */
 const beside = (f: string): string => (byHand.has(f) ? f.replace('.ts', '_rest.ts') : f)
@@ -274,8 +296,16 @@ for (const [f, { classes: list, functions }] of files) {
 ${imported.length ? `import { ${imported.map(n => (onlyType.has(n) ? `type ${n}` : n)).join(', ')} } from './all.ts'\n\n` : ''}${body}`)
   made++
 }
+for (const [path, text, words] of lacking) {
+  const there = new Set([...text.matchAll(/^import[^']*from '/gm)].flatMap(m => [...m[0].matchAll(/\w+/g)].map(w => w[0])))
+  const known = [...words, 'untranslated', 'blank'].filter(w => new RegExp(`\\b${w}\\b`).test(text) && !there.has(w) && (present.has(w) || taken.has(w)) && !new RegExp(`^(export )?(abstract )?(class|const|interface|type|function) ${w}\\b`, 'm').test(text))
+  const line = known.length ? `import { ${known.sort().map(w => (onlyType.has(w) ? `type ${w}` : w)).join(', ')} } from './all.ts'\n` : ''
+  writeFileSync(path, /^import /m.test(text) ? text.replace(/^import /m, `${line}import `) : text.replace(/^export /m, `${line}\nexport `))
+}
+const added = [...order, ...[...files.keys()].filter(f => !order.includes(f))].map(f => `export * from './${f}'\n`).join('')
+if (direct3d) writeFileSync(join(OUT, 'all.ts'), readFileSync(join(OUT, 'all.ts'), 'utf8').replace(/export \* from '\.\/globals\.ts'\n/, m => added + m))
 const first = [...byHand].filter(f => f !== 'globals.ts').sort()
-writeFileSync(join(OUT, 'all.ts'), `// Written by tools/skeletons.ts. Files with classes of the game import from here only: each class stands behind its bases.\n
+if (!direct3d) writeFileSync(join(OUT, 'all.ts'), `// Written by tools/skeletons.ts. Files with classes of the game import from here only: each class stands behind its bases.\n
 ${[...first, ...order, ...[...files.keys()].filter(f => !order.includes(f)), 'globals.ts'].filter((f, i, l) => l.indexOf(f) === i && !(f !== 'globals.ts' && i < 0)).map(f => `export * from './${f}'`).join('\n')}\n`)
 console.error(`${made} files, ${wanted.length} classes, ${wanted.reduce((n, c) => n + c.methods.length, 0)} functions`)
 console.error(`without a type: ${[...unknown].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ×${n}`).join(', ')}`)

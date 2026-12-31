@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: proxy.h.
 
+import { untranslated } from './all.ts'
 import { Matrix3D } from './matrix3d.ts'
 
 /** A name at a place. */
@@ -34,4 +35,7 @@ export class ProxyClass {
   Set_Name(name: string): void { this.Name = name }
   Get_Transform(): Matrix3D { return this.Transform }
   Set_Transform(tm: Matrix3D): void { this.Transform.set(tm) }
+
+  // Not translated yet.
+  notEquals(src: ProxyClass): boolean { return untranslated('ProxyClass::operator!=') }
 }

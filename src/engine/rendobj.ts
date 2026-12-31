@@ -21,13 +21,11 @@
 // References are not counted, as in hanim.ts: Get_Scene, Get_Sub_Object and the others only give the object. Not here is what the game calls nowhere: saving and loading of objects, lists
 // of the files that one needs, Intersect with its spheres, and render hooks.
 
+import { IntersectionClass, IntersectionResultClass, RenderHookClass, untranslated } from './all.ts'
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type {
-  AABoxCollisionTestClass, AABoxIntersectionTestClass, CameraClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RenderInfoClass,
-  SceneClass, SpecialRenderInfoClass,
-} from './drawing.ts'
+import type { AABoxCollisionTestClass, AABoxIntersectionTestClass, CameraClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
   RenderObjClass_IGNORE_LOD_COST, RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
@@ -310,7 +308,7 @@ export abstract class RenderObjClass {
   /** get normalized area of object: its bounding sphere on the screen, as if the object was at the center. */
   Get_Screen_Size(camera: CameraClass): number {
     const cam = camera.Get_Position()
-    const viewport = camera.Get_Viewport()
+    const viewport = camera.Get_Viewport_void()
     camera.Get_View_Plane(vpr_min, vpr_max)
     const width_factor = fround(viewport.Width() / fround(vpr_max.X - vpr_min.X))
     const height_factor = fround(viewport.Height() / fround(vpr_max.Y - vpr_min.Y))
@@ -402,6 +400,20 @@ export abstract class RenderObjClass {
   protected Bounding_Volumes_Valid(): boolean { return (this.Bits & RenderObjClass_BOUNDING_VOLUMES_VALID) !== 0 }
   protected Invalidate_Cached_Bounding_Volumes(): void { this.flag(RenderObjClass_BOUNDING_VOLUMES_VALID, false) }
   protected Validate_Cached_Bounding_Volumes(): void { this.flag(RenderObjClass_BOUNDING_VOLUMES_VALID, true) }
+
+  // Not translated yet.
+  RenderHook: RenderHookClass | null = null
+  Intersect(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect') }
+  Intersect_Sphere(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect_Sphere') }
+  Intersect_Sphere_Quick(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect_Sphere_Quick') }
+  Build_Dependency_List(file_list: Ref<unknown>, recursive?: boolean): boolean { return untranslated('RenderObjClass::Build_Dependency_List') }
+  Build_Texture_List(texture_file_list: Ref<unknown>, recursive?: boolean): boolean { return untranslated('RenderObjClass::Build_Texture_List') }
+  Get_Factory(): unknown { return untranslated('RenderObjClass::Get_Factory') }
+  Save(csave: Ref<unknown>): boolean { return untranslated('RenderObjClass::Save') }
+  Load(cload: Ref<unknown>): boolean { return untranslated('RenderObjClass::Load') }
+  Get_Render_Hook(): RenderHookClass | null { return untranslated('RenderObjClass::Get_Render_Hook') }
+  Set_Render_Hook(hook: RenderHookClass | null): void { return untranslated('RenderObjClass::Set_Render_Hook') }
+  Add_Dependencies_To_List(file_list: Ref<unknown>, textures_only?: boolean): void { return untranslated('RenderObjClass::Add_Dependencies_To_List') }
 }
 
 export function Bound_Degrees(angle: number): number {
