@@ -82,7 +82,7 @@ export class Win32BIGFile extends ArchiveFile {
 
     // fill in the size info.  Since the size can't be bigger than a JUNK file, the high Int will always be 0.
     fileInfo!.sizeHigh = 0
-    fileInfo!.sizeLow = tempFileInfo.m_size
+    fileInfo!.sizeLow = tempFileInfo.m_size | 0
 
     return true
   }

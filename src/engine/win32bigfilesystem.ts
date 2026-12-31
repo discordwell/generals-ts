@@ -23,7 +23,7 @@ import { type ArchiveFile, ArchiveFileSystem, ArchivedFileInfo, AudioAffect, Fil
 
 /**
  * The archives of a folder and of the folders in it are opened in the order of their paths, compared in lower case (so `_` stands before the letters), and the first one that has a file gives it.
- * The reference puts archives whose names begin with Patch before all others. The original does not.
+ * GeneralsX puts archives whose names begin with Patch before all others. The original does not, and tools/original/rules.patch takes it back in the reference.
  */
 export class Win32BIGFileSystem extends ArchiveFileSystem {
   init(): void {

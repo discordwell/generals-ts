@@ -62,7 +62,7 @@ export function readBigEntries(read: ReadAt): BigEntry[] | null {
     const size = number()
     let name = ''
     let c: number
-    while ((c = byte()) > 0) name += String.fromCharCode(c)
+    while ((c = byte()) > 0 && name.length < _MAX_PATH) name += String.fromCharCode(c)
     if (c < 0 || name.length >= _MAX_PATH) return null
     entries.push({ name, offset, size })
   }
