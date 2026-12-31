@@ -323,7 +323,7 @@ export class SinglePlayerLoadScreen extends LoadScreen {
           GadgetProgressBarSetProgress(this.m_progressBar, percent)
           GadgetStaticTextSetText(this.m_percent, per)
         }
-        if (RTS.GENERALS) this.moveWindows(frame)
+        if (RTS.GENERALS) this.moveWindows(frame - 1)
         G.TheWindowManager!.update()
       }, () => {
         if (RTS.GENERALS) return behind()

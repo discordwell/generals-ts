@@ -142,10 +142,10 @@ export class GameLogic_Dispatch {
     G.TheScriptActions!.closeWindows(false) // Close victory or defeat windows.
 
     if ((!this.isInShellGame() || !this.isInGame()) && showScoreScreen) {
-      G.TheTransitionHandler!.setGroup('FadeWholeScreen')
+      if (!RTS.GENERALS) G.TheTransitionHandler!.setGroup('FadeWholeScreen')
       G.TheShell!.push('Menus/ScoreScreen.wnd')
       G.TheShell!.showShell(false) // by passing in false, we don't want to run the Init on the shell screen we just pushed on
-      G.TheTransitionHandler!.reverse('FadeWholeScreen')
+      if (!RTS.GENERALS) G.TheTransitionHandler!.reverse('FadeWholeScreen')
 
       FixupScoreScreenMovieWindow()
     }
