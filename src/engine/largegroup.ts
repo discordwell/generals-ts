@@ -1,9 +1,9 @@
 // This is ours and not translated: the places of a group in a large battle. docs/large-battles.md has the whole.
 
-import { type LargeGround, STEP_STRAIGHT, STEP_X, STEP_Y } from './largeground.ts'
+import { type LargeGround, SITE, STEP_STRAIGHT, STEP_X, STEP_Y } from './largeground.ts'
 import { endsOfWay } from './largepath.ts'
-import { Flow, findTrace, isOpenBetween, partOf, wayCost } from './largetrace.ts'
-import { cellAt, largeCellOf, largeGroundOf, placeOfCell } from './largeway.ts'
+import { Flow, apart, findTrace, isOpenBetween, partOf, wayCost } from './largetrace.ts'
+import { cellAt, largeCellOf, largeGroundOf, outCenter as outCenterOfWay, placeOfCell } from './largeway.ts'
 import { Coord3D, G, type Object, ObjectID, PATHFIND_CELL_SIZE_F, intRef, ref, refTo, roomFor, type Xfer } from './all.ts'
 
 /** The block is so much wider than deep: WIDE to DEEP */
@@ -15,6 +15,8 @@ const CROWDED = 40
 /** So many columns side by side a group that is not crowded forms on its way. From so many units on it shuns narrow places, as in the original. */
 const COLUMNS = 3
 const WIDE_WAY = 5
+/** Whose ways end no more cells apart than this go together. */
+const TOGETHER = 8
 
 /** What an order to a group has given to one of its units, for as long as it goes to this place or attacks this victim. */
 export class LargeOrder {
@@ -66,8 +68,31 @@ const outCenter = ref(false)
  * Returns them in the order in which they should set off, the front first.
  */
 export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { unit: Object; pos: Coord3D }[] {
+  const flow = units.length >= CROWDED ? new Flow() : null
+  return byReach(units, goal).flatMap(some => placesOf(some, goal, units.length, flow))
+}
+
+/** Those who come equally near to the goal go together. Who climbs over cliffs or crosses water does not stay behind with who cannot. */
+function byReach(units: readonly Object[], goal: Coord3D): Object[][] {
   const pathfinder = G.TheAI!.pathfinder()!
-  const isCrowded = units.length >= CROWDED
+  const layer = G.TheTerrainLogic!.getLayerForDestination(goal)
+  const all: { readonly end: number; readonly units: Object[] }[] = []
+  for (const unit of units) {
+    const ground = largeGroundOf(pathfinder, unit, unit.getAIUpdateInterface()!.getLocomotorSet())
+    const isCenter = outCenterOfWay.value
+    const start = largeCellOf(ground, unit.getLayer(), unit.getPosition()!, isCenter, -1)
+    const end = start < 0 ? -1 : largeCellOf(ground, layer, goal, isCenter, partOf(ground, start))
+    const same = all.find(other => other.end === end || other.end >= 0 && end >= 0 && apart(ground, other.end, end) <= TOGETHER)
+    if (same) same.units.push(unit)
+    else all.push({ end, units: [unit] })
+  }
+  return all.map(({ units }) => units)
+}
+
+/** The places of those who go together, `count` with all others who have the same order */
+function placesOf(units: readonly Object[], goal: Coord3D, count: number, flow: Flow | null): { unit: Object; pos: Coord3D }[] {
+  const pathfinder = G.TheAI!.pathfinder()!
+  const isCrowded = flow !== null
   // The widest ones first: the others find room around them.
   const widths = new Map<number, Object[]>()
   for (const unit of units) {
@@ -79,13 +104,12 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
     else widths.set(width, [unit])
   }
   const all: { unit: Object; pos: Coord3D }[] = []
-  const flow = isCrowded ? new Flow() : null
   // In a small group each place is good for all, so that whoever is there first can go through to the last one.
   const classes = [...widths.keys()].sort((a, b) => b - a)
   for (const width of isCrowded ? classes : classes.slice(0, 1)) {
     const same = isCrowded ? widths.get(width)! : units
     const approach = approachOf(widths.get(width)!, goal)
-    const places = approach ? findPlaces(widths.get(width)![0]!, same.length, width, approach) : []
+    const places = approach ? findPlaces(widths.get(width)![0]!, same.length, same.length > 1 ? width : 1, approach) : []
     const inRow = Math.max(1, Math.round(Math.sqrt(same.length * WIDE / DEEP)))
     // Who is faster comes as from a place that is nearer.
     const speeds = same.map(unit => Math.max(0.1, unit.getAIUpdateInterface()!.getCurLocomotorSpeed()))
@@ -118,8 +142,8 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
       order.rank = isCrowded ? -1 : ranks.get(unit)!
       order.lane = lanes.get(unit)!
       order.flow = flow
-      order.isWide = units.length >= WIDE_WAY
-      unit.getAIUpdateInterface()!.m_largeOrder = units.length > 1 ? order : null
+      order.isWide = count >= WIDE_WAY
+      unit.getAIUpdateInterface()!.m_largeOrder = count > 1 ? order : null
       if (places[i]) pathfinder.updateGoal(unit, pos, G.TheTerrainLogic!.getLayerForDestination(pos))
       all.push({ unit, pos })
     })
@@ -254,7 +278,8 @@ function findPlaces(first: Object, count: number, width: number, { ground, isCen
     if (distance !== distances.get(cell)) continue
     const x = ((cell - firstCell) / height) | 0
     const y = cell - firstCell - x * height
-    if (ground.cells[cell]! === 1 && pathfinder.checkDestination(first, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
+    // Beside a wall only who was sent right there, or goes alone
+    if ((cell === middle || count === 1 ? ground.cells[cell]! < SITE : ground.cells[cell]! === 1) && pathfinder.checkDestination(first, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
       const pos = placeOfCell(ground, cell, isCenter, new Coord3D())
       places.push({ pos, along: wayCost(ground, cell, start), across: STEP_STRAIGHT * ((y - middleY) * aheadX - (x - middleX) * aheadY), number: places.length })
     }

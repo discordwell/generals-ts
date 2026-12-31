@@ -445,6 +445,7 @@ export class LargeCrowd {
     const target = ai.getIgnoredObstacleID()
     if (this.nearestIn[i]! < this.frame - LOCKED && (left > SIEGE || !ai.m_isAttackPath)) this.through[i] = this.frame + THROUGH
     const isLocked = this.through[i]! > this.frame
+    const goesThrough = ai.goesThroughOthers()
     const isAtDoor = isInfantry && left < AT_DOOR && target !== ObjectID.INVALID_ID && ai.getStateMachine()!.getCurrentStateID() === AIStateType.AI_ENTER
     let count = 0
     for (let n = 0; n < all; n++) {
@@ -452,6 +453,7 @@ export class LargeCrowd {
       if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
       if ((kind[i]! & kind[j]! & SWARMS) !== 0) continue
       if (isLocked && this.letsThrough(i, j)) continue
+      if (goesThrough && this.onWay[j]! < this.frame - 1) continue
       // Whoever can be run over is no obstacle.
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue
       if (target !== ObjectID.INVALID_ID) {

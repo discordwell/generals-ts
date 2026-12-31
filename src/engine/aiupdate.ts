@@ -1996,6 +1996,17 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const place = this.getObject()!.friend_getPartitionData()?.m_place ?? -1
     return place < 0 ? this.m_blockedFrames > 2 * LOGICFRAMES_PER_SECOND : G.ThePartitionManager!.m_crowd!.isBarred(place)
   }
+  /**
+   * In a large battle: is this unit still on its way out of a factory? Who stands before the door makes room, as in the original, and it goes through those who have not: if it waited there, all who come later would be kept in.
+   */
+  isComingOut(): boolean {
+    if (this.getAIStateType() !== AIStateType.AI_FOLLOW_EXITPRODUCTION_PATH) return false
+    if (this.friend_getCurrentGoalPathIndex() <= 0) return true
+    const door = this.friend_getGoalPathPosition(0), end = this.friend_getGoalPathPosition(1)
+    return door !== null && end !== null && door.x === end.x && door.y === end.y
+  }
+  /** That one, and whoever makes room for it on his way to a place that is free */
+  goesThroughOthers(): boolean { return this.getStateMachine()!.getTemporaryState() === AIStateType.AI_MOVE_OUT_OF_THE_WAY || this.isComingOut() }
   /** In a large battle, at the end of a way */
   settleDown(): void {
     const place = this.getObject()!.friend_getPartitionData()?.m_place ?? -1

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIUpdateInterface, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largePointOnPath } from '../src/engine/all.ts'
+import { AICommandType, AIUpdateInterface, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -82,6 +82,24 @@ test('a unit that is walled in goes as near to its goal as it can get', () => {
   for (let i = 0; i < 12; i++) for (const j of [0, 1, 10, 11]) for (const [x, y] of [[34 + i, 34 + j], [34 + j, 34 + i]]) pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, x!, y!)!.setType(PathfindCell_CellType.CELL_IMPASSABLE)
   const end = largeFindPath(pathfinder, unit, locomotors, new Coord3D(385, 385, 0), new Coord3D(805, 385, 0))?.getLastNode()!.getPosition()
   assert.deepEqual([end?.x, end?.y], [435, 385])
+})
+
+test('in a group each goes as near to the goal as it can get itself, and one alone to the very place, also beside a wall', () => {
+  const { pathfinder, unit, locomotors } = walled()
+  for (let y = 0; y < SIZE; y++) for (let x = 48; x < 52; x++) pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, x, y)!.setType(PathfindCell_CellType.CELL_CLIFF)
+  pathfinder.checkDestination = () => true
+  pathfinder.updateGoal = () => {}
+  const climbs = { getValidSurfaces: () => GROUND | LocomotorSurfaceType.LOCOMOTORSURFACE_CLIFF } as unknown as LocomotorSet
+  const at = (x: number, y: number, id: number, locomotorSet: LocomotorSet): Object => {
+    const ai = { m_largeOrder: null, isBlockedAndStuck: () => false, getLocomotorSet: () => locomotorSet, getCurLocomotorSpeed: () => 1 }
+    return { ...unit, getPosition: () => new Coord3D(x, y, 0), getID: () => id, getAIUpdateInterface: () => ai, isKindOf: () => false, getGeometryInfo: () => ({ getBoundingCircleRadius: () => 14, getMajorRadius: () => 10 }) } as unknown as Object
+  }
+  const goal = new Coord3D(705, 505, 0)
+  const places = largeGroupPlaces([at(205, 505, 1, locomotors), at(245, 505, 2, climbs), at(205, 545, 3, climbs)], goal)
+  const far = new Map(places.map(({ unit, pos }) => [unit.getID() as number, Math.hypot(pos.x - goal.x, pos.y - goal.y)]))
+  assert.ok(far.get(1)! > 200 && far.get(2)! < 50 && far.get(3)! < 50, [...far].join(' '))
+  const beside = new Coord3D(465, 305, 0)
+  assert.deepEqual(largeGroupPlaces([at(205, 305, 4, locomotors)], beside).map(({ pos }) => [pos.x, pos.y]), [[465, 305]])
 })
 
 test('the lanes of a group end at the edge of the map', () => {

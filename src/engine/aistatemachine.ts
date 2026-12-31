@@ -1102,6 +1102,8 @@ export class AIMoveOutOfTheWayState extends AIInternalMoveToState {
     super(machine, 'AIMoveOutOfTheWayState')
   }
 
+  override canSettle(): boolean { return false }
+
   override onEnter(): StateReturnType {
     this.setAdjustsDestination(true)
     const obj = this.getMachineOwner()!
@@ -2749,7 +2751,8 @@ export class AIFollowPathState extends AIInternalMoveToState {
 
   constructor(machine: StateMachine | null, name = 'AIFollowPathState') { super(machine, name) }
 
-  override canSettle(): boolean { return true }
+  /** Not before the door of a factory: the next ones have to come out. */
+  override canSettle(): boolean { return !this.getMachineOwner()!.getAI()!.isComingOut() }
 
   override onEnter(): StateReturnType {
     const obj = this.getMachineOwner()!
@@ -2839,7 +2842,7 @@ export class AIFollowPathState extends AIInternalMoveToState {
         const dy = fround(pos.y - obj.getPosition()!.y)
         tooClose = false
         if (fround(sqr(dx) + sqr(dy)) < sqr(PATHFIND_CELL_SIZE_F)) {
-          tooClose = true
+          tooClose = !(Large.on && ai.isComingOut()) // Somebody may still stand there: then it goes on to a free place.
         }
         if (tooClose) {
           this.m_index++

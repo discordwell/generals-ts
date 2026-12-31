@@ -40,6 +40,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 
 - **Places.** Each unit gets a place of its own in a block around the goal, wider than deep. The places are found by going outward from the goal, so nobody stands behind a wall that is near. Who is in front gets a place in
   front, who is on the left one on the left: ways do not cross. In front is what lies deepest by the way, not in a straight line, so nobody has to pass through those who have arrived. A formation keeps its offsets.
+- **As near as each can get.** Whose ways end more than 8 cells apart get their places apart (`byReach`): who climbs over a cliff does not wait below it with a tank. Places beside a wall are left out, but not for one unit alone or for the very place that was clicked.
 - **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ. Each place has room for the largest of them with its whole length. Who will be there first, since he is near or
   fast, gets the deepest one, and places are changed as long as that makes the ways shorter (`keepOrder`), so a small group arrives in the order in which it stood.
 - **From 40 on** each unit takes its own way. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further out, up to 20 cells or as far as the ground
@@ -66,6 +67,8 @@ In the original two that touch each other stop, one asks for a new way or is sen
   turns before it goes elsewhere and never slides. Of two that touch all the same the one behind falls back.
 - **Letting pass** (`askToPass`, `placeAside`). Who stands in the way of somebody of his own side and has nothing to do moves aside as far as needed, out of his row when
   there are neighbours on both sides, and goes back two seconds after the last one has come through.
+- **Out of a factory.** Without a rally point all go to the same place before the door. As in the original whoever stands there is sent away, further off and for good. Whoever comes out does not stop before the door (`isComingOut`), and both go through others
+  who stand in their way (`goesThroughOthers`).
 - **Arriving** (`isPlaceFull`). Who does not come nearer for a second and a half, near his own place or at the edge of his group's block, and has somebody of his own before him who stands, stays where he is.
   Not so who wants to get in somewhere, to dock or to attack. A soldier who ends his way inside of another one, as those do who leave a transport, goes on to the next free place (`settleDown`). Soldiers who get into the same thing go
   through each other at its door.
@@ -101,6 +104,9 @@ These rules are the default, so they have to feel right with two players and ten
 | Three tanks against three, both on an attack move: frames until one side is gone | 752 | 728 |
 | Ten against ten | 859 | 775 |
 | Five soldiers into a house, eight into a vehicle | 359, 290 | 367, 296 |
+
+By other hands, with rules number 2: eight tanks out of a factory without a rally point stand 57 around their middle in place of 65, none in another one and none in the door. One vehicle sent right beside a wall stops 5 from there in the mean, and 9 by the
+original's rules. Two to seven supply trucks bring the same within 2 of 100. In 110 more skirmishes (rules number 1) each had earned 2.6 of 100 more (±0.8) up to frame 4,000 and 1.8 less (±0.8) up to 8,000.
 
 What differs by intention: a group goes all the way to the place that was clicked, where the original's stops around it, so 5 tanks take 120 frames for a short move in place of 90. And who stands idle in the way of a group makes room and
 comes back, where the original's group goes around him.

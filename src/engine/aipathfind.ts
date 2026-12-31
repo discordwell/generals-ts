@@ -5325,7 +5325,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return ret === 0
   }
   moveAlliesAwayFromDestination(obj: Object | null, destination: Coord3D): void {
-    if (Large.on) return // LargeCrowd asks those who stand in the way.
     // A new one each time: the allies that move away can come back here.
     const info = new MADStruct(obj!, obj!.getAI()!.getIgnoredObstacleID())
     let layer = obj!.getLayer()

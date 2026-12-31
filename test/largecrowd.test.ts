@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AIAttackMoveToState, AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, Large, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
+import { AIAttackMoveToState, AIStateType, AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, Large, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
 
 function unitAt(x: number, y: number, id: number, long = 12, looksWest = false): GameObject {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, long, 8)
@@ -15,7 +15,7 @@ test('a unit in a large battle steers on when somebody beside it is gone since t
   const driver = crowd.add(unitAt(500, 500, 1), 0), other = crowd.add(unitAt(530, 500, 2), 0)
   crowd.settle()
   // It heads for somebody, so that each one near it is asked whether it is him.
-  const ai = { getIgnoredObstacleID: () => 3, getObject: () => null } as unknown as AIUpdateInterface
+  const ai = { getIgnoredObstacleID: () => 3, goesThroughOthers: () => false, getObject: () => null } as unknown as AIUpdateInterface
   crowd.remove(other)
   assert.equal(crowd.steer(driver, ai, new Coord3D(700, 500, 0), 200, 2), 2)
 })
@@ -34,7 +34,7 @@ test('nobody turns aside or slows down for somebody who stands behind the place 
   const driver = crowd.add(unitAt(500, 500, 1), 0)
   crowd.add(unitAt(560, 500, 2), 0)
   crowd.settle()
-  const ai = { getIgnoredObstacleID: () => 0, getObject: () => null } as unknown as AIUpdateInterface
+  const ai = { getIgnoredObstacleID: () => 0, goesThroughOthers: () => false, getObject: () => null } as unknown as AIUpdateInterface
   const goal = new Coord3D(530, 500, 0)
   assert.equal(crowd.steer(driver, ai, goal, 30, 2), 2)
   assert.deepEqual([goal.x, goal.y], [530, 500])
@@ -74,7 +74,7 @@ test('of two units in a large battle that lock each other the one with less way 
   try {
     const crowd = new LargeCrowd(0, 0, 1000, 1000)
     const west = crowd.add(unitAt(500, 500, 1), 0), east = crowd.add(unitAt(526, 500, 2, 12, true), 0)
-    const ai = { getIgnoredObstacleID: () => 0, getLocomotorSet: () => null, m_isAttackPath: false } as unknown as AIUpdateInterface
+    const ai = { getIgnoredObstacleID: () => 0, goesThroughOthers: () => false, getLocomotorSet: () => null, m_isAttackPath: false } as unknown as AIUpdateInterface
     let went = 0, waited = 0
     for (let frame = 0; frame < 200; frame++) {
       crowd.settle()
@@ -86,4 +86,30 @@ test('of two units in a large battle that lock each other the one with less way 
   } finally {
     G.TheAI = before
   }
+})
+
+test('whoever comes out of a factory in a large battle goes through those who stand before the door', () => {
+  const before = G.TheAI
+  G.TheAI = { pathfinder: () => ({ validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Int_Int: () => false }) } as unknown as typeof G.TheAI
+  try {
+    const pace = (goesThrough: boolean): number => {
+      const crowd = new LargeCrowd(0, 0, 1000, 1000)
+      const driver = crowd.add(unitAt(500, 500, 1), 0)
+      crowd.add(unitAt(526, 500, 2), 0)
+      crowd.settle()
+      return crowd.steer(driver, { getIgnoredObstacleID: () => 0, goesThroughOthers: () => goesThrough, getLocomotorSet: () => null } as unknown as AIUpdateInterface, new Coord3D(560, 500, 0), 60, 2)
+    }
+    assert.ok(pace(false) < 1)
+    assert.equal(pace(true), 2)
+  } finally {
+    G.TheAI = before
+  }
+})
+
+test('a unit does not stop before the door of its factory, with a rally point or without, but near the rally point it may', () => {
+  const door = new Coord3D(10, 20, 0)
+  const isComingOut = (index: number, end: Coord3D | null, state: AIStateType = AIStateType.AI_FOLLOW_EXITPRODUCTION_PATH): boolean => AIUpdateInterface.prototype.isComingOut.call({
+    getAIStateType: () => state, friend_getCurrentGoalPathIndex: () => index, friend_getGoalPathPosition: (i: number) => i === 0 ? door : end,
+  } as unknown as AIUpdateInterface)
+  assert.deepEqual([isComingOut(0, null), isComingOut(1, door.clone()), isComingOut(1, new Coord3D(300, 20, 0)), isComingOut(0, door, AIStateType.AI_FOLLOW_PATH)], [true, true, false, false])
 })
