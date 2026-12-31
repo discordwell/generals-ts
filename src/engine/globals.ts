@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
 import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
+import type { Coord3D, W3DTerrainLogic, WorldHeightMap } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
@@ -103,8 +104,17 @@ export const G = {
   TheSmudgeManager: null as SmudgeManager | null,
   TheSnowManager: null as SnowManager | null,
   TheTerrainVisual: null as TerrainVisual | null,
-  /** BaseHeightMapRenderObjClass, which belongs to the drawing. */
-  TheTerrainRenderObject: null as { oversizeTerrain(tilesToOversize: number): void } | null,
+  /** BaseHeightMapRenderObjClass, which belongs to the drawing. The simulation asks it for the ground. */
+  TheTerrainRenderObject: null as {
+    oversizeTerrain(tilesToOversize: number): void
+    loadRoadsAndBridges(pTerrainLogic: W3DTerrainLogic, saveGame: boolean): void
+    getMap(): WorldHeightMap | null
+    isClearLineOfSight(pos: Coord3D, posOther: Coord3D): boolean
+    getHeightMapHeight(x: number, y: number, normal: Coord3D | null): number
+    isCliffCell(x: number, y: number): boolean
+  } | null,
+  /** W3DShadowManager, which belongs to the drawing. */
+  TheW3DShadowManager: null as { setShadowColor(color: number): void } | null,
   TheVideoPlayer: null as VideoPlayerInterface | null,
   TheAI: null as AI | null,
   TheTerrainLogic: null as TerrainLogic | null,

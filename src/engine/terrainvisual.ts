@@ -16,74 +16,235 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/TerrainVisual.h. Take this line away when the file is translated.
 
-import { Coord3D, Drawable, GeometryInfo, ICoord2D, IRegion2D, Matrix3D, Object, RGBColor, type Real, type Ref, SeismicSimulationFilterBase_SeismicSimStatusCode, Snapshot, SubsystemInterface, TerrainType, ThingTemplate, WaterHandle, WorldHeightMapInterfaceClass, Xfer, blank, mixin, untranslated } from './all.ts'
+// Translated to TypeScript and changed: GameClient/TerrainVisual.h and GameClient/Terrain/TerrainVisual.cpp.
+// updateSeismicSimulations and addSeismicSimulation are not compiled (DO_SEISMIC_SIMULATIONS), so nobody makes a SeismicSimulationNode.
 
-export class SeismicSimulationFilterBase {
-  filterCallback(heightMap: WorldHeightMapInterfaceClass | null, node: SeismicSimulationNode | null): SeismicSimulationFilterBase_SeismicSimStatusCode { return untranslated('SeismicSimulationFilterBase::filterCallback = 0') }
-  applyGravityCallback(velocityIn: number): number { return untranslated('SeismicSimulationFilterBase::applyGravityCallback = 0') }
+import {
+  type Coord3D, Cos, DEFAULT_SEISMIC_SIMULATION_MAGNITUDE, type Drawable, G, type GeometryInfo, ICoord2D, IRegion2D, MAP_XY_FACTOR, type Matrix3D, type Object, PI, REAL_TO_INT_FLOOR,
+  REAL_TO_UNSIGNEDINT, type RGBColor, type Ref, SeismicSimulationFilterBase_SeismicSimStatusCode, Snapshot, SubsystemInterface, type TerrainType, type ThingTemplate, type WaterHandle,
+  type WorldHeightMap, type WorldHeightMapInterfaceClass, type Xfer, mixin, ref,
+} from './all.ts'
+
+const fround = Math.fround
+
+export abstract class SeismicSimulationFilterBase {
+  abstract filterCallback(heightMap: WorldHeightMapInterfaceClass | null, node: SeismicSimulationNode): SeismicSimulationFilterBase_SeismicSimStatusCode
+  abstract applyGravityCallback(velocityIn: number): number
 }
 
 export class SeismicSimulationNode {
-  m_region: IRegion2D = blank(() => new IRegion2D())
-  m_center: ICoord2D = blank(() => new ICoord2D())
-  m_clean: boolean = false
-  m_magnitude: number = 0
-  m_radius: number = 0
-  m_life: number = 0
+  readonly m_region = new IRegion2D()
+  readonly m_center = new ICoord2D()
+  m_clean = false
+  m_magnitude = DEFAULT_SEISMIC_SIMULATION_MAGNITUDE
+  m_radius = 0
+  m_life = 0
   callbackFilter: SeismicSimulationFilterBase | null = null
-  /** The C++ has others: (const SeismicSimulationNode &) and (const Coord3D *, Real, Real, SeismicSimulationFilterBase *) */
-  constructor() {  }
-  handleFilterCallback(heightMap: WorldHeightMapInterfaceClass | null): SeismicSimulationFilterBase_SeismicSimStatusCode { return untranslated('SeismicSimulationNode::handleFilterCallback') }
-  applyGravity(velocityIn: number): number { return untranslated('SeismicSimulationNode::applyGravity') }
+
+  constructor()
+  constructor(ctr: Coord3D, rad: number, mag: number, cbf?: SeismicSimulationFilterBase | null)
+  constructor(ctr?: Coord3D, rad = 0, mag = 0, cbf: SeismicSimulationFilterBase | null = null) {
+    if (ctr === undefined) return
+    this.m_center.x = REAL_TO_INT_FLOOR(fround(ctr.x / MAP_XY_FACTOR))
+    this.m_center.y = REAL_TO_INT_FLOOR(fround(ctr.y / MAP_XY_FACTOR))
+    this.m_radius = REAL_TO_UNSIGNEDINT(fround(fround(rad - 1) / MAP_XY_FACTOR))
+    const regionSize = REAL_TO_UNSIGNEDINT(fround(rad / MAP_XY_FACTOR))
+    this.m_region.lo.x = (this.m_center.x - regionSize) | 0
+    this.m_region.lo.y = (this.m_center.y - regionSize) | 0
+    this.m_region.hi.x = (this.m_center.x + regionSize) | 0
+    this.m_region.hi.y = (this.m_center.y + regionSize) | 0
+    this.callbackFilter = cbf
+    this.m_magnitude = mag
+  }
+
+  /** The copy constructor. */
+  clone(): SeismicSimulationNode {
+    const node = new SeismicSimulationNode()
+    node.m_center.set(this.m_center)
+    node.m_radius = this.m_radius
+    node.m_region.set(this.m_region)
+    node.m_clean = this.m_clean
+    node.callbackFilter = this.callbackFilter
+    node.m_life = this.m_life
+    node.m_magnitude = this.m_magnitude
+    return node
+  }
+
+  handleFilterCallback(heightMap: WorldHeightMapInterfaceClass | null): SeismicSimulationFilterBase_SeismicSimStatusCode {
+    if (this.callbackFilter === null) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_INVALID
+
+    ++this.m_life
+
+    return this.callbackFilter.filterCallback(heightMap, this)
+  }
+
+  applyGravity(velocityIn: number): number {
+    if (this.callbackFilter === null) return velocityIn // oops, we have no callback!
+
+    return this.callbackFilter.applyGravityCallback(velocityIn)
+  }
 }
 
 export class DomeStyleSeismicFilter extends SeismicSimulationFilterBase {
-  override filterCallback(heightMap: WorldHeightMapInterfaceClass | null, node: SeismicSimulationNode | null): SeismicSimulationFilterBase_SeismicSimStatusCode { return untranslated('DomeStyleSeismicFilter::filterCallback') }
-  override applyGravityCallback(velocityIn: number): number { return untranslated('DomeStyleSeismicFilter::applyGravityCallback') }
+  override filterCallback(heightMap: WorldHeightMapInterfaceClass | null, node: SeismicSimulationNode): SeismicSimulationFilterBase_SeismicSimStatusCode {
+    const life = node.m_life | 0
+
+    if (heightMap === null) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_INVALID
+
+    if (life === 0) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ACTIVE
+    if (life < 15) {
+      // ADD HEIGHT BECAUSE THE EXPLOSION IS PUSHING DIRT UP
+
+      const magnitude = node.m_magnitude
+
+      const offsScalar = fround(magnitude / life) // real-life, get it?
+      const radius = node.m_radius | 0
+      const border = heightMap.getBorderSize()
+      const centerX = node.m_center.x + border
+      const centerY = node.m_center.y + border
+
+      const workspaceWidth = (radius * 2) >>> 0
+      const workspace = new Float32Array(workspaceWidth * workspaceWidth)
+
+      for (let x = 0; x < radius; ++x) {
+        for (let y = 0; y < radius; ++y) {
+          const distance = fround(Math.sqrt(x * x + y * y)) // Pythagoras
+
+          if (distance < radius) {
+            const distScalar = Cos(fround(fround(distance / radius) * fround(PI / 2)))
+            const height = fround(offsScalar * distScalar)
+
+            workspace[radius + x + workspaceWidth * (radius + y)] = fround(height + heightMap.getBilinearSampleSeismicZVelocity(centerX + x, centerY + y)) // kaleidoscope
+
+            if (x !== 0) { // non-zero test prevents cross-shaped double stamp
+              workspace[radius - x + workspaceWidth * (radius + y)] = fround(height + heightMap.getBilinearSampleSeismicZVelocity(centerX - x, centerY + y))
+              if (y !== 0) workspace[radius - x + workspaceWidth * (radius - y)] = fround(height + heightMap.getBilinearSampleSeismicZVelocity(centerX - x, centerY - y))
+            }
+            if (y !== 0) workspace[radius + x + workspaceWidth * (radius - y)] = fround(height + heightMap.getBilinearSampleSeismicZVelocity(centerX + x, centerY - y))
+          }
+        }
+      }
+
+      // stuff the values from the workspace into the heightmap's velocities
+      for (let x = 0; x < workspaceWidth; ++x) {
+        for (let y = 0; y < workspaceWidth; ++y) heightMap.setSeismicZVelocity(centerX - radius + x, centerY - radius + y, Math.min(9, workspace[x + workspaceWidth * y]!))
+      }
+
+      return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ACTIVE
+    } else return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ZERO_ENERGY
+  }
+
+  override applyGravityCallback(velocityIn: number): number {
+    let velocityOut = velocityIn
+    velocityOut = fround(velocityOut - 1.5)
+    return velocityOut
+  }
 }
 
+/** Device independent implementation for visual terrain */
 export interface TerrainVisual extends SubsystemInterface {}
-export class TerrainVisual extends Snapshot implements SubsystemInterface {
-  m_filenameString: string = ''
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('TerrainVisual::~TerrainVisual') }
-  init(): void { return untranslated('TerrainVisual::init') }
-  reset(): void { return untranslated('TerrainVisual::reset') }
-  update(): void { return untranslated('TerrainVisual::update') }
-  load(filename: string): boolean { return untranslated('TerrainVisual::load') }
-  getTerrainColorAt(x: number, y: number, pColor: RGBColor | null): void { return untranslated('TerrainVisual::getTerrainColorAt = 0') }
-  getTerrainTile(x: number, y: number): TerrainType | null { return untranslated('TerrainVisual::getTerrainTile = 0') }
-  intersectTerrain(rayStart: Coord3D | null, rayEnd: Coord3D | null, result: Coord3D | null): boolean { return untranslated('TerrainVisual::intersectTerrain') }
-  enableWaterGrid(enable: boolean): void { return untranslated('TerrainVisual::enableWaterGrid = 0') }
-  setWaterGridHeightClamps(waterTable: WaterHandle | null, minZ: number, maxZ: number): void { return untranslated('TerrainVisual::setWaterGridHeightClamps = 0') }
-  setWaterAttenuationFactors(waterTable: WaterHandle | null, a: number, b: number, c: number, range: number): void { return untranslated('TerrainVisual::setWaterAttenuationFactors = 0') }
-  setWaterTransform(waterTable: WaterHandle | null, angle: number, x: number, y: number, z: number): void { return untranslated('TerrainVisual::setWaterTransform = 0') }
-  setWaterTransform_Matrix3D(transform: Matrix3D | null): void { return untranslated('TerrainVisual::setWaterTransform(const Matrix3D *) = 0') }
-  getWaterTransform(waterTable: WaterHandle | null, transform: Matrix3D | null): void { return untranslated('TerrainVisual::getWaterTransform = 0') }
-  setWaterGridResolution(waterTable: WaterHandle | null, gridCellsX: number, gridCellsY: number, cellSize: number): void { return untranslated('TerrainVisual::setWaterGridResolution = 0') }
-  getWaterGridResolution(waterTable: WaterHandle | null, gridCellsX: Ref<number> | null, gridCellsY: Ref<number> | null, cellSize: Ref<number> | null): void { return untranslated('TerrainVisual::getWaterGridResolution = 0') }
-  changeWaterHeight(x: number, y: number, delta: number): void { return untranslated('TerrainVisual::changeWaterHeight = 0') }
-  addWaterVelocity(worldX: number, worldY: number, velocity: number, preferredHeight: number): void { return untranslated('TerrainVisual::addWaterVelocity = 0') }
-  getWaterGridHeight(worldX: number, worldY: number, height: Ref<number> | null): boolean { return untranslated('TerrainVisual::getWaterGridHeight = 0') }
-  setTerrainTracksDetail(): void { return untranslated('TerrainVisual::setTerrainTracksDetail = 0') }
-  setShoreLineDetail(): void { return untranslated('TerrainVisual::setShoreLineDetail = 0') }
-  addFactionBib(factionBuilding: Object | null, highlight: boolean, extra?: number): void { return untranslated('TerrainVisual::addFactionBib = 0') }
-  removeFactionBib(factionBuilding: Object | null): void { return untranslated('TerrainVisual::removeFactionBib = 0') }
-  addFactionBibDrawable(factionBuilding: Drawable | null, highlight: boolean, extra?: number): void { return untranslated('TerrainVisual::addFactionBibDrawable = 0') }
-  removeFactionBibDrawable(factionBuilding: Drawable | null): void { return untranslated('TerrainVisual::removeFactionBibDrawable = 0') }
-  removeAllBibs(): void { return untranslated('TerrainVisual::removeAllBibs = 0') }
-  removeBibHighlighting(): void { return untranslated('TerrainVisual::removeBibHighlighting = 0') }
-  removeTreesAndPropsForConstruction(pos: Coord3D | null, geom: GeometryInfo, angle: number): void { return untranslated('TerrainVisual::removeTreesAndPropsForConstruction = 0') }
-  addProp(tt: ThingTemplate | null, pos: Coord3D | null, angle: number): void { return untranslated('TerrainVisual::addProp = 0') }
-  setRawMapHeight(gridPos: ICoord2D | null, height: number): void { return untranslated('TerrainVisual::setRawMapHeight = 0') }
-  getRawMapHeight(gridPos: ICoord2D | null): number { return untranslated('TerrainVisual::getRawMapHeight = 0') }
-  getLogicHeightMap(): unknown { return untranslated('TerrainVisual::getLogicHeightMap') }
-  getClientHeightMap(): unknown { return untranslated('TerrainVisual::getClientHeightMap') }
-  replaceSkyboxTextures(oldTexName: readonly string[], newTexName: readonly string[]): void { return untranslated('TerrainVisual::replaceSkyboxTextures = 0') }
-  override crc(xfer: Xfer | null): void { return untranslated('TerrainVisual::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('TerrainVisual::xfer') }
-  override loadPostProcess(): void { return untranslated('TerrainVisual::loadPostProcess') }
+export abstract class TerrainVisual extends Snapshot implements SubsystemInterface {
+  m_name = '' // of SubsystemInterface
+  /** file with terrain data */
+  m_filenameString = ''
+
+  constructor() {
+    super()
+    if (G.TheSubsystemList) G.TheSubsystemList.addSubsystem(this) // SubsystemInterface::SubsystemInterface
+  }
+  override destroy(): void {
+    SubsystemInterface.prototype.destroy.call(this)
+    super.destroy()
+  }
+
+  init(): void {}
+
+  reset(): void {
+    this.m_filenameString = ''
+  }
+
+  update(): void {
+    // All the interesting stuff happens in load.  jba.
+  }
+
+  load(filename: string): boolean {
+    // save the filename
+    if (filename === '') return false
+
+    this.m_filenameString = filename
+
+    return true // success
+  }
+
+  /** get color of texture on the terrain at location specified */
+  abstract getTerrainColorAt(x: number, y: number, pColor: RGBColor): void
+  /** get the terrain tile type at the world location in the (x,y) plane ignoring Z */
+  abstract getTerrainTile(x: number, y: number): TerrainType | null
+  /** intersect the ray with the terrain, if a hit occurs true is returned and the result point on the terrain is returned in "result" */
+  intersectTerrain(rayStart: Coord3D | null, rayEnd: Coord3D | null, result: Coord3D | null): boolean { return false }
+
+  // water methods
+  abstract enableWaterGrid(enable: boolean): void
+  /** set min/max height values allowed in water grid pointed to by waterTable */
+  abstract setWaterGridHeightClamps(waterTable: WaterHandle | null, minZ: number, maxZ: number): void
+  /** adjust fallof parameters for grid change method */
+  abstract setWaterAttenuationFactors(waterTable: WaterHandle | null, a: number, b: number, c: number, range: number): void
+  /** set the water table position and orientation in world space */
+  abstract setWaterTransform(waterTable: WaterHandle | null, angle: number, x: number, y: number, z: number): void
+  abstract setWaterTransform_Matrix3D(transform: Matrix3D | null): void
+  /** get water transform parameters */
+  abstract getWaterTransform(waterTable: WaterHandle | null, transform: Matrix3D | null): void
+  /** water grid resolution spacing */
+  abstract setWaterGridResolution(waterTable: WaterHandle | null, gridCellsX: number, gridCellsY: number, cellSize: number): void
+  abstract getWaterGridResolution(waterTable: WaterHandle | null, gridCellsX: Ref<number> | null, gridCellsY: Ref<number> | null, cellSize: Ref<number> | null): void
+  /** adjust the water grid in world coords by the delta */
+  abstract changeWaterHeight(x: number, y: number, delta: number): void
+  /** adjust the velocity at a water grid point corresponding to the world x,y */
+  abstract addWaterVelocity(worldX: number, worldY: number, velocity: number, preferredHeight: number): void
+  /** get height of water grid at specified position */
+  abstract getWaterGridHeight(worldX: number, worldY: number, height: Ref<number> | null): boolean
+
+  /** set detail of terrain tracks. */
+  abstract setTerrainTracksDetail(): void
+  abstract setShoreLineDetail(): void
+
+  /** Add a bib for an object at location. The C++ has 0 for `extra`. */
+  abstract addFactionBib(factionBuilding: Object | null, highlight: boolean, extra?: number): void
+  abstract removeFactionBib(factionBuilding: Object | null): void
+  /** Add a bib for a drawable at location. The C++ has 0 for `extra`. */
+  abstract addFactionBibDrawable(factionBuilding: Drawable | null, highlight: boolean, extra?: number): void
+  abstract removeFactionBibDrawable(factionBuilding: Drawable | null): void
+  abstract removeAllBibs(): void
+  abstract removeBibHighlighting(): void
+
+  abstract removeTreesAndPropsForConstruction(pos: Coord3D | null, geom: GeometryInfo, angle: number): void
+
+  abstract addProp(tt: ThingTemplate | null, pos: Coord3D | null, angle: number): void
+
+  // Modify height.
+  abstract setRawMapHeight(gridPos: ICoord2D | null, height: number): void
+  abstract getRawMapHeight(gridPos: ICoord2D | null): number
+
+  getLogicHeightMap(): WorldHeightMap | null { return null }
+  getClientHeightMap(): WorldHeightMap | null { return null }
+
+  /** Replace the skybox texture. Both have NumSkyboxTextures names. */
+  abstract replaceSkyboxTextures(oldTexName: readonly string[], newTexName: readonly string[]): void
+
+  override crc(xfer: Xfer | null): void {}
+
+  /**
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+  }
+
+  override loadPostProcess(): void {}
 }
 mixin(TerrainVisual, SubsystemInterface)
