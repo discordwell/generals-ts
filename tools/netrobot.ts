@@ -3,12 +3,15 @@
 //   node tools/netrobot.ts FOLDER [--only 150/1,cut] [--seconds 120] [--write]
 //   node tools/netrobot.ts FOLDER --lines 50/0,150/1/20 [--in node,firefox] [--computers 2] [--large] [--generals] [--watch 30] [--cut 1:40+20] [--reload 1:40+2] [--slower 1:2] [--least 1:50] [--patience 5]
 //   node tools/netrobot.ts FOLDER --night 17 [--minutes 20] [--write]
+//   node tools/netrobot.ts FOLDER --again build/netrobot/night-17 [--slot 3] [--last 600] [--detail 150-158] [--mouse]
 //
 // FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo. Several events of one kind stand side by side: --cut 1:40+20,3:90+5
 //   --lines LIST      one for each player: milliseconds there and back / packets lost of a hundred / milliseconds by which a packet is late
 //   --in LIST         where each plays: node, chromium, firefox, webkit, or light: without the engine, so that eight fit onto one machine, or page: the whole game in Chromium, with somebody at its mouse, but a graphics card
 //                     that draws nothing. The last one goes for the rest too
 //   --computers N     computer players beside them
+//   --cash 50000      what each has at the start
+//   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
 //   --generals        the first game
 //   --watch 30        somebody comes after so many seconds of the game and watches
@@ -32,12 +35,13 @@
 //   --every 300       frames between two comparisons of the whole state, for which all stop a moment. Without it only the last frame is compared as a whole, and of the others the random numbers
 //   --night 17        a whole game that follows from the number: map, rules, lines, computer players, who watches, and what happens to whom. So many can be played, on several machines at once
 //   --minutes 20      how long the game of that night is. Else that follows from the number too
+//   --again FOLDER    a page plays the orders of a game in which players differed, as the player of --slot, into again.txt of that folder, and who has drawn each random number into draws.txt. judge/netplay.ts does the same in Node: --seat and --out
 //   --write           puts the table into docs/multiplayer.md, with the lines of earlier runs (build/netrobot) that this one has not played, and the sums of all nights
 
 import { build, type Plugin } from 'esbuild'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, createReadStream, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -48,11 +52,11 @@ import { differences, differenceText, frameTexts, parseFrame } from '../judge/co
 import { Dice } from '../judge/dice.ts'
 import { nodeFolder, textFile } from '../judge/disk.ts'
 import type { PlayerOptions, Report, Saying } from '../judge/netplayer.ts'
-import type { News } from '../judge/pagerobot.ts'
+import type { News, Stream } from '../judge/pagerobot.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { Network, type Line } from './netns.ts'
 import { serve } from './page.ts'
-import { openGame } from './play.ts'
+import { type Game, openGame } from './play.ts'
 import { Rooms } from './relay/rooms.ts'
 import { THEN, type Waiting } from '../src/net/protocol.ts'
 import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
@@ -67,6 +71,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
@@ -116,17 +121,36 @@ const enginesOwn: Plugin = {
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const robot: { begin(player: PlayerOptions): () => News; news: () => News }
 
-async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
+const width = 1024, height = 768
+/** A page in its main menu, or in the room of `more.code`, and the robot for it. */
+async function openPage(isGenerals: boolean, more: Pick<PlayerOptions, 'code' | 'address' | 'token'> | null): Promise<{ game: Game; robot: string }> {
   const { address, ticket } = await serve(0, folder)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
-  const width = 1024, height = 768
   const game = await openGame(folder, {
-    link: `${address}${player.code}#${ticket}`, line: player.address, token: player.token, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals: player.isGenerals,
+    link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
   })
+  return { game, robot: outputFiles[0]!.text }
+}
+/** Somebody at the mouse: chooses, sends, looks around, and presses what the control bar has in its middle. */
+async function move({ page: { mouse, keyboard } }: Game, dice: Dice): Promise<void> {
+  const at = (): [number, number] => [dice.between(0.05, 0.95) * width, dice.between(0.05, 0.7) * height], what = dice.real()
+  if (what < 0.35) await mouse.click(...at(), { delay: 40 })
+  else if (what < 0.55) await mouse.click(...at(), { delay: 40, button: 'right' })
+  else if (what < 0.75) {
+    await mouse.move(...at())
+    await mouse.down()
+    await mouse.move(...at(), { steps: 5 })
+    await mouse.up()
+  } else if (what < 0.9) await mouse.click(dice.between(0.3, 0.7) * width, dice.between(0.8, 0.97) * height, { delay: 40 })
+  else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
+}
+
+async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
+  const { game, robot: code } = await openPage(player.isGenerals, player)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
   while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null))) await sleep(200)
-  await game.evaluate(`${outputFiles[0]!.text}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
+  await game.evaluate(`${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
   let isKnown = false, isPlaying = false, isDone = false, told = 0
   const dice = new Dice(player.seed + 1000 * player.people)
   for (;;) {
@@ -137,26 +161,38 @@ async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void):
     isPlaying ||= news.isPlaying
     if (news.frame > told) say({ kind: 'frame', frame: told = news.frame })
     if (news.dump) say({ kind: 'dump', text: news.dump })
+    if (news.draws) say({ kind: 'draws', text: news.draws })
     if (news.report && !isDone) say({ kind: 'done', report: news.report })
     isDone ||= news.report !== null
     if (!news.isPlaying) {
       await sleep(300)
       continue
     }
-    // Somebody at the mouse: chooses, sends, looks around, and presses what the control bar has in its middle.
-    const { mouse, keyboard } = game.page, at = (): [number, number] => [dice.between(0.05, 0.95) * width, dice.between(0.05, 0.7) * height], what = dice.real()
-    if (what < 0.35) await mouse.click(...at(), { delay: 40 })
-    else if (what < 0.55) await mouse.click(...at(), { delay: 40, button: 'right' })
-    else if (what < 0.75) {
-      await mouse.move(...at())
-      await mouse.down()
-      await mouse.move(...at(), { steps: 5 })
-      await mouse.up()
-    } else if (what < 0.9) await mouse.click(dice.between(0.3, 0.7) * width, dice.between(0.8, 0.97) * height, { delay: 40 })
-    else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
+    await move(game, dice)
     await sleep(dice.between(200, 1500))
   }
 }
+/** The orders of a game that is kept, in a page and without a relay: what happens there once more, as fast as it goes. */
+async function playAgain(from: string): Promise<void> {
+  const stream = JSON.parse(readFileSync(join(from, 'stream.json'), 'utf8')) as Stream, last = Number(values.last ?? stream.frames.length)
+  const { game, robot: code } = await openPage(!stream.settings.startsWith('US='), null)
+  while (!(await game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))) await sleep(200)
+  await game.evaluate(`${code}; globalThis.robot = { news: robot.playAgain(${JSON.stringify(stream)}, ${Number(values.slot)}, ${JSON.stringify({ last, detail: values.detail ?? `${last}-${last}`, every: Number(values.every ?? last) })}) }; void 0`)
+  const write = textFile(join(from, 'again.txt')), writeDraws = textFile(join(from, 'draws.txt')), dice = new Dice(Number(values.seed))
+  for (let isPlaying = true; isPlaying; await sleep(100)) {
+    const news = await game.ask(() => robot.news())
+    write(news.dump)
+    writeDraws(news.draws ?? '')
+    ;({ isPlaying } = news)
+    if (values.mouse) await move(game, dice)
+  }
+  await game.close()
+}
+if (values.again) {
+  await playAgain(resolve(values.again))
+  process.exit()
+}
+
 if (values.player) {
   const { place, options } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
@@ -196,6 +232,8 @@ interface Scene {
   close?: string
   pause?: string
   behind?: string
+  cash?: string
+  level?: string
   isLarge?: boolean
   isGenerals?: boolean
 }
@@ -289,6 +327,7 @@ function night(number: number): Scene & { seconds: number } {
     cut: some(0.6, () => Math.round(5 * 12 ** dice.real())), reload: some(0.2, () => dice.one([1, 3, 10, 40])), snip: dice.chance(0.5) ? `${others[0]}:${dice.one([20, 60, 180])}` : '',
     slower: dice.chance(0.6) ? `${others[1]}:2` : '', least: dice.chance(0.15) ? `${others[2]}:40` : '', leave: people > 4 && dice.chance(0.5) ? `${others[3]}:${time()}` : '', close: people > 4 && dice.chance(0.3) ? `${others[0]}:${time()}` : '',
     pause: dice.chance(0.5) ? `${time()}+${dice.one([5, 20, 60])}` : '', patience: dice.one(['5', '20', '600']),
+    cash: '1000000', level: 'easy', // Else a game among people who only try things is over soon.
     isTeams, wait: dice.one(['', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), tired: dice.chance(0.3) ? `${others[1]}:${time()}+60` : '',
     watch: dice.one(['', '1', `${time()}`, `${time()},${time()}`]), behind: dice.one(['0', '0', '60', '180']),
   }
@@ -352,7 +391,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
         isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
@@ -365,6 +404,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         const saying = JSON.parse(text) as Saying | { pid: number }
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
+        else if (saying.kind === 'draws') writeFileSync(join(work, `${who}-draws.txt`), saying.text)
         else if (saying.kind === 'code') code = saying.code
         else if (saying.kind === 'in the room') there.add(who)
         else if (saying.kind === 'playing') playsAt ||= performance.now()
@@ -419,23 +459,27 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const minutes: Minute[] = []
     const watch = setInterval(() => {
       try {
-        minutes.push({ relay: costOf(relayPid), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) })
+        const now: Minute = { relay: costOf(relayPid), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) }
+        if (minutes.push(now) % 5 === 0) console.error(`${name}, minute ${minutes.length}: frames ${now.frames.join(' ')}; MB ${now.memory.join(' ')}; the relay ${now.relay.memory} MB, ${now.relay.processor / 1000} s`)
       } catch {} // The game has ended.
     }, 60_000)
-    await at(seconds)
+    const missing = (): number[] => lines.flatMap((_, i) => (reports[i] || hasClosed.has(i) || (i >= people && !programs.has(i)) ? [] : [i]))
+    await Promise.race([at(seconds), until(() => missing().length === 0)])
     const after = costOf(relayPid), span = (performance.now() - counted) / 1000
     const used = lines.map((_, i) => network.traffic(i))
     // Whoever stood still ends later.
-    const missing = (): number[] => lines.flatMap((_, i) => (reports[i] || hasClosed.has(i) ? [] : [i]))
     while (missing().length > 0 && missing().some(who => performance.now() - told[who]!.at < STANDS)) await sleep(500)
     clearInterval(watch)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' ? [] : [i])), file, i => hasClosed.has(i) || (reports[i]?.hasLeft ?? false))
+    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < last - 60))
     for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
+    const ends = new Set(reports.flatMap(report => (report && !report.hasLeft ? [report.over] : [])))
+    if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
+    different.push(...firstDraws(work))
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     if (different.length > 0) {
       const kept = join(out, fileName(name))
@@ -452,6 +496,18 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     network.close()
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+/** The first random number that a player has drawn and another one has not, and who called whom. Of the frames before the one in which each began to keep them nothing is said. */
+function firstDraws(folder: string): string[] {
+  const all = readdirSync(folder).filter(name => name.endsWith('-draws.txt')).map(name => ({ who: name.split('-')[0]!, lines: readFileSync(join(folder, name), 'utf8').split('\n') }))
+  const from = Math.max(0, ...all.map(({ lines }) => Number(lines[0]!.split(' ')[0])))
+  const [first, ...others] = all.map(({ who, lines }) => ({ who, lines: lines.filter(line => Number(line.split(' ')[0]) > from) }))
+  const number = (line: string | undefined): string | undefined => line?.split(' |')[0]
+  return others.flatMap(({ who, lines }) => {
+    const at = lines.findIndex((line, i) => number(line) !== number(first!.lines[i]))
+    return at < 0 ? [] : [`${who} draws ${lines[at]}, and ${first!.who} ${first!.lines[at]}`]
+  })
 }
 
 /** Frame by frame against the first. A program that was killed has written its dump anew. */
@@ -504,7 +560,7 @@ const stoodOf = (report: Report | null): string => (report ? `${report.stood.len
 const caughtUpOf = (report: Report | null): string => (report?.caughtUp && report.caughtUp.frames > 100 ? `${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : '')
 /** "at 61 s 1 computer" */
 const changesOf = ({ players }: Result): string => (players[0]?.report?.changes ?? []).map(({ frame, slot, change }) => `, ${slot} ${change} at ${round(frame / 30)} s`).join('')
-const comparedOf = (result: Result): string => (result.different.length ? `DIFFERENT: ${result.different.join('; ')}` : `${result.compared}, no difference`) + changesOf(result)
+const comparedOf = (result: Result): string => (result.different.length ? `DIFFERENT: ${result.different.join('; ')}` : `${result.compared}, no difference${result.players.some(({ report }) => report?.over) ? ', then one side was left' : ''}`) + changesOf(result)
 
 const rows = (result: Result): string[] => result.players.map(({ report, up, down }, i) => {
   const { name, relay } = result
@@ -560,10 +616,10 @@ function nightTable(all: Result[]): string {
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
-  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
+  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, cash, level, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
   const known = { ...SCENES, ...WAITS }
   const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(known))
-  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {

@@ -9,6 +9,7 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
+import { Draws } from './draws.ts'
 import { XferNetwork } from './netdump.ts'
 import { mapFor, messageOf, Person, worldNow } from './people.ts'
 
@@ -33,6 +34,8 @@ export interface PlayerOptions {
   /** As writeProRules of src/engine/prorules.ts. */
   proRules?: string
   cash: number
+  /** Of all computer players: easy, medium or hard. Else one is this and the next one that. */
+  level?: string
   /** Orders in a frame. */
   pace: number
   seed: number
@@ -85,6 +88,8 @@ export interface Report {
   differs: number | null
   /** He has left the game before its end. */
   hasLeft: boolean
+  /** The game was over in this frame, before the end that was planned: one side was left. */
+  over: number | null
   roundTrip: number
   orders: number
   /** Bytes of the packets alone. */
@@ -93,7 +98,7 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'settings'; text: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'settings'; text: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
@@ -186,7 +191,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       if (isHost) {
         for (let slot = people; slot < USUAL_SLOTS; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         for (let slot = people; slot < people + computers; slot++) {
-          line.tell({ kind: 'set', place: slot, name: 'level', value: ['easy', 'medium', 'hard'][slot % 3]! })
+          line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
           if (options.isTeams) line.tell({ kind: 'set', place: slot, name: 'team', value: String(slot % 2) })
         }
         for (const [name, value] of Object.entries(gameValues(options))) line.tell({ kind: 'set', place: GAME, name, value })
@@ -219,7 +224,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (options.keeps && entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: [...entry.bytes] }) })
     return entries
   }
-  const network = G.TheNetwork
+  const network = G.TheNetwork, draws = network && new Draws()
   let dump = null as XferNetwork | null, person = null as Person | null
   let hasLeft = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
@@ -241,6 +246,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     else if (event.kind === 'differs' && differs === null) {
       // The dump ends with each field of a frame that nobody has reached yet.
       differs = event.frame
+      if (draws) say({ kind: 'draws', text: String(draws) })
       last = Math.min(last, (Math.floor(differs / 300) + 2) * 300)
     }
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
@@ -305,6 +311,16 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   /** In the first rounds the engine loads the map. */
   const dueNow = (): number => (!network ? line.due(performance.now(), MOST) : network.isInGame() ? network.framesDue() : 1)
   let isDone = false
+  const finish = (over: number | null = null): void => {
+    if (isDone) return
+    dump?.finish()
+    dump = null
+    isDone = true
+    letGo(performance.now())
+    say({ kind: 'done', report: {
+      ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+    } })
+  }
   for (;;) {
     line.step()
     const now = performance.now()
@@ -339,17 +355,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
           hasLeft = true
           line.leave()
         }
-        if ((frame >= last || hasLeft) && !isDone) {
-          dump?.finish()
-          dump = null
-          isDone = true
-          letGo(now)
-          say({ kind: 'done', report: {
-            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, changes, differs, hasLeft, roundTrip: Math.round(line.roundTrip), orders, sent, got,
-          } })
-        }
+        if (frame >= last || hasLeft) finish()
         if (hasLeft) for (;; await breathe(10)) line.step()
       }
+      if (network && frame > 0 && !network.isInGame()) finish(frame)
     }
     // Whoever has had enough goes on without him.
     if (held && slot >= 0 && now - heldSince > patience * 1000) {

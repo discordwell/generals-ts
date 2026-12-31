@@ -787,6 +787,7 @@ export class AIGroup extends Snapshot {
       }
     }
 
+    const groundPath = this.keepGroundPath()!
     const columnFactor = [0, 0, 0, 0, 0]
     const layer = G.TheTerrainLogic!.getLayerForDestination(pos)
     for (let theUnit = iter2.first(); theUnit; theUnit = iter2.next()) {
@@ -799,7 +800,7 @@ export class AIGroup extends Snapshot {
 
       const path: Coord3D[] = []
       let node: PathNode | null = startNode
-      let previousNode = this.m_groundPath.getFirstNode()!
+      let previousNode = groundPath.getFirstNode()!
       const prevPos = theUnit.getPosition()!.clone()
       while (node) {
         const dest = node.getPosition()!.clone()
@@ -897,7 +898,15 @@ export class AIGroup extends Snapshot {
       path.push(dest)
       ai.aiFollowPath(path, null, cmdSource)
     }
+    this.m_groundPath = groundPath
     return true
+  }
+
+  /** While units are sent along the path nothing throws it away. An order can take its unit out of the group, and then recompute() does: the C++ crashes there. */
+  private keepGroundPath(): Path | null {
+    const { m_groundPath } = this
+    this.m_groundPath = null
+    return m_groundPath
   }
 
   /** Move to given position(s) */
@@ -944,6 +953,7 @@ export class AIGroup extends Snapshot {
       }
     }
 
+    const groundPath = this.keepGroundPath()
     // Move.
     for (let i = this.m_memberList.first; i; i = i.next) {
       if (i.obj.isDisabledByType(DisabledType.DISABLED_HELD)) {
@@ -987,6 +997,7 @@ export class AIGroup extends Snapshot {
         ai.aiMoveToPosition(dest, cmdSource)
       }
     }
+    this.m_groundPath = groundPath
   }
 
   /** Internal function for moving a group of vehicles as a column. */
@@ -1193,6 +1204,7 @@ export class AIGroup extends Snapshot {
       }
     }
 
+    const groundPath = this.keepGroundPath()!
     const columnFactor = [0, 0, 0, 0, 0]
     const layer = G.TheTerrainLogic!.getLayerForDestination(pos)
     for (let theUnit = iter2.first(); theUnit; theUnit = iter2.next()) {
@@ -1205,7 +1217,7 @@ export class AIGroup extends Snapshot {
 
       const path: Coord3D[] = []
       let node: PathNode | null = startNode
-      let previousNode = this.m_groundPath.getFirstNode()!
+      let previousNode = groundPath.getFirstNode()!
       const prevPos = theUnit.getPosition()!.clone()
       while (node) {
         const dest = node.getPosition()!.clone()
@@ -1296,6 +1308,7 @@ export class AIGroup extends Snapshot {
       path.push(dest)
       ai.aiFollowPath(path, null, cmdSource)
     }
+    this.m_groundPath = groundPath
     return true
   }
 

@@ -2,24 +2,27 @@
  * The robot of judge/netplayer.ts inside a real page: the whole game runs with its windows, drawing and pace, and this gives orders, keeps the dump and measures. tools/netrobot.ts bundles it, with the page's own engine in place of
  * src/engine/all.ts, and puts it into the worker while the page is in the room.
  */
-import { G, NAMEKEY, NetworkFile, orderToBytes } from '../src/engine/all.ts'
+import { G, NAMEKEY, NetworkFile, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
 import type { Client } from '../src/net/client.ts'
+import type { FrameChange, FrameEntry, Line } from '../src/net/line.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 import { Dice } from './dice.ts'
+import { Draws } from './draws.ts'
 import { XferNetwork } from './netdump.ts'
 import type { PlayerOptions, Report } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
-export interface News { frame: number; dump: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+export interface News { frame: number; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
 
 const PERIOD = 1000 / 30
 const NOTICED = 100
 
 export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
-  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, roundTrip: 0, orders: 0, sent: 0, got: 0 }
-  let text = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
+  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
+  const draws = new Draws()
+  let text = '', drawn = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
   let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
@@ -62,6 +65,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     const difference = G.TheNetwork!.sawCRCMismatch() && report.differs === null
     if (difference) {
       report.differs = NetworkFile.difference!.frame
+      drawn = String(draws)
       last = Math.min(last, (Math.floor(report.differs / 300) + 2) * 300)
     }
     if (frame === last) {
@@ -86,9 +90,12 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       report.hasLeft = true
       G.TheLAN!.QuitGame()
     }
-    if (frame < last && !report.hasLeft) return
+    if (frame >= last || report.hasLeft) finish()
+  }
+  function finish(): void {
+    if (isDone) return
     isDone = true
-    dump.finish()
+    dump?.finish()
     look()
     const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
     Object.assign(report, { slot: client.slot, roundTrip: Math.round(client.roundTrip), logic: [at(times, 0.5), at(times, 0.95), at(times, 1)], steps: { middle: at(steps, 0.5), most95: at(steps, 0.95), most: at(steps, 1) } })
@@ -122,13 +129,53 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
 
   return () => {
     const { room } = client
-    const news: News = { frame, dump: text, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
-    text = ''
+    if (frame > 0 && !isPlaying() && !isDone) {
+      report.over = frame
+      finish()
+    }
+    const news: News = { frame, dump: text, draws: drawn, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    text = drawn = ''
     if (room?.phase === 'room' && room.me < SLOTS) {
       const { isReady, values } = room.seats[room.me]!
       if (isTeams && values.get('team') !== String(room.me % 2)) G.TheLAN!.RequestChoice(room.me, 'team', room.me % 2)
       else if (!isReady) G.TheLAN!.RequestAccept()
     }
+    return news
+  }
+}
+
+export interface Stream { settings: string; frames: ({ slot: number; bytes: string } | FrameChange)[][] }
+
+/** Plays the orders of a game again, from the main menu, as the player of a slot and as fast as it goes, without a relay. */
+export function playAgain({ settings, frames }: Stream, slot: number, { last, detail, every }: Pick<PlayerOptions, 'last' | 'detail' | 'every'>): () => News {
+  const logic = G.TheGameLogic!, info = new SkirmishGameInfo()
+  info.init()
+  info.clearSlotList()
+  info.reset()
+  info.enterGame()
+  if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
+  const line: Line = {
+    slot, delay: 33, due: () => 1, wait: () => 0, time: () => frame, send() {}, ran() {}, loaded() {}, chat() {}, askPause() {}, leave() {}, events: () => [],
+    take: frame => frames[frame - 1]?.map((entry): FrameEntry => ('change' in entry ? entry : { slot: entry.slot, bytes: Uint8Array.from(atob(entry.bytes), letter => letter.charCodeAt(0)) })) ?? (frame <= last ? [] : null),
+  }
+  let text = '', frame = 0, isDone = false
+  const dump = new XferNetwork(piece => { text += piece }, detail, every)
+  const draws = new Draws()
+  const update = logic.UPDATE.bind(logic)
+  logic.UPDATE = () => {
+    const before = logic.getFrame()
+    update()
+    if (isDone || !G.TheNetwork?.isInGame() || logic.getFrame() === 0 || logic.getFrame() === before) return
+    frame = logic.getFrame()
+    dump.frame()
+    if (frame < last) return
+    isDone = true
+    dump.finish()
+  }
+  startNetworkGame(info, slot, line)
+  return () => {
+    const news: News = { frame, dump: text, draws: isDone ? String(draws) : '', report: null, isInRoom: false, isPlaying: !isDone }
+    text = ''
     return news
   }
 }

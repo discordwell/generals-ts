@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
   AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CRC_RECALC, G, GameLogicRandomValue, GameMessage_Type, HeadlessGameEngine,
-  KEYNAME, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, type Player, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
+  KEYNAME, Matrix3D, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, type Player, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
   StaticGameLODLevel, Version, XferDisk, REPAIRS,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
@@ -342,7 +342,10 @@ class Hands {
       RandomValue.TheJudgeDrawLog = log
       RandomValue.TheJudgeLogicDraws--
     }
-    const { all, extent } = worldNow(), own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
+    const { all, extent } = worldNow()
+    // A picture asks those whom it shows how they roll and lean.
+    if (dice.chance(0.5)) for (const object of dice.some(all, 40)) object.getDrawable()?.applyPhysicsXform(new Matrix3D())
+    const own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
     if (dice.chance(0.05)) {
       G.TheInGameUI!.deselectAllDrawables()
       for (const object of dice.some(own, dice.chance(0.6) ? 1 : 12)) G.TheInGameUI!.selectDrawable(object.getDrawable())
