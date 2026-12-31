@@ -52,8 +52,11 @@ export class FramePacer {
   /** Does each round draw one picture and run one frame of the logic? Films, fast forward and fades count pictures, and so does what scripts do with the camera. */
   isCoupled(): boolean {
     const view = G.TheTacticalView!
+    const filter = view.getViewFilterType()
+    // Black and white leaves FT_NULL_FILTER behind when it has faded out.
+    const isFiltered = filter !== FilterTypes.FT_VIEW_DEFAULT && filter !== FilterTypes.FT_NULL_FILTER
     return !this.m_between || G.TheNetwork !== null || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() || G.TheScriptEngine!.isTimeFast() ||
-      G.TheDisplay!.isMoviePlaying() || view.getViewFilterType() !== FilterTypes.FT_VIEW_DEFAULT || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
+      G.TheDisplay!.isMoviePlaying() || isFiltered || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
   /** Before each round: so much time has passed since the last one. */
