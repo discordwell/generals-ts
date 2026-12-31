@@ -167,11 +167,16 @@ export class Network extends SubsystemInterface {
     }
   }
 
-  /** Before each frame of the logic: hands over the player's orders and fetches those of the frame. */
-  override update(): void {
-    this.m_frameDataReady = false
+  /** In each round, also when no frame is due: hands over the player's orders and hears what has happened. */
+  liteupdate(): void {
     this.GetCommandsFromCommandList()
     this.readEvents()
+  }
+
+  /** Before each frame of the logic: fetches the orders of the frame. */
+  override update(): void {
+    this.m_frameDataReady = false
+    this.liteupdate()
     if (this.m_localStatus === 'PREGAME' && this.m_isLoaded) this.m_localStatus = 'INGAME'
     if (this.m_localStatus === 'INGAME') {
       const entries = this.m_nextFrame ?? this.m_line.take(this.m_lastFrame + 1)

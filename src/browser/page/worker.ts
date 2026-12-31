@@ -339,10 +339,13 @@ function frame(now: number, screenStep: number): boolean {
   return true
 }
 
-/** A game over a network does not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
+/** A game over a network and its room do not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
 const UNSEEN = 100
+let lastUnseen = 0
 setInterval(() => {
-  if (!engine || !G.TheNetwork || performance.now() - last < UNSEEN) return
+  const now = performance.now()
+  if (!engine || !(G.TheNetwork ?? G.TheLAN) || now - last < UNSEEN || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
+  lastUnseen = now
   try {
     engine.serviceWindowsOS()
     engine.updateUnseen()

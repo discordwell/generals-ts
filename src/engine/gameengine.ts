@@ -305,6 +305,7 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheAudio!.UPDATE()
     G.TheGameClient!.UPDATE()
     G.TheMessageStream!.propagateMessages()
+    if (frames === 0) G.TheNetwork?.liteupdate()
 
     this.updateLogic(frames, false)
   }
@@ -313,6 +314,7 @@ export abstract class GameEngine extends SubsystemInterface {
   updateUnseen(): void {
     if (!G.TheNetwork?.isInGame() || this.m_wait) return this.update() // Also while its map loads.
     G.TheAudio!.UPDATE()
+    G.TheNetwork.liteupdate()
     this.updateLogic(G.TheNetwork.framesDue(), true)
   }
 
