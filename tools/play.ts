@@ -17,6 +17,7 @@
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
 //   --draw new        with ?draw=new behind the address of the page: a worker of its own draws (src/browser/page/picture.ts)
+//   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts), with --draw new
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
@@ -74,6 +75,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   maps?: string
   /** Who draws, a word of the page's address: 'new' is src/browser/page/picture.ts. */
   draw?: string | undefined
+  /** What of the better graphics is on, as in src/rust/enhance.ts: 213 */
+  enhance?: string | undefined
   /** 16 bytes, by which the relay knows this player again. */
   token?: number[]
   /** What the page and the worker say. */
@@ -233,10 +236,11 @@ async function describeScreen(seconds: number): Promise<string> {
   return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const address = new URL(plain)
   if (draw) address.searchParams.set('draw', draw)
+  if (enhance) address.searchParams.set('enhance', enhance)
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
@@ -444,6 +448,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       fast: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
       draw: { type: 'string' },
+      enhance: { type: 'string' },
       pictures: { type: 'string', default: '30' },
       settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },
@@ -457,7 +462,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], draw: values.draw, pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], draw: values.draw, enhance: values.enhance, pictures: Number(values.pictures),
     ...(values.maps && { maps: values.maps }), settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1

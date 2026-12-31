@@ -11,6 +11,8 @@ export interface CompareOrder extends Place {
   /** The ground too, and shadows */
   isWhole: boolean
   shadows: (typeof SHADOWS)[number]
+  /** src/rust/enhance.ts */
+  enhance: number
   /** How far the camera stands from the ten units */
   shots: { rounds: number; distance: number; pitch: number; angle: number }[]
 }
@@ -67,6 +69,7 @@ function compare(data: CompareOrder): Compared[] {
     drawing.setGround(ground(Engine, intake))
   }
   drawing.setShadows(data.shadows)
+  drawing.setEnhance(data.enhance)
 
   const answers: Compared[] = []
   for (const { rounds, ...from } of data.shots) {

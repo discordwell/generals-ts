@@ -10,6 +10,7 @@ export class CratePlayer implements CrateHere {
   /** How many of its units are in the picture. */
   visible = 0
   private isNew = true
+  private enhance = 0
 
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) { this.drawing = new Drawing(gl, module) }
 
@@ -18,12 +19,13 @@ export class CratePlayer implements CrateHere {
     this.drawing.tell(TOLD[what]!, number, bytes)
   }
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.drawing.addTexture(number, texture, isFlat, filters) }
-  draw(stage: number, view: Float32Array): void {
-    let isSame = !this.isNew
+  draw(stage: number, view: Float32Array, enhance: number): void {
+    let isSame = !this.isNew && enhance === this.enhance
     for (let i = 0; i < 32 && isSame; i++) isSame = this.begun[i] === view[i]
     if (!isSame) {
       this.begun.set(view)
       this.isNew = false
+      this.drawing.setEnhance(this.enhance = enhance)
       this.visible = this.drawing.begin(view)
     }
     this.drawing.drawPart(stage)

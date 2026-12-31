@@ -32,6 +32,10 @@ const keep = (list: number[], value: number): void => { if (list.push(value) > K
 let pictures = 60
 link.on<number>('pictures', wanted => void (pictures = wanted))
 
+/** What of the better graphics is on: src/rust/enhance.ts */
+let enhance = 0
+link.on<number>('enhance', wanted => void (enhance = wanted))
+
 /** So much of what it is too early or too late is made up for in each second, in seconds. */
 const PULL = 4
 
@@ -81,11 +85,12 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     lastTick = now
     const { time } = player.tape ?? {}
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    if (time && !isSettled && ++ticks % Math.max(1, Math.floor(1000 / step / (pictures * 0.9))) === 0) {
+    if (time && (!isSettled || player.enhance !== enhance) && ++ticks % Math.max(1, Math.floor(1000 / step / (pictures * 0.9))) === 0) {
       const gap = Math.max(1, Math.min(at - before, 250))
       const wanted = time.beyond > 0 ? 0.6 * time.step : Math.min(gap + late, 400)
       behind += (wanted - behind) * Math.min(1, PULL * passed / 1000)
       const phase = Math.max(0, Math.min(1 + (now - behind - at) / gap, 1 + time.beyond * time.step / gap))
+      player.enhance = enhance
       player.draw(phase)
       isSettled = phase >= 1 && time.beyond === 0 || now > at + 1000
       keep(times.pictures, performance.now() - now)

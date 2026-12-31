@@ -4,7 +4,7 @@ import { IdleCard } from '../idlecard.ts'
 import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
 import type { ToDrawing, ToModels } from './field-models.ts'
 
-export interface ToDraw { canvas: OffscreenCanvas; wasm: ArrayBuffer; port: MessagePort; isCardIdle: boolean }
+export interface ToDraw { canvas: OffscreenCanvas; wasm: ArrayBuffer; port: MessagePort; isCardIdle: boolean; enhance: number }
 export interface Scene {
   units: number
   shadows: (typeof SHADOWS)[number]
@@ -187,6 +187,7 @@ self.onmessage = async ({ data }: MessageEvent<ToDraw | Order>) => {
     const gl = idle?.gl ?? canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true, powerPreference: 'high-performance' })
     if (!gl) throw new Error('There is no WebGL 2 in a worker.')
     drawing = new Drawing(gl, new WebAssembly.Module(data.wasm))
+    drawing.setEnhance(data.enhance)
     port.onmessage = hear
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
     await ready

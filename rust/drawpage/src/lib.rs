@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use draw::enhance::Enhance;
 use draw::format::{Plain, rows};
 use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
@@ -82,6 +83,12 @@ pub extern "C" fn set_ground() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn set_shadows(way: u32) {
     with(|scene, _| scene.shadows = if way == 0 { Shadows::None } else { Shadows::Volumes });
+}
+
+/// What of the better graphics is on: enhance.rs
+#[unsafe(no_mangle)]
+pub extern "C" fn set_enhance(number: u32) {
+    with(|scene, _| scene.enhance = Enhance::of(number));
 }
 
 /// The block is a frame of the logic (format.rs).

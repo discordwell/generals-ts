@@ -1,6 +1,9 @@
 // Which engine plays: the one in TypeScript (src/engine), or with ?rust in the address of the page the one in Rust (rust/). This is the only place of the page that knows of two. Each runs in a worker of its own,
 // worker.ts here and src/rust/page.ts there, and both have the same letters with the page.
 
+import { enhanceFrom, MOST } from '../../rust/enhance.ts'
+import type { Settings } from './settings.ts'
+
 declare const WORKER: string
 declare const PICTURE: string
 /** Null when the page was built without the engine in Rust. */
@@ -19,8 +22,14 @@ export function engineWorker(): Worker {
   return new Worker(script, { type: 'module' })
 }
 
-/** With ?draw=new a worker of its own draws (picture.ts). Else null, and the engine's worker does it. */
-export function pictureWorker(): Worker | null {
+/** With ?draw=new, or for the better graphics, a worker of its own draws (picture.ts). Else null, and the engine's worker does it. */
+export function pictureWorker(isEnhanced: boolean): Worker | null {
   const words = new URLSearchParams(location.search)
-  return words.get('draw') === 'new' && !words.has('rust') ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
+  return (isEnhanced || words.get('draw') === 'new') && !words.has('rust') ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
+}
+
+/** What of the better graphics is on (src/rust/enhance.ts), as the player has chosen, or as ?enhance=213 in the address says, for whoever tries one of them. */
+export function enhanceOf({ graphics }: Settings): number {
+  const words = new URLSearchParams(location.search)
+  return words.has('enhance') ? enhanceFrom(words.get('enhance')!) : graphics === 'enhanced' ? MOST : 0
 }

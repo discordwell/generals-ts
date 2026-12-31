@@ -7,7 +7,7 @@ import { type Link, linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
-import { engineWorker, pictureWorker } from './engine.ts'
+import { engineWorker, enhanceOf, pictureWorker } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
@@ -253,7 +253,7 @@ function play(more: Partial<Start> = {}): void {
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
   }
   void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
-  const painter = pictureWorker()
+  const painter = pictureWorker(enhanceOf(settings) > 0)
   const brush = painter && linkTo(painter)
   let isPainted = true
   brush?.on<string>('failed', message => hasEnded || end({ message: 'The game stopped with an error.', details: message }))
@@ -363,6 +363,7 @@ function play(more: Partial<Start> = {}): void {
     full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })
     brush?.send('pictures', settings.pictures)
+    brush?.send('enhance', enhanceOf(settings))
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
   }
   applySettings()

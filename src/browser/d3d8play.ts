@@ -18,7 +18,7 @@ export interface CrateHere {
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. */
-  draw(stage: number, view: Float32Array): void
+  draw(stage: number, view: Float32Array, enhance: number): void
 }
 
 /** What goes farther from one tape to the next was put there and did not move. */
@@ -98,6 +98,8 @@ export class Player {
   readonly counts = { draws: 0, moved: 0, movedVertices: 0, written: 0 }
   /** Null: nobody asks it for anything. */
   crate: CrateHere | null = null
+  /** What of the better graphics is on in the next picture: src/rust/enhance.ts */
+  enhance = 0
 
   constructor(screen: Screen, give: (used: ToEngine['returned']) => void) {
     this.d3d = new Direct3D8(screen)
@@ -512,7 +514,7 @@ export class Player {
           isBeside = (word & 255) === OP.BESIDE
           break
         case OP.WORLD:
-          if (!isUnseen && this.crate) (device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0))))
+          if (!isUnseen && this.crate) (device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance))
           break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::enhance::Enhance;
 use crate::format::{FLIES, Frame};
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
@@ -151,6 +152,7 @@ pub struct Scene {
     pub weather: Weather,
     pub ground: Option<Ground>,
     pub shadows: Shadows,
+    pub enhance: Enhance,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -223,6 +225,7 @@ impl Scene {
             weather: Weather::default(),
             ground: None,
             shadows: Shadows::None,
+            enhance: Enhance::default(),
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],

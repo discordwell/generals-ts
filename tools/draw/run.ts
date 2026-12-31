@@ -4,6 +4,7 @@
 //        ten kinds of units drawn by the TypeScript engine and by the crate: NAME-engine.png, NAME-crate.png and NAME-difference.png, and how much they differ
 //        --ground            also the ground below them
 //        --shadows volumes   and their shadows
+//        --enhance 213       what of the better graphics is on in the crate's: src/rust/enhance.ts. For field too
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
 //        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
 //        --pictures 120      so many for each line of the table; --shadows none only without them
@@ -24,6 +25,7 @@ import { chromium, type Page } from 'playwright'
 import { writePng } from '../../judge/png.ts'
 import { findGames } from '../../src/browser/page/folders.ts'
 import { SHADOWS } from '../../src/rust/drawing.ts'
+import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { sendFile, serve } from '../page.ts'
 import { builtDrawing } from '../rust/built.ts'
 import type { Compared, CompareOrder } from './compare.ts'
@@ -33,7 +35,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
@@ -65,7 +67,7 @@ const wasm = builtDrawing() ?? nothing()
 async function compare(): Promise<void> {
   const { page, games, close } = await open()
   const order: Omit<CompareOrder, 'wasm'> = {
-    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'],
+    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'], enhance: enhanceFrom(values.enhance),
     shots: [{ rounds: 40, distance: 260, pitch: 38, angle: 0 }, { rounds: 5, distance: 130, pitch: 30, angle: 60 }, { rounds: 5, distance: 420, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {
@@ -143,7 +145,7 @@ async function field(): Promise<void> {
   const page = await browser.newPage({ viewport: { width, height: height + 40 } })
   page.on('console', message => console.log(message.text()))
   page.on('pageerror', error => console.log(String(error)))
-  const words = new URLSearchParams({ measure: '', size: `${width}x${height}`, ...(values.map && { map: values.map }), ...(values['idle-card'] && { idle: '' }) })
+  const words = new URLSearchParams({ measure: '', size: `${width}x${height}`, enhance: values.enhance, ...(values.map && { map: values.map }), ...(values['idle-card'] && { idle: '' }) })
   await page.goto(`${address}?${words}`)
   await page.waitForFunction(() => (typeof renderer !== 'undefined') || (typeof failure !== 'undefined'), null, { timeout: 300_000 })
   const failed = await page.evaluate(() => (typeof failure === 'undefined' ? null : failure))

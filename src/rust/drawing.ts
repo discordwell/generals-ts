@@ -14,6 +14,7 @@ interface Exports {
   set_weather(): number
   set_ground(): number
   set_shadows(way: number): void
+  set_enhance(number: number): void
   take_frame(): number
   draw(): number
   begin(): number
@@ -57,7 +58,7 @@ export class Drawing {
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
     const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
     this.crate = crate = instance.exports as unknown as Exports
-    if (!crate.draw_part) throw new Error('The crate that draws is an older one.')
+    if (!crate.set_enhance) throw new Error('The crate that draws is an older one.')
     crate._initialize?.()
   }
 
@@ -117,6 +118,8 @@ export class Drawing {
     if (!this.crate.set_ground()) throw new Error('This is no ground.')
   }
   setShadows(way: (typeof SHADOWS)[number]): void { this.crate.set_shadows(SHADOWS.indexOf(way)) }
+  /** What of the better graphics is on: enhance.ts */
+  setEnhance(number: number): void { this.crate.set_enhance(number) }
   /** A block of format.rs */
   takeFrame(block: Uint32Array): void {
     this.put(block)
