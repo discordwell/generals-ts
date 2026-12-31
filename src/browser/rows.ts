@@ -1,8 +1,9 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref, type RenderObjClass, type Rows, type RTS3DScene,
-  MAP_XY_FACTOR, PathfindLayerEnum, type SegmentedLineClass, ShaderClass, ShadowType, type SnowManager, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, type W3DProjectedShadow, W3DVolumetricShadow, WW3D,
+  type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
+  type RenderObjClass, type Rows, type RTS3DScene, MAP_XY_FACTOR, PathfindLayerEnum, type SegmentedLineClass, ShaderClass, ShadowType, type SnowManager, shroudStatusOf, Stage, StealthLookType, type TextureClass,
+  TextureClass as Texture, Vector3, type W3DDynamicLight, type W3DProjectedShadow, W3DVolumetricShadow, WW3D, type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -61,10 +62,13 @@ export class CrateRows implements Rows {
     // An enemy who is hidden and was found shines alone, without the rest of him.
     if (draw && draw.getSecondMaterialPassOpacity() !== 0 && draw.getStealthLook() === StealthLookType.STEALTHLOOK_VISIBLE_DETECTED) return false
     if ((robj as unknown as { CurMotionMode?: number }).CurMotionMode! > Animatable3DObjClass_SINGLE_ANIM) return false // several animations in one
-    if (this.models.know(robj, draw).look === null) return false
+    if (this.models.know(robj, draw?.getTemplate() ?? null).look === null) return false
     this.taken.push(robj)
     return true
   }
+
+  learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean { return this.models.know(robj, thing, isHeld).look !== null }
+  learnAnimation(robj: RenderObjClass, anim: HAnimClass): void { this.models.animation(robj.Crate_Model as Known, anim) }
 
   write(): void {
     const { taken, writer, tape, models } = this

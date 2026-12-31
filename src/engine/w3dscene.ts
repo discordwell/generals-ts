@@ -164,6 +164,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
   protected m_numPotentialOccluders = 0
   protected m_numPotentialOccludees = 0
   protected m_numNonOccluderOrOccludee = 0
+  /** Not in the C++: what Visibility_Check has found in sight and nobody else draws. Of thousands of objects these are few, or with the crate nearly none. */
+  private readonly m_others: RenderObjClass[] = []
 
   protected m_camera: CameraClass | null = null
 
@@ -249,6 +251,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     this.m_numPotentialOccludees = 0
     this.m_translucentObjectsCount = 0
     this.m_numNonOccluderOrOccludee = 0
+    this.m_others.length = 0
 
     const TheGlobalData = G.TheWritableGlobalData!
     const { TheGameLogic } = G
@@ -272,6 +275,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         const robj = it.Peek_Obj()
         if (robj.Is_Force_Visible()) {
           robj.Set_Visible(true)
+          this.m_others.push(robj)
           continue
         }
         const lagging = robj.Leader?.m_isLagging ? robj.Leader : null
@@ -306,6 +310,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
           if (showBehindBuildingMarkers) this.queueForOcclusion(robj, draw, drawInfo, currentFrame)
         }
         robj.Set_Visible(true)
+        this.m_others.push(robj)
       }
     }
 
@@ -638,6 +643,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     this.m_potentialOccluders.length = this.m_numPotentialOccluders = 0
     this.m_potentialOccludees.length = this.m_numPotentialOccludees = 0
     this.m_nonOccludersOrOccludees.length = this.m_numNonOccluderOrOccludee = 0
+    this.m_others.length = 0
   }
   protected override Customized_Render(rinfo: RenderInfoClass): void {
     const lockDirtyStuff = new StDrawableDirtyStuffLocker()
@@ -675,10 +681,10 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     if (isRegular) Crate.rows?.write()
 
     this.gatherLights()
-    for (it.First(this.RenderList); !it.Is_Done(); ) {
-      const robj = it.Peek_Obj()
-      it.Next() // advance to next object in case this one gets deleted during renderOneObject().
-      if (!robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP || (isRegular && robj.In_Crate)) continue
+    if (isMirror) for (it.First(this.RenderList); !it.Is_Done(); it.Next()) this.m_others.push(it.Peek_Obj())
+    for (const robj of this.m_others) {
+      // One before it may have taken it out of the scene.
+      if (robj.Peek_Scene() !== this || !robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP) continue
       const drawInfo = drawableInfoOf(robj)
       // Almost all objects are drawn later, from the lists of Visibility_Check.
       if (drawInfo && drawInfo.m_drawable && drawInfo.m_flags & (ERF_DELAYED_RENDER | ERF_POTENTIAL_OCCLUDER | ERF_IS_NON_OCCLUDER_OR_OCCLUDEE)) continue

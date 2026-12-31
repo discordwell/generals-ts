@@ -145,7 +145,7 @@ export class Intake extends CrateModels {
   /** All that is seen of an object of the scene. Null for what is no model. */
   row(robj: RenderObjClass): UnitRow | null {
     const { Engine } = this
-    const known = this.know(robj, this.drawable(robj))
+    const known = this.know(robj, this.drawable(robj)?.getTemplate() ?? null)
     if (known.look === null) return null
     const { Row } = robj.Get_Transform()
     const scale = Math.hypot(Row[0]!, Row[4]!, Row[8]!) || 1
@@ -173,7 +173,7 @@ export class Intake extends CrateModels {
     }
     return {
       place: [Row[3]!, Row[7]!, Row[11]!], turn: [X, Y, Z, W], scale, look: known.look, animation: this.animation(known, motion), frame, hidden: hidden >>> 0,
-      treads: [treadOf(known.treads[0]), treadOf(known.treads[1])], house: Math.max(0, this.house(robj.Get_ObjectColor())), controls,
+      treads: [treadOf(known.treads[0]), treadOf(known.treads[1])], house: this.house(robj.Get_ObjectColor()), controls,
     }
   }
 

@@ -2,7 +2,7 @@
 // game can build, and of what the scripts of the map can make, are read before that, in the colours of the players and with their textures, in time that is left over. No result can tell when a file was read.
 
 import {
-  Clock, G, MAX_COMMANDS_PER_SET, ModuleData, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, ThingTemplate, TimeOfDay, W3DDisplay, WeaponTemplate,
+  Clock, Crate, G, MAX_COMMANDS_PER_SET, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, ThingTemplate, TimeOfDay, W3DDisplay, WeaponTemplate,
   WeaponTemplateSet, Weather, WW3D,
 } from './all.ts'
 
@@ -40,9 +40,15 @@ function* readTextures(model: RenderObjClass): Generator<void> {
   for (let i = 0; i < model.Get_Num_Sub_Objects(); i++) yield* readTextures(model.Get_Sub_Object(i)!)
 }
 
+/** Whether the engine will turn or move bones of this model itself: turrets, barrels and wheels. */
+function willHold(model: RenderObjClass, data: ModuleData, state: ModelConditionInfo): boolean {
+  if (state.m_turrets.some(turret => turret.m_turretAngleNameKey !== NameKeyType.NAMEKEY_INVALID || turret.m_turretPitchNameKey !== NameKeyType.NAMEKEY_INVALID) || state.m_weaponRecoilBoneName.some(name => name !== '')) return true
+  return Object.entries(data).some(([name, bone]) => name.endsWith('BoneName') && typeof bone === 'string' && bone !== '' && model.Get_Bone_Index(bone) > 0)
+}
+
 /** What the first drawable of this kind makes ready: W3DModelDrawModuleData.validateStuffForTimeAndWeather, and then what W3DModelDraw.setModelState creates in the colour of its player, if that is known.
- * `known` has what was read already. */
-function* readModels(thing: ThingTemplate, playerColor: number | null, known: Set<string>): Generator<void> {
+ * `known` has what was read already, `learnt` what of it the crate draws. */
+function* readModels(thing: ThingTemplate, playerColor: number | null, known: Set<string>, learnt: Set<string>): Generator<void> {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const info = thing.getDrawModuleInfo()
   const scale = thing.getAssetScale()
@@ -59,14 +65,22 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
         const model = state.readFiles(scale)
         WW3D.Set_Thumbnail_Enabled(false)
         yield
-        if (model) yield* readTextures(model)
+        if (model && Crate.rows?.learn(model, thing, willHold(model, data, state))) {
+          learnt.add(files)
+          yield
+          for (const animation of state.m_animations) {
+            const handle = animation.getAnimHandle()
+            if (handle) Crate.rows.learnAnimation(model, handle)
+            yield
+          }
+        } else if (model) yield* readTextures(model)
       }
       const colored = `${state.m_modelName} ${scale} ${color} in colour`
       if (playerColor === null || state.m_modelName === '' || known.has(colored)) continue
       known.add(colored)
       const model = W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(state.m_modelName, scale, color)
       yield
-      if (model) yield* readTextures(model)
+      if (model && !learnt.has(files)) yield* readTextures(model)
     }
   }
 }
@@ -110,7 +124,7 @@ function* namesInScripts(): Generator<[string, Player | null]> {
 function* readFiles(): Generator<boolean> {
   const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
   const things: { thing: ThingTemplate; color: number | null }[] = []
-  const known = new Set<string>()
+  const known = new Set<string>(), learnt = new Set<string>()
   const add = (thing: ThingTemplate | null, color: number | null): void => {
     const key = `${color} ${thing?.getName()}`
     if (!thing || known.has(key)) return
@@ -130,7 +144,7 @@ function* readFiles(): Generator<boolean> {
     for (; at < things.length; at++) {
       if (at === objects) first = things.length
       const { thing, color } = things[at]!
-      for (const _ of readModels(thing, color, known)) yield at < first
+      for (const _ of readModels(thing, color, known, learnt)) yield at < first
       const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
       for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
     }

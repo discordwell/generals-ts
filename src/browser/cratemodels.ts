@@ -1,9 +1,9 @@
 // Models, their animations and their pictures, as the engine has them in its memory, in the form that the crate rust/draw takes. Each is written when something is seen that has it, and has a number from then on.
 
 import {
-  AABoxClass, type Animatable3DObjClass, Build_Quaternion, type Drawable, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
-  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, RenderObjClass_Material_Override, ShadowType, type TextureClass, type ThingTemplate, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
+  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
+  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, RenderObjClass_Material_Override, ShadowType, type TextureClass, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -90,14 +90,15 @@ export class CrateModels {
   private trees(robj: RenderObjClass): HTreeClass | null { return (robj as Animatable3DObjClass).Get_HTree?.() ?? null }
 
   /** What the crate knows of such an object. It gets to know it now if it has never seen one. */
-  know(robj: RenderObjClass, draw: Drawable | null): Known {
+  know(robj: RenderObjClass, template: ThingTemplate | null, isHeld?: boolean): Known {
     const kept = robj.Crate_Model as Known | null, last = kept?.by === this ? kept : null
     const tree = last?.tree === null ? null : this.trees(robj)
     if (last && (last.isControlled || !tree?.Is_Held) && last.parts === robj.Get_Num_Sub_Objects()) return last
-    const template = draw?.getTemplate() ?? null, isControlled = tree?.Is_Held ?? false
-    // A model that was made for a colour or a size is called #COLOUR!SIZE!TEXTURE#NAME. The colour makes no other model here. The shadow is a matter of what it belongs to.
-    const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? template.getName() : ''
-    const key = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${robj.Get_Num_Sub_Objects()} ${isControlled} ${spot}`
+    // A model that was made for a colour or a size is called #COLOUR!SIZE!TEXTURE#NAME. The colour makes no other model here. A dark spot below it is a matter of what it belongs to.
+    const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? [template.getShadowTextureName(), template.getShadowSizeX(), template.getShadowSizeY(), template.getShadowOffsetX(), template.getShadowOffsetY()] : ''
+    const name = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${robj.Get_Num_Sub_Objects()} ${spot}`, held = `${name} held`
+    // One whose bones can be held does for one that nobody holds yet.
+    const isControlled = tree !== null && ((isHeld ?? tree.Is_Held) || this.known.has(held)), key = isControlled ? held : name
     let known = this.known.get(key)
     if (!known) this.known.set(key, (known = this.meet(robj, tree, isControlled, template)))
     robj.Crate_Model = known
@@ -303,14 +304,26 @@ export class CrateModels {
     return name.startsWith('zhc') ? this.palette.map(colour => (colour && manager.Recolor_Texture(plain, colour)) || plain) : [plain]
   }
 
-  /** The place of a colour in the palette, or -1 if there is no room for one more. The first one with it sends all pictures that take a colour once more. */
+  /**
+   * The place of a colour in the palette. With the first thing that has a new one the colours of all players of this game come too, since each time all pictures that take a colour have to be sent once more. When there is no
+   * room those of the games before go, and what is no player's gets none.
+   */
   house(colour: number): number {
     colour &= 0xffffff
     const known = this.palette.indexOf(colour)
-    if (known >= 0 || this.palette.length === HOUSES) return known
-    this.palette.push(colour)
+    if (known >= 0) return known
+    const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
+    const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).map(player => (isNight ? player.getPlayerNightColor() : player.getPlayerColor()) & 0xffffff)
+    const wanted = new Set([...this.palette, ...players, colour])
+    if (wanted.size > HOUSES) {
+      wanted.clear()
+      for (const one of [0, ...players, colour]) if (wanted.size < HOUSES) wanted.add(one)
+      if ([...wanted].every(one => this.palette.includes(one))) return 0
+      this.palette.length = 0
+    }
+    for (const one of wanted) if (!this.palette.includes(one)) this.palette.push(one)
     for (const { number, texture, name } of this.coloured) this.addSkin(this.layersOf(texture, name), this.filtersOf(texture), number)
-    return this.palette.length - 1
+    return Math.max(0, this.palette.indexOf(colour))
   }
 
   /** What the engine sets for a texture: WebGL's filters for smaller and for larger ones, and what is beyond the edges. */

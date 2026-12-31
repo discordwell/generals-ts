@@ -79,7 +79,7 @@ export class RowWriter {
       const part = known.treads[i]!, data = part < 0 ? null : (tree ? robj.Get_Sub_Object(part)! : robj).Get_User_Data()
       i16[2 * at + 20 + i] = data instanceof RenderObjClass_Material_Override ? Math.round(data.customUVOffset.X * 65536) : 0
     }
-    u32[at + 11] = (Math.max(0, models.house(robj.Get_ObjectColor())) | (set << 8) | (Math.round(glow * 255) << 16) | (marks << 24)) >>> 0
+    u32[at + 11] = (models.house(robj.Get_ObjectColor()) | (set << 8) | (Math.round(glow * 255) << 16) | (marks << 24)) >>> 0
     u32[at + 12] = id
     u32[at + 13] = 0
     const first = this.controls.length / CONTROL_WORDS

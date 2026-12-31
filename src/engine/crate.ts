@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -28,6 +28,13 @@ export interface Rows {
   takes(robj: RenderObjClass, draw: Drawable | null): boolean
   /** How all look that were taken. */
   write(): void
+  /**
+   * Before somebody is seen for the first time (readahead.ts): whether the crate will draw this model of this kind of thing, some of whose bones the engine will hold itself, or not. It gets it now then, and the engine needs none
+   * of the model's pictures.
+   */
+  learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean
+  /** An animation of a model that it has learnt. */
+  learnAnimation(robj: RenderObjClass, anim: HAnimClass): void
   /**
    * The crate draws the particles of these systems, as they are now. `box` is around all that is in sight. The answer: how many there are, and how many of those whose number on the screen has a limit. Null for a picture in which
    * it has no part.
