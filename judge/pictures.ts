@@ -69,6 +69,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
     const view = G.TheTacticalView as InstanceType<typeof W3DView>
     view.m_isCameraSlaved = on !== null // so that the camera is set anew with each frame
     if (on === null) view.forceRedraw()
+    ;(G.TheRadar as InstanceType<typeof Engine.W3DRadar>).m_reconstructViewBox = true // It looks at zoom and angle, which stay.
   }
   const build = W3DView.prototype.buildCameraTransform
   W3DView.prototype.buildCameraTransform = function (transform) {
