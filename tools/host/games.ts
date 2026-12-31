@@ -55,6 +55,8 @@ export async function handOutGames(folder: string, page: string): Promise<void> 
     const address = `${page}/${path}`
     openPage(share ? `${address}${address.includes('#') ? '' : '#'}${share.ticket()}` : address)
   }
+  // A fault with one file must not end the game that is on.
+  process.on('uncaughtException', console.error)
   say({ kind: 'ready', address: share?.address ?? '' })
   waiting.forEach(open)
 }

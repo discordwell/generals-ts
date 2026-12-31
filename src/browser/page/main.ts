@@ -13,7 +13,7 @@ import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
 import { missingLine, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
-import { gamesOfHost, readLast, rememberRead } from './hosted.ts'
+import { gamesOfHost, hasOwnFolder, keepOwnFolder, readLast, rememberRead } from './hosted.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
@@ -91,6 +91,7 @@ function openSettings(): void {
 element('choices').addEventListener('click', openSettings)
 element('change').querySelector('button')!.addEventListener('click', () => {
   dialog.close()
+  keepOwnFolder()
   void finder.choose(false)
 })
 if (/^Mac/.test(navigator.platform)) for (const key of dialog.querySelectorAll('dd')) key.textContent = key.textContent!.replace('Ctrl', '⌘')
@@ -374,7 +375,8 @@ async function takeFromHost(): Promise<boolean> {
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
-if (!(await takeFromHost())) await finder.findLast().catch(console.warn)
+if (hasOwnFolder()) await finder.findLast().catch(console.warn)
+if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast().catch(console.warn)
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
 if (wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())

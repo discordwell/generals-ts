@@ -24,6 +24,11 @@ export async function gamesOfHost(): Promise<Games | null> {
   return games
 }
 
+/** Whoever has several copies of the game, for mods, may want another one than the program has found. It stays with that where the browser gives the folder again. */
+const OWN = 'own folder'
+export const hasOwnFolder = (): boolean => localStorage.getItem(OWN) !== null
+export const keepOwnFolder = (): void => localStorage.setItem(OWN, 'true')
+
 /** Which parts of its files a game reads until it is ready: the next start has them at once (disk.ts). */
 const readIn = (isGenerals = false): string => `read ${isGenerals ? 'generals' : 'zeroHour'}`
 export const readLast = (isGenerals?: boolean): string[] => JSON.parse(localStorage.getItem(readIn(isGenerals)) ?? '[]') as string[]
