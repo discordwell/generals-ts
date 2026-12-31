@@ -947,16 +947,34 @@ export class Object extends Thing implements Snapshot {
     return this.m_drawable
   }
   // In a large battle: the object has moved, and its drawable follows when somebody asks for it, or at the end of the frame. Then also those follow who ride on it.
+  private m_isAmongMoved = false
   private m_isDrawableBehind = false
   private m_areRidersBehind = false
+  /** Its locomotor has turned it, and nobody has heard of it yet: the physics move it in the same frame, and once is enough. */
+  private m_hasTurned = false
+  private m_isTurning = false
+  private noteMove(): void {
+    if (this.m_isAmongMoved) return
+    this.m_isAmongMoved = true
+    G.TheGameLogic!.m_movedObjects.push(this)
+  }
   private bringDrawable(): void {
     if (this.m_isDrawableBehind && this.m_drawable) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
     this.m_isDrawableBehind = false
   }
   bringWhatFollows(): void {
+    if (this.m_hasTurned) this.reactToTransformChange(this.getTransformMatrix(), this.getPosition(), this.getOrientation())
+    this.m_isAmongMoved = false
     this.bringDrawable()
     if (this.m_areRidersBehind) this.getContain()?.containReactToTransformChange()
     this.m_areRidersBehind = false
+  }
+  /** What a locomotor does to turn it: a whole matrix, or an angle. */
+  turn(to: Matrix3D | number): void {
+    this.m_isTurning = Large.on
+    if (typeof to === 'number') this.setOrientation(to)
+    else this.setTransformMatrix(to)
+    this.m_isTurning = false
   }
   getProducerID(): ObjectID { return this.m_producerID }
   setProducer(obj: Object | null): void { this.m_producerID = obj ? obj.getID() : ObjectID.INVALID_ID }
@@ -3475,10 +3493,12 @@ export class Object extends Thing implements Snapshot {
     this.look()
   }
   handleValueMap(): void {
+    if (Large.on && !G.ThePlayerList!.hasComputer()) return // Only they ask where the threat and the money are.
     this.removeValue()
     this.addValue()
   }
   handleThreatMap(): void {
+    if (Large.on && !G.ThePlayerList!.hasComputer()) return
     this.removeThreat()
     this.addThreat()
   }
@@ -3773,27 +3793,27 @@ export class Object extends Thing implements Snapshot {
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
     const pos = this.getPosition()!
     if (Number.isNaN(pos.x) || Number.isNaN(pos.y) || Number.isNaN(pos.z)) G.TheGameLogic!.destroyObject(this)
-    if (this.m_drawable) {
-      if (!Large.on) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
-      else if (!this.m_isDrawableBehind) {
-        this.m_isDrawableBehind = true
-        G.TheGameLogic!.m_movedObjects.push(this)
+    if (!Large.on) this.m_drawable?.setTransformMatrix(this.getTransformMatrix())
+    else {
+      this.m_isDrawableBehind = true
+      this.noteMove()
+      if (this.m_isTurning) {
+        this.m_hasTurned = true
+        return
       }
     }
 
-    const posDiff = isPosDifferent(oldPos!, this.getPosition()!)
-    const angDiff = isAngleDifferent(oldAngle, this.getOrientation())
+    const posDiff = this.m_hasTurned || isPosDifferent(oldPos!, this.getPosition()!)
+    const angDiff = this.m_hasTurned || isAngleDifferent(oldAngle, this.getOrientation())
+    this.m_hasTurned = false
 
     if (posDiff || angDiff) {
       if (this.m_partitionData) this.m_partitionData.makeDirty(true)
 
       const contain = this.getContain()
       if (contain) {
-        if (!Large.on) contain.containReactToTransformChange()
-        else if (!this.m_areRidersBehind) {
-          this.m_areRidersBehind = true
-          G.TheGameLogic!.m_movedObjects.push(this)
-        }
+        if (Large.on) this.m_areRidersBehind = true
+        else contain.containReactToTransformChange()
       }
     }
 

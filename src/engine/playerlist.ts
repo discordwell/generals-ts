@@ -66,6 +66,12 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
     this.init()
   }
 
+  /** Not in the C++: does a computer play a side in this skirmish? */
+  hasComputer(): boolean {
+    for (let i = 0; i < this.m_playerCount; i++) if (this.m_players[i]!.isSkirmishAIPlayer()) return true
+    return false
+  }
+
   /** called during GameLogic::startNewGame() */
   newGame(): void {
     // first, re-init ourselves.

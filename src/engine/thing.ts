@@ -64,6 +64,9 @@ export abstract class Thing {
   m_cachedAltitudeAboveTerrain: number = 0
   m_cachedAltitudeAboveTerrainOrWater: number = 0
   m_cacheFlags: number = 0
+  // Not in the C++: the two numbers of the matrix from which m_cachedAngle comes, or Infinity. Physics give a new matrix in each frame, and mostly it is not turned.
+  private m_angleX: number = Infinity
+  private m_angleY: number = Infinity
 
   constructor(thingTemplate: ThingTemplate | null) {
     // cannot create thing without template
@@ -191,6 +194,7 @@ export abstract class Thing {
     }
 
     this.m_cachedAngle = normalizeAngle(angle)
+    this.m_angleX = Infinity
     this.m_cachedPos.set(pos)
     this.m_cacheFlags &= ~Thing_VALID_DIRVECTOR // but don't clear the altitude flags.
 
@@ -207,8 +211,14 @@ export abstract class Thing {
     this.m_cachedPos.x = this.m_transform.Get_X_Translation()
     this.m_cachedPos.y = this.m_transform.Get_Y_Translation()
     this.m_cachedPos.z = this.m_transform.Get_Z_Translation()
-    this.m_cachedAngle = this.m_transform.Get_Z_Rotation()
-    this.m_cacheFlags = 0
+    const x = this.m_transform.Row[0]!, y = this.m_transform.Row[4]!
+    if (x === this.m_angleX && y === this.m_angleY && y !== 0) this.m_cacheFlags &= Thing_VALID_DIRVECTOR // 0 has a sign, which counts for the angle.
+    else {
+      this.m_cachedAngle = this.m_transform.Get_Z_Rotation()
+      this.m_angleX = x
+      this.m_angleY = y
+      this.m_cacheFlags = 0
+    }
 
     this.reactToTransformChange(old.mtx, old.pos, oldAngle)
     depth--

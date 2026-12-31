@@ -1683,7 +1683,7 @@ export class Locomotor extends Snapshot {
 
       mtx.mul(tmp, obj.getTransformMatrix()!)
 
-      obj.setTransformMatrix(mtx)
+      obj.turn(mtx)
     } else {
       const desiredAngle = WWMath.Atan2(fround(goalPos.y - obj.getPosition()!.y), fround(goalPos.x - obj.getPosition()!.x))
       let amount = stdAngleDiff(desiredAngle, angle)
@@ -1697,7 +1697,7 @@ export class Locomotor extends Snapshot {
       } else {
         turn = PhysicsTurningType.TURN_NONE
       }
-      obj.setOrientation(normalizeAngle(fround(angle + amount)))
+      obj.turn(normalizeAngle(fround(angle + amount)))
     }
     return turn
   }

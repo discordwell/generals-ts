@@ -3798,9 +3798,17 @@ function hLineRemoveShrouder(x1: number, x2: number, y: number, playerIndex: num
   }
 }
 
+/** WWMath::Pow( x, 2 ), kept for whole numbers of cells */
+const squares: number[] = []
+function squareOf(x: number): number {
+  const place = x < 0 ? -2 * x - 1 : 2 * x
+  if (place < 512 && (place | 0) === place) return squares[place] ??= WWMath.Pow(x, 2)
+  return WWMath.Pow(x, 2)
+}
+
 /** Threat and value grow weaker towards the edge of the circle. The four functions below have this in their loops. */
 function threatOrValueAt(x: number, y: number, parms: ThreatValueParms): number {
-  const distance = fround(WWMath.Sqrt_double(WWMath.Pow(fround(x - parms.xCenter), 2) + WWMath.Pow(fround(y - parms.yCenter), 2)))
+  const distance = fround(WWMath.Sqrt_double(squareOf(fround(x - parms.xCenter)) + squareOf(fround(y - parms.yCenter))))
   let mulVal = fround(1 - fround(distance / parms.radius))
   if (mulVal < 0) mulVal = 0
   else if (mulVal > 1) mulVal = 1

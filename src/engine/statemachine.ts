@@ -159,6 +159,7 @@ export abstract class State extends Snapshot {
 
   /** Given a return code, handle state transitions. */
   friend_checkForSleepTransitions(status: StateReturnType): StateReturnType {
+    if (this.m_transitions.length === 0 && StateMachineFile.checkForSleepTransitionsNum < 19) return status
     ++StateMachineFile.checkForSleepTransitionsNum
     try {
       if (StateMachineFile.checkForSleepTransitionsNum >= 20) return STATE_FAILURE

@@ -2889,7 +2889,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const obj = this.getObject()!
     if (obj.isKindOf(KindOfType.KINDOF_IMMOBILE)) return UpdateSleepTime.UPDATE_SLEEP_FOREVER
 
-    this.chooseGoodLocomotorFromCurrentSet()
+    // In a large battle each unit looks in each fourth frame, on what ground it stands.
+    if (!Large.on || !this.m_curLocomotor || ((G.TheGameLogic!.getFrame() + obj.getID()) & 3) === 0) this.chooseGoodLocomotorFromCurrentSet()
 
     if (this.m_isBlocked) ++this.m_blockedFrames
     else this.m_blockedFrames = 0

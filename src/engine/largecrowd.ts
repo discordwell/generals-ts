@@ -1,13 +1,14 @@
 // This is ours and not translated: how the units of a large battle keep clear of each other. docs/large-battles.md has the whole.
 
-import { type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
+import { type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, OpenContain, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
 
 /** The edge of a square of the grid */
 const SQUARE = 40
 /** So many frames ahead a unit looks where it is going. */
 const AHEAD = 45
-/** Neighbours farther away than this, beside the size of both, do not matter. */
-const LOOK = 55
+/** Neighbours farther away than this, beside the size of both, do not matter: so much and what it drives in AHEAD frames, but not more than the second number. */
+const LOOK = 15
+const LOOK_MOST = 55
 /** What a unit keeps between itself and the others */
 const MARGIN = 1.5
 
@@ -27,6 +28,8 @@ const TURN_COS = Float64Array.of(1, 0.9397, 0.9397, 0.766, 0.766, 0.5, 0.5, 0.17
 const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.866, -0.9848, 0.9848, -0.9659, 0.9659)
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
+const FIELDS = 9
+
 // What a unit without an order does
 const STANDS = 0
 const GOES = 1
@@ -106,6 +109,8 @@ export class LargeCrowd {
   private sorted = new Int32Array(0)
   private squares = new Int32Array(0)
   private near = new Int32Array(256)
+  /** What `steer` has to know of those in `near`: FIELDS numbers for each */
+  private seen = new Float64Array(64 * FIELDS)
 
   constructor(fromX: number, fromY: number, toX: number, toY: number) {
     this.fromX = fromX
@@ -127,7 +132,8 @@ export class LargeCrowd {
     if (obj.isKindOf(KindOfType.KINDOF_INFANTRY)) kind |= INFANTRY
     for (const module of obj.m_interfaces.m_collide) {
       if (module instanceof SquishCollide) kind |= SQUISHABLE
-      else if (!(module instanceof PhysicsBehavior)) kind |= TOUCHES
+      // Whoever comes to get in has the vehicle for his target, and `touching` asks for that. A train has physics of its own.
+      else if (module.onCollide !== PhysicsBehavior.prototype.onCollide && module.onCollide !== OpenContain.prototype.onCollide) kind |= TOUCHES
     }
     if (obj.getBehaviorModules().some(module => module instanceof MobMemberSlavedUpdate)) kind |= SWARMS
     if (obj.isEffectivelyDead()) kind |= DEAD
@@ -296,7 +302,7 @@ export class LargeCrowd {
     if (distance < 0.5) return speed
     wayX /= distance
     wayY /= distance
-    const all = this.look(x, y, this.reach[i]! + LOOK)
+    const all = this.look(x, y, this.reach[i]! + Math.min(LOOK_MOST, LOOK + speed * AHEAD / 2))
     const { near, kind, player, crusher, crushable, goneX, goneY, headX, headY, long, wide, turn } = this
     const isInfantry = (kind[i]! & INFANTRY) !== 0, myLong = long[i]!, myWide = wide[i]!
     const target = ai.getIgnoredObstacleID()
@@ -308,6 +314,19 @@ export class LargeCrowd {
       // Whoever can be run over is no obstacle.
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue
       if (target !== ObjectID.INVALID_ID && this.objects[j]!.getID() === target) continue
+      // All that the loops below ask, side by side
+      const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1, at = count * FIELDS
+      if (at === this.seen.length) this.seen = larger(this.seen, 2 * at)
+      const seen = this.seen
+      seen[at] = this.x[j]! - x
+      seen[at + 1] = this.y[j]! - y
+      seen[at + 2] = headX[j]!
+      seen[at + 3] = headY[j]!
+      seen[at + 4] = size * long[j]!
+      seen[at + 5] = size * wide[j]!
+      seen[at + 6] = size
+      seen[at + 7] = goneX[j]!
+      seen[at + 8] = goneY[j]!
       near[count++] = j
     }
     if (count === 0) {
@@ -315,6 +334,7 @@ export class LargeCrowd {
       return speed
     }
     const wanted = speed
+    const seen = this.seen, end = count * FIELDS
 
     // How long each direction stays free
     let best = 0, bestValue = -1, bestTime = 0
@@ -326,18 +346,17 @@ export class LargeCrowd {
       const extra = k > 0 && side !== 0 && 2 - (k & 1) === side ? SAME_SIDE : 0
       if (1 - TURN_COST[k]! + extra <= bestValue) continue
       let time = AHEAD
-      for (let n = 0; n < count; n++) {
-        const j = near[n]!
-        const dx = this.x[j]! - x, dy = this.y[j]! - y
+      for (let at = 0; at < end; at += FIELDS) {
+        const dx = seen[at]!, dy = seen[at + 1]!
         const along = dx * x1 + dy * y1
         if (along <= 0) continue
         const across = Math.abs(dx * y1 - dy * x1)
-        const facing = Math.abs(headX[j]! * x1 + headY[j]! * y1), aside = Math.abs(headX[j]! * y1 - headY[j]! * x1)
-        const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
-        if (across >= size * (myWide + MARGIN + long[j]! * aside + wide[j]! * facing)) continue
-        const closing = speed - goneX[j]! * x1 - goneY[j]! * y1
+        const theirX = seen[at + 2]!, theirY = seen[at + 3]!, theirLong = seen[at + 4]!, theirWide = seen[at + 5]!, size = seen[at + 6]!
+        const facing = Math.abs(theirX * x1 + theirY * y1), aside = Math.abs(theirX * y1 - theirY * x1)
+        if (across >= size * (myWide + MARGIN) + theirLong * aside + theirWide * facing) continue
+        const closing = speed - seen[at + 7]! * x1 - seen[at + 8]! * y1
         if (closing <= 0.02) continue
-        const gap = along - size * (myLong + MARGIN + long[j]! * facing + wide[j]! * aside)
+        const gap = along - size * (myLong + MARGIN) - theirLong * facing - theirWide * aside
         const free = gap <= 0 ? 0 : gap / closing
         if (free < time) time = free
         if (time === 0) break
@@ -361,17 +380,16 @@ export class LargeCrowd {
 
     // Who is in front of it now, wherever it wants to go
     const x1 = headX[i]!, y1 = headY[i]!
-    for (let n = 0; n < count; n++) {
-      const j = near[n]!
-      const dx = this.x[j]! - x, dy = this.y[j]! - y
+    for (let at = 0; at < end; at += FIELDS) {
+      const dx = seen[at]!, dy = seen[at + 1]!
       const along = dx * x1 + dy * y1
       if (along <= 0) continue
-      const facing = Math.abs(headX[j]! * x1 + headY[j]! * y1), aside = Math.abs(headX[j]! * y1 - headY[j]! * x1)
-      const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
-      if (Math.abs(dx * y1 - dy * x1) >= size * (myWide + long[j]! * aside + wide[j]! * facing)) continue
-      const gap = along - size * (myLong + MARGIN + long[j]! * facing + wide[j]! * aside)
+      const theirX = seen[at + 2]!, theirY = seen[at + 3]!, theirLong = seen[at + 4]!, theirWide = seen[at + 5]!, size = seen[at + 6]!
+      const facing = Math.abs(theirX * x1 + theirY * y1), aside = Math.abs(theirX * y1 - theirY * x1)
+      if (Math.abs(dx * y1 - dy * x1) >= size * myWide + theirLong * aside + theirWide * facing) continue
+      const gap = along - size * (myLong + MARGIN) - theirLong * facing - theirWide * aside
       // Whoever is behind falls back until they no longer touch.
-      const ahead = Math.max(0, goneX[j]! * x1 + goneY[j]! * y1)
+      const ahead = Math.max(0, seen[at + 7]! * x1 + seen[at + 8]! * y1)
       const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
       if (most < speed) speed = most
     }
