@@ -21,5 +21,5 @@ node tools/relay.ts update            gets the newest version, builds it and tri
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.
 - **What a game costs.** A room of eight takes 0.7 % of a processor, 2 MB of memory for each hour, and 35 KB a second down to its players. Each of them sends less than 3 KB a second and gets 4 to 5, with the heads of all layers.
   `node tools/relay/load.ts` plays with as many as you like.
-- **Limits**: 8 rooms and 40 players from one address. When memory or processor run short there are no new rooms, and those that run go on. A room without anybody ends after ten minutes, any room after a day.
+- **Limits**: 24 rooms and 120 players from one address. When memory or processor run short there are no new rooms, and those that run go on. A room without anybody ends after ten minutes, any room after a day.
 - Remove it with `systemctl --user disable --now generals-relay`, and the folder.

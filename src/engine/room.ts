@@ -23,7 +23,7 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, NetworkFile, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
@@ -163,6 +163,7 @@ export class LANRoom {
     else if (old !== room || this.m_isStale) this.OnGameOptions(old)
     this.m_isStale = false
     if (old !== room) this.sayWhoWatches(old)
+    if (ScoreScreenFile.listboxChatWindowScoreScreen) for (const name of NetworkFile.winners.splice(0)) this.say(`${name}: won`)
     this.lookAtLine()
     this.moveMap()
     const { setup } = this.m_lobby

@@ -1,6 +1,8 @@
 // How an order of a player travels, and which orders are let into the game. The original sends any GameMessage and believes what comes (NetGameCommandMsg in NetCommandMsg.cpp, NetPacket.cpp).
 
-import { Coord3D, G, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, type Object, type Player, RTS } from './all.ts'
+import {
+  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS,
+} from './all.ts'
 
 const T = GameMessage_Type
 const A = GameMessageArgumentDataType
@@ -245,6 +247,9 @@ export function isOrderHarmless(msg: GameMessage): boolean {
     case T.MSG_DO_GUARD_POSITION:
     case T.MSG_DO_GUARD_OBJECT:
       return isMode(msg.getArgument(1).integer)
+    // What has no button for it, such as a building of nobody's that was captured, would be sold for money too.
+    case T.MSG_SELL:
+      return chosenBy(player).every(isForSale)
     // Whatever else is chosen would have it at once and for nothing.
     case T.MSG_DOZER_CONSTRUCT:
     case T.MSG_DOZER_CONSTRUCT_LINE: {
@@ -258,5 +263,13 @@ export function isOrderHarmless(msg: GameMessage): boolean {
 
 /** getSingleObjectFromSelection of the logic, behind removeAnyObjectsNotOwnedByPlayer. */
 function builderOf(player: Player): Object | undefined {
-  return player.getCurrentSelection()?.getLiveObjects().find(object => object.getControllingPlayer() === player)
+  return chosenBy(player)[0]
+}
+function chosenBy(player: Player): Object[] {
+  return player.getCurrentSelection()?.getLiveObjects().filter(object => object.getControllingPlayer() === player) ?? []
+}
+function isForSale(object: Object): boolean {
+  const buttons = G.TheControlBar!.findCommandSet(object.getCommandSetString())
+  for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) if (buttons?.getCommandButton(i)?.getCommandType() === GUICommandType.GUI_COMMAND_SELL) return !object.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE)
+  return false
 }

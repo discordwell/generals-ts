@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -98,11 +98,12 @@ const SYSTEMTIME_FIELDS = ['wYear', 'wMonth', 'wDayOfWeek', 'wDay', 'wHour', 'wM
 
 const time = (): number => Math.floor(Clock.now().getTime() / 1000)
 
-/** When it was and who played. */
+/** When it was, who played, and who has won if that is known. */
 function keptName(time: SYSTEMTIME, game: GameInfo): string {
   const [month, day, hour, minute] = [time.wMonth, time.wDay, time.wHour, time.wMinute].map(part => String(part).padStart(2, '0'))
-  const names = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!).filter(slot => slot.isHuman()).map(slot => slot.getName().replace(/[<>"/\\|?*]/g, '_'))
-  return `${time.wYear}-${month}-${day} ${hour}.${minute} ${names.join(', ')}`
+  const winners = winnersOf(game)
+  const names = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!).filter(slot => slot.isHuman()).map(slot => slot.getName() + (winners.includes(slot.getName()) ? ' (won)' : ''))
+  return `${time.wYear}-${month}-${day} ${hour}.${minute} ${names.join(', ').replace(/[<>"/\\|?*]/g, '_')}`
 }
 
 /** Information about the replay game and the contents of its slot list for reconstructing multiplayer games. */
@@ -179,8 +180,8 @@ export class RecorderClass extends SubsystemInterface {
   m_mode: RecorderModeType = RecorderModeType.RECORDERMODETYPE_RECORD
   /** valid during playback only */
   m_currentReplayFilename: string = ''
-  /** Ours: under this name stays the recording of a game against others, over which the next game would write. */
-  m_keptFilename: string = ''
+  /** Ours: a game against others, whose recording stays under a name of its own. The next game would write over it. */
+  m_keptGame: { began: SYSTEMTIME; info: GameInfo } | null = null
   m_gameInfo: ReplayGameInfo = new ReplayGameInfo()
   m_doingAnalysis: boolean = false
   /** valid in replays: a recording resets it when it starts */
@@ -387,7 +388,7 @@ export class RecorderClass extends SubsystemInterface {
     if (G.TheNetwork) {
       theSlotList = GameInfoToAsciiString(G.TheNetwork.getGameInfo())
       localIndex = G.TheNetwork.getLocalPlayerID()
-      this.m_keptFilename = keptName(systemTime, G.TheNetwork.getGameInfo())
+      this.m_keptGame = { began: systemTime, info: G.TheNetwork.getGameInfo() }
     } else if (G.TheSkirmishGameInfo) {
       G.TheSkirmishGameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
       theSlotList = GameInfoToAsciiString(G.TheSkirmishGameInfo)
@@ -422,10 +423,13 @@ export class RecorderClass extends SubsystemInterface {
     if (this.m_file !== null) {
       this.m_file.close()
       this.m_file = null
-      const last = this.getReplayDir() + this.m_fileName
-      if (this.m_keptFilename !== '') for (let count = 1; !CopyFile(last, `${this.getReplayDir()}${this.m_keptFilename}${count > 1 ? ` ${count}` : ''}${replayExtention}`, true) && count < 10;) ++count
+      if (this.m_keptGame) {
+        const name = this.getReplayDir() + keptName(this.m_keptGame.began, this.m_keptGame.info)
+        for (let count = 1; !CopyFile(this.getReplayDir() + this.m_fileName, `${name}${count > 1 ? ` ${count}` : ''}${replayExtention}`, true) && count < 10;) ++count
+      }
     }
-    this.m_fileName = this.m_keptFilename = ''
+    this.m_fileName = ''
+    this.m_keptGame = null
   }
 
   /** Write this game message to the record file. This also writes the game message's execution frame. */

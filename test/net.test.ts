@@ -474,6 +474,19 @@ test('those who watch see the end of a game as late and as slowly as all of it, 
   assert.deepEqual([watcher.client.setup!.game, behind >= 300 && behind < 320], [2, true])
 })
 
+test('another one is the host when the host is away for a while, until he is back', () => {
+  const table = new Table(3)
+  const hostAfter = (seconds: number): number => (table.wait(seconds), table.room(1).host)
+  table.robots[0]!.isStopped = true
+  table.robots[0]!.client['line']!.close()
+  assert.deepEqual([hostAfter(5), hostAfter(8)], [0, 1])
+  table.robots[0] = new Robot(table.world, table.page(table.tokens[0]!))
+  assert.equal(hostAfter(3), 0)
+  table.robots[0]!.client.quit()
+  table.robots[0]!.isStopped = true
+  assert.equal(hostAfter(3), 1)
+})
+
 test('where the host wants nobody to watch only he does', () => {
   const table = new Table(3)
   const [host, guest, watcher] = table.robots.map(robot => robot.client)

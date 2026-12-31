@@ -12,6 +12,8 @@ const PACKETS_AT_ONCE = 32
 const NEWS = 100
 /** After so many milliseconds without a connection a place in the room is free again, but not in a running game. */
 const FORGOTTEN = 60_000
+/** After so many another one is the host, until he is back. */
+const AWAY = 10_000
 /** All names and values of a seat and of the game, in bytes. */
 const SEAT_VALUES = 3000
 const GAME_VALUES = 16000
@@ -84,7 +86,7 @@ export class RelayRoom {
 
   // Coming and going
 
-  /** Whoever has this token, or somebody new. `address` is only compared with others. `isOwner`: whoever came first, the room is his. */
+  /** Whoever has this token, or somebody new. `address` is only compared with others. `isOwner`: he has made the room, or runs the relay. Whoever came first, the room is his. */
   join(connection: Connection, token: string, life: number, name: string, address: string, now: number, isOwner = false): Member | 'full' | 'removed' {
     let member = this.members.find(member => member.token === token)
     if (!member) {
@@ -162,11 +164,24 @@ export class RelayRoom {
     const { place } = member.seat
     if (place < SLOTS) this.slots[place] = emptySeat(place)
     if (this.host === place) {
-      const next = this.members.toSorted((a, b) => Number(b.seat.isHere) - Number(a.seat.isHere) || a.seat.place - b.seat.place)[0]
-      this.host = next?.seat.place ?? 0
-      this.askNewHost()
+      this.host = -1
+      this.passOn(this.members)
+      this.host = Math.max(0, this.host)
     }
     this.changeSetup()
+  }
+  private passOn(to: Member[]): void {
+    const [next] = to.toSorted((a, b) => Number(b.isOwner) - Number(a.isOwner) || Number(b.seat.isHere) - Number(a.seat.isHere) || a.seat.place - b.seat.place)
+    if (!next || next.seat.place === this.host) return
+    this.host = next.seat.place
+    this.isChanged = true
+    this.askNewHost()
+  }
+  /** Nobody waits long for a host whose line is gone, and the owner is the host again when he is back. */
+  private lookForHost(now: number): void {
+    const host = this.members.find(({ seat }) => seat.place === this.host)
+    const here = this.members.filter(({ connection }) => connection)
+    if ((host && !host.connection && now - host.goneAt > AWAY) || (!host?.isOwner && here.some(({ isOwner }) => isOwner))) this.passOn(here)
   }
 
   // What a player says
@@ -395,6 +410,7 @@ export class RelayRoom {
       game.isChanged = false
       if (this.phase === 'room') this.changeSetup()
     }
+    if (this.phase === 'room') this.lookForHost(now)
     for (const member of this.members) {
       const { game } = member
       if (member.seat.place < SLOTS || game?.phase !== 'over' || member.isToldOver) continue

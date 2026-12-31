@@ -132,7 +132,7 @@ export class Relay {
     const isStanding = this.standing.has(hello.code)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
-    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now, isStanding && peer.isOwner)
+    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now, hello.code === '' || (isStanding && peer.isOwner))
     if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member

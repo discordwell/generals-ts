@@ -5,7 +5,7 @@ import { isIPv6 } from 'node:net'
 /** So many connections at once, and one more after so many milliseconds. To load the page takes five, and a school has one address. */
 const VISITS = 300
 const EACH = 300
-const LINES = 200
+const LINES = 400
 /** Addresses that are remembered. */
 const ADDRESSES = 50_000
 

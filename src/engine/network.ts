@@ -31,6 +31,8 @@ type Held = Extract<LineEvent, { kind: 'held' }>
 export type CRCStep = [part: number | string, crc: number]
 export interface Difference { frame: number; sums: { slot: number; sum: number }[]; steps: CRCStep[] }
 export const NetworkFile = {
+  /** Of the last game, until the score screen has said it. */
+  winners: [] as string[],
   /** What is needed to find the place where the players of the last game have parted. It goes into the file of a fault. */
   difference: null as Difference | null,
 }
@@ -157,6 +159,7 @@ export class Network extends SubsystemInterface {
   private leave(): void {
     if (this.m_localStatus === 'LEFT') return
     this.m_localStatus = 'LEFT'
+    NetworkFile.winners = winnersOf(this.m_game)
     this.m_line.leave()
   }
 
@@ -245,6 +248,12 @@ export class Network extends SubsystemInterface {
     this.m_line.ran(this.m_lastFrame, this.m_CRC)
     this.m_CRC = null
   }
+}
+
+/** Who has won, as this machine sees it when its player goes. Nobody as long as it is open. */
+export function winnersOf(game: GameInfo): string[] {
+  const slots = Array.from({ length: MAX_SLOTS }, (_, i) => i).filter(i => game.getConstSlot(i)!.isOccupied())
+  return slots.filter(i => G.TheVictoryConditions!.hasAchievedVictory(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`)))).map(i => game.getConstSlot(i)!.getName())
 }
 
 /** Is this a game over a network, or the recording of one? Then nothing may count in the logic that differs from one machine to the other. */

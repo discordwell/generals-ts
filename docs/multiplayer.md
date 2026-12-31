@@ -32,7 +32,7 @@ confirmations of TCP.
 ## The room
 
 - MULTIPLAYER, NETWORK in the main menu makes a room. Its link is the address of the page with a code behind it, and whoever opens it stands in the room at once. The window is the original's for a local network
-  (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes another player is the host.
+  (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes, or is away for ten seconds, another player is the host, until whoever has made the room is back.
 - **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
 - **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
@@ -40,7 +40,7 @@ confirmations of TCP.
   says how much later those who watch see the game, or that nobody may. They see all of it at that distance, also the end, and then the next game. While the others play they can speak only to each other.
 - **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked within half a minute, and goes on when all have taken it back, or half a minute after the first one has. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
   him. Of a machine that is only too slow the page says it with a button in the corner, since the game goes on meanwhile. After the score screen the same room is open again.
-- **Recordings** of games against others stay, each under a name that says when it was and who played, with everybody who was there until the end. Whoever gets the file sees the same game, and who has won it.
+- **Recordings** of games against others stay, each under a name that says when it was, who played and who has won, with everybody who was there until the end. Whoever gets the file sees the same game. The score screen says who has won, too.
 - **What is said is what counts.** What a player has chosen changes nothing any more once he is ready: when anything that has been agreed on changes, all have to say again that they are. Random sides, colors and places come from a number that the relay draws at the start.
 - **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
 - When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.

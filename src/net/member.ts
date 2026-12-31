@@ -36,6 +36,7 @@ export class Member {
   connection: Connection | null = null
   /** Where he came from last. It is compared and never told. */
   address: string = ''
+  /** The room is his. */
   isOwner = false
   goneAt: number
   /** Which page of the player it is that holds the other ends of the streams. */
