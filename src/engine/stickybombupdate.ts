@@ -21,7 +21,7 @@
 import {
   Coord3D, DamageInfo, DistanceCalculationType, FXList, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, type LifetimeUpdate, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponBonus, type WeaponTemplate, type Xfer,
-  ref, refTo, sqr, toInt,
+  ref, refTo, sqr,
 } from './all.ts'
 
 const fround = Math.fround
@@ -113,7 +113,7 @@ export class StickyBombUpdate extends UpdateModule {
       this.m_dieFrame = update.getDieFrame()
 
       // The whole seconds that are left, and from them the next frame with a "ping".
-      const pings = toInt(((this.m_dieFrame - now) >>> 0) / LOGICFRAMES_PER_SECOND)
+      const pings = Math.trunc(((this.m_dieFrame - now) >>> 0) / LOGICFRAMES_PER_SECOND)
       this.m_nextPingFrame = (this.m_dieFrame - pings * LOGICFRAMES_PER_SECOND) >>> 0
     } else {
       // we are a remotely triggered bomb.
