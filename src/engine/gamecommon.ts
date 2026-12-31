@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames and the flags of veterancy so far, which the INI reader needs.
+// Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames, the flags of veterancy and the walk through a list so far.
 
 const fround = Math.fround
 const PI = fround(3.14159265359)
@@ -64,4 +64,27 @@ export function setVeterancyLevelFlag(flags: number, dt: number): number {
 }
 export function clearVeterancyLevelFlag(flags: number, dt: number): number {
   return (flags & ~(1 << (dt - 1))) >>> 0
+}
+
+/** What `iterate_TeamMemberList()` and the like give. It makes an object: a loop that runs each frame goes from `getFirstItemIn_X()` by `dlink_next_X()` instead, which is the same walk. */
+export class DLINK_ITERATOR<T> {
+  private m_cur: T | null
+  private readonly m_getNextFunc: (this: T) => T | null
+
+  constructor(cur: T | null, getNextFunc: (this: T) => T | null) {
+    this.m_cur = cur
+    this.m_getNextFunc = getNextFunc
+  }
+
+  advance(): void {
+    if (this.m_cur) this.m_cur = this.m_getNextFunc.call(this.m_cur)
+  }
+
+  done(): boolean {
+    return this.m_cur === null
+  }
+
+  cur(): T | null {
+    return this.m_cur
+  }
 }
