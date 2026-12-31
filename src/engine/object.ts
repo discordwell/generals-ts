@@ -878,7 +878,7 @@ export class Object extends Thing implements Snapshot {
           TheGlobalData.m_levelGainAnimationDisplayTimeInSeconds, TheGlobalData.m_levelGainAnimationZRisePerSecond)
       }
 
-      const soundToPlay = new AudioEventRTS().set(G.TheAudio!.getMiscAudio()!.m_unitPromoted)
+      const soundToPlay = G.TheAudio!.getMiscAudio()!.m_unitPromoted.clone()
       soundToPlay.setObjectID(this.getID())
       G.TheAudio!.addAudioEvent(soundToPlay)
     }
@@ -2009,5 +2009,4 @@ export class Object extends Thing implements Snapshot {
 export class Object_DLINK_TeamMemberList {
   m_prev: Object | null = null
   m_next: Object | null = null
-  destroy(): void {}
 }
