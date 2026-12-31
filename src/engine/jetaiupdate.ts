@@ -1035,7 +1035,7 @@ class JetOrHeliReloadAmmoState extends State {
       if (now >= this.m_reloadDoneFrame) w.setClipPercentFull(1, false)
       else w.setClipPercentFull(fround(fround((this.m_reloadTime - (this.m_reloadDoneFrame - now)) >>> 0) / fround(this.m_reloadTime)), false)
 
-      if (w.getRemainingAmmo() !== w.getClipSize()) allDone = false
+      if (w.getRemainingAmmo() !== w.getClipSize() >>> 0) allDone = false
     }
 
     if (allDone) return STATE_SUCCESS
