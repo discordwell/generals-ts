@@ -12,6 +12,7 @@
  * --kind 3,17      numbers of the list that --kinds prints, which has all that walks or drives and can be built, from the player's files
  * --map NAME       the folder of a map. Without it the largest that is played against others; --maps prints them with their size
  * --last 900       so many frames from the order on, or until all have arrived
+ * --generals       the first game: <folder> is that of Generals
  * --json           one line for each game, for tables
  * --speed 100 --profile 60-200:out.cpuprofile --slow 16    as in judge/port.ts; frames count from the start of the game, the order is given at 30
  */
@@ -24,9 +25,9 @@ import { nodeFolder } from './disk.ts'
 import { Speed } from './speed.ts'
 import { start } from './start.ts'
 
-const { G, HeadlessGameEngine, KindOfType, mountFolder, setStringInRegistry, Version } = Engine
+const { G, HeadlessGameEngine, KindOfType, mountFolder, playGenerals, setStringInRegistry, Version } = Engine
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { scene: { type: 'string', default: 'block' }, large: { type: 'boolean', default: false }, count: { type: 'string', default: '1000' }, kind: { type: 'string', default: '' },
-  kinds: { type: 'boolean' }, map: { type: 'string' }, maps: { type: 'boolean' }, last: { type: 'string', default: '900' }, json: { type: 'boolean', default: false }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
+  generals: { type: 'boolean', default: false }, kinds: { type: 'boolean' }, map: { type: 'string' }, maps: { type: 'boolean' }, last: { type: 'string', default: '900' }, json: { type: 'boolean', default: false }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
 const [game] = positionals
 const scene = SCENES.find(name => name === values.scene)
 if (!game || !scene) throw new Error('usage: node judge/many.ts <folder of Zero Hour> --scene places|block|armies|gap|bridge|water --count 1000 [--large], see the head of this file')
@@ -38,10 +39,13 @@ if (counts.length > 1) {
 const many: Many = { scene, count: counts[0]!, kinds: values.kind.split(',').filter(Boolean).map(Number) }
 
 mountFolder('', nodeFolder(resolve(game)))
-mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
-setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+if (values.generals) playGenerals()
+else {
+  mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
 G.TheVersion = new Version()
-G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+G.TheVersion.setVersion(1, values.generals ? 8 : 4, 0, 0, '', '', '', '')
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['many', '-headless'])
@@ -61,7 +65,7 @@ if (values.maps || values.kinds) process.exit()
 
 const map = values.map ?? maps[0]!.name
 // Two players whom nobody plays, so that nothing else happens.
-start(`skirmish US=1;M=07maps/${map};MC=0;MS=0;SD=3;C=100;SR=0;SC=50000;O=N;S=HA,1,0,TT,0,2,-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${values.large ? 'R1:' : ''};`)
+start(`skirmish ${values.generals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=3;C=100;S=HA,1,0,TT,0,2,-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${values.large ? 'R1:' : ''};`)
 G.TheMessageStream!.propagateMessages()
 const speed = values.speed || values.profile || values.slow ? new Speed(Number(values.speed ?? 1e6), values.profile, values.slow) : null
 /** Milliseconds of the processor for one frame, without what other programs take. */
@@ -108,6 +112,6 @@ const result = {
 }
 if (values.json) console.log(JSON.stringify(result))
 else {
-  console.log(`${result.startedInASecond} of ${units.length} have a way within a second, ${result.neverWent} never go, ${result.arrived} are there at the end and ${result.gaveUp} stand elsewhere; half of those that arrive are there after ${result.arrivedHalf} frames, 95 of 100 after ${result.arrived95}`)
+  console.log(`${result.startedInASecond} of ${units.length} have a way within a second, ${result.neverWent} never go, ${result.arrived} are there at the end and ${result.gaveUp} stand elsewhere${arrivals.length ? `; half of those that arrive are there after ${result.arrivedHalf} frames, 95 of 100 after ${result.arrived95}` : ''}`)
   console.log(`the logic takes ${result.logic[0]} ms in the middle, ${result.logic[1]} for 95 of 100, ${result.logic[3]} at most`)
 }
