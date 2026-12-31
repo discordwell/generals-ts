@@ -12,8 +12,8 @@ import { HEAD, Inflow, Outflow, Store } from './streams.ts'
 export interface Transport {
   /** Bytes that fit into one packet. */
   readonly most: number
-  /** Nothing is lost on it, and nothing comes twice or out of order. */
-  readonly isReliable: boolean
+  /** 0: nothing is lost on this line, and nothing comes twice or out of order. 2: nothing is lost, but some packets come much later than others, so each byte goes three times. Infinity: packets get lost. */
+  readonly repeats: number
   send(packet: Uint8Array): void
   close(): void
 }
@@ -33,15 +33,19 @@ export interface ClientOptions {
   name: string
   /** Milliseconds from any beginning, without jumps. */
   now?: () => number
+  /** Calls back when this thread has nothing else to do. Not needed with an invented `now`. */
+  whenFree?: (then: () => void) => void
   /** Another number for each page that is loaded. */
   life?: number
 }
 
 /** Milliseconds between two packets, but orders go at once. */
 const TICK = 30
-/** Milliseconds between two confirmations: on a line that loses packets, and on one that does not. */
+/** Milliseconds between two packets that only confirm: on a line that loses packets, where the relay repeats what is not confirmed, and on another. */
 const CONFIRMS = 60
 const RARE_CONFIRMS = 200
+/** Milliseconds in which this thread hears what has come while it was busy. */
+const HEARS = 3
 const PINGS = 1000
 const PACKETS_AT_ONCE = 16
 /** A line on which nothing has come for so long is dead. */
@@ -103,10 +107,16 @@ export class Client implements Line {
   /** When the orders went that have not come back. */
   private orders: number[] = []
   private measured: { delay: number; at: number } = { delay: 0, at: -Infinity }
+  /** Since when this thread runs frames, if it does. A packet that is heard behind them may have come at any moment since then. */
+  private busyFrom: number = 0
+  private isBusy = false
+  private freeAt: number = -Infinity
+  private readonly whenFree: (then: () => void) => void
 
   constructor(options: ClientOptions) {
     this.options = options
     this.now = options.now ?? (() => performance.now())
+    this.whenFree = options.whenFree ?? (options.now ? then => then() : behindAll())
     this.life = options.life ?? crypto.getRandomValues(new Uint32Array(1))[0]!
     this.step()
   }
@@ -171,12 +181,21 @@ export class Client implements Line {
   }
   due(now: number, most: number): number {
     this.step()
+    if (!this.isBusy) {
+      this.isBusy = true
+      this.busyFrom = this.now()
+      this.whenFree(() => this.whenFree(this.free)) // Twice, since what has come is not always heard in its order.
+    }
     const frames = this.dueNow(now)
     return Math.max(0, Math.min(frames, most, frames > FEW ? Infinity : 2))
   }
   /** Frames that are due, have come and have not run. Less than 0: the next one is not due yet. */
   private dueNow(now: number): number {
     return this.have === this.hasRun ? 0 : Math.min(this.have, this.pace.frame(now)) - this.hasRun
+  }
+  private readonly free = (): void => {
+    this.isBusy = false
+    this.freeAt = this.now()
   }
   send(order: Uint8Array): void {
     const now = this.now()
@@ -259,9 +278,9 @@ export class Client implements Line {
     const { line } = this
     if (!line || !this.isOpen) return
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
-      const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.isReliable, count === 0)
+      const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.repeats, count === 0)
       const isPing = now >= this.pingAt
-      const isConfirm = this.owesConfirm && now - this.confirmedAt >= (line.isReliable ? RARE_CONFIRMS : CONFIRMS)
+      const isConfirm = this.owesConfirm && now - this.confirmedAt >= (line.repeats === Infinity ? CONFIRMS : RARE_CONFIRMS)
       if (!letters && !isPing && !isConfirm) return
       const packet: UpPacket = { confirmed: this.down.confirmed }
       if (letters) packet.letters = letters
@@ -382,7 +401,7 @@ export class Client implements Line {
       if (this.setup) this.frames.set(++this.have, block.length === 0 ? NOTHING : fromBytes(frameEntries, block))
       else this.setup = fromBytes(roomField, block)
     }
-    this.pace.heard(now, closed, stamp, speed, this.have > before ? before + 1 : 0)
+    this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, speed, this.have > before ? before + 1 : 0)
   }
 }
 
@@ -394,4 +413,16 @@ function joined(parts: Uint8Array[]): Uint8Array {
     at += part.length
   }
   return bytes
+}
+
+/** A message to oneself comes behind all that is waiting. */
+function behindAll(): (then: () => void) => void {
+  const { port1, port2 } = new MessageChannel()
+  let waiting = (): void => {}
+  port1.onmessage = () => waiting()
+  ;(port1 as { unref?(): void }).unref?.()
+  return then => {
+    waiting = then
+    port2.postMessage(null)
+  }
 }

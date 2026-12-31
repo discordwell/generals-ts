@@ -562,3 +562,10 @@ export function messageOf(player: Player, type: GameMessage_Type, args: Argument
   }
   return msg
 }
+
+/** The folder of a map. A number is the place among all maps, by name, on which so many can play. */
+export function mapFor(map: string, players: number): string {
+  if (!/^\d+$/.test(map)) return map
+  const maps = [...G.TheMapCache!].filter(([, about]) => about.m_isMultiplayer && about.m_isOfficial && about.m_numPlayers === players).map(([path]) => path.split('\\').at(-2)!).sort()
+  return maps[(Number(map) - 1) % maps.length] ?? map
+}

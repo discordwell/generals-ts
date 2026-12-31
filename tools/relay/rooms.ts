@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Socket } from 'node:net'
 import { performance } from 'node:perf_hooks'
-import { closeWith, type Connection } from '../../src/net/member.ts'
+import { Bundles } from '../../src/net/abreast.ts'
+import { closeWith } from '../../src/net/member.ts'
 import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import { isUpgrade, WebSocketLine } from './websocket.ts'
@@ -20,6 +21,7 @@ export class Rooms {
   private readonly path: string
   private readonly addressOf: (request: IncomingMessage) => string
   private readonly lines = new Set<WebSocketLine>()
+  private readonly bundles = new Bundles()
 
   constructor(sign = '', addressOf = ({ socket }: IncomingMessage): string => socket.remoteAddress ?? '') {
     this.relay = new Relay(randomBytes, {}, sign)
@@ -46,7 +48,7 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host
-      const status = !isUpgrade(request) || !/^(\/[a-z0-9]+)?\/line$/.test(request.url!) ? '400 Bad Request' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
+      const status = !isUpgrade(request) || !/^(\/[a-z0-9]+)?\/line(\/[0-9a-f]{32})?$/.test(request.url!) ? '400 Bad Request' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
       if (status === null) return this.open(request, socket, head)
       socket.on('error', () => {})
       socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
@@ -56,11 +58,13 @@ export class Rooms {
     const { relay, lines } = this
     const now = (): number => performance.now()
     const line = new WebSocketLine(request, socket, head, LARGEST_MESSAGE + 1000, now())
-    const connection: Connection = { most: LARGEST_MESSAGE, isReliable: true, send: packet => line.send(packet), close: () => line.close() }
+    const joined = this.bundles.join(line, request.url!)
+    if (!joined) return line.close()
+    const { connection, isFirst } = joined
     lines.add(line)
     line.onGone = () => {
       lines.delete(line)
-      relay.closed(connection, now())
+      if (this.bundles.leave(line, request.url!)) relay.closed(connection, now())
     }
     line.onHeard = () => relay.heard(connection, now())
     line.onMessage = bytes => {
@@ -72,7 +76,8 @@ export class Rooms {
         line.close()
       }
     }
-    if (request.url === `${this.path}/line`) relay.open(connection, this.addressOf(request), now())
+    if (!isFirst) return
+    if (request.url!.startsWith(`${this.path}/line`)) relay.open(connection, this.addressOf(request), now())
     // The page is of a version that has ended.
     else closeWith(connection, 'version')
   }

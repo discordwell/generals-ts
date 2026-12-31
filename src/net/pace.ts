@@ -7,37 +7,58 @@ const PERIOD = 1000 / FRAMES_PER_SECOND
 /** Milliseconds. What is later than the longest cushion is a line that has broken off, and nobody plays that much later for it. */
 const SHORTEST = 5
 const LONGEST = 500
-/** The cushion stays as long as something needed it within these seconds, and then shrinks by so many milliseconds in a second. */
-const MEMORY = 20_000
+/** So many seconds are remembered. In one of them a frame may come too late: a single hitch is over when it is noticed, and a longer cushion would make each order later for nothing. */
+const MEMORY = 30
+/** Milliseconds by which the cushion shrinks in a second when it is no longer needed. */
 const SHRINKS = 10
 /** So long the quickest packet counts: clocks drift, and lines change. */
 const QUICKEST = 30_000
 
-/** The least or the most of what came in the last while. It holds two halves, so it looks back once to twice as far as `span`. */
-class Extreme {
-  private now: number
-  private before: number
+/** The least of what came in the last while. It holds two halves, so it looks back once to twice as far as QUICKEST. */
+class Least {
+  private now: number = Infinity
+  private before: number = Infinity
   private since: number = -Infinity
-  private readonly none: number
-  private readonly pick: (a: number, b: number) => number
-  private readonly span: number
 
-  constructor(pick: (a: number, b: number) => number, none: number, span: number) {
-    this.pick = pick
-    this.span = span
-    this.now = this.before = this.none = none
-  }
   add(value: number, now: number): void {
-    if (now - this.since >= this.span) {
-      this.before = now - this.since < this.span * 2 ? this.now : this.none
-      this.now = this.none
+    if (now - this.since >= QUICKEST) {
+      this.before = now - this.since < QUICKEST * 2 ? this.now : Infinity
+      this.now = Infinity
       this.since = now
     }
-    this.now = this.pick(this.now, value)
+    this.now = Math.min(this.now, value)
   }
   /** As long as nothing new comes the old counts. */
   get value(): number {
-    return this.pick(this.now, this.before)
+    return Math.min(this.now, this.before)
+  }
+}
+
+/** The most of each second, without those in which nothing came. */
+class Seconds {
+  private readonly most = new Float64Array(MEMORY)
+  private place: number = 0
+  private second: number = 0
+
+  add(value: number, now: number): void {
+    const second = Math.floor(now / 1000)
+    if (second !== this.second) {
+      this.second = second
+      this.place = (this.place + 1) % MEMORY
+      this.most[this.place] = 0
+    }
+    this.most[this.place] = Math.max(this.most[this.place]!, value)
+  }
+  /** In only one of the seconds there was more. */
+  get usualMost(): number {
+    let first = 0, second = 0
+    for (const value of this.most) {
+      if (value > first) {
+        second = first
+        first = value
+      } else if (value > second) second = value
+    }
+    return second
   }
 }
 
@@ -50,29 +71,26 @@ export class Pace {
   /** Of the relay's clock: 1, or less when a machine is too slow. */
   speed: number = 1
   /** From the relay's clock to this one, over the quickest way. */
-  private quickest = new Extreme(Math.min, Infinity, QUICKEST)
-  private latest = new Extreme(Math.max, 0, MEMORY)
+  private quickest = new Least()
+  private readonly late = new Seconds()
   private shrunkAt: number = 0
   /** What comes now has waited for a line that had broken off, and says nothing about the line as it is. */
   private isBroken = false
 
   /** The way is another one now. */
   restart(): void {
-    this.quickest = new Extreme(Math.min, Infinity, QUICKEST)
+    this.quickest = new Least()
   }
-  /** `first` is the first frame that this packet has brought, or 0 when it has brought nothing new. */
-  heard(now: number, closed: number, stamp: number, speed: number, first: number): void {
+  /** `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. `first` is the first frame that it has brought, or 0 when it has brought nothing new. */
+  heard(now: number, cameAt: number, closed: number, stamp: number, speed: number, first: number): void {
     if (closed < this.closed) return
     this.quickest.add(now - stamp, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return
-    const late = now - this.comes(first)
+    const late = cameAt - this.comes(first)
     this.isBroken = late > (this.isBroken ? this.cushion : LONGEST)
     if (this.isBroken) return
-    this.latest.add(late, now)
-    if (late <= this.cushion) return
-    this.cushion = late
-    this.shrunkAt = now
+    this.late.add(late, now)
   }
   /** When this frame would have come over the quickest line. */
   private comes(frame: number): number {
@@ -80,8 +98,8 @@ export class Pace {
   }
   /** The frame that is due now. It may be one that has not come. */
   frame(now: number): number {
-    const needed = Math.max(SHORTEST, this.latest.value)
-    if (this.cushion > needed) this.cushion = Math.max(needed, this.cushion - (now - this.shrunkAt) * SHRINKS / 1000)
+    const needed = Math.max(SHORTEST, this.late.usualMost)
+    this.cushion = Math.max(needed, this.cushion - (now - this.shrunkAt) * SHRINKS / 1000)
     this.shrunkAt = now
     return Math.floor(this.closed + (now - this.comes(this.closed) - this.cushion) * this.speed / PERIOD)
   }

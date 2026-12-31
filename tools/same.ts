@@ -14,20 +14,16 @@
 //
 // It ends with 1 when anything differs, and says the first frame and what in it. Playwright's browsers: pnpm exec playwright install
 
-import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { chromium, firefox, webkit } from 'playwright'
 import { differences, frameTexts, parseFrame } from '../judge/compare.ts'
 import { textFile } from '../judge/disk.ts'
-import type { Answer, Order } from '../judge/same-worker.ts'
+import { type BrowserName, WorkerPages } from './workerpage.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { values, positionals } = parseArgs({
@@ -63,46 +59,20 @@ const inNode = (command: string[]): Player => async (recording, file, detail) =>
   return said.trim().split('\n').at(-1)!
 }
 
-const inBrowser = (name: 'chromium' | 'firefox' | 'webkit'): Player => async (recording, file, detail) => {
-  const browser = await { chromium, firefox, webkit }[name].launch()
+const pages = new WorkerPages()
+const inBrowser = (name: BrowserName): Player => async (recording, file, detail) => {
+  const write = textFile(file)
+  const page = await pages.open(name, folder)
   try {
-    const page = await browser.newPage()
-    const write = textFile(file)
-    await page.exposeFunction('write', write)
-    await page.goto(await address())
-    await page.locator('#folder').setInputFiles(folder)
-    await page.locator('#recording').setInputFiles(recording)
-    const answer = await page.evaluate(more => new Promise<Answer>(resolve => {
-      const filesOf = (id: string): File[] => [...(document.getElementById(id) as HTMLInputElement).files!]
-      const files = filesOf('folder').map(source => ({ path: source.webkitRelativePath.split('/').slice(1).join('/'), size: source.size, time: source.lastModified, source }))
-      const worker = new Worker('worker.js', { type: 'module' })
-      worker.onerror = event => resolve({ error: event.message })
-      let written = Promise.resolve()
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => {
-        if ('text' in data) written = written.then(() => (window as unknown as { write(text: string): Promise<void> }).write(data.text))
-        else void written.then(() => resolve(data))
-      }
-      worker.postMessage({ ...more, files, recording: filesOf('recording')[0]! } satisfies Order)
-    }), { isGenerals: values.generals, last: Number(values.last), every, ...(detail && { detail }) })
-    if (!('frames' in answer)) throw new Error('error' in answer ? answer.error : 'no answer')
-    return `${answer.frames} frames in ${(answer.milliseconds / 1000).toFixed(1)} s`
+    return await new Promise((done, fail) => void page.run({ recording, isGenerals: values.generals, last: Number(values.last), every, ...(detail && { detail }) }, answer => {
+      if ('text' in answer) write(answer.text)
+      else if ('error' in answer) fail(new Error(answer.error))
+      else if ('frames' in answer) done(`${answer.frames} frames in ${(answer.milliseconds / 1000).toFixed(1)} s`)
+    }).catch(fail))
   } finally {
-    await browser.close()
+    await page.close()
   }
 }
-
-let served: Promise<string> | null = null
-const server = createServer()
-/** A page with nothing but the choice of the files. */
-const address = (): Promise<string> => served ??= (async () => {
-  const { outputFiles } = await build({ entryPoints: [join(root, 'judge/same-worker.ts')], bundle: true, format: 'esm', target: 'es2023', write: false, logLevel: 'warning' })
-  server.on('request', (request, response) => {
-    if (request.url === '/worker.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)
-    else response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><input type="file" id="folder" webkitdirectory><input type="file" id="recording">')
-  })
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
-  return `http://localhost:${(server.address() as AddressInfo).port}/`
-})()
 
 const players = new Map<string, Player>()
 for (const name of values.in.split(',')) {
@@ -212,7 +182,7 @@ await Promise.all(numbers.map(async number => {
   const ends = new Set(results.map(({ sums }) => sums.at(-1)?.sum ?? 'none'))
   console.log(`${game}: ${ends.size === 1 ? 'the same in all' : 'NOT the same in all'}, ${[...ends].join(' ')}`)
 }))
-server.close()
+pages.close()
 writeFileSync(join(out, 'sums.txt'), written.map(line => `${line}\n`).join(''))
 console.log(isDifferent ? 'DIFFERENT' : `The same everywhere. ${join('build/same', 'sums.txt')} is for --like on another machine.`)
 process.exitCode = isDifferent ? 1 : 0

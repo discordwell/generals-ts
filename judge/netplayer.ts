@@ -1,0 +1,258 @@
+/**
+ * One player of a game over a relay, without a screen: he enters the room, plays in real time as the page does, gives orders by himself (judge/people.ts), and says how the line was. tools/netrobot.ts sends several, in Node and in browsers.
+ * This file knows neither.
+ */
+import { abreast } from '../src/net/abreast.ts'
+import { Client, type Connect } from '../src/net/client.ts'
+import type { FrameEntry } from '../src/net/line.ts'
+import { GAME, type Room, SLOTS } from '../src/net/protocol.ts'
+import { webSocket } from '../src/net/websocket.ts'
+import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
+import { Dice } from './dice.ts'
+import { XferNetwork } from './netdump.ts'
+import { mapFor, messageOf, Person, worldNow } from './people.ts'
+
+export interface PlayerOptions {
+  address: string
+  /** Over one WebSocket and not over several side by side. */
+  isSingle: boolean
+  /** Empty: this one makes the room, and starts the game when all are there. */
+  code: string
+  token: number[]
+  name: string
+  /** Of the whole game. */
+  people: number
+  computers: number
+  /** A name, or a number: mapFor. */
+  map: string
+  cash: number
+  /** Orders in a frame. */
+  pace: number
+  seed: number
+  /** The dump ends with this frame, but the game goes on until somebody ends the program. */
+  last: number
+  /** Frames between two whole states in the dump. */
+  every: number
+  detail?: string
+  /** So many times as long as here takes each frame of the logic, */
+  slower: number
+  /** and at least so many milliseconds. */
+  least: number
+  /** Seconds that he waits for somebody who is gone before he wants to go on without him. */
+  patience: number
+}
+
+export interface Report {
+  slot: number
+  /** Milliseconds from each order to its frame. */
+  delays: number[]
+  /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, and how long. */
+  stood: { at: number; ms: number }[]
+  /** For whom the relay's clock stood still, and how long. */
+  held: { reason: string; slots: number[]; ms: number }[]
+  /** Of the frames that ran in real time: milliseconds from one to the next. */
+  steps: { middle: number; most95: number; most: number }
+  /** Milliseconds of the logic in a frame, in the middle. */
+  logic: number
+  /** Milliseconds from the start of the map until he was with the others, and how many frames he had to catch up. */
+  caughtUp: { ms: number; frames: number } | null
+  /** The frame in which the relay saw a difference. */
+  differs: number | null
+  roundTrip: number
+  orders: number
+  /** Bytes of the packets alone. */
+  sent: number
+  got: number
+}
+
+/** What a player says while he plays. */
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+
+/** So many frames may run before the line is heard again. */
+const MOST = 12
+/** Milliseconds beyond its time from which on a frame is one for which the game stood still. */
+const NOTICED = 100
+const PERIOD = 1000 / 30
+
+const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
+
+/** Measures each order. */
+class Measured extends Client {
+  readonly delays: number[] = []
+  private readonly sent: number[] = []
+  override send(order: Uint8Array): void {
+    this.sent.push(performance.now())
+    super.send(order)
+  }
+  override take(frame: number): readonly FrameEntry[] | null {
+    const entries = super.take(frame)
+    for (const entry of entries ?? []) {
+      const sent = entry.slot === this.slot && 'bytes' in entry ? this.sent.shift() : undefined
+      if (sent !== undefined) this.delays.push(performance.now() - sent)
+    }
+    return entries
+  }
+}
+
+/** The same on all machines: only what the relay has kept from the start of the game. */
+function gameOf(setup: Room): SkirmishGameInfo {
+  const slots = setup.seats.slice(0, SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `CH,${i},-1,-1,-1` : 'X'))
+  const info = new SkirmishGameInfo()
+  info.init()
+  info.clearSlotList()
+  info.reset()
+  info.enterGame()
+  if (!ParseAsciiStringToGameInfo(info, `US=1;M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;SR=0;SC=${setup.values.get('cash')};O=N;S=${slots.join(':')}:;`)) throw new Error('these settings are not understood')
+  return info
+}
+
+/** The engine has to stand already. */
+export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
+  const { people, computers, last, every, detail, pace, seed, slower, least, patience } = options
+  let sent = 0, got = 0
+  const connect = (options.isSingle ? webSocket : abreast)(options.address)
+  /** Counts the bytes. */
+  const counted: Connect = events => {
+    const line = connect({ ...events, packet(bytes) { got += bytes.length; events.packet(bytes) } })
+    return { ...line, send(bytes) { sent += bytes.length; line.send(bytes) } }
+  }
+  const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name })
+  // A worker's own timers wait four milliseconds, and in a page behind others a second.
+  const { port1, port2 } = new MessageChannel()
+  let wake = (): void => {}
+  port1.onmessage = () => wake()
+  const breathe = (ms: number): Promise<void> => new Promise(done => {
+    if (ms > 0) return void setTimeout(done, ms)
+    wake = done
+    port2.postMessage(0)
+  })
+
+  const isHost = options.code === ''
+  let isKnown = false, askedAt = -Infinity
+  while (!line.setup) {
+    line.step()
+    if (line.closed) say({ kind: 'closed', reason: line.closed })
+    const { room } = line
+    if (room && !isKnown) {
+      isKnown = true
+      if (isHost) {
+        for (let slot = 1; slot < SLOTS; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
+        line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers), as: 'choice' })
+        line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash), as: 'choice' })
+        say({ kind: 'code', code: room.code })
+      } else say({ kind: 'in the room' })
+    }
+    if (room?.phase === 'room' && performance.now() - askedAt > 500) {
+      askedAt = performance.now()
+      const there = room.seats.slice(0, SLOTS).filter(({ kind }) => kind === 'player')
+      if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.tell({ kind: 'ready', is: true })
+      else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
+    }
+    await breathe(5)
+  }
+
+  Clock.QueryPerformanceCounter = () => performance.now()
+  const { slot } = line
+  const began = performance.now()
+  startNetworkGame(gameOf(line.setup), slot, line)
+  const network = G.TheNetwork!, logic = G.TheGameLogic!, client = G.TheGameClient!
+  let dump = null as XferNetwork | null, person = null as Person | null
+  let orders = 0, frame = 0, ranAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
+  let heldSince = 0, held = null as { reason: string; slots: number[] } | null
+  const steps: number[] = [], times: number[] = []
+  const report: Pick<Report, 'stood' | 'held'> = { stood: [], held: [] }
+  const letGo = (now: number): void => {
+    if (held) report.held.push({ ...held, ms: Math.round(now - heldSince) })
+    held = null
+  }
+  network.onEvent = event => {
+    const now = performance.now()
+    if (event.kind === 'held') {
+      letGo(now)
+      held = { reason: event.reason, slots: event.slots }
+      heldSince = now
+    } else if (event.kind === 'goes on') letGo(now)
+    else if (event.kind === 'differs') differs ??= event.frame
+    else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
+  }
+  const hand: { at: number; bytes: Uint8Array }[] = []
+  const dice = new Dice(seed + slot)
+  let phase = 0
+  const speak = (): void => {
+    if (slot < 0 || !isWithOthers) return
+    const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
+    person ??= new Person(player, new Dice(seed * 1000 + slot), { pace, wild: 0.1, leaves: Infinity }, (_, type, args) => {
+      const bytes = orderToBytes(messageOf(player, type, args))
+      if (bytes) hand.push({ at: performance.now() + phase, bytes })
+    })
+    // Nobody clicks at the moment in which a frame has run.
+    phase = dice.between(0, PERIOD)
+    person.frame(worldNow())
+  }
+  /** Whether a frame of the logic ran. */
+  const round = (): boolean => {
+    const begun = performance.now()
+    client.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    network.UPDATE()
+    if (!network.isFrameDataReady()) return false
+    logic.UPDATE()
+    if (logic.getFrame() === 0 || !network.isInGame() || logic.m_isWaitingForOthers) return false
+    const took = performance.now() - begun
+    const rest = Math.max(took * (slower - 1), least - took)
+    for (const until = performance.now() + rest; performance.now() < until;);
+    times.push(took + Math.max(0, rest))
+    frame = logic.getFrame()
+    if (times.length === 1) say({ kind: 'playing' })
+    if (frame % 30 === 0) say({ kind: 'frame', frame })
+    if (frame <= last) {
+      dump ??= new XferNetwork(text => say({ kind: 'dump', text }), detail, every)
+      dump.frame()
+    }
+    return true
+  }
+  for (;;) {
+    line.step()
+    const now = performance.now()
+    for (; hand.length > 0 && hand[0]!.at <= now; orders++) line.send(hand.shift()!.bytes)
+    if (logic.m_isWaitingForOthers) logic.UPDATE()
+    else {
+      const due = network.isInGame() ? Math.min(MOST, network.framesDue()) : 1
+      if (due === 0) network.liteupdate()
+      let ran = 0
+      while (ran < due && round()) ran++
+      if (ran > 0) {
+        const { closed } = line.progress
+        if (!isWithOthers && closed - frame <= 3) {
+          isWithOthers = true
+          playsSince = now
+          caughtUp = { ms: Math.round(now - began), frames: frame }
+          say({ kind: 'with the others' })
+        } else if (isWithOthers && frame <= last) {
+          const step = now - ranAt
+          for (let i = 0; i < ran; i++) steps.push(i === 0 ? step : 0)
+          if (step > PERIOD + NOTICED) report.stood.push({ at: Math.round(ranAt - playsSince), ms: Math.round(step - PERIOD) })
+        }
+        ranAt = now
+        speak()
+        if (frame >= last && dump) {
+          dump.finish()
+          dump = null
+          letGo(now)
+          say({ kind: 'done', report: {
+            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: middle(times), caughtUp, differs, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+          } })
+        }
+      }
+    }
+    // Whoever has had enough goes on without him.
+    if (held && slot >= 0 && now - heldSince > patience * 1000) {
+      const { slots } = held
+      if (now - askedAt > 1000) {
+        askedAt = now
+        for (const other of slots) if (other !== slot) line.tell({ kind: 'without', slot: other, is: true })
+      }
+    }
+    await breathe(network.isInGame() && network.framesDue() > 0 ? 0 : 2)
+  }
+}

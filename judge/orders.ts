@@ -21,7 +21,7 @@ import {
 } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder } from './disk.ts'
-import { type Argument, messageOf, Person, worldNow } from './people.ts'
+import { type Argument, mapFor, messageOf, Person, worldNow } from './people.ts'
 import { start as begin } from './start.ts'
 
 const { values, positionals } = parseArgs({
@@ -111,13 +111,7 @@ if (values.generals) {
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
-/** The map's folder. A number is the place among all maps, by name, on which so many can play. */
-function mapName(): string {
-  if (!/^\d+$/.test(map!)) return map!
-  const maps = [...G.TheMapCache!].filter(([, about]) => about.m_isMultiplayer && about.m_isOfficial && about.m_numPlayers === slots.length).map(([path]) => path.split('\\').at(-2)!).sort()
-  return maps[(Number(map) - 1) % maps.length] ?? map!
-}
-const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${mapName()};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
+const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${mapFor(map, slots.length)};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
 const folder = mkdtempSync(join(tmpdir(), 'orders-'))
 const END = (frame: number): Buffer => new Bytes().order(frame, T.MSG_CLEAR_GAME_DATA, 2, []).all()
 writeFileSync(join(folder, 'orders.rep'), Buffer.concat([start, END(last + 1)]))

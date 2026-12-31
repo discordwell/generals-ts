@@ -120,7 +120,7 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
     }
     const connection: Connection = {
       most: isReliable ? 0x4000 : 1200,
-      isReliable,
+      repeats: isReliable ? 0 : Infinity,
       send: way('down', packet => void (isClosed || events.packet(packet))),
       close: () => close(true),
     }
@@ -141,7 +141,7 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
       events.opened()
     }
     world.at(world.now + roundTrip * 1.5, open)
-    return { most: connection.most, isReliable, send: up, close: () => close(false) }
+    return { most: connection.most, repeats: connection.repeats, send: up, close: () => close(false) }
   }
 }
 

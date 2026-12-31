@@ -17,7 +17,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
 import { Client } from '../../net/client.ts'
-import { webSocket } from '../../net/websocket.ts'
+import { abreast } from '../../net/abreast.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
@@ -216,7 +216,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 /** The line of a room runs from here to the relay. */
 function openLines({ address, token }: Rooms): void {
   LANRoomFile.program = COMMIT
-  LANRoomFile.enter = (code, name) => new Client({ connect: webSocket(address), code, token, name })
+  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name })
 }
 /** What the page has heard of it last. */
 let told = ''

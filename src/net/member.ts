@@ -8,8 +8,8 @@ import { Inflow, Outflow, Store } from './streams.ts'
 export interface Connection {
   /** Bytes that fit into one packet. */
   readonly most: number
-  /** Nothing is lost on it, and nothing comes twice or out of order. */
-  readonly isReliable: boolean
+  /** As in Transport. */
+  readonly repeats: number
   send(packet: Uint8Array): void
   close(): void
 }

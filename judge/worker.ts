@@ -1,24 +1,25 @@
-// Plays a recording in the worker of a browser as judge/port.ts does it in Node, for tools/same.ts: no page of the game, no drawing, no sound.
+// The engine in the worker of a browser as judge/port.ts has it in Node: no page of the game, no drawing, no sound. It plays a recording for tools/same.ts, or a game over a relay for tools/netrobot.ts.
 
 import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { filesFolder } from '../src/browser/disk.ts'
 import type { GameFile } from '../src/browser/page/folders.ts'
 import { XferJudge } from './dump.ts'
+import { playInRoom, type PlayerOptions, type Saying } from './netplayer.ts'
 
-export interface Order {
-  files: GameFile[]
+interface Folder { files: GameFile[]; isGenerals: boolean }
+export interface Recording extends Folder {
   recording: File
-  isGenerals: boolean
   last: number
   every: number
   detail?: string
 }
+export interface InRoom extends Folder { player: PlayerOptions }
 /** The dump in pieces, and at the end how it went. */
-export type Answer = { text: string } | { frames: number; milliseconds: number } | { error: string }
+export type Answer = { text: string } | { frames: number; milliseconds: number } | { error: string } | Saying
 
 const say = (answer: Answer): void => (self as unknown as Worker).postMessage(answer)
 
-function play({ files, recording, isGenerals, last, every, detail }: Order): void {
+function startEngine({ files, isGenerals }: Folder): void {
   const inside = (folder: string): GameFile[] => files.filter(({ path }) => path.startsWith(folder)).map(file => ({ ...file, path: file.path.slice(folder.length) }))
   if (isGenerals) {
     mountFolder('', filesFolder(files))
@@ -33,6 +34,9 @@ function play({ files, recording, isGenerals, last, every, detail }: Order): voi
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
   engine.init_int_char(2, ['port', '-headless'])
+}
+
+function play({ recording, last, every, detail }: Recording): void {
   const recorder = G.TheRecorder!
   mountFolder(recorder.getReplayDir(), filesFolder([{ path: 'game.rep', size: recording.size, time: 0, source: recording }]))
   if (!recorder.playbackFile('game.rep')) throw new Error('the recording cannot be opened')
@@ -51,9 +55,11 @@ function play({ files, recording, isGenerals, last, every, detail }: Order): voi
   say({ frames, milliseconds: performance.now() - begun })
 }
 
-self.onmessage = ({ data }: MessageEvent<Order>) => {
+self.onmessage = async ({ data }: MessageEvent<Recording | InRoom>) => {
   try {
-    play(data)
+    startEngine(data)
+    if ('player' in data) await playInRoom(data.player, say)
+    else play(data)
   } catch (error) {
     say({ error: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) })
   }

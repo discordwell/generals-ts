@@ -53,7 +53,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
     robots[index] = robot
     const { reloads } = player
     if (reloads !== undefined) world.at(reloads, () => {
-      robot.reload(new Client({ connect: () => ({ most: 0, isReliable: true, send() {}, close() {} }), code, token, name: '', now: () => world.now, life: 0 }))
+      robot.reload(new Client({ connect: () => ({ most: 0, repeats: 0, send() {}, close() {} }), code, token, name: '', now: () => world.now, life: 0 }))
       world.at(world.now + 5 * SECOND, () => robot.reload(page()))
     })
   }

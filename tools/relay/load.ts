@@ -1,19 +1,20 @@
 // Many games of invented players over a relay, to see what they cost it and how even its line is.
 //
-//   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd]
+//   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd] [--single]
 //
-// ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it.
+// ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it. --single: over one WebSocket and not over several side by side.
 
 import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
+import { abreast } from '../../src/net/abreast.ts'
 import { Client, type Connect } from '../../src/net/client.ts'
 import { webSocket } from '../../src/net/websocket.ts'
 
 const { positionals: [page], values } = parseArgs({
   allowPositionals: true, options: {
     rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
-    crowd: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
+    crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
   },
 })
 if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
@@ -43,7 +44,7 @@ async function play(): Promise<Report> {
 
   const counted: Connect = events => {
     let last = 0
-    const { most, isReliable, send, close } = webSocket(line)({
+    const { most, repeats, send, close } = (values.single ? webSocket : abreast)(line)({
       opened: events.opened,
       closed() {
         if (isMeasuring) report.broken += 1
@@ -61,7 +62,7 @@ async function play(): Promise<Report> {
       },
     })
     return {
-      most, isReliable, close,
+      most, repeats, close,
       send(bytes) {
         if (isMeasuring) {
           report.up.bytes += bytes.length
@@ -127,7 +128,7 @@ if (values.part) process.send!(await play(), () => process.exit())
 else {
   const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
   const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
-    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : [])], { serialization: 'advanced' })
+    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : [])], { serialization: 'advanced' })
       .once('message', resolve as (message: unknown) => void).once('exit', code => code !== 0 && reject(new Error('a part has failed')))
   })))
   const all = (what: 'delays' | 'gaps'): number[] => reports.flatMap(report => report[what]).sort((a, b) => a - b)

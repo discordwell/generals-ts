@@ -16,7 +16,7 @@ export const webSocket = (address: string): Connect => ({ opened, packet, closed
   socket.onclose = closed
   return {
     most: LARGEST_MESSAGE,
-    isReliable: true,
+    repeats: 0,
     send(bytes) {
       if (socket.readyState === WebSocket.OPEN) socket.send(bytes as Uint8Array<ArrayBuffer>)
     },

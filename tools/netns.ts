@@ -1,0 +1,69 @@
+// Bad lines on one Linux machine, made by the kernel itself: one place for the relay and one for each player, every one with a network of its own, and between them a delay, losses and breaks.
+// Needs sudo without a password, for ip and tc. For tools/loss.ts and tools/netrobot.ts.
+
+import { execFileSync } from 'node:child_process'
+import { userInfo } from 'node:os'
+
+export interface Line {
+  /** Milliseconds there and back. */
+  delay: number
+  /** Of a hundred packets so many are lost on the way there, and as many on the way back. */
+  loss: number
+  /** Milliseconds by which a packet is sooner or later than the delay says, on each way. */
+  uneven?: number
+}
+
+const sudo = (...words: string[]): string => execFileSync('sudo', ['-n', ...words], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+export class Network {
+  private readonly name: string
+  readonly lines: Line[]
+
+  /** One line for each player. They are taken down with close(), also what an earlier run with this name has left. */
+  constructor(name: string, lines: Line[]) {
+    this.name = name
+    this.lines = lines
+    this.close()
+    sudo('ip', 'netns', 'add', this.place('relay'))
+    this.inside('relay', 'ip', 'link', 'set', 'lo', 'up')
+    for (const [player, line] of lines.entries()) {
+      const place = this.place(player), here = `${name}r${player}`, there = `${name}p${player}`
+      sudo('ip', 'netns', 'add', place)
+      sudo('ip', 'link', 'add', here, 'type', 'veth', 'peer', 'name', there)
+      sudo('ip', 'link', 'set', here, 'netns', this.place('relay'))
+      sudo('ip', 'link', 'set', there, 'netns', place)
+      this.inside('relay', 'ip', 'addr', 'add', `${this.address(player)}/24`, 'dev', here)
+      this.inside(player, 'ip', 'addr', 'add', `${this.net(player)}.2/24`, 'dev', there)
+      this.inside('relay', 'ip', 'link', 'set', here, 'up')
+      this.inside(player, 'ip', 'link', 'set', there, 'up')
+      this.inside(player, 'ip', 'link', 'set', 'lo', 'up')
+      this.set(player, line)
+    }
+  }
+
+  private place(who: number | 'relay'): string { return `${this.name}-${who}` }
+  private net(player: number): string { return [10, 77, player].join('.') }
+  /** The relay, as this player sees it. */
+  address(player: number): string { return `${this.net(player)}.1` }
+
+  /** The words before a command that shall run there, as the user who runs this. */
+  words(who: number | 'relay'): string[] { return ['sudo', '-n', '-E', 'ip', 'netns', 'exec', this.place(who), 'sudo', '-n', '-E', '-u', userInfo().username, 'env', `PATH=${process.env.PATH}`] }
+  private inside(who: number | 'relay', ...words: string[]): string { return sudo('ip', 'netns', 'exec', this.place(who), ...words) }
+
+  /** Another line from now on. A loss of 100 is a line that is broken. */
+  set(player: number, { delay, loss, uneven = 0 }: Line): void {
+    const netem = ['root', 'netem', 'limit', '100000', 'delay', `${delay / 2}ms`, ...(uneven ? [`${uneven}ms`] : []), 'loss', `${loss}%`]
+    this.inside('relay', 'tc', 'qdisc', 'replace', 'dev', `${this.name}r${player}`, ...netem)
+    this.inside(player, 'tc', 'qdisc', 'replace', 'dev', `${this.name}p${player}`, ...netem)
+  }
+
+  /** Bytes with all their headers that the player has sent and got so far. */
+  traffic(player: number): { up: number; down: number } {
+    const [{ stats64 }] = JSON.parse(this.inside(player, 'ip', '-s', '-j', 'link', 'show', 'dev', `${this.name}p${player}`)) as [{ stats64: { rx: { bytes: number }; tx: { bytes: number } } }]
+    return { up: stats64.tx.bytes, down: stats64.rx.bytes }
+  }
+
+  close(): void {
+    for (const { name } of JSON.parse(sudo('ip', '-j', 'netns', 'list') || '[]') as { name: string }[]) if (name.startsWith(`${this.name}-`)) sudo('ip', 'netns', 'del', name)
+  }
+}

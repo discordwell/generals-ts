@@ -16,6 +16,8 @@ const WINDOW = 0x40000
 const UNREAD = 0x20000
 /** On a line that loses packets, so that a thin one is not flooded. */
 const LOSSY_WINDOW = 0x10000
+/** Milliseconds for WebSockets side by side. One of them may have died, and nobody says so. */
+const LONG_PATIENCE = 5000
 /** The largest block that surely comes through. */
 export const LARGEST_BLOCK = UNREAD
 
@@ -113,22 +115,23 @@ export class Outflow {
   }
   /**
    * What goes into the next packet, or null. It is asked again and again in one round, 30 times a second, until there is nothing more.
-   * On a line that loses packets each byte goes in three rounds, and as long as it is not confirmed whenever there is room. If all that does not help, everything goes again.
+   * `repeats` is that of the line. With 2 each byte goes in three rounds, one after the other. With Infinity also as long as it is not confirmed, whenever there is room. If all that does not help, everything goes again.
    */
-  next(now: number, room: number, isReliable: boolean, isFirst: boolean, end = this.store.length): Piece | null {
-    if (!isReliable) {
-      if (this.sent > this.confirmed && now - this.movedAt > this.patience) {
+  next(now: number, room: number, repeats: number, isFirst: boolean, end = this.store.length): Piece | null {
+    const isLossy = repeats === Infinity
+    if (repeats > 0) {
+      if (this.sent > this.confirmed && now - this.movedAt > (isLossy ? this.patience : LONG_PATIENCE)) {
         this.sent = this.lastRound = this.roundBefore = this.confirmed
         this.probe = null
       }
       if (isFirst) {
-        this.again = Math.max(this.confirmed, Math.min(this.roundBefore, end - room))
+        this.again = Math.max(this.confirmed, isLossy ? Math.min(this.roundBefore, end - room) : this.roundBefore)
         this.roundBefore = this.lastRound
         this.lastRound = this.sent
       }
     }
-    const from = isReliable ? this.sent : this.again
-    const to = Math.min(end, from + room, this.confirmed + (isReliable ? WINDOW : LOSSY_WINDOW))
+    const from = repeats === 0 ? this.sent : this.again
+    const to = Math.min(end, from + room, this.confirmed + (isLossy ? LOSSY_WINDOW : WINDOW))
     if (to <= from) return null
     if (this.sent <= this.confirmed) this.movedAt = now
     if (to > this.sent) {

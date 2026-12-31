@@ -346,7 +346,7 @@ export class RelayRoom {
     }
     const room = connection.most - HEAD
     for (let isFirst = true, count = 0; count < PACKETS_AT_ONCE; isFirst = false, ++count) {
-      const letters = member.letters.next(now, room, connection.isReliable, isFirst)
+      const letters = member.letters.next(now, room, connection.repeats, isFirst)
       const frames = this.framesFor(member, connection, now, room, isFirst)
       if (!letters && !frames && !member.owesConfirm) return
       const isTogether = !letters || !frames || letters.bytes.length + frames.piece.bytes.length <= room
@@ -355,11 +355,11 @@ export class RelayRoom {
       member.owesConfirm = false
     }
   }
-  private framesFor(member: Member, { isReliable }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; speed: number; piece: Piece } | null {
+  private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; speed: number; piece: Piece } | null {
     const { game } = this
     if (!game || !member.frames || member.seat.isOut) return null
     const { frames, end } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length } : game.shown
-    const piece = member.frames.next(now, room, isReliable, isFirst, end)
+    const piece = member.frames.next(now, room, repeats, isFirst, end)
     return piece && { game: game.number, closed: frames, stamp: Math.floor(game.closedAt) % 0x100000000, speed: Math.round(game.speed), piece }
   }
 }
