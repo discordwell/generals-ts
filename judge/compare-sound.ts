@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 const [reference, port] = process.argv.slice(2)
 if (!reference || !port) throw new Error('usage: node judge/compare-sound.ts <reference> <port>')
-const [a, b] = [reference, port].map(file => readFileSync(file, 'utf8').trimEnd().split('\n')) as [string[], string[]]
+const [a, b] = [reference, port].map(file => readFileSync(file, 'utf8').replace(/\n$/, '').split('\n')) as [string[], string[]]
 
 /** Floats stand there with their bits. */
 const bits = new DataView(new ArrayBuffer(4))
