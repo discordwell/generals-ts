@@ -21,6 +21,7 @@
 | `GENERALS_JUDGE_FAULT` | a planted fault, which a comparison has to find: `77 draw`, `77 move 146` |
 | `GENERALS_JUDGE_PLAY` | instead of a recording: `mission campaign mission difficulty [rank points]`, `skirmish` with the settings of a recording's head, or `load` with the path of a saved game |
 | `GENERALS_JUDGE_SAVE` | `100,500 folder` saves the game at the end of these frames |
+| `GENERALS_JUDGE_CLIENT_DRAWS` | the dump counts the client's random numbers in each frame, too |
 | `GENERALS_JUDGE_CLIENT` | the dump has also what the client puts into a saved game |
 
 `pictures.patch` goes on top of the four when the reference shall draw. It works on a machine without a screen and without a graphics card: Xvfb, and Mesa's `lavapipe` for Vulkan. `GENERALS_PICTURES` names a file with orders, `GENERALS_PICTURES_OUT` the folder for the pictures.

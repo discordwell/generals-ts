@@ -31,8 +31,8 @@ export function writeTables(all: Result[], groups: Record<string, string>, root:
   const STRENGTH: Record<string, string> = { E: 'easy', M: 'medium', H: 'hard' }
   writeFileSync(join(root, 'docs/battles.md'), `# Battles against the original
 
-Written by \`node judge/battles.ts <results> --table\`. Computer players fight in the reference (\`tools/original\`) and in the port. After every frame the state of all objects, players, teams, scripts and
-of the random generator is compared. A battle counts as the same up to the first frame in which one bit differs.
+Written by \`node judge/battles.ts <results> --table\`. Computer players fight in the reference (\`tools/original\`) and in the port. The random numbers are compared in every frame, and in every
+thirtieth the state of all objects, players, teams and scripts. A battle counts as the same up to the first frame in which one bit differs. \`node judge/battles.ts\` plays any of them again by its number.
 
 Maps are numbered in the order of their names, sides in the order of the game's rules: 0 USA, 1 China, 2 GLA, 3 to 5 the generals of the USA, 6 to 8 those of China, 9 to 11 those of the GLA.
 "The cause as one frame shows it" is the first random number or field that differs in the first frame that differs. What led to it can lie elsewhere.

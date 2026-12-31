@@ -33,8 +33,10 @@ export const RandomValue = {
   theGameLogicSeed: Uint32Array.of(0xf22d0e56, 0x883126e9, 0xc624dd2f, 0x702c49c, 0x9e353f7d, 0x6fdf3b64),
   /** How many numbers the logic's generator has given since the program began. tools/original/judge.patch counts the same in the reference. */
   TheJudgeLogicDraws: 0,
-  /** For the judge: hears of each number that the logic's generator gives. */
-  TheJudgeDrawLog: null as ((kind: 'i32' | 'f32', lo: number, hi: number, value: number) => void) | null,
+  /** The same for the client's generator, which the simulation asks here and there. */
+  TheJudgeClientDraws: 0,
+  /** For the judge: hears of each number that the two generators give. */
+  TheJudgeDrawLog: null as ((kind: 'i32' | 'f32' | 'client-i32' | 'client-f32', lo: number, hi: number, value: number) => void) | null,
 }
 
 /**
@@ -161,7 +163,10 @@ export function GetGameLogicRandomValue(lo: number, hi: number): number {
 export function GetGameClientRandomValue(lo: number, hi: number): number {
   const delta = (hi - lo + 1) >>> 0
   if (delta === 0) return hi
-  return ((randomValue(RandomValue.theGameClientSeed) % delta) + lo) | 0
+  RandomValue.TheJudgeClientDraws++
+  const rval = ((randomValue(RandomValue.theGameClientSeed) % delta) + lo) | 0
+  RandomValue.TheJudgeDrawLog?.('client-i32', lo, hi, rval)
+  return rval
 }
 
 export function GetGameAudioRandomValue(lo: number, hi: number): number {
@@ -184,7 +189,10 @@ export function GetGameLogicRandomValueReal(lo: number, hi: number): number {
 export function GetGameClientRandomValueReal(lo: number, hi: number): number {
   const delta = fround(hi - lo)
   if (delta <= 0) return hi
-  return fround(fround(fround(fround(randomValue(RandomValue.theGameClientSeed)) * theMultFactor) * delta) + lo)
+  RandomValue.TheJudgeClientDraws++
+  const rval = fround(fround(fround(fround(randomValue(RandomValue.theGameClientSeed)) * theMultFactor) * delta) + lo)
+  RandomValue.TheJudgeDrawLog?.('client-f32', lo, hi, rval)
+  return rval
 }
 
 export function GetGameAudioRandomValueReal(lo: number, hi: number): number {

@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util'
 
 export interface Part { name: string; sum: string; fields: string[] }
 /** draws: who drew which random number since the frame before. Only a dump with all fields has them. */
-export interface Frame { head: string; number: number; draws: string[]; parts: Part[] }
+export interface Frame { head: string; number: number; draws: string[]; clientDraws: string[]; parts: Part[] }
 /** What is in one of the two only has no line on the other side. */
 export interface Difference { part: string; first?: string; second?: string; place?: string }
 
@@ -32,11 +32,13 @@ export async function* frameTexts(dump: AsyncIterable<Buffer>): AsyncGenerator<s
 
 export function parseFrame(text: string): Frame {
   const [head, ...lines] = text.split('\n') as [string, ...string[]]
-  const frame: Frame = { head, number: Number(head.split(' ')[1]), draws: [], parts: [] }
+  const frame: Frame = { head, number: Number(head.split(' ')[1]), draws: [], clientDraws: [], parts: [] }
   let fields: string[] = []
   for (const line of lines) {
     if (line.startsWith('. ')) fields.push(line)
-    else if (line.startsWith('draw ')) frame.draws.push(line)
+    else if (line.startsWith('draw ')) (/ client-/.test(line) ? frame.clientDraws : frame.draws).push(line)
+    // How many numbers the client has drawn: in both dumps or in none.
+    else if (line.startsWith('client ')) frame.head += ` ${line}`
     else if (/^(block|object) /.test(line)) {
       const at = line.lastIndexOf(' ')
       frame.parts.push({ name: line.slice(0, at), sum: line.slice(at + 1), fields })
@@ -51,20 +53,30 @@ export function differences(a: Frame, b: Frame): Difference[] {
   if (a.head !== b.head) wrong.push({ part: 'random numbers', first: a.head.slice(a.head.indexOf('draws')), second: b.head.slice(b.head.indexOf('draws')) })
   // The bounds and the number: nine digits in the reference's dump, all of them in the port's.
   const numbers = (draw: string | undefined): string | undefined => draw?.split(' ').slice(3).map(n => Math.fround(Number(n))).join(' ')
-  const odd = a.draws.findIndex((draw, i) => numbers(draw) !== numbers(b.draws[i]))
-  if (odd !== -1 || a.draws.length < b.draws.length) {
-    const at = odd === -1 ? a.draws.length : odd
-    wrong.push({ part: 'random numbers', place: `draw ${at + 1} of this frame`, first: a.draws[at], second: b.draws[at] })
+  for (const [one, two, whose] of [[a.draws, b.draws, ''], [a.clientDraws, b.clientDraws, ' of the client']] as const) {
+    const at = Array.from({ length: Math.max(one.length, two.length) }, (_, i) => i).find(i => numbers(one[i]) !== numbers(two[i]))
+    if (at !== undefined) wrong.push({ part: 'random numbers', place: `draw ${at + 1}${whose} in this frame`, first: one[at], second: two[at] })
   }
-  const bytes = (field: string | undefined): string | undefined => field?.slice(field.lastIndexOf(' ') + 1)
+  const bytes = (field: string): string => field.slice(field.lastIndexOf(' ') + 1)
   const names = new Map(b.parts.map(p => [p.name, p]))
   for (const p of a.parts) {
     const q = names.get(p.name)
     names.delete(p.name)
     if (!q) wrong.push({ part: p.name, first: p.sum })
     else if (p.sum !== q.sum) {
-      const at = p.fields.findIndex((f, i) => bytes(f) !== bytes(q.fields[i]))
-      wrong.push(at === -1 ? { part: p.name, first: p.sum, second: q.sum } : { part: p.name, place: `field ${at + 1} of ${p.fields.length}`, first: p.fields[at], second: q.fields[at] })
+      // The two may hand the same bytes over in pieces of another size, so the first byte that differs decides.
+      let i = 0, j = 0, x = '', y = ''
+      while (i < p.fields.length && j < q.fields.length) {
+        x ||= bytes(p.fields[i]!)
+        y ||= bytes(q.fields[j]!)
+        const both = Math.min(x.length, y.length)
+        if (x.slice(0, both) !== y.slice(0, both)) break
+        x = x.slice(both)
+        y = y.slice(both)
+        if (!x) i++
+        if (!y) j++
+      }
+      wrong.push(!p.fields.length || !q.fields.length ? { part: p.name, first: p.sum, second: q.sum } : { part: p.name, place: `field ${i + 1} of ${p.fields.length}`, first: p.fields[i], second: q.fields[j] })
     }
   }
   for (const [name, q] of names) wrong.push({ part: name, second: q.sum })

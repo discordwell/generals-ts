@@ -441,20 +441,21 @@ export class W3DDisplay extends Display {
 
     // Fast & Frozen time limits the time to 33 fps.
     const minTime = 30
+    let now = Clock.timeGetTime()
     if (TheTacticalView.getTimeMultiplier() > 1) {
       F.timeMultiplierCounter--
       if (F.timeMultiplierCounter > 1) return
       F.timeMultiplierCounter = TheTacticalView.getTimeMultiplier()
       // limit the framerate, because while fast time is on, the game logic is running as fast as it can.
     } else {
-      F.prevTime = Clock.QueryPerformanceCounter() - minTime // do the first frame immediately.
+      F.prevTime = now - minTime // do the first frame immediately.
     }
 
     do {
       if (!TheGlobalData.m_loadScreenRender) {
         // limit the framerate
-        while (TheGlobalData.m_useFpsLimit && Clock.QueryPerformanceCounter() - F.prevTime < minTime - 1);
-        F.prevTime = Clock.QueryPerformanceCounter()
+        while (TheGlobalData.m_useFpsLimit && now - F.prevTime < minTime - 1) now = Clock.timeGetTime()
+        F.prevTime = now
       }
 
       // update all views of the world - recomputes data which will affect drawing
@@ -471,7 +472,7 @@ export class W3DDisplay extends Display {
       Debug_Statistics.End_Statistics() // record number of polygons rendered in RenderTargetTextures.
 
       // start render block
-      if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(Clock.timeGetTime())
+      if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(now)
 
       if (TheScriptEngine.isTimeFrozenDebug() || TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused()) {
         freezeTime = false // We're frozen for debug or for pause, and need to continue out of the loop.
@@ -479,6 +480,7 @@ export class W3DDisplay extends Display {
     } while (freezeTime && !TheTacticalView.isCameraMovementFinished())
   }
 
+  /** The block of draw() between Begin_Render and End_Render. */
   override drawBetween(): void {
     this.updateAverageFPS()
     if (DX8Wrapper.D3DDevice?.TestCooperativeLevel() !== D3D_OK) return
@@ -486,13 +488,10 @@ export class W3DDisplay extends Display {
     const primaryW3DView = this.getFirstView() as W3DView
     primaryW3DView.updateBetween()
     if (G.TheWaterRenderObj && G.TheWritableGlobalData!.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!)
-    G.TheFramePacer!.m_drawsBetween = true
     this.renderFrame(Clock.timeGetTime())
-    G.TheFramePacer!.m_drawsBetween = false
     G.TheFramePacer!.moveBack()
   }
 
-  /** The block of draw() between Begin_Render and End_Render. */
   private renderFrame(now: number): void {
     const TheGlobalData = G.TheWritableGlobalData!
     if (TheGlobalData.m_breakTheMovie || TheGlobalData.m_disableRender) return
@@ -545,7 +544,7 @@ export class W3DDisplay extends Display {
       const width = displayString.getWidth() > this.getWidth() ? 20 : toInt((this.getWidth() - displayString.getWidth()) / 2)
       displayString.draw(width, height, color, backColor)
 
-      if (!G.TheFramePacer?.m_drawsBetween) this.m_cinematicTextFrames--
+      this.m_cinematicTextFrames--
     }
 
     if (this.m_debugDisplayCallback) {

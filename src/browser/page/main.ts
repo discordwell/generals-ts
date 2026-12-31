@@ -197,21 +197,14 @@ element('full').addEventListener('click', async () => {
   play()
 })
 
-/**
- * tools/page.ts can hand the games out of a folder of its machine. The player still presses Play, since a browser lets no page make a sound before the first click.
- * tools/play.ts says behind the # what to begin, and then it begins at once.
- */
-async function playFromServer(): Promise<boolean> {
+/** tools/play.ts hands the games out of a folder of its machine and says behind the # what to begin. */
+async function playFromServer(): Promise<void> {
   const list = (await (await fetch('games/index.json')).json()) as { path: string; size: number; time: number }[]
-  if (list.length === 0) return false
   files = list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))
-  const isWhole = show()
-  if (location.hash.length > 1) {
-    const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
-    if (isWhole || start.isGenerals) play(start)
-  }
-  return true
+  const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
+  if (show() || start.isGenerals) play(start)
 }
 
 Object.assign(window, { isStarted: true })
-if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()
+if (DEVELOPMENT && location.hash.length > 1) void playFromServer()
+else void offerLastFolders()

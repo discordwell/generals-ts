@@ -3,6 +3,7 @@
  *
  *   node judge/battles.ts <folder of results> --game <folder of Zero Hour, with Generals in ZH_Generals> --program <the reference's program> --libraries <its build folder>
  *        [--battles 0-151] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
  *
  * A battle is a number: map, sides, strengths and seed follow from it (battleOf). Maps, players and sides have numbers here, since their names belong to the game.
@@ -17,6 +18,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Difference, differences, differenceText, frameTexts, parseFrame, placeOf } from './compare.ts'
+import { addCoverage } from './coverage.ts'
 import { recordingOf, type Skirmish, WATCHER } from './recording.ts'
 
 interface Rules { maps: { name: string; players: number }[]; sides: number }
@@ -153,11 +155,11 @@ async function playAll(): Promise<void> {
     const recording = join(folder, 'battle.rep')
     writeFileSync(recording, recordingOf(b))
     const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, recording], {
-      GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), GENERALS_JUDGE_EVERY: String(every), ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
-    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), game, recording, '--last', String(last), '--every', String(every), '--dump', dump,
-      ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage && !detail ? { NODE_V8_COVERAGE: resolve(values.coverage) } : {}])
+      GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), GENERALS_JUDGE_EVERY: String(every), GENERALS_JUDGE_CLIENT_DRAWS: '1', ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
+    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), game, recording, '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
+      ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage ? { NODE_V8_COVERAGE: join(folder, 'coverage') } : {}])
 
-    const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(String(every)).update(values.fault ?? '').digest('hex').slice(0, 12)
+    const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)
     const kept = join(results, `${b.number}.${key}.sums`)
     const known = existsSync(kept) && statSync(kept).size / 4 >= b.last ? new Uint32Array(new Uint8Array(readFileSync(kept)).buffer) : null
     const other = played('port', b.last)
@@ -165,6 +167,9 @@ async function playAll(): Promise<void> {
 
     if (values.coverage) {
       for await (const _ of other.frames) result.same++
+      await other.ended
+      addCoverage(join(folder, 'coverage'), resolve(values.coverage), String(b.number))
+      rmSync(folder, { recursive: true, force: true })
       return result
     }
 

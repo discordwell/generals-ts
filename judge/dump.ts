@@ -15,9 +15,10 @@ export class XferJudge extends Xfer {
   private readonly every: number
   private readonly from: number
   private readonly client: boolean
+  private readonly countClient: boolean
 
   /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game. */
-  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false) {
+  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
     this.file = openSync(path, 'w')
@@ -27,6 +28,7 @@ export class XferJudge extends Xfer {
     this.every = every
     this.from = from
     this.client = client
+    this.countClient = countClient
     if (range) RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => { this.draws.push(`draw ${where()} ${kind} ${lo} ${hi} ${value}\n`) }
   }
 
@@ -92,6 +94,7 @@ export class XferJudge extends Xfer {
     const now = G.TheGameLogic!.getFrame()
     this.detail = now >= this.first && now <= this.last
     this.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
+    if (this.countClient) this.write(`client ${RandomValue.TheJudgeClientDraws}\n`)
     if (this.detail) this.write(this.draws.join(''))
     this.draws = []
     if (now % this.every !== 0 && now < this.from && !this.detail) return

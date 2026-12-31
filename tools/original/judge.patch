@@ -196,7 +196,7 @@ index 000000000..b499ad84f
 +	UnsignedInt m_sum = 2166136261u;
 +};
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index bc7444443..53923b52e 100644
+index bc7444443..cc909edf3 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
 @@ -27,6 +27,9 @@
@@ -209,11 +209,12 @@ index bc7444443..53923b52e 100644
  
  #include "Common/RandomValue.h"
  #include "Common/crc.h"
-@@ -56,6 +59,16 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -56,6 +59,17 @@ static UnsignedInt theGameClientSeed[6] =
  	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
  };
  
 +UnsignedInt TheJudgeLogicDraws = 0;
++UnsignedInt TheJudgeClientDraws = 0;
 +// With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
 +std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
 +static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
@@ -226,7 +227,7 @@ index bc7444443..53923b52e 100644
  static UnsignedInt theGameLogicSeed[6] =
  {
  	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
-@@ -226,10 +239,11 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+@@ -226,11 +240,14 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
  //
  Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
  {
@@ -237,10 +238,25 @@ index bc7444443..53923b52e 100644
  		return hi;
  
 -	const UnsignedInt delta = hi - lo + 1;
- 	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
+-	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
++	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
++	if (TheJudgeDrawLog)
++		judgeDraw(file, line, "client-i32", lo, hi, rval);
  
  #ifdef DEBUG_RANDOM_CLIENT
-@@ -277,7 +291,9 @@ Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line )
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
+@@ -250,7 +267,9 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+ 		return hi;
+ 
+ 	const Real delta = hi - lo;
+-	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
++	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
++	if (TheJudgeDrawLog)
++		judgeDraw(file, line, "client-f32", lo, hi, rval);
+ 
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
+@@ -277,7 +296,9 @@ Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line )
  	const UnsignedInt delta = hi - lo + 1;
  #endif
  
@@ -251,7 +267,7 @@ index bc7444443..53923b52e 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(( "%d: GetGameLogicRandomValue = %d (%d - %d), %s line %d",
-@@ -304,7 +320,9 @@ Real GetGameLogicRandomValueReal( Real lo, Real hi, const char *file, int line )
+@@ -304,7 +325,9 @@ Real GetGameLogicRandomValueReal( Real lo, Real hi, const char *file, int line )
  	const Real delta = hi - lo;
  #endif
  
@@ -264,10 +280,10 @@ index bc7444443..53923b52e 100644
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..c5e94218f
+index 000000000..bf226089e
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,298 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -301,7 +317,7 @@ index 000000000..c5e94218f
 +#include <filesystem>
 +#include <dlfcn.h>
 +
-+extern UnsignedInt TheJudgeLogicDraws;		// RandomValue.cpp
++extern UnsignedInt TheJudgeLogicDraws, TheJudgeClientDraws;		// RandomValue.cpp
 +extern std::string *TheJudgeDrawLog;
 +static UnsignedInt theWrittenFrames = 0;
 +
@@ -399,6 +415,9 @@ index 000000000..c5e94218f
 +	}
 +	judge.m_detail = now >= first && now <= last;
 +	fprintf( judge.m_out, "frame %u draws %u seed %08x\n", now, TheJudgeLogicDraws, GetGameLogicRandomSeedCRC() );
++	static const Bool countClient = getenv( "GENERALS_JUDGE_CLIENT_DRAWS" ) != nullptr;
++	if( countClient )
++		fprintf( judge.m_out, "client %u\n", TheJudgeClientDraws );
 +	if( TheJudgeDrawLog != nullptr )
 +	{
 +		if( judge.m_detail )
@@ -480,6 +499,7 @@ index 000000000..c5e94218f
 +		TheChallengeGameInfo->reset();
 +		TheChallengeGameInfo->enterGame();
 +		TheChallengeGameInfo->setMap( map );
++		TheChallengeGameInfo->setSeed( 0 );		// It would be the time of day, which nobody reads but the saved game keeps.
 +		GameSlot slot;
 +		slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( templateNum )->getDisplayName() );
 +		slot.setPlayerTemplate( templateNum );
@@ -669,7 +689,7 @@ index 8548b8630..ad2f96c4b 100644
  			{
  				DEBUG_LOG(("Replay CRC mismatch ignored\nInGame:%8.8X Replay:%8.8X\nFrame:%d",
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index 200f1e61d..44d91e772 100644
+index 200f1e61d..7b07259f4 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 @@ -82,6 +82,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
@@ -700,3 +720,23 @@ index 200f1e61d..44d91e772 100644
  }
  
  // ------------------------------------------------------------------------------------------------
+@@ -4499,8 +4506,17 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
+ 	}();
+ 	// GeneralsX @bugfix Mr. Meeseeks 24/12/2026 Always hash via XferDeepCRC for length-prefixed CRC parity; only record memory buffers in MP or when forced
+ 	const Bool recordDeepCRC = (TheNetwork != nullptr || isInLanGame() || isInInternetGame() || s_envForceDeepCRC || deepCRCFileName.isNotEmpty()) ? TRUE : FALSE;
+-	xferCRC = NEW XferDeepCRC(recordDeepCRC);
+-	xferCRC->open(deepCRCFileName.str());
++	// generals-ts: the checksum is Electronic Arts', without the length of each string before it.
++	if (recordDeepCRC)
++	{
++		xferCRC = NEW XferDeepCRC(recordDeepCRC);
++		xferCRC->open(deepCRCFileName.str());
++	}
++	else
++	{
++		xferCRC = NEW XferCRC;
++		xferCRC->open("lightCRC");
++	}
+ #else
+ 	if (deepCRCFileName.isNotEmpty())
+ 	{

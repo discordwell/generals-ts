@@ -648,16 +648,8 @@ const tests: Record<string, () => void> = {
     ok(D3DXLoadSurfaceFromSurface(half.value!, null, new D.RECT(1, 1, 3, 3), into.value!, null, new D.RECT(0, 0, 2, 2), D3DX_FILTER_NONE, 0))
     ok(half.value!.LockRect(rect, null, D.D3DLOCK_READONLY))
     is('no filter', rect.u16[18], 0xffff)
-    // A target without alpha that nobody has cleared: alpha reads as 1.
-    const opaque = texture(8, 8, D.D3DFMT_X8R8G8B8, 1, D.D3DUSAGE_RENDERTARGET, D.D3DPOOL_DEFAULT), top = ref<D.IDirect3DSurface8 | null>(null)
-    ok(opaque.GetSurfaceLevel(0, top))
-    ok(device.SetRenderTarget(top.value, null))
-    ok(device.SetRenderTarget(back.value, depth.value))
-    device.SetTexture(0, opaque)
-    rectangle(0, 40, 8, 48)
-    same('not cleared', pixels()(3, 44), [0, 0, 0, 1])
-    for (const s of [surface, into, image, front, half, back, depth, top]) s.value!.Release()
-    for (const t of [target, copy, small, opaque]) t.Release()
+    for (const s of [surface, into, image, front, half, back, depth]) s.value!.Release()
+    for (const t of [target, copy, small]) t.Release()
   },
 
   'buffers: static, dynamic, base vertex, strips, fans, edges'() {

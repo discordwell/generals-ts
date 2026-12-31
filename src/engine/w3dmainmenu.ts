@@ -336,7 +336,7 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
     if (pData.drawClock) {
       if (pData.drawClock === NORMAL_CLOCK) TheDisplay.drawRectClock(originX, originY, width, height, pData.percentClock, pData.colorClock)
       else if (pData.drawClock === INVERSE_CLOCK) TheDisplay.drawRemainingRectClock(originX, originY, width, height, pData.percentClock, pData.colorClock)
-      if (!G.TheFramePacer?.m_drawsBetween) pData.drawClock = NO_CLOCK
+      pData.drawClock = NO_CLOCK
       window.winSetUserData(pData)
     }
 
