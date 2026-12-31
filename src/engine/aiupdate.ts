@@ -1964,6 +1964,11 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   getNumFramesBlocked(): number { return this.m_blockedFrames }
   isBlockedAndStuck(): boolean { return this.m_isBlockedAndStuck }
+  /** In a large battle: is somebody in front of it who is not going anywhere? A new way could lead around him, but not past a queue. */
+  isBehindStanding(): boolean {
+    const place = this.getObject()!.friend_getPartitionData()?.m_place ?? -1
+    return place < 0 || G.ThePartitionManager!.m_crowd!.isBehindStanding(place)
+  }
   /** In a large battle: does this unit stay where it is, since those who came before it stand on its place or around it? Near its own place always, and in a group anywhere at the edge of the block. */
   isPlaceFull(goal: Coord3D): boolean {
     const place = Large.on ? this.getObject()!.friend_getPartitionData()?.m_place ?? -1 : -1

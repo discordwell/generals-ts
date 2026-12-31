@@ -147,6 +147,8 @@ export class LargeCrowd {
   private aimY = new Float64Array(0)
   private aimSpeed = new Float64Array(0)
   private aimUntil = new Float64Array(0)
+  /** 1: who is in front of it stands and has no way to go */
+  private behind = new Uint8Array(0)
 
   private readonly fromX: number
   private readonly fromY: number
@@ -226,6 +228,7 @@ export class LargeCrowd {
     this.aimY = larger(this.aimY, size)
     this.aimSpeed = larger(this.aimSpeed, size)
     this.aimUntil = larger(this.aimUntil, size)
+    this.behind = largerBytes(this.behind, size)
     this.x = larger(this.x, size)
     this.y = larger(this.y, size)
     this.z = larger(this.z, size)
@@ -463,6 +466,7 @@ export class LargeCrowd {
 
     // Who is in front of it now, wherever it wants to go
     const x1 = headX[i]!, y1 = headY[i]!
+    let front = -1
     for (let at = 0; at < end; at += FIELDS) {
       const dx = seen[at]!, dy = seen[at + 1]!
       const along = dx * x1 + dy * y1
@@ -474,8 +478,12 @@ export class LargeCrowd {
       // Whoever is behind falls back until they no longer touch.
       const ahead = Math.max(0, seen[at + 7]! * x1 + seen[at + 8]! * y1)
       const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
-      if (most < speed) speed = most
+      if (most < speed) {
+        speed = most
+        front = near[at / FIELDS]!
+      }
     }
+    this.behind[i] = front >= 0 && this.onWay[front]! < this.frame - 1 ? 1 : 0
     if (bestTime === 0 && speed > 0.1) speed = 0.1
 
     if (bestTime < 20 || best > 4) this.askToPass(i, count, wayX, wayY)
@@ -561,6 +569,7 @@ export class LargeCrowd {
     return to
   }
   isAside(i: number): boolean { return this.aside[i] !== STANDS }
+  isBehindStanding(i: number): boolean { return this.behind[i] === 1 }
 
   /**
    * Shall a unit on its way stay where it is? The place is full: it has not come nearer for a while, and in front of it stands somebody of its own side who is not going anywhere. `within` is how far from its goal it may stay.

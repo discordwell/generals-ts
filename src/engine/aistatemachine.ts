@@ -593,7 +593,8 @@ export class AIInternalMoveToState extends State {
 
     let forceRecompute = false
     if (thePath === null) forceRecompute = true
-    if (ai.isBlockedAndStuck() || ai.getNumFramesBlocked() > 2 * LOGICFRAMES_PER_SECOND) {
+    if (ai.isBlockedAndStuck() || (ai.getNumFramesBlocked() > 2 * LOGICFRAMES_PER_SECOND && (!Large.on || ai.isBehindStanding()) &&
+      (!Large.on || G.TheGameLogic!.getFrame() - this.m_blockedRepathTimestamp > 5 * LOGICFRAMES_PER_SECOND))) {
       forceRecompute = true
       this.m_blockedRepathTimestamp = G.TheGameLogic!.getFrame()
     }
