@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Radar.h, Radar.cpp.
 
-import { AudioEventRTS, CellShroudStatus, Coord2D, Coord3D, EvaMessage, G, GameGetColorComponents, GameMakeColor, GameWindow, ICoord2D, INT_TO_REAL, KindOfType, LOGICFRAMES_PER_SECOND, NAMEKEY, Object, ObjectID, Player, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RGBAColorInt, RadarEventType, RadarPriorityType, Radar_MAX_RADAR_EVENTS, type Ref, Region3D, Relationship, Snapshot, StealthLookType, SubsystemInterface, TerrainLogic, Xfer, XferMode, XferType, mixin, ref, refTo } from './all.ts'
+import { AudioEventRTS, CellShroudStatus, Coord2D, Coord3D, EvaMessage, G, GameGetColorComponents, GameMakeColor, GameWindow, ICoord2D, INT_TO_REAL, KindOfType, LOGICFRAMES_PER_SECOND, NAMEKEY, Object, ObjectID, Player, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RGBAColorInt, RTS, RadarEventType, RadarPriorityType, Radar_MAX_RADAR_EVENTS, type Ref, Region3D, Relationship, Snapshot, StealthLookType, SubsystemInterface, TerrainLogic, Xfer, XferMode, XferType, mixin, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -296,10 +296,11 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
     let worldPointX: number
 
     // since we're averaging let's skip every second sample...
+    const step = RTS.GENERALS ? 1 : 2
     let worldPointY = 0
-    for (let y = 0; y < RADAR_CELL_HEIGHT; y += 2, worldPointY = fround(worldPointY + 2.0 * this.m_ySample)) {
+    for (let y = 0; y < RADAR_CELL_HEIGHT; y += step, worldPointY = fround(worldPointY + step * this.m_ySample)) {
       worldPointX = 0
-      for (let x = 0; x < RADAR_CELL_WIDTH; x += 2, worldPointX = fround(worldPointX + 2.0 * this.m_xSample)) {
+      for (let x = 0; x < RADAR_CELL_WIDTH; x += step, worldPointX = fround(worldPointX + step * this.m_xSample)) {
         terrainZ.value = 0
         waterZ.value = 0
         if (terrain!.isUnderwater(worldPointX, worldPointY, waterZ, terrainZ)) {
