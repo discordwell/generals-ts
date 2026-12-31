@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ControlBarBeacon.cpp. Methods specific to the control bar beacon display.
 
-import { ControlBar, G, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, GameWindowMessage.GWM_CHAR, KeyDefType, mixin, type Object, StaticNameKey, WindowMsgHandledType } from './all.ts'
+import { ControlBar, G, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, mixin, type Object, StaticNameKey, WindowMsgHandledType } from './all.ts'
 
 const textID = new StaticNameKey('ControlBar.wnd:EditBeaconText')
 const staticTextID = new StaticNameKey('ControlBar.wnd:StaticTextBeaconLabel')

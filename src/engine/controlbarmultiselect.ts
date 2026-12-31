@@ -78,7 +78,7 @@ export class ControlBar_MultiSelect {
       if (!win) continue
 
       const command = commandSet.getCommandButton(i)
-      const common = this.m_commonCommands[i]!
+      const common = this.m_commonCommands[i] ?? null
 
       //
       // easy case, if we're adding the first drawable we simply just add any of the commands

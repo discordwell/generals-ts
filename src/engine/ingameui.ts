@@ -19,18 +19,16 @@
 // Translated to TypeScript and changed: InGameUI.h and InGameUI.cpp. What only draws is not translated yet: SuperweaponInfo's drawName and drawTime, and drawFloatingText.
 
 import {
-  AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
-  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, type CommandButton, CommandOption, CommandSourceType, ControlBar,
-  Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G,
-  GadgetButtonSetText, GadgetGameMessage, GadgetStaticTextSetText, type GameFont, GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type,
-  type GameWindow, GameWindowMessage, GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES,
-  InGameUI_MouseMode, InGameUI_SelectionRules, INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode,
-  LOGICFRAMES_PER_SECOND, MAX_BUILD_PROGRESS, MAX_PLAYER_COUNT, MAX_SUBTITLE_LINES, type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID,
-  ObjectShroudStatus, ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref,
-  type Ref, refTo, Relationship, ResetInGameChat, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate,
-  SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay, untranslated,
-  UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
-  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode,
+  AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanSelectDrawable,
+  CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT,
+  type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText, GadgetGameMessage, GadgetStaticTextSetText, type GameFont,
+  GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage, GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType,
+  InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules, INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput,
+  LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_BUILD_PROGRESS, MAX_PLAYER_COUNT, MAX_SUBTITLE_LINES, type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus,
+  ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, ResetInGameChat,
+  RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate,
+  theTypeTable, type ThingTemplate, TimeOfDay, untranslated, UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType,
+  WIN_STATUS_SEE_THRU, type WindowLayout, WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode,
 } from './all.ts'
 
 const fround = Math.fround
