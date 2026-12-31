@@ -24,6 +24,9 @@ these `layers()` finds which ones lie beside each other: those may go into one c
 sight, without vertices: the shader finds out by numbers alone where each one is. A map of 2,000 by 2,000 cells takes 80 MB, a crater is a few texels, and a camera that goes over the map costs nothing. Clouds, unevenness and the light of shots
 come in the shader; the shroud is drawn over it afterwards, since it darkens what lies on the ground too.
 
+**Trees** (`trees.rs`), bushes and high grass are told once: their kinds and where each one stands. Of those in sight one call draws a kind, and the wind is eleven ways to sway, three numbers for each picture. Only what falls, is pushed aside
+or makes room for a building is told again. The dark spots below them are laid on the ground cell by cell without vertices.
+
 **Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
 processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. How far a volume
 reaches down and how high the sun stands for it at least comes with the row of the unit: the engine finds out once for each building what is right on its slope. A soldier has a dark spot on the ground in its place.
@@ -47,7 +50,7 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 - What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
 - It draws the effects so far (`src/browser/effectrows.ts` writes their rows). The engine still moves the particles, since a saved game holds them and what hangs on one asks where it is.
 - **The ground** goes another way, since roads, marks, bridges and shores lie on it at the same depth. `heightmap.ts` sets all states and textures as ever, and only where it would draw it asks `Crate.ground`. That is `GROUND` on the tape, a draw
-  like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed.
+  like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`).
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
 
 ## Is it the same picture?
@@ -89,6 +92,6 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
   same bit for bit, and so are 5,576 of 5,582 pictures. The other six are the sky and the tracks of trains, for which the engine's code sets something itself.
 - `tools/draw/intake.ts` and `ground.ts` take the same out of the TypeScript engine while it runs, for comparing pictures and for the field. The ground has no reader in Rust yet: `Ground::tell` wants a height for each corner and the pictures of each
   cell, as `WorldHeightMap` has them.
-- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, silhouettes behind buildings, fog, the windows. What is
+- Not here yet, and each can stand beside what is here: roads, bridges, water, small things that stand around, tracks and scorch marks, silhouettes behind buildings, fog, the windows. What is
   drawn from the back to the front has to share `layers()` with the units: an `Item` is a circle on the picture, a distance and a kind.
 - If a card should be too slow for the vertices: the units' turns and bones could be worked out once for each picture and not once for each corner, by drawing them into a texture first.

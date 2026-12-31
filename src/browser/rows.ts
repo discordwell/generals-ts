@@ -11,6 +11,7 @@ import { MARK, RowWriter, SET, type Shown, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
 import { EffectRows } from './effectrows.ts'
 import { CrateGround } from './ground.ts'
+import { CrateTrees } from './trees.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
 const SHROUD = 0xffffffff
@@ -174,5 +175,6 @@ const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_
 export function installRows(tape: Recorder): void {
   Crate.rows = new CrateRows(tape)
   Crate.ground = new CrateGround(tape)
+  Crate.trees = new CrateTrees(tape)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
 }

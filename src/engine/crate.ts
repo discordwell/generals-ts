@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DTreeBuffer } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -60,6 +60,9 @@ export const GroundPart = {
   THIRDS: 1,
   /** All of it once more, with nothing but what is thrown on it: the shroud */
   BARE: 2,
+  TREES: 3,
+  /** The dark spots below them */
+  TREE_SPOTS: 4,
 } as const
 export type GroundPart = (typeof GroundPart)[keyof typeof GroundPart]
 
@@ -70,9 +73,18 @@ export interface GroundRows {
   draw(part: GroundPart, thrown: number): void
 }
 
+export interface TreeRows {
+  /** Which kinds there are, where they stand and how, as far as it has changed. */
+  tell(trees: W3DTreeBuffer): void
+  /** Draws like any others, with the states and textures that are set. `sways`: how those of each way to sway stand, in three numbers for each, in the last picture and in this one. */
+  draw(sways: Float32Array): void
+  drawSpots(): void
+}
+
 export const Crate = {
   rows: null as Rows | null,
   ground: null as GroundRows | null,
+  trees: null as TreeRows | null,
   /** Whether the crate draws it in this picture. */
   has: (robj: RenderObjClass): boolean => robj.In_Crate,
 }

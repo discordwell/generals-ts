@@ -104,8 +104,8 @@ export const OP = {
   BESIDE: 52,
 
   /**
-   * The crate draws a part of the ground (GroundPart of src/engine/crate.ts) with the states and textures as they are now: how many textures of its own it has, how many are thrown on it behind them, is it a mirror of water that
-   * sees it, how many lights, and twelve f for each: `Light` of rust/draw/src/format.rs.
+   * The crate draws a part of the ground or what stands on it (GroundPart of src/engine/crate.ts) with the states and textures as they are now: how many textures of its own it has, how many are thrown on it behind them, is it a
+   * mirror of water that sees it, how many f follow, and these: twelve for each light (`Light` of rust/draw/src/format.rs), or how trees sway.
    */
   GROUND: 63,
   /** The crate draws here, with the camera as it is now: Stage of src/engine/crate.ts, f milliseconds of the game's clock for what moves by itself. */
@@ -117,8 +117,8 @@ export const OP = {
 } as const
 
 /** The functions of rust/drawpage by their numbers on the tape. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
-export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects'] as const
-export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8 } as const
+export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects', 'set_trees'] as const
+export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8, TREES: 9 } as const
 
 /** Milliseconds, by the clock of the engine's worker. */
 type Time = number

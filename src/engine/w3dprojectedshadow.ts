@@ -194,7 +194,25 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
 
     const m_pDev = DX8Wrapper._Get_D3D_Device8()
     if (!m_pDev) return // no D3D Device to render
+    this.setDecalStates(texture, type)
 
+    m_pDev.SetIndices(F.shadowDecalIndexBufferD3D, F.nShadowDecalStartBatchVertex)
+    m_pDev.SetTransform(D3DTS_WORLD, mWorld.Row)
+
+    m_pDev.SetStreamSource(0, F.shadowDecalVertexBufferD3D, SHADOW_DECAL_VERTEX)
+    m_pDev.SetVertexShader(SHADOW_DECAL_FVF)
+
+    if (DX8Wrapper._Is_Triangle_Draw_Enabled()) {
+      m_pDev.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, F.nShadowDecalVertsInBatch, F.nShadowDecalStartBatchIndex, F.nShadowDecalPolysInBatch)
+    }
+
+    F.nShadowDecalStartBatchVertex = F.nShadowDecalVertsInBuf
+    F.nShadowDecalStartBatchIndex = F.nShadowDecalIndicesInBuf
+    F.nShadowDecalPolysInBatch = 0 // reset number of polys in texture batch
+    F.nShadowDecalVertsInBatch = 0
+  }
+  /** All but the vertices, for whoever has them elsewhere */
+  setDecalStates(texture: W3DShadowTexture | null, type: number): void {
     const vmat = VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_DIFFUSE)!
     DX8Wrapper.Set_Material(vmat)
     vmat.Release_Ref()
@@ -213,21 +231,6 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     }
 
     DX8Wrapper.Apply_Render_State_Changes() // force update of view and projection matrices
-
-    m_pDev.SetIndices(F.shadowDecalIndexBufferD3D, F.nShadowDecalStartBatchVertex)
-    m_pDev.SetTransform(D3DTS_WORLD, mWorld.Row)
-
-    m_pDev.SetStreamSource(0, F.shadowDecalVertexBufferD3D, SHADOW_DECAL_VERTEX)
-    m_pDev.SetVertexShader(SHADOW_DECAL_FVF)
-
-    if (DX8Wrapper._Is_Triangle_Draw_Enabled()) {
-      m_pDev.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, F.nShadowDecalVertsInBatch, F.nShadowDecalStartBatchIndex, F.nShadowDecalPolysInBatch)
-    }
-
-    F.nShadowDecalStartBatchVertex = F.nShadowDecalVertsInBuf
-    F.nShadowDecalStartBatchIndex = F.nShadowDecalIndicesInBuf
-    F.nShadowDecalPolysInBatch = 0 // reset number of polys in texture batch
-    F.nShadowDecalVertsInBatch = 0
   }
 
   /** The two locks of queueDecal: if there is no room, the decals so far are drawn and the buffer begins anew. */

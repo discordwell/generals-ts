@@ -116,7 +116,10 @@ pub struct Turn {
     pub thrown: [[f32; 4]; 4],
     /// How many are thrown
     pub count: u32,
-    pub lights: u32,
+    /// So many numbers stand behind it: twelve for each `Light`, or how trees sway
+    pub numbers: u32,
+    /// From the last picture of the page, 0, to this one, 1
+    pub phase: f32,
 }
 impl Plain for Turn {}
 
@@ -394,6 +397,14 @@ impl Ground {
         }
     }
 
+    /// For whoever lays something on it
+    pub(crate) fn bind_tables(&self) {
+        for (unit, texture) in [(CELLS_UNIT, self.cells), (STRETCHED_UNIT, self.stretched.texture), (CORNERS, self.corners)] {
+            gl::active_texture(gl::TEXTURE0 + unit);
+            gl::bind_texture(gl::TEXTURE_2D, texture);
+        }
+    }
+
     /// Finds the pieces that this camera sees.
     fn look(&mut self, camera: &[[f32; 4]; 4]) {
         if self.seen_by.as_ref() == Some(camera) {
@@ -436,10 +447,7 @@ impl Ground {
         if count == 0 {
             return;
         }
-        for (unit, texture) in [(CELLS_UNIT, self.cells), (STRETCHED_UNIT, self.stretched.texture), (CORNERS, self.corners)] {
-            gl::active_texture(gl::TEXTURE0 + unit);
-            gl::bind_texture(gl::TEXTURE_2D, texture);
-        }
+        self.bind_tables();
         let thrown = turn.count.min(2);
         let program = self.programs[part as usize][thrown as usize].get_or_insert_with(|| build(part, thrown));
         let lights = &lights[..lights.len().min(LIGHTS)];
@@ -544,7 +552,7 @@ fn clamp(k: f32) -> f32 {
 }
 
 /// The six sides of what a camera of Direct3D sees, whose depth goes from 0 to 1.
-fn sides(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
+pub(crate) fn sides(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
     let [x, y, z, w] = camera;
     let with = |a: &[f32; 4], sign: f32| std::array::from_fn(|k| w[k] + sign * a[k]);
     [with(x, 1.0), with(x, -1.0), with(y, 1.0), with(y, -1.0), *z, with(z, -1.0)]
@@ -557,8 +565,8 @@ fn touches(plane: &[f32; 4], bounds: &[Vector; 2]) -> bool {
 }
 
 /// Behind those that the caller has bound
-const CORNERS: u32 = 4;
-const CELLS_UNIT: u32 = 5;
+pub(crate) const CORNERS: u32 = 4;
+pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 
 fn build(part: Part, thrown: u32) -> Program {

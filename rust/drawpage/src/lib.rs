@@ -163,14 +163,29 @@ pub extern "C" fn draw_part(part: usize, kept: u32) {
     });
 }
 
-/// A part of the ground alone, with the states and textures that are set. The block is a `Turn` and its lights.
+/// What `Trees::tell` takes
+#[unsafe(no_mangle)]
+pub extern "C" fn set_trees() -> bool {
+    with(|scene, block| scene.trees.get_or_insert_default().tell(block).is_some())
+}
+
+/// A part of the ground alone, or what stands on it, with the states and textures that are set. The block is a `Turn` and its numbers.
 #[unsafe(no_mangle)]
 pub extern "C" fn draw_ground(part: usize) {
     with(|scene, block| {
         let Some((turn, rest)) = rows::<Turn>(block, 1) else { return };
-        let Some((lights, _)) = rows::<Light>(rest, turn[0].lights as usize) else { return };
-        if let (Some(&part), Some(ground)) = ([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare].get(part), &mut scene.ground) {
-            ground.draw(part, &turn[0], lights);
+        let turn = &turn[0];
+        match (part, &mut scene.ground, &mut scene.trees) {
+            (0..=2, Some(ground), _) => {
+                let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
+                ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, lights);
+            }
+            (3, _, Some(trees)) => {
+                let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
+                trees.draw(turn, sways);
+            }
+            (4, Some(ground), Some(trees)) => trees.draw_spots(turn, ground),
+            _ => {}
         }
     });
 }

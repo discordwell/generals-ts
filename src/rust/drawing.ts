@@ -13,6 +13,7 @@ interface Exports {
   add_texture(number: number, texture: number, is_flat: number): void
   set_weather(): number
   set_ground(): number
+  set_trees(): number
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   open_world(width: number, height: number): number
@@ -78,7 +79,7 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
@@ -147,10 +148,11 @@ export class Drawing {
   }
   /** `Part` of scene.rs, in their order, of the picture that has begun. */
   drawPart(part: number, kept: number): void { this.crate.draw_part(part, kept) }
-  /** A part of the ground, with the states and textures of whoever asks: `Part` and `Turn` of ground.rs, and twelve numbers for each light. */
-  drawGround(part: number, turn: Float32Array, lights: Float32Array): void {
-    new Uint32Array(turn.buffer, turn.byteOffset)[37] = lights.length / 12
-    this.put(turn, lights)
+  /** A part of the ground or what stands on it (GroundPart of src/engine/crate.ts), with the states and textures of whoever asks: `Turn` of ground.rs, and its numbers. */
+  drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number): void {
+    new Uint32Array(turn.buffer, turn.byteOffset)[37] = numbers.length
+    turn[38] = phase
+    this.put(turn, numbers)
     this.crate.draw_ground(part)
   }
   /** The better light has the world drawn into this framebuffer until it is closed: enhance_light.rs. Null: its step needs none. */

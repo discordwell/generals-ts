@@ -980,15 +980,15 @@ export class RecordingDevice implements IDirect3DDevice8 {
     return D3D_OK
   }
   /** Not of Direct3D: GROUND in d3d8tape.ts. */
-  drawGround(part: number, own: number, thrown: number, isMirror: boolean, lights: Float32Array): void {
+  drawGround(part: number, own: number, thrown: number, isMirror: boolean, numbers: Float32Array): void {
     this.beforeDraw()
-    const at = this.tape.op(OP.GROUND, 6 + lights.length), { w, f } = this.tape
+    const at = this.tape.op(OP.GROUND, 6 + numbers.length), { w, f } = this.tape
     w[at] = part
     w[at + 1] = own
     w[at + 2] = thrown
     w[at + 3] = isMirror ? 1 : 0
-    w[at + 4] = lights.length / 12
-    f.set(lights, at + 5)
+    w[at + 4] = numbers.length
+    f.set(numbers, at + 5)
   }
   DrawPrimitiveUP(PrimitiveType: number, PrimitiveCount: number, { u8, offset }: D3DPOINTER, stride: number): HRESULT {
     if (!PrimitiveCount) return D3D_OK

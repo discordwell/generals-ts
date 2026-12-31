@@ -18,6 +18,7 @@ use crate::shader::{
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
+use crate::trees::Trees;
 
 const POSES_A_ROW: usize = 1024;
 /// The number of the shroud among the skins. It is the flat one.
@@ -183,6 +184,7 @@ pub struct Scene {
     pub frames: Frames,
     pub weather: Weather,
     pub ground: Option<Ground>,
+    pub trees: Option<Trees>,
     pub shadows: Shadows,
     pub enhance: Enhance,
     pub effects: Effects,
@@ -268,6 +270,7 @@ impl Scene {
             frames: Frames::default(),
             weather: Weather::default(),
             ground: None,
+            trees: None,
             shadows: Shadows::None,
             enhance: Enhance::default(),
             effects: Effects::default(),

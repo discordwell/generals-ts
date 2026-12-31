@@ -1,0 +1,385 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Trees, bushes and high grass, which sway in the wind and make room for who drives through, and the dark spots below them.
+//!
+//! Translated to Rust and changed: how a tree is lit, from W3DTreeBuffer.cpp, and how it sways, from its shader. The rest is new.
+//!
+//! The page says once which kinds there are and where all of them stand, and then only which of them move. A picture draws those in sight, one call for each kind.
+
+use crate::format::Plain;
+use crate::gl;
+use crate::ground::{Ground, Turn, sides};
+use crate::model::Words;
+use crate::pose::Vector;
+
+/// What a page says of them, in blocks of any number of these. The word comes first, behind it what stands here.
+const KINDS: u32 = 0; // how many. For each a Head, its corners, and the numbers of three of them for each triangle. All trees are gone.
+const LIGHT: u32 = 1; // a Light
+const ROWS: u32 = 2; // the first one, how many; a Tree for each. Behind the last one there may be new ones.
+
+/// Ways to sway, and the first one that stands still
+pub const SWAYS: usize = 11;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Head {
+    corners: u32,
+    triangles: u32,
+    /// Shines by itself
+    emissive: Vector,
+    /// How wide the dark spot below it is. 0: none
+    spot: f32,
+}
+impl Plain for Head {}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Corner {
+    place: Vector,
+    normal: Vector,
+    picture: [f32; 2],
+    colour: [u8; 4],
+}
+impl Plain for Corner {}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Light {
+    ambient: Vector,
+    /// Towards the light, and its colour
+    suns: [[Vector; 2]; 3],
+}
+impl Plain for Light {}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Tree {
+    /// Rows of the matrix that takes a corner of its kind to the world, lying down or pushed aside as it is
+    rows: [[f32; 4]; 3],
+    /// Where it grows out of the ground
+    place: Vector,
+    /// How bright it is
+    shade: f32,
+    /// All of it, for whether it is in sight
+    ball: [f32; 4],
+    /// Its turn on the ground, as cosine and sine, 32767 for 1
+    turn: [i16; 2],
+    /// Which way it sways
+    sway: u8,
+    has_spot: u8,
+    /// `NONE` where one was
+    kind: u16,
+}
+impl Plain for Tree {}
+const NONE: u16 = u16::MAX;
+
+struct Kind {
+    first: u32,
+    count: u32,
+    emissive: Vector,
+    spot: f32,
+}
+
+struct Program {
+    number: u32,
+    /// Of what is said for each picture, for each kind
+    said: i32,
+    own: i32,
+}
+
+/// For each picture: camera, half a point, where the shroud lies on them, the light, and the ways to sway, before and now
+const SAID: usize = 4 + 1 + 2 + 7 + 1 + 2 * SWAYS;
+
+pub struct Trees {
+    kinds: Vec<Kind>,
+    trees: Vec<Tree>,
+    light: Light,
+    /// Corners, triangles and those in sight
+    buffers: [u32; 3],
+    /// For the trees, and for the spots
+    arrays: [u32; 2],
+    seen_by: Option<[[f32; 4]; 4]>,
+    list: Vec<Tree>,
+    /// Which part of the list each kind has
+    runs: Vec<[u32; 2]>,
+    program: Option<Program>,
+    spot_program: Option<Program>,
+}
+
+impl Default for Trees {
+    fn default() -> Trees {
+        let [corners, triangles, list] = [gl::create_buffer(), gl::create_buffer(), gl::create_buffer()];
+        let arrays = [gl::create_vertex_array(), gl::create_vertex_array()];
+        gl::bind_vertex_array(arrays[0]);
+        gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, triangles);
+        gl::bind_buffer(gl::ARRAY_BUFFER, corners);
+        let size = size_of::<Corner>() as u32;
+        for (index, count, kind, offset) in [(0, 3, gl::FLOAT, 0), (1, 3, gl::FLOAT, 12), (2, 2, gl::FLOAT, 24), (3, 4, gl::UNSIGNED_BYTE, 32)] {
+            gl::enable_vertex_attrib_array(index);
+            gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, offset);
+        }
+        for index in 4..10 {
+            gl::enable_vertex_attrib_array(index);
+            gl::vertex_attrib_divisor(index, 1);
+        }
+        gl::bind_vertex_array(arrays[1]);
+        gl::enable_vertex_attrib_array(0);
+        gl::vertex_attrib_divisor(0, 1);
+        gl::bind_vertex_array(0);
+        Trees {
+            kinds: Vec::new(),
+            trees: Vec::new(),
+            light: Light::default(),
+            buffers: [corners, triangles, list],
+            arrays,
+            seen_by: None,
+            list: Vec::new(),
+            runs: Vec::new(),
+            program: None,
+            spot_program: None,
+        }
+    }
+}
+
+impl Trees {
+    /// Takes in a block of a page. None if it is none.
+    pub fn tell(&mut self, block: &[u32]) -> Option<()> {
+        self.seen_by = None;
+        let mut from = Words(block);
+        while let Some(what) = from.word() {
+            match what {
+                KINDS => self.take_kinds(&mut from)?,
+                LIGHT => self.light = from.rows::<Light>(1)?[0],
+                ROWS => {
+                    let [first, count] = [from.word()? as usize, from.word()? as usize];
+                    let rows = from.rows::<Tree>(count)?;
+                    if first > self.trees.len() || rows.iter().any(|tree| tree.kind != NONE && tree.kind as usize >= self.kinds.len()) {
+                        return None;
+                    }
+                    self.trees.resize(self.trees.len().max(first + count), Tree::default());
+                    self.trees[first..first + count].copy_from_slice(rows);
+                }
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+
+    fn take_kinds(&mut self, from: &mut Words) -> Option<()> {
+        self.trees.clear();
+        self.kinds.clear();
+        let (mut corners, mut triangles) = (Vec::<Corner>::new(), Vec::<u32>::new());
+        for _ in 0..from.word()? {
+            let head = from.rows::<Head>(1)?[0];
+            let start = corners.len() as u32;
+            corners.extend(from.rows::<Corner>(head.corners as usize)?);
+            let first = triangles.len() as u32;
+            triangles.extend(from.words(head.triangles as usize * 3)?.iter().map(|corner| start + corner));
+            self.kinds.push(Kind { first, count: head.triangles * 3, emissive: head.emissive, spot: head.spot });
+        }
+        gl::bind_vertex_array(0);
+        for (target, buffer, size) in
+            [(gl::ARRAY_BUFFER, self.buffers[0], size_of_val(&corners[..])), (gl::ELEMENT_ARRAY_BUFFER, self.buffers[1], size_of_val(&triangles[..]))]
+        {
+            gl::bind_buffer(target, buffer);
+            gl::buffer_size(target, size as u32, gl::STATIC_DRAW);
+        }
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &corners);
+        gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, &triangles);
+        Some(())
+    }
+
+    /// Finds those in sight, kind by kind.
+    fn look(&mut self, camera: &[[f32; 4]; 4]) {
+        if self.seen_by.as_ref() == Some(camera) {
+            return;
+        }
+        self.seen_by = Some(*camera);
+        let planes = sides(camera).map(|plane| {
+            let length = (plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]).sqrt();
+            plane.map(|k| k / length)
+        });
+        self.list.clear();
+        self.list.extend(self.trees.iter().filter(|Tree { kind, ball: [x, y, z, radius], .. }| {
+            *kind != NONE && planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius)
+        }));
+        self.list.sort_by_key(|tree| (tree.kind, tree.has_spot == 0));
+        self.runs.clear();
+        self.runs.resize(self.kinds.len(), [0; 2]);
+        for (at, tree) in self.list.iter().enumerate().rev() {
+            let run = &mut self.runs[tree.kind as usize];
+            *run = [at as u32, run[1] + 1];
+        }
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.list[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
+    }
+
+    /// The trees, with textures and states as they are set: their picture, and the shroud thrown on it. `sways` are the ways to sway, three numbers for each, first as they were in the last picture of the page and then as they are now.
+    pub fn draw(&mut self, turn: &Turn, sways: &[f32]) {
+        self.look(&turn.camera);
+        if self.list.is_empty() || sways.len() < 6 * SWAYS {
+            return;
+        }
+        let program = self.program.get_or_insert_with(|| build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), PIXEL));
+        gl::use_program(program.number);
+        let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
+        let mut said = Vec::with_capacity(SAID);
+        said.extend(turn.camera);
+        said.push(turn.half);
+        said.extend(&turn.thrown[..2]);
+        said.push(four(self.light.ambient, 0.0));
+        said.extend(self.light.suns.iter().flatten().map(|&sun| four(sun, 0.0)));
+        said.push([turn.phase, 0.0, 0.0, 0.0]);
+        said.extend(sways[..6 * SWAYS].chunks_exact(3).map(|sway| [sway[0], sway[1], sway[2], 0.0]));
+        gl::uniform4fv(program.said, &said);
+        gl::bind_vertex_array(self.arrays[0]);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
+        for (kind, &[first, count]) in self.kinds.iter().zip(&self.runs).filter(|(_, run)| run[1] > 0) {
+            let size = size_of::<Tree>() as u32;
+            for (index, offset) in [(4, 0), (5, 16), (6, 32), (7, 48)] {
+                gl::vertex_attrib_pointer(index, 4, gl::FLOAT, 0, size, first * size + offset);
+            }
+            gl::vertex_attrib_pointer(8, 2, gl::SHORT, 1, size, first * size + 80);
+            gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_BYTE, size, first * size + 84);
+            gl::uniform4f(program.own, kind.emissive[0], kind.emissive[1], kind.emissive[2], 0.0);
+            gl::draw_elements_instanced(gl::TRIANGLES, kind.count, gl::UNSIGNED_INT, kind.first * 4, count);
+        }
+        gl::bind_vertex_array(0);
+    }
+
+    /// The dark spots below them, cell by cell on the ground. Their picture is bound.
+    pub fn draw_spots(&mut self, turn: &Turn, ground: &Ground) {
+        self.look(&turn.camera);
+        if self.list.is_empty() {
+            return;
+        }
+        let program = self.spot_program.get_or_insert_with(|| build(SPOT, SPOT_PIXEL));
+        gl::use_program(program.number);
+        let head = &ground.head;
+        let mut said = turn.camera.to_vec();
+        said.push(turn.half);
+        said.push([head.border as f32, head.cell, head.step, 0.0]);
+        gl::uniform4fv(program.said, &said);
+        ground.bind_tables();
+        gl::bind_vertex_array(self.arrays[1]);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
+        for (number, kind) in self.kinds.iter().enumerate().filter(|(_, kind)| kind.spot > 0.0) {
+            let [first, count] = self.runs[number];
+            let count = self.list[first as usize..(first + count) as usize].iter().take_while(|tree| tree.has_spot != 0).count() as u32;
+            if count == 0 {
+                continue;
+            }
+            let across = (kind.spot / head.cell).ceil() + 1.0;
+            let size = size_of::<Tree>() as u32;
+            gl::vertex_attrib_pointer(0, 3, gl::FLOAT, 0, size, first * size + 48);
+            gl::uniform4f(program.own, kind.spot, across, 0.0, 0.0);
+            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * (across * across) as u32, count);
+        }
+        gl::bind_vertex_array(0);
+    }
+}
+
+fn build(vertex: &str, pixel: &str) -> Program {
+    const HEAD: &str = "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n";
+    let number = gl::program(&format!("{HEAD}invariant gl_Position;\n{vertex}"), &format!("{HEAD}{pixel}"));
+    gl::use_program(number);
+    for (name, unit) in [("skin", 0), ("shroud", 1), ("corners", crate::ground::CORNERS), ("cells", crate::ground::CELLS_UNIT)] {
+        let place = gl::uniform(number, name);
+        if place >= 0 {
+            gl::uniform1i(place, unit as i32);
+        }
+    }
+    Program { number, said: gl::uniform(number, "said"), own: gl::uniform(number, "own") }
+}
+
+const VERTEX: &str = "
+layout(location=0) in vec3 place;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 picture;
+layout(location=3) in vec4 colour;
+layout(location=4) in vec4 rowX; // of the tree: Tree
+layout(location=5) in vec4 rowY;
+layout(location=6) in vec4 rowZ;
+layout(location=7) in vec4 foot;
+layout(location=8) in vec2 turn;
+layout(location=9) in uint sway;
+uniform vec4 said[SAID];
+uniform vec4 own; // of its kind: what shines by itself
+out vec2 at;
+out vec2 under;
+out vec4 shine;
+void main() {
+  vec4 o = vec4(place, 1.);
+  vec3 world = vec3(dot(rowX, o), dot(rowY, o), dot(rowZ, o));
+  under = vec2(dot(said[5], vec4(world, 1.)), dot(said[6], vec4(world, 1.)));
+  // W3DTreeBuffer::doLighting
+  vec3 n = vec3(normal.x * turn.x - normal.y * turn.y, normal.y * turn.x + normal.x * turn.y, normal.z), light = said[7].rgb + own.rgb;
+  for (int i = 0; i < 3; i++) light += clamp(dot(said[8 + 2 * i].xyz, n), 0., 1.) * said[9 + 2 * i].rgb;
+  shine = vec4(clamp(light, 0., 1.) * colour.rgb * foot.w, 1.);
+  at = picture;
+  int way = 15 + int(sway);
+  o = vec4(world + (world.z - foot.z) * mix(said[way].xyz, said[way + SWAYS].xyz, said[14].x), 1.);
+  vec4 P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
+  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.z = 2. * P.z - P.w - V.z * P.w;
+  gl_Position = P;
+}
+";
+
+const PIXEL: &str = "
+uniform sampler2D skin;
+uniform sampler2D shroud;
+in vec2 at;
+in vec2 under;
+in vec4 shine;
+out vec4 pixel;
+void main() {
+  vec4 c = texture(skin, at) * shine;
+  if (floor(c.a * 255. + .5) < 96.) discard;
+  c.rgb *= texture(shroud, under).rgb;
+  pixel = c;
+}
+";
+
+/// `W3DProjectedShadowManager::queueDecal`. There are no vertices, only their numbers.
+const SPOT: &str = "
+layout(location=0) in vec3 foot;
+uniform vec4 said[6];
+uniform vec4 own; // how wide it is, and how many cells across at most
+uniform sampler2D corners;
+uniform usampler2D cells;
+out vec2 at;
+void main() {
+  vec4 land = said[5];
+  int across = int(own.y), number = gl_VertexID / 6, corner = gl_VertexID % 6;
+  vec2 first = floor((foot.xy - .5 * own.x) / land.y), last = ceil((foot.xy + .5 * own.x) / land.y);
+  ivec2 cell = ivec2(first + land.x) + ivec2(number % across, number / across), size = textureSize(cells, 0);
+  if (any(greaterThanEqual(cell, ivec2(last + land.x))) || any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) { gl_Position = vec4(0., 0., 2., 1.); return; }
+  corner = (texelFetch(cells, cell, 0).w & 1u) != 0u ? int[6](1, 3, 0, 1, 2, 3)[corner] : int[6](0, 2, 3, 0, 1, 2)[corner];
+  cell += ivec2(corner == 1 || corner == 2, corner >= 2);
+  vec3 world = vec3((vec2(cell) - land.x) * land.y, floor(texelFetch(corners, cell, 0).a * 255. + .5) * land.z + .01 * land.y);
+  at = (world.xy - foot.xy) / own.x + .5;
+  vec4 o = vec4(world, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
+  P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
+  P.z = 2. * P.z - P.w - V.z * P.w;
+  gl_Position = P;
+}
+";
+const SPOT_PIXEL: &str = "uniform sampler2D skin; in vec2 at; out vec4 pixel; void main() { pixel = texture(skin, at); }";

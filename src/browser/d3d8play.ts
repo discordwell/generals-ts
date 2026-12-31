@@ -26,8 +26,8 @@ export interface CrateHere {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
-  /** A part of the ground: `Turn` of ground.rs and the lights behind it. The rest is set. */
-  drawGround(part: number, turn: Float32Array, lights: Float32Array): void
+  /** A part of the ground or what stands on it: `Turn` of ground.rs and the numbers behind it. The rest is set. */
+  drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number): void
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. */
@@ -609,8 +609,8 @@ export class Player {
           break
         case OP.GROUND:
           if (this.crate && beforeDraw()) {
-            const lights = f.subarray(at + 5, at + 5 + 12 * w[at + 4]!)
-            ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => this.crate!.drawGround(w[at]!, turn, lights))
+            const numbers = f.subarray(at + 5, at + 5 + w[at + 4]!)
+            ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => this.crate!.drawGround(w[at]!, turn, numbers, Math.min(phase, 1)))
           }
           break
         case OP.WORLD:

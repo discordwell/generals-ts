@@ -24,7 +24,7 @@
 import {
   AABoxClass, type BreezeInfo, type CameraClass, Coord3D, Cos, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_DISABLE, D3DVSDT_D3DCOLOR,
   D3DVSDT_FLOAT2, D3DVSDT_FLOAT3, D3DVSD_END, D3DVSD_REG, D3DVSD_STREAM, D3DLOCKED_RECT, D3DFMT_A8R8G8B8, D3DSURFACE_DESC, D3DXFilterTexture, D3DXMATRIX, D3DXMatrixMultiply, D3DXMatrixTranspose,
-  D3DX_FILTER_BOX, DX8IndexBufferClass, DX8IndexBufferClass_UsageType, DX8VertexBufferClass, DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_ErrorCode, DX8_FVF_XYZNDUV1, type DrawableID,
+  D3DX_FILTER_BOX, DX8IndexBufferClass, DX8IndexBufferClass_UsageType, DX8VertexBufferClass, DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_ErrorCode, DX8_FVF_XYZNDUV1, Crate, type DrawableID,
   FAILED, FXList, File_access, File_seekMode, G, GameClientRandomValue, GameClientRandomValueReal, GeometryInfo, GeometryType, type GlobalData_TerrainLighting, ICoord2D, type IDirect3DSurface8,
   type IDirect3DTexture8, IndexBufferClass_WriteLockClass, KindOfType, MAX_GLOBAL_LIGHTS, MIP_LEVELS_ALL, Matrix3D, Matrix4x4, type MeshClass, type Object, ObjectShroudStatus,
   ObjectID, PI, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType,
@@ -217,6 +217,8 @@ const matProj = new Matrix4x4()
 const mat = D3DXMATRIX()
 /** Registers 8 to 18 of the vertex shader: no sway, then the sway of each type. */
 const sway = new Float32Array(4 * (1 + MAX_SWAY_TYPES))
+/** For the crate: three numbers for each of these, as they were in the last picture and as they are now. */
+const sways = new Float32Array(2 * 3 * (1 + MAX_SWAY_TYPES))
 const shroudOffset = new Float32Array(4)
 const shroudScale = new Float32Array(4)
 
@@ -272,6 +274,11 @@ export class W3DTreeBuffer extends Snapshot {
   readonly m_curSwayFactor: number[] = new Array(MAX_SWAY_TYPES).fill(0)
 
   m_shadow: W3DProjectedShadow | null = null
+
+  /** Not in the C++, which goes through all trees in each picture: those that are pushed aside or fall, by their numbers. */
+  readonly m_movingTrees = new Set<number>()
+  /** Not in the C++: goes up when all trees are other ones. */
+  m_version = 0
 
   constructor() {
     super()
@@ -516,14 +523,7 @@ export class W3DTreeBuffer extends Snapshot {
     if (!this.m_indexTree[0] || !this.m_vertexTree[0] || !this.m_initialized) return
     if (!this.m_anythingChanged) return
 
-    if (this.m_shadow === null && G.TheW3DProjectedShadowManager) {
-      const shadowInfo = new Shadow_ShadowTypeInfo()
-      shadowInfo.m_type = ShadowType.SHADOW_DECAL
-      shadowInfo.m_sizeX = 20
-      shadowInfo.m_sizeY = 20
-      this.m_shadow = G.TheW3DProjectedShadowManager.createDecalShadow(shadowInfo)
-    }
-
+    this.makeShadow()
     this.m_anythingChanged = false
     for (let i = 0; i < this.m_numTrees; i++) this.m_trees[i]!.bufferNdx = -1
     let curTree = 0
@@ -615,6 +615,15 @@ export class W3DTreeBuffer extends Snapshot {
       lockVtxBuffer.destroy()
       lockIdxBuffer.destroy()
     }
+  }
+
+  private makeShadow(): void {
+    if (this.m_shadow !== null || !G.TheW3DProjectedShadowManager) return
+    const shadowInfo = new Shadow_ShadowTypeInfo()
+    shadowInfo.m_type = ShadowType.SHADOW_DECAL
+    shadowInfo.m_sizeX = 20
+    shadowInfo.m_sizeY = 20
+    this.m_shadow = G.TheW3DProjectedShadowManager.createDecalShadow(shadowInfo)
   }
 
   /** Where the vertices of a tree stand now, and how dark they are. */
@@ -711,7 +720,7 @@ export class W3DTreeBuffer extends Snapshot {
       for (let j = yIndex; j < yMax; j++) {
         let treeNdx = this.m_areaPartition[i + PARTITION_WIDTH_HEIGHT * j]!
         while (treeNdx !== END_OF_PARTITION) {
-          const tree = this.m_trees[treeNdx]!
+          const hit = treeNdx, tree = this.m_trees[hit]!
           treeNdx = tree.nextInPartition
           if (tree.treeType < 0) continue // Tree is deleted.
           delta.set_Real_Real_Real(tree.location.X, tree.location.Y, tree.location.Z)
@@ -722,6 +731,7 @@ export class W3DTreeBuffer extends Snapshot {
             if (canTopple && data.m_doTopple) {
               // Give a vector with direction to thing.
               this.applyTopplingForce(tree, new Coord3D(fround(tree.location.X - pos.x), fround(tree.location.Y - pos.y), 0), 0, W3D_TOPPLE_OPTIONS_NONE)
+              if (isMoving(tree)) this.m_movingTrees.add(hit)
             } else if (data.m_framesToMoveOutward > 1) {
               this.pushAsideTree(tree.drawableID, pos, unit.getUnitDirectionVector2D(), unit.getID())
             }
@@ -760,6 +770,8 @@ export class W3DTreeBuffer extends Snapshot {
   /** Removes all trees. */
   clearAllTrees(): void {
     this.m_numTrees = 0
+    this.m_movingTrees.clear()
+    this.m_version++
     this.m_bounds.lo.x = this.m_bounds.lo.y = 0
     this.m_bounds.hi.x = this.m_bounds.hi.y = 1
     this.m_treeTexture?.Release_Ref()
@@ -909,6 +921,7 @@ export class W3DTreeBuffer extends Snapshot {
         }
         this.m_anyPushChanged = true
         tree.pushAsideDelta = fround(1 / this.m_treeTypes[tree.treeType]!.m_data.m_framesToMoveOutward)
+        this.m_movingTrees.add(i)
       }
     }
   }
@@ -951,11 +964,15 @@ export class W3DTreeBuffer extends Snapshot {
     }
     if (this.m_treeTexture === null) return
     if (!isMirrorPass) {
-      if (this.m_updateAllKeys) this.cull(camera)
+      if (this.m_updateAllKeys && !Crate.trees) this.cull(camera)
       this.drawShadows()
       if (!pause) this.updateTrees(timeScale)
 
-      if (this.m_anythingChanged) {
+      if (Crate.trees) {
+        this.makeShadow()
+        Crate.trees.tell(this)
+        this.m_anythingChanged = false
+      } else if (this.m_anythingChanged) {
         this.loadTreesInVertexAndIndexBuffers()
         this.m_anythingChanged = false
       } else if (this.m_anyPushChanged) {
@@ -964,7 +981,7 @@ export class W3DTreeBuffer extends Snapshot {
       }
     }
 
-    if (this.m_curNumTreeIndices[0] === 0) return
+    if (Crate.trees ? this.m_numTrees === 0 : this.m_curNumTreeIndices[0] === 0) return
     DX8Wrapper.Set_Shader(detailAlphaShader)
 
     DX8Wrapper.Set_Texture(0, this.m_treeTexture)
@@ -976,6 +993,14 @@ export class W3DTreeBuffer extends Snapshot {
     W3DShaderManager.setShroudTex(1)
     DX8Wrapper.Apply_Render_State_Changes()
 
+    if (Crate.trees) {
+      const now = sways.length / 2
+      if (!isMirrorPass) sways.copyWithin(0, now)
+      for (let i = 0; i <= MAX_SWAY_TYPES; i++) for (let k = 0; k < 3; k++) sways[now + 3 * i + k] = sway[4 * i + k]!
+      Crate.trees.draw(sways)
+      DX8Wrapper.Invalidate_Cached_Render_States()
+      return
+    }
     const device = DX8Wrapper._Get_D3D_Device8()
     if (this.m_dwTreeVertexShader) {
       DX8Wrapper._Get_DX8_Transform(D3DTS_WORLD, matWorld)
@@ -1038,6 +1063,11 @@ export class W3DTreeBuffer extends Snapshot {
     const manager = G.TheW3DProjectedShadowManager
     const { m_shadow } = this
     if (!m_shadow || !manager || !G.TheWritableGlobalData!.m_useShadowDecals) return
+    if (Crate.trees) {
+      manager.setDecalStates(m_shadow.getTexture(0), ShadowType.SHADOW_DECAL)
+      Crate.trees.drawSpots()
+      return
+    }
     for (let curTree = 0; curTree < this.m_numTrees; curTree++) {
       const tree = this.m_trees[curTree]!
       if (tree.treeType < 0) continue // deleted.
@@ -1053,10 +1083,12 @@ export class W3DTreeBuffer extends Snapshot {
 
   /** Update pushed aside and toppling trees. */
   private updateTrees(timeScale: number): void {
-    for (let curTree = 0; curTree < this.m_numTrees; curTree++) {
+    for (const curTree of [...this.m_movingTrees].sort((a, b) => a - b)) {
       const tree = this.m_trees[curTree]!
+      if (tree.treeType < 0 || !isMoving(tree)) this.m_movingTrees.delete(curTree)
       if (tree.treeType < 0) continue // deleted.
       const { m_data } = this.m_treeTypes[tree.treeType]!
+      if (tree.m_toppleState === TOPPLE_DOWN && !m_data.m_killWhenToppled) this.m_movingTrees.delete(curTree)
       if (tree.m_toppleState === TOPPLE_FALLING || tree.m_toppleState === TOPPLE_FOGGED) {
         this.updateTopplingTree(tree, timeScale)
       } else if (tree.m_toppleState === TOPPLE_DOWN) {
@@ -1180,6 +1212,8 @@ export class W3DTreeBuffer extends Snapshot {
     xfer.xferInt(numTrees)
     if (load) {
       this.m_numTrees = 0
+      this.m_movingTrees.clear()
+      this.m_version++
       this.m_areaPartition.fill(END_OF_PARTITION)
     }
 
@@ -1226,6 +1260,7 @@ export class W3DTreeBuffer extends Snapshot {
           curTree.m_options = tree.m_options
           curTree.m_mtx.set(tree.m_mtx)
           curTree.m_sinkFramesLeft = sinkFramesLeft.value
+          if (isMoving(curTree)) this.m_movingTrees.add(this.m_numTrees - 1)
         }
       }
     }
