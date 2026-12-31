@@ -49,7 +49,7 @@ export class ModuleData extends Snapshot {
 
 /** Common interface for thing modules, we want a single common base class for all the modules (either object or drawable) so that we can use a single module factory. */
 export abstract class Module extends Snapshot {
-  m_moduleData: ModuleData | null
+  declare m_moduleData: ModuleData | null
 
   constructor(moduleData: ModuleData | null) {
     super()
@@ -98,7 +98,7 @@ export abstract class Module extends Snapshot {
 /** Module interface specific for Objects. */
 export abstract class ObjectModule extends Module {
   /** the object this module is a part of */
-  m_object: Object | null
+  declare m_object: Object | null
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(moduleData)
@@ -130,7 +130,7 @@ export abstract class ObjectModule extends Module {
 /** Module interface specific for Drawables. */
 export abstract class DrawableModule extends Module {
   /** the drawable this module is a part of */
-  m_drawable: Drawable | null
+  declare m_drawable: Drawable | null
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(moduleData)

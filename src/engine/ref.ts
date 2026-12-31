@@ -4,6 +4,12 @@ export interface Ref<T> {
 }
 export const ref = <T>(value: T): Ref<T> => ({ value })
 
+class RealRef implements Ref<number> {
+  value: number = 0
+}
+/** For a Real that is written often. The objects of ref() hold anything, so that each fraction written to one becomes an object of its own; these hold numbers only. */
+export const realRef = (): Ref<number> => new RealRef()
+
 /** Gives a class the functions of a further base class of the C++, where that base has code and not only an interface. */
 export function mixin(target: { prototype: object }, base: { prototype: object }): void {
   for (const name of Object.getOwnPropertyNames(base.prototype)) {

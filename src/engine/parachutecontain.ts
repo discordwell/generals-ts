@@ -22,8 +22,7 @@ import {
   AudioEventRTS, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DisabledType, ExitDoorType, type FieldParse, FindPositionFlags, FindPositionOptions, G, GameLogicRandomValueReal,
   HUGE_DAMAGE_AMOUNT, INI, KindOfType, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse,
   type NameKeyType, type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, REAL_TO_INT, StaticNameKey, type Thing,
-  UpdateSleepTime, type Xfer, ref, refTo, RTS,
-} from './all.ts'
+  UpdateSleepTime, type Xfer, ref, refTo, RTS, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -40,7 +39,7 @@ const nk = new StaticNameKey('ParachuteContain')
 // Scratch objects of functions that run each frame.
 const swayMtx = new Matrix3D()
 const newRiderPos = new Coord3D()
-const waterLevel = ref(0)
+const waterLevel = realRef()
 
 export class ParachuteContainModuleData extends OpenContainModuleData {
   m_pitchRateMax = 0

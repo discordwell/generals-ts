@@ -29,7 +29,7 @@ const VIDEO_EXT = 'bik'
 /** Only BinkVideoPlayer creates these. */
 export class BinkVideoStream extends VideoStream {
   /** Bink streaming handle */
-  readonly m_handle: HBINK
+  declare readonly m_handle: HBINK
 
   constructor(handle: HBINK) {
     super()

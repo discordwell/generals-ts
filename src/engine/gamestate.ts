@@ -109,9 +109,9 @@ export class AvailableGameInfo {
 
 export class GameState_SnapshotBlock {
   /** the snapshot object that handles this block */
-  snapshot: Snapshot
+  declare snapshot: Snapshot
   /** the block name */
-  blockName: string
+  declare blockName: string
 
   constructor(snapshot: Snapshot, blockName: string) {
     this.snapshot = snapshot

@@ -79,12 +79,12 @@ export class WinInstanceData {
   m_tooltipDelay = 0
 
   /** generic text for any window to display */
-  m_text: DisplayString | null
+  declare m_text: DisplayString | null
   /** tooltip for display */
-  m_tooltip: DisplayString | null
+  declare m_tooltip: DisplayString | null
 
   /** Each window can be made to play a video in it. Video Buffer cannot be transfered to another window. */
-  m_videoBuffer: VideoBuffer | null
+  declare m_videoBuffer: VideoBuffer | null
 
   constructor() {
     // we don't allocate strings unless we need them

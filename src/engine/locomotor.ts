@@ -24,7 +24,7 @@
 import {
   ACos, BodyDamageType, clamp, Coord3D, Cos, DisabledType, type FieldParse, G, GameLogicRandomValue, GameLogicRandomValueReal, INI, INILoadType, IS_CONDITION_BETTER, KindOfType,
   LocomotorAppearance, LocomotorBehaviorZ, LocomotorPriority, LocomotorSurfaceType, Locomotor_LocoFlag, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, NAMEKEY,
-  NameKeyType, normalizeAngle, type Object, ObjectStatusTypes, Overridable, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PathfindLayerEnum, type PhysicsBehavior, PhysicsTurningType, PI, ref, type Ref, refTo,
+  NameKeyType, normalizeAngle, type Object, ObjectStatusTypes, Overridable, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PathfindLayerEnum, type PhysicsBehavior, PhysicsTurningType, PI, realRef, ref, type Ref, refTo,
   SECONDS_PER_LOGICFRAME_REAL, Sin, Snapshot, sqr, stdAngleDiff, SubsystemInterface, sum2, sum3, TheLocomotorAppearanceNames, TheLocomotorBehaviorZNames, TheLocomotorPriorityNames,
   TheLocomotorSurfaceTypeNames, theTypeTable, Vector3, WWMath, type Xfer, RTS,
 } from './all.ts'
@@ -384,7 +384,7 @@ const locoUpdate_moveTowardsPosition_nullAccel = new Coord3D()
 const locoUpdate_moveTowardsPosition_pos = new Coord3D()
 const STATUS_BRAKING = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_BRAKING)
 const MIN_VEL = fround(PATHFIND_CELL_SIZE_F / LOGICFRAMES_PER_SECOND)
-const moveTowardsPositionTreads_relAngle = ref(0)
+const moveTowardsPositionTreads_relAngle = realRef()
 const moveTowardsPositionTreads_force = new Coord3D()
 const moveTowardsPositionWheels_nextPos = new Coord3D()
 const moveTowardsPositionWheels_halfPos = new Coord3D()
@@ -404,13 +404,13 @@ const moveTowardsPositionThrust_desiredThrustDir = new Vector3()
 const moveTowardsPositionThrust_thrustDir = new Vector3()
 const moveTowardsPositionThrust_vel = new Vector3()
 const moveTowardsPositionThrust_force = new Coord3D()
-const getSurfaceHtAtPt_z = ref(0)
-const getSurfaceHtAtPt_waterZ = ref(0)
+const getSurfaceHtAtPt_z = realRef()
+const getSurfaceHtAtPt_waterZ = realRef()
 const rotateObjAroundLocoPivot_turnPos = new Coord3D()
 const rotateObjAroundLocoPivot_mtx = new Matrix3D()
 const rotateObjAroundLocoPivot_tmp = new Matrix3D()
 const handleBehaviorZ_pos = new Coord3D()
-const handleBehaviorZ_waterZ = ref(0)
+const handleBehaviorZ_waterZ = realRef()
 const handleBehaviorZ_normal = new Coord3D()
 const handleBehaviorZ_force = new Coord3D()
 const moveTowardsPositionOther_dirToApplyForce = new Coord3D()

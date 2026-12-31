@@ -27,8 +27,8 @@ const fround = Math.fround
 
 /** A normalized rectangle of the screen: (0,0) is the upper left and (1,1) the lower right. */
 export class ViewportClass {
-  readonly Min: Vector2
-  readonly Max: Vector2
+  declare readonly Min: Vector2
+  declare readonly Max: Vector2
 
   constructor(min = new Vector2(0, 0), max = new Vector2(1, 1)) {
     this.Min = min.clone()

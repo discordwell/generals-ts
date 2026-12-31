@@ -44,10 +44,10 @@ export interface LocalFileHandle {
 
 /** A file of XferDisk.files, held in memory. What was written is there from _close() on. A text is taken as it is, with its \r, as in the reference on Linux. */
 class StoredFile implements LocalFileHandle {
-  readonly name: string
-  readonly flags: number
-  data: Uint8Array
-  length: number
+  declare readonly name: string
+  declare readonly flags: number
+  declare data: Uint8Array
+  declare length: number
   position = 0
   written = false
 

@@ -35,9 +35,9 @@ export function CONVERT_SLEEP_TO_CONTINUE(s: StateReturnType): StateReturnType {
 }
 
 export class StateConditionInfo {
-  test: StateTransFuncPtr
-  toStateID: number
-  userData: unknown
+  declare test: StateTransFuncPtr
+  declare toStateID: number
+  declare userData: unknown
 
   constructor(t: StateTransFuncPtr, id: number, ud: unknown) {
     this.test = t
@@ -59,7 +59,7 @@ export abstract class State extends Snapshot {
   m_failureStateID: number = INVALID_STATE_ID
   /** Possible transitions from this state. */
   m_transitions: State_TransitionInfo[] = []
-  m_machine: StateMachine | null
+  declare m_machine: StateMachine | null
 
   /** The name is for debugging only. */
   constructor(machine: StateMachine | null, name: string) {
@@ -189,10 +189,10 @@ export abstract class State extends Snapshot {
 
 export class State_TransitionInfo {
   /** The condition evaluation function. */
-  test: StateTransFuncPtr
+  declare test: StateTransFuncPtr
   /** The state to transition to. */
-  toStateID: number
-  userData: unknown
+  declare toStateID: number
+  declare userData: unknown
 
   constructor(t: StateTransFuncPtr, id: number, ud: unknown, desc: string | null) {
     this.test = t
@@ -206,7 +206,7 @@ export class StateMachine extends Snapshot {
   /** The mapping of ids to states. The C++'s map is walked in the order of the ids: see statesInOrder. */
   m_stateMap: Map<number, State> = new Map()
   /** Object that "owns" this machine. */
-  m_owner: Object | null
+  declare m_owner: Object | null
 
   /** If nonzero, we are sleeping 'till this frame. */
   m_sleepTill: number = 0

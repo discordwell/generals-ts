@@ -58,7 +58,7 @@ export class TextureFilterClass {
   // State not contained in the Direct3D texture object:
   private TextureMinFilter: number = FILTER_TYPE_DEFAULT
   private TextureMagFilter: number = FILTER_TYPE_DEFAULT
-  private MipMapFilter: number
+  private declare MipMapFilter: number
   private UAddressMode: number = TEXTURE_ADDRESS_REPEAT
   private VAddressMode: number = TEXTURE_ADDRESS_REPEAT
 

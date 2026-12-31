@@ -29,7 +29,7 @@ const fround = Math.fround
 export class Anim2DTemplate {
   /** next animation in collections animation list */
   m_nextTemplate: Anim2DTemplate | null = null
-  m_name: string
+  declare m_name: string
   /** array of image pointers that make up this animation */
   m_images: (Image | null)[] | null = null
   m_numFrames: number = Anim2DTemplate_NUM_FRAMES_INVALID
@@ -184,7 +184,7 @@ export class Anim2D extends Snapshot {
   /** last frame we updated on */
   m_lastUpdateFrame: number = 0
   /** pointer back to the template that defines this animation */
-  m_template: Anim2DTemplate
+  declare m_template: Anim2DTemplate
   /** status bits (see Anim2DStatus) */
   m_status: number = Anim2DStatus.ANIM_2D_STATUS_NONE
   /** min animation frame used inclusively. */

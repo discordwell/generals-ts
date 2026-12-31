@@ -78,10 +78,10 @@ export const D3DCURSOR_IMMEDIATE_UPDATE = 1
 export type D3DMATRIX = Float32Array
 
 export class RECT {
-  left: number
-  top: number
-  right: number
-  bottom: number
+  declare left: number
+  declare top: number
+  declare right: number
+  declare bottom: number
   constructor(left = 0, top = 0, right = 0, bottom = 0) {
     this.left = left
     this.top = top
@@ -91,8 +91,8 @@ export class RECT {
 }
 
 export class POINT {
-  x: number
-  y: number
+  declare x: number
+  declare y: number
   constructor(x = 0, y = 0) {
     this.x = x
     this.y = y

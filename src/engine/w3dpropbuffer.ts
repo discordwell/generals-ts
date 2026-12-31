@@ -49,11 +49,11 @@ export class TProp {
 
 /** The individual data for a prop type. */
 export class TPropType {
-  readonly m_robj: RenderObjClass
+  declare readonly m_robj: RenderObjClass
   /** Name of the render obj. */
-  readonly m_robjName: string
+  declare readonly m_robjName: string
   /** Bounding boxes for the base prop models. */
-  readonly m_bounds: SphereClass
+  declare readonly m_bounds: SphereClass
 
   constructor(robj: RenderObjClass, name: string) {
     this.m_robj = robj

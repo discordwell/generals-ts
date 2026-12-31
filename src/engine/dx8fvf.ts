@@ -39,14 +39,14 @@ export type VertexFormatXYZDUV1 = D3DPOINTER
 
 /** Where the parts of a vertex begin, in bytes. */
 export class FVFInfoClass {
-  private FVF: number
-  private fvf_size: number
-  private readonly location_offset: number
-  private readonly normal_offset: number
-  private readonly blend_offset: number
+  private declare FVF: number
+  private declare fvf_size: number
+  private declare readonly location_offset: number
+  private declare readonly normal_offset: number
+  private declare readonly blend_offset: number
   private readonly texcoord_offset: number[] = []
-  private readonly diffuse_offset: number
-  private readonly specular_offset: number
+  private declare readonly diffuse_offset: number
+  private declare readonly specular_offset: number
 
   constructor(FVF: number, vertex_size = 0) {
     this.FVF = FVF

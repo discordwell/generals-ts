@@ -33,8 +33,7 @@ import {
   type MultiIniFieldParse, NAMEKEY, NameKeyType, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType,
   REAL_TO_INT, REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType,
   SparseMatchFinder, StaticGameLODLevel, StaticNameKey, TerrainDecalType, type TerrainTracksRenderObjClass, TheAnimModeNames, TheWeaponSlotTypeNames, type Thing,
-  type ThingTemplate, TimeOfDay, toLower, Vector3, W3DDisplay, Weather, WeaponSlotType, WhichTurretType, type Xfer, XferMode, XferType,
-} from './all.ts'
+  type ThingTemplate, TimeOfDay, toLower, Vector3, W3DDisplay, Weather, WeaponSlotType, WhichTurretType, type Xfer, XferMode, XferType, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -92,12 +91,12 @@ const TerrainDecalTextureName: readonly string[] = ['TERRAIN_DECAL_DEMORALIZED_O
 const NO_NEXT_DURATION = 0xffffffff
 
 export class W3DAnimationInfo {
-  m_name: string
+  declare m_name: string
   /** if nonzero, the distance covered by a single loop of the anim */
-  m_distanceCovered: number
+  declare m_distanceCovered: number
   m_naturalDurationInMsec = -1
   /** if true, we pick another animation at random when this one completes */
-  m_isIdleAnim: boolean
+  declare m_isIdleAnim: boolean
 
   constructor(name: string, isIdle: boolean, distanceCovered: number) {
     this.m_name = name
@@ -143,8 +142,8 @@ export class PristineBoneInfo {
 }
 
 export class ModelConditionInfo_HideShowSubObjInfo {
-  subObjName: string
-  hide: boolean
+  declare subObjName: string
+  declare hide: boolean
 
   constructor(subObjName = '', hide = false) {
     this.subObjName = subObjName
@@ -988,8 +987,8 @@ export class W3DModelDraw_WeaponRecoilInfo {
 }
 
 export class W3DModelDraw_ParticleSysTrackerType {
-  id: ParticleSystemID
-  boneIndex: number
+  declare id: ParticleSystemID
+  declare boneIndex: number
 
   constructor(id: ParticleSystemID, boneIndex: number) {
     this.id = id
@@ -1059,8 +1058,8 @@ const doDrawModule_mtx = new Matrix3D()
 const reactToTransformChange_mtx = new Matrix3D()
 const adjustTransformMtx_tmp = new Vector3()
 const turretXfrm = new Matrix3D()
-const turretAngle = ref(0)
-const turretPitch = ref(0)
+const turretAngle = realRef()
+const turretPitch = realRef()
 const gunXfrm = new Matrix3D()
 const boneTransform = new Matrix3D()
 const particlePos = new Coord3D()

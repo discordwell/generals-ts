@@ -47,7 +47,7 @@ export class FireWeaponUpdateModuleData extends UpdateModuleData {
 /** Fires a weapon at its own feet as quickly as the weapon allows. */
 export class FireWeaponUpdate extends UpdateModule {
   m_weapon: Weapon | null = null
-  m_initialDelayFrame: number
+  declare m_initialDelayFrame: number
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

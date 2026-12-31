@@ -188,13 +188,13 @@ export class ModuleInfo {
 }
 
 export class ModuleInfo_Nugget {
-  first: string
-  m_moduleTag: string
-  second: ModuleData
-  interfaceMask: number
+  declare first: string
+  declare m_moduleTag: string
+  declare second: ModuleData
+  declare interfaceMask: number
   copiedFromDefault = false
-  inheritable: boolean
-  overrideableByLikeKind: boolean
+  declare inheritable: boolean
+  declare overrideableByLikeKind: boolean
 
   constructor(n: string, moduleTag: string, d: ModuleData, i: number, inh: boolean, oblk: boolean) {
     this.first = n

@@ -16,7 +16,7 @@ export type GL = WebGL2RenderingContext
 
 /** What all of them share: the context, and scratch memory on the way to it. */
 export class Card {
-  readonly gl: GL
+  declare readonly gl: GL
   s3tc: WEBGL_compressed_texture_s3tc | null = null
   /** everything that has something on it */
   readonly live = new Set<{ forget(): void }>()
@@ -74,7 +74,7 @@ export class Card {
 }
 
 export abstract class Resource implements IDirect3DResource8 {
-  readonly card: Card
+  declare readonly card: Card
   refs = 1
   priority = 0
   constructor(card: Card) {
@@ -101,7 +101,7 @@ export abstract class Resource implements IDirect3DResource8 {
 
 /** Pointers to the attributes of a vertex as the card keeps them: the byte where vertex 0 lies, and the indices that go with them */
 export class VertexArray {
-  readonly vao: WebGLVertexArrayObject
+  declare readonly vao: WebGLVertexArrayObject
   base = -1
   indices: WebGLBuffer | null = null
   constructor(gl: GL) { this.vao = gl.createVertexArray() }
@@ -115,14 +115,14 @@ export class VertexArray {
  */
 abstract class Buffer extends Resource {
   readonly memory = new D3DPOINTER()
-  readonly size: number
-  readonly usage: number
-  readonly pool: D3DPOOL
-  readonly dynamic: boolean
+  declare readonly size: number
+  declare readonly usage: number
+  declare readonly pool: D3DPOOL
+  declare readonly dynamic: boolean
   name: WebGLBuffer | null = null
   /** the bytes that were locked since the last draw */
   private from = 0
-  private to: number
+  private declare to: number
   /** the bytes of a dynamic buffer that the card has */
   private first = 0
   private last = 0
@@ -189,7 +189,7 @@ abstract class Buffer extends Resource {
 }
 
 export class VertexBuffer extends Buffer implements IDirect3DVertexBuffer8 {
-  readonly FVF: number
+  declare readonly FVF: number
   /** A vertex array for each layout and, in a static buffer, each first vertex that was drawn with, so that a mesh costs one call and not one for each attribute. */
   readonly arrays = new Map<number, VertexArray>()
   constructor(card: Card, size: number, usage: number, FVF: number, pool: D3DPOOL) {
@@ -208,8 +208,8 @@ export class VertexBuffer extends Buffer implements IDirect3DVertexBuffer8 {
 }
 
 export class IndexBuffer extends Buffer implements IDirect3DIndexBuffer8 {
-  readonly format: D3DFORMAT
-  readonly bytes: number
+  declare readonly format: D3DFORMAT
+  declare readonly bytes: number
   constructor(card: Card, size: number, usage: number, format: D3DFORMAT, pool: D3DPOOL) {
     super(card, size, usage, pool)
     this.format = format
@@ -220,9 +220,9 @@ export class IndexBuffer extends Buffer implements IDirect3DIndexBuffer8 {
 
 /** What DrawPrimitiveUP is given, sent as a dynamic buffer is */
 export class Stream {
-  readonly card: Card
+  declare readonly card: Card
   name: WebGLBuffer | null = null
-  private readonly indices: boolean
+  private declare readonly indices: boolean
 
   constructor(card: Card, indices: boolean) {
     this.card = card
@@ -300,19 +300,19 @@ const NOWHERE = 1 << 30
 
 /** One level of a texture or of a face of it, or a picture of its own. */
 export class Surface implements IDirect3DSurface8 {
-  readonly card: Card
-  readonly container: Texture | null
+  declare readonly card: Card
+  declare readonly container: Texture | null
   /** GL_TEXTURE_2D or a face of a cube */
-  readonly face: number
-  readonly level: number
-  readonly width: number
-  readonly height: number
-  readonly depth: number
-  readonly format: D3DFORMAT
-  readonly info: FormatInfo
-  readonly usage: number
-  readonly pool: D3DPOOL
-  readonly pitch: number
+  declare readonly face: number
+  declare readonly level: number
+  declare readonly width: number
+  declare readonly height: number
+  declare readonly depth: number
+  declare readonly format: D3DFORMAT
+  declare readonly info: FormatInfo
+  declare readonly usage: number
+  declare readonly pool: D3DPOOL
+  declare readonly pitch: number
   private refs = 1
   private memory: D3DPOINTER | null = null
   /** what of the memory the card does not have yet */
@@ -575,14 +575,14 @@ export function depthFormat(gl: GL, format: D3DFORMAT): { internal: number; sten
 }
 
 export abstract class Texture extends Resource implements IDirect3DBaseTexture8 {
-  readonly width: number
-  readonly height: number
-  readonly depth: number
-  readonly levels: number
-  readonly faces: number
-  readonly format: D3DFORMAT
-  readonly usage: number
-  readonly pool: D3DPOOL
+  declare readonly width: number
+  declare readonly height: number
+  declare readonly depth: number
+  declare readonly levels: number
+  declare readonly faces: number
+  declare readonly format: D3DFORMAT
+  declare readonly usage: number
+  declare readonly pool: D3DPOOL
   readonly surfaces: Surface[] = []
   /** a level has something that the card lacks */
   stale = false

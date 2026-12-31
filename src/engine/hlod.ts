@@ -63,7 +63,7 @@ export class HLodDefClass {
 }
 
 export class HLodPrototypeClass extends PrototypeClass {
-  private readonly Definition: HLodDefClass
+  private declare readonly Definition: HLodDefClass
   constructor(def: HLodDefClass) {
     super()
     this.Definition = def

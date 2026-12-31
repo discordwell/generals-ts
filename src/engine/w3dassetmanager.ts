@@ -40,7 +40,7 @@ const sd = new SurfaceClass_SurfaceDescription()
 
 /** An object that was scaled or coloured, under a name that says how. */
 class W3DPrototypeClass extends PrimitivePrototypeClass {
-  private readonly Name: string
+  private declare readonly Name: string
   constructor(proto: RenderObjClass, name: string) {
     super(proto)
     this.Name = name

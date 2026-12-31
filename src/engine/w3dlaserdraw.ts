@@ -88,7 +88,7 @@ export class W3DLaserDrawModuleData extends ModuleData {
 export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   /** line 3D for effect */
   m_line3D: (SegmentedLineClass | null)[] = []
-  m_texture: TextureClass | null
+  declare m_texture: TextureClass | null
   /** aspect ratio of texture */
   m_textureAspectRatio = 1
   /** not saved */

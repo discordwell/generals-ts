@@ -1642,11 +1642,11 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
 export class AIAttackPursueTargetState extends AIInternalMoveToState {
   readonly m_prevVictimPos = new Coord3D() // Where we think our victim is
   m_approachTimestamp = 0 // When we last computed an approach goal
-  m_follow: boolean // If true, follow object until it dies
-  m_isAttackingObject: boolean // If false, attacking position
+  declare m_follow: boolean // If true, follow object until it dies
+  declare m_isAttackingObject: boolean // If false, attacking position
   m_stopIfInRange = false // If true, we check and stop as soon we can fire.  Used when we have to path to the object instead of to a firing position.
   m_isInitialApproach = true // If true, we can attack other units along the way.
-  m_isForceAttacking: boolean
+  declare m_isForceAttacking: boolean
 
   constructor(machine: StateMachine | null, follow: boolean, attackingObject: boolean, forceAttacking: boolean) {
     super(machine, 'AIAttackPursueTargetState')
@@ -2101,10 +2101,10 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
   m_currentWaypoint: Waypoint | null = null
   m_priorWaypoint: Waypoint | null = null
   m_appendGoalPosition = false
-  readonly m_moveAsGroup: boolean
+  declare readonly m_moveAsGroup: boolean
   // this is necessary because we derive from FollowWaypointPathState, but we do not want to incur the
   // expense of checking RTTI to determine whether we are actually a FollowWaypointPathState or not
-  readonly m_isFollowWaypointPathState: boolean // derived classes should set this false.
+  declare readonly m_isFollowWaypointPathState: boolean // derived classes should set this false.
 
   constructor(machine: StateMachine | null, asGroup: boolean, isFollow = true) {
     super(machine, 'AIFollowWaypointPathState')
@@ -2425,7 +2425,7 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
 /** Follow a waypoint path exactly */
 export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
   m_lastWaypoint: Waypoint | null = null
-  readonly m_moveAsGroup: boolean
+  declare readonly m_moveAsGroup: boolean
 
   constructor(machine: StateMachine | null, asGroup: boolean) {
     super(machine, 'AIFollowWaypointPathExactState')
@@ -3198,10 +3198,10 @@ export class AIMoveAndDeleteState extends AIInternalMoveToState {
 }
 
 export class AIAttackAimAtTargetState extends State {
-  readonly m_isAttackingObject: boolean
+  declare readonly m_isAttackingObject: boolean
   m_canTurnInPlace = false
   m_setLocomotor = false
-  m_isForceAttacking: boolean
+  declare m_isForceAttacking: boolean
   constructor(machine: StateMachine | null, attackingObject: boolean, forceAttacking: boolean) {
     super(machine, 'AIAttackAimAtTargetState')
     this.m_isAttackingObject = attackingObject
@@ -3404,7 +3404,7 @@ export abstract class NotifyWeaponFiredInterface {
 }
 
 export class AIAttackFireWeaponState extends State {
-  m_att: NotifyWeaponFiredInterface | null
+  declare m_att: NotifyWeaponFiredInterface | null
   constructor(machine: StateMachine | null, att: NotifyWeaponFiredInterface | null) {
     super(machine, 'AIAttackFireWeaponState')
     this.m_att = att
@@ -3532,13 +3532,13 @@ export abstract class AttackExitConditionsInterface {
 
 export class AIAttackState extends State implements NotifyWeaponFiredInterface {
   m_attackMachine: AttackStateMachine | null = null
-  m_attackParameters: AttackExitConditionsInterface | null
+  declare m_attackParameters: AttackExitConditionsInterface | null
   m_victimTeam: Team['m_address'] | null = null
   m_originalVictimPos: Coord3D = new Coord3D()
   m_lockedWeaponOnEnter: Weapon | null = null
-  m_follow: boolean
-  m_isAttackingObject: boolean
-  m_isForceAttacking: boolean
+  declare m_follow: boolean
+  declare m_isAttackingObject: boolean
+  declare m_isForceAttacking: boolean
   constructor(machine: StateMachine | null, follow: boolean, attackingObject: boolean, forceAttacking: boolean, attackParameters: AttackExitConditionsInterface | null) {
     super(machine, 'AIAttackState')
     this.m_attackParameters = attackParameters
@@ -4680,7 +4680,7 @@ export class AIAttackAreaState extends State {
 }
 
 export class AIFaceState extends State {
-  m_obj: boolean
+  declare m_obj: boolean
   m_canTurnInPlace: boolean = false
   constructor(machine: StateMachine | null, obj: boolean) {
     super(machine, 'AIFaceState')

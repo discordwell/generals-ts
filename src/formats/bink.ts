@@ -185,7 +185,7 @@ const RAW_BLOCK = 9
 class Bundle {
   /** The width of the number that says how many values follow. */
   len: number = 0
-  data: Int16Array
+  declare data: Int16Array
   /** How many values there are, and how many of them are taken. */
   dec: number = 0
   ptr: number = 0
@@ -200,9 +200,9 @@ const av_log2 = (v: number): number => 31 - Math.clz32(v)
 
 /** A plane of bytes with room for whole blocks of 16. `words` are the same bytes. */
 class Plane {
-  readonly stride: number
-  readonly bytes: Uint8Array
-  readonly words: Uint32Array
+  declare readonly stride: number
+  declare readonly bytes: Uint8Array
+  declare readonly words: Uint32Array
 
   constructor(width: number, height: number, fill: number) {
     this.stride = ((width + 15) & ~15) + 16
@@ -219,14 +219,14 @@ const A4 = -5352
 class Damaged extends Error {}
 
 export class BinkVideo {
-  readonly width: number
-  readonly height: number
+  declare readonly width: number
+  declare readonly height: number
   /** The picture that was decoded last: brightness, blue, red and, if the film has it, opacity. */
-  planes: Plane[]
-  private last: Plane[]
-  private readonly version: number
+  declare planes: Plane[]
+  private declare last: Plane[]
+  private declare readonly version: number
   private readonly bits: Bits = new Bits()
-  private readonly bundles: Bundle[]
+  private declare readonly bundles: Bundle[]
   private readonly treeCodes: Uint8Array = new Uint8Array(NB_SRC + 16)
   private readonly treeSyms: Uint8Array = new Uint8Array((NB_SRC + 16) * 16)
   private col_lastval: number = 0
@@ -831,23 +831,23 @@ const rle_length_tab = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64]
 
 export class BinkAudio {
   /** Samples from -1 to 1 for each channel, `blockLength` of them after each block. */
-  readonly out: Float32Array[]
-  readonly blockLength: number
+  declare readonly out: Float32Array[]
+  declare readonly blockLength: number
   private readonly bits: Bits = new Bits()
-  private readonly dct: boolean
+  private declare readonly dct: boolean
   /** Two channels are one signal of twice the rate where the transform is not a cosine one. */
-  private readonly channels: number
-  private readonly frame_len: number
-  private readonly overlap_len: number
-  private readonly root: number
-  private readonly bands: number[]
-  private readonly previous: Float64Array[]
+  private declare readonly channels: number
+  private declare readonly frame_len: number
+  private declare readonly overlap_len: number
+  private declare readonly root: number
+  private declare readonly bands: number[]
+  private declare readonly previous: Float64Array[]
   private first: boolean = true
-  private readonly coeffs: Float64Array
-  private readonly re: Float64Array
-  private readonly im: Float64Array
+  private declare readonly coeffs: Float64Array
+  private declare readonly re: Float64Array
+  private declare readonly im: Float64Array
   /** cosine and sine of a quarter of a turn, in steps of a `4 * frame_len`th of a whole one */
-  private readonly cos: Float64Array
+  private declare readonly cos: Float64Array
   private readonly quant: Float64Array = new Float64Array(26)
 
   constructor(track: BinkTrack) {
@@ -1020,12 +1020,12 @@ export class BinkAudio {
 
 /** A film with the piece of its file that was read last. */
 export class BinkFilm {
-  readonly head: BinkHead
-  readonly video: BinkVideo
+  declare readonly head: BinkHead
+  declare readonly video: BinkVideo
   /** One for each track of sound, made when it is first heard. */
-  private readonly read: BinkRead
-  private readonly piece: Uint8Array
-  private readonly words: Uint32Array
+  private declare readonly read: BinkRead
+  private declare readonly piece: Uint8Array
+  private declare readonly words: Uint32Array
   private pieceStart: number = 0
   private pieceEnd: number = 0
 

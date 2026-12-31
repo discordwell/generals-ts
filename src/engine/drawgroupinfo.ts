@@ -49,25 +49,25 @@ function parsePercentToReal(ini: INI, _instance: unknown, store: Ref<DrawGroupIn
 }
 
 export class DrawGroupInfo {
-  m_fontName: string
-  m_fontSize: number
-  m_fontIsBold: boolean
+  declare m_fontName: string
+  declare m_fontSize: number
+  declare m_fontIsBold: boolean
 
-  m_usePlayerColor: boolean
-  m_colorForText: number
-  m_colorForTextDropShadow: number
+  declare m_usePlayerColor: boolean
+  declare m_colorForText: number
+  declare m_colorForTextDropShadow: number
 
-  m_dropShadowOffsetX: number
-  m_dropShadowOffsetY: number
+  declare m_dropShadowOffsetX: number
+  declare m_dropShadowOffsetY: number
 
   // The two offsets are a union in the C++, and m_usingPixelOffsetX says which one it holds.
   m_pixelOffsetX: number = 0
-  m_percentOffsetX: number
-  m_usingPixelOffsetX: boolean
+  declare m_percentOffsetX: number
+  declare m_usingPixelOffsetX: boolean
 
-  m_pixelOffsetY: number
+  declare m_pixelOffsetY: number
   m_percentOffsetY: number = 0
-  m_usingPixelOffsetY: boolean
+  declare m_usingPixelOffsetY: boolean
 
   // Useful defaults.
   constructor() {

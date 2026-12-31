@@ -20,11 +20,10 @@
 
 import {
   AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DisabledType, FormationID,
-  G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
+  G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
   PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
-  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr,
-} from './all.ts'
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK } from './all.ts'
 
 const fround = Math.fround
 
@@ -68,6 +67,7 @@ const PATH_DIAMETER_IN_CELLS = 6
 const STD_WAYPOINT_CLAMP_MARGIN: Int = REAL_TO_INT(fround(PATHFIND_CELL_SIZE_F * 4))
 const STD_AIRCRAFT_EXTRA_MARGIN: Int = REAL_TO_INT(fround(PATHFIND_CELL_SIZE_F * 10))
 const CIRCLE: Real = fround(2 * PI)
+const validNonAIKindofs = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_ALWAYS_SELECTABLE)
 
 const clampExtent = new Region3D()
 
@@ -164,7 +164,7 @@ export class AIGroup extends Snapshot {
   /** if true then group speed, leader, needs recompute */
   m_dirty = false
   /** the unique ID of this group */
-  m_id: number
+  declare m_id: number
   /** Group ground path. */
   m_groundPath: Path | null = null
   /** this is used so we can return by reference, saving a copy */
@@ -224,9 +224,6 @@ export class AIGroup extends Snapshot {
     //with AIUpdateInterfaces also issue similar commands, but those
     //commands don't need AI updates... they are instant commands like
     //evacuate or triggering certain special powers...
-    const validNonAIKindofs = new KindOfMaskType()
-    validNonAIKindofs.set(KindOfType.KINDOF_STRUCTURE)
-    validNonAIKindofs.set(KindOfType.KINDOF_ALWAYS_SELECTABLE)
     if (ai === null && !obj.isAnyKindOf(validNonAIKindofs)) {
       return
     }

@@ -105,15 +105,15 @@ export class RailroadBehaviorModuleData extends PhysicsBehaviorModuleData {
 
 export class TrackPoint {
   m_position: Coord3D = new Coord3D()
-  m_distanceFromPrev!: number
-  m_distanceFromFirst!: number
-  m_handle!: number
-  m_isFirstPoint!: boolean
-  m_isLastPoint!: boolean
-  m_isTunnelOrBridge!: boolean
-  m_isStation!: boolean
-  m_isDisembark!: boolean
-  m_isPingPong!: boolean
+  declare m_distanceFromPrev: number
+  declare m_distanceFromFirst: number
+  declare m_handle: number
+  declare m_isFirstPoint: boolean
+  declare m_isLastPoint: boolean
+  declare m_isTunnelOrBridge: boolean
+  declare m_isStation: boolean
+  declare m_isDisembark: boolean
+  declare m_isPingPong: boolean
 
   constructor() {
     this.clear()
@@ -152,11 +152,11 @@ export class TrackPoint {
 }
 
 export class TrainTrack {
-  m_isLooping!: boolean
-  m_isValid!: boolean
-  m_length!: number
-  m_pointList!: TrackPoint[]
-  m_refCount!: number
+  declare m_isLooping: boolean
+  declare m_isValid: boolean
+  declare m_length: number
+  declare m_pointList: TrackPoint[]
+  declare m_refCount: number
 
   constructor() {
     this.clear()
@@ -217,9 +217,9 @@ export class RailroadBehavior_PullInfo {
 
 /** The railroad track following carriage and locomotive. */
 export class RailroadBehavior extends PhysicsBehavior {
-  m_nextStationTask: RailroadBehavior_StationTask
+  declare m_nextStationTask: RailroadBehavior_StationTask
   /** the ID of the object I am directly pulling */
-  m_trailerID: ObjectID
+  declare m_trailerID: ObjectID
   conductorPullInfo: RailroadBehavior_PullInfo = new RailroadBehavior_PullInfo()
   m_pullInfo: RailroadBehavior_PullInfo = new RailroadBehavior_PullInfo()
 
@@ -227,36 +227,36 @@ export class RailroadBehavior extends PhysicsBehavior {
   m_clicketyClackSound: AudioEventRTS = new AudioEventRTS()
   m_runningSound: AudioEventRTS = new AudioEventRTS()
 
-  m_track: TrainTrack | null
+  declare m_track: TrainTrack | null
 
-  m_currentPointHandle: number
-  m_waitAtStationTimer: number
+  declare m_currentPointHandle: number
+  declare m_waitAtStationTimer: number
 
   /** true once we have made all the cars in the train */
-  m_carriagesCreated: boolean
+  declare m_carriagesCreated: boolean
   /** has somebody ever hitched me? Remains true, even after puller dies. */
-  m_hasEverBeenHitched: boolean
+  declare m_hasEverBeenHitched: boolean
   /** have I TRIED to load track data, yet? I only try once! */
-  m_trackDataLoaded: boolean
+  declare m_trackDataLoaded: boolean
   /** I have not entered the real track yet, so leave me alone */
-  m_waitingInWings: boolean
+  declare m_waitingInWings: boolean
   /** I have reached the end of a non looping track */
-  m_endOfLine: boolean
-  m_isLocomotive: boolean
+  declare m_endOfLine: boolean
+  declare m_isLocomotive: boolean
   /** Am the carriage in front, i.e. do I provide the movement and scheduling AI for m_trailerID, and therefore for his and his and his... */
-  m_isLeadCarraige: boolean
+  declare m_isLeadCarraige: boolean
   /** updates since I was pulled last */
-  m_wantsToBeLeadCarraige: number
+  declare m_wantsToBeLeadCarraige: number
   /** If I wait at a station, I should also evacuate everybody when I get there */
-  m_disembark: boolean
+  declare m_disembark: boolean
   /** Am I in a tunnel, so I will not snap to ground height, until the next waypoint */
-  m_inTunnel: boolean
+  declare m_inTunnel: boolean
   /** This will prevent a loco from departing a station */
-  m_held: boolean
+  declare m_held: boolean
 
-  m_conductorState: RailroadBehavior_ConductorState
+  declare m_conductorState: RailroadBehavior_ConductorState
 
-  m_anchorWaypointID: WaypointID
+  declare m_anchorWaypointID: WaypointID
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
@@ -1150,8 +1150,8 @@ export class RailroadBehavior extends PhysicsBehavior {
 }
 
 class PartitionFilterIsValidCarriage extends PartitionFilter {
-  m_obj: Object | null
-  m_data: RailroadBehaviorModuleData | null
+  declare m_obj: Object | null
+  declare m_data: RailroadBehaviorModuleData | null
 
   constructor(obj: Object | null, data: RailroadBehaviorModuleData | null) {
     super()

@@ -24,7 +24,7 @@ import type { PrototypeClass } from './proto.ts'
 
 /** Names of models that stay when a new map is loaded. Upper and lower case are not the same here. */
 export class W3DExclusionListClass {
-  private readonly NameHash: Set<string>
+  private declare readonly NameHash: Set<string>
   constructor(names: readonly string[]) {
     this.NameHash = new Set(names)
   }

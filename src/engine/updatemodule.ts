@@ -20,7 +20,7 @@
 
 import {
   BehaviorModule, BehaviorModuleData, type Coord3D, DISABLEDMASK_NONE, type DamageInfo, type DisabledMaskType, type ExitDoorType, FOREVER, G, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse,
-  type Object, type ObjectID, type ParticleSystemTemplate, type Ref, SleepyUpdatePhase, type Thing, type ThingTemplate, UPDATE_SLEEP, UpdateSleepTime, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo,
+  type Object, type ObjectID, type ParticleSystemTemplate, type Ref, SleepyUpdatePhase, type Thing, type ThingTemplate, UPDATE_SLEEP, UpdateSleepTime, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref,
 } from './all.ts'
 
 export abstract class UpdateModuleInterface {
@@ -34,10 +34,35 @@ export class UpdateModuleData extends BehaviorModuleData {
   }
 }
 
-export abstract class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
-  /** An absolute frame, not a count of frames, with the phase in its two lowest bits. */
+/**
+ * What the heap of GameLogic compares and moves, thousands of times in a frame, of an update module. In the C++ these are fields of the module.
+ * The modules have more than a hundred shapes, this has one, so that each access to it is fast.
+ */
+export class SleepyUpdate {
+  declare readonly m_module: UpdateModule
+  declare readonly m_object: Object | null
+  declare readonly m_phase: SleepyUpdatePhase
+  /** An absolute frame, not a count of frames, with the phase in its two lowest bits. Here it has a sign, so that "forever" is a small number to the engine, too. */
   m_nextCallFrameAndPhase = 0
   m_indexInLogic = -1
+
+  constructor(module: UpdateModule) {
+    this.m_module = module
+    this.m_object = module.getObject()
+    this.m_phase = module.getUpdatePhase()
+  }
+
+  friend_getPriority(): number { return this.m_nextCallFrameAndPhase >>> 0 }
+  friend_getNextCallFrame(): number { return this.m_nextCallFrameAndPhase >>> 2 }
+  friend_setNextCallFrame(frame: number): void {
+    // anything greater than "forever" is still "forever"
+    if (frame > UpdateSleepTime.UPDATE_SLEEP_FOREVER) frame = UpdateSleepTime.UPDATE_SLEEP_FOREVER
+    this.m_nextCallFrameAndPhase = (frame << 2) | this.m_phase
+  }
+}
+
+export abstract class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
+  readonly m_sleepy = new SleepyUpdate(this)
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
@@ -62,18 +87,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
   /** Nearly nobody should redefine this. */
   getUpdatePhase(): SleepyUpdatePhase { return SleepyUpdatePhase.PHASE_NORMAL }
 
-  // For use only by the scheduler in GameLogic.
-  friend_getPriority(): number { return this.m_nextCallFrameAndPhase }
-  friend_getNextCallFrame(): number { return this.m_nextCallFrameAndPhase >>> 2 }
-  friend_setNextCallFrame(frame: number): void {
-    // anything greater than "forever" is still "forever"
-    if (frame > UpdateSleepTime.UPDATE_SLEEP_FOREVER) frame = UpdateSleepTime.UPDATE_SLEEP_FOREVER
-    this.m_nextCallFrameAndPhase = ((frame << 2) | this.getUpdatePhase()) >>> 0
-  }
-  friend_getIndexInLogic(): number { return this.m_indexInLogic }
-  friend_setIndexInLogic(i: number): void { this.m_indexInLogic = i }
-  friend_getObject(): Object | null { return this.getObject() }
-
   frameToSleepTime(frame1: number, frame2 = FOREVER, frame3 = FOREVER, frame4 = FOREVER): UpdateSleepTime {
     if (frame1 > frame2) frame1 = frame2
     if (frame1 > frame3) frame1 = frame3
@@ -85,7 +98,7 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
 
   getWakeFrame(): UpdateSleepTime {
     const now = G.TheGameLogic!.getFrame()
-    const nextCallFrame = this.m_nextCallFrameAndPhase >>> 2
+    const nextCallFrame = this.m_sleepy.friend_getNextCallFrame()
     if (nextCallFrame > now) return UPDATE_SLEEP(nextCallFrame - now)
     else return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
@@ -93,7 +106,7 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
   /** Modules should only wake themselves up. */
   setWakeFrame(obj: Object | null, wakeDelay: UpdateSleepTime): void {
     const now = G.TheGameLogic!.getFrame()
-    G.TheGameLogic!.friend_awakenUpdateModule(obj!, this, (now + wakeDelay) >>> 0)
+    G.TheGameLogic!.friend_awakenUpdateModule(obj!, this.m_sleepy, (now + wakeDelay) >>> 0)
   }
 
   override crc(xfer: Xfer | null): void {
@@ -107,15 +120,16 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
 
     super.xfer(xfer)
 
-    xfer!.xferUnsignedInt(refTo(this, 'm_nextCallFrameAndPhase'))
+    const nextCallFrameAndPhase = ref(this.m_sleepy.friend_getPriority())
+    xfer!.xferUnsignedInt(nextCallFrameAndPhase)
 
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) {
       // ensure the phase matches.
-      this.m_nextCallFrameAndPhase = ((this.m_nextCallFrameAndPhase & ~3) | this.getUpdatePhase()) >>> 0
+      this.m_sleepy.m_nextCallFrameAndPhase = (nextCallFrameAndPhase.value & ~3) | this.getUpdatePhase()
     }
 
     // m_indexInLogic is not saved -- it's restored by GameLogic when it has loaded.
-    if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_indexInLogic = -1
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_sleepy.m_indexInLogic = -1
   }
 
   override loadPostProcess(): void {

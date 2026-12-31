@@ -96,7 +96,7 @@ export class TCliffInfo {
 }
 
 class GDIFileStream implements InputStream {
-  m_file: File
+  declare m_file: File
   constructor(pFile: File) { this.m_file = pFile }
   read(pData: Uint8Array, numBytes: number): number { return this.m_file.read(pData, numBytes) }
 }

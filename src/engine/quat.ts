@@ -30,10 +30,10 @@ const SLERP_EPSILON = 0.001 // a double
 
 /** X, Y, Z are the imaginary parts of the quaternion, W is the real part. */
 export class Quaternion {
-  X: number
-  Y: number
-  Z: number
-  W: number
+  declare X: number
+  declare Y: number
+  declare Z: number
+  declare W: number
 
   /** The C++'s Quaternion(true) is new Quaternion(0, 0, 0, 1). */
   constructor(a = 0, b = 0, c = 0, d = 0) {

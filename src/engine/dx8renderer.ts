@@ -123,12 +123,12 @@ class MatPassTaskClass {
  * 'TextureCategory' object. Then, all polygons will be rendered in 'TextureCategory' batches to reduce the number of stage changes (and most importantly, texture changes) that we cause in DX8.
  */
 export class DX8TextureCategoryClass {
-  private readonly pass: number
-  private readonly textures: (TextureClass | null)[]
-  private readonly shader: ShaderClass
-  private readonly material: VertexMaterialClass | null
+  private declare readonly pass: number
+  private declare readonly textures: (TextureClass | null)[]
+  private declare readonly shader: ShaderClass
+  private declare readonly material: VertexMaterialClass | null
   private PolygonRendererList: DX8PolygonRendererClass[] = []
-  private readonly container: DX8FVFCategoryContainer
+  private declare readonly container: DX8FVFCategoryContainer
   /** polygon renderers queued for rendering */
   private render_task_head: PolyRenderTaskClass | null = null
   /** Whether the container has it in its list for this picture. */
@@ -323,12 +323,12 @@ export abstract class DX8FVFCategoryContainer {
   protected visible_matpass_tail: MatPassTaskClass | null = null
   protected index_buffer: IndexBufferClass | null = null
   protected used_indices = 0
-  protected readonly FVF: number
-  protected readonly uv_coordinate_channels: number
-  protected readonly sorting: boolean
+  protected declare readonly FVF: number
+  protected declare readonly uv_coordinate_channels: number
+  protected declare readonly sorting: boolean
   protected AnythingToRender = false
   /** The list of the renderer that it is in. */
-  private readonly list: DX8FVFCategoryContainer[]
+  private declare readonly list: DX8FVFCategoryContainer[]
 
   constructor(list: DX8FVFCategoryContainer[], FVF: number, sorting: boolean) {
     this.list = list

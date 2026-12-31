@@ -30,7 +30,7 @@ export abstract class PrototypeClass {
 
 /** Keeps an object and gives copies of it. */
 export class PrimitivePrototypeClass extends PrototypeClass {
-  Proto: RenderObjClass
+  declare Proto: RenderObjClass
   constructor(proto: RenderObjClass) {
     super()
     this.Proto = proto

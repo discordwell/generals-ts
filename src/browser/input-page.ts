@@ -103,8 +103,8 @@ interface Look {
 /** Shows the pointers of the game as those of the page. */
 class Pointer {
   private readonly loaded = new Map<number, { look: Look; milliseconds: number }[]>()
-  private timer: number | undefined
-  private readonly element: HTMLElement
+  private declare timer: number | undefined
+  private declare readonly element: HTMLElement
   /** While the browser holds the mouse it shows no pointer, and this picture lies in its place. */
   private readonly drawn = new Image()
   private look: Look | null = null

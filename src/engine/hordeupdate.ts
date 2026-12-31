@@ -40,8 +40,8 @@ function getHUI(obj: Object): HordeUpdateInterface | null {
 }
 
 class PartitionFilterHordeMember extends PartitionFilter {
-  m_obj: Object
-  m_data: HordeUpdateModuleData
+  declare m_obj: Object
+  declare m_data: HordeUpdateModuleData
 
   constructor(obj: Object, data: HordeUpdateModuleData) {
     super()
@@ -121,7 +121,7 @@ export abstract class HordeUpdateInterface {
 }
 
 export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
-  m_lastHordeRefreshFrame: number
+  declare m_lastHordeRefreshFrame: number
   /** I may be a trueMember, or I may merely inherit hordehood from a neighbor who is */
   m_inHorde = false
   /** meaning, I have enough hordesman near me to qualify */

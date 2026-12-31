@@ -110,33 +110,33 @@ export class TeamTemplateInfo extends Snapshot {
   m_numUnitsInfo = 0
   m_homeLocation = new Coord3D()
   m_hasHomeLocation = false
-  m_scriptOnCreate: string
-  m_scriptOnIdle: string
-  m_initialIdleFrames: number
-  m_scriptOnEnemySighted: string
-  m_scriptOnAllClear: string
-  m_scriptOnUnitDestroyed: string
-  m_scriptOnDestroyed: string
-  m_destroyedThreshold: number
-  m_isAIRecruitable: boolean
-  m_isBaseDefense: boolean
-  m_isPerimeterDefense: boolean
-  m_automaticallyReinforce: boolean
-  m_transportsReturn: boolean
-  m_avoidThreats: boolean
-  m_attackCommonTarget: boolean
-  m_maxInstances: number
-  m_productionPriority: number
-  m_productionPrioritySuccessIncrease: number
-  m_productionPriorityFailureDecrease: number
-  m_initialTeamAttitude: AttitudeType
-  m_transportUnitType: string
-  m_startReinforceWaypoint: string
-  m_teamStartsFull: boolean
-  m_transportsExit: boolean
-  m_veterancy: VeterancyLevel
-  m_productionCondition: string
-  m_executeActions: boolean
+  declare m_scriptOnCreate: string
+  declare m_scriptOnIdle: string
+  declare m_initialIdleFrames: number
+  declare m_scriptOnEnemySighted: string
+  declare m_scriptOnAllClear: string
+  declare m_scriptOnUnitDestroyed: string
+  declare m_scriptOnDestroyed: string
+  declare m_destroyedThreshold: number
+  declare m_isAIRecruitable: boolean
+  declare m_isBaseDefense: boolean
+  declare m_isPerimeterDefense: boolean
+  declare m_automaticallyReinforce: boolean
+  declare m_transportsReturn: boolean
+  declare m_avoidThreats: boolean
+  declare m_attackCommonTarget: boolean
+  declare m_maxInstances: number
+  declare m_productionPriority: number
+  declare m_productionPrioritySuccessIncrease: number
+  declare m_productionPriorityFailureDecrease: number
+  declare m_initialTeamAttitude: AttitudeType
+  declare m_transportUnitType: string
+  declare m_startReinforceWaypoint: string
+  declare m_teamStartsFull: boolean
+  declare m_transportsExit: boolean
+  declare m_veterancy: VeterancyLevel
+  declare m_productionCondition: string
+  declare m_executeActions: boolean
   m_teamGenericScripts: string[] = Array.from({ length: MAX_GENERIC_SCRIPTS }, () => '')
 
   constructor(d: Dict) {
@@ -258,8 +258,8 @@ const TeamPool = new MemoryPool<MemoryPoolObject>(() => ({ m_owningBlob: null })
 export class Team extends Snapshot {
   /** Its place in memory. Who attacks remembers the team of his victim by it, also when that team is gone: a new team in the same place is the same one to him. */
   readonly m_address = TeamPool.allocateBlock()
-  m_proto: TeamPrototype | null
-  m_id: number
+  declare m_proto: TeamPrototype | null
+  declare m_id: number
   m_dlinkhead_TeamMemberList = new Team_DLINKHEAD_TeamMemberList()
   m_dlink_TeamInstanceList = new Team_DLINK_TeamInstanceList()
   m_state = ''
@@ -277,8 +277,8 @@ export class Team extends Snapshot {
   m_isRecruitablitySet = false
   m_isRecruitable = false
   m_commonAttackTarget: ObjectID = ObjectID.INVALID_ID
-  m_teamRelations: TeamRelationMap
-  m_playerRelations: PlayerRelationMap
+  declare m_teamRelations: TeamRelationMap
+  declare m_playerRelations: PlayerRelationMap
   m_xferMemberIDList: ObjectID[] = []
 
   constructor(proto: TeamPrototype | null, id: number) {
@@ -1257,16 +1257,16 @@ function deleteTeamCallback(o: Team | null): void {
 
 /** What is the same in all instances of a given Team (e.g., alliance info). */
 export class TeamPrototype extends Snapshot {
-  m_factory: TeamFactory | null
-  m_owningPlayer: Player | null
-  m_id: number
-  m_name: string
-  m_flags: number
+  declare m_factory: TeamFactory | null
+  declare m_owningPlayer: Player | null
+  declare m_id: number
+  declare m_name: string
+  declare m_flags: number
   m_productionConditionAlwaysFalse = false
   m_productionConditionScript: Script | null = null
   m_retrievedGenericScripts = false
   m_genericScriptsToRun: (Script | null)[] = Array.from({ length: MAX_GENERIC_SCRIPTS }, () => null)
-  m_teamTemplate: TeamTemplateInfo
+  declare m_teamTemplate: TeamTemplateInfo
   m_attackPriorityName = ''
   m_dlinkhead_TeamInstanceList = new TeamPrototype_DLINKHEAD_TeamInstanceList()
 

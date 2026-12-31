@@ -44,7 +44,14 @@ function compareStart(a: string, b: string, length: number): number {
 export const startsWithNoCase = (s: string, p: string): boolean => s.length >= p.length && compareStart(s, p, p.length) === 0
 export const endsWithNoCase = (s: string, p: string): boolean => s.length >= p.length && compareNoCase(s.slice(s.length - p.length), p) === 0
 export const isNone = (s: string): boolean => compareNoCase(s, 'None') === 0
-export const toLower = (s: string): string => s.replace(/[A-Z]+/g, letters => letters.toLowerCase())
+export function toLower(s: string): string {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c >= 65 && c <= 90) return s.replace(/[A-Z]+/g, letters => letters.toLowerCase())
+  }
+  return s
+}
+export const equalNoCase = (a: string, b: string): boolean => a.length === b.length && compareNoCase(a, b) === 0
 export const trim = (s: string): string => s.replace(/^[\t-\r ]+/, '').replace(/[\t-\r ]+$/, '')
 
 /**

@@ -25,7 +25,7 @@ const fround = Math.fround
 /** Keeps track of experience points so Veterance levels can be gained */
 export class ExperienceTracker extends Snapshot {
   /** Object I am owned by */
-  m_parent: Object | null
+  declare m_parent: Object | null
   /** Level of experience */
   m_currentLevel: VeterancyLevel = VeterancyLevel.LEVEL_REGULAR
   /** Number of experience points */

@@ -26,7 +26,7 @@ import { HLodClass, PrototypeClass, PrototypeLoaderClass, type RenderObjClass } 
 export type HModelDefClass = W3dHModel
 
 export class HModelPrototypeClass extends PrototypeClass {
-  readonly HModelDef: HModelDefClass
+  declare readonly HModelDef: HModelDefClass
   constructor(def: HModelDefClass) {
     super()
     this.HModelDef = def

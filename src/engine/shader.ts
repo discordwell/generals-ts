@@ -158,7 +158,7 @@ export class ShaderClass {
   static ShaderDirty = true
   static CurrentShader = 0
 
-  ShaderBits: number
+  declare ShaderBits: number
 
   constructor(s?: ShaderClass | number) {
     this.ShaderBits = 0

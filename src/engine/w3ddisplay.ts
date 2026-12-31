@@ -108,7 +108,7 @@ export class W3DDisplay extends Display {
   /** used by 2D drawing operations to define clip re */
   m_isClippedEnabled: boolean = false
   /** average fps over the last 30 frames. */
-  m_averageFPS: number
+  declare m_averageFPS: number
   /** Of the reference. */
   m_cinematicDisplayString: DisplayString | null = null
   private m_TheW3DFileSystem: W3DFileSystem | null = null

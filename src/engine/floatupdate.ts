@@ -20,7 +20,7 @@
 
 import {
   Coord3D, type FieldParse, G, INI, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WWMath,
-  type Xfer, ref, refTo,
+  type Xfer, realRef, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -28,7 +28,7 @@ const fround = Math.fround
 const nk = new StaticNameKey('FloatUpdate')
 
 /** Of update, which only GameLogic calls. */
-const waterZ = ref(0)
+const waterZ = realRef()
 const newPos = new Coord3D()
 const mx = new Matrix3D()
 
@@ -48,7 +48,7 @@ export class FloatUpdateModuleData extends UpdateModuleData {
 
 /** Float on top of da water!!! */
 export class FloatUpdate extends UpdateModule {
-  m_enabled: boolean
+  declare m_enabled: boolean
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

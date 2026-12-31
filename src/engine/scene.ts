@@ -95,7 +95,7 @@ export abstract class SceneClass extends RefCountClass {
 
 /** The C++ does not look at onlyvisible either. */
 class SimpleSceneIterator extends SceneIterator {
-  private readonly RobjIterator: RefRenderObjListIterator
+  private declare readonly RobjIterator: RefRenderObjListIterator
 
   constructor(list: RefRenderObjListClass) {
     super()

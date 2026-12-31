@@ -19,10 +19,12 @@ export type StructOf<S extends Struct> = { -readonly [N in keyof S['fields']]: V
 
 export const struct = <const F extends Record<string, Field>>(size: number, fields: F): { readonly size: number; readonly fields: F } => ({ size, fields })
 
+/** Up to the first zero. Made in one go: letter by letter the engine would keep a chain of pieces, one for each letter. */
 export function text(bytes: Uint8Array): string {
   const end = bytes.indexOf(0)
+  const chars = end < 0 ? bytes : bytes.subarray(0, end)
   let s = ''
-  for (const c of end < 0 ? bytes : bytes.subarray(0, end)) s += String.fromCharCode(c)
+  for (let i = 0; i < chars.length; i += 4096) s += String.fromCharCode.apply(null, chars.subarray(i, i + 4096) as unknown as number[])
   return s
 }
 

@@ -56,27 +56,27 @@ function heightToSpeed(height: number): number {
 }
 
 export class PhysicsBehaviorModuleData extends UpdateModuleData {
-  m_mass: number
-  m_shockResistance: number
-  m_shockMaxYaw: number
-  m_shockMaxPitch: number
-  m_shockMaxRoll: number
-  m_forwardFriction: number
-  m_lateralFriction: number
-  m_ZFriction: number
+  declare m_mass: number
+  declare m_shockResistance: number
+  declare m_shockMaxYaw: number
+  declare m_shockMaxPitch: number
+  declare m_shockMaxRoll: number
+  declare m_forwardFriction: number
+  declare m_lateralFriction: number
+  declare m_ZFriction: number
   /** The percent of the wind resistance effect you suffer from */
-  m_aerodynamicFriction: number
+  declare m_aerodynamicFriction: number
   /** Distance the center of mass is from the center of geometry, to control pitch rate */
-  m_centerOfMassOffset: number
+  declare m_centerOfMassOffset: number
   /** when airborne==false and vel==0, kill it. */
-  m_killWhenRestingOnGround: boolean
-  m_allowBouncing: boolean
-  m_allowCollideForce: boolean
-  m_minFallSpeedForDamage: number
-  m_fallHeightDamageFactor: number
-  m_pitchRollYawFactor: number
-  m_vehicleCrashesIntoBuildingWeaponTemplate: WeaponTemplate | null
-  m_vehicleCrashesIntoNonBuildingWeaponTemplate: WeaponTemplate | null
+  declare m_killWhenRestingOnGround: boolean
+  declare m_allowBouncing: boolean
+  declare m_allowCollideForce: boolean
+  declare m_minFallSpeedForDamage: number
+  declare m_fallHeightDamageFactor: number
+  declare m_pitchRollYawFactor: number
+  declare m_vehicleCrashesIntoBuildingWeaponTemplate: WeaponTemplate | null
+  declare m_vehicleCrashesIntoNonBuildingWeaponTemplate: WeaponTemplate | null
 
   constructor() {
     super()

@@ -137,13 +137,13 @@ const TRAPEZOID_WATER_PIXEL_SHADER = `ps.1.1
 /** The points of a grid that moves up and down, one array for each field of the C++'s struct. */
 export class WaterRenderObjClass_WaterMeshData {
   /** height of the 3D mesh at this point */
-  readonly height: Float32Array
+  declare readonly height: Float32Array
   /** velocity in Z that this point is moving up and down */
-  readonly velocity: Float32Array
+  declare readonly velocity: Float32Array
   /** status for this grid point */
-  readonly status: Uint8Array
+  declare readonly status: Uint8Array
   /** the hight we prefer to be */
-  readonly preferredHeight: Uint8Array
+  declare readonly preferredHeight: Uint8Array
   constructor(size: number) {
     this.height = new Float32Array(size)
     this.velocity = new Float32Array(size)

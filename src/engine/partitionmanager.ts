@@ -23,9 +23,8 @@ import {
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
   type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
   ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
-  REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel,
-  SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr,
-} from './all.ts'
+  REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
+  SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
 
 export class FindPositionOptions {
   /** flags for finding the legal position */
@@ -60,8 +59,8 @@ let TheContactList: PartitionContactList | null = null
 /** The C++ copies the geometry. Here it stays the object's own, since only `copyOf` is written to. */
 class CollideInfo {
   position: Coord3D = new Coord3D()
-  geom: GeometryInfo
-  angle: Real
+  declare geom: GeometryInfo
+  declare angle: Real
   constructor(p: Coord3D, g: GeometryInfo, a: Real) {
     this.position.set(p)
     this.geom = g
@@ -95,9 +94,11 @@ const cellX2 = ref(0)
 const cellY2 = ref(0)
 const coiListHead = ref<CellAndObjectIntersection | null>(null)
 const dirtyListHead = ref<PartitionData | null>(null)
-/** The memory of `m_shroudLevel` and of a Short, for the xfer. */
+/** The memory of `m_shroudLevel` and of a Short, for the checksum. */
 const shroudLevelMemory = new Int16Array(2 * MAX_PLAYER_COUNT)
+const shroudLevelBytes = new Uint8Array(shroudLevelMemory.buffer)
 const shortMemory = new Int16Array(1)
+const shortBytes = new Uint8Array(shortMemory.buffer)
 
 function copyOf(a: CollideInfo, copy: CollideInfo): CollideInfo {
   copy.position.set(a.position)
@@ -755,24 +756,29 @@ export class ShroudStatusStoreRestore {
 export class PartitionCell extends Snapshot {
   /** list of COIs in this cell (may be null). */
   m_firstCoiInCell: CellAndObjectIntersection | null = null
-  m_shroudLevel: ShroudLevel[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new ShroudLevel())
+  /** A ShroudLevel for each player: m_currentShroud and m_activeShroudLevel. */
+  m_shroudLevel: Int16Array = new Int16Array(2 * MAX_PLAYER_COUNT)
   /** lowest and highest terrain-pt in this cell: huge positive, huge negative */
   m_loTerrainZ: number = HUGE_DIST
   m_hiTerrainZ: number = -HUGE_DIST
-  m_threatValue: number[] = Array.from({ length: MAX_PLAYER_COUNT }, () => 0)
-  m_cashValue: number[] = Array.from({ length: MAX_PLAYER_COUNT }, () => 0)
+  m_threatValue: Uint32Array = new Uint32Array(MAX_PLAYER_COUNT)
+  m_cashValue: Uint32Array = new Uint32Array(MAX_PLAYER_COUNT)
   /** number of COIs in this cell. */
   m_coiCount: number = 0
   /** Coordinates of this cell within the Partition Mgr (NOT in world coords) */
   m_cellX: number = 0
   m_cellY: number = 0
+  /** Not in the C++: the place of this cell in PartitionManager.m_cells and m_isTouched. */
+  declare readonly m_index: number
+  declare readonly m_isTouched: Uint8Array
 
-  constructor() {
+  constructor(index: number, isTouched: Uint8Array) {
     super()
+    this.m_index = index
+    this.m_isTouched = isTouched
     for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
       // Default is "passive shroud".  1,0.
-      this.m_shroudLevel[i]!.m_currentShroud = 1
-      this.m_shroudLevel[i]!.m_activeShroudLevel = 0
+      this.m_shroudLevel[2 * i] = 1
     }
   }
 
@@ -781,11 +787,12 @@ export class PartitionCell extends Snapshot {
   override destroy(): void {}
 
   override crc(xfer: Xfer): void {
-    xfer.xferUser(this.shroudLevelsToMemory(), 4 * MAX_PLAYER_COUNT)
+    for (let i = 0; i < 2 * MAX_PLAYER_COUNT; ++i) shroudLevelMemory[i] = this.m_shroudLevel[i]!
+    xfer.xferUser(shroudLevelBytes, 4 * MAX_PLAYER_COUNT)
     shortMemory[0] = this.m_cellX
-    xfer.xferUser(shortMemory, 2)
+    xfer.xferUser(shortBytes, 2)
     shortMemory[0] = this.m_cellY
-    xfer.xferUser(shortMemory, 2)
+    xfer.xferUser(shortBytes, 2)
   }
 
   override xfer(xfer: Xfer): void {
@@ -795,25 +802,10 @@ export class PartitionCell extends Snapshot {
     xfer.xferVersion(version, currentVersion)
 
     // xfer shroud data
-    xfer.xferUser(this.shroudLevelsToMemory(), 4 * MAX_PLAYER_COUNT)
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
-      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
-        this.m_shroudLevel[i]!.m_currentShroud = shroudLevelMemory[2 * i]!
-        this.m_shroudLevel[i]!.m_activeShroudLevel = shroudLevelMemory[2 * i + 1]!
-      }
-    }
+    xfer.xferUser(this.m_shroudLevel, 4 * MAX_PLAYER_COUNT)
   }
 
   override loadPostProcess(): void {}
-
-  /** The bytes of `m_shroudLevel`. */
-  private shroudLevelsToMemory(): Int16Array {
-    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
-      shroudLevelMemory[2 * i] = this.m_shroudLevel[i]!.m_currentShroud
-      shroudLevelMemory[2 * i + 1] = this.m_shroudLevel[i]!.m_activeShroudLevel
-    }
-    return shroudLevelMemory
-  }
 
   getCoiCount(): number { return this.m_coiCount }
   getCellX(): number { return this.m_cellX }
@@ -822,8 +814,8 @@ export class PartitionCell extends Snapshot {
   addLooker(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // The decreasing Algorithm: A 1 will go straight to -1, otherwise it just gets decremented
-    const level = this.m_shroudLevel[playerIndex]!
-    level.m_currentShroud = (Math.min(level.m_currentShroud - 1, -1) << 16) >> 16
+    const level = this.m_shroudLevel
+    level[2 * playerIndex] = Math.min(level[2 * playerIndex]! - 1, -1)
 
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
@@ -833,9 +825,9 @@ export class PartitionCell extends Snapshot {
   removeLooker(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // the increasing Algorithm: a -1 goes up to min(1,activeLevel), otherwise it just gets incremented
-    const level = this.m_shroudLevel[playerIndex]!
-    if (level.m_currentShroud === -1) level.m_currentShroud = Math.min(level.m_activeShroudLevel, 1)
-    else level.m_currentShroud = ((level.m_currentShroud + 1) << 16) >> 16
+    const level = this.m_shroudLevel
+    if (level[2 * playerIndex] === -1) level[2 * playerIndex] = Math.min(level[2 * playerIndex + 1]!, 1)
+    else level[2 * playerIndex]! += 1
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
     if (oldShroud !== newShroud) this.shroudHasChanged(playerIndex, newShroud)
@@ -844,9 +836,9 @@ export class PartitionCell extends Snapshot {
   addShrouder(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // Increasing active shroud: activeLevel gets incremented, and CS is set to 1 if at zero
-    const level = this.m_shroudLevel[playerIndex]!
-    level.m_activeShroudLevel = ((level.m_activeShroudLevel + 1) << 16) >> 16
-    if (level.m_currentShroud === 0) level.m_currentShroud = 1
+    const level = this.m_shroudLevel
+    level[2 * playerIndex + 1]! += 1
+    if (level[2 * playerIndex] === 0) level[2 * playerIndex] = 1
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
     if (oldShroud !== newShroud) this.shroudHasChanged(playerIndex, newShroud)
@@ -867,40 +859,40 @@ export class PartitionCell extends Snapshot {
   removeShrouder(playerIndex: number): void {
     // Decreasing active shroud: just decrement activeLevel.  This will never result in a client change.
     // Either it was passive shroud and is now active, or it was being looked at and still is.
-    const level = this.m_shroudLevel[playerIndex]!
-    level.m_activeShroudLevel = ((level.m_activeShroudLevel - 1) << 16) >> 16
+    this.m_shroudLevel[2 * playerIndex + 1]! -= 1
   }
 
   getShroudStatusForPlayer(playerIndex: number): CellShroudStatus {
-    if (this.m_shroudLevel[playerIndex]!.m_currentShroud === 1) return CellShroudStatus.CELLSHROUD_SHROUDED
-    else if (this.m_shroudLevel[playerIndex]!.m_currentShroud === 0) return CellShroudStatus.CELLSHROUD_FOGGED // ie Nobody actively looking
+    const currentShroud = this.m_shroudLevel[2 * playerIndex]
+    if (currentShroud === 1) return CellShroudStatus.CELLSHROUD_SHROUDED
+    else if (currentShroud === 0) return CellShroudStatus.CELLSHROUD_FOGGED // ie Nobody actively looking
     else return CellShroudStatus.CELLSHROUD_CLEAR
   }
 
   getThreatValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValue[playerIndex]! >>> 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValue[playerIndex]!
     return 0
   }
 
   addThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex] = (this.m_threatValue[playerIndex]! + threatValue) | 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex]! += threatValue
   }
 
   removeThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex] = (this.m_threatValue[playerIndex]! - threatValue) | 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex]! -= threatValue
   }
 
   getCashValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValue[playerIndex]! >>> 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValue[playerIndex]!
     return 0
   }
 
   addCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex] = (this.m_cashValue[playerIndex]! + cashValue) | 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex]! += cashValue
   }
 
   removeCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex] = (this.m_cashValue[playerIndex]! - cashValue) | 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex]! -= cashValue
   }
 
   invalidateShroudedStatusForAllCois(playerIndex: number): void {
@@ -924,6 +916,7 @@ export class PartitionCell extends Snapshot {
       coi.friend_addToCellList(coiListHead)
       this.m_firstCoiInCell = coiListHead.value
       ++this.m_coiCount
+      this.m_isTouched[this.m_index] = 1
     }
   }
 
@@ -933,6 +926,7 @@ export class PartitionCell extends Snapshot {
       coi.friend_removeFromCellList(coiListHead)
       this.m_firstCoiInCell = coiListHead.value
       --this.m_coiCount
+      this.m_isTouched[this.m_index] = this.m_firstCoiInCell ? 1 : 0
     }
   }
 }
@@ -1004,6 +998,7 @@ export class PartitionData {
   }
 
   removeAllTouchedCells(): void {
+    if (this.m_coiInUseCount > 0 && G.ThePartitionManager) --G.ThePartitionManager.m_touchingModules
     for (let i = 0; i < this.m_coiArrayCount; ++i) {
       const coi = this.m_coiArray[i]!
       if (coi.getModule()) {
@@ -1055,6 +1050,7 @@ export class PartitionData {
         }
       }
     }
+    if (this.m_coiInUseCount > 0) ++G.ThePartitionManager!.m_touchingModules
 
     G.ThePartitionManager!.worldToCell(pos.x, pos.y, cellX1, cellY1)
     const currentCell = G.ThePartitionManager!.getCellAt(cellX1.value, cellY1.value)
@@ -1440,7 +1436,7 @@ export const getClosestObjects_statics = { theIterFlag: 1 }
 // Used again and again, so that no garbage arises. Each is read before a function is called that could write to it.
 const refX: Ref<number> = ref(0)
 const refY: Ref<number> = ref(0)
-const distSqr: Ref<number> = ref(0)
+const distSqr: Ref<number> = realRef()
 const distVec = new Coord3D()
 const foundVec = new Coord3D()
 const closestVec = new Coord3D()
@@ -1472,12 +1468,12 @@ export class PartitionFilterIsFlying extends PartitionFilter {
 }
 
 export class PartitionFilterWouldCollide extends PartitionFilter {
-  m_position: Coord3D
+  declare m_position: Coord3D
   /** The C++ copies it. A filter lives as long as one search, and no search changes a shape. */
-  m_geom: GeometryInfo
-  m_angle: number
+  declare m_geom: GeometryInfo
+  declare m_angle: number
   /** collision must match this for allow to return true */
-  m_desiredCollisionResult: boolean
+  declare m_desiredCollisionResult: boolean
 
   constructor(pos: Coord3D, geom: GeometryInfo, angle: number, desired: boolean) {
     super()
@@ -1518,7 +1514,7 @@ export class PartitionFilterWouldCollide extends PartitionFilter {
 
 /** Reject any objects that aren't controlled by the same player. */
 export class PartitionFilterSamePlayer extends PartitionFilter {
-  m_player: Player | null
+  declare m_player: Player | null
 
   constructor(player: Player | null) {
     super()
@@ -1532,9 +1528,9 @@ export class PartitionFilterSamePlayer extends PartitionFilter {
 
 /** Reject any objects that don't match the alliance affiliations compared with 'm_obj'. */
 export class PartitionFilterRelationship extends PartitionFilter {
-  m_obj: Object | null
+  declare m_obj: Object | null
   /** PartitionFilterRelationship_RelationshipAllowTypes */
-  m_flags: number
+  declare m_flags: number
 
   constructor(obj: Object | null, flags: number) {
     super()
@@ -1551,7 +1547,7 @@ export class PartitionFilterRelationship extends PartitionFilter {
 
 /** Reject any objects that aren't on the specific squad. */
 export class PartitionFilterAcceptOnSquad extends PartitionFilter {
-  m_squad: Squad | null
+  declare m_squad: Squad | null
 
   constructor(squad: Squad | null) {
     super()
@@ -1565,7 +1561,7 @@ export class PartitionFilterAcceptOnSquad extends PartitionFilter {
 
 /** Reject any objects that are not within clear line-of-sight of a given object: no hills and no obstacle between them. */
 export class PartitionFilterLineOfSight extends PartitionFilter {
-  m_obj: Object | null
+  declare m_obj: Object | null
 
   constructor(obj: Object | null) {
     super()
@@ -1583,9 +1579,9 @@ export class PartitionFilterLineOfSight extends PartitionFilter {
 
 /** Only objects that Can Possibly be attacked by the given object */
 export class PartitionFilterPossibleToAttack extends PartitionFilter {
-  m_obj: Object | null
-  m_commandSource: CommandSourceType
-  m_attackType: AbleToAttackType
+  declare m_obj: Object | null
+  declare m_commandSource: CommandSourceType
+  declare m_attackType: AbleToAttackType
 
   constructor(t: AbleToAttackType, obj: Object | null, commandSource: CommandSourceType) {
     super()
@@ -1603,8 +1599,8 @@ export class PartitionFilterPossibleToAttack extends PartitionFilter {
 
 /** Only objects that Can Possibly be entered by the given object */
 export class PartitionFilterPossibleToEnter extends PartitionFilter {
-  m_obj: Object | null
-  m_commandSource: CommandSourceType
+  declare m_obj: Object | null
+  declare m_commandSource: CommandSourceType
 
   constructor(obj: Object | null, commandSource: CommandSourceType) {
     super()
@@ -1621,8 +1617,8 @@ export class PartitionFilterPossibleToEnter extends PartitionFilter {
 
 /** Only objects that Can Possibly be hijacked by the given object */
 export class PartitionFilterPossibleToHijack extends PartitionFilter {
-  m_obj: Object | null
-  m_commandSource: CommandSourceType
+  declare m_obj: Object | null
+  declare m_commandSource: CommandSourceType
 
   constructor(obj: Object | null, commandSource: CommandSourceType) {
     super()
@@ -1639,8 +1635,8 @@ export class PartitionFilterPossibleToHijack extends PartitionFilter {
 
 /** Just like PartitionFilterAcceptByObjectStatus, except that objects that match the given masks are REJECTED. */
 export class PartitionFilterRejectByObjectStatus extends PartitionFilter {
-  m_mustBeSet: ObjectStatusMaskType
-  m_mustBeClear: ObjectStatusMaskType
+  declare m_mustBeSet: ObjectStatusMaskType
+  declare m_mustBeClear: ObjectStatusMaskType
 
   constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) {
     super()
@@ -1657,8 +1653,8 @@ export class PartitionFilterRejectByObjectStatus extends PartitionFilter {
 
 /** Objects that are stealthed and not detected or disguised are accepted or rejected based on allow bool. */
 export class PartitionFilterStealthedAndUndetected extends PartitionFilter {
-  m_obj: Object | null
-  m_allow: boolean
+  declare m_obj: Object | null
+  declare m_allow: boolean
 
   constructor(obj: Object | null, allow: boolean) {
     super()
@@ -1725,8 +1721,8 @@ export class PartitionFilterStealthedAndUndetected extends PartitionFilter {
 
 /** Only objects that match the given masks are accepted. */
 export class PartitionFilterAcceptByKindOf extends PartitionFilter {
-  m_mustBeSet: KindOfMaskType
-  m_mustBeClear: KindOfMaskType
+  declare m_mustBeSet: KindOfMaskType
+  declare m_mustBeClear: KindOfMaskType
 
   constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) {
     super()
@@ -1741,8 +1737,8 @@ export class PartitionFilterAcceptByKindOf extends PartitionFilter {
 
 /** Just like PartitionFilterAcceptByKindOf, except that objects that match the given masks are REJECTED. */
 export class PartitionFilterRejectByKindOf extends PartitionFilter {
-  m_mustBeSet: KindOfMaskType
-  m_mustBeClear: KindOfMaskType
+  declare m_mustBeSet: KindOfMaskType
+  declare m_mustBeClear: KindOfMaskType
 
   constructor(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType) {
     super()
@@ -1764,7 +1760,7 @@ export class PartitionFilterAlive extends PartitionFilter {
 
 /** If obj is on the map, reject all off-map objects. If obj is off the map, reject all on-map objects. */
 export class PartitionFilterSameMapStatus extends PartitionFilter {
-  m_obj: Object | null
+  declare m_obj: Object | null
 
   constructor(obj: Object | null) {
     super()
@@ -1785,8 +1781,8 @@ export class PartitionFilterOnMap extends PartitionFilter {
 
 /** Reject buildings, unless they can attack, or we are the computer-controlled AI and the building is owned by the enemy. */
 export class PartitionFilterRejectBuildings extends PartitionFilter {
-  m_self: Object | null
-  m_acquireEnemies: boolean
+  declare m_self: Object | null
+  declare m_acquireEnemies: boolean
 
   constructor(o: Object | null) {
     super()
@@ -1837,8 +1833,8 @@ export class PartitionFilterRejectBuildings extends PartitionFilter {
 
 /** Accept/Reject Insignificant buildings */
 export class PartitionFilterInsignificantBuildings extends PartitionFilter {
-  m_allowNonBuildings: boolean
-  m_allowInsignificant: boolean
+  declare m_allowNonBuildings: boolean
+  declare m_allowInsignificant: boolean
 
   constructor(allowNonBuildings: boolean, allowInsignificant: boolean) {
     super()
@@ -1869,7 +1865,7 @@ export class PartitionFilterInsignificantBuildings extends PartitionFilter {
 
 /** Accept if they are clear, not fogged or shrouded */
 export class PartitionFilterFreeOfFog extends PartitionFilter {
-  m_comparisonIndex: number
+  declare m_comparisonIndex: number
 
   constructor(toWhom: number) {
     super()
@@ -1883,7 +1879,7 @@ export class PartitionFilterFreeOfFog extends PartitionFilter {
 
 /** Accept repulsor (enemies, or flagged as repulsor). */
 export class PartitionFilterRepulsor extends PartitionFilter {
-  m_self: Object | null
+  declare m_self: Object | null
 
   constructor(o: Object | null) {
     super()
@@ -1921,7 +1917,7 @@ export class PartitionFilterRepulsor extends PartitionFilter {
 
 /** Reject all objects outside of the trigger area. */
 export class PartitionFilterPolygonTrigger extends PartitionFilter {
-  m_trigger: PolygonTrigger | null
+  declare m_trigger: PolygonTrigger | null
 
   constructor(trigger: PolygonTrigger | null) {
     super()
@@ -1939,8 +1935,8 @@ export class PartitionFilterPolygonTrigger extends PartitionFilter {
 
 /** Reject all objects that aren't (or are) the player passed in at creation. */
 export class PartitionFilterPlayer extends PartitionFilter {
-  m_player: Player | null
-  m_match: boolean
+  declare m_player: Player | null
+  declare m_match: boolean
 
   constructor(player: Player | null, match: boolean) {
     super()
@@ -1955,9 +1951,9 @@ export class PartitionFilterPlayer extends PartitionFilter {
 
 /** Allow or reject (based on match) all Objects whose affiliation matches one of those specified by AllowPlayerRelationship. */
 export class PartitionFilterPlayerAffiliation extends PartitionFilter {
-  m_player: Player | null
-  m_match: boolean
-  m_affiliation: number
+  declare m_player: Player | null
+  declare m_match: boolean
+  declare m_affiliation: number
 
   constructor(player: Player | null, whichAffiliation: number, match: boolean) {
     super()
@@ -1998,8 +1994,8 @@ export class PartitionFilterPlayerAffiliation extends PartitionFilter {
 
 /** Accept all objects that aren't (or are) the thing passed in at creation. */
 export class PartitionFilterThing extends PartitionFilter {
-  m_tThing: ThingTemplate | null
-  m_match: boolean
+  declare m_tThing: ThingTemplate | null
+  declare m_match: boolean
 
   constructor(thing: ThingTemplate | null, match: boolean) {
     super()
@@ -2014,8 +2010,8 @@ export class PartitionFilterThing extends PartitionFilter {
 
 /** Accept all objects that can/cannot be garrisoned by anyone. */
 export class PartitionFilterGarrisonable extends PartitionFilter {
-  m_player: Player | null
-  m_match: boolean
+  declare m_player: Player | null
+  declare m_match: boolean
 
   constructor(match: boolean) {
     super()
@@ -2035,9 +2031,9 @@ export class PartitionFilterGarrisonable extends PartitionFilter {
 
 /** Accept all objects that can/cannot be garrisoned by source *Player*. */
 export class PartitionFilterGarrisonableByPlayer extends PartitionFilter {
-  m_player: Player | null
-  m_match: boolean
-  m_commandSource: CommandSourceType
+  declare m_player: Player | null
+  declare m_match: boolean
+  declare m_commandSource: CommandSourceType
 
   constructor(player: Player | null, match: boolean, commandSource: CommandSourceType) {
     super()
@@ -2053,7 +2049,7 @@ export class PartitionFilterGarrisonableByPlayer extends PartitionFilter {
 
 /** Accept all objects that are/n't unmanned. */
 export class PartitionFilterUnmannedObject extends PartitionFilter {
-  m_match: boolean
+  declare m_match: boolean
 
   constructor(match: boolean) {
     super()
@@ -2067,10 +2063,10 @@ export class PartitionFilterUnmannedObject extends PartitionFilter {
 
 /** Accept all objects that can/cannot have object X perform a command ability on them */
 export class PartitionFilterValidCommandButtonTarget extends PartitionFilter {
-  m_source: Object | null
-  m_commandButton: CommandButton | null
-  m_match: boolean
-  m_commandSource: CommandSourceType
+  declare m_source: Object | null
+  declare m_commandButton: CommandButton | null
+  declare m_match: boolean
+  declare m_commandSource: CommandSourceType
 
   constructor(source: Object | null, commandButton: CommandButton | null, match: boolean, commandSource: CommandSourceType) {
     super()
@@ -2098,12 +2094,16 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_cellCountY: number = 0
   m_totalCellCount: number = 0
   m_cells: PartitionCell[] = []
+  /** Not in the C++: 1 for each cell that something touches, and how many modules touch a cell. With them getClosestObjects passes by what is empty, and ends when it has met everything. */
+  m_isTouched: Uint8Array = new Uint8Array(0)
+  m_touchingModules: number = 0
   m_dirtyModules: PartitionData | null = null
   /** Used to force a return of OBJECTSHROUD_INVALID before update has been called. */
   m_updatedSinceLastReset: boolean = false
   m_pendingUndoShroudReveals: SightingInfo[] = []
   m_maxGcoRadius: number = 0
-  m_radiusVec: ICoord2D[][] = []
+  /** For each radius the cells, x and y in turn. */
+  m_radiusVec: Int32Array[] = []
 
   /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. No filter may start another search. */
   getClosestObjects(
@@ -2139,30 +2139,36 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     let foundAny = false
 
     const statics = getClosestObjects_statics
-    statics.theIterFlag = (statics.theIterFlag + 1) | 0
+    const theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
+    const { m_cells, m_isTouched, m_cellCountX, m_cellCountY } = this
+    let notYetMet = this.m_touchingModules
 
     /*
       m_radiusVec[curRadius] contains a list of the cells (foo) that could
       contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
     */
-    for (let curRadius = 0; curRadius <= maxRadiusLimit; ++curRadius) {
+    for (let curRadius = 0; curRadius <= maxRadiusLimit && notYetMet > 0; ++curRadius) {
       const offsets = this.m_radiusVec[curRadius]!
-      for (let it = 0; it < offsets.length; ++it) {
-        const offset = offsets[it]!
-        const thisCell = this.getCellAt(cellCenterX + offset.x, cellCenterY + offset.y)
-        if (thisCell === null) continue
+      for (let it = 0; it < offsets.length; it += 2) {
+        const x = cellCenterX + offsets[it]!
+        const y = cellCenterY + offsets[it + 1]!
+        if (x < 0 || y < 0 || x >= m_cellCountX || y >= m_cellCountY) continue
+        const thisCell = y * m_cellCountX + x
+        if (m_isTouched[thisCell] === 0) continue
 
-        for (let thisCoi = thisCell.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
+        for (let thisCoi = m_cells[thisCell]!.getFirstCoiInCell(); thisCoi; thisCoi = thisCoi.getNextCoi()) {
           const thisMod = thisCoi.getModule()!
+
+          // since an object can exist in multiple COIs, we use this to avoid processing
+          // the same one more than once.
+          if (thisMod.friend_getDoneFlag() === theIterFlag) continue
+          thisMod.friend_setDoneFlag(theIterFlag)
+          --notYetMet
+
           const thisObj = thisMod.getObject()
 
           // never compare against ourself.
           if (thisObj === obj || thisObj === null) continue
-
-          // since an object can exist in multiple COIs, we use this to avoid processing
-          // the same one more than once.
-          if (thisMod.friend_getDoneFlag() === statics.theIterFlag) continue
-          thisMod.friend_setDoneFlag(statics.theIterFlag)
 
           if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
           const thisDistSqr = distSqr.value
@@ -2514,7 +2520,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     this.m_maxGcoRadius = REAL_TO_INT_CEIL(fround(maxPossibleDist / cellSize))
 
-    this.m_radiusVec = Array.from({ length: this.m_maxGcoRadius + 1 }, () => [])
+    const radiusVec: number[][] = Array.from({ length: this.m_maxGcoRadius + 1 }, () => [])
 
     const cur = new ICoord2D()
     for (cur.y = -cy + 1; cur.y < cy; ++cur.y) {
@@ -2524,9 +2530,10 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
           contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
         */
         const curRadius = this.calcMinRadius(cur)
-        if (curRadius <= this.m_maxGcoRadius) this.m_radiusVec[curRadius]!.push(cur.clone())
+        if (curRadius <= this.m_maxGcoRadius) radiusVec[curRadius]!.push(cur.x, cur.y)
       }
     }
+    this.m_radiusVec = radiusVec.map(offsets => Int32Array.from(offsets))
   }
   /** keep popping and processing until you get to one that is in the future */
   processPendingUndoShroudRevealQueue(considerTimestamp: boolean = true): void {
@@ -2574,7 +2581,8 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCountX = REAL_TO_INT_CEIL(fround(this.m_worldExtents.width() * this.m_cellSizeInv))
       this.m_cellCountY = REAL_TO_INT_CEIL(fround(this.m_worldExtents.height() * this.m_cellSizeInv))
       this.m_totalCellCount = Math.imul(this.m_cellCountX, this.m_cellCountY)
-      this.m_cells = Array.from({ length: this.m_totalCellCount }, () => new PartitionCell())
+      this.m_isTouched = new Uint8Array(this.m_totalCellCount)
+      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_isTouched))
       const loZ = ref(0)
       const hiZ = ref(0)
       for (let x = 0; x < this.m_cellCountX; x++) {

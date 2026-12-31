@@ -167,7 +167,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
   /** tasks we want to do indexed by DozerTask */
   m_task: WorkerAIUpdate_DozerTaskInfo[] = Array.from({ length: DozerTask.DOZER_NUM_TASKS }, () => new WorkerAIUpdate_DozerTaskInfo())
   /** current task the dozer is attending to (if any) */
-  m_currentTask: DozerTask
+  declare m_currentTask: DozerTask
   /**
    * the following info array can be used if we want to have more complicated approaches
    * to our target depending on our task
@@ -175,22 +175,22 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
   m_dockPoint: WorkerAIUpdate_DozerDockPointInfo[][] = Array.from({ length: DozerTask.DOZER_NUM_TASKS }, () =>
     Array.from({ length: DozerDockPoint.DOZER_NUM_DOCK_POINTS }, () => new WorkerAIUpdate_DozerDockPointInfo()))
   /** for building and actually docking for the build */
-  m_buildSubTask: DozerBuildSubTask
-  m_numberBoxes: number
+  declare m_buildSubTask: DozerBuildSubTask
+  declare m_numberBoxes: number
   /** Instead of searching, try this one first. The C++'s constructor does not set it. */
   m_preferredDock: ObjectID = ObjectID.INVALID_ID
   /** To prevent a function from doing a setState, forceWanting will latch into here until serviced. */
-  m_forcePending: boolean
+  declare m_forcePending: boolean
   /** is our current construction task a rebuild? */
-  m_isRebuild: boolean
+  declare m_isRebuild: boolean
   /** A supply truck can't tell the difference between Idle since I'm between docking states, or a Stop command without help. */
-  m_forcedBusyPending: boolean
-  m_workerMachine: WorkerStateMachine | null
+  declare m_forcedBusyPending: boolean
+  declare m_workerMachine: WorkerStateMachine | null
   // The two state machines are not in Worker's machine because I need to be able to accept
   // Dozer like commands while acting as a Supply Truck - that's how I switch.
   /** the custom state machine for Dozer behavior */
-  m_dozerMachine: DozerPrimaryStateMachine | null
-  m_supplyTruckStateMachine: SupplyTruckStateMachine | null
+  declare m_dozerMachine: DozerPrimaryStateMachine | null
+  declare m_supplyTruckStateMachine: SupplyTruckStateMachine | null
   /** sound is pulled from the object we are building! */
   m_buildingSound: AudioEventRTS = new AudioEventRTS()
   /** Sound played when I take the last box. */

@@ -145,12 +145,12 @@ export class NeutronMissileUpdate extends UpdateModule implements DieModuleInter
   m_accel = new Coord3D()
   m_vel = new Coord3D()
   /** time of state change */
-  m_stateTimestamp: number
+  declare m_stateTimestamp: number
   m_isLaunched = false
   /** if true, missile will explode on contact */
   m_isArmed = false
   /** when zero, ok to start turning */
-  m_noTurnDistLeft: number
+  declare m_noTurnDistLeft: number
   m_reachedIntermediatePos = true
   m_frameAtLaunch = 0
   m_heightAtLaunch = 0

@@ -65,20 +65,20 @@ const winY = ref(0)
 /** Class definition for a game window. These are the basic elements of the whole windowing sytem, all windows are GameWindows, as are all GUI controls etc. */
 export abstract class GameWindow {
   /** Status bits for this window */
-  m_status: number
+  declare m_status: number
   /** Width and height of the window */
   m_size = new ICoord2D()
   /** Current region occupied by window. Low x,y is the window's origin */
   m_region = new IRegion2D()
-  m_cursorX: number
-  m_cursorY: number
+  declare m_cursorX: number
+  declare m_cursorY: number
 
   /** User defined data area */
-  m_userData: unknown
+  declare m_userData: unknown
   /** Class data, varies by window type */
   m_instData = new WinInstanceData()
   /** Client data */
-  m_inputData: unknown
+  declare m_inputData: unknown
 
   m_input: GameWinInputFunc | null = null
   m_system: GameWinSystemFunc | null = null
@@ -86,20 +86,20 @@ export abstract class GameWindow {
   m_tooltip: GameWinTooltipFunc | null = null
 
   /** List of sibling windows */
-  m_next: GameWindow | null
-  m_prev: GameWindow | null
+  declare m_next: GameWindow | null
+  declare m_prev: GameWindow | null
   /** Window which contains this window */
-  m_parent: GameWindow | null
+  declare m_parent: GameWindow | null
   /** List of windows within this window */
-  m_child: GameWindow | null
+  declare m_child: GameWindow | null
 
   // the following are for "layout screens" and ONLY apply to root/parent windows in a layout
-  m_nextLayout: GameWindow | null
-  m_prevLayout: GameWindow | null
-  m_layout: WindowLayout | null
+  declare m_nextLayout: GameWindow | null
+  declare m_prevLayout: GameWindow | null
+  declare m_layout: WindowLayout | null
 
   /** game window edit data for the GUIEditor only */
-  m_editData: GameWindowEditData | null
+  declare m_editData: GameWindowEditData | null
 
   /** The window transitions that hold this window. The reference has it, so that none of them keeps a window that is gone. */
   m_transitionWindows: TransitionWindow[] = []

@@ -53,11 +53,11 @@ const Dds_Name = (filename: string): string => `${filename.slice(0, -3)}dds`
 
 /** The picture of a .tga file, upside down compared to the file, as DX8 uses it. Formats that have no smaller pictures, and other sizes, are converted to 32 bits. */
 class Targa_Image {
-  surface: Uint8Array
-  format: WW3DFormat
-  width: number
-  height: number
-  bpp: number
+  declare surface: Uint8Array
+  declare format: WW3DFormat
+  declare width: number
+  declare height: number
+  declare bpp: number
 
   private constructor(targa: Targa, format: WW3DFormat, bpp: number) {
     this.surface = targa.GetImage()!
@@ -120,12 +120,12 @@ function Get_Reduction(width: number, height: number, mip_count: number): number
 
 /** Loads one texture from its file: a .dds file, or if there is none, a .tga file. */
 class TextureLoadTaskClass {
-  private readonly Texture: TextureClass
+  private declare readonly Texture: TextureClass
   private D3DTexture: IDirect3DTexture8 | null = null
-  private Format: WW3DFormat
+  private declare Format: WW3DFormat
   private Width = 0
   private Height = 0
-  private MipLevelCount: number
+  private declare MipLevelCount: number
   private Reduction = 0
   private readonly LockedSurface: D3DLOCKED_RECT[] = []
   /** What Begin_Load has read of it, for Load */

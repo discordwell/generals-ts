@@ -139,9 +139,9 @@ function findClosestOrphan(obj: Object, orphanData: OrphanData): void {
 /** Creates and monitors a group of spawned units and replaces them as needed. */
 export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterface, DieModuleInterface, DamageModuleInterface {
   /** What it is I spawn */
-  m_spawnTemplate: ThingTemplate | null
+  declare m_spawnTemplate: ThingTemplate | null
   /** and if so, this is what "once" entails */
-  m_oneShotCountdown: number
+  declare m_oneShotCountdown: number
   m_framesToWait = 0
   /** how many to start off with on the first Update(); */
   m_firstBatchCount = 0
@@ -152,13 +152,13 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
   /** Am I currently turned on */
   m_active = true
   /** should I calc an offset for the healthbox, averaging all my spawn */
-  m_aggregateHealth: boolean
+  declare m_aggregateHealth: boolean
   m_initialBurstTimesInited = false
   /** so I can track for zero = kill; (aggregate) */
   m_spawnCount = NONE_SPAWNED_YET
   /** How many of my spawn have I authorized to do their own thing? */
   m_selfTaskingSpawnCount = 0
-  m_initialBurstCountdown: number
+  declare m_initialBurstCountdown: number
   /** A place in m_spawnTemplateNameData. Each new spawn moves it on, and from the end back to the beginning. */
   m_templateNameIterator = 0
 

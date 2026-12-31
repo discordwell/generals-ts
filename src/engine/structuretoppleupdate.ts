@@ -154,7 +154,7 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
   /** An Int in the C++, which is compared with the frame as an UnsignedInt. */
   m_nextBurstFrame = -1
   m_delayBurstLocation = new Coord3D()
-  m_buildingHeight: number
+  declare m_buildingHeight: number
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

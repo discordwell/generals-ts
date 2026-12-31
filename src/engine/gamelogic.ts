@@ -33,8 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString,
-} from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString, SleepyUpdate } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -62,9 +61,9 @@ const LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1
 const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1
 const LOAD_PROGRESS_END = 100
 
-const MAX_SUO = 256
 /** Of the object that processDestroyList is at. */
-const sleepyUpdatesForThisObject: UpdateModule[] = []
+const sleepyUpdatesForThisObject: SleepyUpdate[] = []
+const byIndexInLogic = (a: SleepyUpdate, b: SleepyUpdate): number => a.m_indexInLogic - b.m_indexInLogic
 
 function findNamedWaypoint(name: string): Waypoint | null {
   for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) if (way.getName() === name) return way
@@ -395,8 +394,8 @@ function createOptimizedTree(thingTemplate: ThingTemplate, pos: Coord3D, angle: 
  * remember: lower ordinal value means higher priority.
  * therefore, higher ordinal value means lower priority.
  */
-function isLowerPriority(a: UpdateModule, b: UpdateModule): boolean {
-  return a.friend_getPriority() > b.friend_getPriority()
+function isLowerPriority(a: number, b: number): boolean {
+  return a > b
 }
 
 /** The slot as one character, and the name of the command set. */
@@ -445,8 +444,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    * this is a vector, but is maintained as a priority queue.
    * never modify it directly; please use the proper access methods.
    */
-  m_sleepyUpdates: UpdateModule[] = []
-  m_curUpdateModule: UpdateModule | null = null
+  m_sleepyUpdates: SleepyUpdate[] = []
+  /** Not in the C++: the priority of each of them, side by side in memory. */
+  private m_sleepyPriorities = new Uint32Array(1024)
+  m_curUpdateModule: SleepyUpdate | null = null
   /** List of things that need to be destroyed at end of frame */
   m_objectsToDestroy: Object[] = []
   /** For allocating object id's */
@@ -470,7 +471,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_width = DEFAULT_WORLD_WIDTH
     this.m_height = DEFAULT_WORLD_HEIGHT
     this.m_objList = null
-    for (const it of this.m_sleepyUpdates) it.friend_setIndexInLogic(-1)
+    for (const it of this.m_sleepyUpdates) it.m_indexInLogic = -1
     this.m_sleepyUpdates.length = 0
     this.m_curUpdateModule = null
 
@@ -1490,19 +1491,15 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         (in order to maintain its heap-ness), we must do two passes: one to find the updates for this
         object, another to actually erase 'em.
       */
-      let numSUO = 0
-
-      for (let it2 = 0; it2 < this.m_sleepyUpdates.length; ++it2) {
-        const u = this.m_sleepyUpdates[it2]!
-        if (u.friend_getObject() === currentObject && numSUO < MAX_SUO) sleepyUpdatesForThisObject[numSUO++] = u
+      // The C++ looks through the whole heap for them. Sorted by their places they come in the same order.
+      for (const b of currentObject.getBehaviorModules()) {
+        const u = (b.getUpdate() as UpdateModule | null)?.m_sleepy
+        if (u && u.m_indexInLogic !== -1) sleepyUpdatesForThisObject.push(u)
       }
+      sleepyUpdatesForThisObject.sort(byIndexInLogic)
 
-      for (--numSUO; numSUO >= 0; --numSUO) {
-        // have to re-get idx each time since each call to erase might change others.
-        const idx = sleepyUpdatesForThisObject[numSUO]!.friend_getIndexInLogic()
-        this.eraseSleepyUpdate(idx)
-      }
-      sleepyUpdatesForThisObject.length = 0
+      // have to re-get idx each time since each call to erase might change others.
+      while (sleepyUpdatesForThisObject.length) this.eraseSleepyUpdate(sleepyUpdatesForThisObject.pop()!.m_indexInLogic)
 
       currentObject.removeFromList(this.m_objListHead) // remove from object list
 
@@ -1596,70 +1593,77 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     }
   }
 
+  /** Its place in the heap stays as it is until somebody rebalances. */
+  private setNextCallFrame(u: SleepyUpdate, frame: number): void {
+    u.friend_setNextCallFrame(frame)
+    if (u.m_indexInLogic >= 0) this.m_sleepyPriorities[u.m_indexInLogic] = u.friend_getPriority()
+  }
+
+  /** Puts an update with its priority into a place of the heap. */
+  private putSleepyUpdate(i: number, u: SleepyUpdate, priority: number): void {
+    this.m_sleepyUpdates[i] = u
+    this.m_sleepyPriorities[i] = priority
+    u.m_indexInLogic = i
+  }
+
   eraseSleepyUpdate(i: number): void {
-    const m_sleepyUpdates = this.m_sleepyUpdates
-
     // swap with the final item, toss the final item, then rebalance
-    m_sleepyUpdates[i]!.friend_setIndexInLogic(-1)
+    this.m_sleepyUpdates[i]!.m_indexInLogic = -1
 
-    const final = m_sleepyUpdates.length - 1
-    if (i < final) {
-      m_sleepyUpdates[i] = m_sleepyUpdates[final]!
-      m_sleepyUpdates[i]!.friend_setIndexInLogic(i)
-      m_sleepyUpdates.pop()
+    const final = this.m_sleepyUpdates.pop()!
+    if (i < this.m_sleepyUpdates.length) {
+      this.putSleepyUpdate(i, final, final.friend_getPriority())
       this.rebalanceSleepyUpdate(i)
-    } else {
-      m_sleepyUpdates.pop()
     }
   }
 
+  // The C++ swaps a pair at each step of the two functions below. Here the one that moves is put down at the end.
   rebalanceParentSleepyUpdate(i: number): number {
     const m_sleepyUpdates = this.m_sleepyUpdates
+    const priorities = this.m_sleepyPriorities
+    const priority = priorities[i]!
     let parent = ((i + 1) >> 1) - 1
-    while (parent >= 0 && isLowerPriority(m_sleepyUpdates[parent]!, m_sleepyUpdates[i]!)) {
-      const a = m_sleepyUpdates[parent]!
-      const b = m_sleepyUpdates[i]!
+    if (parent < 0 || !isLowerPriority(priorities[parent]!, priority)) return i
 
-      m_sleepyUpdates[i] = a
-      m_sleepyUpdates[parent] = b
-
-      a.friend_setIndexInLogic(i)
-      b.friend_setIndexInLogic(parent)
+    const u = m_sleepyUpdates[i]!
+    while (parent >= 0 && isLowerPriority(priorities[parent]!, priority)) {
+      this.putSleepyUpdate(i, m_sleepyUpdates[parent]!, priorities[parent]!)
 
       i = parent
       parent = ((parent + 1) >> 1) - 1
     }
+    this.putSleepyUpdate(i, u, priority)
 
     return i
   }
 
   rebalanceChildSleepyUpdate(i: number): number {
     const m_sleepyUpdates = this.m_sleepyUpdates
+    const priorities = this.m_sleepyPriorities
     const sz = m_sleepyUpdates.length
+    if (i >= sz) return i // remakeSleepyUpdate begins with the length, and there may be nothing
+
+    const u = m_sleepyUpdates[i]!
+    const priority = priorities[i]!
+    const from = i
 
     // our children are i*2 and i*2+1
     let child = ((i + 1) << 1) - 1
     while (child < sz) {
       // choose the higher-priority of the two children; we must be higher-pri than that.
-      if (child < sz - 1 && isLowerPriority(m_sleepyUpdates[child]!, m_sleepyUpdates[child + 1]!)) ++child
+      if (child < sz - 1 && isLowerPriority(priorities[child]!, priorities[child + 1]!)) ++child
 
       // if we're higher-pri than our children, we're done.
-      if (!isLowerPriority(m_sleepyUpdates[i]!, m_sleepyUpdates[child]!)) break
+      if (!isLowerPriority(priority, priorities[child]!)) break
 
       // doh. swap with the highest-pri child we have.
-      const a = m_sleepyUpdates[child]!
-      const b = m_sleepyUpdates[i]!
-
-      m_sleepyUpdates[i] = a
-      m_sleepyUpdates[child] = b
-
-      a.friend_setIndexInLogic(i)
-      b.friend_setIndexInLogic(child)
+      this.putSleepyUpdate(i, m_sleepyUpdates[child]!, priorities[child]!)
 
       i = child
 
       child = ((i + 1) << 1) - 1
     }
+    if (i !== from) this.putSleepyUpdate(i, u, priority)
     return i
   }
 
@@ -1677,19 +1681,29 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     }
   }
 
-  pushSleepyUpdate(u: UpdateModule): void {
-    this.m_sleepyUpdates.push(u)
-    u.friend_setIndexInLogic(this.m_sleepyUpdates.length - 1)
+  /** At the end, without a look at the others. */
+  private appendSleepyUpdate(u: SleepyUpdate): void {
+    const i = this.m_sleepyUpdates.length
+    if (i === this.m_sleepyPriorities.length) {
+      const longer = new Uint32Array(2 * i)
+      longer.set(this.m_sleepyPriorities)
+      this.m_sleepyPriorities = longer
+    }
+    this.putSleepyUpdate(i, u, u.friend_getPriority())
+  }
+
+  pushSleepyUpdate(u: SleepyUpdate): void {
+    this.appendSleepyUpdate(u)
 
     this.rebalanceParentSleepyUpdate(this.m_sleepyUpdates.length - 1)
   }
 
-  peekSleepyUpdate(): UpdateModule {
+  peekSleepyUpdate(): SleepyUpdate {
     return this.m_sleepyUpdates[0]!
   }
 
   /** this should be called only by UpdateModule, thanks. */
-  friend_awakenUpdateModule(obj: Object, u: UpdateModule, whenToWakeUp: number): void {
+  friend_awakenUpdateModule(obj: Object, u: SleepyUpdate, whenToWakeUp: number): void {
     const now = this.getFrame()
 
     // You should not call setWakeFrame() from inside your update(), because it will be ignored, in favor of the return code from update.
@@ -1706,12 +1720,12 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       return
     }
 
-    const idx = u.friend_getIndexInLogic()
+    const idx = u.m_indexInLogic
     if (obj.isInList(this.m_objListHead)) {
       if (idx < 0 || idx >= this.m_sleepyUpdates.length) {
         // A repair of the reference: UpdateModule::xfer sets the index to -1 while a game is loaded, until loadPostProcess fills m_sleepyUpdates again.
         if (idx === -1 && G.TheGameState !== null && G.TheGameState.isInLoadGame()) {
-          u.friend_setNextCallFrame(whenToWakeUp)
+          this.setNextCallFrame(u, whenToWakeUp)
           return
         }
         throw new Error('fatal error! sleepy update module illegal index.')
@@ -1720,7 +1734,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       if (this.m_sleepyUpdates[idx] !== u) throw new Error('fatal error! sleepy update module index mismatch.')
 
       // update the value.
-      u.friend_setNextCallFrame(whenToWakeUp)
+      this.setNextCallFrame(u, whenToWakeUp)
 
       // rebalance.
       this.rebalanceSleepyUpdate(idx)
@@ -1729,7 +1743,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
       // this can happen if stuff happens during object initialization. fortunately,
       // it's easy to deal with:
-      u.friend_setNextCallFrame(whenToWakeUp)
+      this.setNextCallFrame(u, whenToWakeUp)
     }
   }
 
@@ -1802,18 +1816,18 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
       let sleepLen: UpdateSleepTime = UpdateSleepTime.UPDATE_SLEEP_NONE // default, if it is disabled.
 
-      const dis = u.friend_getObject()!.getDisabledFlags()
-      if (!dis.any() || dis.anyIntersectionWith(u.getDisabledTypesToProcess())) {
+      const obj = u.m_object!
+      if (!obj.isDisabled() || obj.getDisabledFlags().anyIntersectionWith(u.m_module.getDisabledTypesToProcess())) {
         this.m_curUpdateModule = u
 
-        sleepLen = u.update()
+        sleepLen = u.m_module.update()
         if (sleepLen < 1) sleepLen = UpdateSleepTime.UPDATE_SLEEP_NONE
 
         this.m_curUpdateModule = null
       }
 
       // else defer it till next frame and re-push it
-      u.friend_setNextCallFrame((now + sleepLen) >>> 0)
+      this.setNextCallFrame(u, (now + sleepLen) >>> 0)
       this.rebalanceSleepyUpdate(0)
     }
 
@@ -1890,7 +1904,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     let now = this.getFrame()
     if (now === 0) now = 1
     for (const b of obj.getBehaviorModules()) {
-      const u = b.getUpdate() as UpdateModule | null
+      const u = (b.getUpdate() as UpdateModule | null)?.m_sleepy
       if (!u) continue
 
       const when = u.friend_getNextCallFrame()
@@ -2474,7 +2488,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getID() >= this.m_nextObjID) this.m_nextObjID = obj.getID() + 1
 
     // blow away the sleepy update and normal update module lists
-    for (const it of this.m_sleepyUpdates) it.friend_setIndexInLogic(-1)
+    for (const it of this.m_sleepyUpdates) it.m_indexInLogic = -1
     this.m_sleepyUpdates.length = 0
     let now = this.getFrame()
     if (now === 0) now = 1
@@ -2483,15 +2497,14 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) {
       // get the update list of modules for this object
       for (const b of obj.getBehaviorModules()) {
-        const u = b.getUpdate() as UpdateModule | null
+        const u = (b.getUpdate() as UpdateModule | null)?.m_sleepy
         if (!u) continue
 
         // check each update module
         const when = u.friend_getNextCallFrame()
         // note that 'when' will only be zero for legacy save files.
         if (when === 0) u.friend_setNextCallFrame(now)
-        this.m_sleepyUpdates.push(u)
-        u.friend_setIndexInLogic(this.m_sleepyUpdates.length - 1)
+        this.appendSleepyUpdate(u)
       }
     }
 

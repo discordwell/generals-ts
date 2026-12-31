@@ -41,7 +41,7 @@ export class SegmentedLineClass extends RenderObjClass {
   /** In object space, three numbers for each point */
   PointLocations = new Float32Array(6)
   NumPoints = 0
-  readonly LineRenderer: SegLineRendererClass
+  declare readonly LineRenderer: SegLineRendererClass
 
   constructor(src: SegmentedLineClass | null = null) {
     super(src)

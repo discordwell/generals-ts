@@ -23,8 +23,8 @@ const Mix2 = Int32Array.of(0x4b0f3b58, 0xe874f0c3, 0x6955c5a6, 0x55a7ca46)
 
 /** A random number generator with good properties and a long period: it hashes a running index. Only drawing uses it, never the simulation. */
 export class Random3Class {
-  Seed: number
-  Index: number
+  declare Seed: number
+  declare Index: number
   constructor(seed1 = 0, seed2 = 0) {
     this.Seed = seed1 | 0
     this.Index = seed2 | 0

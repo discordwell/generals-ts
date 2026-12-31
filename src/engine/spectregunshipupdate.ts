@@ -95,7 +95,7 @@ export class SpectreGunshipUpdateModuleData extends ModuleData {
 }
 
 class PartitionFilterLiveMapEnemies extends PartitionFilter {
-  m_obj: Object
+  declare m_obj: Object
 
   constructor(obj: Object) {
     super()

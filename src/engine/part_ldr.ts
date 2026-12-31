@@ -56,26 +56,26 @@ function Create_Randomizer({ ClassID, Value1, Value2, Value3 }: W3dVolumeRandomi
 
 /** What an emitter of a file is like. */
 export class ParticleEmitterDefClass {
-  readonly Name: string
-  readonly TextureFilename: string
-  readonly Lifetime: number
-  readonly EmissionRate: number
-  readonly MaxEmissions: number
-  readonly BurstSize: number
-  readonly FrameMode: number
-  readonly OutwardVel: number
-  readonly VelInherit: number
-  readonly Velocity: Vector3
-  readonly Acceleration: Vector3
-  readonly CreationVolume: Vector3Randomizer
-  readonly VelocityRandomizer: Vector3Randomizer
+  declare readonly Name: string
+  declare readonly TextureFilename: string
+  declare readonly Lifetime: number
+  declare readonly EmissionRate: number
+  declare readonly MaxEmissions: number
+  declare readonly BurstSize: number
+  declare readonly FrameMode: number
+  declare readonly OutwardVel: number
+  declare readonly VelInherit: number
+  declare readonly Velocity: Vector3
+  declare readonly Acceleration: Vector3
+  declare readonly CreationVolume: Vector3Randomizer
+  declare readonly VelocityRandomizer: Vector3Randomizer
   readonly Shader = new ShaderClass()
-  readonly ColorKeyframes: ParticlePropertyStruct
-  readonly OpacityKeyframes: ParticlePropertyStruct
-  readonly SizeKeyframes: ParticlePropertyStruct
-  readonly RotationKeyframes: ParticlePropertyStruct
-  readonly InitialOrientationRandom: number
-  readonly FrameKeyframes: ParticlePropertyStruct
+  declare readonly ColorKeyframes: ParticlePropertyStruct
+  declare readonly OpacityKeyframes: ParticlePropertyStruct
+  declare readonly SizeKeyframes: ParticlePropertyStruct
+  declare readonly RotationKeyframes: ParticlePropertyStruct
+  declare readonly InitialOrientationRandom: number
+  declare readonly FrameKeyframes: ParticlePropertyStruct
 
   constructor(data: W3dEmitter) {
     const { Info } = data
@@ -111,7 +111,7 @@ export class ParticleEmitterDefClass {
 }
 
 export class ParticleEmitterPrototypeClass extends PrototypeClass {
-  private readonly m_pDefinition: ParticleEmitterDefClass
+  private declare readonly m_pDefinition: ParticleEmitterDefClass
   constructor(pdef: ParticleEmitterDefClass) {
     super()
     this.m_pDefinition = pdef

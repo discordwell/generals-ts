@@ -43,8 +43,8 @@ const AVERAGE_WIDTH = 904 / 2048
 const AVERAGE_WIDTH_BOLD = 983 / 2048
 
 class Font {
-  readonly css: string
-  readonly size: number
+  declare readonly css: string
+  declare readonly size: number
   /** how much wider or narrower than by nature */
   scaleX = 1
   ascent = 0
@@ -55,9 +55,9 @@ class Font {
   }
 }
 class Bitmap {
-  readonly width: number
-  readonly height: number
-  readonly bits: Uint8Array
+  declare readonly width: number
+  declare readonly height: number
+  declare readonly bits: Uint8Array
   constructor(width: number, height: number) {
     this.width = width
     this.height = height

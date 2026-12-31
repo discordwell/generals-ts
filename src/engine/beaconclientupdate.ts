@@ -79,7 +79,7 @@ function createParticleSystem(draw: Drawable | null): ParticleSystem | null {
 /** The beacon client update module */
 export class BeaconClientUpdate extends ClientUpdateModule {
   m_particleSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
-  m_lastRadarPulse: number
+  declare m_lastRadarPulse: number
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

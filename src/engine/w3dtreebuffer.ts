@@ -135,7 +135,7 @@ export class TTreeType {
   m_mesh: MeshClass | null = null
   /** Bounding boxes for the base tree models. */
   readonly m_bounds = new SphereClass()
-  m_data!: W3DTreeDrawModuleData
+  declare m_data: W3DTreeDrawModuleData
   /** Texture origin in the mega texture. */
   readonly m_textureOrigin = new ICoord2D()
   m_numTiles = 0

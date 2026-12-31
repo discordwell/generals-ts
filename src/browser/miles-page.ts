@@ -30,9 +30,9 @@ function softCurve(): Float32Array<ArrayBuffer> {
 
 /** The volumes of the two sides of a voice. */
 class Sides {
-  readonly input: GainNode
-  private readonly gains: readonly GainNode[]
-  private readonly context: BaseAudioContext
+  declare readonly input: GainNode
+  private declare readonly gains: readonly GainNode[]
+  private declare readonly context: BaseAudioContext
   constructor(context: BaseAudioContext, output: AudioNode, left: number, right: number) {
     this.context = context
     this.input = new GainNode(context, { channelCount: 2, channelCountMode: 'explicit' })
@@ -72,21 +72,21 @@ interface Voice {
 class Clip implements Voice {
   /** The time in the context at which it ends, or 0 when it has not begun. */
   ends = 0
-  private readonly sides: Sides
-  private readonly context: BaseAudioContext
-  private readonly loop: boolean
-  private readonly muffle: number
+  private declare readonly sides: Sides
+  private declare readonly context: BaseAudioContext
+  private declare readonly loop: boolean
+  private declare readonly muffle: number
   /** When it was asked for, by the clock on the wall. */
   private readonly asked = performance.now()
   private buffer: AudioBuffer | null = null
   private source: AudioBufferSourceNode | null = null
-  private rate: number
+  private declare rate: number
   /** Seconds of the buffer: where it begins or goes on */
-  private place: number
+  private declare place: number
   private paused = false
   private stopped = false
   /** What the same handle still plays. This one comes behind it, and both are one for the engine. */
-  private after: Clip | null
+  private declare after: Clip | null
 
   constructor(context: BaseAudioContext, sides: Sides, options: { rate?: number; place?: number; muffle?: number; after?: Clip | null; loop?: boolean }) {
     this.context = context
@@ -173,9 +173,9 @@ class Clip implements Voice {
 
 /** An MP3. The browser reads it from the player's file as it goes. */
 class Track implements Voice {
-  private readonly sides: Sides
-  private readonly context: AudioContext
-  private readonly element: HTMLAudioElement
+  private declare readonly sides: Sides
+  private declare readonly context: AudioContext
+  private declare readonly element: HTMLAudioElement
   private paused = false
   constructor(context: AudioContext, sides: Sides, file: Blob, loop: boolean) {
     this.context = context
@@ -219,9 +219,9 @@ class Track implements Voice {
 }
 
 export class MilesPage {
-  readonly context: AudioContext
+  declare readonly context: AudioContext
   /** Everything that sounds goes through here. */
-  readonly output: AudioNode
+  declare readonly output: AudioNode
   private readonly sounds = new Map<number, AudioBuffer>()
   private readonly voices = new Map<number, Voice>()
 

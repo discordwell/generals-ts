@@ -65,7 +65,7 @@ G.TheUpgradeCenter = standIn<typeof G.TheUpgradeCenter>({ firstUpgradeTemplate: 
 G.TheGameState = standIn<typeof G.TheGameState>({ realMapPathToPortableMapPath: s => `portable/${s}`, portableMapPathToRealMapPath: s => `real/${s}`, addPostProcessSnapshot: () => void added++ })
 
 class Nested extends Snapshot {
-  depth: number
+  declare depth: number
   flag = 7
   name = 'nested'
   constructor(depth: number) {

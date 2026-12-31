@@ -38,9 +38,9 @@ export type ScanlineDrawFunc<T> = (xStart: number, xEnd: number, yPos: number, o
 export class DiscreteCircle {
   m_edges: HorzLine[] = []
   /** Used to know when to draw the bottom scanline */
-  m_yPos: number
+  declare m_yPos: number
   /** Used to draw the bottom half of the circle. */
-  m_yPosDoubled: number
+  declare m_yPosDoubled: number
 
   constructor(xCenter: number, yCenter: number, radius: number) {
     this.m_yPos = yCenter

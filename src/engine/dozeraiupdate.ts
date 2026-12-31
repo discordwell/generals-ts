@@ -46,9 +46,9 @@ const DozerActionType = {
 
 /** Dozer picks a position around the target to do the action */
 class DozerActionPickActionPosState extends State {
-  m_task: DozerTask
+  declare m_task: DozerTask
   /** counter for successive unsuccessful attempts to pick and move to an action position */
-  m_failedAttempts: number
+  declare m_failedAttempts: number
 
   constructor(machine: StateMachine, task: DozerTask) {
     super(machine, 'DozerActionPickActionPosState')
@@ -123,7 +123,7 @@ class DozerActionPickActionPosState extends State {
 
 /** Dozer moves to the action position */
 class DozerActionMoveToActionPosState extends State {
-  m_task: DozerTask
+  declare m_task: DozerTask
 
   constructor(machine: StateMachine, task: DozerTask) {
     super(machine, 'DozerActionMoveToActionPosState')
@@ -207,9 +207,9 @@ class DozerActionMoveToActionPosState extends State {
 
 /** Dozer does the "action" */
 class DozerActionDoActionState extends State {
-  m_task: DozerTask
+  declare m_task: DozerTask
   /** frame we entered this state on */
-  m_enterFrame: number
+  declare m_enterFrame: number
 
   constructor(machine: StateMachine, task: DozerTask) {
     super(machine, 'DozerActionDoActionState')
@@ -447,7 +447,7 @@ class DozerActionDoActionState extends State {
 
 /** The Dozer action state machine */
 class DozerActionStateMachine extends StateMachine {
-  m_task: DozerTask
+  declare m_task: DozerTask
 
   constructor(owner: Object | null, task: DozerTask) {
     super(owner, 'DozerActionStateMachine')
@@ -538,10 +538,10 @@ const DOZER_PRIMARY_GO_HOME = 4
 /** Dozer primary idle state */
 class DozerPrimaryIdleState extends State {
   /** when this is more than our idle too long time we try to do something about it */
-  m_idleTooLongTimestamp: number
+  declare m_idleTooLongTimestamp: number
   /** Remember what list we were added to. */
-  m_idlePlayerNumber: number
-  m_isMarkedAsIdle: boolean
+  declare m_idlePlayerNumber: number
+  declare m_isMarkedAsIdle: boolean
 
   constructor(machine: StateMachine) {
     super(machine, 'DozerPrimaryIdleState')
@@ -636,8 +636,8 @@ class DozerPrimaryIdleState extends State {
 /** Dozer action state */
 class DozerActionState extends State {
   /** task for this state (and therefore sub-machine too) */
-  m_task: DozerTask
-  m_actionMachine: StateMachine
+  declare m_task: DozerTask
+  declare m_actionMachine: StateMachine
 
   constructor(machine: StateMachine, task: DozerTask) {
     super(machine, 'DozerActionState')
@@ -875,9 +875,9 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   /** tasks we want to do indexed by DozerTask */
   m_task: DozerAIUpdate_DozerTaskInfo[] = Array.from({ length: DozerTask.DOZER_NUM_TASKS }, () => new DozerAIUpdate_DozerTaskInfo())
   /** the custom state machine for Dozer behavior */
-  m_dozerMachine: DozerPrimaryStateMachine | null
+  declare m_dozerMachine: DozerPrimaryStateMachine | null
   /** current task the dozer is attending to (if any) */
-  m_currentTask: DozerTask
+  declare m_currentTask: DozerTask
   /** sound is pulled from the object we are building! */
   m_buildingSound: AudioEventRTS = new AudioEventRTS()
   /** is this a rebuild of a previous building? */
@@ -889,7 +889,7 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   m_dockPoint: DozerAIUpdate_DozerDockPointInfo[][] = Array.from({ length: DozerTask.DOZER_NUM_TASKS }, () =>
     Array.from({ length: DozerDockPoint.DOZER_NUM_DOCK_POINTS }, () => new DozerAIUpdate_DozerDockPointInfo()))
   /** for building and actually docking for the build */
-  m_buildSubTask: DozerBuildSubTask
+  declare m_buildSubTask: DozerBuildSubTask
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

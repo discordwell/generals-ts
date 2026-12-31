@@ -33,9 +33,9 @@ export class MultiplayerColorDefinition {
   /** Tooltip name for color combo box (AsciiString to pass to TheGameText->fetch()). */
   m_tooltipName: string = ''
   readonly m_rgbValue = new RGBColor()
-  m_color: number
+  declare m_color: number
   readonly m_rgbValueNight = new RGBColor()
-  m_colorNight: number
+  declare m_colorNight: number
 
   constructor() {
     this.m_rgbValue.setFromInt(0xffffffff | 0)

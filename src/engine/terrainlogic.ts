@@ -36,18 +36,18 @@ const fround = Math.fround
 /** Helper class for waypoint info in terrain logic. */
 export class Waypoint {
   /** Unique integer identifier. */
-  m_id: WaypointID
-  m_name: string
+  declare m_id: WaypointID
+  declare m_name: string
   m_location = new Coord3D()
   /** Linked list of all waypoints. */
   m_pNext: Waypoint | null = null
   /** Directed graph of waypoints. */
   m_links: (Waypoint | null)[] = Array.from({ length: Waypoint_MAX_LINKS }, () => null)
   m_numLinks = 0
-  m_pathLabel1: string
-  m_pathLabel2: string
-  m_pathLabel3: string
-  m_biDirectional: boolean
+  declare m_pathLabel1: string
+  declare m_pathLabel2: string
+  declare m_pathLabel3: string
+  declare m_biDirectional: boolean
 
   constructor(id: WaypointID, name: string, pLoc: Coord3D | null, label1: string, label2: string, label3: string, biDirectional: boolean) {
     this.m_name = name
@@ -156,7 +156,7 @@ export class Bridge {
   /** Link for traversing all bridges in the current map. */
   m_next: Bridge | null = null
   /** bridge template name */
-  m_templateName: string
+  declare m_templateName: string
   m_bridgeInfo = new BridgeInfo()
   /** 2d bounds for quick screening. */
   m_bounds = new Region2D()

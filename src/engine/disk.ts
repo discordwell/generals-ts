@@ -31,9 +31,9 @@ export interface DiskFolder {
 
 /** A file or folder of the player. A folder is listed once: these files stay as they are while the game runs. */
 class DiskNode {
-  readonly folder: DiskFolder
-  readonly path: string
-  readonly entry: DiskEntry
+  declare readonly folder: DiskFolder
+  declare readonly path: string
+  declare readonly entry: DiskEntry
   m_children: Map<string, DiskNode> | null = null
 
   constructor(folder: DiskFolder, path: string, entry: DiskEntry) {
@@ -173,7 +173,7 @@ export function findFiles(search: string): DiskEntry[] {
 
 /** An open file of the player. Of an archive no more is read than the engine asks for. */
 class DiskFile implements LocalFileHandle {
-  readonly node: DiskNode
+  declare readonly node: DiskNode
   position = 0
 
   constructor(node: DiskNode) {

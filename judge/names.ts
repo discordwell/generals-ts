@@ -257,8 +257,8 @@ function dict(): void {
 /** Writes down what it is given, and gives it back when loading, which is mode 2 of Xfer. */
 const LOAD = 2
 class Pieces {
-  readonly mode: number
-  readonly pieces: string[]
+  declare readonly mode: number
+  declare readonly pieces: string[]
   private next = 0
   constructor(mode: number, pieces: string[]) {
     this.mode = mode

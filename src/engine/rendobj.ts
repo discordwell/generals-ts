@@ -21,7 +21,7 @@
 // References are not counted, as in hanim.ts: Get_Scene, Get_Sub_Object and the others only give the object. Not here is what the game calls nowhere: saving and loading of objects, lists
 // of the files that one needs, Intersect with its spheres, and render hooks.
 
-import { toLower } from './asciistring.ts'
+import { equalNoCase } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
 import type { RenderInfoClass, SceneClass } from './all.ts'
@@ -171,14 +171,13 @@ export abstract class RenderObjClass implements MultiListObject {
   Get_Sub_Object(_index: number): RenderObjClass | null { return null }
   Remove_Sub_Object(_robj: RenderObjClass | null): number { return 0 }
   Get_Sub_Object_By_Name(name: string, index: Ref<number> | null = null): RenderObjClass | null {
-    const wanted = toLower(name)
     // first try the un-altered name, then what stands behind the first point
     for (const whole of [true, false]) {
       for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) {
         const robj = this.Get_Sub_Object(i)
         if (!robj) continue
         const subobjname = robj.Get_Name()
-        if (toLower(whole ? subobjname : subobjname.slice(subobjname.indexOf('.') + 1)) === wanted) {
+        if (equalNoCase(whole ? subobjname : subobjname.slice(subobjname.indexOf('.') + 1), name)) {
           if (index) index.value = i
           return robj
         }

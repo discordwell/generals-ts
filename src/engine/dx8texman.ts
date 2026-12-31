@@ -22,10 +22,10 @@ import { D3DPOOL_DEFAULT, DX8Wrapper, type TextureBaseClass, type WW3DFormat, ty
 
 /** What it takes to make a texture again that was lost. */
 export abstract class TextureTrackerClass {
-  protected readonly Width: number
-  protected readonly Height: number
-  protected readonly Mip_level_count: number
-  protected readonly Texture: TextureBaseClass
+  protected declare readonly Width: number
+  protected declare readonly Height: number
+  protected declare readonly Mip_level_count: number
+  protected declare readonly Texture: TextureBaseClass
 
   constructor(w: number, h: number, count: number, tex: TextureBaseClass) {
     this.Width = w
@@ -40,8 +40,8 @@ export abstract class TextureTrackerClass {
 }
 
 export class DX8TextureTrackerClass extends TextureTrackerClass {
-  private readonly Format: WW3DFormat
-  private readonly RenderTarget: boolean
+  private declare readonly Format: WW3DFormat
+  private declare readonly RenderTarget: boolean
 
   constructor(w: number, h: number, format: WW3DFormat, count: number, tex: TextureBaseClass, rt: boolean) {
     super(w, h, count, tex)
@@ -54,7 +54,7 @@ export class DX8TextureTrackerClass extends TextureTrackerClass {
 }
 
 export class DX8ZTextureTrackerClass extends TextureTrackerClass {
-  private readonly ZFormat: WW3DZFormat
+  private declare readonly ZFormat: WW3DZFormat
 
   constructor(w: number, h: number, zformat: WW3DZFormat, count: number, tex: TextureBaseClass) {
     super(w, h, count, tex)

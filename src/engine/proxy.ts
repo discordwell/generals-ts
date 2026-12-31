@@ -22,7 +22,7 @@ import { Matrix3D } from './matrix3d.ts'
 
 /** A name at a place. */
 export class ProxyClass {
-  private Name: string
+  private declare Name: string
   private Transform = new Matrix3D()
 
   constructor(name = '', tm: Matrix3D | null = null) {

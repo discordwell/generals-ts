@@ -25,8 +25,8 @@ const fround = Math.fround
 
 /** U and V are other names of X and Y. The product of two vectors is Dot_Product. */
 export class Vector2 {
-  X: number
-  Y: number
+  declare X: number
+  declare Y: number
 
   constructor(x = 0, y = 0) {
     this.X = x

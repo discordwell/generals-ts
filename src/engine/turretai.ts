@@ -48,7 +48,7 @@ function frameToSleepTime(frame1: number, frame2: number = FOREVER, frame3: numb
 
 /** The AI state machine of a turret. */
 export class TurretStateMachine extends StateMachine {
-  m_turretAI: TurretAI | null
+  declare m_turretAI: TurretAI | null
 
   /** Define all of the states the machine can possibly be in, and set the initial (default) state. */
   constructor(tai: TurretAI | null, obj: Object | null, name: string) {
@@ -544,15 +544,15 @@ const curWeaponSlot = ref<WeaponSlotType>(WeaponSlotType.PRIMARY_WEAPON)
 
 /** Turret behavior implementation. */
 export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
-  m_data: TurretAIData
-  m_whichTurret: WhichTurretType
-  m_owner: Object | null
+  declare m_data: TurretAIData
+  declare m_whichTurret: WhichTurretType
+  declare m_owner: Object | null
   /** The state machine. */
   m_turretStateMachine: TurretStateMachine | null = null
   /** Angle of the turret. */
-  m_angle: number
+  declare m_angle: number
   /** Pitch angle, if this supports it. */
-  m_pitch: number
+  declare m_pitch: number
   /** Sound of turret rotation. */
   m_turretRotOrPitchSound: AudioEventRTS = new AudioEventRTS()
   m_enableSweepUntil: number = 0
@@ -565,8 +565,8 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
   m_playPitchSound: boolean = false
   m_positiveSweep: boolean = true
   m_didFire: boolean = false
-  m_enabled: boolean
-  m_firesWhileTurning: boolean
+  declare m_enabled: boolean
+  declare m_firesWhileTurning: boolean
   m_isForceAttacking: boolean = false
   m_targetWasSetByIdleMood: boolean = false
 

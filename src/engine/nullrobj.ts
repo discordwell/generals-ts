@@ -27,7 +27,7 @@ const RADIUS = Math.fround(0.1)
 
 /** An object that is nothing but a place. */
 export class Null3DObjClass extends RenderObjClass {
-  protected Name: string
+  protected declare Name: string
   constructor(name = 'NULL') {
     super()
     this.Name = name
@@ -52,7 +52,7 @@ export class Null3DObjClass extends RenderObjClass {
 }
 
 export class NullPrototypeClass extends PrototypeClass {
-  private readonly Name: string
+  private declare readonly Name: string
   constructor(name = 'NULL') {
     super()
     this.Name = name

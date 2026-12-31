@@ -48,8 +48,8 @@ let _DynamicDX8IndexBufferOffset = 0
 export abstract class IndexBufferClass extends RefCountClass {
   private engine_refs = 0
   /** number of indices */
-  protected readonly index_count: number
-  protected readonly type: number
+  protected declare readonly index_count: number
+  protected declare readonly type: number
   /** What a lock gives out. One is enough, since a buffer is locked once at a time. */
   readonly Locked = new D3DPOINTER()
 
@@ -67,8 +67,8 @@ export abstract class IndexBufferClass extends RefCountClass {
 }
 
 abstract class IndexBufferLockClass {
-  protected readonly index_buffer: IndexBufferClass
-  protected readonly indices: D3DPOINTER
+  protected declare readonly index_buffer: IndexBufferClass
+  protected declare readonly indices: D3DPOINTER
 
   constructor(index_buffer: IndexBufferClass) {
     this.index_buffer = index_buffer
@@ -108,7 +108,7 @@ const { USAGE_DEFAULT, USAGE_DYNAMIC, USAGE_SOFTWAREPROCESSING, USAGE_NPATCHES }
 /** This class wraps a DX8 index buffer. */
 export class DX8IndexBufferClass extends IndexBufferClass {
   /** actual dx8 index buffer */
-  private readonly index_buffer: IDirect3DIndexBuffer8
+  private declare readonly index_buffer: IDirect3DIndexBuffer8
 
   constructor(index_count: number, usage: DX8IndexBufferClass_UsageType = USAGE_DEFAULT) {
     super(BUFFER_TYPE_DX8, index_count)
@@ -144,7 +144,7 @@ export class DX8IndexBufferClass extends IndexBufferClass {
 }
 
 export class SortingIndexBufferClass extends IndexBufferClass {
-  readonly index_buffer: D3DPOINTER
+  declare readonly index_buffer: D3DPOINTER
 
   constructor(index_count: number) {
     super(BUFFER_TYPE_SORTING, index_count)
@@ -153,11 +153,11 @@ export class SortingIndexBufferClass extends IndexBufferClass {
 }
 
 export class DynamicIBAccessClass {
-  private readonly Type: number
-  private readonly IndexCount: number
+  private declare readonly Type: number
+  private declare readonly IndexCount: number
   /** in indices */
   IndexBufferOffset = 0
-  IndexBuffer: IndexBufferClass
+  declare IndexBuffer: IndexBufferClass
 
   /** type is BUFFER_TYPE_DYNAMIC_DX8 or BUFFER_TYPE_DYNAMIC_SORTING. */
   constructor(type: number, index_count: number) {
@@ -242,8 +242,8 @@ export class DynamicIBAccessClass {
 
 /** To lock the index buffer, create an instance of this. destroy() unlocks. */
 export class DynamicIBAccessClass_WriteLockClass {
-  private readonly DynamicIBAccess: DynamicIBAccessClass
-  private readonly Indices: D3DPOINTER
+  private declare readonly DynamicIBAccess: DynamicIBAccessClass
+  private declare readonly Indices: D3DPOINTER
 
   constructor(ib_access: DynamicIBAccessClass) {
     this.DynamicIBAccess = ib_access

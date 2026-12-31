@@ -128,7 +128,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
   m_rallyPoint = new Coord3D() // Where units should move to after they have reached the "natural" rally point
   m_rallyPointExists = false // Only move to the rally point if this is true
   m_loadSoundsEnabled = true // Don't serialize -- used for disabling sounds during payload creation.
-  m_passengerAllowedToFire: boolean // promoted from the template data to the module for upgrade overriding access
+  declare m_passengerAllowedToFire: boolean // promoted from the template data to the module for upgrade overriding access
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

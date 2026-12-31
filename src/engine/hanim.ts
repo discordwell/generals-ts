@@ -61,7 +61,7 @@ export class HAnimComboDataClass {
   private Weight = 1
   private PivotMap: PivotMapClass | null = null
   /** false if the HAnimCombo allocated it */
-  private readonly Shared: boolean
+  private declare readonly Shared: boolean
 
   constructor(shared = false) {
     this.Shared = shared

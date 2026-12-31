@@ -112,7 +112,7 @@ export class OBBoxRenderObjClass extends BoxRenderObjClass {
 }
 
 export class BoxPrototypeClass extends PrototypeClass {
-  private readonly Definition: F.W3dBoxStruct
+  private declare readonly Definition: F.W3dBoxStruct
   constructor(box: F.W3dBoxStruct) {
     super()
     this.Definition = box

@@ -62,6 +62,8 @@ Run it on each file of the game that you translate. It judges one operation at a
 - What is not translated yet throws `Untranslated` with its C++ name. `node tools/skeletons.ts <GeneralsMD/Code>` writes a skeleton for each class of the headers and `src/engine/all.ts`. It leaves files alone in which
   the line `// Skeleton written by` is gone: take it away when you begin with a file. Where the skeleton has a type `unknown`, put the right one.
 - `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
+- A field that has no value where it is declared is written `declare m_x: number`, and the constructor gives it one. Without `declare` it begins as `undefined`, and the engine keeps each fraction written to it later
+  as an object of its own. `node tools/fields.ts src judge` puts the word where it is missing. A reference that a Real is often written to is a `realRef()` and not a `ref(0)`, for the same reason.
 - A `FieldParse` table keeps its form, with the field's name for its address: `{ "Speed", INI::parseVelocityReal, NULL, offsetof( RollerData, m_speed ) }` is `['Speed', INI.parseVelocityReal, null, 'm_speed']`.
   The head of `src/engine/ini.ts` has the rest, and what the reference reads otherwise.
 - `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.

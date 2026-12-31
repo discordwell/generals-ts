@@ -24,10 +24,10 @@ const fround = Math.fround
 
 /** The product of two vectors is Dot_Product. */
 export class Vector4 {
-  X: number
-  Y: number
-  Z: number
-  W: number
+  declare X: number
+  declare Y: number
+  declare Z: number
+  declare W: number
 
   constructor(x = 0, y = 0, z = 0, w = 0) {
     this.X = x

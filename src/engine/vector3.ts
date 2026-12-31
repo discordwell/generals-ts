@@ -26,9 +26,9 @@ const byte = (f: number): number => fround(f * 255) >>> 0
 
 /** The product of two vectors is Dot_Product. */
 export class Vector3 {
-  X: number
-  Y: number
-  Z: number
+  declare X: number
+  declare Y: number
+  declare Z: number
 
   constructor(x = 0, y = 0, z = 0) {
     this.X = x

@@ -65,8 +65,8 @@ const TARGETS: readonly D3DFORMAT[] = [D3DFMT_A8R8G8B8, D3DFMT_X8R8G8B8, D3DFMT_
 
 class Direct3D8 implements IDirect3D8 {
   private refs = 1
-  readonly screen: Screen
-  readonly gl: GL
+  declare readonly screen: Screen
+  declare readonly gl: GL
 
   constructor(screen: Screen) {
     this.screen = screen
@@ -175,16 +175,16 @@ const GROUPS = TEXTUREMATRIX + STAGES
 const NAMES = ['T', 'L', 'M', 'V', 'R', 'F', 'G', 'Z', 'K', 'B', 'Y', 'E', 'C', 'Q', ...Array.from({ length: STAGES }, (_, i) => `X${i}`)]
 
 class Program {
-  readonly key: Int32Array
-  readonly program: WebGLProgram
-  readonly groups: Uint8Array
+  declare readonly key: Int32Array
+  declare readonly program: WebGLProgram
+  declare readonly groups: Uint8Array
   readonly locations: WebGLUniformLocation[] = []
   /** how many vectors of four each group takes, by group */
   readonly sizes = new Uint8Array(GROUPS)
   /** the version of each group that it has, by group */
   readonly seen = new Float64Array(GROUPS).fill(-1)
   /** a bit for each stage whose texture it reads */
-  readonly textures: number
+  declare readonly textures: number
 
   constructor(gl: GL, key: Int32Array, program: WebGLProgram, textures: number) {
     this.key = key
@@ -273,10 +273,10 @@ function color(to: Float32Array, at: number, c: D3DCOLOR): void {
 }
 
 export class Device implements IDirect3DDevice8 {
-  readonly d3d: Direct3D8
-  readonly gl: GL
-  readonly card: Card
-  readonly screen: Screen
+  declare readonly d3d: Direct3D8
+  declare readonly gl: GL
+  declare readonly card: Card
+  declare readonly screen: Screen
   private refs = 1
   private lost = false
 
@@ -299,9 +299,9 @@ export class Device implements IDirect3DDevice8 {
   private readonly streams: { buffer: VertexBuffer | null; stride: number }[] = Array.from({ length: 16 }, () => ({ buffer: null, stride: 0 }))
   private indices: IndexBuffer | null = null
   private baseVertex = 0
-  private backBuffer!: Surface
+  private declare backBuffer: Surface
   private backDepth: Surface | null = null
-  private target!: Surface
+  private declare target: Surface
   private depth: Surface | null = null
 
   // the shaders that it made; a handle is odd, an FVF code even
@@ -326,9 +326,9 @@ export class Device implements IDirect3DDevice8 {
   private layoutCount = 0
   private layout: Layout | null = null
   private boundArray: VertexArray | null = null
-  private readonly vertexStream: Stream
-  private readonly indexStream: Stream
-  private black!: WebGLTexture
+  private declare readonly vertexStream: Stream
+  private declare readonly indexStream: Stream
+  private declare black: WebGLTexture
   private pointsNow = false
   private rhwNow = false
   private anisotropy: EXT_texture_filter_anisotropic | null = null

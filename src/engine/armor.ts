@@ -70,7 +70,7 @@ export class ArmorTemplate {
 
 export class Armor {
   /** the kind of armor this is */
-  m_template: ArmorTemplate | null
+  declare m_template: ArmorTemplate | null
 
   constructor(tmpl: ArmorTemplate | null = null) {
     this.m_template = tmpl

@@ -35,14 +35,14 @@ export class MapObject {
   // This data is currently written out into the map data file.
   /** Location of the center of the object. */
   readonly m_location = new Coord3D()
-  m_objectName: string
+  declare m_objectName: string
   /** thing template for map object */
-  m_thingTemplate: ThingTemplate | null
+  declare m_thingTemplate: ThingTemplate | null
   /** positive x is 0 degrees, angle is counterclockwise */
-  m_angle: number
+  declare m_angle: number
   m_nextMapObject: MapObject | null = null
   /** Bit flags. */
-  m_flags: number
+  declare m_flags: number
   /** general property sheet. */
   readonly m_properties = new Dict()
   // This data is runtime data, not saved in the map file.

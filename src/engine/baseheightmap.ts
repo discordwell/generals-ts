@@ -217,7 +217,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   m_bibBuffer: W3DBibBuffer | null = null
   m_waypointBuffer: W3DWaypointBuffer | null = null
   m_roadBuffer: W3DRoadBuffer | null = null
-  m_bridgeBuffer: W3DBridgeBuffer | null
+  declare m_bridgeBuffer: W3DBridgeBuffer | null
   m_shroud: W3DShroud | null = null
 
   /** all shoreline terrain. */

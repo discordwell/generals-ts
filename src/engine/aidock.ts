@@ -30,7 +30,7 @@ const { EXIT_RESET } = StateExitType
 /** The docking state machine. */
 export class AIDockMachine extends StateMachine {
   /** The Approach Position I am holding, to make scoot forward checks quicker. */
-  m_approachPosition: number
+  declare m_approachPosition: number
 
   /** The implementation of this constructor defines the states used by this machine. */
   constructor(owner: Object | null) {

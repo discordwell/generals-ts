@@ -33,7 +33,7 @@ export class StreakLineClass extends SegmentedLineClass {
   NumColors = 0
   PointWidths = new Float32Array(2)
   NumWidths = 0
-  readonly StreakRenderer: StreakRendererClass
+  declare readonly StreakRenderer: StreakRendererClass
 
   constructor(src: StreakLineClass | null = null) {
     super(src)

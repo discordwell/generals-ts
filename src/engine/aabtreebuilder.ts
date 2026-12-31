@@ -29,9 +29,9 @@ const AABTREE_LEAF_FLAG = 0x80000000
 
 export class AABTreeBuilderClass {
   /** Three for each triangle, and three for each vertex. */
-  private readonly Polys: Uint16Array
-  private readonly Verts: Float32Array
-  private readonly PolyIndices: Uint32Array
+  private declare readonly Polys: Uint16Array
+  private declare readonly Verts: Float32Array
+  private declare readonly PolyIndices: Uint32Array
   private readonly Bounds: number[] = []
   private readonly FrontOrPoly0: number[] = []
   private readonly BackOrPolyCount: number[] = []

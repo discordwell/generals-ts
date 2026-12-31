@@ -21,8 +21,7 @@
 import {
   BezierSegment, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D,
   type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PI, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing,
-  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt, RTS,
-} from './all.ts'
+  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt, RTS, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -33,7 +32,7 @@ const noCollisions = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_NO_
 /** Of calcFlightPath, which can run each frame. */
 const flightCurve = new BezierSegment()
 const targetVector = new Vector3()
-const terrain = ref(0)
+const terrain = realRef()
 /** Of update. */
 const newVictimPos = new Coord3D()
 const delta = new Coord3D()

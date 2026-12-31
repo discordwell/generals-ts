@@ -28,7 +28,7 @@ const fround = Math.fround
 /** A single upgrade *INSTANCE* */
 export class Upgrade extends Snapshot {
   /** template this upgrade instance is based on */
-  m_template: UpgradeTemplate | null
+  declare m_template: UpgradeTemplate | null
   /** status of upgrade */
   m_status: UpgradeStatusType = UpgradeStatusType.UPGRADE_STATUS_INVALID
   m_next: Upgrade | null = null

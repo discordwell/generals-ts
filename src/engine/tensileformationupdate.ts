@@ -44,7 +44,7 @@ function getTFU(obj: Object): TensileFormationUpdate | null {
 }
 
 class PartitionFilterTensileFormationMember extends PartitionFilter {
-  m_obj: Object | null
+  declare m_obj: Object | null
   constructor(obj: Object | null) {
     super()
     this.m_obj = obj
@@ -80,7 +80,7 @@ export class TensileFormationUpdate extends UpdateModule {
   /** standard textile algorithm */
   m_links = Array.from({ length: 4 }, () => new TensileFormationUpdate_TensileLink())
   m_inertia = new Coord3D()
-  m_enabled: boolean
+  declare m_enabled: boolean
   m_linksInited = false
   m_life = 0
   m_lowestSlideElevation = 255

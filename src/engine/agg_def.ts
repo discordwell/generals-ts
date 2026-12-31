@@ -27,7 +27,7 @@ const W3D_AGGREGATE_FORCE_SUB_OBJ_LOD = 1
 
 /** A model to whose bones other models are attached. */
 export class AggregatePrototypeClass extends PrototypeClass {
-  private readonly m_pDefinition: W3dAggregate
+  private declare readonly m_pDefinition: W3dAggregate
   constructor(pdef: W3dAggregate) {
     super()
     this.m_pDefinition = pdef

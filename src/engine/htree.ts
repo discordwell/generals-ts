@@ -22,6 +22,7 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import * as F from '../formats/w3d_file.ts'
 import type { HAnimClass, HAnimComboClass } from './hanim.ts'
 import type { HRawAnimClass } from './hrawanim.ts'
+import { equalNoCase } from './asciistring.ts'
 import { Matrix3D } from './matrix3d.ts'
 import { PivotClass } from './pivot.ts'
 import { Build_Matrix3D, Fast_Slerp, Quaternion } from './quat.ts'
@@ -38,9 +39,6 @@ const trans1 = new Vector3()
 const q = new Quaternion()
 const q0 = new Quaternion()
 const q1 = new Quaternion()
-
-/** stricmp in the C locale: only the letters A to Z have two forms. */
-const lower = (s: string): string => s.replace(/[A-Z]+/g, c => c.toLowerCase())
 
 /**
  * A hierarchy of coordinate systems in an initial configuration. All motion data is applied to one of these objects. Motion is stored as deltas from the
@@ -322,8 +320,7 @@ export class HTreeClass {
 
   /** 0, the root, if no bone has that name. Upper and lower case are the same. */
   Get_Bone_Index(name: string): number {
-    const wanted = lower(name)
-    for (let i = 0; i < this.NumPivots; i++) if (lower(this.Pivot[i]!.Name) === wanted) return i
+    for (let i = 0; i < this.NumPivots; i++) if (equalNoCase(this.Pivot[i]!.Name, name)) return i
     return 0
   }
   Get_Bone_Name(boneidx: number): string { return this.Pivot[boneidx]!.Name }

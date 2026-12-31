@@ -94,7 +94,7 @@ const point = new POINT()
 /** A picture that Direct3D holds. */
 export class SurfaceClass extends RefCountClass {
   private D3DSurface: IDirect3DSurface8 | null = null
-  private SurfaceFormat: WW3DFormat
+  private declare SurfaceFormat: WW3DFormat
   private readonly lock_rect = new D3DLOCKED_RECT()
 
   /** Create surface with desired height, width and format. */

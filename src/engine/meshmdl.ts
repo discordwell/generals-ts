@@ -31,8 +31,8 @@ import {
 } from './all.ts'
 
 export class MeshModelClass extends MeshGeometryClass {
-  DefMatDesc: MeshMatDescClass
-  MatInfo: MaterialInfoClass
+  declare DefMatDesc: MeshMatDescClass
+  declare MatInfo: MaterialInfoClass
   /** The parts of index buffers that draw this model, if it is registered for rendering. */
   PolygonRendererList: DX8PolygonRendererClass[] = []
 

@@ -49,9 +49,9 @@ const addPoint = (x: number, y: number, z: number): void => {
  * Waypoints are only shown for selected units while in waypoint plotting mode.
  */
 export class W3DWaypointBuffer {
-  m_waypointNodeRobj: RenderObjClass | null
-  m_line: SegmentedLineClass
-  m_texture: TextureClass | null
+  declare m_waypointNodeRobj: RenderObjClass | null
+  declare m_line: SegmentedLineClass
+  declare m_texture: TextureClass | null
   private readonly lightEnv = new LightEnvironmentClass()
 
   constructor() {

@@ -25,8 +25,8 @@ const SUB_CHUNKS = 0x80000000
 
 /** Stands for the C++'s FileClass: a file in memory. Reading and seeking stop at its end. */
 export class MemoryFile {
-  bytes: Uint8Array
-  size: number
+  declare bytes: Uint8Array
+  declare size: number
   pos = 0
   constructor(bytes: Uint8Array = new Uint8Array(0)) {
     this.bytes = bytes
@@ -70,7 +70,7 @@ const bytesOf = (h: ChunkHeader): Uint8Array => new Uint8Array(new Uint32Array([
 
 /** Writes a file of chunks. */
 export class ChunkSaveClass {
-  readonly File: MemoryFile
+  declare readonly File: MemoryFile
   private readonly PositionStack: number[] = []
   private readonly HeaderStack: ChunkHeader[] = []
   private InMicroChunk = false
@@ -121,7 +121,7 @@ export class ChunkSaveClass {
 
 /** Reads a file of chunks. What the C++ reports as 0 bytes read is null here. */
 export class ChunkLoadClass {
-  private readonly File: MemoryFile
+  private declare readonly File: MemoryFile
   private StackIndex = 0
   private readonly PositionStack: number[] = []
   private readonly HeaderStack: ChunkHeader[] = []

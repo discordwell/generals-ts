@@ -40,7 +40,7 @@ export interface Vector3Randomizer {
 }
 
 export class Vector3SolidBoxRandomizer implements Vector3Randomizer {
-  private readonly Extents: Vector3
+  private declare readonly Extents: Vector3
   constructor(extents: Vector3) {
     this.Extents = extents.clone()
     this.Extents.X = Math.max(extents.X, 0)
@@ -57,7 +57,7 @@ export class Vector3SolidBoxRandomizer implements Vector3Randomizer {
 }
 
 export class Vector3SolidSphereRandomizer implements Vector3Randomizer {
-  private Radius: number
+  private declare Radius: number
   constructor(radius: number) { this.Radius = Math.max(radius, 0) }
   Get_Vector(vector: Vector3): void {
     // Generate vectors in a cube and discard the ones not in a sphere
@@ -73,7 +73,7 @@ export class Vector3SolidSphereRandomizer implements Vector3Randomizer {
 }
 
 export class Vector3HollowSphereRandomizer implements Vector3Randomizer {
-  private Radius: number
+  private declare Radius: number
   constructor(radius: number) { this.Radius = Math.max(radius, 0) }
   Get_Vector(vector: Vector3): void {
     // Generate vectors in a 2x2x2 origin-centered cube, discard the ones not in a unit-radius sphere and scale the result to Radius.
@@ -92,8 +92,8 @@ export class Vector3HollowSphereRandomizer implements Vector3Randomizer {
 
 /** The cylinder lies along the X axis. */
 export class Vector3SolidCylinderRandomizer implements Vector3Randomizer {
-  private Extent: number
-  private Radius: number
+  private declare Extent: number
+  private declare Radius: number
   constructor(extent: number, radius: number) {
     this.Extent = Math.max(extent, 0)
     this.Radius = Math.max(radius, 0)

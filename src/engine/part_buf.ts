@@ -41,16 +41,16 @@ const cam = new Vector3(), min_coords = new Vector3(), max_coords = new Vector3(
 /** The values of a property over the life of a particle, and what chance adds for each particle. */
 class ParticleKeyFrames {
   /** 1, or 3 for a colour */
-  readonly Channels: number
+  declare readonly Channels: number
   /** in milliseconds, the first is 0 */
   readonly Times: number[] = [0]
-  readonly Values: number[]
+  declare readonly Values: number[]
   /** Change of the value for each millisecond after a key */
   readonly Deltas: number[] = []
   readonly Random: number[] = []
-  readonly NumRandomEntriesMinus1: number
+  declare readonly NumRandomEntriesMinus1: number
   /** It is the same for all particles at all times. */
-  readonly IsConstant: boolean
+  declare readonly IsConstant: boolean
 
   constructor(props: ParticlePropertyStruct, eps: number, MaxAge: number, MaxNum: number) {
     const { Start, Rand, KeyTimes, Values } = props
@@ -100,10 +100,10 @@ class ParticleKeyFrames {
  * It has no transform: particles are in worldspace, since the emitter may move on. It stays in the scene until its last particle has died, also without the emitter.
  */
 export class ParticleBufferClass extends RenderObjClass {
-  private Emitter: ParticleEmitterClass | null
-  private readonly MaxNum: number
+  private declare Emitter: ParticleEmitterClass | null
+  private declare readonly MaxNum: number
   /** in milliseconds */
-  private readonly MaxAge: number
+  private declare readonly MaxAge: number
   private LastUpdateTime = WW3D.Get_Sync_Time()
   /** Particles that the emitter made since the last update. It may overwrite the oldest ones. */
   private readonly NewParticleQueue: NewParticleStruct[] = []
@@ -112,32 +112,32 @@ export class ParticleBufferClass extends RenderObjClass {
 
   private Start = 0
   private Num = 0
-  private readonly Position: Float32Array
-  private readonly Velocity: Float32Array
-  private readonly TimeStamp: Uint32Array
+  private declare readonly Position: Float32Array
+  private declare readonly Velocity: Float32Array
+  private declare readonly TimeStamp: Uint32Array
   /** Constant acceleration, in world units for each square millisecond */
-  private readonly Accel: Vector3
+  private declare readonly Accel: Vector3
 
-  private readonly Color: ParticleKeyFrames
-  private readonly Alpha: ParticleKeyFrames
-  private readonly SizeKeys: ParticleKeyFrames
-  private readonly Rotation: ParticleKeyFrames
+  private declare readonly Color: ParticleKeyFrames
+  private declare readonly Alpha: ParticleKeyFrames
+  private declare readonly SizeKeys: ParticleKeyFrames
+  private declare readonly Rotation: ParticleKeyFrames
   /** The orientation at each key of the rotation */
   private readonly OrientationKeyFrameValues: number[] = [0]
-  private readonly Orientation: ParticleKeyFrames
-  private readonly Frame: ParticleKeyFrames
+  private declare readonly Orientation: ParticleKeyFrames
+  private declare readonly Frame: ParticleKeyFrames
   /** What is drawn: null where all particles are the same */
-  private readonly DiffuseArray: Float32Array | null
-  private readonly SizeArray: Float32Array | null
-  private readonly OrientationArray: Uint8Array | null
-  private readonly FrameArray: Uint8Array | null
-  private readonly APT: Uint32Array
+  private declare readonly DiffuseArray: Float32Array | null
+  private declare readonly SizeArray: Float32Array | null
+  private declare readonly OrientationArray: Uint8Array | null
+  private declare readonly FrameArray: Uint8Array | null
+  private declare readonly APT: Uint32Array
   private readonly PointGroup = new PointGroupClass()
 
   private readonly BoundingBox = new AABoxClass()
   private BoundingBoxDirty = true
   /** Maximum size of any particle */
-  private MaxSize: number
+  private declare MaxSize: number
 
   /** One in 16 of the particles is left out for each of it. */
   private DecimationThreshold = 0

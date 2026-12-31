@@ -20,17 +20,17 @@ const PATIENCE = 700
 const LATENCY = 30
 
 class Film implements BINK {
-  readonly Width: number
-  readonly Height: number
-  readonly Frames: number
+  declare readonly Width: number
+  declare readonly Height: number
+  declare readonly Frames: number
   FrameNum: number = 1
 
-  readonly id: number
-  readonly file: File
-  readonly film: BinkFilm
-  readonly audio: BinkAudio | null
-  readonly period: number
-  readonly rate: number
+  declare readonly id: number
+  declare readonly file: File
+  declare readonly film: BinkFilm
+  declare readonly audio: BinkAudio | null
+  declare readonly period: number
+  declare readonly rate: number
   /** The frame whose picture the decoder holds, 0 for none. */
   private decoded: number = 0
   /** When the first frame was shown, and how many came after it. */

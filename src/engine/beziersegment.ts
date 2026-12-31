@@ -57,7 +57,7 @@ export class BezierSegment {
     -3, 3, 0, 0,
     1, 0, 0, 0,
   )
-  readonly m_controlPoints: [Coord3D, Coord3D, Coord3D, Coord3D]
+  declare readonly m_controlPoints: [Coord3D, Coord3D, Coord3D, Coord3D]
 
   constructor(
     x0: Real = 0, y0: Real = 0, z0: Real = 0,

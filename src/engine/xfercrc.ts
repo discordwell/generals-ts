@@ -86,7 +86,7 @@ export class XferCRC extends Xfer {
  * code takes an XferCRC: the two differ by the lengths of the strings.
  */
 export class XferDeepCRC extends XferCRC {
-  readonly toFile: boolean
+  declare readonly toFile: boolean
   m_fileFP: XferFile | null = null
 
   constructor(toFile = true) {

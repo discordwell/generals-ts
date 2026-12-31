@@ -31,10 +31,10 @@ const AXIS_ROTATION = new Vector3(DEG_TO_RADF(7.5), DEG_TO_RADF(15), DEG_TO_RADF
 
 /** The current state of a camera shaker. */
 export class CameraShakeSystemClass_CameraShakerClass {
-  readonly Position: Vector3
-  Radius: number
-  Duration: number
-  Intensity: number
+  declare readonly Position: Vector3
+  declare Radius: number
+  declare Duration: number
+  declare Intensity: number
   ElapsedTime: number = 0
   readonly Omega = new Vector3()
   readonly Phi = new Vector3()

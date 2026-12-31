@@ -95,7 +95,7 @@ function give([, type, player, ...args]: Order): void {
 }
 
 export class Replay {
-  readonly log: Log
+  declare readonly log: Log
   /** Rounds that are done. */
   rounds = 0
   parting: Parting | null = null

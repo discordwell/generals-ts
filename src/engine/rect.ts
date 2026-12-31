@@ -24,10 +24,10 @@ const fround = Math.fround
 
 /** Its fields are floats: whoever gives a whole number gives one that a float can hold. */
 export class RectClass {
-  Left: number
-  Top: number
-  Right: number
-  Bottom: number
+  declare Left: number
+  declare Top: number
+  declare Right: number
+  declare Bottom: number
 
   constructor(left = 0, top = 0, right = 0, bottom = 0) {
     this.Left = left

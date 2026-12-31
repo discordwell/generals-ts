@@ -32,9 +32,9 @@ const greater_than = (a: PairObjectIDAndUInt, b: PairObjectIDAndUInt): number =>
 const copy = (pairs: PairObjectIDAndUInt[]): PairObjectIDAndUInt[] => pairs.map(([first, second]) => [first, second])
 
 export class PartitionSolver {
-  m_howToSolve: SolutionType
-  m_data: PairObjectIDAndUInt[]
-  m_spacesForData: PairObjectIDAndUInt[]
+  declare m_howToSolve: SolutionType
+  declare m_data: PairObjectIDAndUInt[]
+  declare m_spacesForData: PairObjectIDAndUInt[]
   m_currentSolution: PairObjectID[] = []
   m_currentSolutionLeftovers: number = 0
   m_bestSolution: PairObjectID[] = []

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Thing.h and Thing.cpp.
 
-import { Coord3D, Cos, type Drawable, G, type KindOfMaskType, KindOfType, Matrix3D, type Object, Sin, type ThingTemplate, Thing_VALID_ALTITUDE_SEALEVEL, Thing_VALID_ALTITUDE_TERRAIN, Thing_VALID_DIRVECTOR, Vector3, normalizeAngle, ref } from './all.ts'
+import { Coord3D, Cos, type Drawable, G, type KindOfMaskType, KindOfType, Matrix3D, type Object, Sin, type ThingTemplate, Thing_VALID_ALTITUDE_SEALEVEL, Thing_VALID_ALTITUDE_TERRAIN, Thing_VALID_DIRVECTOR, Vector3, normalizeAngle, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -49,7 +49,7 @@ const y = new Coord3D()
 const z = new Coord3D()
 const vector = new Vector3()
 const vectorOut = new Vector3()
-const waterZ = ref(0)
+const waterZ = realRef()
 
 /** A thing is the common base class for objects and drawables. */
 export abstract class Thing {

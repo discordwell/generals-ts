@@ -78,7 +78,7 @@ export class AutoDepositUpdateModuleData extends UpdateModuleData {
 }
 
 export class AutoDepositUpdate extends UpdateModule {
-  m_depositOnFrame: number
+  declare m_depositOnFrame: number
   m_awardInitialCaptureBonus: boolean = false
   m_initialized: boolean = false
 

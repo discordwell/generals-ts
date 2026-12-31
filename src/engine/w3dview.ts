@@ -149,7 +149,7 @@ export class TRotateCameraInfo {
 
 class TRotateCameraInfo_Angle {
   startAngle: number = 0
-  private readonly targetObjectPos: Coord3D
+  private declare readonly targetObjectPos: Coord3D
   constructor(targetObjectPos: Coord3D) { this.targetObjectPos = targetObjectPos }
   get endAngle(): number { return this.targetObjectPos.x }
   set endAngle(angle: number) { this.targetObjectPos.x = angle }

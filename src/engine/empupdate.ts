@@ -100,15 +100,15 @@ export class EMPUpdateModuleData extends UpdateModuleData {
 /** Makes the electromagnetic pulse field grow, fade and disable junk. */
 export class EMPUpdate extends UpdateModule {
   /** frame we die on */
-  m_dieFrame: number
+  declare m_dieFrame: number
   /** param for tint envelope */
-  m_tintEnvFadeFrames: number
+  declare m_tintEnvFadeFrames: number
   /** which frame to trigger the tint envelope */
-  m_tintEnvPlayFrame: number
+  declare m_tintEnvPlayFrame: number
   /** How big will I get */
-  m_targetScale: number
+  declare m_targetScale: number
   /** how big I am drawing this frame */
-  m_currentScale: number
+  declare m_currentScale: number
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
@@ -315,9 +315,9 @@ export class LeafletDropBehaviorModuleData extends UpdateModuleData {
 }
 
 export class LeafletDropBehavior extends UpdateModule implements DieModuleInterface {
-  m_startFrame: number
+  declare m_startFrame: number
   /** have we done our fx yet */
-  m_fxFired: boolean
+  declare m_fxFired: boolean
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

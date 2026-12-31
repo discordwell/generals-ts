@@ -41,7 +41,7 @@ const FROM_PLAYER = CommandSourceType.CMD_FROM_PLAYER
 
 /** The people's own random numbers (mulberry32). */
 class Dice {
-  private state: number
+  private declare state: number
   constructor(state: number) { this.state = state | 0 }
   real(): number {
     this.state = (this.state + 0x6d2b79f5) | 0
@@ -163,16 +163,16 @@ function byKind(objects: GameObject[]): Map<string, GameObject[]> {
 }
 
 class Person {
-  private readonly player: Player
-  private readonly dice: Dice
+  private declare readonly player: Player
+  private declare readonly dice: Dice
   private readonly made = new Map<string, number>()
-  private readonly leaves: number
+  private declare readonly leaves: number
   private productions = 1
   /** Whether what he does now makes no sense. */
   private odd = false
   /** Who is on his way to somebody, and until when he is left alone. */
   private readonly errands = new Map<number, number>()
-  private world!: World
+  private declare world: World
   private mine: GameObject[] = []
   private enemies: GameObject[] = []
   private home: Coord3D | null = null

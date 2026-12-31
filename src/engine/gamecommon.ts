@@ -74,8 +74,8 @@ export function clearVeterancyLevelFlag(flags: number, dt: number): number {
 
 /** What `iterate_TeamMemberList()` and the like give. It makes an object: a loop that runs each frame goes from `getFirstItemIn_X()` by `dlink_next_X()` instead, which is the same walk. */
 export class DLINK_ITERATOR<T> {
-  private m_cur: T | null
-  private readonly m_getNextFunc: (this: T) => T | null
+  private declare m_cur: T | null
+  private declare readonly m_getNextFunc: (this: T) => T | null
 
   constructor(cur: T | null, getNextFunc: (this: T) => T | null) {
     this.m_cur = cur

@@ -40,7 +40,7 @@ export type RenderInfoClass_RINFO_OVERRIDE_FLAGS = number
 
 /** What an object needs to know when it is drawn: the camera, the lights, and what is changed for it alone. */
 export class RenderInfoClass {
-  readonly Camera: CameraClass
+  declare readonly Camera: CameraClass
   /** added for 'Generals' to allow variable alpha -MW */
   alphaOverride = 1
   /** added for 'Generals' to allow variable alpha on additional render passes. -MW */

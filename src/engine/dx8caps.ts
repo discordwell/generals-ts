@@ -30,7 +30,7 @@ export class DX8Caps {
   private readonly SupportTextureFormat: boolean[] = []
   private readonly SupportRenderToTextureFormat: boolean[] = []
   private readonly SupportDepthStencilFormat: boolean[] = []
-  private readonly SupportDXTC: boolean
+  private declare readonly SupportDXTC: boolean
 
   constructor(direct3d: IDirect3D8, D3DDevice: IDirect3DDevice8, display_format: WW3DFormat) {
     const caps = this.Caps

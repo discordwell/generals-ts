@@ -78,21 +78,21 @@ export class DynamicShroudClearingRangeUpdateModuleData extends UpdateModuleData
  *  |                shrinkStartDeadline                   sustain       growStartDeadline|
  */
 export class DynamicShroudClearingRangeUpdate extends UpdateModule {
-  m_state: DynamicShroudClearingRangeUpdate_DSCRU_STATE
-  m_stateCountDown: number
-  m_totalFrames: number
-  m_growStartDeadline: number
-  m_sustainDeadline: number
-  m_shrinkStartDeadline: number
+  declare m_state: DynamicShroudClearingRangeUpdate_DSCRU_STATE
+  declare m_stateCountDown: number
+  declare m_totalFrames: number
+  declare m_growStartDeadline: number
+  declare m_sustainDeadline: number
+  declare m_shrinkStartDeadline: number
   /** Just in case interval and state timing goes awry. This supersedes and makes us quit */
-  m_doneForeverFrame: number
+  declare m_doneForeverFrame: number
   /** How long till I change my vision range again */
-  m_changeIntervalCountdown: number
-  m_decalsCreated: boolean
-  m_visionChangePerInterval: number
+  declare m_changeIntervalCountdown: number
+  declare m_decalsCreated: boolean
+  declare m_visionChangePerInterval: number
   /** What is my objects native vision range? */
-  m_nativeClearingRange: number
-  m_currentClearingRange: number
+  declare m_nativeClearingRange: number
+  declare m_currentClearingRange: number
   m_gridDecal: RadiusDecal[] = Array.from({ length: GRID_FX_DECAL_COUNT }, () => new RadiusDecal())
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {

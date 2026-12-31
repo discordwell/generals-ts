@@ -21,9 +21,9 @@
 import { D3DADAPTER_IDENTIFIER8, D3DCAPS8 } from './d3d8.ts'
 
 export class ResolutionDescClass {
-  readonly Width: number
-  readonly Height: number
-  readonly BitDepth: number
+  declare readonly Width: number
+  declare readonly Height: number
+  declare readonly BitDepth: number
 
   constructor(w = 0, h = 0, bits = 0) {
     this.Width = w

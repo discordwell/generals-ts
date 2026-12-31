@@ -326,7 +326,7 @@ export class AIPlayer extends Snapshot {
   /** List of teams built, waiting to reach rally point. */
   m_dlinkhead_TeamReadyQueue: AIPlayer_DLINKHEAD_TeamReadyQueue = new AIPlayer_DLINKHEAD_TeamReadyQueue()
   /** the Player we represent */
-  m_player: Player
+  declare m_player: Player
   /** True if the team select timer has expired. */
   m_readyToBuildTeam: boolean = false
   /** True if the buildDelay timer has expired. */
@@ -342,8 +342,8 @@ export class AIPlayer extends Snapshot {
   /** Delay for teams in case we are resource or factory prereq. limited. */
   m_teamDelay: number = 0
   /** When we built the last building. */
-  m_frameLastBuildingBuilt: number
-  m_difficulty: GameDifficulty
+  declare m_frameLastBuildingBuilt: number
+  declare m_difficulty: GameDifficulty
   m_skillsetSelector: number = INVALID_SKILLSET_SELECTION
   /** Center of the initial build list of structures. */
   m_baseCenter: Coord3D = new Coord3D()

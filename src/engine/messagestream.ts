@@ -84,8 +84,8 @@ export class GameMessage {
   m_next: GameMessage | null = null
   m_prev: GameMessage | null = null
   m_list: GameMessageList | null = null
-  m_type: GameMessage_Type
-  m_playerIndex: number
+  declare m_type: GameMessage_Type
+  declare m_playerIndex: number
   /** An UnsignedByte: the 256th argument makes it 0. */
   m_argCount: number = 0
   m_argList: GameMessageArgument | null = null

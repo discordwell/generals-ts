@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: ResourceGatheringManager.h and ResourceGatheringManager.cpp.
 
 import {
-  DistanceCalculationType, G, type Object, type ObjectID, type Ref, Snapshot, StaticNameKey, type SupplyCenterDockUpdate, type SupplyWarehouseDockUpdate, type Xfer, ref,
+  DistanceCalculationType, G, type Object, type ObjectID, type Ref, Snapshot, StaticNameKey, type SupplyCenterDockUpdate, type SupplyWarehouseDockUpdate, type Xfer, realRef, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -28,7 +28,7 @@ const FLT_MAX = 3.4028234663852886e38
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
 const key_centerUpdate = new StaticNameKey('SupplyCenterDockUpdate')
 
-const distanceSquared = ref(0)
+const distanceSquared = realRef()
 
 /** A good score is a very small number. */
 function computeRelativeCost(queryObject: Object | null, destObject: Object | null, pureDistanceSquared: Ref<number> | null): number {

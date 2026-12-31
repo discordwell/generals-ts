@@ -43,7 +43,7 @@ const emissive = new Vector3()
 
 /** Many triangles that move as one. Copies share the model until one of them is changed. */
 export class MeshClass extends RenderObjClass {
-  protected Model: MeshModelClass
+  protected declare Model: MeshModelClass
   /** cached light environment for this mesh, or null. The mesh has its own copy, since the caller changes its for the next object. */
   protected LightEnvironment: LightEnvironmentClass | null = null
   protected m_localLightEnv: LightEnvironmentClass | null = null

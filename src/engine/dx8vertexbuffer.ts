@@ -74,10 +74,10 @@ let _DynamicDX8VertexBufferOffset = 0
 
 /** The base of DX8VertexBufferClass and SortingVertexBufferClass. */
 export abstract class VertexBufferClass extends RefCountClass {
-  protected readonly type: number
-  protected readonly VertexCount: number
+  protected declare readonly type: number
+  protected declare readonly VertexCount: number
   private engine_refs = 0
-  protected readonly fvf_info: FVFInfoClass
+  protected declare readonly fvf_info: FVFInfoClass
   /** What a lock gives out. One is enough, since a buffer is locked once at a time. */
   readonly Locked = new D3DPOINTER()
 
@@ -97,8 +97,8 @@ export abstract class VertexBufferClass extends RefCountClass {
 }
 
 export abstract class VertexBufferLockClass {
-  protected readonly VertexBuffer: VertexBufferClass
-  protected readonly Vertices: D3DPOINTER
+  protected declare readonly VertexBuffer: VertexBufferClass
+  protected declare readonly Vertices: D3DPOINTER
 
   constructor(vertex_buffer: VertexBufferClass) {
     this.VertexBuffer = vertex_buffer
@@ -137,7 +137,7 @@ const { USAGE_DEFAULT, USAGE_DYNAMIC, USAGE_SOFTWAREPROCESSING, USAGE_NPATCHES }
 
 /** This class wraps a DX8 vertex buffer. Use the lock objects to modify or append to the vertex buffer. */
 export class DX8VertexBufferClass extends VertexBufferClass {
-  protected readonly VertexBuffer: IDirect3DVertexBuffer8
+  protected declare readonly VertexBuffer: IDirect3DVertexBuffer8
 
   /** Vertex size not used with FVF formats */
   constructor(FVF: number, VertexCount: number, usage: DX8VertexBufferClass_UsageType = USAGE_DEFAULT, vertex_size = 0) {
@@ -184,7 +184,7 @@ export class DX8VertexBufferClass extends VertexBufferClass {
 /** This class acts as a vertex buffer for the vertices that need to be passed to alpha renderer. */
 export class SortingVertexBufferClass extends VertexBufferClass {
   /** VertexFormatXYZNDUV2 */
-  readonly VertexBuffer: D3DPOINTER
+  declare readonly VertexBuffer: D3DPOINTER
 
   constructor(VertexCount: number) {
     super(BUFFER_TYPE_SORTING, dynamic_fvf_type, VertexCount)
@@ -199,11 +199,11 @@ const _DynamicFVFInfo = new FVFInfoClass(dynamic_fvf_type)
  * DynamicVBAccess gains an access to the dynamic vertex buffer and only one of these is allowed at any one time.
  */
 export class DynamicVBAccessClass {
-  private readonly Type: number
-  private readonly VertexCount: number
+  private declare readonly Type: number
+  private declare readonly VertexCount: number
   /** in vertices */
   VertexBufferOffset = 0
-  VertexBuffer: VertexBufferClass
+  declare VertexBuffer: VertexBufferClass
 
   /** Type is BUFFER_TYPE_DYNAMIC_DX8 or BUFFER_TYPE_DYNAMIC_SORTING, fvf only dynamic_fvf_type. */
   constructor(type: number, _fvf: number, vertex_count: number) {
@@ -289,8 +289,8 @@ export class DynamicVBAccessClass {
 
 /** To lock the vertex buffer, create an instance of this. destroy() unlocks. */
 export class DynamicVBAccessClass_WriteLockClass {
-  private readonly DynamicVBAccess: DynamicVBAccessClass
-  private readonly Vertices: D3DPOINTER
+  private declare readonly DynamicVBAccess: DynamicVBAccessClass
+  private declare readonly Vertices: D3DPOINTER
 
   constructor(vb_access: DynamicVBAccessClass) {
     this.DynamicVBAccess = vb_access

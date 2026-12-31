@@ -563,14 +563,18 @@ export class ScriptAction {
 /** A script, in a linked list of scripts.  The m_condition list is evaluated, and if one of the or clauses is true, the m_action list is executed. */
 export class Script extends Snapshot {
   // If you add any member vars, you must take them into account in duplicate() and updateFrom(), as well as file read/write.
+  // The first four are what the script engine asks each of thousands of scripts in each frame: here they lie side by side in memory.
+  m_nextScript: Script | null = null
+  m_isSubroutine = false
+  m_isActive = true
+  m_curTime = 0
+
   m_scriptName = ''
   m_comment = ''
   m_conditionComment = ''
   m_actionComment = ''
   m_delayEvaluationSeconds = 0 // Number of seconds to delay evaluation.
-  m_isActive = true
   m_isOneShot = true // If true, script is made not active after executing the m_action actions.
-  m_isSubroutine = false
   m_easy = true
   m_normal = true
   m_hard = true
@@ -578,12 +582,10 @@ export class Script extends Snapshot {
   m_condition: OrCondition | null = null // First in a list of ORed clauses.
   m_action: ScriptAction | null = null // First in a list of actions executed if the conditions are true.
   m_actionFalse: ScriptAction | null = null // First in a list of actions executed if the conditions are false.
-  m_nextScript: Script | null = null
 
   // Runtime fields - not saved or read.
   m_frameToEvaluateAt = 0 // When to evaluate the conditions next, if m_delayEvaluationSeconds>0.
   m_conditionTeamName = '' // Runtime name used by ScriptEngine only.
-  m_curTime = 0
 
   override destroy(): void {
     if (this.m_nextScript) {
@@ -733,9 +735,9 @@ export class Script extends Snapshot {
 
 /** A parameter, in either a condition or an action. */
 export class Parameter {
-  m_paramType: Parameter_ParameterType
+  declare m_paramType: Parameter_ParameterType
   m_initialized = false
-  m_int: number
+  declare m_int: number
   m_real = 0
   m_string = ''
   m_coord = new Coord3D()

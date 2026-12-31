@@ -41,38 +41,38 @@ const greatest_common_divisor = (a: number, b: number): number => (b ? greatest_
 
 /** Makes particles and puts them into its buffer, which draws them. The emitter itself is not seen. */
 export class ParticleEmitterClass extends RenderObjClass {
-  private readonly Definition: ParticleEmitterDefClass
-  private NameString: string
+  private declare readonly Definition: ParticleEmitterDefClass
+  private declare NameString: string
   /** Emission rate (1/milliseconds). */
-  private readonly EmitRate: number
+  private declare readonly EmitRate: number
   /** Burst size (how many particles in each emission). */
-  private readonly BurstSize: number
-  private readonly PosRand: Vector3Randomizer
+  private declare readonly BurstSize: number
+  private declare readonly PosRand: Vector3Randomizer
   /** In world units for each millisecond, as all velocities here */
-  private readonly BaseVel: Vector3
-  private readonly VelRand: Vector3Randomizer
+  private declare readonly BaseVel: Vector3
+  private declare readonly VelRand: Vector3Randomizer
   /** Size of outwards velocity. */
-  private OutwardVel: number
+  private declare OutwardVel: number
   /** Affects emitter vel. inherited by particles. */
-  private readonly VelInheritFactor: number
+  private declare readonly VelInheritFactor: number
   /** Millisecond emitter remainder. */
   private EmitRemain = 0
   /** Previous quaternion and origin (for interpolation). */
-  private PrevQ: Quaternion
+  private declare PrevQ: Quaternion
   private readonly PrevOrig = new Vector3()
   /** Is the emitter currently Active? */
   private Active = false
   /** Has it been rendered before? */
   private FirstTime = true
   /** Particles left to emit, and all of them; 0 is without end */
-  private ParticlesLeft: number
-  private readonly MaxParticles: number
+  private declare ParticlesLeft: number
+  private declare readonly MaxParticles: number
   /** Completed Emissions */
   private IsComplete = false
   private IsInScene = false
   /** All that Scale got, for copies */
   private Scaling = 1
-  private readonly Buffer: ParticleBufferClass
+  private declare readonly Buffer: ParticleBufferClass
 
   constructor(src: ParticleEmitterDefClass | ParticleEmitterClass) {
     super(src instanceof ParticleEmitterClass ? src : null)

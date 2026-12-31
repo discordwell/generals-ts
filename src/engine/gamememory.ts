@@ -23,7 +23,7 @@ class MemoryPoolBlob<T> {
   /** The blocks given back, the last one on top. */
   readonly m_freeBlocks: T[] = []
   /** How many blocks nobody has had yet. */
-  m_newBlocks: number
+  declare m_newBlocks: number
   constructor(totalBlocksInBlob: number) { this.m_newBlocks = totalBlocksInBlob }
   hasAnyFreeBlocks(): boolean { return this.m_freeBlocks.length > 0 || this.m_newBlocks > 0 }
 }
@@ -32,10 +32,10 @@ export interface MemoryPoolObject { m_owningBlob: MemoryPoolBlob<unknown> | null
 
 /** A block keeps what lies in it after freeBlock; whoever gets it next has to set every field. */
 export class MemoryPool<T extends MemoryPoolObject> {
-  private readonly m_blobs: MemoryPoolBlob<T>[]
-  private m_firstBlobWithFreeBlocks: MemoryPoolBlob<T> | null
-  private readonly m_create: () => T
-  private readonly m_overflowAllocationCount: number
+  private declare readonly m_blobs: MemoryPoolBlob<T>[]
+  private declare m_firstBlobWithFreeBlocks: MemoryPoolBlob<T> | null
+  private declare readonly m_create: () => T
+  private declare readonly m_overflowAllocationCount: number
 
   constructor(create: () => T, initialAllocationCount: number, overflowAllocationCount: number) {
     this.m_create = create

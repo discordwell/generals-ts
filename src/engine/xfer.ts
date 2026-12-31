@@ -42,8 +42,8 @@ export function refTo<O extends object, K extends keyof O>(object: O, key: K): R
   return new FieldRef(object, key)
 }
 class FieldRef<O extends object, K extends keyof O> implements Ref<O[K]> {
-  readonly object: O
-  readonly key: K
+  declare readonly object: O
+  declare readonly key: K
   constructor(object: O, key: K) {
     this.object = object
     this.key = key
@@ -417,6 +417,7 @@ export abstract class Xfer {
 
   /** See the top of this file. */
   xferUser(data: ArrayBufferView, dataSize: number): void {
+    if (data instanceof Uint8Array && data.length === dataSize) return this.xferImplementation(data, dataSize)
     if (data instanceof Float32Array) {
       const bits = new Uint32Array(data.buffer, data.byteOffset, data.length)
       for (let i = 0; i < data.length; i++) if (data[i] !== data[i]) bits[i] = NAN_BITS
@@ -441,10 +442,10 @@ export const XferDisk = { files: new StoredFiles() }
 
 /** As much of the C library's FILE as the xfers need, held in memory. */
 export class XferFile {
-  readonly name: string
-  readonly written: boolean
-  data: Uint8Array
-  length: number
+  declare readonly name: string
+  declare readonly written: boolean
+  declare data: Uint8Array
+  declare length: number
   position = 0
 
   private constructor(name: string, written: boolean, data: Uint8Array) {

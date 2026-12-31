@@ -25,16 +25,16 @@ import { DX8Wrapper, SortingRendererClass, type DX8TextureCategoryClass, type Me
  * DX8 wrapper.
  */
 export class DX8PolygonRendererClass {
-  private readonly mmc: MeshModelClass
-  private texture_category: DX8TextureCategoryClass | null
+  private declare readonly mmc: MeshModelClass
+  private declare texture_category: DX8TextureCategoryClass | null
   /** absolute index of index 0 for our parent mesh */
-  private readonly index_offset: number
-  private readonly index_count: number
+  private declare readonly index_offset: number
+  private declare readonly index_count: number
   /** relative index of the first vertex our polys reference */
   private min_vertex_index = 0
   /** range to the last vertex our polys reference */
   private vertex_index_range = 0
-  private readonly pass: number
+  private declare readonly pass: number
 
   constructor(index_count: number, mmc: MeshModelClass, tex_cat: DX8TextureCategoryClass, index_offset: number, pass: number) {
     this.mmc = mmc

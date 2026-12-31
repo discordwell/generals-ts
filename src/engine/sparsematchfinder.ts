@@ -40,7 +40,7 @@ export const SparseMatchFinderFlags_NoCopy = 1 << 0
  * remembered entries of the template it came from, so a template that a map changes could go on with old weapons, depending on what had been looked up before.
  */
 export class SparseMatchFinder<MATCHABLE extends Matchable<BITSET>, BITSET extends BitFlags> {
-  readonly FLAGS: number
+  declare readonly FLAGS: number
   /** By a sum over the bits, then one after the other. The C++ has a tree here and only ever looks up in it. */
   private readonly m_bestMatches = new Map<number, Match<MATCHABLE>>()
 

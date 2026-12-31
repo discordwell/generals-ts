@@ -51,7 +51,7 @@ const error = (name: ErrorName, what = ''): Error => new Error(what ? `${name}: 
 
 /** `cause` is what the C++ loses here: the error inside the block. */
 export class INIException extends Error {
-  mFailureMessage: string
+  declare mFailureMessage: string
   constructor(errorMessage: string, cause?: unknown) {
     super(errorMessage, { cause })
     this.mFailureMessage = errorMessage
@@ -351,7 +351,7 @@ export class INI {
       this.m_lineNum++
     }
     const line = this.m_bufferBytes.subarray(0, length)
-    this.m_buffer = String.fromCharCode(...line)
+    this.m_buffer = String.fromCharCode.apply(null, line as unknown as number[])
 
     if (INIFile.s_xfer !== null) INIFile.s_xfer.xferUser(line, length)
   }

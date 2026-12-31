@@ -7,16 +7,16 @@ const BASIS = 2166136261 | 0
 export class XferJudge extends Xfer {
   private sum = BASIS
   private detail = false
-  private readonly file: number
+  private declare readonly file: number
   private text = ''
   private draws: string[] = []
-  private readonly first: number
-  private readonly last: number
-  private readonly every: number
-  private readonly from: number
-  private readonly client: boolean
-  private readonly countClient: boolean
-  private readonly view: Snapshot | null
+  private declare readonly first: number
+  private declare readonly last: number
+  private declare readonly every: number
+  private declare readonly from: number
+  private declare readonly client: boolean
+  private declare readonly countClient: boolean
+  private declare readonly view: Snapshot | null
 
   /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game, and `view` in every frame. */
   constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false, view: Snapshot | null = null) {

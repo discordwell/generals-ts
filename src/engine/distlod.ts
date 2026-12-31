@@ -25,7 +25,7 @@ import { HLodClass, PrototypeClass, PrototypeLoaderClass, WW3DAssetManager, type
 
 /** Levels of detail that change with the distance, obsolete. */
 export class DistLODPrototypeClass extends PrototypeClass {
-  private readonly Definition: W3dDistLOD
+  private declare readonly Definition: W3dDistLOD
   constructor(def: W3dDistLOD) {
     super()
     this.Definition = def

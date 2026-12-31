@@ -82,7 +82,7 @@ export class CountermeasuresBehavior extends UpdateModule implements UpgradeMux,
   /** countermeasures in the world */
   m_counterMeasures: ObjectID[] = []
   /** number of countermeasures that can be launched to divert missiles */
-  m_availableCountermeasures: number
+  declare m_availableCountermeasures: number
   /** number of countermeasures currently able to divert missiles */
   m_activeCountermeasures = 0
   /** number of missiles that have been diverted to countermeasures */

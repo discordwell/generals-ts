@@ -70,9 +70,9 @@ export class SpecialPowerReadyTimerType {
 
 class ClosestKindOfData {
   // In
-  m_setKindOf: KindOfMaskType
-  m_clearKindOf: KindOfMaskType
-  m_source: Object
+  declare m_setKindOf: KindOfMaskType
+  declare m_clearKindOf: KindOfMaskType
+  declare m_source: Object
 
   // Out
   m_closest: Object | null = null

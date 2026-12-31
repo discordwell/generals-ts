@@ -31,11 +31,11 @@ import type { Vector3 } from './vector3.ts'
 export class RayCollisionTestClass {
   readonly Ray = new LineSegClass()
   /** The caller's own. */
-  Result: CastResultStruct
-  CollisionType: number
+  declare Result: CastResultStruct
+  declare CollisionType: number
   CollidedRenderObj: RenderObjClass | null = null
-  CheckTranslucent: boolean
-  CheckHidden: boolean
+  declare CheckTranslucent: boolean
+  declare CheckHidden: boolean
 
   constructor(ray: LineSegClass, res: CastResultStruct, collision_type?: number, check_translucent?: boolean, check_hidden?: boolean)
   /** The same test in another coordinate system, with the same result. */

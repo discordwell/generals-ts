@@ -89,7 +89,7 @@ export class DDSFileClass {
   private FullHeight = 0
   private FullDepth = 0
   private MipLevels = 0
-  private ReductionFactor: number
+  private declare ReductionFactor: number
   private DDSMemory: Uint8Array | null = null
   private Format: WW3DFormat = WW3D_FORMAT_UNKNOWN
   private Type: DDSType = DDSType.DDS_TEXTURE
@@ -97,7 +97,7 @@ export class DDSFileClass {
   private LevelOffsets: number[] | null = null
   private CubeFaceSize = 0
   private SurfaceDesc = { Size: 0, Height: 0, Width: 0, Depth: 0, MipMapCount: 0 }
-  private file: Uint8Array | null
+  private declare file: Uint8Array | null
 
   constructor(file: Uint8Array | null, reduction_factor: number) {
     this.ReductionFactor = reduction_factor

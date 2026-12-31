@@ -23,8 +23,8 @@ import { GameMessageArgumentDataType, type GameMessage } from './all.ts'
 /** So many arguments of one type, one behind the other. */
 export class GameMessageParserArgumentType {
   m_next: GameMessageParserArgumentType | null = null
-  m_type: GameMessageArgumentDataType
-  m_argCount: number
+  declare m_type: GameMessageArgumentDataType
+  declare m_argCount: number
 
   constructor(type: GameMessageArgumentDataType, argCount: number) {
     this.m_type = type

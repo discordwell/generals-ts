@@ -56,7 +56,7 @@ export class W3DProjectileStreamDrawModuleData extends ModuleData {
 
 /** Draws the projectiles that a ProjectileStreamUpdate follows as one stream. */
 export class W3DProjectileStreamDraw extends DrawModule {
-  m_texture: TextureClass | null
+  declare m_texture: TextureClass | null
   /** Persist, so I can ensure they live a full cycle, and minimize re-creates by holding on */
   m_allLines: (SegmentedLineClass | null)[] = new Array(MAX_PROJECTILE_STREAM).fill(null)
   m_linesValid = 0

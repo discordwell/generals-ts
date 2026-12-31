@@ -27,8 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS,
-} from './all.ts'
+  XferMode, XferType, RTS, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -188,7 +187,7 @@ function isReallyClose(a: Coord3D, b: Coord3D): boolean {
 // scratch objects of Path::computePointOnPath
 const toPos = new Coord2D()
 const segmentDirNorm = new Coord2D()
-const segmentLengthRef = ref(0)
+const segmentLengthRef = realRef()
 const pointOnPath = new Coord3D()
 const offset = new Coord2D()
 const tryPos = new Coord3D()
@@ -1112,21 +1111,46 @@ function octileDistance(start: PathfindCell, finish: PathfindCell): number {
   return COST_ORTHOGONAL * Math.max(dy, dx) + (COST_DIAGONAL - COST_ORTHOGONAL) * Math.min(dy, dx)
 }
 
+/** Not in the C++: the small fields of all cells that are made at once, side by side in memory. Whoever goes over many cells asks here and touches no cell. */
+export class PathfindCellBlock {
+  declare readonly m_type: Uint8Array
+  declare readonly m_flags: Uint8Array
+  declare readonly m_connectsToLayer: Uint8Array
+  /** 14 bits */
+  declare readonly m_zone: Uint16Array
+  constructor(count: number) {
+    this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
+    this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
+    this.m_connectsToLayer = new Uint8Array(count).fill(PathfindLayerEnum.LAYER_INVALID)
+    this.m_zone = new Uint16Array(count)
+  }
+}
+
 export class PathfindCell {
   m_info: PathfindCellInfo | null = null
+  declare readonly m_block: PathfindCellBlock
+  /** its place in the block */
+  declare readonly m_index: number
   // What stands here, a second time for the repaired path finding, which needs no info for it.
   m_obstacleID: ObjectID = ObjectID.INVALID_ID
   m_blockedByAlly: boolean = false
   m_obstacleIsFence: boolean = false
   m_obstacleIsTransparent: boolean = false
-  m_zone: number = 0 // 14 bits
   m_aircraftGoal: boolean = false
   m_pinched: boolean = false
-  m_type: PathfindCell_CellType = PathfindCell_CellType.CELL_CLEAR
-  m_flags: PathfindCell_CellFlags = PathfindCell_CellFlags.NO_UNITS
-  m_connectsToLayer: PathfindLayerEnum = PathfindLayerEnum.LAYER_INVALID
   m_layer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
-  constructor() {}
+  get m_type(): PathfindCell_CellType { return this.m_block.m_type[this.m_index] as PathfindCell_CellType }
+  set m_type(type: PathfindCell_CellType) { this.m_block.m_type[this.m_index] = type }
+  get m_flags(): PathfindCell_CellFlags { return this.m_block.m_flags[this.m_index] as PathfindCell_CellFlags }
+  set m_flags(flags: PathfindCell_CellFlags) { this.m_block.m_flags[this.m_index] = flags }
+  get m_connectsToLayer(): PathfindLayerEnum { return this.m_block.m_connectsToLayer[this.m_index]! }
+  set m_connectsToLayer(layer: PathfindLayerEnum) { this.m_block.m_connectsToLayer[this.m_index] = layer }
+  get m_zone(): number { return this.m_block.m_zone[this.m_index]! }
+  set m_zone(zone: number) { this.m_block.m_zone[this.m_index] = zone }
+  constructor(block: PathfindCellBlock, index: number) {
+    this.m_block = block
+    this.m_index = index
+  }
   /** Reset the cell to default values */
   reset(): void {
     this.m_type = PathfindCell_CellType.CELL_CLEAR
@@ -1736,13 +1760,18 @@ function resolveZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint16Arra
   // We have two zones being combined now. Keep the lower zone.
   srcZone = zoneEquivalency[srcZone]!
   targetZone = zoneEquivalency[targetZone]!
+  if (srcZone === targetZone && zoneEquivalency[srcZone] === srcZone) return // the loop would write what is there
   let finalZone
+  let lowest
   if (targetZone < srcZone) {
     finalZone = zoneEquivalency[targetZone]!
+    lowest = targetZone
   } else {
     finalZone = zoneEquivalency[srcZone]!
+    lowest = srcZone
   }
-  for (i = 0; i < sizeOfZE; i++) {
+  // The C++ begins at 0. No zone stands for a higher one, so that neither of the two occurs before its own place.
+  for (i = lowest; i < sizeOfZE; i++) {
     const ze = zoneEquivalency[i]
     if (ze === targetZone || ze === srcZone) {
       zoneEquivalency[i] = finalZone
@@ -1769,12 +1798,13 @@ function flattenZones(zoneArray: Uint16Array, zoneHierarchical: Uint16Array, siz
   }
 }
 
-function applyZone(targetCell: PathfindCell, sourceCell: PathfindCell, zoneEquivalency: Uint16Array, sizeOfZE: Int): void {
-  const srcZone = zoneEquivalency[sourceCell.getZone()]!
-  const targetZone = zoneEquivalency[targetCell.getZone()]!
+/** The cells are places in `zones`, the m_zone of their block. */
+function applyZone(zones: Uint16Array, targetCell: Int, sourceCell: Int, zoneEquivalency: Uint16Array, sizeOfZE: Int): void {
+  const srcZone = zoneEquivalency[zones[sourceCell]!]!
+  const targetZone = zoneEquivalency[zones[targetCell]!]!
 
   if (targetZone === 0) {
-    targetCell.setZone(srcZone)
+    zones[targetCell] = srcZone & 0x3fff
     return
   }
   if (targetZone === srcZone) {
@@ -1795,7 +1825,8 @@ function applyBlockZone(targetCell: PathfindCell, sourceCell: PathfindCell, zone
 /** new PathfindCell[count] */
 function newCells(count: number): PathfindCell[] {
   const cells: PathfindCell[] = []
-  for (let i = 0; i < count; i++) cells.push(new PathfindCell())
+  const block = new PathfindCellBlock(count)
+  for (let i = 0; i < count; i++) cells.push(new PathfindCell(block, i))
   return cells
 }
 
@@ -2260,13 +2291,14 @@ export class ZoneBlock {
   blockCalculateZones(map: PathfindCell[][], layers: PathfindLayer[], bounds: IRegion2D): void {
     let i, j
     this.m_cellOrigin.set(bounds.lo)
+    const zones = map[0]![0]!.m_block.m_zone
+    const column = map[0]!.length
     let minZone = map[bounds.lo.x]![bounds.lo.y]!.getZone()
     let maxZone = minZone
 
     for (j = bounds.lo.y; j <= bounds.hi.y; j++) {
       for (i = bounds.lo.x; i <= bounds.hi.x; i++) {
-        const cell = map[i]![j]!
-        const zone = cell.getZone()
+        const zone = zones[i * column + j]!
         if (minZone > zone) minZone = zone
         if (maxZone < zone) maxZone = zone
       }
@@ -2288,7 +2320,8 @@ export class ZoneBlock {
 
     for (j = bounds.lo.y; j <= bounds.hi.y; j++) {
       for (i = bounds.lo.x; i <= bounds.hi.x; i++) {
-        if (i > bounds.lo.x && map[i]![j]!.getZone() !== map[i - 1]![j]!.getZone()) {
+        const cell = i * column + j
+        if (i > bounds.lo.x && zones[cell] !== zones[cell - column]) {
           if (waterGround(map[i]![j]!, map[i - 1]![j]!)) {
             applyBlockZone(map[i]![j]!, map[i - 1]![j]!, this.m_groundWaterZones!, this.m_firstZone, this.m_numZones)
           }
@@ -2302,7 +2335,7 @@ export class ZoneBlock {
             applyBlockZone(map[i]![j]!, map[i - 1]![j]!, this.m_crusherZones!, this.m_firstZone, this.m_numZones)
           }
         }
-        if (j > bounds.lo.y && map[i]![j]!.getZone() !== map[i]![j - 1]!.getZone()) {
+        if (j > bounds.lo.y && zones[cell] !== zones[cell - 1]) {
           if (waterGround(map[i]![j]!, map[i]![j - 1]!)) {
             applyBlockZone(map[i]![j]!, map[i]![j - 1]!, this.m_groundWaterZones!, this.m_firstZone, this.m_numZones)
           }
@@ -2564,6 +2597,10 @@ export class PathfindZoneManager {
     const xCount = ((globalBounds.hi.x - globalBounds.lo.x + 1 + PathfindZoneManager_ZONE_BLOCK_SIZE - 1) / PathfindZoneManager_ZONE_BLOCK_SIZE) | 0
     const yCount = ((globalBounds.hi.y - globalBounds.lo.y + 1 + PathfindZoneManager_ZONE_BLOCK_SIZE - 1) / PathfindZoneManager_ZONE_BLOCK_SIZE) | 0
 
+    // Of the cells of the map, and the distance of a cell from its neighbour to the left.
+    const { m_type: types, m_zone: zones, m_connectsToLayer: connects } = map[0]?.[0]?.m_block ?? new PathfindCellBlock(0) // a map that is not there has no cells
+    const column = map[0]?.length ?? 0
+
     const bounds = scratchBounds
     let xBlock, yBlock
     for (xBlock = 0; xBlock < xCount; xBlock++) {
@@ -2581,25 +2618,25 @@ export class PathfindZoneManager {
         this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(false)
         for (j = bounds.lo.y; j <= bounds.hi.y; j++) {
           for (i = bounds.lo.x; i <= bounds.hi.x; i++) {
-            const cell = map[i]![j]!
-            cell.setZone(0)
+            const cell = i * column + j
+            zones[cell] = 0
 
             if (i > bounds.lo.x) {
-              if (map[i]![j]!.getType() === map[i - 1]![j]!.getType()) {
-                applyZone(map[i]![j]!, map[i - 1]![j]!, zoneEquivalency, this.m_maxZone)
+              if (types[cell] === types[cell - column]) {
+                applyZone(zones, cell, cell - column, zoneEquivalency, this.m_maxZone)
               }
             }
             if (j > bounds.lo.y) {
-              if (map[i]![j]!.getType() === map[i]![j - 1]!.getType()) {
-                applyZone(map[i]![j]!, map[i]![j - 1]!, zoneEquivalency, this.m_maxZone)
+              if (types[cell] === types[cell - 1]) {
+                applyZone(zones, cell, cell - 1, zoneEquivalency, this.m_maxZone)
               }
             }
-            if (cell.getZone() === 0) {
-              cell.setZone(this.m_maxZone)
+            if (zones[cell] === 0) {
+              zones[cell] = this.m_maxZone & 0x3fff
               this.m_maxZone++
               if (RTS.GENERALS && this.m_maxZone >= maxZones) break
             }
-            if (cell.getConnectLayer() > PathfindLayerEnum.LAYER_GROUND) {
+            if (connects[cell]! > PathfindLayerEnum.LAYER_GROUND) {
               this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(true)
             }
           }
@@ -2626,15 +2663,17 @@ export class PathfindZoneManager {
     }
 
     // Now map the zones in the map back into the collapsed zones.
-    j = globalBounds.lo.y
-    while (j <= globalBounds.hi.y) {
-      i = globalBounds.lo.x
-      while (i <= globalBounds.hi.x) {
-        const cell = map[i]![j]!
-        cell.setZone(collapsedZones[cell.getZone()]!)
-        ++i
+    // Here and in the last walk over the map the C++ goes along the rows. That comes to the same, since of two zones that meet the lower one stays, and along
+    // the columns the cells lie one behind the other in memory.
+    i = globalBounds.lo.x
+    while (i <= globalBounds.hi.x) {
+      j = globalBounds.lo.y
+      while (j <= globalBounds.hi.y) {
+        const cell = i * column + j
+        zones[cell] = collapsedZones[zones[cell]!]! & 0x3fff
+        ++j
       }
-      ++j
+      ++i
     }
 
     i = 0
@@ -2692,68 +2731,72 @@ export class PathfindZoneManager {
     }
 
     const maxZone = this.m_maxZone
-    j = globalBounds.lo.y
-    while (j <= globalBounds.hi.y) {
-      i = globalBounds.lo.x
-      while (i <= globalBounds.hi.x) {
-        const r_thisCell = map[i]![j]!
+    i = globalBounds.lo.x
+    while (i <= globalBounds.hi.x) {
+      j = globalBounds.lo.y
+      while (j <= globalBounds.hi.y) {
+        const cell = i * column + j
 
-        if (r_thisCell.getConnectLayer() > PathfindLayerEnum.LAYER_GROUND && r_thisCell.getType() === PathfindCell_CellType.CELL_CLEAR) {
-          const layer = layers[r_thisCell.getConnectLayer()]!
-          resolveZones(r_thisCell.getZone(), layer.getZone(), hierarchicalZones, maxZone)
+        if (connects[cell]! > PathfindLayerEnum.LAYER_GROUND && types[cell] === PathfindCell_CellType.CELL_CLEAR) {
+          const layer = layers[connects[cell]!]!
+          resolveZones(zones[cell]!, layer.getZone(), hierarchicalZones, maxZone)
         }
 
-        if (i > globalBounds.lo.x && r_thisCell.getZone() !== map[i - 1]![j]!.getZone()) {
-          const r_leftCell = map[i - 1]![j]!
+        if (i > globalBounds.lo.x && zones[cell] !== zones[cell - column]) {
+          const left = cell - column
 
-          if (RTS.GENERALS) this.combineZones(r_thisCell, r_leftCell)
-          else if (r_thisCell.getType() === r_leftCell.getType()) applyZone(r_thisCell, r_leftCell, hierarchicalZones, maxZone) //if this is true, skip all the ones below
+          if (RTS.GENERALS) this.combineZones(map[i]![j]!, map[i - 1]![j]!)
+          else if (types[cell] === types[left]) applyZone(zones, cell, left, hierarchicalZones, maxZone) //if this is true, skip all the ones below
           else {
+            const r_thisCell = map[i]![j]!
+            const r_leftCell = map[i - 1]![j]!
             let notTerrainOrCrusher = true // if this is false, skip the if-else-ladder below
 
             if (terrain(r_thisCell, r_leftCell)) {
-              applyZone(r_thisCell, r_leftCell, terrainZones, maxZone)
+              applyZone(zones, cell, left, terrainZones, maxZone)
               notTerrainOrCrusher = false
             }
 
             if (crusherGround(r_thisCell, r_leftCell)) {
-              applyZone(r_thisCell, r_leftCell, crusherZones, maxZone)
+              applyZone(zones, cell, left, crusherZones, maxZone)
               notTerrainOrCrusher = false
             }
 
             if (notTerrainOrCrusher) {
-              if (waterGround(r_thisCell, r_leftCell)) applyZone(r_thisCell, r_leftCell, groundWaterZones, maxZone)
-              else if (groundRubble(r_thisCell, r_leftCell)) applyZone(r_thisCell, r_leftCell, groundRubbleZones, maxZone)
-              else if (groundCliff(r_thisCell, r_leftCell)) applyZone(r_thisCell, r_leftCell, groundCliffZones, maxZone)
+              if (waterGround(r_thisCell, r_leftCell)) applyZone(zones, cell, left, groundWaterZones, maxZone)
+              else if (groundRubble(r_thisCell, r_leftCell)) applyZone(zones, cell, left, groundRubbleZones, maxZone)
+              else if (groundCliff(r_thisCell, r_leftCell)) applyZone(zones, cell, left, groundCliffZones, maxZone)
             }
           }
         }
 
-        if (j > globalBounds.lo.y && r_thisCell.getZone() !== map[i]![j - 1]!.getZone()) {
-          const r_topCell = map[i]![j - 1]!
+        if (j > globalBounds.lo.y && zones[cell] !== zones[cell - 1]) {
+          const top = cell - 1
 
-          if (RTS.GENERALS) this.combineZones(r_thisCell, r_topCell)
-          else if (r_thisCell.getType() === r_topCell.getType()) applyZone(r_thisCell, r_topCell, hierarchicalZones, maxZone)
+          if (RTS.GENERALS) this.combineZones(map[i]![j]!, map[i]![j - 1]!)
+          else if (types[cell] === types[top]) applyZone(zones, cell, top, hierarchicalZones, maxZone)
           else {
+            const r_thisCell = map[i]![j]!
+            const r_topCell = map[i]![j - 1]!
             // Here the C++ does not skip the ladder below for terrain and crushers. None of the three holds then: one cell is an obstacle and the other clear.
             if (terrain(r_thisCell, r_topCell)) {
-              applyZone(r_thisCell, r_topCell, terrainZones, maxZone)
+              applyZone(zones, cell, top, terrainZones, maxZone)
             }
 
             if (crusherGround(r_thisCell, r_topCell)) {
-              applyZone(r_thisCell, r_topCell, crusherZones, maxZone)
+              applyZone(zones, cell, top, crusherZones, maxZone)
             }
 
-            if (waterGround(r_thisCell, r_topCell)) applyZone(r_thisCell, r_topCell, groundWaterZones, maxZone)
-            else if (groundRubble(r_thisCell, r_topCell)) applyZone(r_thisCell, r_topCell, groundRubbleZones, maxZone)
-            else if (groundCliff(r_thisCell, r_topCell)) applyZone(r_thisCell, r_topCell, groundCliffZones, maxZone)
+            if (waterGround(r_thisCell, r_topCell)) applyZone(zones, cell, top, groundWaterZones, maxZone)
+            else if (groundRubble(r_thisCell, r_topCell)) applyZone(zones, cell, top, groundRubbleZones, maxZone)
+            else if (groundCliff(r_thisCell, r_topCell)) applyZone(zones, cell, top, groundCliffZones, maxZone)
           }
         }
 
-        ++i
+        ++j
       }
 
-      ++j
+      ++i
     }
 
     //FLATTEN HIERARCHICAL ZONES
@@ -2779,12 +2822,12 @@ export class PathfindZoneManager {
   }
   /** What calculateZones of Generals does with two neighbours: it asks for all six kinds, where Zero Hour stops at the first. */
   private combineZones(cell: PathfindCell, other: PathfindCell): void {
-    if (cell.getType() === other.getType()) applyZone(cell, other, this.m_hierarchicalZones!, this.m_maxZone)
-    if (waterGround(cell, other)) applyZone(cell, other, this.m_groundWaterZones!, this.m_maxZone)
-    if (groundRubble(cell, other)) applyZone(cell, other, this.m_groundRubbleZones!, this.m_maxZone)
-    if (groundCliff(cell, other)) applyZone(cell, other, this.m_groundCliffZones!, this.m_maxZone)
-    if (terrain(cell, other)) applyZone(cell, other, this.m_terrainZones!, this.m_maxZone)
-    if (crusherGround(cell, other)) applyZone(cell, other, this.m_crusherZones!, this.m_maxZone)
+    if (cell.getType() === other.getType()) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_hierarchicalZones!, this.m_maxZone)
+    if (waterGround(cell, other)) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_groundWaterZones!, this.m_maxZone)
+    if (groundRubble(cell, other)) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_groundRubbleZones!, this.m_maxZone)
+    if (groundCliff(cell, other)) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_groundCliffZones!, this.m_maxZone)
+    if (terrain(cell, other)) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_terrainZones!, this.m_maxZone)
+    if (crusherGround(cell, other)) applyZone(cell.m_block.m_zone, cell.m_index, other.m_index, this.m_crusherZones!, this.m_maxZone)
   }
   getEffectiveZone(acceptableSurfaces: number, crusher: boolean, zone: number): number {
     if (zone > this.m_maxZone) {
@@ -3013,7 +3056,7 @@ const bridgeToNdx = new ICoord2D()
 const tightenPos = new Coord3D()
 
 class ExamineCellsStruct {
-  theLoco!: LocomotorSet
+  declare theLoco: LocomotorSet
   centerInCell: boolean = false
   isHuman: boolean = false
   isCrusher: boolean = false
@@ -3024,8 +3067,8 @@ class ExamineCellsStruct {
 const examineCells = new ExamineCellsStruct()
 
 class MADStruct {
-  obj: Object
-  ignoreID: ObjectID
+  declare obj: Object
+  declare ignoreID: ObjectID
   constructor(obj: Object, ignoreID: ObjectID) {
     this.obj = obj
     this.ignoreID = ignoreID
@@ -3042,7 +3085,7 @@ const groundCells = new GroundCellsStruct()
 
 class TightenPathStruct {
   obj: Object | null = null
-  locomotorSet!: LocomotorSet
+  declare locomotorSet: LocomotorSet
   layer: PathfindLayerEnum = 0
   radius: number = 0
   center: boolean = false
@@ -6495,6 +6538,15 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return true
   }
+  /** Not in the C++: are all these cells on the map, and empty? Nearly always they are, and this finds it out without a look at the cells themselves. */
+  private isNobodyOnGround(fromX: number, fromY: number, toX: number, toY: number): boolean {
+    const { lo, hi } = this.m_extent
+    if (fromX < lo.x || fromY < lo.y || toX > hi.x + 1 || toY > hi.y + 1) return false
+    const flags = this.m_blockOfMapCells![0]!.m_block.m_flags
+    const height = hi.y + 1
+    for (let i = fromX; i < toX; i++) for (let j = i * height + fromY, end = i * height + toY; j < end; j++) if (flags[j] !== PathfindCell_CellFlags.NO_UNITS) return false
+    return true
+  }
   /**
    * Checks to see if obj can move through the pathfind cell at x,y.
    * Returns false if there are other units already there.
@@ -6511,13 +6563,16 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     let numAlly = 0
 
     if (!obj) return true // not object can move there.
+
+    let numCellsAbove = info.radius
+    if (info.centerInCell) numCellsAbove++
+    if (info.layer <= PathfindLayerEnum.LAYER_GROUND && this.isNobodyOnGround(info.cell.x - info.radius, info.cell.y - info.radius, info.cell.x + numCellsAbove, info.cell.y + numCellsAbove)) return true
+
     let ignoreId: ObjectID = ObjectID.INVALID_ID
     if (obj.getAIUpdateInterface()) {
       ignoreId = obj.getAIUpdateInterface()!.getIgnoredObstacleID()
     }
 
-    let numCellsAbove = info.radius
-    if (info.centerInCell) numCellsAbove++
     for (let i = info.cell.x - info.radius; i < info.cell.x + numCellsAbove; i++) {
       for (let j = info.cell.y - info.radius; j < info.cell.y + numCellsAbove; j++) {
         const cell = this.getCell(info.layer, i, j)

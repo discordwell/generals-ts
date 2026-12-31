@@ -98,8 +98,8 @@ export const INT_TO_REAL = (x: Int): Real => fround(x)
 
 /** real-valued range defined by low and high values */
 export class RealRange {
-  lo: Real
-  hi: Real
+  declare lo: Real
+  declare hi: Real
 
   constructor(lo: Real = 0, hi: Real = 0) {
     this.lo = lo
@@ -119,8 +119,8 @@ export class RealRange {
 }
 
 export class Coord2D {
-  x: Real
-  y: Real
+  declare x: Real
+  declare y: Real
 
   constructor(x: Real = 0, y: Real = 0) {
     this.x = x
@@ -183,8 +183,8 @@ export class Coord2D {
 }
 
 export class ICoord2D {
-  x: Int
-  y: Int
+  declare x: Int
+  declare y: Int
 
   constructor(x: Int = 0, y: Int = 0) {
     this.x = x
@@ -222,9 +222,9 @@ export class ICoord2D {
 }
 
 export class Coord3D {
-  x: Real
-  y: Real
-  z: Real
+  declare x: Real
+  declare y: Real
+  declare z: Real
 
   constructor(x: Real = 0, y: Real = 0, z: Real = 0) {
     this.x = x
@@ -286,9 +286,9 @@ export class Coord3D {
 }
 
 export class ICoord3D {
-  x: Int
-  y: Int
-  z: Int
+  declare x: Int
+  declare y: Int
+  declare z: Int
 
   constructor(x: Int = 0, y: Int = 0, z: Int = 0) {
     this.x = x
@@ -522,9 +522,9 @@ export class IRegion3D {
 
 /** range between 0 and 1. The arithmetic that the reference has added is left out. */
 export class RGBColor {
-  red: Real
-  green: Real
-  blue: Real
+  declare red: Real
+  declare green: Real
+  declare blue: Real
 
   constructor(red: Real = 0, green: Real = 0, blue: Real = 0) {
     this.red = red
@@ -547,10 +547,10 @@ export class RGBColor {
 
 /** range between 0 and 255 */
 export class RGBAColorInt {
-  red: UnsignedInt
-  green: UnsignedInt
-  blue: UnsignedInt
-  alpha: UnsignedInt
+  declare red: UnsignedInt
+  declare green: UnsignedInt
+  declare blue: UnsignedInt
+  declare alpha: UnsignedInt
 
   constructor(red: UnsignedInt = 0, green: UnsignedInt = 0, blue: UnsignedInt = 0, alpha: UnsignedInt = 0) {
     this.red = red

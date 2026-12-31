@@ -30,7 +30,7 @@ export type LightClass_FlagsType = (typeof LightClass_FlagsType)[keyof typeof Li
 
 /** A light is not drawn. It registers itself with its scene. */
 export class LightClass extends RenderObjClass {
-  protected Type: LightClass_LightType
+  protected declare Type: LightClass_LightType
   protected Flags = 0
   protected CastShadows = false
   protected Intensity = 1

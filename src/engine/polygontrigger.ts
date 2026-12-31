@@ -36,7 +36,7 @@ export class WaterHandle {
 export class PolygonTrigger extends Snapshot {
   m_nextPolygonTrigger: PolygonTrigger | null = null // linked list.
   m_triggerName = '' // The name of this polygon area.
-  m_triggerID: number // Unique int id for the trigger.
+  declare m_triggerID: number // Unique int id for the trigger.
   readonly m_waterHandle = new WaterHandle() // handle to use this polygon as a water table
   m_points: ICoord3D[] | null = null // Points that are the polygon.
   m_numPoints = 0 // Num points in m_points.

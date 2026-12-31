@@ -59,9 +59,9 @@ const pixelRegion = new IRegion2D()
 
 export class MetaEventTranslator extends GameMessageTranslator {
   /** really a MappableKeyType */
-  m_lastKeyDown: number
+  declare m_lastKeyDown: number
   /** really a MappableKeyModState */
-  m_lastModState: number
+  declare m_lastModState: number
   m_mouseDownPosition: ICoord2D[] = Array.from({ length: NUM_MOUSE_BUTTONS }, () => new ICoord2D())
   m_nextUpShouldCreateDoubleClick: boolean[] = Array.from({ length: NUM_MOUSE_BUTTONS }, () => false)
 

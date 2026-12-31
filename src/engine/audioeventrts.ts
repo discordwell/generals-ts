@@ -35,7 +35,7 @@ export class AudioEventRTS {
   m_killThisHandle: number = 0
 
   /** This should correspond with an entry in Dialog.ini, Speech.ini, or Audio.ini */
-  m_eventName: string
+  declare m_eventName: string
   /** This is the filename that should be used during the attack. */
   m_attackName: string = ''
   /** This is the filename that should be used during the decay. */
@@ -549,7 +549,7 @@ export class AudioEventRTS {
 }
 
 export class DynamicAudioEventRTS {
-  m_event: AudioEventRTS
+  declare m_event: AudioEventRTS
   constructor(a: AudioEventRTS | null = null) {
     this.m_event = a ? a.clone() : new AudioEventRTS()
   }

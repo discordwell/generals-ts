@@ -59,7 +59,7 @@ const mult = ref(0)
 
 /** One model as it was when the player saw it last. */
 class W3DRenderObjectSnapshot extends Snapshot {
-  m_robj: RenderObjClass
+  declare m_robj: RenderObjClass
   /** snapshot of next render object belonging to same drawable */
   m_next: W3DRenderObjectSnapshot | null = null
 

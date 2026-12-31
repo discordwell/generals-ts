@@ -49,10 +49,10 @@ function bitCount(w: number): number {
  * `clear(const BitFlags&)`, which takes them away. The operator `=` is therefore `assign`.
  */
 export class BitFlags {
-  readonly NUMBITS: number
-  readonly s_bitNameList: readonly string[]
+  declare readonly NUMBITS: number
+  declare readonly s_bitNameList: readonly string[]
   /** 64 bits a word in the reference, so always an even number of these. */
-  readonly m_bits: Int32Array
+  declare readonly m_bits: Int32Array
 
   constructor(NUMBITS: number, s_bitNameList: readonly string[]) {
     this.NUMBITS = NUMBITS
@@ -66,7 +66,7 @@ export class BitFlags {
 
   /** operator= */
   assign(that: this): this {
-    this.m_bits.set(that.m_bits)
+    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w] = that.m_bits[w]!
     return this
   }
 
@@ -130,7 +130,7 @@ export class BitFlags {
   }
 
   clear(): void {
-    this.m_bits.fill(0)
+    for (let w = 0; w < this.m_bits.length; w++) this.m_bits[w] = 0
   }
 
   countIntersection(that: this): number {

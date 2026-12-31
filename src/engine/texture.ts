@@ -56,20 +56,20 @@ const sd = new SurfaceClass_SurfaceDescription()
 const Is_DXT = (format: WW3DFormat): boolean => format >= Format.WW3D_FORMAT_DXT1 && format <= Format.WW3D_FORMAT_DXT5
 
 export abstract class TextureBaseClass extends RefCountClass {
-  MipLevelCount: number
+  declare MipLevelCount: number
   protected Initialized = false
   protected IsLightmap = false
   protected IsCompressionAllowed = false
   protected IsProcedural = false
-  protected IsReducible: boolean
-  protected Width: number
-  protected Height: number
+  protected declare IsReducible: boolean
+  protected declare Width: number
+  protected declare Height: number
   /** Direct3D texture object */
   private D3DTexture: IDirect3DBaseTexture8 | null = null
   private Name = ''
   private FullPath = ''
   // Support for self-managed textures
-  private readonly Pool: number
+  private declare readonly Pool: number
   private Dirty = false
 
   constructor(width: number, height: number, mip_level_count: number = MIP_LEVELS_ALL, pool: number = POOL_MANAGED, _rendertarget = false, reducible = true) {
@@ -148,9 +148,9 @@ export abstract class TextureBaseClass extends RefCountClass {
 }
 
 export class TextureClass extends TextureBaseClass {
-  protected TextureFormat: WW3DFormat
+  protected declare TextureFormat: WW3DFormat
   /** legacy */
-  protected readonly Filter: TextureFilterClass
+  protected declare readonly Filter: TextureFilterClass
 
   /** Create texture with desired height, width and format. */
   constructor(width: number, height: number, format: WW3DFormat, mip_level_count?: number, pool?: number, rendertarget?: boolean, allow_reduction?: boolean)
@@ -279,7 +279,7 @@ export class TextureClass extends TextureBaseClass {
 
 /** depth stencil texture */
 export class ZTextureClass extends TextureBaseClass {
-  private DepthStencilTextureFormat: WW3DZFormat
+  private declare DepthStencilTextureFormat: WW3DZFormat
 
   constructor(width: number, height: number, zformat: WW3DZFormat, mip_level_count: number = MIP_LEVELS_ALL, pool: number = POOL_MANAGED) {
     super(width, height, mip_level_count, pool, false, false)

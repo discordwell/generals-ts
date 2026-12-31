@@ -306,7 +306,7 @@ export class TransitionDamageFX extends DamageModule {
    * we keep a record of attached particle system so we can detach and kill them when we want to.
    * The rows are parts of one piece of memory, as in the C++: from the first row on all are saved.
    */
-  m_particleSystemID: Uint32Array[]
+  declare m_particleSystemID: Uint32Array[]
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

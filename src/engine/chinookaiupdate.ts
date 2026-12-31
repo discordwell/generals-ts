@@ -159,7 +159,7 @@ class ChinookHeadOffMapState extends State {
 
 class ChinookTakeoffOrLandingState extends State {
   m_destLoc = new Coord3D()
-  m_landing: boolean
+  declare m_landing: boolean
 
   constructor(machine: StateMachine, landing: boolean) {
     super(machine, 'ChinookTakeoffOrLandingState')

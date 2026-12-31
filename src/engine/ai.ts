@@ -78,7 +78,7 @@ export class AISideInfo {
 
 export class AISideBuildList {
   /** Name of the faction. */
-  m_side: string
+  declare m_side: string
   /** Build list for the faction. */
   m_buildList: BuildListInfo | null = null
   m_next: AISideBuildList | null = null
@@ -261,7 +261,7 @@ export class TAiData extends Snapshot {
 
 /** Several of the usual filters in one, for speed: live enemies that are on the map if we are. */
 class PartitionFilterLiveMapEnemies extends PartitionFilter {
-  readonly m_obj: Object
+  declare readonly m_obj: Object
 
   constructor(obj: Object) {
     super()
@@ -280,7 +280,7 @@ class PartitionFilterLiveMapEnemies extends PartitionFilter {
 }
 
 class PartitionFilterWithinAttackRange extends PartitionFilter {
-  readonly m_obj: Object
+  declare readonly m_obj: Object
 
   constructor(obj: Object) {
     super()
@@ -315,12 +315,12 @@ const REPULSOR_VISIBLE = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS
 
 /** The AI system. This includes the behaviors of all game entities, pathfinding, etc. */
 export class AI extends SubsystemInterface implements Snapshot {
-  m_pathfinder: Pathfinder | null
+  declare m_pathfinder: Pathfinder | null
   m_groupList: (AIGroup | null)[] = []
   /** The data in use. Behind it, by m_next, stands what it overrides. */
-  m_aiData: TAiData | null
+  declare m_aiData: TAiData | null
   m_nextGroupID: number = 0
-  m_nextFormationID: FormationID
+  declare m_nextFormationID: FormationID
 
   constructor() {
     super()

@@ -145,15 +145,15 @@ const edge2 = new Vector3()
  */
 class W3DShadowGeometryMesh {
   /** index of this mesh within hlod robj, or -1 if the robj is the mesh */
-  readonly m_meshRobjIndex: Int
+  declare readonly m_meshRobjIndex: Int
   /** array of vertices, of the mesh */
-  readonly m_verts: Float32Array
+  declare readonly m_verts: Float32Array
   /** array of 3 vertex indices per face, of the mesh */
-  readonly m_polygons: Uint16Array
+  declare readonly m_polygons: Uint16Array
   /** number of polygons in source geometry */
-  readonly m_numPolygons: Int
+  declare readonly m_numPolygons: Int
   /** array of parent vertex indices for each vertex. */
-  readonly m_parentVerts: Uint16Array
+  declare readonly m_parentVerts: Uint16Array
   /** array of face normals: x,y,z of each */
   m_polygonNormals: Float32Array | null = null
   /** the neighbor info indexed by polygon id: a PolyNeighbor of each */

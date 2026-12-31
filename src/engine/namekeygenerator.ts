@@ -128,7 +128,7 @@ export const KEYNAME = (nk: NameKeyType): string => G.TheNameKeyGenerator!.keyTo
 /** A name that gets its number when it is first asked for, and keeps it. This is also what `static NameKeyType key = NAMEKEY("...")` inside a function of the C++ does. */
 export class StaticNameKey {
   m_key: NameKeyType = NameKeyType.NAMEKEY_INVALID
-  readonly m_name: string
+  declare readonly m_name: string
 
   constructor(p: string) {
     this.m_name = p

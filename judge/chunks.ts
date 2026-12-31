@@ -49,7 +49,7 @@ class Bytes {
 
 class Tasks {
   at = 0
-  data: Buffer
+  declare data: Buffer
   constructor(data: Buffer) { this.data = data }
   u8(): number { return this.data[this.at++]! }
   u16(): number { this.at += 2; return this.data.readUInt16LE(this.at - 2) }

@@ -68,7 +68,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
   m_burnedEndFrame = 0
   m_damageEndFrame = 0
   m_audioHandle = 0
-  m_flameDamageLimit: number
+  declare m_flameDamageLimit: number
   m_lastFlameDamageDealt = 0
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {

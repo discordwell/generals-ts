@@ -20,6 +20,7 @@
 // The destructors that only free memory are left out. DataChunkOutput writes in its destructor, so its destroy() has to be called.
 
 import { CompressionManager } from '../formats/compression.ts'
+import { text } from '../formats/struct.ts'
 import { Dict } from './dict.ts'
 import { Dict_DataType, type NameKeyType } from './enums.ts'
 import { G } from './globals.ts'
@@ -164,9 +165,7 @@ function writeChars(out: OutputStream, s: string, len: number): void {
 function readChars(file: InputStream, len: number): string {
   const chars = new Uint8Array(len)
   file.read(chars, len)
-  let s = ''
-  for (let i = 0; i < len && chars[i]; i++) s += String.fromCharCode(chars[i]!)
-  return s
+  return text(chars)
 }
 
 // ----------------------------------------------------------- table of contents
@@ -313,7 +312,7 @@ class TemporaryFile implements OutputStream {
 
 /** Data is kept back until destroy(). Then the table of contents is written and the data after it. */
 export class DataChunkOutput {
-  m_pOut: OutputStream // The actual output stream.
+  declare m_pOut: OutputStream // The actual output stream.
   m_tmp_file = new TemporaryFile()
   m_contents = new DataChunkTableOfContents() // table of contents of data chunk types
   m_chunkStack: OutputChunk | null = null // current stack of open data chunks
@@ -456,7 +455,7 @@ export type DataChunkParserPtr = (file: DataChunkInput, info: DataChunkInfo, use
 
 export class UserParser {
   next: UserParser | null = null
-  parser: DataChunkParserPtr // the user parsing function
+  declare parser: DataChunkParserPtr // the user parsing function
   label = '' // the data chunk label to match
   parentLabel = '' // the parent chunk's label (the scope)
   userData: unknown = null // user data pointer
@@ -470,9 +469,9 @@ export class UserParser {
 const CHUNK_HEADER_BYTES = 4
 
 export class DataChunkInput {
-  m_file: ChunkInputStream // input file stream
+  declare m_file: ChunkInputStream // input file stream
   m_contents = new DataChunkTableOfContents() // table of contents of data chunk types
-  m_fileposOfFirstChunk: number // seek position of first data chunk
+  declare m_fileposOfFirstChunk: number // seek position of first data chunk
   m_parserList: UserParser | null = null // list of all registered parsers for this input stream
   m_chunkStack: InputChunk | null = null // current stack of open data chunks
 

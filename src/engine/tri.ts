@@ -102,7 +102,7 @@ export function Point_In_Triangle_2D(tri_point0: Vector3, tri_point1: Vector3, t
 /** A triangle of points that somebody else keeps. */
 export class TriClass {
   readonly N = new Vector3()
-  V: [Vector3, Vector3, Vector3]
+  declare V: [Vector3, Vector3, Vector3]
 
   constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3()) { this.V = [v0, v1, v2] }
 

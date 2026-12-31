@@ -231,15 +231,15 @@ export class Particle extends Snapshot {
   m_overallNext: Particle | null = null
   m_overallPrev: Particle | null = null
   /** the particle system this particle belongs to */
-  m_system: ParticleSystem
+  declare m_system: ParticleSystem
   /** each new particle assigned a number one higher than the previous */
   m_personality: number = 0
   /** lifetime of this particle */
-  m_lifetime: number
+  declare m_lifetime: number
   /** lifetime remaining, if zero -> destroy */
-  m_lifetimeLeft: number
+  declare m_lifetimeLeft: number
   /** frame this particle was created */
-  m_createTimestamp: number
+  declare m_createTimestamp: number
   /** next index into key array */
   m_alphaTargetKey: number = 1
   /** next index into key array */
@@ -988,7 +988,7 @@ export class ParticleSystemTemplate extends ParticleSystemInfo {
   ]
 
   /** the name of this template */
-  m_name: string
+  declare m_name: string
   /** if non-NULL, use this to create a slave system */
   m_slaveTemplate: ParticleSystemTemplate | null = null
 
@@ -1072,7 +1072,7 @@ export class ParticleSystem extends ParticleSystemInfo {
   /** current count of particles for this system */
   m_particleCount: number = 0
   /** unique id given to this system from the particle system manager */
-  m_systemID: ParticleSystemID
+  declare m_systemID: ParticleSystemID
   /** if non-zero, system is parented to this Drawable */
   m_attachedToDrawableID: DrawableID = DrawableID.INVALID_DRAWABLE_ID
   /** if non-zero, system is parented to this Object */
@@ -1084,11 +1084,11 @@ export class ParticleSystem extends ParticleSystemInfo {
   /** when zero, emit a particle burst */
   m_burstDelayLeft: number = 0
   /** decremented until zero */
-  m_delayLeft: number
+  declare m_delayLeft: number
   /** timestamp when this particle system was (re)started */
-  m_startTimestamp: number
+  declare m_startTimestamp: number
   /** lifetime remaining for entire particle system */
-  m_systemLifetimeLeft: number
+  declare m_systemLifetimeLeft: number
   /** increments each time it is aggigned to each new particle so that each particle gets an ever greater number */
   m_personalityStore: number = 0
   /** For a system that wants to make particles start bigger and bigger.  StartSizeRate */
@@ -1112,7 +1112,7 @@ export class ParticleSystem extends ParticleSystemInfo {
   m_masterSystem: ParticleSystem | null = null
   m_masterSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   /** the template this system was constructed from */
-  m_template: ParticleSystemTemplate
+  declare m_template: ParticleSystemTemplate
   /** if non-NULL, this system is controlled by this particle */
   m_controlParticle: Particle | null = null
   /** if true, the matrix can be ignored */
@@ -1120,7 +1120,7 @@ export class ParticleSystem extends ParticleSystemInfo {
   /** if true, the matrix can be ignored */
   m_isIdentity: boolean = true
   /** System has infinite lifetime */
-  m_isForever: boolean
+  declare m_isForever: boolean
   /** if stopped, do not emit particles */
   m_isStopped: boolean = false
   /** are we destroyed and waiting for particles to die */

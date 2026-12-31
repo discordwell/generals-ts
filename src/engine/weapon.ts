@@ -25,7 +25,7 @@ import {
   AssistedTargetingUpdate, AudioEventRTS, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, DamageInfo, DamageInfoInput, DamageType, DamageTypeFlags, DeathType,
   DistanceCalculationType, type FieldParse, FXList, G, GameLogicRandomValue, GameLogicRandomValueReal, HUGE_DAMAGE_AMOUNT, INI, INILoadType, isNone, KindOfType, LaserUpdate,
   LocomotorSetType, Matrix3D, NameKeyType, NO_MAX_SHOTS_LIMIT, Object, ObjectCreationList, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParticleSystemTemplate,
-  PATHFIND_CELL_SIZE_F, PathfindLayerEnum, PI, ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, ref, refTo,
+  PATHFIND_CELL_SIZE_F, PathfindLayerEnum, PI, ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, realRef, ref, refTo,
   Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
   TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
   VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
@@ -129,8 +129,8 @@ export class WeaponBonusSet {
 
 export class HistoricWeaponDamageInfo {
   /** The time and location this weapon was fired */
-  frame: number
-  location: Coord3D
+  declare frame: number
+  declare location: Coord3D
 
   constructor(f: number, l: Coord3D) {
     this.frame = f
@@ -1153,10 +1153,10 @@ const approachDir = new Coord3D()
 const bridgeInfo = new TBridgeAttackInfo()
 const losOrigin = new Coord3D()
 const losVictimPos = new Coord3D()
-const minPitch = ref(0)
-const maxPitch = ref(0)
-const turretAngle = ref(0)
-const turretPitch = ref(0)
+const minPitch = realRef()
+const maxPitch = realRef()
+const turretAngle = realRef()
+const turretPitch = realRef()
 const attachTransform = new Matrix3D(true)
 const turnAdjustment = new Matrix3D(true)
 const pitchAdjustment = new Matrix3D(true)
@@ -1165,23 +1165,23 @@ const turretRotPos = new Coord3D()
 const turretPitchPos = new Coord3D()
 
 export class Weapon extends Snapshot {
-  m_template: WeaponTemplate
-  m_wslot: WeaponSlotType
-  m_status: WeaponStatus
+  declare m_template: WeaponTemplate
+  declare m_wslot: WeaponSlotType
+  declare m_status: WeaponStatus
   /** UnsignedInt, like the frames below */
-  m_ammoInClip: number
-  m_whenWeCanFireAgain: number
-  m_whenPreAttackFinished: number
-  m_whenLastReloadStarted: number
-  m_lastFireFrame: number
-  m_suspendFXFrame: number
-  m_projectileStreamID: ObjectID
-  m_maxShotCount: number
-  m_curBarrel: number
-  m_numShotsForCurBarrel: number
+  declare m_ammoInClip: number
+  declare m_whenWeCanFireAgain: number
+  declare m_whenPreAttackFinished: number
+  declare m_whenLastReloadStarted: number
+  declare m_lastFireFrame: number
+  declare m_suspendFXFrame: number
+  declare m_projectileStreamID: ObjectID
+  declare m_maxShotCount: number
+  declare m_curBarrel: number
+  declare m_numShotsForCurBarrel: number
   m_scatterTargetsUnused: number[] = []
-  m_pitchLimited: boolean
-  m_leechWeaponRangeActive: boolean
+  declare m_pitchLimited: boolean
+  declare m_leechWeaponRangeActive: boolean
 
   /** The copy constructor is `clone`. */
   constructor(tmpl: WeaponTemplate | null, wslot: WeaponSlotType) {

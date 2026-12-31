@@ -91,7 +91,7 @@ function getPP(id: ObjectID, airfieldPP: Ref<Object | null> | null = null): Park
 }
 
 class PartitionFilterHasParkingPlace extends PartitionFilter {
-  m_id: ObjectID
+  declare m_id: ObjectID
   constructor(id: ObjectID) {
     super()
     this.m_id = id
@@ -130,7 +130,7 @@ function xferVersionOnly(xfer: Xfer): void {
   Failure: no runway clearance
 */
 class JetAwaitingRunwayState extends State {
-  readonly m_landing: Bool
+  declare readonly m_landing: Bool
   constructor(machine: StateMachine | null, landing: Bool) {
     super(machine, 'JetAwaitingRunwayState')
     this.m_landing = landing
@@ -333,7 +333,7 @@ function intersectInfiniteLine2D(ax: Real, ay: Real, ao: Real, cx: Real, cy: Rea
   Failure: we are unable to get on the ground
 */
 class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
-  m_taxiMode: TaxiType
+  declare m_taxiMode: TaxiType
   constructor(machine: StateMachine | null, m: TaxiType) {
     super(machine)
     this.m_taxiMode = m
@@ -497,7 +497,7 @@ class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
 class JetTakeoffOrLandingState extends AIFollowPathState {
   m_maxLift: Real = 0
   m_maxSpeed: Real = 0
-  m_landing: Bool
+  declare m_landing: Bool
   m_landingSoundPlayed: Bool = false
   constructor(machine: StateMachine | null, landing: Bool) {
     super(machine, 'JetTakeoffOrLandingState')
@@ -673,7 +673,7 @@ class HeliTakeoffOrLandingState extends State {
   m_index: Int = 0
   readonly m_parkingLoc = new Coord3D()
   m_parkingOrientation: Real = 0
-  m_landing: Bool
+  declare m_landing: Bool
   constructor(machine: StateMachine | null, landing: Bool) {
     super(machine, 'HeliTakeoffOrLandingState')
     this.m_landing = landing

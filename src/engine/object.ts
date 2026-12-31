@@ -41,8 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo,
-} from './all.ts'
+  XferType, ref, refTo, realRef } from './all.ts'
 
 const fround = Math.fround
 
@@ -137,8 +136,8 @@ export const Object_statics = {
 
 const scratchStatus = new ObjectStatusMaskType()
 const scratchDisabled = new DisabledMaskType()
-const scratchRotation = ref(0)
-const scratchPitch = ref(0)
+const scratchRotation = realRef()
+const scratchPitch = realRef()
 const mapExtent = new Region3D()
 
 function isPosDifferent(a: Coord3D, b: Coord3D): boolean {
@@ -199,13 +198,15 @@ const onePosition: Coord3D[] = []
 const oneTransform: Matrix3D[] = []
 const turretPosition = new Coord3D()
 const bonePosition = new Coord3D()
-const turretRotation = ref(0)
+const turretRotation = realRef()
 const boneOffset = new Matrix3D()
 const turnAdjustment = new Matrix3D()
 const boneLogicTransform = new Matrix3D()
 const worldTransform = new Matrix3D()
 
 export class Object extends Thing implements Snapshot {
+  /** Not in the C++: whether m_disabledMask has a bit set. GameLogic asks it before each update of a module, and here it lies beside what is asked with it. */
+  m_isDisabled = false
   m_id: ObjectID = 0
   m_producerID: ObjectID = 0
   m_builderID: ObjectID = 0
@@ -214,7 +215,7 @@ export class Object extends Thing implements Snapshot {
   m_next: Object | null = null
   m_prev: Object | null = null
   m_status: ObjectStatusMaskType = new ObjectStatusMaskType()
-  m_geometryInfo: GeometryInfo
+  declare m_geometryInfo: GeometryInfo
   m_group: AIGroup | null = null
   m_partitionLastLook: SightingInfo | null = null
   m_partitionRevealAllLastLook: SightingInfo | null = null
@@ -2715,7 +2716,11 @@ export class Object extends Thing implements Snapshot {
   }
   /** The field itself, where the C++ gives a copy: who changes it, or keeps it while the object lives on, makes a clone(). */
   getDisabledFlags(): DisabledMaskType { return this.m_disabledMask }
-  isDisabled(): boolean { return this.m_disabledMask.any() }
+  isDisabled(): boolean { return this.m_isDisabled }
+  private setInDisabledMask(type: DisabledType, disabled: boolean): void {
+    this.m_disabledMask.set(type, disabled)
+    this.m_isDisabled = this.m_disabledMask.any()
+  }
   clearDisabled(type: DisabledType): boolean {
     if (type < 0 || type >= DisabledType.DISABLED_COUNT) return false
 
@@ -2761,7 +2766,7 @@ export class Object extends Thing implements Snapshot {
     }
 
     this.m_disabledTillFrame[type] = NEVER
-    this.m_disabledMask.set(type, 0)
+    this.setInDisabledMask(type, false)
 
     const myFlagsMinusExceptions = scratchDisabled.assign(this.getDisabledFlags())
     myFlagsMinusExceptions.clearAndSet(DISABLED_EXCEPTIONS, DISABLEDMASK_NONE)
@@ -2814,7 +2819,7 @@ export class Object extends Thing implements Snapshot {
       if (type !== DISABLED_HELD && !this.isDisabledByType(type)) this.pauseAllSpecialPowers(true)
 
       this.m_disabledTillFrame[type] = frame
-      this.m_disabledMask.set(type, frame > G.TheGameLogic!.getFrame())
+      this.setInDisabledMask(type, frame > G.TheGameLogic!.getFrame())
 
       if (this.m_drawable) {
         if (this.isDisabled()) {
@@ -2882,7 +2887,7 @@ export class Object extends Thing implements Snapshot {
       if (this.isDisabledByType(type)) {
         if (now >= this.m_disabledTillFrame[i]!) {
           this.clearDisabled(type) // This will also DECREMENT m_pauseCount in all specialpowers
-          this.m_disabledMask.set(type, 0)
+          this.setInDisabledMask(type, false)
         }
       }
     }
@@ -3283,6 +3288,7 @@ export class Object extends Thing implements Snapshot {
 
     // disabled mask
     this.m_disabledMask.xfer(xfer)
+    this.m_isDisabled = this.m_disabledMask.any()
 
     //New var added for version 2. Determines if the single use command button has been used or not.
     if (xfer.getXferMode() === XferMode.XFER_SAVE || version >= 2) xfer.xferBool(refTo(this, 'm_singleUseCommandUsed'))

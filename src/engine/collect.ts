@@ -140,7 +140,7 @@ export class CollectionClass extends CompositeRenderObjClass {
 }
 
 export class CollectionPrototypeClass extends PrototypeClass {
-  private readonly ColDef: W3dCollection
+  private declare readonly ColDef: W3dCollection
   constructor(def: W3dCollection) {
     super()
     this.ColDef = def

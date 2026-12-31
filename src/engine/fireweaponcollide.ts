@@ -48,7 +48,7 @@ export class FireWeaponCollideModuleData extends CollideModuleData {
 /** Shoot something that collides with me every frame with my weapon */
 export class FireWeaponCollide extends CollideModule {
   m_collideWeapon: Weapon | null = null
-  m_everFired: boolean
+  declare m_everFired: boolean
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

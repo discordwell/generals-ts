@@ -46,7 +46,7 @@ interface Sound {
 
 /** What samples, 3D samples and streams have in common: a place in their sound, which goes on with the clock. */
 abstract class Voice {
-  readonly handle: number
+  declare readonly handle: number
   status = DONE
   volume = 1
   callback: ((handle: number) => void) | null = null
@@ -112,9 +112,9 @@ class Sample3D extends Sample {
 }
 
 class Stream extends Voice {
-  readonly file: File
-  readonly type: string
-  readonly milliseconds: number
+  declare readonly file: File
+  declare readonly type: string
+  declare readonly milliseconds: number
   pan = 0.5
   loops = 1
   constructor(handle: number, file: File, type: string, milliseconds: number) {
@@ -134,9 +134,9 @@ interface Listener {
 }
 
 export class Miles implements MilesSoundSystem {
-  private readonly send: (orders: Orders, transfer: Transferable[]) => void
-  private readonly now: () => number
-  private readonly pieceOf: (file: File) => Blob
+  private declare readonly send: (orders: Orders, transfer: Transferable[]) => void
+  private declare readonly now: () => number
+  private declare readonly pieceOf: (file: File) => Blob
   private readonly voices = new Map<number, Voice>()
   private readonly sounds = new WeakMap<Uint8Array, Sound>()
   private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, face: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 } }

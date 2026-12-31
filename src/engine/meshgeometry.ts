@@ -42,20 +42,20 @@ export class MeshGeometryClass {
   PolyCount = 0
   VertexCount = 0
   /** Three numbers of vertices for each triangle. */
-  Poly: Uint16Array
-  PolySurfaceType: Uint8Array
+  declare Poly: Uint16Array
+  declare PolySurfaceType: Uint8Array
   /** X, Y and Z of each vertex. The arrays are shared by the copies of a mesh until somebody makes them unique. */
-  Vertex: Float32Array
-  VertexNorm: Float32Array
-  VertexShadeIdx: Uint32Array | null
+  declare Vertex: Float32Array
+  declare VertexNorm: Float32Array
+  declare VertexShadeIdx: Uint32Array | null
   /** The bone of each vertex of a skin. */
-  VertexBoneLink: Uint16Array | null
+  declare VertexBoneLink: Uint16Array | null
   BoundBoxMin = new Vector3()
   BoundBoxMax = new Vector3()
   BoundSphereCenter = new Vector3()
   BoundSphereRadius = 1
   /** Shared by the copies too: nobody writes into it. */
-  CullTree: W3dAABTree | null
+  declare CullTree: W3dAABTree | null
 
   constructor(that: MeshGeometryClass | W3dMesh) {
     this.Poly = that.Poly

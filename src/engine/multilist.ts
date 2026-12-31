@@ -89,8 +89,8 @@ export class GenericMultiListClass {
 }
 
 export class GenericMultiListIterator {
-  List: GenericMultiListClass
-  CurNode: MultiListNodeClass
+  declare List: GenericMultiListClass
+  declare CurNode: MultiListNodeClass
 
   constructor(list: GenericMultiListClass) {
     this.List = list

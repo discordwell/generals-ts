@@ -132,7 +132,7 @@ export abstract class TextureMapperClass extends RefCountClass {
   private static Count = 0
   /** Stands for the address of the mapper in the checksum of a material. */
   readonly ID = ++TextureMapperClass.Count
-  protected Stage: number
+  protected declare Stage: number
 
   constructor(stage: number = 0) {
     super()
@@ -188,7 +188,7 @@ export class LinearOffsetTextureMapperClass extends ScaleTextureMapperClass {
   /** Need to store this for copy constructors */
   private readonly StartingUVOffset = new Vector2()
   /** Restrict the offset in a correct manner for clamped textures */
-  protected ClampFix: boolean
+  protected declare ClampFix: boolean
 
   constructor(ini: INIClass, stage: number) {
     super(ini, stage)
@@ -253,9 +253,9 @@ export class GridTextureMapperClass extends TextureMapperClass {
   /** log base 2 of size of the side of the grid */
   private GridWidthLog2 = 0
   /** Last frame to use */
-  private LastFrame: number
+  private declare LastFrame: number
   /** Only affects initialization, but need to store it for copy CTors to work */
-  private Offset: number
+  private declare Offset: number
 
   // Temporal state
   /** used for timing calculations */
@@ -318,7 +318,7 @@ export class GridTextureMapperClass extends TextureMapperClass {
 /** Turns the texture over time */
 export class RotateTextureMapperClass extends ScaleTextureMapperClass {
   private CurrentAngle = 0
-  private RadiansPerMilliSec: number
+  private declare RadiansPerMilliSec: number
   private readonly Center = new Vector2()
   /** Sync time last used to update offset */
   private LastUsedSyncTime = WW3D.Get_Sync_Time()
@@ -399,7 +399,7 @@ export class StepLinearOffsetTextureMapperClass extends ScaleTextureMapperClass 
   /** Size of step */
   private readonly Step = new Vector2()
   /** Steps per millisecond */
-  private StepsPerMilliSec: number
+  private declare StepsPerMilliSec: number
   /** Current step */
   private readonly CurrentStep = new Vector2()
   /** Remainder time */
@@ -407,7 +407,7 @@ export class StepLinearOffsetTextureMapperClass extends ScaleTextureMapperClass 
   /** Sync time last used to update offset */
   private LastUsedSyncTime = WW3D.Get_Sync_Time()
   /** Restrict the offset in a correct manner for clamped textures */
-  private ClampFix: boolean
+  private declare ClampFix: boolean
 
   constructor(ini: INIClass, stage: number) {
     super(ini, stage)
@@ -448,7 +448,7 @@ export class ZigZagLinearOffsetTextureMapperClass extends ScaleTextureMapperClas
   /** Speed of zigzag in units per millisecond */
   private readonly Speed = new Vector2()
   /** Time taken for a period in milliseconds */
-  private Period: number
+  private declare Period: number
   /** Remainder time in milliseconds */
   private Remainder = 0
   /** Sync time last used to update offset */
@@ -509,9 +509,9 @@ export class EnvironmentMapperClass extends TextureMapperClass {
 export class EdgeMapperClass extends TextureMapperClass {
   /** Sync time last used to update offset */
   private LastUsedSyncTime = WW3D.Get_Sync_Time()
-  private VSpeed: number
-  private VOffset: number
-  private UseReflect: boolean
+  private declare VSpeed: number
+  private declare VOffset: number
+  private declare UseReflect: boolean
 
   constructor(ini: INIClass, stage: number) {
     super(stage)
@@ -557,7 +557,7 @@ function World_Matrix(tex_matrix: Matrix4x4, axis: AxisType, del: number, u: num
 }
 
 export abstract class WSEnvMapperClass extends TextureMapperClass {
-  private Axis: AxisType
+  private declare Axis: AxisType
 
   constructor(ini: INIClass, stage: number) {
     super(stage)
@@ -614,7 +614,7 @@ export class ScreenMapperClass extends LinearOffsetTextureMapperClass {
 /** Turns and moves the texture anew with each frame */
 export class RandomTextureMapperClass extends ScaleTextureMapperClass {
   /** frames per millisecond */
-  private FPMS: number
+  private declare FPMS: number
   /** remaining time */
   private Remainder = 0
   private CurrentAngle = 0
@@ -670,8 +670,8 @@ export class BumpEnvTextureMapperClass extends LinearOffsetTextureMapperClass {
   /** Sync time last used to update offset. The base class has one of the same name. */
   private LastUsedSyncTime_BumpEnvTextureMapperClass = WW3D.Get_Sync_Time()
   private CurrentAngle = 0
-  private RadiansPerSecond: number
-  private ScaleFactor: number
+  private declare RadiansPerSecond: number
+  private declare ScaleFactor: number
 
   constructor(ini: INIClass, stage: number) {
     super(ini, stage)
@@ -704,7 +704,7 @@ export class BumpEnvTextureMapperClass extends LinearOffsetTextureMapperClass {
 }
 
 export abstract class GridWSEnvMapperClass extends GridTextureMapperClass {
-  private Axis: AxisType
+  private declare Axis: AxisType
 
   constructor(ini: INIClass, stage: number) {
     super(ini, stage)
