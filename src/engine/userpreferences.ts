@@ -25,6 +25,7 @@ import {
   RULES_LARGE_BATTLES, RULES_ORIGINAL,
   type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, readProRules, ref, strtoul, toLower, trim,
 } from './all.ts'
+import { THEN, type Waiting } from '../net/protocol.ts'
 
 const fround = Math.fround
 
@@ -421,5 +422,15 @@ export class LANPreferences extends GameOptionsPreferences {
   usesSystemMapDir(): boolean {
     const it = this.get('UseSystemMapDir')
     return it === undefined || compareNoCase(it, 'yes') === 0
+  }
+
+  /** How long everybody waits for whoever is gone in a room of this player, or null: the usual. */
+  getWaiting(): Waiting | null {
+    const [, each, inAll, word] = /^(\d{1,3}) (\d{1,4}) (\w+)$/.exec(this.get('Waiting') ?? '') ?? []
+    const then = THEN.find(name => name === word)
+    return then ? { each: Number(each), inAll: Math.min(3600, Number(inAll)), then } : null
+  }
+  setWaiting(wait: Waiting | null): void {
+    this.set('Waiting', wait ? `${wait.each} ${wait.inAll} ${wait.then}` : '')
   }
 }

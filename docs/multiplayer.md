@@ -12,7 +12,7 @@ wait for the slowest. Here a relay stands in the middle.
   what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
-  seconds and a minute. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
+  seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
   him, but not when most machines are too slow. Nobody's time runs while no other player is there.
 - The others can go on sooner when more than half of them want it, after half of the time for once or a third of that for the whole game: so a line that stumbles is no reason. They cannot make anybody lose before his time is up: until then his army
   stands still.
@@ -45,8 +45,8 @@ confirmations of TCP.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
 - **Watching:** who opens the link of a running game, or finds no open slot, or chooses the army "Observer", watches with the original's bar for observers. All see who does. The host can watch too, and so one person can run the games of others. The host
   says how much later those who watch see the game, or that nobody may. They see all of it at that distance, also the end, and then the next game. While the others play they can speak only to each other.
-- **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked within half a minute, and goes on when all have taken it back, or half a minute after the first one has. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
-  him. Of a machine that is only too slow the page says it with a button in the corner, since the game goes on meanwhile. After the score screen the same room is open again.
+- **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked within half a minute, and goes on when all have taken it back, or half a minute after the first one has. When somebody is missing for longer than a moment the original's window says who, for how long he is still waited for, what happens then, and has the
+  button to go on without him. Of a machine that is only too slow the page says the same in the corner, since the game goes on meanwhile. There it also says that a computer still has the player's own army; when he has it back a line says so. After the score screen the same room is open again.
 - **Recordings** of games against others stay, each under a name that says when it was, who played and who has won, with everybody who was there until the end. Whoever gets the file sees the same game. The score screen says who has won, too. Whoever [hosts](hosting.md) gets one of each game by himself.
 - **What is said is what counts.** What a player has chosen changes nothing any more once he is ready: when anything that has been agreed on changes, all have to say again that they are. Random sides, colors and places come from a number that the relay draws at the start.
 - **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
@@ -155,6 +155,22 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 | - this one himself |  | 0, 0 | 0.0 | 0.8, 3.2 | yes |
 
 <!-- judge/net.ts to here -->
+
+How long the others wait depends on how many there are. `node judge/net.ts --crowd 16/10/60` plays an hour with 16 players whose lines break off three times an hour, for 1 to 120 seconds, and with 10 seconds each time and 60 in the whole game:
+
+| Players | Each time, in all, s | The game stands still in an hour, s | A computer takes over from a player in an hour, times |
+|---|---|---|---|
+| 2 | 30, 180 | 49 | 0.5 |
+| 8 | 30, 180 | 391 | 1.4 |
+| 16 | 30, 180 | 685 | 1.1 |
+| 16 | 10, 60 | 327 | 1.7 |
+| 16 | 5, 30 | 188 | 2.3 |
+| 32 | 30, 180 | 1156 | 0.8 |
+| 32 | 10, 60 | 567 | 1.6 |
+| 32 | 5, 30 | 321 | 1.9 |
+| 64 | 30, 180 | 1864 | 0.7 |
+| 64 | 10, 60 | 959 | 1.4 |
+| 64 | 5, 30 | 558 | 1.6 |
 
 ## Tried by robots
 

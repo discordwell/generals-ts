@@ -29,6 +29,7 @@ import type { GameFile } from './folders.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { sendRecording } from './recording.ts'
+import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
@@ -239,8 +240,8 @@ function tellRoom(): void {
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const now: InRoom = {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
-    watch: room ? room.watch : 0, isHost: room != null && room.me === room.host,
-    slow: isPlaying && room ? G.TheLAN!.getSlow() : [],
+    watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
+    slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
@@ -253,6 +254,7 @@ function tellRoom(): void {
 
 link.on<number>('without', slot => G.TheLAN?.RequestGoOnWithout(slot))
 link.on<number | null>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
+link.on<Waiting | null>('wait', wait => G.TheLAN?.RequestWaiting(wait))
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
 let settings = ORIGINAL

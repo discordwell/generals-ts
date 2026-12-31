@@ -20,6 +20,9 @@
 //   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
 //   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for
+//   --tired 1:40+60   from second 40 on each frame takes player 1 at least 80 milliseconds, for 60 seconds
+//   --wait 30/180/computer   how long everybody waits for somebody each time and in the whole game, and what happens then: THEN in src/net/protocol.ts. Without it the usual
+//   --teams           those with even numbers against the others
 //   --patience 5      seconds after which the others want to go on without somebody who is gone
 //   --pace 0.1        how often each does something, 3 times a second. Each time some orders
 //   --single          over one WebSocket and not over several side by side
@@ -45,6 +48,7 @@ import { nodeFolder, textFile } from '../judge/disk.ts'
 import type { PlayerOptions, Report, Saying } from '../judge/netplayer.ts'
 import { Network, type Line } from './netns.ts'
 import { Rooms } from './relay/rooms.ts'
+import { THEN, type Waiting } from '../src/net/protocol.ts'
 import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -55,7 +59,7 @@ const PORT = 8000
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
-  snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
@@ -112,6 +116,8 @@ if (values.relay) {
 // A game
 
 interface Scene {
+  /** Else --seconds. */
+  seconds?: number
   lines: string
   in?: string
   computers?: string
@@ -121,6 +127,9 @@ interface Scene {
   snip?: string
   slower?: string
   least?: string
+  tired?: string
+  wait?: string
+  isTeams?: boolean
   patience?: string
   map?: string
   leave?: string
@@ -166,9 +175,26 @@ const SCENES: { [name: string]: Scene } = {
   'too slow': { lines: '50/0,50/0', least: '1:50' },
   eight: { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,light,light,light,light,light,light,node', watch: '30' },
   'eight engines': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', watch: '30' },
+  'gone for 20 s': { lines: '50/0,50/0,50/0', cut: '1:30+20', patience: '600' },
+  'gone for 40 s': { lines: '50/0,50/0,50/0', cut: '1:30+40', patience: '600' },
+  'gone for 200 s': { lines: '50/0,50/0', cut: '1:30+200', patience: '600', seconds: 270 },
+  'gone again and again': { lines: '50/0,50/0,50/0', cut: '1:20+20,1:50+20,1:80+20,1:110+20,1:140+20', patience: '600', wait: '30/60/computer', seconds: 180 },
+  'back while the computer takes over': { lines: '50/0,50/0', cut: '1:20+31,1:60+32,1:100+33', patience: '600', seconds: 150 },
+  'slow for a while': { lines: '50/0,50/0,50/0', tired: '1:30+70', patience: '600', seconds: 150 },
+  'tournament, gone for 80 s': { lines: '50/0,50/0,50/0', cut: '1:20+80', patience: '30', wait: '60/300/lost' },
+  'teams of two, gone for 40 s': { lines: '50/0,50/0,50/0,50/0', isTeams: true, cut: '1:30+40', patience: '600', wait: '30/180/allies' },
+  'stands still, gone for 40 s': { lines: '50/0,50/0', cut: '1:30+40', patience: '600', wait: '30/180/stands' },
+  'eight in teams, two gone': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,node,node,light', isTeams: true, cut: '1:30+45,3:90+45,2:140+20', patience: '600', seconds: 200 },
   browsers: { lines: '50/1,50/1,50/1,50/1', in: 'chromium,firefox,webkit,node' },
 }
 
+/** Milliseconds for a frame of a machine that is tired. */
+const TIRED = 80
+const waitOf = (text: string | undefined): Waiting | undefined => {
+  if (!text) return undefined
+  const [each, inAll, then] = text.split('/')
+  return { each: Number(each), inAll: Number(inAll), then: THEN.find(name => name === then)! }
+}
 /** Whoever has run no frame for so many milliseconds, when all is over that was to happen, does not come back. */
 const STANDS = 200_000
 const fileName = (name: string): string => name.replace(/\W+/g, '-')
@@ -257,14 +283,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const there = new Set<number>()
     /** How far each one is, and when he said it. */
     const told = lines.map(() => ({ frame: 0, at: performance.now() }))
-    const stream = { settings: '', frames: [] as [number, string | null][][] }
+    const stream = { settings: '', frames: [] as object[][] }
     const start = (who: number): void => {
-      const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false } = scene
+      const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at * 30, until: (tired.at + tired.length) * 30, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -280,7 +306,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'playing') playsAt ||= performance.now()
         else if (saying.kind === 'frame') told[who] = { frame: saying.frame, at: performance.now() }
         else if (saying.kind === 'settings') stream.settings = saying.text
-        else if (saying.kind === 'entries') stream.frames[saying.frame - 1] = saying.entries.map(([slot, bytes]) => [slot, bytes && Buffer.from(bytes).toString('base64')])
+        else if (saying.kind === 'entries') stream.frames[saying.frame - 1] = saying.entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes).toString('base64') })
         else if (saying.kind === 'done') reports[who] = saying.report
         else if (saying.kind === 'closed') console.error(`${name}: the relay has closed the line of ${who}: ${saying.reason}`)
         look()
@@ -344,6 +370,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
     const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' ? [] : [i])), file, i => hasClosed.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
+    const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < last - 60))
+    for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     if (different.length > 0) {
       const kept = join(out, fileName(name))
@@ -400,7 +428,7 @@ const about = ({ scene, players }: Result, i: number): string => {
   const say = (text: string | undefined, words: (event: Event) => string): string => eventsFor(i, text).map(words).join(', ')
   return [
     place, `${delay} ms`, loss !== '0' && `${loss} % lost`, uneven !== '0' && `uneven by ${uneven} ms`, say(scene.cut, ({ length }) => `line broken for ${length} s`), say(scene.reload, () => `page loaded again${Number(scene.patience) > 60 ? ', the others wait for him' : ''}`),
-    say(scene.snip, ({ at }) => `one of three connections ends every ${at} s`), say(scene.slower, () => 'half as fast'), say(scene.least, ({ at }) => `${at} ms a frame`), say(scene.leave, () => 'leaves'), say(scene.close, () => 'closes the page'), isWatching && `comes later and watches${Number(scene.behind) ? `, ${scene.behind} s behind` : ''}`,
+    say(scene.snip, ({ at }) => `one of three connections ends every ${at} s`), say(scene.slower, () => 'half as fast'), say(scene.least, ({ at }) => `${at} ms a frame`), say(scene.tired, ({ length }) => `${TIRED} ms a frame for ${length} s`), say(scene.leave, () => 'leaves'), say(scene.close, () => 'closes the page'), isWatching && `comes later and watches${Number(scene.behind) ? `, ${scene.behind} s behind` : ''}`,
   ].filter(Boolean).join(', ')
 }
 const heldFor = (report: Report | null): string => {
@@ -411,7 +439,9 @@ const heldFor = (report: Report | null): string => {
 const delayOf = (report: Report | null): string => (report?.delays.length ? `${round(middle(report.delays))}, ${round(middle(report.delays, 0.95))}` : '-')
 const stoodOf = (report: Report | null): string => (report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)}` : 'NO END')
 const caughtUpOf = (report: Report | null): string => (report?.caughtUp && report.caughtUp.frames > 100 ? `${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : '')
-const comparedOf = ({ compared, different }: Result): string => (different.length ? `DIFFERENT: ${different.join('; ')}` : `${compared}, no difference`)
+/** "at 61 s 1 computer" */
+const changesOf = ({ players }: Result): string => (players[0]!.report?.changes ?? []).map(({ frame, slot, change }) => `, ${slot} ${change} at ${round(frame / 30)} s`).join('')
+const comparedOf = (result: Result): string => (result.different.length ? `DIFFERENT: ${result.different.join('; ')}` : `${result.compared}, no difference`) + changesOf(result)
 
 const rows = (result: Result): string[] => result.players.map(({ report, up, down }, i) => {
   const { name, relay } = result
@@ -456,14 +486,14 @@ function nightTable(all: Result[]): string {
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
-  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
+  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
   const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(SCENES))
-  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
     if (values.night) console.log(JSON.stringify(scene))
-    const result = await play(name, scene, values.night ? night(Number(values.night)).seconds : undefined)
+    const result = await play(name, scene, scene.seconds)
     writeFileSync(join(out, `${fileName(name)}.json`), JSON.stringify(result))
     console.log(rows(result).join('\n'))
     if (result.different.length) process.exitCode = 1

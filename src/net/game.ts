@@ -229,7 +229,7 @@ export class Game {
       if (others.filter(isAgainst).length * 2 <= others.length) return
     }
     seat.isLetGo = true
-    player.letGoAt = player.connection || player.waitedInAll >= this.wait.inAll ? now : -Infinity
+    player.letGoAt = !player.isWaitedFor || player.waitedInAll >= this.wait.inAll ? now : -Infinity
     seat.asksPause = player.isWaitedFor = false
     this.add({ slot: seat.place, change: this.isFinal ? 'stands' : this.wait.then })
     this.forgetVotes(player)

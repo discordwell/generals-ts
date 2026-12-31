@@ -11,6 +11,8 @@ export interface Lobby extends Line {
   readonly closed: Closed | null
   /** The room at the start of the game whose frames come, the same for all. Null until they come. */
   readonly setup: Room | null
+  /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
+  readonly speed: number
   /** Nothing comes from the relay any more, and the line tries again. */
   readonly isLost: boolean
   /** Frames that have run here, and that the relay has closed. */

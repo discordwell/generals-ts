@@ -18,12 +18,11 @@
 
 // Translated to TypeScript and changed: DisconnectMenu.cpp and DisconnectMenu.h, DisconnectWindow.cpp, and the two functions of DisconnectManager.cpp that say which row belongs to which slot.
 //
-// Left out: what the original says of the machine that passes the packets on, and that a player is out when his time is up. Here nobody is out unless the others say so.
-// The room (room.ts) says for whom the others wait, and hears the votes.
+// Left out: what the original says of the machine that passes the packets on. The room (room.ts) says for whom the others wait, for how long and what happens then, and hears the votes.
 
 import {
   G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, HideDiplomacy,
-  HideInGameChat, HideQuitMenu, NAMEKEY, type WindowLayout, WindowMsgHandledType, trim,
+  HideInGameChat, HideQuitMenu, NAMEKEY, type WindowLayout, WindowMsgHandledType, ref, trim,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -51,6 +50,7 @@ export class DisconnectMenu {
     HideQuitMenu()
     ShowDisconnectWindow()
     for (const name of ['StaticPacketRouterTimeout', 'StaticPacketRouterTimeoutLabel']) windowOf(name)?.winHide(true)
+    if (!this.m_isVisible) for (let row = 1; row <= ROWS; row++) widen(windowOf(`StaticPlayer${row}Timeout`))
     this.m_isVisible = true
   }
 
@@ -61,8 +61,8 @@ export class DisconnectMenu {
 
   isScreenVisible(): boolean { return this.m_isVisible }
 
-  /** Those for whom the others wait: since how many seconds, and how many want to go on without them. */
-  setPlayers(players: readonly { slot: number; name: string; seconds: number; votes: number; isVoted: boolean }[]): void {
+  /** Those for whom the others wait: for how long yet and what happens then, and how many want to go on without them. */
+  setPlayers(players: readonly { slot: number; name: string; time: string; votes: number; isVoted: boolean }[]): void {
     this.m_slots.length = 0
     for (let row = 1; row <= ROWS; row++) {
       const player = players[row - 1]
@@ -71,7 +71,7 @@ export class DisconnectMenu {
       if (!player) continue
       this.m_slots.push(player.slot)
       GadgetStaticTextSetText(windowOf(`StaticPlayer${row}Name`), player.name)
-      GadgetStaticTextSetText(windowOf(`StaticPlayer${row}Timeout`), String(player.seconds))
+      GadgetStaticTextSetText(windowOf(`StaticPlayer${row}Timeout`), player.time)
       GadgetStaticTextSetText(windowOf(`StaticPlayer${row}Votes`), String(player.votes))
       button?.winEnable(!player.isVoted)
     }
@@ -88,6 +88,13 @@ export class DisconnectMenu {
     const slot = this.m_slots[row]
     if (slot !== undefined) G.TheLAN?.RequestGoOnWithout(slot)
   }
+}
+
+/** The original has only the seconds there. */
+function widen(control: GameWindow | null): void {
+  const width = ref(0), height = ref(0)
+  control?.winGetSize(width, height)
+  control?.winSetSize(width.value * 3, height.value)
 }
 
 /** Show the Disconnect Screen */

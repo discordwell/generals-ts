@@ -52,8 +52,10 @@ export interface Waiting {
   then: (typeof THEN)[number]
 }
 export const TOURNAMENT: Waiting = { each: 60, inAll: 300, then: 'lost' }
-/** What holds when the host has not said anything else. Where many wait for one, they wait less. */
-export const usualWaiting = (players: number): Waiting => ({ ...(players < 16 ? { each: 30, inAll: 180 } : { each: 10, inAll: 60 }), then: 'computer' })
+/** What holds when the host has not said anything else. The more there are who wait for one, and of whom one may be gone, the shorter it is: docs/multiplayer.md has the measurements. */
+export const usualWaiting = (players: number): Waiting => ({ ...(players < 16 ? { each: 30, inAll: 180 } : players < 32 ? { each: 10, inAll: 60 } : { each: 5, inAll: 30 }), then: 'computer' })
+/** How a player reads them. */
+export const THEN_WORDS: Readonly<Record<Waiting['then'], string>> = { computer: 'Computer', lost: 'Defeat', allies: 'Allies', stands: 'Stand still' }
 export const isSameWaiting = (a: Waiting, b: Waiting): boolean => a.each === b.each && a.inAll === b.inAll && a.then === b.then
 
 export interface Seat {

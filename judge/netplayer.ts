@@ -4,8 +4,8 @@
  */
 import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
-import { BRIDGED, type FrameEntry, type LineEvent } from '../src/net/line.ts'
-import { GAME, type Room, SLOTS } from '../src/net/protocol.ts'
+import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
+import { GAME, type Room, SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
@@ -43,12 +43,18 @@ export interface PlayerOptions {
   detail?: string
   /** So many times as long as here takes each frame of the logic, */
   slower: number
-  /** and at least so many milliseconds. */
+  /** and at least so many milliseconds, */
   least: number
+  /** and so many from one frame to another. */
+  tired?: { from: number; until: number; least: number }
   /** Seconds that he waits for somebody who is gone before he wants to go on without him. */
   patience: number
   /** He makes the room: so many seconds later those who watch see the game. */
   watch: number
+  /** He makes the room: how long everybody waits. Else it is as usual. */
+  wait?: Waiting | undefined
+  /** Who sits in an even slot plays against the others. */
+  isTeams?: boolean
   /** In this frame he leaves the game. */
   leaves?: number
   /** From this frame on he asks for a pause, for so many seconds. */
@@ -73,6 +79,8 @@ export interface Report {
   thought: number
   /** Milliseconds from the start of the map until he was with the others, and how many frames he had to catch up. */
   caughtUp: { ms: number; frames: number } | null
+  /** What the relay has said of the players in the frames. */
+  changes: ({ frame: number } & FrameChange)[]
   /** The frame in which the relay saw a difference. */
   differs: number | null
   /** He has left the game before its end. */
@@ -86,7 +94,7 @@ export interface Report {
 
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'settings'; text: string }
-  | { kind: 'entries'; frame: number; entries: [slot: number, bytes: number[] | null][] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
@@ -116,8 +124,9 @@ class Measured extends Client {
 }
 
 /** The same on all machines: only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
-function settingsOf(setup: Room, { isGenerals, isLarge, proRules }: PlayerOptions): string {
-  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,-1` : 'X'))
+function settingsOf(setup: Room, { isGenerals, isLarge, proRules, isTeams }: PlayerOptions): string {
+  const team = (slot: number): number => (isTeams ? slot % 2 : -1)
+  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,${team(i)},1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,${team(i)}` : 'X'))
   const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${proRules ? `P${proRules}:` : ''};`
   return isGenerals ? map + players : `US=1;${map}SR=0;SC=${setup.values.get('cash')};O=N;${players}`
 }
@@ -133,7 +142,7 @@ function gameOf(settings: string): SkirmishGameInfo {
 
 /** The engine has to stand already, but for a light one. */
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
-  const { people, computers, every, detail, pace, seed, slower, least, patience, leaves = Infinity } = options
+  const { people, computers, every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity } = options
   let { last } = options
   let sent = 0, got = 0
   const connect = (options.isSingle ? webSocket : abreast)(options.address)
@@ -167,6 +176,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers) })
         line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash) })
         line.tell({ kind: 'watch', seconds: options.watch })
+        if (options.wait) line.tell({ kind: 'wait', wait: options.wait })
         say({ kind: 'code', code: room.code })
       } else say({ kind: 'in the room' })
     }
@@ -185,14 +195,14 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const settings = settingsOf(line.setup, options)
   if (options.isLight) line.loaded(100)
   else startNetworkGame(gameOf(settings), slot, line)
-  if (options.keeps) {
-    say({ kind: 'settings', text: settings })
-    const take = line.take.bind(line)
-    line.take = frame => {
-      const entries = take(frame)
-      if (entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => [entry.slot, 'bytes' in entry ? [...entry.bytes] : null]) })
-      return entries
-    }
+  const changes: Report['changes'] = []
+  if (options.keeps) say({ kind: 'settings', text: settings })
+  const take = line.take.bind(line)
+  line.take = frame => {
+    const entries = take(frame)
+    for (const entry of entries ?? []) if ('change' in entry) changes.push({ frame, ...entry })
+    if (options.keeps && entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: [...entry.bytes] }) })
+    return entries
   }
   const network = G.TheNetwork
   let dump = null as XferNetwork | null, person = null as Person | null
@@ -258,7 +268,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       line.ran(frame + 1, null)
     }
     const took = performance.now() - begun
-    const rest = Math.max(took * (slower - 1), least - took)
+    const rest = Math.max(took * (slower - 1), (tired && frame >= tired.from && frame < tired.until ? tired.least : least) - took)
     for (const until = performance.now() + rest; performance.now() < until;);
     times.push(took + Math.max(0, rest))
     frame = network ? logic.getFrame() : frame + 1
@@ -313,7 +323,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
           isDone = true
           letGo(now)
           say({ kind: 'done', report: {
-            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, differs, hasLeft, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, changes, differs, hasLeft, roundTrip: Math.round(line.roundTrip), orders, sent, got,
           } })
         }
         if (hasLeft) for (;; await breathe(10)) line.step()

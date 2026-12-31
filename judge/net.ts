@@ -3,6 +3,7 @@
  *
  *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes. With --write the rows of the usual line go into docs/multiplayer.md
  *   node judge/net.ts --random 1000 [--seed 1]                    so many short games in which anything happens at any time: afterwards all have the same frames, and nobody stands still
+ *   node judge/net.ts --crowd 16/10/60 [--seed 1]                 an hour with 16 players whose lines break off again and again, who wait 10 seconds each time and 60 in the whole game: how long they stand still
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -211,6 +212,36 @@ function many(count: number, first: number): void {
   if (faults > 0) process.exitCode = 1
 }
 
+/** Each line breaks off three times an hour, for 1 to 120 seconds. */
+function crowd(players: number, wait: Waiting, seed: number): void {
+  const world = new World(seed), random = dice(seed + 7), relay = new Relay(world.bytes)
+  runRelay(world, relay)
+  const minutes = 60, end = minutes * MINUTE, robots: Robot[] = []
+  const pause = (): number => -Math.log(1 - random()) * 20 * MINUTE
+  for (let index = 0, code = ''; index < players; ++index) {
+    const breaks: [number, number][] = []
+    for (let at = MINUTE + pause(); at < end - MINUTE; at += pause()) breaks.push([at, at += SECOND * 120 ** random()])
+    const kind = { roundTrip: 30 + random() * 150, loss: 0.005, jitter: 10, sockets: 3, breaks }
+    const client = new Client({ connect: line(world, relay, kind, `${index >> 3}`), code, token: world.bytes(16), name: `${index}`, now: () => world.now, life: index })
+    robots.push(new Robot(world, client, { picture: 33, frame: 6 }, 60))
+    world.runTo(world.now + SECOND)
+    if (index > 0) continue
+    code = client.room!.code
+    client.tell({ kind: 'slots', count: players })
+    client.tell({ kind: 'wait', wait })
+    world.runTo(world.now + SECOND)
+  }
+  world.runTo(world.now + 3 * SECOND)
+  for (const { client } of robots.slice(1)) client.ready()
+  world.runTo(world.now + 2 * SECOND)
+  robots[0]!.client.tell({ kind: 'start' })
+  world.runTo(end)
+  const taken = Math.max(...robots.map(({ changes }) => changes.filter(({ change }) => change === 'computer').length))
+  const frame = difference(robots)
+  console.log(`| ${players} | ${wait.each}, ${wait.inAll} | ${Math.round(part(robots.map(({ held }) => held), 0.5) / SECOND)} | ${(taken / players).toFixed(1)} |${frame === null ? '' : ` DIFFERENT in frame ${frame}`}`)
+  if (frame !== null) process.exitCode = 1
+}
+
 /** Letters that are well formed and make no sense. */
 function nonsense(world: World, game: number): UpLetter {
   const number = (most: number): number => Math.floor(world.random() * (most + 1))
@@ -281,9 +312,13 @@ function attack(count: number, seed: number): void {
 }
 const NONSENSE = ['noise', 'spoilt', 'cut off', 'nonsense']
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, random: { type: 'string' }, write: { type: 'boolean', default: false } } })
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, crowd: { type: 'string' }, random: { type: 'string' }, write: { type: 'boolean', default: false } } })
 if (values.random) many(Number(values.random), Number(values.seed))
 else if (values.attack) attack(Number(values.attack), Number(values.seed))
+else if (values.crowd) {
+  const [players = 16, each = 10, inAll = 60] = values.crowd.split('/').map(Number)
+  crowd(players, { each, inAll, then: 'computer' }, Number(values.seed))
+}
 else {
   const rows = ['| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |', '|---|---|---|---|---|---|']
   console.log(rows.join('\n'))

@@ -23,13 +23,13 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
-import type { LineEvent } from '../net/line.ts'
+import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat } from '../net/protocol.ts'
+import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -120,6 +120,11 @@ export class LANRoom {
   private m_returnedAt = -Infinity
   /** Since when the clock stands still for a slot, or 0. */
   private readonly m_missingSince = new Array<number>(SLOTS).fill(0)
+  /** For how many milliseconds the others still wait for a slot: what the relay has said last, and since then the time runs here. */
+  private readonly m_left = new Array<number>(SLOTS).fill(0)
+  private m_countedAt = 0
+  /** What this player's army does without him, or null. */
+  private m_without: 'computer' | 'stands' | null = null
   private m_gameStartTime = 0
   private m_gameStartSeconds = 0
 
@@ -153,6 +158,7 @@ export class LANRoom {
 
     const old = this.m_room
     this.m_room = room
+    this.countDown(old !== room)
     if (!this.m_isShown) {
       this.m_isShown = true
       this.fillGame(room)
@@ -178,6 +184,26 @@ export class LANRoom {
       this.ResetGameStartTimer()
       this.RequestGameStart()
     }
+  }
+
+  private countDown(isNews: boolean): void {
+    const now = Clock.timeGetTime(), passed = now - this.m_countedAt
+    this.m_countedAt = now
+    for (const { place, left } of this.m_room!.seats) if (place < SLOTS) this.m_left[place] = isNews ? left : this.m_left[place]! - passed * this.lossBy(place)
+  }
+  /** The part of the time that the others lose by a slot, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
+  private lossBy(slot: number): number {
+    const { held, slow, phase, seats } = this.m_room!
+    if (phase === 'loading') return seats[slot]!.loaded < 100 ? 1 : 0
+    if (held) return held.reason !== 'pause' && held.slots.includes(slot) ? 1 : 0
+    const playing = seats.filter(({ place, kind, isHere, isOut }) => place < SLOTS && kind === 'player' && isHere && !isOut)
+    return slow.includes(slot) && slow.length * 2 <= playing.length ? 1 - this.m_lobby.speed : 0
+  }
+  /** How long the others still wait, and what happens then. */
+  private timeOf(slot: number): string {
+    const seconds = Math.max(0, Math.ceil(this.m_left[slot]! / 1000))
+    const { then } = this.m_lobby.setup!.wait
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}  ${THEN_WORDS[then === 'allies' && !hasLivingAlly(slot) ? 'lost' : then]}`
   }
 
   /** Those who play shall know it. */
@@ -253,6 +279,13 @@ export class LANRoom {
 
   /** So many seconds are those who watch behind the game, or null when nobody may watch, by the host. */
   RequestWatchDelay(seconds: number | null): void { this.m_lobby.tell({ kind: 'watch', seconds }) }
+  /** How long everybody waits for whoever is gone, and what happens then, by the host. Null: the usual. */
+  RequestWaiting(wait: Waiting | null): void {
+    this.m_lobby.tell({ kind: 'wait', wait })
+    const pref = new LANPreferences()
+    pref.setWaiting(wait)
+    pref.write()
+  }
 
   /** The host asks the others, or this player is ready. */
   RequestAccept(): void {
@@ -299,12 +332,16 @@ export class LANRoom {
     G.TheShell!.pop()
   }
 
-  /** Those whose machines hold up the game, and whom this player has not asked to leave behind yet. The game goes on meanwhile, so no window opens for them. */
-  getSlow(): { slot: number; name: string }[] {
+  /** What this player's army does without him, or ''. */
+  getWithout(): string { return this.m_without ? `${this.GetMyName()}: ${THEN_WORDS[this.m_without]}` : '' }
+  /** Those whose machines hold up the game, this player himself too. The game goes on meanwhile, so no window opens for them. `time` is '' when it is nobody's fault. */
+  getSlow(): { slot: number; name: string; time: string; canVote: boolean }[] {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
     if (!mine || me >= SLOTS || mine.isOut) return []
-    return seats.filter(({ place }) => place < SLOTS && place !== me && slow.includes(place) && !mine.without.includes(place)).map(({ place, name }) => ({ slot: place, name }))
+    return seats.filter(({ place }) => slow.includes(place) && (place !== me || this.lossBy(me) > 0)).map(({ place, name }) => ({
+      slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', canVote: place !== me && !mine.without.includes(place),
+    }))
   }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
@@ -498,7 +535,9 @@ export class LANRoom {
     this.writePreferences()
     game.setSeed(setup.seed)
     startNetworkGame(game, game.getLocalSlotNum(), this.m_lobby)
+    this.m_without = null
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
+    G.TheNetwork!.onChange = change => this.OnChange(change)
   }
 
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
@@ -526,7 +565,7 @@ export class LANRoom {
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
       menu.setPlayers(missing.map(({ place: slot, name }) => ({
-        slot, name, seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without.includes(slot)).length, isVoted: this.mySeat()?.without.includes(slot) ?? false,
+        slot, name, time: this.timeOf(slot), votes: seats.filter(({ without }) => without.includes(slot)).length, isVoted: this.mySeat()?.without.includes(slot) ?? false,
       })))
     }
 
@@ -535,9 +574,6 @@ export class LANRoom {
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Paused' : 'Resumed')
     else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
     if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.say(`${name}: Resume?`)
-    for (const { place, name, isOut } of seats) {
-      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
-    }
   }
 
   /** The menu is shown again after a game. */
@@ -555,6 +591,17 @@ export class LANRoom {
     if (chatWindow) GadgetListBoxSetItemData(chatWindow, -1, GadgetListBoxAddEntryText(chatWindow, message, color, -1, -1))
     else if (G.TheDisconnectMenu?.isScreenVisible()) G.TheDisconnectMenu.showChat(message)
     else if (isInGame && G.TheGameLogic!.isInGame()) G.TheInGameUI!.message('%s', message)
+  }
+
+  /** The relay has written it into this frame. That somebody has lost the game itself says. */
+  private OnChange({ slot, change }: FrameChange): void {
+    const isMine = slot === G.TheNetwork!.getLocalPlayerID()
+    const name = this.m_currentGame.getConstSlot(slot)!.getName()
+    if (isMine) this.m_without = change === 'computer' || change === 'stands' ? change : null
+    if (change === 'left') {
+      if (!isMine) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
+    } else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(`${name}: ${change === 'back' ? 'Back' : THEN_WORDS[change]}`)
+    if (isMine && change === 'back') G.TheAudio!.addAudioEvent(new AudioEventRTS('GUIMessageReceived'))
   }
 
   /** What has happened on the line, in the room and in the game. */
@@ -586,4 +633,12 @@ export class LANRoom {
     // feedback for received chat messages in-game
     G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
   }
+}
+
+/** Whether somebody is there who would get what the player of a slot has: MSG_SELF_DESTRUCT in gamelogicdispatch.ts. */
+function hasLivingAlly(slot: number): boolean {
+  const players = Array.from({ length: MAX_SLOTS }, (_, i) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`)))
+  const player = players[slot]
+  return players.some(other => other && player && other !== player && !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(other)
+    && player.getRelationship(other.getDefaultTeam()) === Relationship.ALLIES && other.getRelationship(player.getDefaultTeam()) === Relationship.ALLIES)
 }

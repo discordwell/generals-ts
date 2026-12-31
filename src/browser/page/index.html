@@ -53,6 +53,10 @@
   .rules { width: min(46rem, 100vw - 1.5rem); font-size: .9rem }
   .rules > div:first-of-type { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2.5rem }
   .rules :disabled { opacity: .55 }
+  .slow { display: flex; gap: 0 .8rem; white-space: pre }
+  .beside details { position: relative }
+  .beside summary { cursor: pointer; list-style: none }
+  .beside details > div { position: absolute; top: calc(100% + .4rem); right: 0; display: grid; gap: .4rem; padding: .6rem .8rem; background: #131310cc }
   .beside .lock { width: .8rem; height: 1rem; align-self: center; fill: currentcolor; background: none }
   .beside .lock:disabled { cursor: default }
   .beside .lock svg { display: block; overflow: visible }
