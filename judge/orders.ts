@@ -276,6 +276,12 @@ class Person {
 
   private command(who: GameObject[]): boolean {
     const one = who[0]!
+    const led = this.overridable(one)
+    if (led !== null && this.dice.chance(0.5)) {
+      this.select([one])
+      order(this.player, T.MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION, at(this.place()), int(led), id(one))
+      return true
+    }
     if (one.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
       if (!this.dice.chance(0.003)) return false
       this.select([one])
@@ -430,7 +436,6 @@ class Person {
     if (!module || (!odd && (!module.isReady() || (science !== ScienceType.SCIENCE_INVALID && !this.player.hasScience(science))))) return false
     const options = int(button.getOptions()), power_ = int(power.getID()), from = id(source ?? 0)
     if (!source) this.select(who)
-    if (has(button, CommandOption.USES_MINE_CLEARING_WEAPONSET)) order(this.player, T.MSG_SET_MINE_CLEARING_DETAIL)
     const objects = CommandOption.NEED_TARGET_ENEMY_OBJECT | CommandOption.NEED_TARGET_NEUTRAL_OBJECT | CommandOption.NEED_TARGET_ALLY_OBJECT
     const thing = button.getThingTemplate()
     if (thing && button.getCommandType() !== GUICommandType.GUI_COMMAND_SPECIAL_POWER) {
@@ -456,6 +461,7 @@ class Person {
     const one = who[0]!, slot = button.getWeaponSlot(), shots = int(button.getMaxShotsToFire())
     if (has(button, CommandOption.NEED_TARGET_POS)) {
       this.select(who)
+      if (has(button, CommandOption.USES_MINE_CLEARING_WEAPONSET)) order(this.player, T.MSG_SET_MINE_CLEARING_DETAIL)
       order(this.player, T.MSG_DO_WEAPON_AT_LOCATION, int(slot), at(this.place()), shots, id(0))
     } else if (has(button, CommandOption.NEED_TARGET_ENEMY_OBJECT | CommandOption.NEED_TARGET_NEUTRAL_OBJECT | CommandOption.NEED_TARGET_ALLY_OBJECT)) {
       const target = this.odd ? this.dice.one(this.world.all) : this.find(o => button.isValidObjectTarget(this.player, o) && G.TheActionManager!.canFireWeaponAtObject(one, o, FROM_PLAYER, slot))
@@ -496,11 +502,6 @@ class Person {
   private click(who: GameObject[]): boolean {
     const one = who[0]!, dice = this.dice, player = this.player, actions = G.TheActionManager!
     if (!one.getAIUpdateInterface()) return false
-    const spy = this.overridable(one)
-    if (spy !== null && dice.chance(0.5)) {
-      order(player, T.MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION, at(this.place()), int(spy), id(one))
-      return true
-    }
     if (dice.chance(0.6)) {
       const offers: [GameMessage_Type, (o: GameObject) => boolean][] = [
         [T.MSG_GET_REPAIRED, o => actions.canGetRepairedAt(one, o, FROM_PLAYER)],
@@ -581,7 +582,7 @@ class Person {
     if (this.odd && dice.chance(0.3)) return this.ground(dice.between(lo.x - 500, hi.x + 500), dice.between(lo.y - 500, hi.y + 500))
     if (what < 0.25) return this.near(this.home!, 500)
     if (what < 0.65 && this.enemies.length) return this.near(dice.one(this.enemies).getPosition()!, dice.chance(0.6) ? 20 : 200)
-    if (what < 0.8) return this.near(dice.one(this.world.all).getPosition()!, 60)
+    if (what < 0.8) return this.near(dice.one(dice.one([...this.world.kinds.values()])).getPosition()!, 60)
     return this.ground(dice.between(lo.x, hi.x), dice.between(lo.y, hi.y))
   }
 
