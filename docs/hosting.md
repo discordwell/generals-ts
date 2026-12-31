@@ -1,20 +1,20 @@
 # Hosting an evening
 
-[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder of 5 MB. Whoever starts it needs no account, no rights of an administrator, and nothing installed: where
+[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder of 5 MB. Whoever starts it needs no account and nothing installed: where
 Node.js 22 or later is missing the start file fetches it from nodejs.org into the folder (38 to 59 MB, once, behind a key) and compares its checksum. To remove everything delete the folder.
 
-- **Windows:** `host.cmd`. It is not signed, so Windows may warn: More info, Run anyway. When the firewall asks about Node.js, allow it, or nobody in the house gets in. (Through T they do.)
+- **Windows:** `host.cmd`. It is not signed, so Windows may warn: More info, Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.
 - **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway.
 - **Linux:** `sh host.sh`
 
-Tried on Linux without Node.js and on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, but there Windows' own `certutil`, the firewall and the warning are missing.
+Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, but there Windows' own `certutil`, the firewall and the warning are missing.
 
 The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
 
 | Key | |
 |---|---|
-| R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. The port closes at the end, or an hour after a crash. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
-| T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It works behind every router and firewall |
+| R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. The port closes at the end. After a crash it closes within an hour, but in routers that open ports only for ever it stays open until somebody closes it there. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
+| T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
 | C | copies the link that is good for most |
 | P | opens the page |
 | N | one more room, and copies its link |
@@ -35,8 +35,9 @@ Whoever has a tunnel or a web server of his own already starts it with `--addres
 
 Without `https` everything else works: the folder, sound, full screen, the mouse, the clipboard. Browsers may ask before they open such a page of the internet. A recording can then be saved at the end of the game, and the host gets it anyway.
 
-The tunnel, measured for 15 minutes with two rooms of eight players: from an order to its frame 75 ms in the middle and 164 in 99 of 100 cases, the longest 230, and no line was cut. Without a tunnel on one machine it is 31. Cloudflare promises nothing for tunnels without an account,
-means them for trying things out, and lets 200 connections through at once, which are about 60 people. Others that need no account: pinggy 128 and 177 ms, serveo 155 and 201, both with a warning before the page and the host's address in the link; localhost.run is slowed down and cannot be played over.
+The tunnel, measured for 15 minutes with two rooms of eight players: from an order to its frame 75 ms in the middle and 164 in 99 of 100 cases, the longest 230, and no line was cut. On one machine without a tunnel it was 31 and 52. By its [documentation](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/) Cloudflare promises nothing for tunnels without an account,
+means them for testing and development, and lets 200 requests through at once. A player has three open, so about 60 people should fit; that many have not been tried. Others that need no account, each measured once, for half a minute to a minute with eight players, where Cloudflare's had 80 and 114 ms:
+pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and the host's address in the link; localhost.run 306 and 9162, which cannot be played.
 
 ## A tournament
 
