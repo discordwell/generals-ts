@@ -107,6 +107,9 @@ They keep the rules by the same functions. So that none of them waits for what n
 - A team is chosen without the members that are out of reach, and not at all when nobody is left (`AIPlayer.isPossibleToBuildTeam`).
 - An order for a unit that has come out of reach since then counts as done (`AIPlayer.queueUnits`), so the team sets out with those who are there.
 
+600 games of three hard computer players, 16,000 frames each, with one of the sets or with nearly all rules at once, by the original's rules and by those for large battles, some of them of the first game: the two ways around a rule
+that they found are closed. With the ready sets they build as much as without, and nobody stands still.
+
 ## Tried
 
 `node judge/netplay.ts <folder> <map> --pro <text> --cheat 0.3` plays with somebody who tries to get around them (`judge/cheater.ts`). For each slot he sends orders that no client would let him send: for whatever the rules forbid, from anything that has a
