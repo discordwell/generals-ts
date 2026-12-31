@@ -220,7 +220,7 @@ export class LargeCrowd {
     for (let sx = x1; sx <= x2; sx++) {
       for (let at = first[sx * squaresY + y1]!, end = first[sx * squaresY + y2 + 1]!; at < end; at++) {
         const j = sorted[at]!, dx = this.x[j]! - x, dy = this.y[j]! - y, far = distance + reach[j]!
-        if (dx * dx + dy * dy >= far * far) continue
+        if (dx * dx + dy * dy >= far * far || this.objects[j] === null) continue // null: it has gone since the end of the last frame.
         if (count === this.near.length) {
           const more = new Int32Array(count * 2)
           more.set(this.near)
