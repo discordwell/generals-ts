@@ -23,7 +23,7 @@ import {
   type DieModuleInterface, DieMuxData, DistanceCalculationType, type EvacDisposition, ExitDoorType, ExitInterface, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND,
   Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes,
   OpenContain_MAX_FIRE_POINTS, PI, type Player, type Ref, Relationship, Sin, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon, WhichTurretType, type Xfer,
-  XferMode, XferType, mixin, ref, refTo, RTS,
+  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -834,6 +834,8 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
 
     if (draw) {
       currCondition.assign(draw.getModelConditionFlags())
+      // Whoever does not know that somebody hides in the building sees it empty, and the occupants moved in other frames on his machine.
+      if (isNetworkGame() && this.isGarrisonable()) currCondition.set(ModelConditionFlagType.MODELCONDITION_GARRISONED, this.getContainCount() > 0)
       if (!currCondition.equals(this.m_conditionState)) stateChanged = true
     }
 

@@ -49,6 +49,7 @@ Everything else is as in the original, its faults too: a comment says where one 
   counts on the numbers of what is built (`requestUniqueUnitID`), so two players' machines differed in that.
 - A game over a network begins with the rules of the files, and without a sabotage from the game before (`mapchanges.ts`, `Energy.init`). In the original what a `map.ini` changes of upgrades, armor, sides, creation lists, bonuses and some more
   stays for all games after it, and so it does here in a game of one player.
+- In a game over a network a building in which somebody hides counts as occupied on all machines when its occupants are put to their places anew (`OpenContain.monitorConditionChanges`). In the original only who knows of him does it then.
 - What the logic says to itself, such as its checksum, reaches it before the next frame, also when several frames run in one round (`GameEngine.updateLogic`).
 
 Not repaired, though pictures of the reference show it otherwise: the round mark of a chemical suit stays below a soldier who is thrown dead through the air. A model that stays the same in a new state keeps its mark
