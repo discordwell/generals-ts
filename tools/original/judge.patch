@@ -283,7 +283,7 @@ new file mode 100644
 index 000000000..bf226089e
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,303 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -299,7 +299,9 @@ index 000000000..bf226089e
 +#include "Common/Team.h"
 +#include "Common/ThingTemplate.h"
 +#include "GameClient/CampaignManager.h"
++#if RTS_ZEROHOUR
 +#include "GameClient/ChallengeGenerals.h"
++#endif
 +#include "GameClient/GameClient.h"
 +#include "GameClient/InGameUI.h"
 +#include "GameClient/View.h"
@@ -488,6 +490,7 @@ index 000000000..bf226089e
 +	TheCampaignManager->setGameDifficulty( static_cast<GameDifficulty>( difficulty ) );
 +	TheCampaignManager->setRankPoints( rankPoints );
 +	const AsciiString map = TheCampaignManager->getCurrentMap();
++#if RTS_ZEROHOUR
 +	if( TheCampaignManager->getCurrentCampaign()->isChallengeCampaign() )
 +	{
 +		const GeneralPersona *general = TheChallengeGenerals->getPlayerGeneralByCampaignName( TheCampaignManager->getCurrentCampaign()->m_name );
@@ -505,6 +508,7 @@ index 000000000..bf226089e
 +		slot.setPlayerTemplate( templateNum );
 +		TheChallengeGameInfo->setSlot( 0, slot );
 +	}
++#endif
 +	TheWritableGlobalData->m_pendingFile = map;
 +	TheGameState->queueOfflineSimulationRate( 30 );
 +	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
@@ -580,8 +584,21 @@ index 000000000..bf226089e
 +			frame();		// The scripts have frozen the time and run on alone.
 +	}
 +	while( TheGameLogic->isInGame() );
++	fflush( nullptr );		// The program does not always end in a way that does it.
 +	return 0;
 +}
+diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
+--- a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
++++ b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
+@@ -78,7 +78,7 @@
+ 		decalInfo.m_sizeX = radius*2;									// world space dimensions
+ 		decalInfo.m_sizeY = radius*2;									// world space dimensions
+ 
+-		result.m_decal = TheProjectedShadowManager->addDecal(&decalInfo);
++		result.m_decal = TheProjectedShadowManager ? TheProjectedShadowManager->addDecal(&decalInfo) : nullptr;		// generals-ts: there is none without a screen
+ 		if (result.m_decal)
+ 		{
+ 			result.m_decal->setAngle(0.0f);
 diff --git a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h b/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
 index 20cf58c96..a084b9caa 100644
 --- a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h

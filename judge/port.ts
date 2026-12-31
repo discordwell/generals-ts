@@ -35,7 +35,7 @@ const start = performance.now()
 const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`
 // WinMain.cpp
 G.TheVersion = new Version()
-G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+G.TheVersion.setVersion(1, values.generals ? 8 : 4, 0, 0, '', '', '', '')
 if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine

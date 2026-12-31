@@ -149,7 +149,7 @@ export function PopulatePlayerTemplateComboBox(comboBox: number, comboArray: Gam
 
     // Prevent players from selecting the disabled Generals for use.
     // This is also enforced at game loading (GameLogic.cpp and UserPreferences.cpp).
-    const general = G.TheChallengeGenerals!.getGeneralByTemplateName(fac.getName())
+    const general = G.TheChallengeGenerals?.getGeneralByTemplateName(fac.getName()) ?? null
     if (general && !general.isStartingEnabled()) continue
 
     const side = `SIDE:${fac.getSide()}`
