@@ -22,8 +22,8 @@
 
 import {
   AIDebugOptions, BodyDamageType, Coord2D, Coord3D, CRC, type FieldParse, File_access, FirewallHelperClass_tFirewallBehaviorType, G, GameDifficulty, GameMakeColor, GetStringFromRegistry,
-  GlobalData_MAX_WATER_GRID_SETTINGS, INI, type INIFieldParseProc, INILoadType, LOGICFRAMES_PER_SECOND, MAX_GLOBAL_LIGHTS, Money, OptionPreferences, PlayerType, REAL_TO_INT, ref, type Ref, RGBColor, SubsystemInterface,
-  TerrainLODNames, TheBodyDamageTypeNames, TimeOfDay, TimeOfDayNames, VeterancyLevel, WeaponBonusSet, Weather, WeatherNames, _TerrainLOD,
+  GlobalData_MAX_WATER_GRID_SETTINGS, INI, type INIFieldParseProc, INILoadType, LOGICFRAMES_PER_SECOND, MAX_GLOBAL_LIGHTS, Money, OptionPreferences, PlayerType, REAL_TO_INT, ref, type Ref, RGBColor,
+  SubsystemInterface, TerrainLODNames, TheBodyDamageTypeNames, TimeOfDay, TimeOfDayNames, VeterancyLevel, WeaponBonusSet, Weather, WeatherNames, _TerrainLOD,
 } from './all.ts'
 
 const fround = Math.fround
