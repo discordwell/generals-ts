@@ -1,20 +1,21 @@
 // One version of the program: its page and its rooms. tools/relay.ts builds it, starts it and hands it the connections that are for it.
 //
 //   node tools/relay/version.ts build            writes dist/, and beside each file the same compressed
-//   node tools/relay/version.ts try              starts it, loads the page, and lets two players run some frames in a room
+//   node tools/relay/version.ts try              starts it, loads the page and its scripts, and lets two players give orders in a room for five seconds
 //   node tools/relay/version.ts serve SIGN [--proxy]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN
 
+import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, get, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, brotliCompressSync, constants, gzip, gzipSync } from 'node:zlib'
+import { abreast } from '../../src/net/abreast.ts'
 import { Client } from '../../src/net/client.ts'
-import { webSocket } from '../../src/net/websocket.ts'
 import type { Count, FromVersion, ToVersion } from '../relay.ts'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms } from './rooms.ts'
@@ -170,9 +171,11 @@ async function tryOut(): Promise<void> {
   const [, script] = /src="(page-\w+\.js)"/.exec(await load('/')) ?? []
   const [worker] = /worker-\w+\.js/.exec(await load(script!)) ?? []
   await load(worker!)
+  const { status, stderr } = spawnSync(process.execPath, ['--check', join(dist, script!)], { encoding: 'utf8' })
+  if (status !== 0) throw new Error(`${script}: ${stderr}`)
 
   const now = (): number => performance.now()
-  const enter = (code: string): Client => new Client({ connect: webSocket(`ws://${address}/${sign}/line`), code, token: randomBytes(16), name: '' })
+  const enter = (code: string): Client => new Client({ connect: abreast(`ws://${address}/${sign}/line`), code, token: randomBytes(16), name: '' })
   const until = async (what: string, is: () => boolean): Promise<void> => {
     for (const end = now() + 10_000; !is(); await new Promise(resolve => setTimeout(resolve, 5))) {
       for (const player of players) player.step()
@@ -190,22 +193,37 @@ async function tryOut(): Promise<void> {
   host.tell({ kind: 'start' })
   await until('game', () => players.every(player => player.setup !== null))
   for (const player of players) player.loaded(100)
-  const order = Uint8Array.of(1, 2, 3)
-  let frame = 0
-  let isBack = false
-  await until('frames', () => {
-    for (; players.every(player => player.progress.ran >= frame) && frame < 60; ++frame) if (frame === 10) guest.send(order)
-    for (const player of players) {
-      const next = player.progress.ran + 1
-      if (player.due(now(), 1) === 0) continue
-      isBack ||= player === host && player.take(next)!.some(entry => 'bytes' in entry && entry.slot === 1 && entry.bytes.join() === order.join())
-      if (player === guest) player.take(next)
-      player.ran(next, null)
+  // Each writes down what the frames bring, and says a checksum of it.
+  const seen = players.map(() => createHash('sha1'))
+  let given = 0
+  let come = 0
+  await until(`frame ${TRIED}`, () => {
+    for (const [i, player] of players.entries()) {
+      for (let due = player.due(now(), 5); due > 0 && player.progress.ran < TRIED; --due) {
+        const frame = player.progress.ran + 1
+        for (const entry of player.take(frame)!) {
+          seen[i]!.update(`${frame} ${entry.slot} ${'bytes' in entry ? entry.bytes : entry.change}\n`)
+          if (i === 0) come += 1
+        }
+        player.ran(frame, frame % 50 === 0 ? seen[i]!.copy().digest().readUInt32LE() : null)
+        if (frame % 10 !== i || frame > TRIED - 50) continue
+        player.send(randomBytes(20 + frame))
+        given += 1
+      }
     }
-    return frame === 60 && isBack
+    return players.every(player => player.progress.ran === TRIED)
   })
+  const [a, b] = seen.map(hash => hash.digest('hex'))
+  if (a !== b || players.some(player => player.events().some(({ kind }) => kind === 'differs'))) throw new Error('the two players have not got the same')
+  if (come !== given) throw new Error(`${come} of ${given} orders have come`)
+
+  // The worker's script has the whole engine in it, and a wrong order of its files shows only when it begins. Without WebGL it says that it cannot draw, and waits.
+  Object.assign(globalThis, { self: globalThis, addEventListener() {}, postMessage() {}, OffscreenCanvas: class { getContext(): null { return null } } })
+  await import(pathToFileURL(join(dist, worker!)).href)
   exit()
 }
+/** Five seconds. */
+const TRIED = 150
 
 const [command, sign = ''] = process.argv.slice(2)
 if (command === 'build') await writeCompressed()

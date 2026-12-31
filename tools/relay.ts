@@ -77,9 +77,16 @@ function git(...words: string[]): string {
 function run(folder: string, ...words: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, CI: 'true', COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' }
-    spawn('nice', ['-n', '15', ...words], { cwd: folder, stdio: ['ignore', 'inherit', 'inherit'], env })
-      .once('error', reject)
-      .once('exit', code => (code === 0 ? resolve() : reject(new Error(`${words.join(' ')} has failed`))))
+    let said = ''
+    const child = spawn('nice', ['-n', '15', ...words], { cwd: folder, stdio: ['ignore', 'inherit', 'pipe'], env }).once('error', reject).once('close', code => {
+      const why = /^(?:\w*Error:|.*\[ERROR\]|\s*ERR_).*$/m.exec(said)?.[0].trim().slice(0, 300)
+      if (code === 0) resolve()
+      else reject(new Error(`${words.slice(1).join(' ')} has failed${why ? `: ${why}` : ''}`))
+    })
+    child.stderr!.on('data', (piece: Buffer) => {
+      said = (said + piece).slice(-20_000)
+      process.stderr.write(piece)
+    })
   })
 }
 
@@ -366,8 +373,10 @@ async function serve(port: number, isProxied: boolean): Promise<void> {
 async function update(wanted?: string): Promise<void> {
   if (!wanted) git('fetch', 'origin', 'main')
   const commit = git('rev-parse', `${wanted ?? 'FETCH_HEAD'}^{commit}`)
-  await make(commit)
-  const said = await knock(commit)
+  const said = await make(commit).then(() => knock(commit)).catch((error: unknown) => {
+    log(`version ${commit.slice(0, 8)} is not taken: ${reason(error)}`)
+    process.exit(1)
+  })
   // This is the one that starts the next time.
   git('checkout', '--detach', commit)
   console.log(`${commit.slice(0, 8)}: ${said}`)
