@@ -16,14 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/ClientUpdateModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ClientUpdateModule.h.
 
-import { DrawableModule, ModuleData, ModuleType, Thing, untranslated } from './all.ts'
+import { DrawableModule, type ModuleData, ModuleInterfaceType, ModuleType, type Thing } from './all.ts'
 
-export class ClientUpdateModule extends DrawableModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DrawableModule>)); untranslated('ClientUpdateModule::ClientUpdateModule') }
-  override destroy(): void { return untranslated('ClientUpdateModule::~ClientUpdateModule') }
-  static getModuleType(): ModuleType { return untranslated('ClientUpdateModule::getModuleType') }
-  static getInterfaceMask(): number { return untranslated('ClientUpdateModule::getInterfaceMask') }
-  clientUpdate(): void { return untranslated('ClientUpdateModule::clientUpdate = 0') }
+/** DRAWABLE CLIENT UPDATE MODULE base class. Its data is a plain ModuleData, which the C++ also calls ClientUpdateModuleData. */
+export abstract class ClientUpdateModule extends DrawableModule {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
+  override destroy(): void { super.destroy() }
+  static getModuleType(): ModuleType { return ModuleType.MODULETYPE_CLIENT_UPDATE }
+  static getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_CLIENT_UPDATE }
+  abstract clientUpdate(): void
 }
