@@ -16,30 +16,109 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/BaseRegenerateUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: BaseRenerateUpdate.cpp (the original's spelling) and BaseRegenerateUpdate.h.
 
-import { BodyDamageType, DamageInfo, DamageModuleInterface, DisabledMaskType, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type BodyDamageType, type DamageInfo, type DamageModuleInterface, DamageType, type DisabledMaskType, DisabledType, type FieldParse, G, type INI, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, type Module, type ModuleData, ModuleInterfaceType,
+  type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('BaseRegenerateUpdate')
+
+const underpowered = MAKE_DISABLED_MASK(DisabledType.DISABLED_UNDERPOWERED)
+
+const dataFieldParse: readonly FieldParse<BaseRegenerateUpdateModuleData>[] = [
+  [null, null, null, 0],
+]
 
 export class BaseRegenerateUpdateModuleData extends UpdateModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('BaseRegenerateUpdateModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Update module for base objects automatically regenerating health */
 export class BaseRegenerateUpdate extends UpdateModule implements DamageModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('BaseRegenerateUpdate::BaseRegenerateUpdate') }
-  override destroy(): void { return untranslated('BaseRegenerateUpdate::~BaseRegenerateUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('BaseRegenerateUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('BaseRegenerateUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('BaseRegenerateUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('BaseRegenerateUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('BaseRegenerateUpdate::loadPostProcess') }
-  getBaseRegenerateUpdateModuleData(): BaseRegenerateUpdateModuleData | null { return untranslated('BaseRegenerateUpdate::getBaseRegenerateUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('BaseRegenerateUpdate::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('BaseRegenerateUpdate::getInterfaceMask') }
-  override getDamage(): DamageModuleInterface | null { return untranslated('BaseRegenerateUpdate::getDamage') }
-  override update(): UpdateSleepTime { return untranslated('BaseRegenerateUpdate::update') }
-  onDamage(damageInfo: DamageInfo | null): void { return untranslated('BaseRegenerateUpdate::onDamage') }
-  onHealing(damageInfo: DamageInfo | null): void { return untranslated('BaseRegenerateUpdate::onHealing') }
-  onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('BaseRegenerateUpdate::onBodyDamageStateChange') }
-  override getDisabledTypesToProcess(): DisabledMaskType { return untranslated('BaseRegenerateUpdate::getDisabledTypesToProcess') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+
+    if (G.TheWritableGlobalData!.m_baseRegenHealthPercentPerSecond === 0) this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+    else this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+  }
+
+  override destroy(): void { super.destroy() }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BaseRegenerateUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getBaseRegenerateUpdateModuleData(): BaseRegenerateUpdateModuleData { return this.getModuleData() as BaseRegenerateUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new BaseRegenerateUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, BaseRegenerateUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_DAMAGE }
+
+  override getDamage(): DamageModuleInterface | null { return this }
+
+  onHealing(damageInfo: DamageInfo | null): void {}
+  onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void {}
+  override getDisabledTypesToProcess(): DisabledMaskType { return underpowered }
+
+  /** Damage has been dealt, this is an opportunity to reach to that damage */
+  onDamage(damageInfo: DamageInfo | null): void {
+    if (G.TheWritableGlobalData!.m_baseRegenHealthPercentPerSecond > 0 && damageInfo!.in.m_damageType !== DamageType.DAMAGE_HEALING) {
+      this.setWakeFrame(this.getObject(), UPDATE_SLEEP(G.TheWritableGlobalData!.m_baseRegenDelay))
+    } else this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+
+  /**
+   * The update callback, this is pretty similar to AutoHealUpdate, but that module is supposed to be used in concert with an upgrade
+   * and doesn't have any of the "only regenerate if we haven't been damaged recently" restrictions
+   */
+  override update(): UpdateSleepTime {
+    // this is us!
+    const me = this.getObject()!
+
+    if (me.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return UpdateSleepTime.UPDATE_SLEEP_NONE
+
+    if (me.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD)) return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+
+    // do not heal if we are at max health already
+    const body = me.getBodyModule()!
+    if (body.getMaxHealth() === body.getHealth()) return UpdateSleepTime.UPDATE_SLEEP_FOREVER // sleep till we get damaged again
+
+    // we don't really need to heal every frame. do it every 3 frames or so.
+    const HEAL_RATE = 3
+
+    // do some healing
+    const amount = fround(fround(HEAL_RATE * fround(body.getMaxHealth() * G.TheWritableGlobalData!.m_baseRegenHealthPercentPerSecond)) / LOGICFRAMES_PER_SECOND)
+    me.attemptHealing(amount, me)
+
+    return UPDATE_SLEEP(HEAL_RATE)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }

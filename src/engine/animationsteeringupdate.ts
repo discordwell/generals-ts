@@ -16,27 +16,126 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/AnimationSteeringUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: AnimationSteeringUpdate.cpp and AnimationSteeringUpdate.h.
 
-import { INI, ModelConditionFlagType, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, G, INI, MAKE_MODELCONDITION_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, PhysicsTurningType, StaticNameKey, type Thing, UpdateModule, UpdateModuleData,
+  UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('AnimationSteeringUpdate')
+
+const TURN_TO_CENTER = MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_LEFT_TO_CENTER, ModelConditionFlagType.MODELCONDITION_RIGHT_TO_CENTER)
+
+const dataFieldParse: readonly FieldParse<AnimationSteeringUpdateModuleData>[] = [
+  ['MinTransitionTime', INI.parseDurationUnsignedInt, null, 'm_transitionFrames'],
+  [null, null, null, 0],
+]
 
 export class AnimationSteeringUpdateModuleData extends UpdateModuleData {
   m_transitionFrames: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('AnimationSteeringUpdateModuleData::buildFieldParse') }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Uses animation states to handle steering. */
 export class AnimationSteeringUpdate extends UpdateModule {
-  m_currentTurnAnim: ModelConditionFlagType = 0 as ModelConditionFlagType
+  m_currentTurnAnim: ModelConditionFlagType = ModelConditionFlagType.MODELCONDITION_INVALID
   m_nextTransitionFrame: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('AnimationSteeringUpdate::AnimationSteeringUpdate') }
-  override destroy(): void { return untranslated('AnimationSteeringUpdate::~AnimationSteeringUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('AnimationSteeringUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('AnimationSteeringUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('AnimationSteeringUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AnimationSteeringUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('AnimationSteeringUpdate::loadPostProcess') }
-  getAnimationSteeringUpdateModuleData(): AnimationSteeringUpdateModuleData | null { return untranslated('AnimationSteeringUpdate::getAnimationSteeringUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('AnimationSteeringUpdate::friend_newModuleData') }
-  override update(): UpdateSleepTime { return untranslated('AnimationSteeringUpdate::update') }
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void { super.destroy() }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AnimationSteeringUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getAnimationSteeringUpdateModuleData(): AnimationSteeringUpdateModuleData { return this.getModuleData() as AnimationSteeringUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new AnimationSteeringUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, AnimationSteeringUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override update(): UpdateSleepTime {
+    const data = this.getAnimationSteeringUpdateModuleData()
+    const physics = this.getObject()!.getPhysics()
+    const draw = this.getObject()!.getDrawable()
+    const now = G.TheGameLogic!.getFrame()
+
+    if (physics && draw && now >= this.m_nextTransitionFrame) {
+      const currentTurn = physics.getTurning()
+
+      switch (this.m_currentTurnAnim) {
+        case ModelConditionFlagType.MODELCONDITION_INVALID:
+          // We're currently going straight. Check if we want to turn.
+          if (currentTurn === PhysicsTurningType.TURN_NEGATIVE) {
+            // Initiate a right turn
+            draw.setModelConditionState(ModelConditionFlagType.MODELCONDITION_CENTER_TO_RIGHT)
+            this.m_nextTransitionFrame = (now + data.m_transitionFrames) >>> 0
+            this.m_currentTurnAnim = ModelConditionFlagType.MODELCONDITION_CENTER_TO_RIGHT
+          } else if (currentTurn === PhysicsTurningType.TURN_POSITIVE) {
+            // Initiate a left turn
+            draw.setModelConditionState(ModelConditionFlagType.MODELCONDITION_CENTER_TO_LEFT)
+            this.m_nextTransitionFrame = (now + data.m_transitionFrames) >>> 0
+            this.m_currentTurnAnim = ModelConditionFlagType.MODELCONDITION_CENTER_TO_LEFT
+          }
+          break
+        case ModelConditionFlagType.MODELCONDITION_CENTER_TO_RIGHT:
+          // We're currently initiating a turn to the right. The only thing we can do go back to center or maintain the turn.
+          if (currentTurn !== PhysicsTurningType.TURN_NEGATIVE) {
+            // Recenter!
+            draw.clearAndSetModelConditionState(ModelConditionFlagType.MODELCONDITION_CENTER_TO_RIGHT, ModelConditionFlagType.MODELCONDITION_RIGHT_TO_CENTER)
+            this.m_nextTransitionFrame = (now + data.m_transitionFrames) >>> 0
+            this.m_currentTurnAnim = ModelConditionFlagType.MODELCONDITION_RIGHT_TO_CENTER
+          }
+          break
+        case ModelConditionFlagType.MODELCONDITION_CENTER_TO_LEFT:
+          // We're currently initiating a turn to the left. The only thing we can do go back to center or maintain the turn.
+          if (currentTurn !== PhysicsTurningType.TURN_POSITIVE) {
+            // Recenter!
+            draw.clearAndSetModelConditionState(ModelConditionFlagType.MODELCONDITION_CENTER_TO_LEFT, ModelConditionFlagType.MODELCONDITION_LEFT_TO_CENTER)
+            this.m_nextTransitionFrame = (now + data.m_transitionFrames) >>> 0
+            this.m_currentTurnAnim = ModelConditionFlagType.MODELCONDITION_LEFT_TO_CENTER
+          }
+          break
+        case ModelConditionFlagType.MODELCONDITION_LEFT_TO_CENTER:
+        case ModelConditionFlagType.MODELCONDITION_RIGHT_TO_CENTER:
+          if (currentTurn === PhysicsTurningType.TURN_NONE) {
+            // Finish the turn
+            draw.clearModelConditionFlags(TURN_TO_CENTER)
+            this.m_nextTransitionFrame = now
+            this.m_currentTurnAnim = ModelConditionFlagType.MODELCONDITION_INVALID
+          }
+          break
+      }
+    }
+
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. The two fields are not saved. */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }
