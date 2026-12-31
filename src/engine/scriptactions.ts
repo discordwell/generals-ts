@@ -4385,7 +4385,8 @@ export class ScriptActions extends ScriptActionsInterface {
   }
   doC3CameraShake(waypointName: string, amplitude: number, duration_seconds: number, radius: number): void {
     const way = G.TheTerrainLogic!.getWaypointByName(waypointName)
-    const pos = way!.getLocation()!.clone()
+    if (!way) return // The original crashes.
+    const pos = way.getLocation()!.clone()
 
     G.TheTacticalView!.Add_Camera_Shake(pos, radius, duration_seconds, amplitude)
   }
