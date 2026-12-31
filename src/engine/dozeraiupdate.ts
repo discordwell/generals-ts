@@ -718,7 +718,7 @@ class DozerActionState extends State {
   }
 
   override destroy(): void {
-    this.m_actionMachine.destroy()
+    this.m_actionMachine.Release_Ref()
     super.destroy()
   }
 
@@ -990,7 +990,7 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
   override destroy(): void {
     // delete our behavior state machine
-    if (this.m_dozerMachine) this.m_dozerMachine.destroy()
+    this.m_dozerMachine?.Release_Ref()
 
     // no orders
     for (let i = 0; i < DozerTask.DOZER_NUM_TASKS; i++) {
