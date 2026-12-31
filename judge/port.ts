@@ -7,6 +7,7 @@
  *
  * With --save 100,500 --to <folder> the game is saved at the end of these frames, as <folder>/100.sav and so on. --record <file.rep> keeps what the port has recorded. --client adds to the dump what the client puts into a saved game,
  * --client-draws how many random numbers it has drawn.
+ * --view gives the game a camera, which its scripts move: judge/view.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -15,9 +16,10 @@ import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals,
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { start as begin } from './start.ts'
+import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
-  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' } } })
+  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -34,6 +36,7 @@ const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)
 // WinMain.cpp
 G.TheVersion = new Version()
 G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
@@ -42,7 +45,7 @@ console.log(`engine ready after ${seconds()}`)
 begin(what)
 // The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
 G.TheMessageStream!.propagateMessages()
-const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws']) : null
+const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws'], values.view ? viewState : null) : null
 const last = Number(values.last ?? Infinity)
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.
 const [when, fault, id] = (values.fault ?? '').split(' ')
@@ -69,6 +72,7 @@ try {
   if (what.startsWith('load ')) dump?.frame()
   while (playing() && G.TheGameLogic!.getFrame() <= last) {
     G.TheGameClient!.updateHeadless()
+    if (values.view && G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() > 0) updateView()
     if (!replay) G.TheMessageStream!.propagateMessages()
     G.TheGameLogic!.UPDATE()
     const frame = G.TheGameLogic!.getFrame()

@@ -16,9 +16,10 @@ export class XferJudge extends Xfer {
   private readonly from: number
   private readonly client: boolean
   private readonly countClient: boolean
+  private readonly view: Snapshot | null
 
-  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game. */
-  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false) {
+  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. With `client` also what the client puts into a saved game, and `view` in every frame. */
+  constructor(path: string, detail: string | undefined, every = 1, from = Infinity, client = false, countClient = false, view: Snapshot | null = null) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
     this.file = openSync(path, 'w')
@@ -29,6 +30,7 @@ export class XferJudge extends Xfer {
     this.from = from
     this.client = client
     this.countClient = countClient
+    this.view = view
     if (range) RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => { this.draws.push(`draw ${where()} ${kind} ${lo} ${hi} ${value}\n`) }
   }
 
@@ -97,10 +99,10 @@ export class XferJudge extends Xfer {
     if (this.countClient) this.write(`client ${RandomValue.TheJudgeClientDraws}\n`)
     if (this.detail) this.write(this.draws.join(''))
     this.draws = []
-    if (now % this.every !== 0 && now < this.from && !this.detail) return
-    for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
+    const whole = now % this.every === 0 || now >= this.from || this.detail
+    for (const [name, block] of [...(!whole ? [] : [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
       ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager],
-      ...(this.client ? [['TerrainLogic', G.TheTerrainLogic], ['Radar', G.TheRadar], ['TacticalView', G.TheTacticalView], ['GameClient', G.TheGameClient], ['InGameUI', G.TheInGameUI]] : [])] as [string, Snapshot | null][]) {
+      ...(this.client ? [['TerrainLogic', G.TheTerrainLogic], ['Radar', G.TheRadar], ['TacticalView', G.TheTacticalView], ['GameClient', G.TheGameClient], ['InGameUI', G.TheInGameUI]] : [])]), ...(this.view ? [['View', this.view]] : [])] as [string, Snapshot | null][]) {
       this.sum = BASIS
       this.xferSnapshot(block)
       this.end('block', name)
