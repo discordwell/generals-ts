@@ -41,7 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface } from './all.ts'
 
 const fround = Math.fround
 
@@ -202,6 +202,34 @@ const turnAdjustment = new Matrix3D()
 const boneLogicTransform = new Matrix3D()
 const worldTransform = new Matrix3D()
 
+/**
+ * Not in the C++: what the modules of an object answer when they are asked for these interfaces, in their order. The answers never change, most modules have none of them, and to ask
+ * eight modules of eight classes takes much longer than to look here.
+ */
+class BehaviorInterfaces {
+  readonly m_collide: CollideModuleInterface[] = []
+  readonly m_specialPower: SpecialPowerModuleInterface[] = []
+  readonly m_specialPowerUpdate: SpecialPowerUpdateInterface[] = []
+  // Of these only the first is ever asked for.
+  m_productionUpdate: ProductionUpdateInterface | null = null
+  m_spawnBehavior: SpawnBehaviorInterface | null = null
+  m_slavedUpdate: SlavedUpdateInterface | null = null
+  m_hordeUpdate: HordeUpdateInterface | null = null
+
+  add(b: BehaviorModule): void {
+    const collide = b.getCollide()
+    if (collide) this.m_collide.push(collide)
+    const specialPower = b.getSpecialPower()
+    if (specialPower) this.m_specialPower.push(specialPower)
+    const specialPowerUpdate = b.getSpecialPowerUpdateInterface()
+    if (specialPowerUpdate) this.m_specialPowerUpdate.push(specialPowerUpdate)
+    this.m_productionUpdate ??= b.getProductionUpdateInterface()
+    this.m_spawnBehavior ??= b.getSpawnBehaviorInterface()
+    this.m_slavedUpdate ??= b.getSlavedUpdateInterface()
+    this.m_hordeUpdate ??= b.getHordeUpdateInterface()
+  }
+}
+
 export class Object extends Thing implements Snapshot {
   /** Not in the C++: whether m_disabledMask has a bit set. GameLogic asks it before each update of a module, and here it lies beside what is asked with it. */
   m_isDisabled = false
@@ -237,6 +265,7 @@ export class Object extends Thing implements Snapshot {
   m_tempWeaponBonusHelper: TempWeaponBonusHelper | null = null
   m_firingTracker: FiringTracker | null = null
   m_behaviors: BehaviorModule[] = []
+  m_interfaces: BehaviorInterfaces = new BehaviorInterfaces()
   m_contain: ContainModuleInterface | null = null
   m_body: BodyModuleInterface | null = null
   m_stealth: StealthUpdate | null = null
@@ -337,8 +366,6 @@ export class Object extends Thing implements Snapshot {
     // assign unique object id
     this.setID(G.TheGameLogic.allocateObjectID())
 
-    this.m_behaviors = []
-    const curB = this.m_behaviors
     const mi = tt.getBehaviorModuleInfo()
 
     // set m_team to null before the first call, to avoid naughtiness...
@@ -353,7 +380,7 @@ export class Object extends Thing implements Snapshot {
     statics.smcModuleData ??= new ObjectSMCHelperModuleData()
     statics.smcModuleData.setModuleTagNameKey(smcHelperModuleDataTagNameKey)
     this.m_smcHelper = new ObjectSMCHelper(this, statics.smcModuleData)
-    curB.push(this.m_smcHelper)
+    this.addBehavior(this.m_smcHelper)
 
     // Inactive bodies can't take special damage since they can't take damage
     let isInactiveBody = RTS.GENERALS // It has neither of the two helpers.
@@ -372,13 +399,13 @@ export class Object extends Thing implements Snapshot {
       statics.statusModuleData ??= new StatusDamageHelperModuleData()
       statics.statusModuleData.setModuleTagNameKey(statusHelperModuleDataTagNameKey)
       this.m_statusDamageHelper = new StatusDamageHelper(this, statics.statusModuleData)
-      curB.push(this.m_statusDamageHelper)
+      this.addBehavior(this.m_statusDamageHelper)
 
       const subdualHelperModuleDataTagNameKey = key_ModuleTag_SubdualDamageHelper.key()
       statics.subdualModuleData ??= new SubdualDamageHelperModuleData()
       statics.subdualModuleData.setModuleTagNameKey(subdualHelperModuleDataTagNameKey)
       this.m_subdualDamageHelper = new SubdualDamageHelper(this, statics.subdualModuleData)
-      curB.push(this.m_subdualDamageHelper)
+      this.addBehavior(this.m_subdualDamageHelper)
     }
 
     if (G.TheAI !== null && G.TheAI.getAiData()!.m_enableRepulsors && this.isKindOf(KindOfType.KINDOF_CAN_BE_REPULSED)) {
@@ -387,7 +414,7 @@ export class Object extends Thing implements Snapshot {
       statics.repulsorModuleData ??= new ObjectRepulsorHelperModuleData()
       statics.repulsorModuleData.setModuleTagNameKey(repulsorHelperModuleDataTagNameKey)
       this.m_repulsorHelper = new ObjectRepulsorHelper(this, statics.repulsorModuleData)
-      curB.push(this.m_repulsorHelper)
+      this.addBehavior(this.m_repulsorHelper)
     }
 
     // shrubbery cannot defect. no, really.
@@ -396,7 +423,7 @@ export class Object extends Thing implements Snapshot {
       statics.defectionModuleData ??= new ObjectDefectionHelperModuleData()
       statics.defectionModuleData.setModuleTagNameKey(defectionModuleDataTagNameKey)
       this.m_defectionHelper = new ObjectDefectionHelper(this, statics.defectionModuleData)
-      curB.push(this.m_defectionHelper)
+      this.addBehavior(this.m_defectionHelper)
     }
 
     if (tt.canPossiblyHaveAnyWeapon()) {
@@ -405,20 +432,20 @@ export class Object extends Thing implements Snapshot {
       statics.weaponStatusModuleData ??= new ObjectWeaponStatusHelperModuleData()
       statics.weaponStatusModuleData.setModuleTagNameKey(weaponStatusModuleDataTagNameKey)
       this.m_wsHelper = new ObjectWeaponStatusHelper(this, statics.weaponStatusModuleData)
-      curB.push(this.m_wsHelper)
+      this.addBehavior(this.m_wsHelper)
 
       const firingTrackerModuleDataTagNameKey = key_ModuleTag_FiringTrackerHelper.key()
       statics.firingTrackerModuleData ??= new FiringTrackerModuleData()
       statics.firingTrackerModuleData.setModuleTagNameKey(firingTrackerModuleDataTagNameKey)
       this.m_firingTracker = new FiringTracker(this, statics.firingTrackerModuleData)
-      curB.push(this.m_firingTracker)
+      this.addBehavior(this.m_firingTracker)
 
       if (!RTS.GENERALS) {
         const tempWeaponBonusHelperModuleDataTagNameKey = key_ModuleTag_TempWeaponBonusHelper.key()
         statics.tempWeaponBonusModuleData ??= new TempWeaponBonusHelperModuleData()
         statics.tempWeaponBonusModuleData.setModuleTagNameKey(tempWeaponBonusHelperModuleDataTagNameKey)
         this.m_tempWeaponBonusHelper = new TempWeaponBonusHelper(this, statics.tempWeaponBonusModuleData)
-        curB.push(this.m_tempWeaponBonusHelper)
+        this.addBehavior(this.m_tempWeaponBonusHelper)
       }
     }
 
@@ -429,7 +456,7 @@ export class Object extends Thing implements Snapshot {
       if (modName === '') continue
 
       const newMod = G.TheModuleFactory!.newModule(this, modName, mi.getNthData(modIdx), ModuleType.MODULETYPE_BEHAVIOR) as BehaviorModule
-      curB.push(newMod)
+      this.addBehavior(newMod)
 
       const body = newMod.getBody()
       if (body) this.m_body = body
@@ -543,6 +570,7 @@ export class Object extends Thing implements Snapshot {
     for (const b of behaviors) {
       b.destroy()
       this.m_behaviors = [] // The C++ writes NULL over the first one, where every search ends: other modules may call findModule from their dtor.
+      this.m_interfaces = new BehaviorInterfaces()
     }
 
     if (this.m_experienceTracker) this.m_experienceTracker.destroy()
@@ -595,10 +623,7 @@ export class Object extends Thing implements Snapshot {
 
     // For each special power module that we have, add it's type to the specialpower bits. This is
     // for optimal access later.
-    for (const m of this.m_behaviors) {
-      const sp = m.getSpecialPower()
-      if (!sp) continue
-
+    for (const sp of this.m_interfaces.m_specialPower) {
       const spTemplate = sp.getSpecialPowerTemplate()
       if (spTemplate) SET_SPECIALPOWERMASK(this.m_specialPowerBits, spTemplate.getSpecialPowerType())
     }
@@ -1534,10 +1559,7 @@ export class Object extends Thing implements Snapshot {
     if (this.m_drawable) this.m_drawable.reactToGeometryChange()
   }
   onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void {
-    for (const m of this.m_behaviors) {
-      const collide = m.getCollide()
-      if (!collide) continue
-
+    for (const collide of this.m_interfaces.m_collide) {
       // check each time thru the loop, in case a collide module sets it
       if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_NO_COLLISIONS)) break
       collide.onCollide(other, loc, normal)
@@ -1555,18 +1577,16 @@ export class Object extends Thing implements Snapshot {
     return 0
   }
   areModulesReady(): boolean { return this.m_modulesReady }
+  private addBehavior(b: BehaviorModule): void {
+    this.m_behaviors.push(b)
+    this.m_interfaces.add(b)
+  }
   /** No null at the end: `for (BehaviorModule** m = obj->getBehaviorModules(); *m; ++m)` is `for (const m of obj.getBehaviorModules())`. */
   getBehaviorModules(): BehaviorModule[] { return this.m_behaviors }
   getBodyModule(): BodyModuleInterface | null { return this.m_body }
   getContain(): ContainModuleInterface | null { return this.m_contain }
   getStealth(): StealthUpdate | null { return this.m_stealth }
-  getSpawnBehaviorInterface(): SpawnBehaviorInterface | null {
-    for (const m of this.m_behaviors) {
-      const sbi = m.getSpawnBehaviorInterface()
-      if (sbi) return sbi
-    }
-    return null
-  }
+  getSpawnBehaviorInterface(): SpawnBehaviorInterface | null { return this.m_interfaces.m_spawnBehavior }
   getProjectileUpdateInterface(): ProjectileUpdateInterface | null {
     for (const m of this.m_behaviors) {
       const pui = m.getProjectileUpdateInterface()
@@ -1587,20 +1607,10 @@ export class Object extends Thing implements Snapshot {
   findUpdateModule(key: NameKeyType): UpdateModule | null { return this.findModule(key) as UpdateModule | null }
   findDamageModule(key: NameKeyType): DamageModule | null { return this.findModule(key) as DamageModule | null }
   isSalvageCrate(): boolean {
-    for (const m of this.m_behaviors) {
-      const collide = m.getCollide()
-      if (collide && collide.isSalvageCrateCollide()) return true
-    }
+    for (const collide of this.m_interfaces.m_collide) if (collide.isSalvageCrateCollide()) return true
     return false
   }
-  getProductionUpdateInterface(): ProductionUpdateInterface | null {
-    for (const u of this.m_behaviors) {
-      const pui = u.getProductionUpdateInterface()
-      if (pui) return pui
-    }
-
-    return null
-  }
+  getProductionUpdateInterface(): ProductionUpdateInterface | null { return this.m_interfaces.m_productionUpdate }
   getDockUpdateInterface(): DockUpdateInterface | null {
     for (const u of this.m_behaviors) {
       const dock = u.getDockUpdateInterface()
@@ -1610,29 +1620,22 @@ export class Object extends Thing implements Snapshot {
     return null
   }
   findSpecialPowerModuleInterface(type: SpecialPowerType): SpecialPowerModuleInterface | null {
-    for (const m of this.m_behaviors) {
-      const sp = m.getSpecialPower()
-      if (!sp) continue
-
+    for (const sp of this.m_interfaces.m_specialPower) {
       const spTemplate = sp.getSpecialPowerTemplate()
       if ((spTemplate && spTemplate.getSpecialPowerType() === type) || type === SpecialPowerType.SPECIAL_INVALID) return sp
     }
     return null
   }
   findAnyShortcutSpecialPowerModuleInterface(): SpecialPowerModuleInterface | null {
-    for (const m of this.m_behaviors) {
-      const sp = m.getSpecialPower()
-      if (!sp) continue
-
+    for (const sp of this.m_interfaces.m_specialPower) {
       const spTemplate = sp.getSpecialPowerTemplate()
       if (spTemplate && spTemplate.isShortcutPower()) return sp
     }
     return null
   }
   findSpecialAbilityUpdate(type: SpecialPowerType): SpecialAbilityUpdate | null {
-    for (const u of this.m_behaviors) {
-      const spInterface = u.getSpecialPowerUpdateInterface()
-      if (spInterface && spInterface.isSpecialAbility()) {
+    for (const spInterface of this.m_interfaces.m_specialPowerUpdate) {
+      if (spInterface.isSpecialAbility()) {
         const spUpdate = spInterface as unknown as SpecialAbilityUpdate
         if (spUpdate.getSpecialPowerType() === type) return spUpdate
       }
@@ -1645,22 +1648,12 @@ export class Object extends Thing implements Snapshot {
   }
   /** Simply find the special power module that is currently allowing plotting of positions to target. */
   findSpecialPowerWithOverridableDestinationActive(_type: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID): SpecialPowerUpdateInterface | null {
-    for (const u of this.m_behaviors) {
-      const spInterface = u.getSpecialPowerUpdateInterface()
-      if (spInterface) {
-        if (spInterface.doesSpecialPowerHaveOverridableDestinationActive()) return spInterface
-      }
-    }
+    for (const spInterface of this.m_interfaces.m_specialPowerUpdate) if (spInterface.doesSpecialPowerHaveOverridableDestinationActive()) return spInterface
     return null
   }
   /** Simply find the special power module that is potentially allowed to plot positions to target. */
   findSpecialPowerWithOverridableDestination(_type: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID): SpecialPowerUpdateInterface | null {
-    for (const u of this.m_behaviors) {
-      const spInterface = u.getSpecialPowerUpdateInterface()
-      if (spInterface) {
-        if (spInterface.doesSpecialPowerHaveOverridableDestination()) return spInterface
-      }
-    }
+    for (const spInterface of this.m_interfaces.m_specialPowerUpdate) if (spInterface.doesSpecialPowerHaveOverridableDestination()) return spInterface
     return null
   }
   getCountermeasuresBehaviorInterface(): CountermeasuresBehaviorInterface | null {
@@ -2114,10 +2107,7 @@ export class Object extends Thing implements Snapshot {
     if (specialPowerTemplate === null) return null
 
     // search the modules for the one with the matching template
-    for (const m of this.m_behaviors) {
-      const sp = m.getSpecialPower()
-      if (!sp) continue
-
+    for (const sp of this.m_interfaces.m_specialPower) {
       if (sp.isModuleForPower(specialPowerTemplate)) return sp
     }
 
@@ -2870,10 +2860,7 @@ export class Object extends Thing implements Snapshot {
   }
   isDisabledByType(type: DisabledType): boolean { return this.m_isDisabled && TEST_DISABLEDMASK(this.m_disabledMask, type) }
   pauseAllSpecialPowers(disabling: boolean): void {
-    for (const m of this.m_behaviors) {
-      const sp = m.getSpecialPower()
-      if (!sp) continue
-
+    for (const sp of this.m_interfaces.m_specialPower) {
       sp.pauseCountdown(disabling) // So it will pause if we are disabling.
     }
   }

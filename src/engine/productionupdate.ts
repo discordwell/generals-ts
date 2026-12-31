@@ -251,15 +251,7 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
 
   /** Helper method to retrieve a production update interface from an object if one is present */
   static getProductionUpdateInterfaceFromObject(obj: Object | null): ProductionUpdateInterface | null {
-    if (obj === null) return null
-
-    for (const bmi of obj.getBehaviorModules()) {
-      const pui = bmi.getProductionUpdateInterface()
-      if (pui) return pui
-    }
-
-    // interface not found
-    return null
+    return obj ? obj.getProductionUpdateInterface() : null
   }
 
   /**

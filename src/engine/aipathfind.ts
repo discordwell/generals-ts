@@ -8156,12 +8156,8 @@ function clearPosUnit(pathfinder: Pathfinder, obj: Object, layer: PathfindLayerE
 }
 
 function getSlaverID(o: Object): ObjectID {
-  for (const update of o.getBehaviorModules()) {
-    const sdu = update.getSlavedUpdateInterface()
-    if (sdu !== null) return sdu.getSlaverID()
-  }
-
-  return ObjectID.INVALID_ID
+  const sdu = o.m_interfaces.m_slavedUpdate
+  return sdu ? sdu.getSlaverID() : ObjectID.INVALID_ID
 }
 
 function getContainerID(o: Object | null): ObjectID {

@@ -31,13 +31,7 @@ const nk = new StaticNameKey('HordeUpdate')
 const { TERRAIN_DECAL_HORDE, TERRAIN_DECAL_HORDE_VEHICLE, TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE, TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE, TERRAIN_DECAL_NONE } = TerrainDecalType
 const { WEAPONBONUSCONDITION_FANATICISM, WEAPONBONUSCONDITION_NATIONALISM } = WeaponBonusConditionType
 
-function getHUI(obj: Object): HordeUpdateInterface | null {
-  for (const u of obj.getBehaviorModules()) {
-    const hui = u.getHordeUpdateInterface()
-    if (hui) return hui
-  }
-  return null
-}
+const getHUI = (obj: Object): HordeUpdateInterface | null => obj.m_interfaces.m_hordeUpdate
 
 class PartitionFilterHordeMember extends PartitionFilter {
   declare m_obj: Object

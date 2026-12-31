@@ -486,6 +486,8 @@ export class Drawable extends Thing implements Snapshot {
   m_shownOffset: Coord3D | null = null
   /** if true, must call replaceModelConditionState() before drawing or accessing drawmodule info */
   m_isModelDirty: boolean = false
+  /** Not in the C++: of all draw modules together. Every weapon tells its ammunition in every frame, and hardly a model shows it. */
+  m_projectileBoneFeedbackEnabledSlots = 0
 
   static s_staticImagesInited: boolean = false
   static s_veterancyImage: (Image | null)[] = [null, null, null, null]
@@ -543,6 +545,7 @@ export class Drawable extends Thing implements Snapshot {
       const newModData = drawMI.getNthData(modIdx)!
       if (G.TheWritableGlobalData!.m_useDrawModuleLOD && newModData.getMinimumRequiredGameLOD() > G.TheGameLODManager!.getStaticLODLevel()) continue
       drawModules.push(G.TheModuleFactory!.newModule(this, drawMI.getNthName(modIdx), newModData, MODULETYPE_DRAW)!)
+      this.m_projectileBoneFeedbackEnabledSlots |= newModData.getAsW3DModelDrawModuleData()?.m_projectileBoneFeedbackEnabledSlots ?? 0
     }
 
     const cuMI = thingTemplate.getClientUpdateModuleInfo()
@@ -3402,6 +3405,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** This will do the show/hide work if ProjectileBoneFeedbackEnabled is set. */
   updateDrawableClipStatus(shotsRemaining: number, maxShots: number, slot: WeaponSlotType): void {
+    if ((this.m_projectileBoneFeedbackEnabledSlots & (1 << slot)) === 0) return
     for (const dm of this.getDrawModulesNonDirty()) {
       const di = dm.getObjectDrawInterface()
       if (di) di.updateProjectileClipStatus(shotsRemaining, maxShots, slot)
