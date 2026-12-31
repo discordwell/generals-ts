@@ -4,6 +4,7 @@ import type { Player } from '../d3d8play.ts'
 import type { FromLarger, LargerWorkers } from '../larger.ts'
 import { type Link, linkTo } from '../link.ts'
 import type { Tools } from './larger.ts'
+import { adapterForNet } from './net.ts'
 
 declare const CRATE: string | null
 /** The script of such a worker and what its net has learned, or null when the page was built without the crate. */
@@ -21,8 +22,11 @@ export function largerWorkers(player: () => Player): LargerWorkers | null {
     hand.on<number>('failed', id => player().larger?.failed(id))
     return hand
   }
+  let hasCard = true
+  void adapterForNet().catch(() => null).then(adapter => (hasCard = adapter !== null))
   return {
-    count: Math.max(1, Math.min(6, navigator.hardwareConcurrency - 4)), // A few processors stay for the game.
+    // The graphics card does it for one. A few processors stay for the game.
+    get count() { return hasCard ? 1 : Math.max(1, Math.min(6, navigator.hardwareConcurrency - 4)) },
     send: (worker, kind, data, transfer) => (hands[worker] ??= start()).send(kind, data, transfer),
   }
 }

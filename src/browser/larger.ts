@@ -66,7 +66,7 @@ interface Target {
   isGone(): boolean
 }
 /** A picture of the crate's, with a layer for each colour of a player. */
-interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done. */ ask: (() => void) | null }
+interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done: when it is seen the first time. */ ask: (() => void) | null }
 
 /** Bytes that go to the card between two pictures: so none of them is late. */
 const PIECE = 1 << 20
@@ -87,6 +87,7 @@ export class Larger {
   private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
   private readonly toSend: { wanted: Wanted; picture: Packed; level: number; row: number }[] = []
   private readonly skins = new Map<number, Skin>()
+  private readonly skinOf = new Map<WebGLTexture, Skin>()
   private last = 0
   private programs: { flat: WebGLProgram; layers: WebGLProgram } | null = null
   private frame: WebGLFramebuffer | null = null
@@ -110,12 +111,14 @@ export class Larger {
   /** How many are still to come. */
   get waiting(): number { return this.wanted.size }
 
-  /** What is bound for this texture, which the world shows now. */
-  of(texture: Texture, source: Source): WebGLTexture {
+  /** What is bound for this texture, which is seen now, in the world or on the screen. */
+  of(texture: Texture, source: Source, isScreen: boolean): WebGLTexture {
+    if (this.step < (isScreen ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
     if (!source.wanted && texture.width >= LEAST && texture.height >= LEAST) {
       const target: Target = { layers: 1, isFlat: true, filters: [], name: null, whole: 0, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
-      source.wanted = this.ask(source, texture, texture.name!, target, 0)
+      // Windows were drawn for a screen 600 points high.
+      source.wanted = this.ask(source, texture, texture.name!, target, 0, isScreen && this.card.gl.drawingBufferHeight > 1200 ? 4 : 2)
     }
     return texture.name!
   }
@@ -128,6 +131,7 @@ export class Larger {
     const { width, height } = first
     const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { width, height }, own, target, layer)) }
     this.skins.set(number, skin)
+    this.skinOf.set(own, skin)
     const target: Target = {
       layers: textures.length, isFlat: false, filters: [...filters], name: null, whole: 0, isGone: () => skin.isGone,
       done: name => {
@@ -135,13 +139,13 @@ export class Larger {
         if (this.step > 0) this.swap(own, name)
       },
     }
-    this.askSkins()
   }
-  private askSkins(): void {
-    if (this.step > 0) for (const skin of this.skins.values()) {
-      skin.ask?.()
-      skin.ask = null
-    }
+  /** The crate draws with this one: so it is in sight. */
+  readonly onBound = (texture: WebGLTexture | null): void => {
+    const skin = this.step > 0 && texture ? this.skinOf.get(texture) : undefined
+    if (!skin?.ask) return
+    skin.ask()
+    skin.ask = null
   }
   /** The crate begins anew. */
   dropSkins(): void { for (const number of this.skins.keys()) this.dropSkin(number) }
@@ -150,6 +154,7 @@ export class Larger {
     const skin = this.skins.get(number)
     if (!skin) return
     skin.isGone = true
+    this.skinOf.delete(skin.own)
     this.skins.delete(number)
     if (!skin.larger) return
     if (this.step > 0) this.swap(skin.larger, skin.own)
@@ -165,18 +170,18 @@ export class Larger {
     this.wanted.clear()
     this.toRead.length = this.reading.length = this.toSend.length = 0
     this.skins.clear()
+    this.skinOf.clear()
     this.programs = this.frame = null
   }
 
   setStep(step: number): void {
     if ((step > 0) !== (this.step > 0)) for (const { own, larger } of this.skins.values()) if (larger) this.swap(step > 0 ? own : larger, step > 0 ? larger : own)
     this.step = step
-    this.askSkins()
   }
 
-  private ask({ sum, colour }: Source, { width, height }: { width: number; height: number }, from: WebGLTexture, target: Target, layer: number): Wanted | null {
-    const id = ++this.last, scale = 2
-    if (Math.max(width, height) * scale > LARGEST) return null
+  private ask({ sum, colour }: Source, { width, height }: { width: number; height: number }, from: WebGLTexture, target: Target, layer: number, wish = 2): Wanted | null {
+    const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(width, height))
+    if (scale < 2) return null
     const wanted: Wanted = { id, worker: id % this.workers.count, width, height, from, target, layer }
     this.wanted.set(id, wanted)
     this.workers.send(wanted.worker, 'ask', { id, sum, colour, scale, format: this.format })

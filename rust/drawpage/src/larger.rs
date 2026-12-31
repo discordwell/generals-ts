@@ -16,20 +16,51 @@ pub extern "C" fn set_net() -> bool {
     NET.with_borrow(Option::is_some)
 }
 
-/// The block has the picture, four bytes for each point. Behind it there is the larger one in blocks of BC7, and all smaller ones of it. How many words that are, or 0
+/// A picture that goes on with its other side is the rule, and does no harm to others: they end in one colour.
+const GOES: [bool; 2] = [true, true];
+
+fn picture(words: &[u32], width: usize, height: usize) -> Picture {
+    Picture { width, height, points: words.iter().map(|word| word.to_le_bytes()).collect() }
+}
+
+/// The block has the picture, four bytes for each point. Behind it there is what the net has to make larger, one or two pictures of this size: how many
 #[unsafe(no_mangle)]
-pub extern "C" fn make_larger(width: usize, height: usize, scale: usize) -> usize {
+pub extern "C" fn net_sees(width: usize, height: usize) -> usize {
+    PAGE.with_borrow_mut(|Page { block, .. }| {
+        let sheets = picture(block, width, height).sheets(GOES);
+        *block = sheets.iter().flat_map(|sheet| Picture::of(sheet).points).map(u32::from_le_bytes).collect();
+        sheets.len()
+    })
+}
+
+/// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, in blocks of BC7 or of
+/// ASTC, and all smaller ones of it. How many words that are, or 0
+#[unsafe(no_mangle)]
+pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, is_astc: bool) -> usize {
+    PAGE.with_borrow_mut(|Page { block, .. }| {
+        let (own, rest) = block.split_at(width * height);
+        let larger = rest.chunks_exact(width * height * by * by).map(|words| picture(words, by * width, by * height).colours()).collect();
+        *block = packed(picture(own, width, height).finish(larger, scale, GOES), is_astc);
+        block.len()
+    })
+}
+
+/// The same without a graphics card: the net runs here.
+#[unsafe(no_mangle)]
+pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, is_astc: bool) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         NET.with_borrow(|net| {
-            let Some(net) = net.as_ref().filter(|_| block.len() == width * height && matches!(scale, 2 | 4)) else { return 0 };
-            let picture = Picture { width, height, points: block.iter().map(|word| word.to_le_bytes()).collect() };
-            // A picture that goes on with its other side is the rule, and does no harm to others: they end in one colour.
-            let levels = picture.enlarge(net, scale, [true, true], 1).levels();
-            let all: Vec<u8> = levels.iter().flat_map(Picture::pack).collect();
-            *block = all.as_chunks().0.iter().map(|&four| u32::from_le_bytes(four)).collect();
+            let Some(net) = net else { return 0 };
+            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1), is_astc);
             block.len()
         })
     })
+}
+
+fn packed(large: Picture, is_astc: bool) -> Vec<u32> {
+    let pack = if is_astc { enlarge::astc::pack } else { enlarge::bc7::pack };
+    let all: Vec<u8> = large.levels().iter().flat_map(|level| level.pack_as(pack)).collect();
+    all.as_chunks().0.iter().map(|&four| u32::from_le_bytes(four)).collect()
 }
 
 fn bytes(words: &[u32]) -> &[u8] {

@@ -1275,7 +1275,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       name = texture.name!
       target = texture.target
       // What is drawn without a look at the depth lies on the screen: windows and what stands in them.
-      if (texture.source && this.card.larger && this.card.larger.step > 0 && this.rs[D3DRS_ZFUNC] !== D3DCMP_ALWAYS) name = this.card.larger.of(texture, texture.source)
+      if (texture.source && this.card.larger) name = this.card.larger.of(texture, texture.source, this.rs[D3DRS_ZFUNC] === D3DCMP_ALWAYS)
     }
     if (this.bound[i] !== name) {
       this.useUnit(i)

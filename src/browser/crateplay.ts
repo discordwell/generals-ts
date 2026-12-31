@@ -9,6 +9,8 @@ export class CratePlayer implements CrateHere {
   private readonly module: WebAssembly.Module
   /** Null before the engine has said the first word to it, and from when the card is lost until it says it again. */
   drawing: Drawing | null = null
+  /** Hears of each texture with which it draws. */
+  onBound: ((texture: WebGLTexture | null) => void) | null = null
   private readonly begun = new Float32Array(VIEW_WORDS)
   /** How many of its units are in the picture. */
   visible = 0
@@ -27,7 +29,7 @@ export class CratePlayer implements CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void {
     this.isNew = true
     const name = TOLD[what]!
-    if (name === TOLD[TELL.RESTART]) this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module)
+    if (name === TOLD[TELL.RESTART]) this.drawing = this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
     else this.now?.tell(name, number, bytes)
   }
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.now?.addTexture(number, texture, isFlat, filters) }

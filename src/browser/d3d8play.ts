@@ -20,6 +20,7 @@ export interface CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
+  onBound: ((texture: WebGLTexture | null) => void) | null
   /** Puts one texture in the place of another that it has. */
   swapTexture(from: WebGLTexture, to: WebGLTexture): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
@@ -247,7 +248,10 @@ export class Player {
           const { larger } = this, own = isFlat ? textures[0]!.ready() : makeLayers(textures), filters = w.subarray(at + 1, at + 5)
           larger?.dropSkin(w[at]!)
           this.crate?.addTexture(w[at]!, own, isFlat, filters)
-          if (!isFlat) larger?.addSkin(w[at]!, textures, own, filters)
+          if (!isFlat && larger && this.crate) {
+            this.crate.onBound = larger.onBound
+            larger.addSkin(w[at]!, textures, own, filters)
+          }
           if (isFlat) this.flat.set(w[at]!, textures[0]!)
           ;(this.device as Device).forgetBindings()
           break

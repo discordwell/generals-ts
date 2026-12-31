@@ -1,7 +1,7 @@
 // WebGL 2 for the crate draw: the functions that rust/draw/src/gl.rs asks for, by their names there. Objects are numbers, 0 is none.
 
-/** `memory` is asked anew each time, since it moves when it grows. Whoever has an object of his own for the crate puts it into `objects`, and its place there is its number. */
-export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory, objects: unknown[] = [null]): Record<string, (...words: number[]) => number | void> {
+/** `memory` is asked anew each time, since it moves when it grows. Whoever has an object of his own for the crate puts it into `objects`, and its place there is its number. `onBound` hears of each texture that is bound. */
+export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory, objects: unknown[] = [null], onBound: (texture: WebGLTexture | null) => void = () => {}): Record<string, (...words: number[]) => number | void> {
   const add = (object: unknown): number => objects.push(object) - 1
   const get = <T>(number: number): T | null => objects[number] as T | null
   const uniforms: WebGLUniformLocation[] = []
@@ -53,7 +53,11 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       objects[texture!] = null
     },
     active_texture: unit => gl.activeTexture(unit!),
-    bind_texture: (target, texture) => gl.bindTexture(target!, get(texture!)),
+    bind_texture: (target, texture) => {
+      const object = get<WebGLTexture>(texture!)
+      onBound(object)
+      gl.bindTexture(target!, object)
+    },
     tex_parameteri: (target, name, value) => gl.texParameteri(target!, name!, value!),
     tex_storage_2d: (target, levels, format, width, height) => gl.texStorage2D(target!, levels!, format!, width!, height!),
     tex_storage_3d: (target, levels, format, width, height, layers) => gl.texStorage3D(target!, levels!, format!, width!, height!, layers!),

@@ -2,6 +2,7 @@
 
 import type { FromLarger, Packed, ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
+import { GpuNet } from './net.ts'
 
 /** The crates as WebAssembly, and what the net has learned. */
 export interface Tools { crate: string; net: string }
@@ -12,51 +13,64 @@ interface Exports {
   _initialize?(): void
   room(words: number): number
   set_net(): number
-  make_larger(width: number, height: number, scale: number): number
+  net_sees(width: number, height: number): number
+  finish_larger(width: number, height: number, scale: number, by: number, isAstc: number): number
+  make_larger(width: number, height: number, scale: number, isAstc: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
 const WAY = 1
+const ASTC = 0x93b0
 const FOLDER = `larger ${WAY}`
 /** Bytes that all of them may have together. */
 const ROOM = 1e9
 
 const link = linkTo(self as unknown as Worker)
 const send = <K extends keyof FromLarger>(kind: K, data: FromLarger[K], transfer?: Transferable[]): void => link.send(kind, data, transfer)
-let started: Promise<Exports> | null = null
+let started: ReturnType<typeof start> | null = null
 let folder: Promise<FileSystemDirectoryHandle | null> | null = null
 const asked = new Map<number, ToLarger['ask']>()
-/** One after the other. */
-let last: Promise<void> = Promise.resolve()
-const then = (id: number, act: () => Promise<void>): void => {
-  last = last.then(act).catch(error => {
-    console.warn('No larger picture:', error)
-    asked.delete(id)
-    send('failed', id)
-  })
+const failed = (id: number) => (error: unknown): void => {
+  console.warn('No larger picture:', error)
+  asked.delete(id)
+  send('failed', id)
 }
+/** They are made one after the other. */
+let last: Promise<void> = Promise.resolve()
 
 let tools: Tools
 link.on<Tools>('tools', given => void (tools = given))
-link.on<ToLarger['ask']>('ask', order => then(order.id, async () => {
+link.on<ToLarger['ask']>('ask', order => void answer(order).catch(failed(order.id)))
+link.on<ToLarger['make']>('make', order => void (last = last.then(() => make(order)).catch(failed(order.id))))
+
+async function answer(order: ToLarger['ask']): Promise<void> {
   asked.set(order.id, order)
   const kept = await read(order)
   if (!kept) return send('missing', order.id)
   asked.delete(order.id)
   hand(order.id, kept)
-}))
-link.on<ToLarger['make']>('make', ({ id, width, height, points }) => then(id, async () => {
+}
+
+async function make({ id, width, height, points }: ToLarger['make']): Promise<void> {
   const order = asked.get(id)!
   asked.delete(id)
-  const crate = await (started ??= start())
-  put(crate, width * height, points)
-  const words = crate.make_larger(width, height, order.scale)
+  const { crate, card } = await (started ??= start()), isAstc = order.format === ASTC ? 1 : 0
+  put(crate, new Uint8Array(points))
+  let words = 0
+  if (card && !card.isLost) {
+    const size = width * height, all: Uint8Array[] = [new Uint8Array(points)]
+    const count = crate.net_sees(width, height), at = crate.room(count * size)
+    const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
+    for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
+    put(crate, ...all)
+    words = crate.finish_larger(width, height, order.scale, card.scale, isAstc)
+  } else words = crate.make_larger(width, height, order.scale, isAstc)
   if (words === 0) throw new Error(`${width} by ${height}`)
   const at = crate.room(words), bytes = new Uint8Array(crate.memory.buffer, at, 4 * words).slice()
   const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes }
   await write(order, picture)
   hand(id, picture)
-}))
+}
 
 /** All levels behind each other */
 interface Kept { width: number; height: number; format: number; bytes: Uint8Array<ArrayBuffer> }
@@ -70,13 +84,15 @@ function hand(id: number, { width, height, format, bytes }: Kept): void {
   send('there', { id, picture: { width, height, format, levels } satisfies Packed }, [bytes.buffer])
 }
 
-/** The memory is another one when it had to grow. */
-function put({ memory, room }: Exports, words: number, from: ArrayBuffer): void {
-  const at = room(words)
-  new Uint8Array(memory.buffer, at, from.byteLength).set(new Uint8Array(from))
+function put({ memory, room }: Exports, ...parts: Uint8Array[]): void {
+  let at = room(Math.ceil(parts.reduce((sum, part) => sum + part.length, 0) / 4))
+  for (const part of parts) {
+    new Uint8Array(memory.buffer).set(part, at) // It is another one when it had to grow.
+    at += part.length
+  }
 }
 
-async function start(): Promise<Exports> {
+async function start(): Promise<{ crate: Exports; card: GpuNet | null }> {
   const [program, net] = await Promise.all([tools.crate, tools.net].map(address => fetch(address).then(answer => answer.arrayBuffer()))) as [ArrayBuffer, ArrayBuffer]
   const module = await WebAssembly.compile(program)
   // It draws nothing here, and asks for nothing of the system.
@@ -84,9 +100,9 @@ async function start(): Promise<Exports> {
   for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) if (kind === 'function') (imports[from] ??= {})[name] = () => 0
   const made = (await WebAssembly.instantiate(module, imports)).exports as unknown as Exports
   made._initialize?.()
-  put(made, Math.ceil(net.byteLength / 4), net)
+  put(made, new Uint8Array(net))
   if (!made.set_net()) throw new Error('This is no net.')
-  return made
+  return { crate: made, card: await GpuNet.open(net) }
 }
 
 // ---- The storage. Without one they are made anew each time.

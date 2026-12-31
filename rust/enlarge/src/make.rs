@@ -24,13 +24,26 @@ impl Picture {
         }
         sheet
     }
+    /// The colours alone, from 0 to 1
+    pub fn colours(&self) -> Sheet {
+        self.sheet(3, |point, c| point[c])
+    }
+    /// The other way round
+    pub fn of(colours: &Sheet) -> Picture {
+        let (width, height) = (colours.width, colours.height);
+        let point = |i: usize| {
+            let from = colours.point(i % width, i / width);
+            [byte(from[0]), byte(from[1]), byte(from[2]), 255]
+        };
+        Picture { width, height, points: (0..width * height).map(point).collect() }
+    }
     fn has_holes(&self) -> bool {
         self.points.iter().any(|point| point[3] < UNSEEN) && self.points.iter().any(|point| point[3] >= UNSEEN)
     }
 
     /// What the net has to make larger: the colours as they are, and with holes once more with the colours at their edges grown into them, so that no edge is seen where only the cover ends.
     pub fn sheets(&self, goes: Goes) -> Vec<Sheet> {
-        let mut sheets = vec![self.sheet(3, |point, c| point[c])];
+        let mut sheets = vec![self.colours()];
         if self.has_holes() {
             sheets.push(self.sheet_without_holes(goes));
         }
@@ -177,7 +190,7 @@ fn keep_mean(mut large: Sheet, small: &Sheet, goes: Goes) -> Sheet {
         for x in 0..large.width {
             let (least, most) = (least.point(x / scale, y / scale), most.point(x / scale, y / scale));
             for (c, number) in large.point_mut(x, y).iter_mut().enumerate() {
-                let more = 0.03 + 0.15 * (most[c] - least[c]);
+                let more = 0.008 + 0.2 * (most[c] - least[c]); // What is plain stays plain.
                 *number = (*number + off.point(x, y)[c]).clamp((least[c] - more).max(0.0), (most[c] + more).min(1.0));
             }
         }

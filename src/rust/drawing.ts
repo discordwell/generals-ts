@@ -57,13 +57,13 @@ export class Drawing {
   /** Of WebGL, by the numbers that the crate knows them by */
   private readonly objects: unknown[] = [null]
 
-  constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) {
+  constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
     this.gl = gl
     gl.getExtension('WEBGL_compressed_texture_s3tc')
     let crate: Exports | null = null
     const memory = (): WebAssembly.Memory => crate!.memory
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
-    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
+    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects, onBound) })
     this.crate = crate = instance.exports as unknown as Exports
     crate._initialize?.()
   }
