@@ -19,7 +19,6 @@
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --words=-quickstart    of the game's command line
-//   --generals        plays Generals, the first game
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
 import { mkdirSync } from 'node:fs'
@@ -626,7 +625,7 @@ class Robot {
     this.tried.set(thing.name, (this.tried.get(thing.name) ?? 0) + 1)
     if (!(await this.select(thing, !thing.isBuilding && dice() < 0.2))) return false
     const seen = await this.look()
-    const buttons = seen.buttons.filter(({ row, isEnabled, command }) => row === 'bar' && isEnabled && !['DOZER_CONSTRUCT', 'UNIT_BUILD', 'SELL', 'EXIT_CONTAINER', 'DOZER_CONSTRUCT_CANCEL', 'SET_RALLY_POINT'].includes(command))
+    const buttons = seen.buttons.filter(({ row, isEnabled, command }) => row === 'bar' && isEnabled && !['DOZER_CONSTRUCT', 'UNIT_BUILD', 'SELL', 'EXIT_CONTAINER', 'DOZER_CONSTRUCT_CANCEL', 'SET_RALLY_POINT', ...(thing.role === 'dozer' ? ['STOP'] : [])].includes(command))
     const button = buttons.map(button => ({ button, tries: (this.tried.get(button.window + button.command + button.upgrade + button.power) ?? 0) + dice() })).toSorted((a, b) => a.tries - b.tries)[0]?.button
     if (!button) return false
     const key = button.window + button.command + button.upgrade + button.power
