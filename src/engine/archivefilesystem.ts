@@ -58,7 +58,7 @@ export class ArchiveFileSystem extends SubsystemInterface {
   openFile(filename: string | null, access?: number): File | null { return untranslated('ArchiveFileSystem::openFile') }
   closeAllFiles(): void { return untranslated('ArchiveFileSystem::closeAllFiles = 0') }
   doesFileExist(filename: string | null): boolean { return untranslated('ArchiveFileSystem::doesFileExist') }
-  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: Set<string>, searchSubdirectories: boolean): void { return untranslated('ArchiveFileSystem::getFileListInDirectory') }
+  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('ArchiveFileSystem::getFileListInDirectory') }
   getFileInfo(filename: string, fileInfo: FileInfo | null): boolean { return untranslated('ArchiveFileSystem::getFileInfo') }
   loadBigFilesFromDirectory(dir: string, fileMask: string, overwrite?: boolean): boolean { return untranslated('ArchiveFileSystem::loadBigFilesFromDirectory = 0') }
   getArchiveFilenameForFile(filename: string): string { return untranslated('ArchiveFileSystem::getArchiveFilenameForFile') }

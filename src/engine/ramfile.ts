@@ -28,8 +28,8 @@ export class RAMFile extends File {
   override destroy(): void { return untranslated('RAMFile::~RAMFile') }
   override open(filename: string | null, access?: number): boolean { return untranslated('RAMFile::open') }
   override close(): void { return untranslated('RAMFile::close') }
-  override read(buffer: void | null, bytes: number): number { return untranslated('RAMFile::read') }
-  override write(buffer: void | null, bytes: number): number { return untranslated('RAMFile::write') }
+  override read(buffer: Uint8Array | null, bytes: number): number { return untranslated('RAMFile::read') }
+  override write(buffer: Uint8Array | null, bytes: number): number { return untranslated('RAMFile::write') }
   override seek(new_pos: number, mode?: File_seekMode): number { return untranslated('RAMFile::seek') }
   override nextLine(buf?: string | null, bufSize?: number): void { return untranslated('RAMFile::nextLine') }
   override scanInt(newInt: Ref<number>): boolean { return untranslated('RAMFile::scanInt') }
@@ -38,6 +38,6 @@ export class RAMFile extends File {
   open_File(file: File | null): boolean { return untranslated('RAMFile::open(File *)') }
   openFromArchive(archiveFile: File | null, filename: string, offset: number, size: number): boolean { return untranslated('RAMFile::openFromArchive') }
   copyDataToFile(localFile: File | null): boolean { return untranslated('RAMFile::copyDataToFile') }
-  override readEntireAndClose(): string | null { return untranslated('RAMFile::readEntireAndClose') }
+  override readEntireAndClose(): Uint8Array { return untranslated('RAMFile::readEntireAndClose') }
   override convertToRAMFile(): File | null { return untranslated('RAMFile::convertToRAMFile') }
 }

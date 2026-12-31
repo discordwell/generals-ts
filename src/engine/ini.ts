@@ -33,6 +33,7 @@ import {
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
 } from './gamecommon.ts'
 import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './damage.ts'
+import type { AudioEventRTS, DynamicAudioEventRTS } from './audioeventrts.ts'
 import { INILoadType } from './enums.ts'
 import { G } from './globals.ts'
 import { GameClientRandomVariable } from './randomvalue.ts'
@@ -40,8 +41,6 @@ import { ref, Untranslated, type Ref } from './ref.ts'
 
 const fround = Math.fround
 
-export type AudioEventRTS = { setEventName(name: string): void }
-export type DynamicAudioEventRTS = { m_event: AudioEventRTS; destroy(): void }
 type DamageTypeFlags = { clear(): void; set(i: number): void }
 type Xfer = { xferUser(data: Uint8Array, dataSize: number): void }
 

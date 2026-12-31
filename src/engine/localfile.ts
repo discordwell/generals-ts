@@ -26,13 +26,13 @@ export class LocalFile extends File {
   override destroy(): void { return untranslated('LocalFile::~LocalFile') }
   override open(filename: string | null, access?: number): boolean { return untranslated('LocalFile::open') }
   override close(): void { return untranslated('LocalFile::close') }
-  override read(buffer: void | null, bytes: number): number { return untranslated('LocalFile::read') }
-  override write(buffer: void | null, bytes: number): number { return untranslated('LocalFile::write') }
+  override read(buffer: Uint8Array | null, bytes: number): number { return untranslated('LocalFile::read') }
+  override write(buffer: Uint8Array | null, bytes: number): number { return untranslated('LocalFile::write') }
   override seek(new_pos: number, mode?: File_seekMode): number { return untranslated('LocalFile::seek') }
   override nextLine(buf?: string | null, bufSize?: number): void { return untranslated('LocalFile::nextLine') }
   override scanInt(newInt: Ref<number>): boolean { return untranslated('LocalFile::scanInt') }
   override scanReal(newReal: Ref<number>): boolean { return untranslated('LocalFile::scanReal') }
   override scanString(newString: Ref<string>): boolean { return untranslated('LocalFile::scanString') }
-  override readEntireAndClose(): string | null { return untranslated('LocalFile::readEntireAndClose') }
+  override readEntireAndClose(): Uint8Array { return untranslated('LocalFile::readEntireAndClose') }
   override convertToRAMFile(): File | null { return untranslated('LocalFile::convertToRAMFile') }
 }

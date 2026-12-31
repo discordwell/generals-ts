@@ -33,8 +33,8 @@ export class ArchiveFile {
   setSearchPriority(new_priority: number): void { return untranslated('ArchiveFile::setSearchPriority = 0') }
   close(): void { return untranslated('ArchiveFile::close = 0') }
   attachFile(file: File | null): void { return untranslated('ArchiveFile::attachFile') }
-  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: Set<string>, searchSubdirectories: boolean): void { return untranslated('ArchiveFile::getFileListInDirectory') }
-  getFileListInDirectory_DetailedArchivedDirectoryInfo_AsciiString_AsciiString_FilenameList_Bool(dirInfo: DetailedArchivedDirectoryInfo | null, currentDirectory: string, searchName: string, filenameList: Set<string>, searchSubdirectories: boolean): void { return untranslated('ArchiveFile::getFileListInDirectory(const DetailedArchivedDirectoryInfo *, const AsciiString &, const AsciiString &, FilenameList &, Bool)') }
+  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('ArchiveFile::getFileListInDirectory') }
+  getFileListInDirectory_DetailedArchivedDirectoryInfo_AsciiString_AsciiString_FilenameList_Bool(dirInfo: DetailedArchivedDirectoryInfo | null, currentDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('ArchiveFile::getFileListInDirectory(const DetailedArchivedDirectoryInfo *, const AsciiString &, const AsciiString &, FilenameList &, Bool)') }
   addFile(path: string, fileInfo: ArchivedFileInfo | null): void { return untranslated('ArchiveFile::addFile') }
   getArchivedFileInfo(filename: string): ArchivedFileInfo | null { return untranslated('ArchiveFile::getArchivedFileInfo') }
 }

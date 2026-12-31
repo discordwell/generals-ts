@@ -61,8 +61,8 @@ const upgrades = Array.from({ length: 14 }, (_, i) => ({
 let added = 0
 G.KindOfMaskType = { getNameFromSingleBit: i => (i >= 0 && i < 100 ? `kind${i}` : null), getSingleBitFromName: name => numberIn(name, 'kind', 100) }
 G.TheScienceStore = standIn<typeof G.TheScienceStore>({ getInternalNameForScience: s => `science${s}`, getScienceFromInternalName: name => numberIn(name, 'science', 100) })
-G.TheUpgradeCenter = { firstUpgradeTemplate: () => upgrades[13]!, findUpgrade: name => upgrades[numberIn(name, 'upgrade', 14)] ?? null }
-G.TheGameState = { realMapPathToPortableMapPath: s => `portable/${s}`, portableMapPathToRealMapPath: s => `real/${s}`, addPostProcessSnapshot: () => void added++ }
+G.TheUpgradeCenter = standIn<typeof G.TheUpgradeCenter>({ firstUpgradeTemplate: () => upgrades[13]!, findUpgrade: name => upgrades[numberIn(name, 'upgrade', 14)] ?? null })
+G.TheGameState = standIn<typeof G.TheGameState>({ realMapPathToPortableMapPath: s => `portable/${s}`, portableMapPathToRealMapPath: s => `real/${s}`, addPostProcessSnapshot: () => void added++ })
 
 class Nested extends Snapshot {
   depth: number

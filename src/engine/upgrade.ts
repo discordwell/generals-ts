@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Upgrade.h. Take this line away when the file is translated.
 
-import { INI, NameKeyType, Player, Snapshot, SubsystemInterface, UpgradeMaskType, UpgradeStatusType, type UpgradeTemplate, VeterancyLevel, Xfer, untranslated } from './all.ts'
+import { AcademyClassificationType, AudioEventRTS, type FieldParse, INI, Image, NameKeyType, Player, Snapshot, SubsystemInterface, UpgradeMaskType, UpgradeStatusType, UpgradeType, VeterancyLevel, Xfer, blank, untranslated } from './all.ts'
 
 export class Upgrade extends Snapshot {
   m_template: UpgradeTemplate | null = null
@@ -37,6 +37,47 @@ export class Upgrade extends Snapshot {
   override crc(xfer: Xfer | null): void { return untranslated('Upgrade::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('Upgrade::xfer') }
   override loadPostProcess(): void { return untranslated('Upgrade::loadPostProcess') }
+}
+
+export class UpgradeTemplate {
+  m_type: UpgradeType = 0 as UpgradeType
+  m_name: string = ''
+  m_nameKey: NameKeyType = 0 as NameKeyType
+  m_displayNameLabel: string = ''
+  m_buildTime: number = 0
+  m_cost: number = 0
+  m_upgradeMask: UpgradeMaskType = null as unknown as UpgradeMaskType
+  m_researchSound: AudioEventRTS = blank(() => new AudioEventRTS())
+  m_unitSpecificSound: AudioEventRTS = blank(() => new AudioEventRTS())
+  m_academyClassificationType: AcademyClassificationType = 0 as AcademyClassificationType
+  m_next: UpgradeTemplate | null = null
+  m_prev: UpgradeTemplate | null = null
+  m_buttonImageName: string = ''
+  m_buttonImage: Image | null = null
+  static m_upgradeFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
+  constructor() {  }
+  destroy(): void { return untranslated('UpgradeTemplate::~UpgradeTemplate') }
+  calcTimeToBuild(player: Player | null): number { return untranslated('UpgradeTemplate::calcTimeToBuild') }
+  calcCostToBuild(player: Player | null): number { return untranslated('UpgradeTemplate::calcCostToBuild') }
+  setUpgradeName(name: string): void { return untranslated('UpgradeTemplate::setUpgradeName') }
+  getUpgradeName(): string { return untranslated('UpgradeTemplate::getUpgradeName') }
+  setUpgradeNameKey(key: NameKeyType): void { return untranslated('UpgradeTemplate::setUpgradeNameKey') }
+  getUpgradeNameKey(): NameKeyType { return untranslated('UpgradeTemplate::getUpgradeNameKey') }
+  getDisplayNameLabel(): string { return untranslated('UpgradeTemplate::getDisplayNameLabel') }
+  getUpgradeMask(): UpgradeMaskType { return untranslated('UpgradeTemplate::getUpgradeMask') }
+  getUpgradeType(): UpgradeType { return untranslated('UpgradeTemplate::getUpgradeType') }
+  getResearchCompleteSound(): AudioEventRTS | null { return untranslated('UpgradeTemplate::getResearchCompleteSound') }
+  getUnitSpecificSound(): AudioEventRTS | null { return untranslated('UpgradeTemplate::getUnitSpecificSound') }
+  getAcademyClassificationType(): AcademyClassificationType { return untranslated('UpgradeTemplate::getAcademyClassificationType') }
+  cacheButtonImage(): void { return untranslated('UpgradeTemplate::cacheButtonImage') }
+  getButtonImage(): Image | null { return untranslated('UpgradeTemplate::getButtonImage') }
+  getFieldParse(): FieldParse | null { return untranslated('UpgradeTemplate::getFieldParse') }
+  friend_setNext(next: UpgradeTemplate | null): void { return untranslated('UpgradeTemplate::friend_setNext') }
+  friend_setPrev(prev: UpgradeTemplate | null): void { return untranslated('UpgradeTemplate::friend_setPrev') }
+  friend_getNext(): UpgradeTemplate | null { return untranslated('UpgradeTemplate::friend_getNext') }
+  friend_getPrev(): UpgradeTemplate | null { return untranslated('UpgradeTemplate::friend_getPrev') }
+  friend_setUpgradeMask(mask: UpgradeMaskType): void { return untranslated('UpgradeTemplate::friend_setUpgradeMask') }
+  friend_makeVeterancyUpgrade(v: VeterancyLevel): void { return untranslated('UpgradeTemplate::friend_makeVeterancyUpgrade') }
 }
 
 export class UpgradeCenter extends SubsystemInterface {

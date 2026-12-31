@@ -8,13 +8,13 @@ import { standIn } from '../judge/stand-in.ts'
 function files(all: Record<string, string>): void {
   G.TheFileSystem = standIn<typeof G.TheFileSystem>({
     openFile(name) {
-      if (!(name in all)) return null
-      const data = Buffer.from(all[name]!, 'latin1')
+      if (!(name! in all)) return null
+      const data = Buffer.from(all[name!]!, 'latin1')
       let at = 0
       return {
         read(buffer, bytes) {
           const piece = data.subarray(at, at + bytes)
-          buffer.set(piece)
+          buffer!.set(piece)
           at += piece.length
           return piece.length
         },

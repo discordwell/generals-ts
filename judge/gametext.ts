@@ -149,14 +149,14 @@ let different = 0
 let entries = 0
 cases.forEach((files, n) => {
   G.TheFileSystem = standIn<typeof G.TheFileSystem>({
-    openFile(name) {
-      const data = files[fileIndex(name)]
+    openFile(name: string | null) {
+      const data = files[fileIndex(name!)]
       if (!data) return null
       let at = 0
       return {
         read(buffer, bytes) {
           const piece = data.subarray(at, at + bytes)
-          buffer.set(piece)
+          buffer!.set(piece)
           at += piece.length
           return piece.length
         },
@@ -164,7 +164,7 @@ cases.forEach((files, n) => {
       }
     },
   })
-  G.TheLanguageFilter = n & 1 ? { filterLine: (s) => void (s.value = s.value.replaceAll('q', '*')) } : null
+  G.TheLanguageFilter = n & 1 ? standIn<typeof G.TheLanguageFilter>({ filterLine: (s) => void (s.value = s.value.replaceAll('q', '*')) }) : null
   out = ''
   const g = CreateGameTextInterface() as GameTextManager
   ask(g, 'early')

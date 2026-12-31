@@ -379,7 +379,8 @@ const [fromEA, fromReference] = programs.map(program => pieces(run(program, ['fi
 
 const opened: string[] = []
 G.TheFileSystem = standIn<typeof G.TheFileSystem>({
-  openFile(filename) {
+  openFile(name) {
+    const filename = name!
     if (filename[0] !== '#') opened.push(filename)
     return { readEntireAndClose: () => (filename[0] === '#' ? Buffer.from(files[Number(filename.slice(1))]!.text, 'latin1') : new Uint8Array()) }
   },

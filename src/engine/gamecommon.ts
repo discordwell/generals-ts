@@ -18,8 +18,9 @@
 
 // Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames, the flags of veterancy and the walk through a list so far.
 
+import { PI } from './basetype.ts'
+
 const fround = Math.fround
-const PI = fround(3.14159265359)
 
 const LOGICFRAMES_PER_SECOND = 30
 const MSEC_PER_SECOND = 1000
@@ -88,3 +89,13 @@ export class DLINK_ITERATOR<T> {
     return this.m_cur
   }
 }
+
+const TWO_PI = Math.fround(2 * PI)
+/** The angle in the range from -PI, which it never is, to PI. */
+export function normalizeAngle(angle: number): number {
+  if (angle !== angle) return 0
+  while (angle > PI) angle = Math.fround(angle - TWO_PI)
+  while (angle <= -PI) angle = Math.fround(angle + TWO_PI)
+  return angle
+}
+export const stdAngleDiff = (a1: number, a2: number): number => normalizeAngle(Math.fround(a1 - a2))

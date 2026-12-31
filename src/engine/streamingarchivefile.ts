@@ -29,8 +29,8 @@ export class StreamingArchiveFile extends RAMFile {
   override destroy(): void { return untranslated('StreamingArchiveFile::~StreamingArchiveFile') }
   override open(filename: string | null, access?: number): boolean { return untranslated('StreamingArchiveFile::open') }
   override close(): void { return untranslated('StreamingArchiveFile::close') }
-  override read(buffer: void | null, bytes: number): number { return untranslated('StreamingArchiveFile::read') }
-  override write(buffer: void | null, bytes: number): number { return untranslated('StreamingArchiveFile::write') }
+  override read(buffer: Uint8Array | null, bytes: number): number { return untranslated('StreamingArchiveFile::read') }
+  override write(buffer: Uint8Array | null, bytes: number): number { return untranslated('StreamingArchiveFile::write') }
   override seek(new_pos: number, mode?: File_seekMode): number { return untranslated('StreamingArchiveFile::seek') }
   override nextLine(buf?: string | null, bufSize?: number): void { return untranslated('StreamingArchiveFile::nextLine') }
   override scanInt(newInt: Ref<number>): boolean { return untranslated('StreamingArchiveFile::scanInt') }
@@ -39,6 +39,6 @@ export class StreamingArchiveFile extends RAMFile {
   override open_File(file: File | null): boolean { return untranslated('StreamingArchiveFile::open(File *)') }
   override openFromArchive(archiveFile: File | null, filename: string, offset: number, size: number): boolean { return untranslated('StreamingArchiveFile::openFromArchive') }
   override copyDataToFile(localFile: File | null): boolean { return untranslated('StreamingArchiveFile::copyDataToFile') }
-  override readEntireAndClose(): string | null { return untranslated('StreamingArchiveFile::readEntireAndClose') }
+  override readEntireAndClose(): Uint8Array { return untranslated('StreamingArchiveFile::readEntireAndClose') }
   override convertToRAMFile(): File | null { return untranslated('StreamingArchiveFile::convertToRAMFile') }
 }

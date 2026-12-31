@@ -18,59 +18,36 @@
 
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
-import type { AI, ActionManager, ArchiveFileSystem, BuildAssistant, CDManagerInterface, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicMemoryAllocator, EstablishConnectionsMenu, Eva, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameLODManager, GameLogic, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, InGameUI, Keyboard, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SmudgeManager, SnowManager, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, Version, VictoryConditionsInterface, VideoPlayerInterface, View } from './all.ts'
+import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CDManagerInterface, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, DynamicMemoryAllocator, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting } from './all.ts'
+import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
-import type { AudioEventRTS, DynamicAudioEventRTS } from './ini.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
-import type { Ref } from './ref.ts'
-import type { Snapshot } from './snapshot.ts'
-import type { UpgradeTemplate } from './xfer.ts'
 
-type Find = (name: string) => unknown
-interface OpenFile {
-  size(): number
-  read(buffer: Uint8Array, bytes: number): number
-  readEntireAndClose(): Uint8Array
-  close(): void
-}
-
-/** Where a class is not translated yet, its variable has the functions that others call, as its type. */
+/** The variables that begin without The stand for what a file cannot import without a circle. */
 export const G = {
-  TheFileSystem: null as {
-    openFile(filename: string, access: number): OpenFile | null
-    /** Adds the names in the order of the C++'s FilenameList: without regard to upper and lower case, and each once. */
-    getFileListInDirectory(directory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void
-  } | null,
+  TheFileSystem: null as FileSystem | null,
   TheGameText: null as GameTextInterface | null,
-  TheMappedImageCollection: null as { findImageByName: Find } | null,
-  TheAnim2DCollection: null as { findTemplate: Find } | null,
-  TheAudio: null as { getInfoForAudioEvent(eventToFindAndFill: AudioEventRTS): void } | null,
-  TheThingFactory: null as { findTemplate: Find } | null,
-  TheArmorStore: null as { findArmorTemplate: Find } | null,
-  TheWeaponStore: null as { findWeaponTemplate: Find } | null,
-  TheFXListStore: null as { findFXList: Find } | null,
-  TheParticleSystemManager: null as { findTemplate: Find } | null,
-  TheDamageFXStore: null as { findDamageFX: Find } | null,
-  TheObjectCreationListStore: null as { findObjectCreationList: Find } | null,
-  TheUpgradeCenter: null as { firstUpgradeTemplate(): UpgradeTemplate | null, findUpgrade(name: string): UpgradeTemplate | null } | null,
-  TheSpecialPowerStore: null as { findSpecialPowerTemplate: Find } | null,
-  TheScienceStore: null as {
-    friend_lookupScience(scienceName: string): number
-    getInternalNameForScience(science: number): string
-    getScienceFromInternalName(name: string): number
-  } | null,
+  TheMappedImageCollection: null as ImageCollection | null,
+  TheAnim2DCollection: null as Anim2DCollection | null,
+  TheAudio: null as AudioManager | null,
+  TheThingFactory: null as ThingFactory | null,
+  TheArmorStore: null as ArmorStore | null,
+  TheWeaponStore: null as WeaponStore | null,
+  TheFXListStore: null as FXListStore | null,
+  TheParticleSystemManager: null as ParticleSystemManager | null,
+  TheDamageFXStore: null as DamageFXStore | null,
+  TheObjectCreationListStore: null as ObjectCreationListStore | null,
+  TheUpgradeCenter: null as UpgradeCenter | null,
+  TheSpecialPowerStore: null as SpecialPowerStore | null,
+  TheScienceStore: null as ScienceStore | null,
   DynamicAudioEventRTS: null as (new () => DynamicAudioEventRTS) | null,
-  DamageTypeFlags: { s_bitNameList: [] as readonly (string | null)[] },
-  TheDeathNames: [] as readonly (string | null)[],
-  TheVeterancyNames: [] as readonly (string | null)[],
-  TheGameState: null as {
-    realMapPathToPortableMapPath(path: string): string
-    portableMapPathToRealMapPath(path: string): string
-    addPostProcessSnapshot(snapshot: Snapshot): void
-  } | null,
+  DamageTypeFlags: { s_bitNameList: DamageTypeFlags_s_bitNameList as readonly (string | null)[] },
+  TheDeathNames: TheDeathNames as readonly (string | null)[],
+  TheVeterancyNames: TheVeterancyNames as readonly (string | null)[],
+  TheGameState: null as GameState | null,
   KindOfMaskType: null as { getNameFromSingleBit(i: number): string | null, getSingleBitFromName(token: string): number } | null,
   TheNameKeyGenerator: null as NameKeyGenerator | null,
-  TheLanguageFilter: null as { filterLine(line: Ref<string>): void } | null,
+  TheLanguageFilter: null as LanguageFilter | null,
   TheDynamicMemoryAllocator: null as DynamicMemoryAllocator | null,
   TheSubsystemList: null as SubsystemInterfaceList | null,
   TheWritableGlobalData: null as GlobalData | null,
@@ -143,4 +120,13 @@ export const G = {
   TheScriptEngine: null as ScriptEngine | null,
   TheSidesList: null as SidesList | null,
   TheVictoryConditions: null as VictoryConditionsInterface | null,
+  TheGameInfo: null as GameInfo | null,
+  TheSkirmishGameInfo: null as SkirmishGameInfo | null,
+  TheChallengeGameInfo: null as SkirmishGameInfo | null,
+  TheNetwork: null as NetworkInterface | null,
+  TheLAN: null as { GetMyGame(): GameInfo | null } | null,
+  TheGameSpyGame: null as GameInfo | null,
+  /** The C++'s OVERRIDE<T>: here the first of the chain, and whoever reads it asks for getFinalOverride(). */
+  TheWaterTransparency: null as WaterTransparencySetting | null,
+  TheWeatherSetting: null as WeatherSetting | null,
 }

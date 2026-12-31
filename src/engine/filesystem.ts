@@ -38,7 +38,7 @@ export class FileSystem extends SubsystemInterface {
   override update(): void { return untranslated('FileSystem::update') }
   openFile(filename: string | null, access?: number): File | null { return untranslated('FileSystem::openFile') }
   doesFileExist(filename: string | null): boolean { return untranslated('FileSystem::doesFileExist') }
-  getFileListInDirectory(directory: string, searchName: string, filenameList: Set<string>, searchSubdirectories: boolean): void { return untranslated('FileSystem::getFileListInDirectory') }
+  getFileListInDirectory(directory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('FileSystem::getFileListInDirectory') }
   getFileInfo(filename: string, fileInfo: FileInfo | null): boolean { return untranslated('FileSystem::getFileInfo') }
   createDirectory(directory: string): boolean { return untranslated('FileSystem::createDirectory') }
   areMusicFilesOnCD(): boolean { return untranslated('FileSystem::areMusicFilesOnCD') }

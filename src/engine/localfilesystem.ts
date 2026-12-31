@@ -27,7 +27,7 @@ export class LocalFileSystem extends SubsystemInterface {
   override update(): void { return untranslated('LocalFileSystem::update = 0') }
   openFile(filename: string | null, access?: number): File | null { return untranslated('LocalFileSystem::openFile = 0') }
   doesFileExist(filename: string | null): boolean { return untranslated('LocalFileSystem::doesFileExist = 0') }
-  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: Set<string>, searchSubdirectories: boolean): void { return untranslated('LocalFileSystem::getFileListInDirectory = 0') }
+  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('LocalFileSystem::getFileListInDirectory = 0') }
   getFileInfo(filename: string, fileInfo: FileInfo | null): boolean { return untranslated('LocalFileSystem::getFileInfo = 0') }
   createDirectory(directory: string): boolean { return untranslated('LocalFileSystem::createDirectory = 0') }
 }

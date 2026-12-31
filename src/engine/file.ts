@@ -30,8 +30,8 @@ export class File {
   eof(): boolean { return untranslated('File::eof') }
   open(filename: string | null, access?: number): boolean { return untranslated('File::open') }
   close(): void { return untranslated('File::close') }
-  read(buffer: void | null, bytes: number): number { return untranslated('File::read = 0') }
-  write(buffer: void | null, bytes: number): number { return untranslated('File::write = 0') }
+  read(buffer: Uint8Array | null, bytes: number): number { return untranslated('File::read = 0') }
+  write(buffer: Uint8Array | null, bytes: number): number { return untranslated('File::write = 0') }
   seek(bytes: number, mode?: File_seekMode): number { return untranslated('File::seek = 0') }
   nextLine(buf?: string | null, bufSize?: number): void { return untranslated('File::nextLine = 0') }
   scanInt(newInt: Ref<number>): boolean { return untranslated('File::scanInt = 0') }
@@ -44,6 +44,6 @@ export class File {
   getName(): string | null { return untranslated('File::getName') }
   getAccess(): number { return untranslated('File::getAccess') }
   deleteOnClose(): void { return untranslated('File::deleteOnClose') }
-  readEntireAndClose(): string | null { return untranslated('File::readEntireAndClose = 0') }
+  readEntireAndClose(): Uint8Array { return untranslated('File::readEntireAndClose = 0') }
   convertToRAMFile(): File | null { return untranslated('File::convertToRAMFile = 0') }
 }

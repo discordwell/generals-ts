@@ -31,6 +31,7 @@ import { XferMode, XferOptions, XferStatus } from './enums.ts'
 import { G } from './globals.ts'
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
+import type { UpgradeTemplate } from './upgrade.ts'
 
 
 
@@ -103,7 +104,6 @@ type RGBColor = { red: number, green: number, blue: number }
 type RGBAColor = RGBColor & { alpha: number }
 type Matrix3D = { Row: Float32Array }
 type UpgradeMaskType = { readonly m_bits: Int32Array, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
-export type UpgradeTemplate = { friend_getNext(): UpgradeTemplate | null, getUpgradeMask(): UpgradeMaskType, getUpgradeName(): string }
 
 const SCIENCE_INVALID = -1
 
