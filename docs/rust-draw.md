@@ -44,11 +44,11 @@ least height of the sun. The map has one sun, so each kind leans over until that
 
 | Units | Shadows | Draws | Calls of WebGL | To say a picture, ms | To take in a frame of the logic, ms | Triangles |
 |---:|---|---:|---:|---:|---:|---:|
-| 4,000 | none | 64 | 281 | 0.2 | 0.3 | 1.4 million |
-| 4,000 | map | 72 | 351 | 0.2 | 0.3 | 2.6 million |
-| 4,000 | volumes | 73 | 337 | 0.2 | 0.3 | 5.4 million |
-| 8,000 | none | 66 | 287 | 0.2 | 0.5 | 2.7 million |
-| 8,000 | map | 74 | 357 | 0.3 | 0.5 | 4.6 million |
+| 4,000 | none | 64 | 281 | 0.2 | 0.3 to 0.5 | 1.4 million |
+| 4,000 | map | 72 | 351 | 0.2 | 0.3 to 0.5 | 2.6 million |
+| 4,000 | volumes | 73 | 337 | 0.2 | 0.3 to 0.5 | 5.4 million |
+| 8,000 | none | 66 | 287 | 0.3 | 0.5 to 0.9 | 2.7 million |
+| 8,000 | map | 74 | 357 | 0.3 | 0.5 to 0.9 | 4.6 million |
 
 A software card on the same machine draws one such picture of 4,000 in 2 seconds, so what the card has to do is worth measuring where there is one: the column "until drawn" of `field` waits for it.
 

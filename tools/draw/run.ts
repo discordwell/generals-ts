@@ -10,10 +10,11 @@
 //        --idle-card         a card that draws nothing and counts: what our own code costs
 //        --serve             only serves the page, for whoever wants to see it. Its last line says what the address may ask for
 //
-// FOLDER holds Zero Hour and Generals, wherever they lie in it. Before it: FAST=1 rust/x wasm drawpage
+// FOLDER holds Zero Hour and Generals, wherever they lie in it. The crate comes from FAST=1 rust/x wasm drawpage, or for whoever has no
+// Rust from a branch that git has fetched.
 
 import { build } from 'esbuild'
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve, sep } from 'node:path'
@@ -24,10 +25,10 @@ import { writePng } from '../../judge/png.ts'
 import { findGames } from '../../src/browser/page/folders.ts'
 import { SHADOWS } from '../../src/rust/drawing.ts'
 import { sendFile, serve } from '../page.ts'
+import { builtDrawing } from '../rust/built.ts'
 import type { Compared, CompareOrder } from './compare.ts'
 import type { Measured, Scene } from './field-draw.ts'
 
-const root = fileURLToPath(new URL('../..', import.meta.url))
 const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
@@ -58,7 +59,8 @@ async function open(): Promise<{ page: Page; games: { zeroHour: object[]; genera
   return { page, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
-const wasm = readFileSync(join(root, 'build/rust/drawpage.wasm'))
+const nothing = (): never => { throw new Error('First FAST=1 rust/x wasm drawpage, or git fetch: a branch has it.') }
+const wasm = builtDrawing() ?? nothing()
 
 async function compare(): Promise<void> {
   const { page, games, close } = await open()

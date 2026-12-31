@@ -3,7 +3,7 @@
 //   node tools/rust.ts node CRATE [WORDS...]     in Node
 //   node tools/rust.ts page CRATE [WORDS...]     in a worker of a page, in a browser without a window
 //   node tools/rust.ts file FILE [WORDS...]      in Node, wherever it lies: for the tests that cargo builds
-//   node tools/rust.ts publish                   puts the built engine onto its branch, from which others get it: tools/rust/built.ts
+//   node tools/rust.ts publish [drawpage]        puts the built engine, or that crate, onto its branch, from which others get it: tools/rust/built.ts
 //
 // THREADS=4        so many threads. Without it one, and the program that is built for one
 // BROWSER=firefox  or webkit. Without it Chromium
@@ -83,7 +83,7 @@ export async function inPage(file: string, words: string[], threads: number, nam
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [where, crate, ...words] = process.argv.slice(2)
   if (where === 'publish') {
-    console.log(`Built from ${publish()}`)
+    console.log(`Built from ${publish(crate === 'drawpage' ? crate : 'engine')}`)
     process.exit()
   }
   if (!crate || !['node', 'page', 'file'].includes(where!)) throw new Error('usage: node tools/rust.ts node | page | file CRATE [WORDS...] | publish')
