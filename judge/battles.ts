@@ -2,12 +2,13 @@
  * Plays skirmishes of computer players in the reference and in the port, frame beside frame, and writes a table of where the two part.
  *
  *   node judge/battles.ts <folder of results> --game <folder of Zero Hour, with Generals in ZH_Generals> --program <the reference's program> --libraries <its build folder>
- *        [--battles 0-151] [--slice 2/5] [--jobs 4] [--last 9000] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *        [--battles 0-151] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
  *
  * A battle is a number: map, sides, strengths and seed follow from it (battleOf). Maps, players and sides have numbers here, since their names belong to the game.
- * The results are one small file for each battle. For the reference they keep one checksum for each frame, so the next version of the port is compared without playing the
- * reference again. Where the two part, both play once more and write every field and every random draw of that frame.
+ * The random numbers are compared in each frame, all blocks and objects in each 30th: to write them takes longer than to play. The results are one small file for each
+ * battle. For the reference they keep one checksum for each frame, so the next version of the port is compared without playing the reference again. Where the two part, both
+ * play once more and write every field and every random draw of the frames since they were last seen to be the same.
  */
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -15,7 +16,7 @@ import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, rea
 import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type Difference, differences, differenceText, type Frame, frameTexts, parseFrame, placeOf } from './compare.ts'
+import { type Difference, differences, differenceText, frameTexts, parseFrame, placeOf } from './compare.ts'
 import { recordingOf, type Skirmish, WATCHER } from './recording.ts'
 
 interface Rules { maps: { name: string; players: number }[]; sides: number }
@@ -81,7 +82,7 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-151' }, slice: { type: 'string', default: '1/1' },
-  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, again: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
+  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
   table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
 const root = resolve(import.meta.dirname, '..')
@@ -100,6 +101,7 @@ async function playAll(): Promise<void> {
   const need = (name: 'game' | 'program' | 'libraries'): string => resolve(values[name] ?? (() => { throw new Error(`--${name} is missing`) })())
   const game = need('game'), program = need('program'), libraries = need('libraries')
   mkdirSync(results, { recursive: true })
+  const every = Number(values.every)
   const reference = createHash('sha256').update(readFileSync(program)).digest('hex').slice(0, 12)
   const sources = createHash('sha256')
   for (const file of readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter(f => /^(engine|formats)\/.*\.ts$/.test(f)).sort()) sources.update(file).update(readFileSync(join(root, 'src', file)))
@@ -151,11 +153,11 @@ async function playAll(): Promise<void> {
     const recording = join(folder, 'battle.rep')
     writeFileSync(recording, recordingOf(b))
     const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, recording], {
-      GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
-    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), game, recording, '--last', String(last), '--dump', dump,
+      GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), GENERALS_JUDGE_EVERY: String(every), ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
+    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), game, recording, '--last', String(last), '--every', String(every), '--dump', dump,
       ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage && !detail ? { NODE_V8_COVERAGE: resolve(values.coverage) } : {}])
 
-    const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(values.fault ?? '').digest('hex').slice(0, 12)
+    const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(String(every)).update(values.fault ?? '').digest('hex').slice(0, 12)
     const kept = join(results, `${b.number}.${key}.sums`)
     const known = existsSync(kept) && statSync(kept).size / 4 >= b.last ? new Uint32Array(new Uint8Array(readFileSync(kept)).buffer) : null
     const other = played('port', b.last)
@@ -194,16 +196,19 @@ async function playAll(): Promise<void> {
     await other.frames.return(undefined)
 
     if (parted && !result.stopped) {
-      const detail = `${frame}-${frame}`
-      const whole = async (r: ReturnType<typeof run>): Promise<Frame> => {
-        let found = ''
-        for await (const text of r.frames) if (text.startsWith(`frame ${frame} `)) found = text
-        if (!found) throw new Error(`frame ${frame} does not come again: ${lastWords(r.log)}`)
-        return parseFrame(found)
+      // The frame before the last one with all objects was the same; the difference can have come in any frame since then.
+      const from = Math.max(Math.ceil(frame / every) * every - every + 1, 0), detail = `${from}-${frame}`
+      const a = judge('reference-detail', frame, detail), z = played('port-detail', frame, detail)
+      for await (const text of a.frames) {
+        const got = await z.frames.next()
+        if (got.done) throw new Error(`the port does not come as far again: ${lastWords(z.log)}`)
+        if (!text.startsWith('frame ') || Number(text.split(' ', 2)[1]) < from || result.parts) continue
+        const one = parseFrame(text), wrong = differences(one, parseFrame(got.value))
+        if (wrong.length) result.parts = { frame: one.number, cause: causeOf(wrong, program), what: wrong.slice(0, 12).map(d => differenceText(d, program)) }
       }
-      const [a, z] = await Promise.all([whole(judge('reference-detail', frame, detail)), whole(played('port-detail', frame, detail))])
-      const wrong = differences(a, z)
-      result.parts = { frame, cause: causeOf(wrong, program), what: wrong.slice(0, 12).map(d => differenceText(d, program)) }
+      await z.frames.return(undefined)
+      if (!result.parts) throw new Error(`frames ${detail} are the same when they are played again`)
+      result.same = result.parts.frame
     }
     rmSync(folder, { recursive: true, force: true })
     return result
@@ -219,7 +224,7 @@ async function playAll(): Promise<void> {
       const start = performance.now()
       try {
         const r = await play(b)
-        if (!values.coverage) writeFileSync(resultPath(b.number), JSON.stringify(r, null, 1))
+        if (!values.coverage && !values.fault && !values['port-fault']) writeFileSync(resultPath(b.number), JSON.stringify(r, null, 1))
         console.log(`${b.number}: ${r.same} of ${r.last} frames the same, ${((performance.now() - start) / 1000).toFixed(0)} s${r.parts ? `\n   ${r.parts.cause}\n   ${r.parts.what.slice(0, 5).join('\n   ')}` : ''}${r.stopped ? `\n   ${r.stopped}` : ''}`)
       } catch (e) {
         console.log(`${b.number}: FAILED: ${(e as Error).stack}`)
@@ -238,10 +243,12 @@ function lastWords(log: string): string {
 /** The first difference in a few words, without a name out of the game's files: the random draw that is odd, or else the field. */
 function causeOf(wrong: Difference[], program: string): string {
   const field = (line: string): string => {
-    const at = /^\. ([^@ ]+)@(\w+\.ts):(\d+) /.exec(line)
+    const at = /^\. [^@ ]*?([^.@ ]*)@(\w+\.ts):(\d+) /.exec(line)
     if (!at) return line.split(' ')[1] ?? line
-    const source = readFileSync(join(root, 'src/engine', at[2]!), 'utf8').split('\n')[Number(at[3]) - 1] ?? ''
-    return `${at[1]} ${/\bm_\w+/.exec(source)?.[0] ?? `(${at[2]})`}`
+    const above = readFileSync(join(root, 'src/engine', at[2]!), 'utf8').split('\n').slice(0, Number(at[3])), source = above.at(-1)!.trim()
+    // The class in whose text the line stands: at run time it is called by the name of the heir.
+    const owner = above.map(l => /^(?:export )?(?:abstract )?class (\w+)/.exec(l)?.[1]).findLast(name => name) ?? at[2]
+    return `${owner}.${at[1]}: ${/\bm_\w+/.exec(source)?.[0] ?? `\`${source.slice(0, 60)}\``}`
   }
   const draw = wrong.find(d => d.part === 'random numbers' && d.place)
   if (draw) {

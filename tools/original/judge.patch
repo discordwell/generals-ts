@@ -119,10 +119,10 @@ index 186be224a..5fb152727 100644
  public:
 diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
 new file mode 100644
-index 000000000..c060fa364
+index 000000000..b499ad84f
 --- /dev/null
 +++ b/Core/GameEngine/Include/Common/XferJudge.h
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,72 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#pragma once
 +
@@ -141,12 +141,15 @@ index 000000000..c060fa364
 + * GENERALS_JUDGE_DETAIL first and last frame with all fields, as in 77-79
 + * GENERALS_JUDGE_LAST   the frame after which the program ends
 + * GENERALS_JUDGE_MISSION  instead of a recording: "campaign mission difficulty [rank points]", a mission that begins as from the menus and that nobody plays
++ * GENERALS_JUDGE_PLAY   the same for "mission " with these words behind it, "skirmish " with the settings as in the head of a recording, and "load " with the path of a saved game
++ * GENERALS_JUDGE_SAVE   "100,500 folder": saves the game at the end of these frames
++ * GENERALS_JUDGE_CLIENT also what the client puts into a saved game
 + */
 +class XferJudge : public Xfer
 +{
 +public:
 +	static void frame();		///< called at the end of GameLogic::update
-+	static Int mission( const char *what );		///< called by GameMain instead of the recordings
++	static Int play( const char *what );		///< called by GameMain instead of the recordings
 +
 +	virtual void open( AsciiString identifier ) override { Xfer::open( identifier ); }
 +	virtual void close() override {}
@@ -186,6 +189,7 @@ index 000000000..c060fa364
 +	virtual void xferImplementation( void *data, Int dataSize ) override { field( __builtin_return_address( 0 ), "raw", data, dataSize ); }
 +	__attribute__((noinline)) void field( void *from, const char *kind, const void *data, Int size );
 +	void end( const char *what, const std::string &name );
++	static void save( UnsignedInt now );
 +
 +	FILE *m_out = nullptr;
 +	Bool m_detail = FALSE;
@@ -260,10 +264,10 @@ index bc7444443..53923b52e 100644
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..22d8fd5ce
+index 000000000..c5e94218f
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,294 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -273,6 +277,7 @@ index 000000000..22d8fd5ce
 +#include "Common/MessageStream.h"
 +#include "Common/PlayerList.h"
 +#include "Common/PlayerTemplate.h"
++#include "Common/Radar.h"
 +#include "Common/RandomValue.h"
 +#include "Common/Snapshot.h"
 +#include "Common/Team.h"
@@ -280,16 +285,20 @@ index 000000000..22d8fd5ce
 +#include "GameClient/CampaignManager.h"
 +#include "GameClient/ChallengeGenerals.h"
 +#include "GameClient/GameClient.h"
++#include "GameClient/InGameUI.h"
++#include "GameClient/View.h"
 +#include "GameLogic/GameLogic.h"
 +#include "GameLogic/LogicRandomValue.h"
 +#include "GameLogic/Object.h"
 +#include "GameLogic/PartitionManager.h"
 +#include "GameLogic/ScriptEngine.h"
 +#include "GameLogic/SidesList.h"
++#include "GameLogic/TerrainLogic.h"
 +#include "GameNetwork/GameInfo.h"
 +
 +#include <cstdlib>
 +#include <cstring>
++#include <filesystem>
 +#include <dlfcn.h>
 +
 +extern UnsignedInt TheJudgeLogicDraws;		// RandomValue.cpp
@@ -400,15 +409,20 @@ index 000000000..22d8fd5ce
 +	const struct { const char *name; Snapshot *snapshot; } blocks[] = {
 +		{ "TeamFactory", TheTeamFactory }, { "Players", ThePlayerList }, { "GameLogic", TheGameLogic }, { "ScriptEngine", TheScriptEngine },
 +		{ "SidesList", TheSidesList }, { "Partition", ThePartitionManager },
++		{ "TerrainLogic", TheTerrainLogic }, { "Radar", TheRadar }, { "TacticalView", TheTacticalView }, { "GameClient", TheGameClient }, { "InGameUI", TheInGameUI },
 +	};
++	static const Bool client = getenv( "GENERALS_JUDGE_CLIENT" ) != nullptr;
 +	for( const auto &block : blocks )
 +	{
++		if( !client && block.snapshot == TheTerrainLogic )
++			break;
 +		if( now % every != 0 && now < from && !judge.m_detail )
 +			break;
 +		judge.m_sum = 2166136261u;
 +		judge.xferSnapshot( block.snapshot );
 +		judge.end( "block", block.name );
 +	}
++	save( now );
 +	if( now >= stop )
 +	{
 +		fprintf( judge.m_out, "end\n" );
@@ -417,8 +431,31 @@ index 000000000..22d8fd5ce
 +	}
 +}
 +
++/** GENERALS_JUDGE_SAVE: "100,500 folder" saves the game at the end of these frames as folder/100.sav and folder/500.sav. */
++void XferJudge::save( UnsignedInt now )
++{
++	static const char *what = getenv( "GENERALS_JUDGE_SAVE" );
++	if( what == nullptr )
++		return;
++	const char *folder = strchr( what, ' ' );
++	for( const char *at = what; folder != nullptr && at < folder; at = strpbrk( at, ", " ) + 1 )
++	{
++		if( strtoul( at, nullptr, 10 ) != now )
++			continue;
++		AsciiString name;
++		name.format( "%u.sav", now );
++		UnicodeString description;
++		description.format( L"frame %u", now );
++		const SaveResult result = TheGameState->saveGame( name, description, SAVE_FILE_TYPE_NORMAL );
++		std::error_code error;
++		std::filesystem::copy_file( TheGameState->getFilePathInSaveDirectory( name ).str(), std::string( folder + 1 ) + "/" + name.str(), std::filesystem::copy_options::overwrite_existing, error );
++		if( result.saveCode != SC_OK || error )
++			fprintf( stderr, "[judge] frame %u cannot be saved: %d %s\n", now, static_cast<Int>( result.saveCode ), error.message().c_str() );
++	}
++}
++
 +/** startNextCampaignGame of ScoreScreen.cpp without its windows, and then GameEngine::update without what only a screen needs. */
-+Int XferJudge::mission( const char *what )
++static Bool startMission( const char *what )
 +{
 +	char campaign[ 64 ], mission[ 64 ];
 +	Int difficulty = DIFFICULTY_NORMAL, rankPoints = 0;
@@ -427,7 +464,7 @@ index 000000000..22d8fd5ce
 +	if( TheCampaignManager->getCurrentMission() == nullptr )
 +	{
 +		fprintf( stderr, "[judge] there is no mission \"%s\"\n", what );
-+		return 2;
++		return FALSE;
 +	}
 +	TheCampaignManager->setGameDifficulty( static_cast<GameDifficulty>( difficulty ) );
 +	TheCampaignManager->setRankPoints( rankPoints );
@@ -455,6 +492,64 @@ index 000000000..22d8fd5ce
 +	msg->appendIntegerArgument( difficulty );
 +	msg->appendIntegerArgument( rankPoints );
 +	InitRandom( 0 );
++	return TRUE;
++}
++
++/** reallyDoStart of SkirmishGameOptionsMenu.cpp. The settings are those of a recording's head. */
++static Bool startSkirmish( const char *options )
++{
++	TheSkirmishGameInfo = NEW SkirmishGameInfo;
++	TheSkirmishGameInfo->init();
++	TheSkirmishGameInfo->clearSlotList();
++	TheSkirmishGameInfo->reset();
++	TheSkirmishGameInfo->enterGame();
++	if( !ParseAsciiStringToGameInfo( TheSkirmishGameInfo, options ) )
++	{
++		fprintf( stderr, "[judge] these settings are not understood: %s\n", options );
++		return FALSE;
++	}
++	TheSkirmishGameInfo->setLocalIP( TheSkirmishGameInfo->getSlot( 0 )->getIP() );
++	TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
++	TheSkirmishGameInfo->startGame( 0 );
++	InitRandom( TheSkirmishGameInfo->getSeed() );
++	TheGameState->queueOfflineSimulationRate( 30 );
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SKIRMISH );
++	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
++	msg->appendIntegerArgument( 0 );
++	msg->appendIntegerArgument( LOGICFRAMES_PER_SECOND );
++	return TRUE;
++}
++
++static Bool startSavedGame( const char *path )
++{
++	InitRandom( 0 );		// The generator goes on from where it stands, and at the start of the program that is the time of day.
++	AvailableGameInfo info;
++	info.filename = path;
++	info.next = info.prev = nullptr;
++	try
++	{
++		TheGameState->getSaveGameInfoFromFile( path, &info.saveGameInfo );
++	}
++	catch( ... )
++	{
++		fprintf( stderr, "[judge] the saved game cannot be read: %s\n", path );
++		return FALSE;
++	}
++	return TheGameState->loadGame( info ) == SC_OK;
++}
++
++/** GENERALS_JUDGE_PLAY: a game that begins without a recording, and then GameEngine::update without what only a screen needs. */
++Int XferJudge::play( const char *what )
++{
++	const Bool loaded = strncmp( what, "load ", 5 ) == 0;
++	if( !( loaded ? startSavedGame( what + 5 ) : strncmp( what, "skirmish ", 9 ) == 0 ? startSkirmish( what + 9 ) : startMission( strncmp( what, "mission ", 8 ) == 0 ? what + 8 : what ) ) )
++	{
++		fprintf( stderr, "[judge] cannot play \"%s\"\n", what );
++		return 2;
++	}
++	if( loaded )
++		frame();		// as it stands after loading
 +	do
 +	{
 +		TheGameClient->updateHeadless();
@@ -489,7 +584,7 @@ index 20cf58c96..a084b9caa 100644
  #undef USE_DETERMINISTIC_MATH // Unfortunately cannot actually use deterministic math
  #endif
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
-index d3e44afe5..ad8bddee6 100644
+index d3e44afe5..9f0140107 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
 @@ -31,6 +31,7 @@
@@ -504,9 +599,9 @@ index d3e44afe5..ad8bddee6 100644
  	{
  		exitcode = ReplaySimulation::simulateReplays(TheGlobalData->m_simulateReplays, TheGlobalData->m_simulateReplayJobs);
  	}
-+	else if (const char *mission = getenv("GENERALS_JUDGE_MISSION"))
++	else if (const char *game = getenv("GENERALS_JUDGE_PLAY") ? getenv("GENERALS_JUDGE_PLAY") : getenv("GENERALS_JUDGE_MISSION"))
 +	{
-+		exitcode = XferJudge::mission(mission);
++		exitcode = XferJudge::play(game);
 +	}
  	else
  	{

@@ -19,7 +19,9 @@
 | `GENERALS_JUDGE_LAST` | the frame after which the program ends |
 | `GENERALS_JUDGE_EVERY`, `GENERALS_JUDGE_FROM` | blocks and objects only in each n-th frame, and in all from this one on; the draws are in every frame |
 | `GENERALS_JUDGE_FAULT` | a planted fault, which a comparison has to find: `77 draw`, `77 move 146` |
-| `GENERALS_JUDGE_MISSION` | instead of a recording: `campaign mission difficulty [rank points]` |
+| `GENERALS_JUDGE_PLAY` | instead of a recording: `mission campaign mission difficulty [rank points]`, `skirmish` with the settings of a recording's head, or `load` with the path of a saved game |
+| `GENERALS_JUDGE_SAVE` | `100,500 folder` saves the game at the end of these frames |
+| `GENERALS_JUDGE_CLIENT` | the dump has also what the client puts into a saved game |
 
 `pictures.patch` goes on top of the four when the reference shall draw. It works on a machine without a screen and without a graphics card: Xvfb, and Mesa's `lavapipe` for Vulkan. `GENERALS_PICTURES` names a file with orders, `GENERALS_PICTURES_OUT` the folder for the pictures.
 An order says when it is due and what to do: take a picture, put the camera somewhere, move and press the mouse, start a skirmish or a mission. The head of `Pictures.inl` in the patch lists them. The clock goes on by one frame with each picture and the generators of random numbers

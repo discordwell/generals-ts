@@ -107,9 +107,16 @@ export class XferJudge extends Xfer {
 
 const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0')
 
-/** The function that handed the field over or drew the number, for the comparison to name. */
+/** The function that handed the field over or drew the number, for the comparison to name. It is asked a million times in some thirty frames, so no stack is written out as text. */
 function where(): string {
-  const line = new Error().stack!.split('\n').slice(3).find(l => !/xfer\.ts|dump\.ts|randomvalue\.ts/.test(l)) ?? ''
-  const m = /at (?:async )?([\w.$<>]+).*?(\w+\.ts:\d+)/.exec(line)
-  return m ? `${m[1]}@${m[2]}` : '?'
+  const usual = Error.prepareStackTrace
+  Error.prepareStackTrace = (_, sites) => {
+    const site = sites.find(at => !/(?:xfer|dump|randomvalue)\.ts$/.test(at.getFileName() ?? ''))
+    return site ? `${site.getTypeName() ?? ''}.${site.getFunctionName() ?? ''}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}` : '?'
+  }
+  const at = {} as { stack: string }
+  Error.captureStackTrace(at, where)
+  const place = at.stack
+  Error.prepareStackTrace = usual
+  return place
 }
