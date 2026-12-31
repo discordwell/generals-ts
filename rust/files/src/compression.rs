@@ -18,10 +18,12 @@
 
 //! Translated to Rust and changed: Compression.h and CompressionManager.cpp of the library Compression.
 
+use crate::eac::{BTREE_decode, HUFF_decode};
 use crate::inflate::inflate;
+use crate::lzhl::LZHLDecompress;
 use crate::refpack::{REF_decode_bounded, REF_encode};
 
-/// How a file is packed. The editor that came with the game packs with RefPack or not at all, an early one with zlib. The other kinds are recognised and not translated, since no file of the game has them.
+/// How a file is packed. The editor that came with the game packs with RefPack or not at all, an early one with zlib, and the one that players have made of it since with any kind.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CompressionType {
     COMPRESSION_NONE,
@@ -47,18 +49,18 @@ pub fn getCompressionType(mem: &[u8]) -> CompressionType {
     }
 }
 
-/// None when the data are damaged or packed in a way that is not translated, and the same bytes when they are not packed.
+/// None when the data are damaged, and the same bytes when they are not packed.
 pub fn decompressData(mem: Vec<u8>) -> Option<Vec<u8>> {
-    let kind = getCompressionType(&mem);
-    if kind == COMPRESSION_NONE {
-        return Some(mem);
-    }
+    let unpack = match getCompressionType(&mem) {
+        COMPRESSION_NONE => return Some(mem),
+        COMPRESSION_REFPACK => REF_decode_bounded,
+        COMPRESSION_ZLIB(_) => inflate,
+        COMPRESSION_NOXLZH => LZHLDecompress,
+        COMPRESSION_BTREE => BTREE_decode,
+        COMPRESSION_HUFF => HUFF_decode,
+    };
     let size = usize::try_from(i32::from_le_bytes(mem[4..8].try_into().unwrap())).ok()?;
-    match kind {
-        COMPRESSION_REFPACK => REF_decode_bounded(&mem[8..], size),
-        COMPRESSION_ZLIB(_) => inflate(&mem[8..], size),
-        _ => None,
-    }
+    unpack(&mem[8..], size)
 }
 
 /// With RefPack, as the editor does it.

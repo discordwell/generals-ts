@@ -462,10 +462,7 @@ export class MapCache extends Map<string, MapMetaData> {
     try {
       mapLoaded = loadMap(fname) // Just load for querying the data, since we aren't playing this map.
     } catch (e) {
-      if (!(e instanceof Error && e.message === 'ERROR_CORRUPT_FILE_FORMAT')) {
-        resetMap()
-        throw e
-      }
+      console.warn(`${fname} is not listed:`, e) // One bad file among the player's maps does not stop the game.
     }
     if (!mapLoaded) {
       resetMap()

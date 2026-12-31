@@ -18,7 +18,9 @@
 
 // Translated to TypeScript and changed: Compression.h and CompressionManager.cpp of the library Compression.
 
+import { BTREE_decode, HUFF_decode } from './eac.ts'
 import { inflate } from './inflate.ts'
+import { LZHLDecompress } from './lzhl.ts'
 import { REF_decode_bounded, REF_encode } from './refpack.ts'
 
 export const CompressionType = {
@@ -40,14 +42,14 @@ export const CompressionType = {
   COMPRESSION_HUFF: 13,
 } as const
 export type CompressionType = (typeof CompressionType)[keyof typeof CompressionType]
-const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_ZLIB9, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
+const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
 
-const notRefPack = (type: CompressionType): Error => new Error(`compression ${type} is not translated, since no file of the game has it`)
 const viewOf = (mem: Uint8Array): DataView => new DataView(mem.buffer, mem.byteOffset, mem.byteLength)
 
 /**
  * The first four bytes of a packed file name how it is packed, the next four its unpacked size, little-endian.
- * The editor that came with the game packs with RefPack or not at all, an early one with zlib. The other kinds are recognised and not translated.
+ * The editor that came with the game packs with RefPack or not at all, an early one with zlib, and the one that players have made of it since with any kind. All are unpacked;
+ * packed is with RefPack alone.
  */
 export class CompressionManager {
   static isDataCompressed(mem: Uint8Array | null, len: number): boolean {
@@ -77,7 +79,7 @@ export class CompressionManager {
   /** 0 on error, also when `destVoid` is too short: the C++ writes past its end then, since its guess of the size leaves no room for data that do not shrink. */
   static compressData(compType: CompressionType, srcVoid: Uint8Array, srcLen: number, destVoid: Uint8Array, destLen: number): number {
     if (destLen < 8 || compType === COMPRESSION_NONE) return 0
-    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
+    if (compType !== COMPRESSION_REFPACK) throw new Error(`nothing packs with compression ${compType}`)
 
     destLen -= 8
 
@@ -91,10 +93,14 @@ export class CompressionManager {
 
   /** 0 on error. */
   static decompressData(srcVoid: Uint8Array, srcLen: number, destVoid: Uint8Array, destLen: number): number {
-    const compType = CompressionManager.getCompressionType(srcVoid, srcLen)
-    if (compType === COMPRESSION_NONE) return 0
-    if (compType >= COMPRESSION_ZLIB1 && compType <= COMPRESSION_ZLIB9) return inflate(destVoid.subarray(0, destLen), srcVoid.subarray(8, srcLen))
-    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
-    return REF_decode_bounded(destVoid, destLen, srcVoid.subarray(8), srcLen - 8)
+    const dest = destVoid.subarray(0, destLen), src = srcVoid.subarray(8, srcLen)
+    switch (CompressionManager.getCompressionType(srcVoid, srcLen)) {
+      case COMPRESSION_NONE: return 0
+      case COMPRESSION_REFPACK: return REF_decode_bounded(dest, destLen, src, srcLen - 8)
+      case COMPRESSION_NOXLZH: return LZHLDecompress(dest, src)
+      case COMPRESSION_BTREE: return BTREE_decode(dest, src)
+      case COMPRESSION_HUFF: return HUFF_decode(dest, src)
+      default: return inflate(dest, src)
+    }
   }
 }

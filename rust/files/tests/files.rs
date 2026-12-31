@@ -172,3 +172,18 @@ fn zlib() {
     );
     assert!(unpack(299, mixed).is_none() && unpack(300, &mixed[..60]).is_none());
 }
+
+#[test]
+fn the_other_kinds() {
+    // Packed by the published encoders of Electronic Arts and by LZH-Light.
+    let text = "tank tank tank, ".repeat(9) + &"one map, two maps; three maps. ".repeat(3) + &"=".repeat(48) + "Zero.";
+    for packed in [
+        "454142002201000046fb000122ff10fe3d3dfd2074fc616efbfc6bfafefef9fdfbf8f9f9f7fafaf6206df56170f4f6f5f32cf8f2f7f7f1f3f9f065f4eff1f174fbf8efefefef2c206f6ef02cfd776ff4733bfd687265f0732e206f6ef02cfd776ff4733bfd687265f0732e206f6ef02cfd776ff4733bfd687265f0732e20f2f2f25a65726f2eff00",
+        "454148002201000032fb000122759119243e221281384c1721048b82086f48fd81143231c207cd12702c04908219bfd07050705078928382838283c4941c141c141e24a0e0a0e0a0f12507050705078928382838283c4941c141c141e24a0e0a0e0a0f125070507050789d3deef69aed269e6b69ad37e0ce7d657b4d697e74f7bbda6bb49a79ada6b4df8339f595ed35a5f9d3deef69aed269e6b69ad37e0ce7d657b4d697e7e65f465f3f83fdf640",
+        "4e4f580022010000a18e9b982a24015685005952360084e4dc9159a8e9d5a2b434938566a3a7681a0ad0cacfc90202b40b842a03ed440a0030f253f38b9fd0",
+    ] {
+        let file: Vec<u8> = (0..packed.len()).step_by(2).map(|i| u8::from_str_radix(&packed[i..i + 2], 16).unwrap()).collect();
+        assert!(files::decompressData(file[..file.len() - 4].to_vec()).is_none());
+        assert_eq!(files::decompressData(file).map(|bytes| String::from_utf8(bytes).unwrap()), Some(text.clone()));
+    }
+}

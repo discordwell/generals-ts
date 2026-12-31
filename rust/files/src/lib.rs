@@ -26,7 +26,9 @@
 mod archive;
 mod compression;
 mod disk;
+mod eac;
 mod inflate;
+mod lzhl;
 mod path;
 mod refpack;
 pub use compression::*;
