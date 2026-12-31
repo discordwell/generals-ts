@@ -19,6 +19,7 @@
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --words=-quickstart    of the game's command line
+//   --generals        plays Generals, the first game
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
 import { mkdirSync } from 'node:fs'
@@ -770,7 +771,7 @@ class Robot {
     await this.shot('score')
     await this.press('ScoreScreen.wnd:ButtonOk', 60)
     const size = { ...(await this.game.memory()), ...(await this.ask(() => eyes.size(), null)) }
-    this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+    this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}. Copies: ${await this.ask(() => eyes.copies(), null)}`)
   }
 
   private shows(name: string): Promise<boolean> {

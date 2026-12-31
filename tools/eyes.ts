@@ -522,6 +522,17 @@ export function makeEyes() {
       }
     },
 
+    /** Of which models there are the most copies, each with a colour and a size of its own. */
+    copies(): string {
+      const counts = new Map<string, number>()
+      for (const prototype of (Engine.WW3DAssetManager.Get_Instance() as unknown as { Prototypes: { Get_Name(): string }[] }).Prototypes) {
+        const name = prototype.Get_Name()
+        const own = name.slice(name.lastIndexOf('#') + 1).toLowerCase()
+        counts.set(own, (counts.get(own) ?? 0) + 1)
+      }
+      return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => `${count} ${name}`).join(', ')
+    },
+
     /** Draws only every nth picture, for a robot that is in a hurry, and holds the game while the robot thinks. 1 draws all of them. */
     drawEvery(n: number): void {
       every = n
