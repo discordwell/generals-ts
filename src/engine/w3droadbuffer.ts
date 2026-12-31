@@ -540,6 +540,8 @@ export class W3DRoadBuffer {
   m_curNumRoadIndices = 0
   /** If true, update the vertex buffers. */
   m_updateBuffers = false
+  /** If true, the pieces need their light anew before they go into the vertex buffers. */
+  m_updateLight = false
 
   constructor() {
     this.allocateRoadBuffers()
@@ -844,6 +846,10 @@ export class W3DRoadBuffer {
   private loadAllRoads(load: (ib: D3DPOINTER, vb: D3DPOINTER, pRoad: RoadSegment) => void): void {
     if (!this.m_initialized) {
       return
+    }
+    if (this.m_updateLight) {
+      for (let curRoad = 0; curRoad < this.m_numRoads; curRoad++) this.m_roads![curRoad]!.updateSegLighting()
+      this.m_updateLight = false
     }
     this.m_curNumRoadVertices = 0
     this.m_curNumRoadIndices = 0
@@ -1915,16 +1921,16 @@ export class W3DRoadBuffer {
     this.m_updateBuffers = true
   }
 
-  /** Updates the diffuse lighting in the buffers. */
+  /**
+   * Updates the diffuse lighting in the buffers. The C++ does so at once, for each cell of the ground that a new building lowers. Here it waits until the buffers are loaded: before that nobody
+   * looks at it.
+   */
   updateLighting(): void {
     // m_roads is freed while the player is in another window, and then somebody may flatten the terrain.
     if (!this.m_roads) {
       return
     }
-    // Do road segments.
-    for (let curRoad = 0; curRoad < this.m_numRoads; curRoad++) {
-      this.m_roads[curRoad]!.updateSegLighting()
-    }
+    this.m_updateLight = true
     this.m_updateBuffers = true
   }
 

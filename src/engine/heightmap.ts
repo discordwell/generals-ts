@@ -735,6 +735,12 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     if (G.TheTacticalView!.getFieldOfView() !== 0) {
       newOrgX = toInt(toInt((visMaxX + visMinX) / 2) - m_x / 2)
       newOrgY = toInt(toInt((visMaxY + visMinY) / 2) - m_y / 2)
+      // The C++ leaves out the ground before a low camera that sees more than is drawn. The reference repairs it, and so does this: the far end is left out instead.
+      const { Row } = camera.Get_Transform()
+      const length = Math.hypot(Row[2]!, Row[6]!) || 1
+      const border = m_map.getBorderSizeInline()
+      if (visMaxX - visMinX > m_x) newOrgX = nearOrigin(rayLocation.X, -Row[2]! / length, border, m_x, visMinX, visMaxX)
+      if (visMaxY - visMinY > m_y) newOrgY = nearOrigin(rayLocation.Y, -Row[6]! / length, border, m_y, visMinY, visMaxY)
     }
     let deltaX = newOrgX - m_map.getDrawOrgX()
     let deltaY = newOrgY - m_map.getDrawOrgY()
@@ -1208,6 +1214,16 @@ const viewPlaneMax = new Vector2()
 const minCell = new Vector2()
 const maxCell = new Vector2()
 const loc = new Vector3()
+
+/**
+ * Where the drawn columns or rows begin if the camera sees more of them than are drawn: they lie before the camera, as far as it looks along them.
+ * The margin is what calcVis overlooks at an edge and what the camera may move before the ground follows.
+ */
+const nearOrigin = (camera: number, direction: number, border: number, size: number, visMin: number, visMax: number): number => {
+  const margin = 2 * CENTER_LIMIT
+  const origin = Math.floor(camera / MAP_XY_FACTOR + border + ((direction - 1) * size) / 2)
+  return Math.max(visMin - margin, Math.min(visMax + margin + 1 - size, origin))
+}
 
 let visMinX = 0
 let visMinY = 0
