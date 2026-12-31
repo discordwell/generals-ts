@@ -1814,6 +1814,7 @@ export class Object extends Thing implements Snapshot {
   setEffectivelyDead(dead: boolean): void {
     if (dead) this.m_privateStatus |= EFFECTIVELY_DEAD
     else this.m_privateStatus &= ~EFFECTIVELY_DEAD
+    if (this.m_partitionData && this.m_partitionData.m_place >= 0) G.ThePartitionManager!.m_crowd!.setDead(this.m_partitionData.m_place, dead)
 
     if (dead) {
       if (this.m_radarData) G.TheRadar!.removeObject(this)

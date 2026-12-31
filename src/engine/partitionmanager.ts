@@ -21,7 +21,7 @@
 import {
   ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType,
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
-  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
+  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
   ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PartitionFilterRelationship_RelationshipAllowTypes, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
   SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
@@ -629,6 +629,7 @@ class PartitionContactList {
 }
 
 const updateContactList = new PartitionContactList()
+const addTouching = (a: Object, b: Object): void => updateContactList.addToContactList(a.friend_getPartitionData()!, b.friend_getPartitionData()!, false)
 
 /** No point that the tests of collisions look at is farther from the centre: a circle that meets a rect is taken for a square. */
 function reachOf(geom: GeometryInfo): number {
@@ -688,6 +689,7 @@ export class CellAndObjectIntersection {
     if (this.m_cell === null) {
       cell.friend_addToCellList(this)
       cell.addPlayer(module.m_player)
+      if (module.m_isOther) ++G.ThePartitionManager!.m_cellOthers[cell.m_index]!
     }
 
     this.m_cell = cell
@@ -699,6 +701,7 @@ export class CellAndObjectIntersection {
 
     this.m_cell!.friend_removeFromCellList(this)
     this.m_cell!.removePlayer(this.m_module.m_player)
+    if (this.m_module.m_isOther) --G.ThePartitionManager!.m_cellOthers[this.m_cell!.m_index]!
     this.m_cell = null
     this.m_module = null
   }
@@ -1004,6 +1007,44 @@ export class PartitionData {
       ++G.ThePartitionManager!.m_touching[player]!
     }
     this.m_player = player
+    if (this.m_place >= 0) G.ThePartitionManager!.m_crowd!.setPlayer(this.m_place, player)
+  }
+
+  /** In a large battle: the place in the arrays of LargeCrowd, or -1, and whether it is something else that units can touch. */
+  m_place: number = -1
+  m_isOther: boolean = false
+  /** The cells that such a unit touches */
+  private m_cellsFromX: number = -1
+  private m_cellsFromY: number = -1
+  private m_cellsToX: number = -1
+  private m_cellsToY: number = -1
+
+  /** updateCellsTouched for a unit of LargeCrowd: at most four cells, and nothing to do as long as they are the same. */
+  private updateCellsOfUnit(obj: Object): void {
+    const manager = G.ThePartitionManager!, pos = obj.getPosition()!, radius = Math.min(obj.getGeometryInfo().getMajorRadius(), manager.m_cellSize * 0.5)
+    const { m_cellSizeInv, m_cellCountX, m_cellCountY, m_worldExtents: { lo } } = manager
+    const fromX = Math.floor((pos.x - radius - lo.x) * m_cellSizeInv), toX = Math.floor((pos.x + radius - lo.x) * m_cellSizeInv)
+    const fromY = Math.floor((pos.y - radius - lo.y) * m_cellSizeInv), toY = Math.floor((pos.y + radius - lo.y) * m_cellSizeInv)
+    if (this.m_coiInUseCount === 0 || fromX !== this.m_cellsFromX || fromY !== this.m_cellsFromY || toX !== this.m_cellsToX || toY !== this.m_cellsToY) {
+      this.removeAllTouchedCells()
+      for (let x = Math.max(0, fromX); x <= toX && x < m_cellCountX; x++) {
+        for (let y = Math.max(0, fromY); y <= toY && y < m_cellCountY; y++) {
+          if (this.m_coiInUseCount < this.m_coiArrayCount) this.m_coiArray[this.m_coiInUseCount++]!.addCoverage(manager.m_cells[y * m_cellCountX + x]!, this)
+        }
+      }
+      if (this.m_coiInUseCount > 0) ++manager.m_touching[this.m_player]!
+      this.m_cellsFromX = fromX
+      this.m_cellsFromY = fromY
+      this.m_cellsToX = toX
+      this.m_cellsToY = toY
+      this.invalidateShroudedStatusForAllPlayers()
+    }
+    manager.worldToCell(pos.x, pos.y, cellX1, cellY1)
+    const currentCell = manager.getCellAt(cellX1.value, cellY1.value)
+    if (currentCell !== this.m_lastCell) {
+      obj.onPartitionCellChange()
+      this.m_lastCell = currentCell
+    }
   }
 
   destroy(): void {
@@ -1060,6 +1101,7 @@ export class PartitionData {
   }
 
   updateCellsTouched(): void {
+    if (this.m_place >= 0) return this.updateCellsOfUnit(this.m_object!)
     let geom: GeometryType
     let isSmall: boolean
     let pos: Coord3D
@@ -1272,6 +1314,17 @@ export class PartitionData {
 
     object.friend_setPartitionData(this)
     this.makeDirty(true)
+
+    const crowd = G.ThePartitionManager!.m_crowd
+    if (crowd) {
+      if (LargeCrowd.isMember(object)) this.m_place = crowd.add(object, this.m_player)
+      else this.m_isOther = !object.isKindOf(KindOfType.KINDOF_NO_COLLIDE)
+    }
+  }
+  private leaveCrowd(): void {
+    if (this.m_place >= 0) G.ThePartitionManager!.m_crowd?.remove(this.m_place)
+    this.m_place = -1
+    this.m_isOther = false
   }
 
   detachFromObject(): void {
@@ -1283,6 +1336,7 @@ export class PartitionData {
     if (this.m_object) this.m_object.friend_setPartitionData(null)
     this.removeAllTouchedCells()
     this.freeCoiArray()
+    this.leaveCrowd()
 
     // no longer attached to object
     this.m_object = null
@@ -1450,9 +1504,11 @@ export class PartitionData {
     for (let i = 0; i < this.m_coiInUseCount; ++i) {
       const cell = this.m_coiArray[i]!.getCell()!
       if (cell.getCoiCount() < 2) continue
+      if (this.m_place >= 0 && G.ThePartitionManager!.m_cellOthers[cell.m_index] === 0) continue
 
       for (let coi = cell.getFirstCoiInCell(); coi; coi = coi.getNextCoi()) {
         const that = coi.getModule()!
+        if (this.m_place >= 0 && that.m_place >= 0) continue // LargeCrowd.touching
         if (that.m_foundBy === number) continue
         that.m_foundBy = number
         const other = that.m_object
@@ -2181,6 +2237,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_cellPlayers: Uint32Array = new Uint32Array(0)
   m_cellCounts: Uint16Array = new Uint16Array(0)
   readonly m_touching: Int32Array = new Int32Array(PLAYERS)
+  /** In a large battle only: the units on the ground, and how much there is in each cell beside them that they can touch */
+  m_crowd: LargeCrowd | null = null
+  m_cellOthers: Uint16Array = new Uint16Array(0)
   m_dirtyModules: PartitionData | null = null
   /** Used to force a return of OBJECTSHROUD_INVALID before update has been called. */
   m_updatedSinceLastReset: boolean = false
@@ -2730,6 +2789,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_totalCellCount = Math.imul(this.m_cellCountX, this.m_cellCountY)
       this.m_cellPlayers = new Uint32Array(this.m_totalCellCount)
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
+      this.m_cellOthers = new Uint16Array(this.m_totalCellCount)
+      const { lo, hi } = this.m_worldExtents
+      this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
       this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts))
       const loZ = ref(0)
       const hiZ = ref(0)
@@ -2773,11 +2835,16 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       // detach it from the dirty list.
       this.removeFromDirtyModules(dirty)
 
+      if (dirty.m_place >= 0) this.m_crowd!.moved(dirty.m_place)
       if (updateEm) dirty.friend_updateCellsTouched()
 
       if (collideEm && !dirty.getObject()!.isKindOf(KindOfType.KINDOF_IMMOBILE)) dirty.addPossibleCollisions(ctList)
     }
 
+    if (this.m_crowd) {
+      this.m_crowd.settle()
+      this.m_crowd.touching(addTouching)
+    }
     ctList.processContactList()
     TheContactList = null
 

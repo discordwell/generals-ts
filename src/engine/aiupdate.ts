@@ -2058,6 +2058,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
    * Also determines whether objects are blocked, and if so, if they are stuck. jba.
    */
   processCollision(physics: PhysicsBehavior | null, other: Object | null): boolean {
+    if (Large.on && other!.friend_getPartitionData()!.m_place >= 0 && !this.isAiInDeadState()) return false // LargeCrowd.steer keeps them apart.
     if (this.m_ignoreCollisionsUntil > G.TheGameLogic!.getFrame()) return false
 
     if (this.m_canPathThroughUnits) return false
@@ -2923,7 +2924,13 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
             const myMaxSpeed = this.m_curLocomotor.getMaxSpeedForCondition(obj.getBodyModule()!.getDamageState())
             if (speed === FAST_AS_POSSIBLE || speed > myMaxSpeed) speed = myMaxSpeed
 
-            if (blocked.value && speed > this.m_curMaxBlockedSpeed) {
+            const place = Large.on ? obj.friend_getPartitionData()?.m_place ?? -1 : -1
+            if (place >= 0 && !this.m_canPathThroughUnits && this.isDoingGroundMovement()) {
+              const free = fround(G.ThePartitionManager!.m_crowd!.steer(place, this, goalPos, speed))
+              blocked.value = free < speed
+              if (blocked.value) this.m_isBlocked = free < fround(speed * fround(0.1)) // It counts as blocked when it hardly moves.
+              speed = free
+            } else if (blocked.value && speed > this.m_curMaxBlockedSpeed) {
               speed = this.m_curMaxBlockedSpeed
               if (this.m_bumpSpeedLimit > speed) this.m_bumpSpeedLimit = speed
               this.m_bumpSpeedLimit = fround(this.m_bumpSpeedLimit * fround(0.95))
@@ -2954,7 +2961,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
         }
       }
 
-      if (!blocked.value && this.m_blockedFrames > 1) this.m_blockedFrames = 1
+      if (!blocked.value && this.m_blockedFrames > 1 && !Large.on) this.m_blockedFrames = 1
 
       // After our movement for the frame, update our AirborneTarget flag.
       if (obj.getHeightAboveTerrain() > this.m_curLocomotor.getAirborneTargetingHeight()) obj.setStatus(OBJECT_STATUS_AIRBORNE_TARGET_MASK)
