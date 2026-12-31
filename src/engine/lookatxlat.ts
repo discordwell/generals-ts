@@ -21,7 +21,7 @@
 import {
   Comfort, Coord2D, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
   LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE,
-  Mouse_MouseCursor, ViewLocation, format,
+  Mouse_MouseCursor, ViewLocation, WinUser, format,
 } from './all.ts'
 
 const fround = Math.fround
@@ -45,6 +45,12 @@ export const LookAtXlatFile = {
 const frameTick_offset = new Coord2D()
 const frameTick_vec = new Coord2D()
 const frameTick_currentView = new ViewLocation()
+const mouseNow_pixel = new ICoord2D()
+/** The messages tell where the mouse was at the frame before. A view that turns by them in some pictures and by the mouse in others would tremble. */
+function mouseNow(): ICoord2D {
+  WinUser.user32!.GetCursorPos(mouseNow_pixel)
+  return mouseNow_pixel
+}
 
 export class LookAtTranslator extends GameMessageTranslator {
   m_anchor: ICoord2D = new ICoord2D()
@@ -195,12 +201,7 @@ export class LookAtTranslator extends GameMessageTranslator {
         }
 
         // rotate the view
-        if (this.m_isRotating) {
-          const angle = fround(FACTOR * fround((this.m_currentPos.x - this.m_anchor.x) | 0))
-
-          G.TheTacticalView!.setAngle(fround(G.TheTacticalView!.getAngle() + angle))
-          this.m_anchor.set(pixel)
-        }
+        if (this.m_isRotating) this.rotateTo(G.TheFramePacer!.m_between ? mouseNow() : pixel)
 
         // rotate the view up/down
         if (this.m_isPitching) {
@@ -306,6 +307,18 @@ export class LookAtTranslator extends GameMessageTranslator {
 
     // if we have a stats collectore increment the stats
     if (G.TheStatsCollector) G.TheStatsCollector.endScrollTime()
+  }
+
+  private rotateTo(pixel: ICoord2D): void {
+    const angle = fround(FACTOR * fround((pixel.x - this.m_anchor.x) | 0))
+
+    G.TheTacticalView!.setAngle(fround(G.TheTacticalView!.getAngle() + angle))
+    this.m_anchor.set(pixel)
+  }
+
+  /** For the pictures between two frames of the logic. */
+  rotateBetween(): void {
+    if (this.m_isRotating && G.TheInGameUI!.getInputEnabled()) this.rotateTo(mouseNow())
   }
 
   /** The first part of frameTick, also for the pictures between two frames of the logic. */

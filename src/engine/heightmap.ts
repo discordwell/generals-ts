@@ -485,6 +485,11 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   }
 
   private m_tilesToOversize = 0
+  override reset(): void {
+    super.reset()
+    this.m_tilesToOversize = 0
+  }
+
   /** When the camera may stand higher than before. */
   override fitCamera(): void {
     if (this.m_map && terrainDrawSize() > this.m_map.getDrawWidth()) this.oversizeTerrain(this.m_tilesToOversize)

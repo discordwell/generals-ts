@@ -87,7 +87,7 @@ function changeSpeed(way: number): void {
 
 /** One can look around meanwhile. What is ordered is done afterwards. */
 function pause(): void {
-  if (G.TheInGameUI!.isQuitMenuVisible()) return
+  if (G.TheInGameUI!.isQuitMenuVisible() || G.TheInGameUI!.getPopupMessageData()?.pause) return
   const isPaused = !G.TheGameLogic!.isGamePaused()
   const isInputEnabled = G.TheInGameUI!.getInputEnabled()
   G.TheGameLogic!.setGamePaused(isPaused, false)

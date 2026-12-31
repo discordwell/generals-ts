@@ -38,8 +38,10 @@ export function bindSettings(form: HTMLFormElement, onChange: (settings: Setting
     }
   }
   const keep = (): void => {
-    localStorage.setItem(KEY, JSON.stringify(settings))
     onChange(settings)
+    try {
+      localStorage.setItem(KEY, JSON.stringify(settings))
+    } catch {} // They hold until the page is closed.
   }
   form.addEventListener('change', () => {
     for (const field of fields) values[field.name] = field instanceof HTMLInputElement ? field.checked : field.name === 'pictures' ? Number(field.value) : field.value

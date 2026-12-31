@@ -23,7 +23,7 @@
 // Taken over from the reference: two way points at the same place have no direction, and what is drawn of a followed object asks first whether there is anything.
 
 import {
-  CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
+  CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
@@ -301,6 +301,8 @@ export class W3DView extends View implements SubsystemInterface {
   readonly m_cameraConstraint = new Region2D()
   /** if f, recalc cam constraints */
   m_cameraConstraintValid: boolean = false
+  /** The zoom that m_cameraConstraint was made for. */
+  private m_constraintZoom = 0
   /** This is for 3DSMax camera playback */
   m_isCameraSlaved: boolean = false
   m_useRealZoomCam: boolean = false
@@ -547,6 +549,7 @@ export class W3DView extends View implements SubsystemInterface {
       lo.y = fround(mapRegion.lo.y + offset)
       hi.y = fround(mapRegion.hi.y - offset)
       this.m_cameraConstraintValid = true
+      this.m_constraintZoom = this.m_zoom
     }
   }
 
@@ -824,7 +827,8 @@ export class W3DView extends View implements SubsystemInterface {
      */
     this.m_terrainHeightUnderCamera = getHeightAroundPos(this.m_pos.x, this.m_pos.y)
     this.m_currentHeightAboveGround = fround(fround(this.m_cameraOffset.z * this.m_zoom) - this.m_terrainHeightUnderCamera)
-    if (G.TheInGameUI && this.m_okToAdjustHeight && !TheGameLogic.isGamePaused()) {
+    // In the pause of ComfortTranslator the player looks around, and can zoom as in the reference.
+    if (G.TheInGameUI && this.m_okToAdjustHeight && (!TheGameLogic.isGamePaused() || G.TheInGameUI.getInputEnabled())) {
       const desiredHeight = fround(this.m_terrainHeightUnderCamera + this.m_heightAboveGround)
       const desiredZoom = fround(desiredHeight / this.m_cameraOffset.z)
       const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
@@ -857,6 +861,11 @@ export class W3DView extends View implements SubsystemInterface {
         const zoomAdj = fround(fround(this.m_zoom - desiredZoom) * adjustSpeed)
         if (Math.abs(zoomAdj) >= 0.0001 && !didScriptedMovement) {
           this.m_zoom = fround(this.m_zoom - zoomAdj)
+          recalcCamera = true
+        }
+        // How near the camera may come to the edge of the map depends on its height, and the original asks for that only when the wheel turns, before the camera moves.
+        if ((Comfort.m_wheelSteps > 0 || Comfort.m_fitWideScreens) && this.m_zoom !== this.m_constraintZoom && !didScriptedMovement) {
+          this.m_cameraConstraintValid = false
           recalcCamera = true
         }
       }
@@ -1165,6 +1174,7 @@ export class W3DView extends View implements SubsystemInterface {
     this.m_maxHeightAboveGround = Math.max(fround(height * factor), this.m_minHeightAboveGround)
     this.m_filmHeight = Math.max(fround(height * filmHeightFactor()), this.m_minHeightAboveGround)
     this.m_maxZoom = fround(fround(1.3) * factor)
+    this.m_constraintZoom = 0
     G.TheTerrainRenderObject?.fitCamera()
   }
 

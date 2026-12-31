@@ -45,6 +45,8 @@ const Keys: Readonly<Record<string, number>> = {
   ...(isMac ? { MetaLeft: K.KEY_LCTRL, MetaRight: K.KEY_RCTRL } : {}),
 }
 
+const Signs: Readonly<Record<string, string>> = { '+': 'Equal', '-': 'Minus' }
+
 /** The browser's own: full screen, and the tools of who works on this page. */
 const isBrowsers = ({ code }: KeyboardEvent): boolean => code === 'F11' || code === 'F12'
 
@@ -108,6 +110,7 @@ class Pointer {
   /** While the browser holds the mouse it shows no pointer, and this picture lies in its place. */
   private readonly drawn = new Image()
   private look: Look | null = null
+  private at: { x: number; y: number } | null = null
 
   constructor(element: HTMLElement) {
     this.element = element
@@ -124,6 +127,7 @@ class Pointer {
 
   /** Where the picture of a held mouse lies, in pixels of the page. null: the mouse is not held. */
   place(at: { x: number; y: number } | null): void {
+    this.at = at
     this.drawn.hidden = at === null || this.look === null
     if (at === null || this.look === null) return
     this.drawn.style.transform = `translate(${Math.round(at.x) - this.look.hotSpotX}px, ${Math.round(at.y) - this.look.hotSpotY}px)`
@@ -135,6 +139,7 @@ class Pointer {
     if (!steps) {
       this.look = null
       this.element.style.cursor = id === null ? 'none' : 'default'
+      this.place(this.at)
     } else this.step(steps, 0)
   }
 
@@ -143,6 +148,7 @@ class Pointer {
     this.look = look
     this.element.style.cursor = look.url === '' ? 'default' : `url(${look.url}) ${look.hotSpotX} ${look.hotSpotY}, default`
     this.drawn.src = look.url || ARROW
+    this.place(this.at)
     if (steps.length > 1) this.timer = window.setTimeout(() => this.step(steps, (i + 1) % steps.length), milliseconds)
   }
 
@@ -231,6 +237,12 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
         // A click had taken control away.
         if (event.ctrlKey && isMac && !down.has('ControlLeft') && !down.has('ControlRight') && !code.startsWith('Control')) press('ControlLeft', true)
         press(code, true)
+        // Plus and minus lie elsewhere on many keyboards, and the engine knows the keys by their places.
+        const place = event.ctrlKey || event.metaKey ? Signs[event.key] : undefined
+        if (place && place !== code && !code.startsWith('Numpad')) {
+          press(place, true)
+          press(place, false)
+        }
         // A Mac never tells that a key goes up while Command is held, but for keys of this kind.
         if (event.metaKey && !/^(Meta|Control|Shift|Alt)/.test(code)) press(code, false)
       }

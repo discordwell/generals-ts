@@ -582,6 +582,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheDisplay!.drawBetween()
     // Behind the picture, as in the other rounds, or it would stand in every second picture.
     G.TheLookAtTranslator!.scroll()
+    G.TheLookAtTranslator!.rotateBetween()
     G.TheInGameUI!.moveCameraByKeys()
   }
 
