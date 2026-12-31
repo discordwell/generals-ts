@@ -2256,7 +2256,7 @@ export class ZoneBlock {
       }
     }
     this.m_firstZone = minZone
-    this.m_numZones = 1 + maxZone - minZone
+    this.m_numZones = (1 + maxZone - minZone) & 0xffff
 
     this.allocateZones()
 
@@ -2325,7 +2325,7 @@ export class ZoneBlock {
     if (zone < this.m_firstZone || zone >= this.m_firstZone + this.m_numZones) {
       return this.m_firstZone
     }
-    zone -= this.m_firstZone
+    zone = (zone - this.m_firstZone) & 0xffff
     if (crusher) {
       zone = this.m_crusherZones![zone]!
       zone = (zone - this.m_firstZone) & 0xffff
