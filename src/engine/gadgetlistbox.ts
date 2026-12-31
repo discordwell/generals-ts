@@ -274,8 +274,8 @@ function addImageEntry(image: Image | null, color: number, row: number, column: 
 
 /** startingRow will get moved to startingRow+1, etc. This assumes there is space!!!!! */
 function moveRowsDown(list: _ListboxData, startingRow: number): number {
-  // copy the cells down
-  for (let i = list.endPos - 1; i >= startingRow; i--) list.listData![i + 1]!.set(list.listData![i]!)
+  // copy the cells down. With a full list the C++ writes behind the last row.
+  for (let i = list.endPos - 1; i >= startingRow; i--) (list.listData![i + 1] ??= new _ListEntryRow()).set(list.listData![i]!)
 
   list.endPos = toShort(list.endPos + 1)
   list.insertPos = list.endPos
