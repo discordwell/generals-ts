@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>generals-ts, not made or supported by Electronic Arts</title>
+<style>
+  :root { color-scheme: dark; --ink: #e9e4d6; --dim: #9b9684; --line: #3b3a31; --plate: #1d1d18; --mark: #e2a63b; --good: #8fb96a; font: 17px/1.5 system-ui, sans-serif; background: #131310; color: var(--ink); overscroll-behavior: none }
+  body { margin: 0; min-height: 100vh }
+  [hidden] { display: none !important }
+  #start { box-sizing: border-box; min-height: 100vh; display: grid; grid-template-rows: 1fr auto; gap: 2rem; padding: clamp(1.2rem, 4vw, 3.5rem);
+    background: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 3.5rem), repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 3.5rem) }
+  #start > div { align-self: center; width: min(46rem, 100%); margin: 0 auto }
+  h1 { margin: 0 0 .4rem; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; letter-spacing: -.02em; font-weight: 700; text-wrap: balance }
+  p { margin: 0 0 1.4rem; max-width: 38rem; color: var(--dim) }
+  #drop { padding: 1.6rem; border: 1px dashed #5b594b; border-radius: 4px; background: var(--plate) }
+  #drop.over { border-color: var(--mark); background: #29261b }
+  .buttons { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center }
+  button { font: inherit; font-weight: 600; padding: .55rem 1.3rem; border: 1px solid #5b594b; border-radius: 3px; background: transparent; color: var(--ink); cursor: pointer }
+  button:hover { border-color: var(--ink) }
+  button:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px }
+  button.main { background: var(--mark); border-color: var(--mark); color: #1a1508 }
+  button.main:hover { background: #f0b953 }
+  button:disabled { opacity: .45; cursor: default }
+  .or { color: var(--dim); font-size: .9rem }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.2rem; margin: 1.6rem 0; padding: 1.1rem 0; border-block: 1px solid var(--line) }
+  dt { font-weight: 600 }
+  dd { margin: 0; color: var(--dim); overflow-wrap: anywhere }
+  dd.good { color: var(--good) }
+  dd.bad { color: var(--mark) }
+  footer { font-size: .78rem; color: var(--dim); max-width: 60rem; margin: 0 auto }
+  footer a { color: inherit }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; font-size: .75rem; color: var(--dim) }
+  #stage { position: fixed; inset: 0; background: #000; display: grid; place-items: center }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
+  #stage p { position: absolute; margin: 0; inset: auto 0 12vh; max-width: none; text-align: center; color: #bbb }
+</style>
+<main id="start">
+  <div>
+    <h1>Play your own copy of Zero Hour here</h1>
+    <p>This page is an engine without a game. It reads Command &amp; Conquer Generals and Zero Hour from your disk. Nothing is sent anywhere, and nothing on your disk is changed.</p>
+    <div id="drop">
+      <div class="buttons">
+        <button id="choose" class="main" type="button">Choose the game’s folder</button>
+        <button id="again" type="button" hidden></button>
+        <span class="or">or drop it here</span>
+        <input id="folder" type="file" webkitdirectory multiple hidden>
+      </div>
+      <dl aria-live="polite">
+        <dt>Zero Hour</dt><dd id="zeroHour">not chosen yet</dd>
+        <dt>Generals</dt><dd id="generals">not chosen yet. It may lie inside or beside Zero Hour, or be chosen by itself</dd>
+      </dl>
+      <div class="buttons">
+        <button id="play" type="button" disabled>Play</button>
+        <button id="full" type="button" disabled>Play in full screen</button>
+        <span class="or" id="note"></span>
+      </div>
+    </div>
+    <pre id="error" hidden></pre>
+  </div>
+  <footer>The engine of a game of 2003, translated from the source that Electronic Arts published, and changed. This page is not made or supported by Electronic Arts.
+  It is free software under the <a href="LICENSE.md">GPL v3 with additional terms</a> and comes without warranty.</footer>
+</main>
+<div id="stage" hidden><canvas tabindex="0"></canvas><p id="progress">Reading the game …</p></div>
+<script>
+  // The program did not come, or the browser is too old to read it.
+  addEventListener('error', () => {
+    if (!window.isStarted) document.querySelector('#note').textContent = 'This page does not start. It needs a web server, and Chrome, Edge, Firefox or Safari from 2024 or later.'
+  }, true)
+</script>
+<script type="module" src="page.js"></script>
+</html>

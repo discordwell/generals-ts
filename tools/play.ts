@@ -1,0 +1,236 @@
+// Plays the page in a browser without a window, for tests: the game's files come from a folder of this machine, and a skirmish begins at once.
+//
+//   node tools/play.ts FOLDER [options] [step ...]
+//
+// FOLDER holds Zero Hour and Generals, wherever they lie in it.
+//   --map NAME        the folder of a map. Without it the game begins with its menu
+//   --seed 1 --cash 10000 --speed 30
+//   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
+//   --size 1024x768   of the picture
+//   --browser NAME    chromium, firefox or webkit
+//   --pass            goes on where a function is not translated yet, and names those that were reached
+//   --fast            as fast as it goes
+//   --words "..."     words of the game's command line, such as -noshellmap
+//   --out FOLDER      where pictures go, .audit/play if it is not said
+//
+// Steps, one after the other. Places are pixels of the picture. Without steps: wait 60, state, shot end.
+//   wait N            until the logic has done N more frames          sleep SECONDS
+//   until N           until the logic stands at frame N
+//   shot NAME         saves the picture as NAME.png
+//   state             writes what the engine says of itself           times     milliseconds of frames and pictures, and memory
+//   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
+//   key NAME          as Playwright names it: Escape, Control+1       type TEXT
+//   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
+//
+// Other tools take openGame() from here.
+
+import { mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { chromium, firefox, webkit, type Page, type Worker } from 'playwright'
+import type { Skirmish } from '../src/browser/page/skirmish.ts'
+import type { Start, Times } from '../src/browser/page/worker.ts'
+import { serve } from './page.ts'
+
+type EngineType = typeof import('../src/engine/all.ts')
+/** What the worker of a served page has in its global object. */
+declare const Engine: EngineType
+declare const times: Times
+declare const missing: Set<string>
+
+export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'>> {
+  browser?: 'chromium' | 'firefox' | 'webkit'
+  /** What the page and the worker say. */
+  onMessage?: (text: string) => void
+}
+
+export interface Game {
+  readonly page: Page
+  readonly worker: Worker
+  frame(): Promise<number>
+  /** Waits until the logic stands at this frame or behind it. */
+  until(frame: number): Promise<void>
+  state(): Promise<string>
+  times(): Promise<string>
+  missing(): Promise<string[]>
+  shot(file: string): Promise<void>
+  /** Throws what stopped the engine, if something did. */
+  check(): Promise<void>
+  close(): Promise<void>
+}
+
+const sleep = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
+
+/** What the engine says of itself. Runs in the worker. */
+function describe(): string {
+  const { G, KindOfType } = Engine
+  const lines: string[] = []
+  const logic = G.TheGameLogic!
+  lines.push(`frame ${logic.getFrame()}, mode ${logic.getGameMode()}, in game ${logic.isInGame()}, paused ${logic.isGamePaused()}, map ${G.TheWritableGlobalData!.m_mapName}`)
+  if (!logic.isInGame()) return lines.join('\n')
+  for (let index = 0; index < G.ThePlayerList!.getPlayerCount(); index++) {
+    const player = G.ThePlayerList!.getNthPlayer(index)!
+    const kinds = new Map<string, number>()
+    let buildings = 0
+    for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {
+      if (object.getControllingPlayer() !== player) continue
+      const name = object.getTemplate()!.getName()
+      kinds.set(name, (kinds.get(name) ?? 0) + 1)
+      if (object.isKindOf(KindOfType.KINDOF_STRUCTURE)) buildings++
+    }
+    if (kinds.size === 0) continue
+    const isLocal = player === G.ThePlayerList!.getLocalPlayer() ? ' (here)' : ''
+    const all = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([name, count]) => (count > 1 ? `${count} ${name}` : name)).join(', ')
+    lines.push(`player ${index}${isLocal}: money ${player.getMoney().countMoney()}, power ${player.getEnergy().getProduction()} of ${player.getEnergy().getConsumption()}, ${buildings} buildings: ${all}`)
+  }
+  const place = G.TheTacticalView?.getPosition ? new Engine.Coord3D() : null
+  if (place) {
+    G.TheTacticalView!.getPosition(place)
+    lines.push(`camera at ${place.x.toFixed(0)}, ${place.y.toFixed(0)}, zoom ${G.TheTacticalView!.getZoom().toFixed(2)}, angle ${G.TheTacticalView!.getAngle().toFixed(2)}`)
+  }
+  const selected = G.TheInGameUI!.getAllSelectedDrawables().map(drawable => drawable.getTemplate()!.getName())
+  if (selected.length > 0) lines.push(`selected: ${selected.join(', ')}`)
+  return lines.join('\n')
+}
+
+function describeTimes(): string {
+  const of = (list: number[]): string => {
+    if (list.length === 0) return 'none'
+    const sorted = list.toSorted((a, b) => a - b)
+    const at = (part: number): string => sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]!.toFixed(1)
+    return `middle ${at(0.5)}, 95 of 100 below ${at(0.95)}, longest ${at(1)} (${list.length})`
+  }
+  const memory = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
+  return [
+    `engine ready after ${(times.ready / 1000).toFixed(2)} s`, `milliseconds of a frame: ${of(times.frames)}`, `milliseconds of its picture: ${of(times.pictures)}`,
+    ...(memory ? [`memory of the worker: ${Math.round(memory.usedJSHeapSize / 1e6)} MB`] : []),
+  ].join('\n')
+}
+
+export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
+  const { address, server } = await serve(0, resolve(games))
+  const launched = await { chromium, firefox, webkit }[browser].launch(browser === 'chromium' ? { args: ['--enable-unsafe-swiftshader', '--enable-precise-memory-info'] } : {})
+  const context = await launched.newContext({ viewport: { width, height } })
+  const page = await context.newPage()
+  page.on('console', message => onMessage(message.text()))
+  page.on('pageerror', error => onMessage(String(error)))
+  const begun = page.waitForEvent('worker')
+  const start: Partial<Start> = { ...more, width, height }
+  await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
+  const worker = await begun
+
+  /** The page takes the worker away when the engine has stopped, and says why. */
+  const check = async (): Promise<void> => {
+    const error = page.locator('#error')
+    if (await error.isVisible()) throw new Error((await error.textContent()) ?? '')
+    if (await page.locator('#start').isVisible()) throw new Error(`the game has ended: ${await page.locator('#note').textContent()}`)
+  }
+  const ask = async <T>(question: () => T): Promise<T> => {
+    let isAnswered = false
+    const answer = worker.evaluate(question).catch(async (error: unknown) => {
+      await check() // The page has taken the worker away.
+      throw error
+    }).finally(() => void (isAnswered = true))
+    const isStopped = (async (): Promise<never> => {
+      while (!isAnswered) {
+        await sleep(500)
+        await check()
+      }
+      return new Promise(() => {})
+    })()
+    return (await Promise.race([answer, isStopped])) as T
+  }
+  const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
+  return {
+    page, worker, frame, check,
+    async until(wanted) {
+      while ((await frame()) < wanted) await sleep(50)
+    },
+    state: () => ask(describe),
+    times: () => ask(describeTimes),
+    missing: () => ask(() => [...missing]),
+    shot: async file => void (await page.screenshot({ path: file })),
+    async close() {
+      await launched.close()
+      server.close()
+    },
+  }
+}
+
+async function runStep(game: Game, step: string, out: string): Promise<void> {
+  const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
+  const numbers = rest!.split(',').map(Number)
+  const { mouse, keyboard } = game.page
+  const [x = 0, y = 0, x2 = 0, y2 = 0] = numbers
+  const press = async (button: 'left' | 'right', clickCount = 1): Promise<void> => {
+    await mouse.move(x, y)
+    await sleep(80) // The engine looks at the mouse once in a frame.
+    await mouse.click(x, y, { button, clickCount, delay: 60 })
+  }
+  const drag = async (button: 'left' | 'right'): Promise<void> => {
+    await mouse.move(x, y)
+    await sleep(80)
+    await mouse.down({ button })
+    await mouse.move(x2, y2, { steps: 8 })
+    await sleep(80)
+    await mouse.up({ button })
+  }
+  switch (name) {
+    case 'wait': return game.until((await game.frame()) + x)
+    case 'until': return game.until(x)
+    case 'sleep': return sleep(x * 1000)
+    case 'shot': return game.shot(join(out, `${rest}.png`))
+    case 'state': return console.log(await game.state())
+    case 'times': return console.log(await game.times())
+    case 'click': return press('left')
+    case 'rclick': return press('right')
+    case 'dclick': return press('left', 2)
+    case 'move': return mouse.move(x, y)
+    case 'drag': return drag('left')
+    case 'rdrag': return drag('right')
+    case 'wheel':
+      await mouse.move(x, y)
+      return mouse.wheel(0, x2 * 100)
+    case 'key': return keyboard.press(rest!, { delay: 60 })
+    case 'type': return keyboard.type(rest!, { delay: 60 })
+    case 'eval': return console.log(await game.worker.evaluate(code => String(new Function('Engine', 'G', `return (${code})`)(Engine, Engine.G)), rest!))
+  }
+  throw new Error(`no such step: ${step}`)
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
+      slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, browser: { type: 'string', default: 'chromium' },
+      pass: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, words: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/play' },
+    },
+  })
+  const [games, ...steps] = positionals
+  if (!games) throw new Error('usage: node tools/play.ts FOLDER [options] [step ...], see the head of this file')
+  const [width, height] = values.size.split('x').map(Number)
+  const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed) }
+  mkdirSync(values.out, { recursive: true })
+  const said = new Map<string, number>()
+  const game = await openGame(games, {
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, fast: values.fast, ...(skirmish && { skirmish }),
+    onMessage(text) {
+      const count = (said.get(text) ?? 0) + 1
+      said.set(text, count)
+      if (count <= 3) console.log(`[page] ${text.slice(0, 2000)}`)
+    },
+  })
+  try {
+    await game.until(skirmish ? 1 : 0)
+    for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
+      await runStep(game, step, values.out)
+      await game.check()
+    }
+    if (values.pass) console.log('missing', await game.missing())
+  } finally {
+    console.log(await game.times().catch(() => 'the engine has stopped'))
+    await game.close()
+  }
+}

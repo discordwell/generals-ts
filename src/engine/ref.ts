@@ -11,10 +11,15 @@ export class Untranslated extends Error {
   }
 }
 
-/** The body of a function that is not translated yet. */
-export const untranslated = (name: string): never => {
-  throw new Untranslated(name)
+/** What a function does that is not translated yet: it stops the engine. Whoever joins the parts puts something else in here, to see how far the engine goes without it. */
+export const Missing = {
+  reached: (name: string): undefined => {
+    throw new Untranslated(name)
+  },
 }
+
+/** The body of a function that is not translated yet. */
+export const untranslated = (name: string): never => Missing.reached(name) as never
 
 /** A member that the C++ makes with its object. In a skeleton its class may still lack its constructor; then it is null until somebody translates it. */
 export function blank<T>(make: () => T): T {

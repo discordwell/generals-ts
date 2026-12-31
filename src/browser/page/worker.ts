@@ -1,0 +1,176 @@
+// The worker in which the whole engine runs, logic and drawing, one frame after the other as in the original.
+
+import * as Engine from '../../engine/all.ts'
+import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
+  ZERO_HOUR_REGISTRY_PATH, mountFolder, setStringInRegistry } from '../../engine/all.ts'
+import { filesFolder } from '../disk.ts'
+import { linkTo } from '../link.ts'
+import { KeptFiles } from '../stored.ts'
+import type { GameFile } from './folders.ts'
+import { Painter } from './painter.ts'
+import { startSkirmish, type Skirmish } from './skirmish.ts'
+
+export interface Start {
+  zeroHour: GameFile[]
+  generals: GameFile[]
+  width: number
+  height: number
+  /** Of the command line, such as -noshellmap. */
+  words: string[]
+  /** What tests ask for. */
+  skirmish?: Skirmish
+  /** Goes on where a function is not translated yet, and names each once. */
+  pass?: boolean
+  /** As fast as it goes, and not with the clock. */
+  fast?: boolean
+}
+
+export interface Times {
+  /** The whole start of the engine, and since the start of the page. */
+  ready: number
+  /** Milliseconds of the last frames of the engine, and of the picture in them. */
+  frames: number[]
+  pictures: number[]
+}
+
+/** Whether tools/page.ts serves this page to somebody who works on it. */
+declare const DEVELOPMENT: boolean
+
+const link = linkTo(self as unknown as Worker)
+const times: Times = { ready: 0, frames: [], pictures: [] }
+const missing = new Set<string>()
+if (DEVELOPMENT) Object.assign(self, { Engine, times, missing })
+
+/** Behind it the engine is started, runs, or has stopped with an error. */
+let engine: Win32GameEngine | null = null
+let painter: Painter | null = null
+let canvas: OffscreenCanvas
+
+const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
+
+/** The language in which the player's copy is: the archive with its texts is named after it. */
+function languageOf(files: readonly GameFile[]): string {
+  const names = new Set(files.map(({ path }) => path.toLowerCase()))
+  return Languages.find(language => names.has(`${language}zh.big`)) ?? 'english'
+}
+
+/** At the end of each picture, also of those that the engine draws while it loads. */
+function present(): void {
+  const picture = canvas.transferToImageBitmap()
+  link.send('picture', picture, [picture])
+}
+
+async function start({ zeroHour, generals, width, height, words, skirmish, pass, fast }: Start): Promise<void> {
+  const began = performance.now()
+  if (pass) {
+    Missing.reached = name => {
+      if (!missing.has(name)) console.warn(`not translated yet: ${name}`)
+      missing.add(name)
+      return undefined
+    }
+  }
+  const kept = new KeptFiles()
+  await kept.open()
+  XferDisk.files = kept
+  Clock.timeGetTime = () => performance.now() >>> 0
+  Clock.now = () => new Date()
+  GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
+  mountFolder('', filesFolder(zeroHour))
+  mountFolder('C:\\Generals\\', filesFolder(generals))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
+  setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour))
+
+  canvas = new OffscreenCanvas(width, height)
+  WinMainFile.clientWidth = width
+  WinMainFile.clientHeight = height
+  painter = new Painter(canvas)
+
+  // WinMain
+  G.TheVersion = new Version()
+  G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+  const starting = new Win32GameEngine()
+  G.TheGameEngine = starting
+  const argv = ['generals', '-win', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
+  starting.init_int_char(argv.length, argv)
+  focus(true)
+  if (skirmish) {
+    starting.update() // The menu comes first, and goes when the game begins.
+    startSkirmish(skirmish)
+  }
+  engine = starting
+  times.ready = performance.now() - began
+  link.send('ready', { milliseconds: times.ready })
+  isFast = fast ?? false
+}
+
+/** So many times are kept, of the last ten seconds and more. */
+const KEPT = 600
+const keep = (list: number[], time: number): void => {
+  if (list.push(time) > KEPT) list.shift()
+}
+
+let isFast = false
+let due = 0
+
+/** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
+function isDue(now: number): boolean {
+  const TheGlobalData = G.TheWritableGlobalData!
+  const isUnlimited = isFast || !TheGlobalData.m_useFpsLimit || G.TheTacticalView!.getTimeMultiplier() > 1 || G.TheScriptEngine!.isTimeFast() ||
+    // always allow this cheatkey if we're in a replaygame.
+    (TheGlobalData.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
+  if (isUnlimited) {
+    due = now
+    return true
+  }
+  // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
+  if (now < due - 4) return false
+  const step = 1000 / engine!.getFramesPerSecondLimit()
+  due = now > due + 4 * step ? now + step : due + step
+  return true
+}
+
+function frame(): void {
+  const running = engine!
+  if (running.isIconic()) return
+  const now = performance.now()
+  if (!isDue(now)) return
+  running.update()
+  const drawn = performance.now()
+  keep(times.frames, drawn - now)
+  painter?.draw()
+  present()
+  keep(times.pictures, performance.now() - drawn)
+  if (running.getQuitting()) {
+    engine = null
+    link.send('quit')
+  }
+}
+
+function focus(isActive: boolean): void {
+  const time = Clock.timeGetTime()
+  PostMessage(WM_ACTIVATEAPP, isActive ? 1 : 0, 0, time)
+  PostMessage(WM_ACTIVATE, isActive ? WA_ACTIVE : WA_INACTIVE, 0, time)
+  PostMessage(isActive ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0, time)
+}
+
+/** An error ends the engine: what is left of the game is of no use. */
+function failed(error: unknown): void {
+  engine = null
+  console.error(error)
+  link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' })
+}
+
+link.on<Start>('start', data => void start(data).catch(failed))
+/** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
+link.on('tick', () => {
+  try {
+    if (engine) frame()
+  } catch (error) {
+    failed(error)
+  }
+  link.send('ticked')
+})
+link.on<boolean>('focus', focus)
+link.on<boolean>('hidden', isHidden => {
+  WinMainFile.IsIconic = isHidden
+})
