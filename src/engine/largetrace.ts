@@ -1,7 +1,7 @@
 // This is ours and not translated: searches over the ground of src/engine/largeground.ts, from cell to cell. docs/large-battles.md has the whole.
 
 import { FAR, HERE, type LargeGround, SITE, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, TILE } from './largeground.ts'
-import { G, type Object, PathfindCell_CellFlags } from './all.ts'
+import { G, type Object, type ObjectID, PathfindCell_CellFlags } from './all.ts'
 
 /** What it costs where no way leads */
 export const ENDLESS = 0x7fffffff
@@ -669,7 +669,9 @@ export function noteUnits(ground: LargeGround, middle: number, obj: Object): voi
   const id = obj.getID()
   for (let x = Math.max(middleX - half, 0); x <= Math.min(middleX + half, width - 1); x++) {
     for (let y = Math.max(middleY - half, 0); y <= Math.min(middleY + half, height - 1); y++) {
-      if (map.m_flags[x * height + y] !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED || map.m_cells[x * height + y]!.getPosUnit() === id) continue
+      if (map.m_flags[x * height + y] !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED) continue
+      const other = map.m_cells[x * height + y]!.getPosUnit()
+      if (other === id || leaves(other)) continue
       for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
         for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, height - 1); j++) {
           const cell = firstCell + i * height + j
@@ -682,6 +684,11 @@ export function noteUnits(ground: LargeGround, middle: number, obj: Object): voi
       }
     }
   }
+}
+/** Those who have got an order together all stand while the first of them looks for his way. */
+function leaves(id: ObjectID): boolean {
+  const ai = G.TheGameLogic!.findObjectByID(id)?.getAIUpdateInterface()
+  return ai != null && (ai.isWaitingForPath() || ai.getPath() !== null)
 }
 export function forgetUnits(ground: LargeGround): void {
   while (underUnits.length > 0) ground.cells[underUnits.pop()!] = underCosts.pop()!

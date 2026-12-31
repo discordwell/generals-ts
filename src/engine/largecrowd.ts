@@ -1,6 +1,6 @@
 // This is ours and not translated: how the units of a large battle keep clear of each other. docs/large-battles.md has the whole.
 
-import { type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, OpenContain, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
+import { AIStateType, type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, OpenContain, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
 
 /** The edge of a square of the grid */
 const SQUARE = 40
@@ -45,6 +45,11 @@ const RETURNS = 2
 const SAME_SIDE = 0.15
 /** Who is on his way and has come nearer within so many frames goes on, also when he has to turn or to wait for a moment: the others follow him and do not go around him. */
 const GOING = 15
+/** Where two streams meet head on and nobody has got on for so many frames, one after the other goes through those who come toward him for so many frames: as in the original, where who is stuck goes through units. */
+const STUCK = 45
+const THROUGH = 60
+/** So near to what they want to get into soldiers go through each other. */
+const AT_DOOR = 80
 /** So near to its goal nobody goes around somebody any more. */
 const AT_GOAL = 15
 
@@ -142,6 +147,8 @@ export class LargeCrowd {
   private wishY = new Float64Array(0)
   private goesX = new Float64Array(0)
   private goesY = new Float64Array(0)
+  /** Until this frame it goes through its own side's units that are on their way too. */
+  private through = new Float64Array(0)
   private nearest = new Float64Array(0)
   private nearestIn = new Float64Array(0)
   // Who stands and lets somebody pass: the place to which he moves aside or back again, the place where he stood, when he was asked last
@@ -214,7 +221,7 @@ export class LargeCrowd {
     this.put(i, obj)
     this.goneX[i] = this.goneY[i] = 0
     this.onWay[i] = this.askedIn[i] = -1000
-    this.goesX[i] = this.goesY[i] = 0
+    this.goesX[i] = this.goesY[i] = this.through[i] = 0
     this.aside[i] = STANDS
     this.aimUntil[i] = -1
     return i
@@ -239,6 +246,7 @@ export class LargeCrowd {
     this.wishY = larger(this.wishY, size)
     this.goesX = larger(this.goesX, size)
     this.goesY = larger(this.goesY, size)
+    this.through = larger(this.through, size)
     this.nearest = larger(this.nearest, size)
     this.nearestIn = larger(this.nearestIn, size)
     this.asideX = larger(this.asideX, size)
@@ -426,14 +434,20 @@ export class LargeCrowd {
     const { near, kind, player, crusher, crushable, goneX, goneY, goesX, goesY, headX, headY, long, wide, turn } = this
     const isInfantry = (kind[i]! & INFANTRY) !== 0, myLong = long[i]!, myWide = wide[i]!
     const target = ai.getIgnoredObstacleID()
+    const isAtDoor = isInfantry && left < AT_DOOR && target !== ObjectID.INVALID_ID && ai.getStateMachine()!.getCurrentStateID() === AIStateType.AI_ENTER
     let count = 0
     for (let n = 0; n < all; n++) {
       const j = near[n]!
       if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
       if ((kind[i]! & kind[j]! & SWARMS) !== 0) continue
+      if (this.through[i]! > this.frame && player[i] === player[j] && this.onWay[j]! >= this.frame - 1) continue
       // Whoever can be run over is no obstacle.
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue
-      if (target !== ObjectID.INVALID_ID && this.objects[j]!.getID() === target) continue
+      if (target !== ObjectID.INVALID_ID) {
+        if (this.objects[j]!.getID() === target) continue
+        // Those who get into the same thing do not wait for each other at its door.
+        if (isAtDoor && (kind[j]! & INFANTRY) !== 0 && this.objects[j]!.getAIUpdateInterface()!.getIgnoredObstacleID() === target) continue
+      }
       // All that the loops below ask, side by side
       const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1, at = count * FIELDS
       if (at === this.seen.length) this.seen = larger(this.seen, 2 * at)
@@ -509,6 +523,7 @@ export class LargeCrowd {
 
     // Who is in front of it now, wherever it wants to go
     const x1 = headX[i]!, y1 = headY[i]!
+    let isHeadOn = false
     for (let at = 0; at < end; at += FIELDS) {
       const dx = seen[at]!, dy = seen[at + 1]!
       const along = dx * x1 + dy * y1
@@ -521,12 +536,16 @@ export class LargeCrowd {
       // Whoever is behind falls back until they no longer touch.
       const ahead = Math.max(0, seen[at + 9]! * x1 + seen[at + 10]! * y1)
       const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
-      if (most < speed) speed = most
+      if (most >= speed) continue
+      speed = most
+      isHeadOn = seen[at + 11] === 0 && theirX * wayX + theirY * wayY < -0.3
     }
     this.behind[i] = bar
     if (bestTime === 0 && speed > 0.1 && left >= AT_GOAL) speed = 0.1
 
     if (bestTime < 20 || best > 4 || (bar === 1 && this.nearestIn[i]! < this.frame - 30)) this.askToPass(i, count, wayX, wayY, left)
+    // Not all in the same frame, so that some of them let the others through
+    if (isHeadOn && speed < 0.1 && this.nearestIn[i]! < this.frame - STUCK && (this.frame + 37 * i & 127) < 4) this.through[i] = this.frame + THROUGH
     // This holds for two frames, and for four when it stands and waits.
     this.aimSpeed[i] = speed < wanted ? speed : Infinity
     this.aimUntil[i] = this.frame + (speed === 0 ? 4 : 2) - (isNew ? i & 1 : 0) // not all in the same frame
@@ -542,6 +561,8 @@ export class LargeCrowd {
       const dx = x[j]! - x[i]!, dy = y[j]! - y[i]!
       const along = dx * wayX + dy * wayY
       if (along <= 0) continue
+      // A soldier goes around a tank, unless he has not got on for a while.
+      if ((this.kind[i]! & INFANTRY) !== 0 && (this.kind[j]! & INFANTRY) === 0 && this.nearestIn[i]! > frame - 30) continue
       const across = dy * wayX - dx * wayY
       const facing = Math.abs(this.headX[j]! * wayX + this.headY[j]! * wayY), aside = Math.abs(this.headX[j]! * wayY - this.headY[j]! * wayX)
       // Only who really stands before the goal
@@ -582,9 +603,32 @@ export class LargeCrowd {
         if (k === j || objects[k] === null || (this.kind[k]! & DEAD) !== 0) continue
         const dx = this.x[k]! - toX, dy = this.y[k]! - toY, apart = wide[j]! + wide[k]! + MARGIN
         if (dx * dx + dy * dy < apart * apart) return false
+        if (this.aside[k] === STANDS) continue
+        // He goes there himself.
+        const goesX = this.asideX[k]! - toX, goesY = this.asideY[k]! - toY
+        if (goesX * goesX + goesY * goesY < apart * apart) return false
       }
     }
     return true
+  }
+
+  /** Whoever has come to the end of his way and stands in somebody goes on to the next free place: soldiers who leave a transport all have the same goal. */
+  settleDown(i: number): void {
+    const x = this.x[i]!, y = this.y[i]!, step = 2 * this.wide[i]! + 2 * MARGIN
+    if ((this.kind[i]! & SWARMS) !== 0 || this.isFree(i, x, y)) return
+    for (let ring = 1; ring <= 3; ring++) {
+      for (let k = 0; k < 8 * ring; k++) {
+        // Around the square, from its edge on, so that no angle has to be worked out
+        const side = Math.floor(k / (2 * ring)), at = k % (2 * ring) - ring
+        const toX = x + step * (side === 0 ? at : side === 1 ? ring : side === 2 ? -at : -ring), toY = y + step * (side === 0 ? -ring : side === 1 ? at : side === 2 ? ring : -at)
+        if (!this.isFree(i, toX, toY)) continue
+        this.aside[i] = GOES
+        this.askedIn[i] = this.frame
+        this.asideX[i] = this.homeX[i] = toX
+        this.asideY[i] = this.homeY[i] = toY
+        return
+      }
+    }
   }
 
   /** For a unit without an order: the place to which it should go now to let somebody pass, or back again. Null if it can stay where it is. */

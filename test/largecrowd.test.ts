@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type AIUpdateInterface, Coord3D, GeometryInfo, GeometryType, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
+import { AIAttackMoveToState, type AIUpdateInterface, Coord3D, G, GeometryInfo, GeometryType, LargeCrowd, type Object as GameObject } from '../src/engine/all.ts'
 
 function unitAt(x: number, y: number, id: number, long = 12): GameObject {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, long, 8)
@@ -49,4 +49,13 @@ test('units in a large battle see each other also in the frame in which so many 
   const near = crowd.nearby(0, 530, 500, 10, 1, true)
   assert.deepEqual([near.next(Infinity), near.next(Infinity)], [1, 0])
   assert.equal(near.next(Infinity), -1)
+})
+
+test('who attacks on his way is awake in the frame in which he may look for a target again', () => {
+  const state = Object.assign(Object.create(AIAttackMoveToState.prototype) as AIAttackMoveToState, { getMachineOwner: () => ({ getAI: () => ({ getNextMoodCheckTime: () => 160 }) }) })
+  const at = (frame: number): boolean => {
+    G.TheGameLogic = { getFrame: () => frame } as unknown as typeof G.TheGameLogic
+    return state.canRest()
+  }
+  assert.deepEqual([at(100), at(153), at(155), at(160), at(200)], [true, true, false, false, false])
 })

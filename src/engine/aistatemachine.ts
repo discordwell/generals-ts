@@ -654,7 +654,10 @@ export class AIInternalMoveToState extends State {
     }
 
     if (Large.on && this.canSettle() && ai.isPlaceFull(this.m_goalPosition)) {
-      if (this.getAdjustsDestination()) ai.setLocomotorGoalNone()
+      if (this.getAdjustsDestination()) {
+        ai.setLocomotorGoalNone()
+        if (Large.on && !this.isAttack()) ai.settleDown()
+      }
       return StateReturnType.STATE_SUCCESS
     }
 
@@ -675,7 +678,10 @@ export class AIInternalMoveToState extends State {
         }
       }
       // we have reached the end of the path
-      if (this.getAdjustsDestination()) ai.setLocomotorGoalNone()
+      if (this.getAdjustsDestination()) {
+        ai.setLocomotorGoalNone()
+        if (Large.on && !this.isAttack()) ai.settleDown()
+      }
       return StateReturnType.STATE_SUCCESS
     }
 
@@ -1869,7 +1875,8 @@ export class AIAttackMoveToState extends AIMoveToState {
   }
 
   override isAttack(): boolean { return this.m_attackMoveMachine ? this.m_attackMoveMachine.isInAttackState() : false }
-  override canRest(): boolean { return true }
+  /** In the frame in which it may look for a target again it has to be awake: otherwise its turret looks first, and it drives past the enemy. */
+  override canRest(): boolean { return this.getMachineOwner()!.getAI()!.getNextMoodCheckTime() > G.TheGameLogic!.getFrame() + 6 }
 
   override onEnter(): StateReturnType {
     const owner = this.getMachineOwner()!

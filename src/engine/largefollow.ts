@@ -2,8 +2,8 @@
 
 import { HERE, type LargeGround, STEP_X, STEP_Y } from './largeground.ts'
 import { GOAL_SHIFT, findTrace, firstGate, gateWays, isClear, isOpenBetween, nearestOpen, partOf, placeOf, tileOf, trace } from './largetrace.ts'
-import { cellAt, largeFindPath, largeGroundOf, outCenter, placeOfCell } from './largeway.ts'
-import { type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, PATHFIND_CELL_SIZE_F, Path, PathfindLayerEnum } from './all.ts'
+import { cellAt, largeGroundOf, outCenter, placeOfCell } from './largeway.ts'
+import { type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindLayerEnum } from './all.ts'
 
 const fround = Math.fround
 
@@ -43,6 +43,8 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
   const isCenter = outCenter.value
   const cell = cellAt(ground, obj.getLayer(), pos, isCenter)
   const now = G.TheGameLogic!.getFrame()
+  // The original's search has just made it: into a building, for instance.
+  if (path.m_groundVersion === 0) path.m_groundVersion = ground.version
   if (path.m_groundVersion !== ground.version && (now + obj.getID()) % LOOK_AGAIN === 0) {
     path.m_groundVersion = ground.version
     if (!isPathOpen(ground, path, isCenter)) renewPath(ground, path, obj, locomotorSet, pos, now)
@@ -130,10 +132,11 @@ const LOOK_AGAIN = 15
 function isPathOpen(ground: LargeGround, path: Path, isCenter: boolean): boolean {
   let node = path.m_path!.getNextOptimized()
   for (let next = node?.getNextOptimized(); node && next; node = next, next = node.getNextOptimized()) {
-    if (path.m_hasExactEnd && !next.getNextOptimized()) return true
     const layer = Math.min(node.getLayer(), next.getLayer())
     const from = cellAt(ground, layer, node.getPosition(), isCenter)
     const to = cellAt(ground, layer, next.getPosition(), isCenter)
+    // Who shoots or wants to get in somewhere may end where it is closed.
+    if (!next.getNextOptimized() && (path.m_hasExactEnd || !ground.cells[to])) return true
     const { firstCell, height } = ground.map.sheetOf(from)
     if (ground.map.sheetOf(to) !== ground.map.sheetOf(from)) return false
     const x = ((from - firstCell) / height) | 0
@@ -146,7 +149,11 @@ function isPathOpen(ground: LargeGround, path: Path, isCenter: boolean): boolean
 function renewPath(ground: LargeGround, path: Path, obj: Object, locomotorSet: LocomotorSet, pos: Coord3D, now: number): boolean {
   path.m_renewedIn = now
   const end = path.getLastNode()!.getPosition()
-  const fresh = largeFindPath(ground.map.pathfinder, obj, locomotorSet, pos, renewedEnd.set(end))
+  // As in AIUpdateInterface::computePath: a building into which it wants to go is no obstacle.
+  const { pathfinder } = ground.map
+  pathfinder.setIgnoreObstacleID(obj.getAIUpdateInterface()?.getIgnoredObstacleID() ?? ObjectID.INVALID_ID)
+  const fresh = pathfinder.findPath(obj, locomotorSet, pos, renewedEnd.set(end)) ?? pathfinder.findClosestPath(obj, locomotorSet, pos, renewedEnd.set(end), false, 0, false)
+  pathfinder.setIgnoreObstacleID(ObjectID.INVALID_ID)
   if (!fresh) return false
   if (path.m_hasExactEnd) {
     // As far as AIUpdateInterface::computeAttackPath moves an end
