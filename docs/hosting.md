@@ -18,6 +18,7 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | C | copies the link that is good for most |
 | P | opens the page |
 | N | one more room, and copies its link |
+| G | the links are for the first game, Generals, or again for Zero Hour |
 | 1 to 9 | goes into a room |
 | Q | ends it. The tunnel and the port close with it |
 

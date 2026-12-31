@@ -34,6 +34,8 @@ export async function showWindow(program: URL): Promise<void> {
   const codes: string[] = []
   let rooms: RoomNow[] = []
   let recordings = 0
+  /** Behind each link: '' is Zero Hour. */
+  let game: '' | '#generals' = ''
   let isVisited = false
   let door: Door | null = null
   let tunnel: Tunnel | null = null
@@ -46,11 +48,11 @@ export async function showWindow(program: URL): Promise<void> {
   const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given ? new URL(given).origin : null)
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
-  const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}`)
+  const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}${game}`)
   /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
   const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
     [...codes, ...rooms.map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
-  const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}`) ? 'The link is copied.' : 'Mark the link with the mouse.')
+  const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : 'Mark the link with the mouse.')
 
   function lines(): string[] {
     const [first, ...others] = inHouse()
@@ -59,20 +61,20 @@ export async function showWindow(program: URL): Promise<void> {
     const code = codes[0]!
     const all = allRooms()
     return [
-      `Generals / Zero Hour   ${COMMIT.slice(0, 8)}`, '',
-      ...(anywhere ? ['Link for everybody:', '', `  ${anywhere}/${code}`, ''] : []),
-      'Link in this house:', '', `  ${first}/${code}`, '',
-      ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', `  ${address}/${code}`, '']),
+      `${game ? 'Generals' : 'Zero Hour'}   ${COMMIT.slice(0, 8)}`, '',
+      ...(anywhere ? ['Link for everybody:', '', `  ${anywhere}/${code}${game}`, ''] : []),
+      'Link in this house:', '', `  ${first}/${code}${game}`, '',
+      ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', `  ${address}/${code}${game}`, '']),
       // The question of Windows comes once, and whoever says no is not asked again.
       ...(process.platform === 'win32' && !isVisited ? ['When Windows asks about Node.js: allow.', ''] : []),
       ...all.flatMap(({ code, now }, i) => [
         `[${i + 1}] ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
-        ...(i > 0 ? [`    ${best()}/${code}`] : []),
+        ...(i > 0 ? [`    ${best()}/${code}${game}`] : []),
       ]), '',
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
-      '[C] copy link   [P] play   [N] new room   [Q] end',
+      `[C] copy link   [P] play   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
       ...(word === '' ? [] : ['', word]),
     ]
   }
@@ -145,7 +147,10 @@ export async function showWindow(program: URL): Promise<void> {
     else if (key === 't') await change(toggleTunnel)
     else if (key === 'c') say(await copy(codes[0]!))
     else if (key === 'n') tell({ kind: 'stand' })
-    else if (key === 'p') openHere(codes[0]!)
+    else if (key === 'g') {
+      game = game ? '' : '#generals'
+      say('')
+    } else if (key === 'p') openHere(codes[0]!)
     else if (/[1-9]/.test(key)) {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)
@@ -183,6 +188,8 @@ export async function showWindow(program: URL): Promise<void> {
   process.stdin.setEncoding('utf8').on('data', (keys: string) => {
     for (const key of keys.toLowerCase()) void press(key)
   })
+  // Whatever goes wrong here, the games go on.
+  process.on('uncaughtException', error => say(error.message))
   // The window is closed.
   for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, () => void end())
 }
