@@ -16,16 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: matinfo.cpp and matinfo.h. Left out: MaterialCollectorClass, which only the tools of the artists use.
+// Translated to TypeScript and changed: matinfo.cpp and matinfo.h. Left out: MaterialCollectorClass and MaterialRemapperClass, which nothing calls.
 
-import type { MeshMatDescClass } from './all.ts'
 import { toLower } from './asciistring.ts'
 import { RefCountClass } from './refcount.ts'
 import type { TextureClass } from './texture.ts'
 import type { VertexMaterialClass } from './vertmaterial.ts'
-
-/** MeshMatDescClass::MAX_TEX_STAGES */
-const MAX_TEX_STAGES = 2
 
 /** All materials and textures of a mesh, each once. */
 export class MaterialInfoClass extends RefCountClass {
@@ -95,47 +91,5 @@ export class MaterialInfoClass extends RefCountClass {
     newTexture.Add_Ref()
     this.Textures[index]!.Release_Ref()
     this.Textures[index] = newTexture
-  }
-}
-
-/** Puts those of dest into the place of the materials and textures of src. Both have them in the same order. */
-export class MaterialRemapperClass {
-  private readonly SrcMatInfo: MaterialInfoClass
-  private readonly TextureRemaps = new Map<TextureClass, TextureClass>()
-  private readonly VertexMaterialRemaps = new Map<VertexMaterialClass, VertexMaterialClass>()
-
-  constructor(src: MaterialInfoClass, dest: MaterialInfoClass) {
-    this.SrcMatInfo = src
-    // Of two that are the same the first counts.
-    for (let i = src.Vertex_Material_Count() - 1; i >= 0; i--) this.VertexMaterialRemaps.set(src.Peek_Vertex_Material(i), dest.Peek_Vertex_Material(i))
-    for (let i = src.Texture_Count() - 1; i >= 0; i--) this.TextureRemaps.set(src.Peek_Texture(i), dest.Peek_Texture(i))
-  }
-
-  Remap_Texture(src: TextureClass | null): TextureClass | null { return (src && this.TextureRemaps.get(src)) ?? null }
-  Remap_Vertex_Material(src: VertexMaterialClass | null): VertexMaterialClass | null { return (src && this.VertexMaterialRemaps.get(src)) ?? null }
-
-  Remap_Mesh(srcmeshmatdesc: MeshMatDescClass, destmeshmatdesc: MeshMatDescClass): void {
-    // Remap the vertex materials if there is at least one of them
-    if (this.SrcMatInfo.Vertex_Material_Count() >= 1) {
-      for (let pass = 0; pass < srcmeshmatdesc.Get_Pass_Count(); pass++) {
-        if (srcmeshmatdesc.Has_Material_Array(pass)) {
-          for (let vert_index = 0; vert_index < srcmeshmatdesc.Get_Vertex_Count(); vert_index++) {
-            destmeshmatdesc.Set_Material(vert_index, this.Remap_Vertex_Material(srcmeshmatdesc.Peek_Material(vert_index, pass)), pass)
-          }
-        } else destmeshmatdesc.Set_Single_Material(this.Remap_Vertex_Material(srcmeshmatdesc.Peek_Single_Material(pass)), pass)
-      }
-    }
-    // Remap the textures if there is at least one of them
-    if (this.SrcMatInfo.Texture_Count() >= 1) {
-      for (let pass = 0; pass < srcmeshmatdesc.Get_Pass_Count(); pass++) {
-        for (let stage = 0; stage < MAX_TEX_STAGES; stage++) {
-          if (srcmeshmatdesc.Has_Texture_Array(pass, stage)) {
-            for (let poly_index = 0; poly_index < srcmeshmatdesc.Get_Polygon_Count(); poly_index++) {
-              destmeshmatdesc.Set_Texture(poly_index, this.Remap_Texture(srcmeshmatdesc.Peek_Texture(poly_index, pass, stage)), pass, stage)
-            }
-          } else destmeshmatdesc.Set_Single_Texture(this.Remap_Texture(srcmeshmatdesc.Peek_Single_Texture(pass, stage)), pass, stage)
-        }
-      }
-    }
   }
 }
