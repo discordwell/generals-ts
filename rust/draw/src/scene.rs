@@ -18,7 +18,7 @@ use crate::shader::{
     Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
-use crate::store::{Skin, SkinHead, Table, round_up};
+use crate::store::{Growing, Skin, SkinHead, Table, round_up};
 use crate::trees::Trees;
 
 const POSES_A_ROW: usize = 1024;
@@ -208,15 +208,17 @@ pub struct Scene {
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
-    buffers: [u32; 2],
+    buffers: [Growing; 2],
     array: u32,
     /// The same for the walls of shadows
-    rim_buffers: [u32; 2],
+    rim_buffers: [Growing; 2],
     rim_array: u32,
     list: u32,
     block: u32,
     poses: Table,
     baked: Vec<Pose>,
+    /// So many of these are on the card.
+    baked_sent: usize,
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
     rim_programs: BTreeMap<Traits, Program>,
@@ -298,14 +300,15 @@ impl Scene {
             is_glowing: false,
             geometry: Geometry::default(),
             is_new: false,
-            buffers: [gl::create_buffer(), gl::create_buffer()],
+            buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
             array: gl::create_vertex_array(),
-            rim_buffers: [gl::create_buffer(), gl::create_buffer()],
+            rim_buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
             rim_array: gl::create_vertex_array(),
             list: gl::create_buffer(),
             block,
             poses: Table::new(POSES_A_ROW as u32 * 2, gl::RGBA32F),
             baked: Vec::new(),
+            baked_sent: 0,
             skins,
             programs: BTreeMap::new(),
             rim_programs: BTreeMap::new(),
@@ -351,8 +354,9 @@ impl Scene {
 
     /// All bones of each frame, where they are in the model. The number it gets is that of `Unit::animation`.
     pub fn add_animation(&mut self, model: u32, poses: &[Pose]) -> Option<u32> {
+        self.models.get(model as usize)?;
         let mut own = std::mem::take(&mut self.models);
-        let model = own.get_mut(model as usize)?;
+        let model = &mut own[model as usize];
         model.add_animation(poses);
         let number = model.animations.len() - 1;
         self.bake(model, number);
@@ -371,6 +375,7 @@ impl Scene {
         for frame in model.poses[animation.first..].chunks_exact(bones) {
             self.baked.extend(model.seen.iter().map(|&bone| frame[bone as usize]));
         }
+        model.poses = Vec::new(); // Nobody asks for them again.
         self.is_new = true;
     }
 
@@ -412,16 +417,25 @@ impl Scene {
             return;
         }
         let Geometry { vertices, indices, rims } = &self.geometry;
-        fill(self.array, self.buffers, vertices, indices);
+        // The array of vertices that is bound keeps both buffers. What lies where in them has to be said once, but costs nothing beside the rest.
+        gl::bind_vertex_array(self.array);
+        self.buffers[1].put(indices);
+        self.buffers[0].put(vertices);
         lay_vertices(size_of::<Vertex>());
-        fill(self.rim_array, self.rim_buffers, &rims.0, &rims.1);
+        lay_instances();
+        gl::bind_vertex_array(self.rim_array);
+        self.rim_buffers[1].put(&rims.1);
+        self.rim_buffers[0].put(&rims.0);
         lay_rims();
+        lay_instances();
 
         let count = self.baked.len();
         round_up(&mut self.baked, POSES_A_ROW);
-        self.poses.grow((self.baked.len() / POSES_A_ROW) as u32);
-        self.poses.put(0, &self.baked);
+        let is_empty = self.poses.grow((self.baked.len() / POSES_A_ROW) as u32);
+        let row = if is_empty { 0 } else { self.baked_sent / POSES_A_ROW };
+        self.poses.put(row as u32, &self.baked[row * POSES_A_ROW..]);
         self.baked.truncate(count);
+        self.baked_sent = count;
     }
 
     /// Draws the ground, all units and the effects into the canvas, which is clear.
@@ -1040,21 +1054,10 @@ fn lay_rims() {
     gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
 }
 
+/// The one attribute that goes on with each unit and not with each vertex: `Instance`
 fn lay_instances() {
     gl::enable_vertex_attrib_array(8);
     gl::vertex_attrib_divisor(8, 1);
-}
-
-/// Vertices and triangles that stay, and one attribute that goes on with each unit and not with each vertex: `Instance`.
-fn fill<V: Copy>(array: u32, buffers: [u32; 2], vertices: &[V], indices: &[u32]) {
-    gl::bind_vertex_array(array);
-    gl::bind_buffer(gl::ARRAY_BUFFER, buffers[0]);
-    gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(vertices) as u32, gl::STATIC_DRAW);
-    gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, vertices);
-    gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, buffers[1]);
-    gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(indices) as u32, gl::STATIC_DRAW);
-    gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, indices);
-    lay_instances();
 }
 
 /// The same for the rounder shapes, whose vertices have more

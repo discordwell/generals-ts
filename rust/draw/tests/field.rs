@@ -101,6 +101,22 @@ fn a_call_for_each_texture_of_a_kind() {
 }
 
 #[test]
+fn a_new_model_goes_to_the_card_alone() {
+    let mut scene = Scene::new();
+    let mut sent = Vec::new();
+    for kind in 0..200 {
+        let number = scene.add_model(&parts(&tank([2 * kind + 1, 2 * kind + 1, 2 * kind + 2], false)).unwrap());
+        gl::counts();
+        scene.draw(&view(4000.0, 1.0));
+        sent.push(gl::counts().bytes);
+        assert_eq!(number, kind);
+    }
+    // But for the few times that there is no room left behind the others.
+    sent.sort();
+    assert!(sent[190] < 3 * sent[0], "{sent:?}");
+}
+
+#[test]
 fn who_was_where() {
     let mut scene = Scene::new();
     scene.add_model(&parts(&tank([1, 1, 2], false)).unwrap());

@@ -44,6 +44,36 @@ impl Table {
     }
 }
 
+/// A buffer of what stays and becomes more. Only what is new goes to the card, and all of it once more when there is no room left behind it.
+pub struct Growing {
+    pub buffer: u32,
+    target: u32,
+    /// In bytes
+    room: usize,
+    sent: usize,
+}
+
+impl Growing {
+    pub fn new(target: u32) -> Growing {
+        Growing { buffer: gl::create_buffer(), target, room: 0, sent: 0 }
+    }
+
+    /// `all` begins with what was there the last time. The buffer is bound afterwards.
+    pub fn put<T: Copy>(&mut self, all: &[T]) {
+        gl::bind_buffer(self.target, self.buffer);
+        let size = size_of_val(all);
+        if size > self.room {
+            self.room = size.next_power_of_two();
+            self.sent = 0;
+            gl::buffer_size(self.target, self.room as u32, gl::STATIC_DRAW);
+        }
+        if size > self.sent {
+            gl::buffer_sub_data(self.target, self.sent as u32, &all[self.sent / size_of::<T>()..]);
+            self.sent = size;
+        }
+    }
+}
+
 /// Fills a list up to whole rows of a table.
 pub fn round_up<T: Copy + Default>(list: &mut Vec<T>, a_row: usize) {
     list.resize(list.len().next_multiple_of(a_row), T::default());
