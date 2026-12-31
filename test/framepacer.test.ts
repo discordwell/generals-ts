@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BETWEEN, type Display, FilterTypes, FramePacer, G, type GlobalData, type View } from '../src/engine/all.ts'
+import { AnimTypes, AnimateWindowManager, BETWEEN, Clock, type Display, FilterTypes, FramePacer, G, type GameWindow, type GlobalData, type View } from '../src/engine/all.ts'
 
 // The original and the reference have no pictures between the frames of the logic, so no comparison sees this.
 let filter: FilterTypes = FilterTypes.FT_VIEW_DEFAULT
@@ -47,4 +47,33 @@ test('what moves takes even steps from picture to picture, however many pictures
       }
     }
   }
+})
+
+test('a window that slides in is there after the same time on a slow graphics card', () => {
+  Object.assign(G.TheDisplay!, { getWidth: () => 1600, getHeight: () => 900 })
+  Clock.timeGetTime = () => 1000
+  /** Seconds until a window stands still that begins as the control bar does at the start of a game. */
+  const slide = (rounds: number): number => {
+    const pacer = (G.TheFramePacer = new FramePacer()), manager = new AnimateWindowManager()
+    pacer.m_between = true
+    let y = 624
+    const window = {
+      winGetPosition: (toX: { value: number }, toY: { value: number }) => { [toX.value, toY.value] = [0, y] },
+      winSetPosition: (_: number, to: number) => { y = to },
+      winGetSize: (width: { value: number }, height: { value: number }) => { [width.value, height.value] = [1600, 276] },
+    } as unknown as GameWindow
+    manager.registerGameWindow(window, AnimTypes.WIN_ANIMATION_SLIDE_BOTTOM, true)
+    let last = 0
+    for (let i = 1; i < 60 * rounds; i++) {
+      pacer.update(1 / rounds, 30)
+      if (pacer.takeLogicFrames() === BETWEEN) continue
+      const before = y
+      manager.update()
+      if (y !== before) last = i / rounds
+    }
+    assert.equal(y, 624)
+    return last
+  }
+  const usual = slide(60)
+  for (const rounds of [10, 15, 30]) assert.ok(Math.abs(slide(rounds) - usual) < 0.35, `${slide(rounds)} s with ${rounds} pictures a second, ${usual} s with 60`)
 })

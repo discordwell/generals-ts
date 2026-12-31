@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: AnimateWindowManager.cpp and AnimateWindowManager.h.
 
 import {
-  AnimTypes, Coord2D, type GameWindow, ICoord2D, type ProcessAnimateWindow, ProcessAnimateWindowSlideFromBottom, ProcessAnimateWindowSlideFromBottomTimed,
+  AnimTypes, Coord2D, G, type GameWindow, ICoord2D, type ProcessAnimateWindow, ProcessAnimateWindowSlideFromBottom, ProcessAnimateWindowSlideFromBottomTimed,
   ProcessAnimateWindowSlideFromLeft, ProcessAnimateWindowSlideFromRight, ProcessAnimateWindowSlideFromRightFast, ProcessAnimateWindowSlideFromTop, ProcessAnimateWindowSlideFromTopFast,
   ProcessAnimateWindowSpiral, SubsystemInterface,
 } from './all.ts'
@@ -138,7 +138,9 @@ export class AnimateWindowManager extends SubsystemInterface {
     this.m_reverse = false
   }
 
-  override update(): void {
+  override update(): void { for (let i = G.TheFramePacer?.getRanFrames() ?? 1; i > 0; i--) this.step() }
+
+  private step(): void {
     // if we need to update the windows that need to finish, update that list
     if (this.m_needsUpdate) {
       this.m_needsUpdate = false

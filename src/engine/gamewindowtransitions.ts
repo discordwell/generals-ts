@@ -261,7 +261,7 @@ export class GameWindowTransitionsHandler extends SubsystemInterface {
     else this.m_secondaryDrawGroup = null
 
     this.m_drawGroup = this.m_currentGroup
-    if (this.m_currentGroup && !this.m_currentGroup.isFinished()) this.m_currentGroup.update()
+    for (let i = G.TheFramePacer?.getRanFrames() ?? 1; i > 0 && this.m_currentGroup && !this.m_currentGroup.isFinished(); i--) this.m_currentGroup.update()
 
     if (this.m_currentGroup && this.m_currentGroup.isFinished() && this.m_currentGroup.isFireOnce()) this.m_currentGroup = null
 

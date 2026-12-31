@@ -198,6 +198,9 @@ export class FramePacer {
     this.m_ranFrames = Math.max(1, this.m_ranFrames - frames)
   }
 
+  /** So many frames of the logic ran behind the last whole picture. What goes on by one step for each picture takes that many, or it would last longer on a slow graphics card. */
+  getRanFrames(): number { return this.m_ranFrames }
+
   /** By this number is multiplied what moves by the picture at 30 pictures a second. */
   getBaseOverUpdateFpsRatio(): number {
     return this.m_updateTime === 0 ? 1 : fround(this.m_updateTime * 30)
