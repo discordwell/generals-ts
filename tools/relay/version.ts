@@ -134,7 +134,11 @@ function serve(sign: string, isProxied: boolean): void {
     const { rooms, players, watchers } = relay.counts
     return { rooms, players, watchers, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
   }
+  // It never listens itself, and only this makes it look for requests that do not end.
+  server.emit('listening')
   process.on('disconnect', exit)
+  // A fault with one player must not end the games of all others.
+  process.on('uncaughtException', console.error)
   process.on('message', (message: ToVersion, socket?: Socket) => {
     if (message.kind === 'retire') relay.isRetired = true
     else if (message.kind === 'full') rooms.isShortOfMemory = message.is

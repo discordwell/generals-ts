@@ -18,10 +18,10 @@ const ASKED = 6000
 const GIVEN_UP = 20_000
 /** So much may wait for a line that takes nothing. */
 const WAITING = 4 << 20
-/** Bytes that may come: at once, and for a long time in a second. Each piece costs something beside its bytes. */
-const BURST = 1 << 20
+/** Bytes that may come: at once, and for a long time in a second. Each piece of the stream and each frame costs something beside its bytes. */
+const BURST = 1 << 19
 const RATE = 200_000
-const PIECE = 100
+const COST = 100
 /** So many pieces of a message wait for the rest of it before they are put together. */
 const PIECES = 64
 
@@ -62,6 +62,8 @@ export class WebSocketLine {
   private heardAt: number
   private hasSpoken = false
   private isAsked = false
+  /** Only the last of several pings gets its answer. */
+  private question: Buffer | null = null
   private budget: number = BURST
   private budgetAt: number
 
@@ -115,32 +117,44 @@ export class WebSocketLine {
   }
   private take(piece: Buffer): void {
     if (!this.isOpen) return
-    const now = performance.now()
     WebSocketLine.traffic.up += piece.length
-    this.budget = Math.min(BURST, this.budget + (now - this.budgetAt) * RATE / 1000) - piece.length - PIECE
-    this.budgetAt = now
-    if (this.budget < 0) {
-      this.socket.pause()
-      setTimeout(() => this.socket.resume(), -this.budget * 1000 / RATE + 50)
-    }
     this.pieces.push(piece)
     this.size += piece.length
-    if (this.size < this.needed) {
-      if (this.pieces.length > PIECES) this.pieces = [Buffer.concat(this.pieces)]
-      return
-    }
-    const bytes = this.pieces.length > 1 ? Buffer.concat(this.pieces) : piece
-    let at = 0
-    while (this.isOpen) {
-      const size = this.read(bytes, at, now)
-      if (size === 0) break
-      at += size
-    }
-    this.pieces = at < bytes.length ? [bytes.subarray(at)] : []
-    this.size = bytes.length - at
+    this.earn()
+    this.budget -= piece.length + COST
+    this.work()
+  }
+  private earn(): void {
+    const now = performance.now()
+    this.budget = Math.min(BURST, this.budget + (now - this.budgetAt) * RATE / 1000)
+    this.budgetAt = now
+  }
+  /** Reads as much as the budget allows. The rest has to wait, and nothing more is taken from the network meanwhile. */
+  private work(): void {
+    if (this.size >= this.needed) {
+      const bytes = this.pieces.length > 1 ? Buffer.concat(this.pieces) : this.pieces[0]!
+      let at = 0
+      while (this.isOpen && this.budget >= 0) {
+        const size = this.read(bytes, at)
+        if (size === 0) break
+        at += size
+      }
+      this.pieces = at < bytes.length ? [bytes.subarray(at)] : []
+      this.size = bytes.length - at
+    } else if (this.pieces.length > PIECES) this.pieces = [Buffer.concat(this.pieces)]
+    if (!this.isOpen) return
+    if (this.question) this.write(PONG, this.question)
+    this.question = null
+    if (this.budget >= 0) return void this.socket.resume()
+    this.socket.pause()
+    setTimeout(() => {
+      if (!this.isOpen) return
+      this.earn()
+      this.work()
+    }, -this.budget * 1000 / RATE + 50)
   }
   /** The length of the frame that begins at `at`, when it is whole. */
-  private read(bytes: Buffer, at: number, now: number): number {
+  private read(bytes: Buffer, at: number): number {
     const have = bytes.length - at
     if (have < 2) return this.wait(2)
     const first = bytes[at]!
@@ -155,11 +169,12 @@ export class WebSocketLine {
     if (have < head + length) return this.wait(head + length)
     const content = bytes.subarray(at + head, at + head + length)
     for (let i = 0; i < length; ++i) content[i]! ^= bytes[at + head - 4 + (i & 3)]!
-    this.heardAt = now
+    this.heardAt = this.budgetAt
     this.isAsked = false
     this.needed = 2
+    this.budget -= COST
     if (kind === CLOSE) this.close()
-    else if (kind === PING) this.write(PONG, content)
+    else if (kind === PING) this.question = Buffer.from(content)
     else if (kind === BINARY || kind === CONTINUATION) {
       if ((kind === CONTINUATION) !== this.parts.length > 0) return this.refuse()
       if (isLast && kind === BINARY) this.tell(content)
