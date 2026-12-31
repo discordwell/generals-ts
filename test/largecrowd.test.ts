@@ -6,7 +6,7 @@ function unitAt(x: number, y: number, id: number): GameObject {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 10, 12, 8)
   return {
     getPosition: () => new Coord3D(x, y, 0), getUnitDirectionVector2D: () => ({ x: 1, y: 0 }), getGeometryInfo: () => shape, getID: () => id, isKindOf: () => false, isEffectivelyDead: () => false,
-    getCrusherLevel: () => 1, getCrushableLevel: () => 1, canCrushOrSquish: () => false, m_interfaces: { m_collide: [] },
+    getCrusherLevel: () => 1, getCrushableLevel: () => 1, canCrushOrSquish: () => false, m_interfaces: { m_collide: [] }, getBehaviorModules: () => [],
   } as unknown as GameObject
 }
 

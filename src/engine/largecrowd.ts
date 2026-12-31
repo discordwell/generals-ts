@@ -1,6 +1,6 @@
 // This is ours and not translated: how the units of a large battle keep clear of each other. docs/large-battles.md has the whole.
 
-import { type AIUpdateInterface, type Coord3D, G, KindOfType, type Object, ObjectID, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
+import { type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, PATHFIND_CELL_SIZE_F, PhysicsBehavior, SquishCollide } from './all.ts'
 
 /** The edge of a square of the grid */
 const SQUARE = 40
@@ -17,6 +17,10 @@ const SQUISHABLE = 2
 /** Something happens when it touches another: it carries a bomb, it can take a vehicle. */
 const TOUCHES = 4
 const DEAD = 8
+/** One of a mob, whose members swarm through each other */
+const SWARMS = 16
+/** So much of their size keeps two soldiers apart. In the original they walk through each other, and thousands would stand in one place. */
+const SHOULDER = 0.6
 
 // The directions that a unit thinks about: straight on its way, then 20, 40, 60, 80 and 105 degrees to the right and to the left of it
 const TURN_COS = Float64Array.of(1, 0.9397, 0.9397, 0.766, 0.766, 0.5, 0.5, 0.1736, 0.1736, -0.2588, -0.2588)
@@ -125,6 +129,7 @@ export class LargeCrowd {
       if (module instanceof SquishCollide) kind |= SQUISHABLE
       else if (!(module instanceof PhysicsBehavior)) kind |= TOUCHES
     }
+    if (obj.getBehaviorModules().some(module => module instanceof MobMemberSlavedUpdate)) kind |= SWARMS
     if (obj.isEffectivelyDead()) kind |= DEAD
     this.objects[i] = obj
     this.kind[i] = kind
@@ -298,9 +303,9 @@ export class LargeCrowd {
     let count = 0
     for (let n = 0; n < all; n++) {
       const j = near[n]!
-      if (i === j || this.objects[j] === null || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
-      // Infantry walks through infantry, as in the original, and whoever can be run over is no obstacle.
-      if (isInfantry && (kind[j]! & INFANTRY) !== 0) continue
+      if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
+      if ((kind[i]! & kind[j]! & SWARMS) !== 0) continue
+      // Whoever can be run over is no obstacle.
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue
       if (target !== ObjectID.INVALID_ID && this.objects[j]!.getID() === target) continue
       near[count++] = j
@@ -328,10 +333,11 @@ export class LargeCrowd {
         if (along <= 0) continue
         const across = Math.abs(dx * y1 - dy * x1)
         const facing = Math.abs(headX[j]! * x1 + headY[j]! * y1), aside = Math.abs(headX[j]! * y1 - headY[j]! * x1)
-        if (across >= myWide + MARGIN + long[j]! * aside + wide[j]! * facing) continue
+        const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
+        if (across >= size * (myWide + MARGIN + long[j]! * aside + wide[j]! * facing)) continue
         const closing = speed - goneX[j]! * x1 - goneY[j]! * y1
         if (closing <= 0.02) continue
-        const gap = along - myLong - MARGIN - long[j]! * facing - wide[j]! * aside
+        const gap = along - size * (myLong + MARGIN + long[j]! * facing + wide[j]! * aside)
         const free = gap <= 0 ? 0 : gap / closing
         if (free < time) time = free
         if (time === 0) break
@@ -361,9 +367,10 @@ export class LargeCrowd {
       const along = dx * x1 + dy * y1
       if (along <= 0) continue
       const facing = Math.abs(headX[j]! * x1 + headY[j]! * y1), aside = Math.abs(headX[j]! * y1 - headY[j]! * x1)
-      if (Math.abs(dx * y1 - dy * x1) >= myWide + long[j]! * aside + wide[j]! * facing) continue
-      const gap = along - myLong - long[j]! * facing - wide[j]! * aside
-      const most = Math.max(0, goneX[j]! * x1 + goneY[j]! * y1) + (gap <= MARGIN ? 0 : (gap - MARGIN) * 0.15)
+      const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
+      if (Math.abs(dx * y1 - dy * x1) >= size * (myWide + long[j]! * aside + wide[j]! * facing)) continue
+      const gap = along - size * (myLong + MARGIN + long[j]! * facing + wide[j]! * aside)
+      const most = Math.max(0, goneX[j]! * x1 + goneY[j]! * y1) + (gap <= 0 ? 0 : gap * 0.15)
       if (most < speed) speed = most
     }
     if (bestTime === 0 && speed > 0.1) speed = 0.1
