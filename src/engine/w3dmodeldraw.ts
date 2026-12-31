@@ -2476,7 +2476,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     // when loading, update the sub objects if we have any
     if (xfer!.getXferMode() === XferMode.XFER_LOAD && this.m_subObjectVec.length > 0) this.updateSubObjects()
   }
-
 }
 
 function copyPositions(transforms: readonly Matrix3D[], positions: readonly Coord3D[], posCount: number): void {

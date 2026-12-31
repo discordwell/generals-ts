@@ -65,5 +65,4 @@ export class ActiveShroudUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

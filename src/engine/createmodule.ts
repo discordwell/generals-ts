@@ -58,5 +58,4 @@ export abstract class CreateModule extends BehaviorModule implements CreateModul
     // need to run on build complete
     xfer!.xferBool(refTo(this, 'm_needToRunOnBuildComplete'))
   }
-
 }

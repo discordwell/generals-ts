@@ -101,5 +101,4 @@ export class GrantUpgradeCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

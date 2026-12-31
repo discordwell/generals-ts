@@ -48,5 +48,4 @@ export class ShroudCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

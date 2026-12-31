@@ -202,5 +202,4 @@ export class DynamicGeometryInfoUpdate extends UpdateModule {
     xfer.xferReal(refTo(this, 'm_finalMajorRadius'))
     xfer.xferReal(refTo(this, 'm_finalMinorRadius'))
   }
-
 }

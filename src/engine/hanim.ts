@@ -46,7 +46,6 @@ export abstract class HAnimClass {
   Has_Z_Translation(_pividx: number): boolean { return true }
   Has_Rotation(_pividx: number): boolean { return true }
   Has_Visibility(_pividx: number): boolean { return true }
-
 }
 
 /** A weight for each bone. The C++ inherits from a vector of floats: that is `Vector`. */
@@ -80,9 +79,6 @@ export class HAnimComboDataClass {
     this.PrevFrame = src ? src.PrevFrame : 0
     this.Weight = src ? src.Weight : 1
   }
-  Clear(): void {
-    this.Copy(null)
-  }
   Set_HAnim(motion: HAnimClass | null): void { this.HAnim = motion }
   Set_Frame(frame: number): void { this.PrevFrame = this.Frame; this.Frame = frame }
   Set_Weight(weight: number): void { this.Weight = weight }
@@ -92,7 +88,6 @@ export class HAnimComboDataClass {
   Get_Weight(): number { return this.Weight }
   Peek_Pivot_Map(): PivotMapClass | null { return this.PivotMap }
   Get_Pivot_Map(): PivotMapClass | null { return this.PivotMap }
-  Is_Shared(): boolean { return this.Shared }
 
   /** Replaces the pivot map with one that is 1 for the bones that the animation moves and 0 for the others. */
   Build_Active_Pivot_Map(): void {
@@ -111,14 +106,6 @@ export class HAnimComboClass {
   /** allocates specified number of channels and sets them all to not-shared */
   constructor(num_animations = 0) {
     while (num_animations--) this.HAnimComboData.push(new HAnimComboDataClass())
-  }
-  /** zeros all data */
-  Clear(): void {
-    for (const data of this.HAnimComboData) if (!data.Is_Shared()) data.Clear()
-  }
-  /** empties the dynamic vector */
-  Reset(): void {
-    this.HAnimComboData = []
   }
 
   /** Normalizes all weights (returns true if succeeded) */

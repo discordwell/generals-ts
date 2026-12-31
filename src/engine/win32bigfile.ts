@@ -56,9 +56,6 @@ export class Win32BIGFile extends ArchiveFile {
     return this.m_name
   }
 
-  /** Close this BIG file */
-  close(): void {}
-
   /** fill in the fileInfo struct with info about the requested file. */
   getFileInfo(filename: string, fileInfo: FileInfo | null): boolean {
     const tempFileInfo = this.getArchivedFileInfo(filename)

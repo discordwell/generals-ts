@@ -27,23 +27,12 @@ export class ArchivedDirectoryInfo {
   m_directories: Map<string, ArchivedDirectoryInfo> = new Map()
   /** first string is the file name, second one is the archive filename. */
   m_files: Map<string, string> = new Map()
-
-  clear(): void {
-    this.m_directories.clear()
-    this.m_files.clear()
-  }
 }
 
 export class DetailedArchivedDirectoryInfo {
   m_directoryName: string = ''
   m_directories: Map<string, DetailedArchivedDirectoryInfo> = new Map()
   m_files: Map<string, ArchivedFileInfo> = new Map()
-
-  clear(): void {
-    this.m_directoryName = ''
-    this.m_directories.clear()
-    this.m_files.clear()
-  }
 }
 
 export class ArchivedFileInfo {
@@ -51,13 +40,6 @@ export class ArchivedFileInfo {
   m_archiveFilename: string = ''
   m_offset: number = 0
   m_size: number = 0
-
-  clear(): void {
-    this.m_filename = ''
-    this.m_archiveFilename = ''
-    this.m_offset = 0
-    this.m_size = 0
-  }
 
   set(that: ArchivedFileInfo): this {
     this.m_filename = that.m_filename

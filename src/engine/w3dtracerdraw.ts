@@ -126,5 +126,4 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
 
     // no data to save here, nobody will ever notice
   }
-
 }

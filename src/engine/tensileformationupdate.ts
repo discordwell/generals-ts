@@ -271,5 +271,4 @@ export class TensileFormationUpdate extends UpdateModule {
 
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
-
 }

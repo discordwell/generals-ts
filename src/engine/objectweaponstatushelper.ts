@@ -64,5 +64,4 @@ export class ObjectWeaponStatusHelper extends ObjectHelper {
 
     super.xfer(xfer)
   }
-
 }

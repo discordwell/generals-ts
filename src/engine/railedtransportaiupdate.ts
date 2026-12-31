@@ -265,5 +265,4 @@ export class RailedTransportAIUpdate extends AIUpdateInterface {
     xfer.xferInt(refTo(this, 'm_currentPath'))
     xfer.xferBool(refTo(this, 'm_waypointDataLoaded'))
   }
-
 }

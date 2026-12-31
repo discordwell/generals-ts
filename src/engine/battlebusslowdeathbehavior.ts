@@ -210,5 +210,4 @@ export class BattleBusSlowDeathBehavior extends SlowDeathBehavior {
 
     xfer!.xferUnsignedInt(refTo(this, 'm_penaltyDeathFrame'))
   }
-
 }

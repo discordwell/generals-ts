@@ -115,7 +115,6 @@ export abstract class BehaviorModule extends ObjectModule implements BehaviorMod
 
     super.xfer(xfer)
   }
-
 }
 
 export abstract class ParkingPlaceBehaviorInterface {

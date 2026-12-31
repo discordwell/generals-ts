@@ -139,17 +139,6 @@ export class Render2DClass {
     }
   }
 
-  /** Move all verts */
-  Move(move: Vector2): void {
-    const x = fround(move.X * this.CoordinateScale.X)
-    const y = fround(move.Y * this.CoordinateScale.Y)
-    const { Vertices } = this
-    for (let i = 0, end = this.VertexCount * 4; i < end; i += 4) {
-      Vertices[i]! += x
-      Vertices[i + 1]! += y
-    }
-  }
-
   /** Convert_Vert must convert from the convention defined by Set_Coordinate_Range into the convention (-1,1)-(1,-1), which is needed by the renderer. */
   private Add_Vertex(x: number, y: number, u: number, v: number, color: number): void {
     if (this.VertexCount === this.Colors.length) {

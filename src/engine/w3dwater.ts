@@ -352,7 +352,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
   override Get_Sort_Level(): number { return this.m_sortLevel }
   override Set_Sort_Level(level: number): void { this.m_sortLevel = level }
 
-
   /** Create and fill a D3D vertex buffer with water surface vertices */
   generateVertexBuffer(sizeX: number, sizeY: number, vertexSize: number, doStatic: boolean): HRESULT {
     this.m_numVertices = sizeX * sizeY
@@ -1214,8 +1213,7 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
   }
 
   /** set min/max height values alllowed in grid */
-  setGridHeightClamps(minz: number, maxz: number): void {
-  }
+  setGridHeightClamps(minz: number, maxz: number): void {}
 
   /** Calls it for each point of the grid that lies no farther than m_gridChangeMaxRange from (gx, gy), in both directions. */
   private forGridRange(gx: number, gy: number, change: (point: number, x: number, y: number) => void): void {

@@ -660,8 +660,6 @@ export class CellAndObjectIntersection {
   m_prevCoi: CellAndObjectIntersection | null = null
   m_nextCoi: CellAndObjectIntersection | null = null
 
-  destroy(): void {}
-
   addCoverage(cell: PartitionCell, module: PartitionData): void {
     if (this.m_module !== null && this.m_module !== module) return
 

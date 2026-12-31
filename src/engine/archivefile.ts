@@ -65,8 +65,6 @@ export abstract class ArchiveFile {
   abstract openFile(filename: string | null, access?: number): File | null
   /** Returns the name of the archive file */
   abstract getName(): string
-  /** Close this archive file */
-  abstract close(): void
 
   /** add this file to our directory tree. */
   addFile(path: string, fileInfo: ArchivedFileInfo): void {

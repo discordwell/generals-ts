@@ -97,5 +97,4 @@ export class EnemyNearUpdate extends UpdateModule {
     xfer!.xferUnsignedInt(refTo(this, 'm_enemyScanDelay'))
     xfer!.xferBool(refTo(this, 'm_enemyNear'))
   }
-
 }

@@ -190,5 +190,4 @@ export abstract class CrateCollide extends CollideModule {
 
     super.xfer(xfer)
   }
-
 }

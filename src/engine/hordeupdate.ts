@@ -266,5 +266,4 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
     xfer.xferBool(refTo(this, 'm_inHorde'))
     xfer.xferBool(refTo(this, 'm_hasFlag'))
   }
-
 }

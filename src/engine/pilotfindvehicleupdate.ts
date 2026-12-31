@@ -140,5 +140,4 @@ export class PilotFindVehicleUpdate extends UpdateModule {
 
     xfer!.xferBool(refTo(this, 'm_didMoveToBase'))
   }
-
 }

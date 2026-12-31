@@ -65,7 +65,6 @@ export class SleepyUpdate {
 export abstract class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
   readonly m_sleepy = new SleepyUpdate(this)
 
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new UpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, UpdateModuleData.buildFieldParse)
@@ -122,7 +121,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
     // m_indexInLogic is not saved -- it's restored by GameLogic when it has loaded.
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_sleepy.m_indexInLogic = -1
   }
-
 }
 
 export abstract class SlavedUpdateInterface {

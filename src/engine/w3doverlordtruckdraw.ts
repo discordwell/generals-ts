@@ -68,5 +68,4 @@ export class W3DOverlordTruckDraw extends W3DTruckDraw {
 
     super.xfer(xfer)
   }
-
 }

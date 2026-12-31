@@ -271,5 +271,4 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
     xfer!.xferBool(refTo(this, 'm_isSelfTasking'))
     xfer!.xferUnsignedInt(refTo(this, 'm_catchUpCrisisTimer'))
   }
-
 }

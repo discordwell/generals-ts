@@ -26,7 +26,6 @@ const fround = Math.fround
 
 const intAsStr = (val: number): string => format('%d', val)
 const boolAsStr = (val: boolean): string => format('%d', val)
-const realAsStr = (val: number): string => format('%g', val)
 
 const LINE_LEN = 2048
 
@@ -102,7 +101,6 @@ export class UserPreferences extends Map<string, string> {
   }
 
   setBool(key: string, val: boolean): void { this.set(key, boolAsStr(val)) }
-  setReal(key: string, val: number): void { this.set(key, realAsStr(val)) }
   setInt(key: string, val: number): void { this.set(key, intAsStr(val)) }
   setAsciiString(key: string, val: string): void { this.set(key, val) }
 }

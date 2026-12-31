@@ -541,7 +541,6 @@ export class AIGuardReturnState extends AIInternalMoveToState {
     // Just let the return movement finish.
     return super.update()
   }
-
 }
 
 /** Pick up a crate from an enemy we killed. */

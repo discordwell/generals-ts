@@ -1574,5 +1574,4 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     // m_pui  <---- do nothing with this
     xfer!.xferReal(refTo(this, 'm_velMag'))
   }
-
 }

@@ -91,5 +91,4 @@ export class W3DOverlordTankDraw extends W3DTankDraw {
 
     super.xfer(xfer)
   }
-
 }

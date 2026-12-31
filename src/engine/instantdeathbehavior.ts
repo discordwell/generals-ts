@@ -116,5 +116,4 @@ export class InstantDeathBehavior extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

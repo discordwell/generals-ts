@@ -30,7 +30,6 @@ export abstract class IMEManagerInterface extends SubsystemInterface {
   /** detatch IME from current window */
   abstract detatch(): void
   abstract enable(): void
-  abstract disable(): void
   abstract isEnabled(): boolean
   /** Is the manager currently attached to the window */
   abstract isAttachedTo(window: GameWindow | null): boolean
@@ -82,7 +81,6 @@ class IMEManager extends IMEManagerInterface {
   result(): number { return this.m_result }
 
   enable(): void { if (--this.m_disabled <= 0) this.m_disabled = 0 }
-  disable(): void { this.m_disabled++ }
   isEnabled(): boolean { return this.m_disabled === 0 }
   isAttachedTo(window: GameWindow | null): boolean { return this.m_window === window }
   isComposing(): boolean { return WinUser.user32!.ImmGetCompositionString() !== '' }

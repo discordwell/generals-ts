@@ -883,7 +883,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     // xfer Worker info
     xfer.xferSnapshot(this.m_workerMachine)
   }
-
 }
 
 export class WorkerAIUpdate_DozerTaskInfo {

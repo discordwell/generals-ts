@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: LocalFile.h, LocalFile.cpp.
 
-import { File, File_access, File_seekMode, RAMFile, type Ref, XferDisk, atof, atoi } from './all.ts'
+import { File, File_access, File_seekMode, RAMFile, type Ref, XferDisk, atoi } from './all.ts'
 
 // fcntl.h of Visual C++
 export const _O_RDONLY = 0x0000
@@ -123,7 +123,6 @@ const isdigit = (c: number): boolean => c >= 48 && c <= 57
 const isspace = (c: number): boolean => c === 32 || (c >= 9 && c <= 13)
 const NEWLINE = 10
 const MINUS = 45
-const POINT = 46
 
 /** File abstraction for standard C file operators: open, close, lseek, read, write. Abstract in the C++, where Win32LocalFile adds nothing but its memory pool. */
 export class LocalFile extends File {
@@ -244,32 +243,6 @@ export class LocalFile extends File {
     if (val > 0) this.m_handle!._lseek(-1, SEEK_CUR)
 
     newInt.value = atoi(tempstr)
-    return true
-  }
-
-  /** skips preceding whitespace and stops at the first non-number or at EOF */
-  override scanReal(newReal: Ref<number>): boolean {
-    newReal.value = 0
-    let tempstr = ''
-    let val: number
-    let sawDec = false
-
-    // skip the preceding white space
-    do {
-      val = this.m_handle!._read(c, 1)
-    } while (val > 0 && !isdigit(c[0]!) && c[0] !== MINUS && c[0] !== POINT)
-
-    if (val <= 0) return false
-
-    do {
-      tempstr += String.fromCharCode(c[0]!)
-      if (c[0] === POINT) sawDec = true
-      val = this.m_handle!._read(c, 1)
-    } while (val > 0 && (isdigit(c[0]!) || (c[0] === POINT && !sawDec)))
-
-    if (val > 0) this.m_handle!._lseek(-1, SEEK_CUR)
-
-    newReal.value = Math.fround(atof(tempstr))
     return true
   }
 

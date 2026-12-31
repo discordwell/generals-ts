@@ -71,5 +71,4 @@ export abstract class CollideModule extends BehaviorModule implements CollideMod
 
     super.xfer(xfer)
   }
-
 }

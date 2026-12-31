@@ -288,5 +288,4 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
     xfer.xferReal(refTo(this, 'm_collapseVelocity'))
     xfer.xferReal(refTo(this, 'm_currentHeight'))
   }
-
 }

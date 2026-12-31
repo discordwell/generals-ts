@@ -360,5 +360,4 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
     xfer.xferBool(refTo(this, 'm_isAttackMove'))
     xfer.xferBool(refTo(this, 'm_isAttackObject'))
   }
-
 }

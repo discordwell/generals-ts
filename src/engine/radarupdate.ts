@@ -112,5 +112,4 @@ export class RadarUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_extendComplete'))
     xfer.xferBool(refTo(this, 'm_radarActive'))
   }
-
 }

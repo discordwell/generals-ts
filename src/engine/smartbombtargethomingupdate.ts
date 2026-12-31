@@ -112,5 +112,4 @@ export class SmartBombTargetHomingUpdate extends UpdateModule {
 
     super.xfer(xfer)
   }
-
 }

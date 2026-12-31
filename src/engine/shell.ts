@@ -170,11 +170,6 @@ export class Shell extends SubsystemInterface {
       this.m_clearBackground = false
     }
   }
-  hide(hide: boolean): void {
-    for (let i = 0; i < MAX_SHELL_STACK; i++) if (this.m_screenStack[i]) this.m_screenStack[i]!.hide(hide)
-
-    if (G.TheIMEManager) G.TheIMEManager.detatch()
-  }
   push(filename: string, shutdownImmediate: boolean = false): void {
     // sanity
     if (filename === '') return

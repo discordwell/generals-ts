@@ -188,5 +188,4 @@ export class CrushDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

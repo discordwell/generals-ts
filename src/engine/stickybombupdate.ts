@@ -248,5 +248,4 @@ export class StickyBombUpdate extends UpdateModule {
     xfer.xferUnsignedInt(refTo(this, 'm_dieFrame'))
     xfer.xferUnsignedInt(refTo(this, 'm_nextPingFrame'))
   }
-
 }

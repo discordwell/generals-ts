@@ -20,7 +20,6 @@
 
 import type { Matrix3D } from './matrix3d.ts'
 import { Vector3 } from './vector3.ts'
-import { WWMATH_PI } from './wwmath.ts'
 
 const fround = Math.fround
 const delta = new Vector3()
@@ -115,10 +114,6 @@ export class SphereClass {
   /** warning, assumes Orthogonal matrix */
   Transform(tm: Matrix3D): void {
     tm.mulVector3(this.Center)
-  }
-
-  Volume(): number {
-    return fround((4 / 3) * WWMATH_PI * fround(fround(this.Radius * this.Radius) * this.Radius))
   }
 }
 

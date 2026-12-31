@@ -251,5 +251,4 @@ export class CleanupHazardUpdate extends UpdateModule {
     xfer.xferCoord3D(this.m_pos)
     xfer.xferReal(refTo(this, 'm_moveRange'))
   }
-
 }

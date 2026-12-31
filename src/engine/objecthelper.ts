@@ -46,5 +46,4 @@ export abstract class ObjectHelper extends UpdateModule {
 
     super.xfer(xfer)
   }
-
 }

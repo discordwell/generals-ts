@@ -346,5 +346,4 @@ export class DeployStyleAIUpdate_Generals extends AIUpdateInterface {
 
     if (version.value < 2) new AICommandParmsStorage().doXfer(xfer)
   }
-
 }

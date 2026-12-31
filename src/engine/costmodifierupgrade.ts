@@ -96,5 +96,4 @@ export class CostModifierUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -2,7 +2,7 @@
   "name": "generals-ts",
   "private": true,
   "type": "module",
-  "license": "GPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSE.md",
   "engines": {
     "node": ">=24"
   },

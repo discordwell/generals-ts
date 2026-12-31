@@ -129,6 +129,5 @@ export class FXListDie extends DieModule implements UpgradeMux {
 
     super.xfer(xfer)
   }
-
 }
 mixin(FXListDie, UpgradeMux)

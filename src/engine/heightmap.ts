@@ -579,7 +579,6 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       this.m_numVBTilesY = 1
       for (let j = VERTEX_BUFFER_TILE_LENGTH + 1; j < y; j += VERTEX_BUFFER_TILE_LENGTH) this.m_numVBTilesY++
 
-
       this.m_numVertexBufferTiles = this.m_numVBTilesX * this.m_numVBTilesY
       this.m_x = x
       this.m_y = y

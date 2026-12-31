@@ -417,5 +417,4 @@ export class TransitionDamageFX extends DamageModule {
     // particle systems ids
     xfer!.xferUser(this.m_particleSystemID[0], 4 * BODYDAMAGETYPE_COUNT * DAMAGE_MODULE_MAX_FX)
   }
-
 }

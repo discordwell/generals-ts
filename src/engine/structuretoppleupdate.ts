@@ -511,5 +511,4 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
     xfer.xferInt(refTo(this, 'm_nextBurstFrame'))
     xfer.xferCoord3D(this.m_delayBurstLocation)
   }
-
 }

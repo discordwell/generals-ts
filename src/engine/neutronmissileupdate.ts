@@ -489,5 +489,4 @@ export class NeutronMissileUpdate extends UpdateModule implements DieModuleInter
       }
     }
   }
-
 }

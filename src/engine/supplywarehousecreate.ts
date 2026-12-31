@@ -48,5 +48,4 @@ export class SupplyWarehouseCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

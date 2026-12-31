@@ -128,5 +128,4 @@ export class SabotageSupplyCenterCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

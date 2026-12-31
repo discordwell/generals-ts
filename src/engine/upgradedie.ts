@@ -74,5 +74,4 @@ export class UpgradeDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

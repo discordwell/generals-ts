@@ -111,5 +111,4 @@ export class RadarUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

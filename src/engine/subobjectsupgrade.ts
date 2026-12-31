@@ -93,5 +93,4 @@ export class SubObjectsUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

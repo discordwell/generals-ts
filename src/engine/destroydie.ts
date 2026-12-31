@@ -40,5 +40,4 @@ export class DestroyDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

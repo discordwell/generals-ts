@@ -206,5 +206,4 @@ export class W3DProjectileStreamDraw extends DrawModule {
 
     // Graham says there is no data that needs saving here
   }
-
 }

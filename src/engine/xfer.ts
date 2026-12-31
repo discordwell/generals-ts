@@ -34,9 +34,6 @@ import type { Snapshot } from './snapshot.ts'
 import { StoredFiles } from './storedfiles.ts'
 import type { UpgradeTemplate } from './upgrade.ts'
 
-
-
-
 /** `&object->key`: a field of an object or an element of an array as a reference. */
 export function refTo<O extends object, K extends keyof O>(object: O, key: K): Ref<O[K]> {
   return new FieldRef(object, key)

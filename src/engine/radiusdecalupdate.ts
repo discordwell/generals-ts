@@ -93,5 +93,4 @@ export class RadiusDecalUpdate extends UpdateModule {
 
     xfer.xferBool(refTo(this, 'm_killWhenNoLongerAttacking'))
   }
-
 }

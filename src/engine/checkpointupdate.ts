@@ -150,5 +150,4 @@ export class CheckpointUpdate extends UpdateModule {
     xfer.xferReal(refTo(this, 'm_maxMinorRadius'))
     xfer.xferUnsignedInt(refTo(this, 'm_enemyScanDelay'))
   }
-
 }

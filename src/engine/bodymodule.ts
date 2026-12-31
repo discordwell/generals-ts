@@ -152,5 +152,4 @@ export abstract class BodyModule extends BehaviorModule implements BodyModuleInt
 
     xfer.xferReal(refTo(this, 'm_damageScalar'))
   }
-
 }

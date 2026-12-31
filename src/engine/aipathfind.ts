@@ -1862,9 +1862,6 @@ export class PathfindLayer {
     this.m_endCell.x = -1
     this.m_endCell.y = -1
   }
-  destroy(): void {
-    this.reset()
-  }
   reset(): void {
     this.m_bridge = null
     if (this.m_layerCells) {
@@ -2278,7 +2275,6 @@ export class ZoneBlock {
   m_interactsWithBridge: boolean = false
   m_markedPassable: boolean = true
   constructor() {}
-  destroy(): void { this.freeZones() }
   /**
    * Allocate zone equivalency arrays large enough to hold required entries.  If the arrays are already
    * large enough, reuse.  Then calculate terrain equivalencies.
@@ -2457,10 +2453,6 @@ export class PathfindZoneManager {
   m_crusherZones: Uint16Array | null = null
   m_hierarchicalZones: Uint16Array | null = null
   constructor() {}
-  destroy(): void {
-    this.freeZones()
-    this.freeBlocks()
-  }
   reset(): void {
     this.freeZones()
     this.freeBlocks()
@@ -7926,7 +7918,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
   }
   /** Show all cells touched in the last search: only in a debug build. */
-  debugShowSearch(pathFound: boolean): void { }
+  debugShowSearch(pathFound: boolean): void {}
   static validLocomotorSurfacesForCellType(t: PathfindCell_CellType): number {
     if (t === PathfindCell_CellType.CELL_OBSTACLE) {
       return LocomotorSurfaceType.LOCOMOTORSURFACE_AIR

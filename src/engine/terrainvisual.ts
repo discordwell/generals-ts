@@ -40,8 +40,7 @@ export abstract class TerrainVisual extends Snapshot implements SubsystemInterfa
 
   init(): void {}
 
-  reset(): void {
-  }
+  reset(): void {}
 
   update(): void {
     // All the interesting stuff happens in load.  jba.

@@ -98,8 +98,6 @@ export class MapObject {
   /** The object itself: read only. */
   getLocation(): Coord3D { return this.m_location }
   getAngle(): number { return this.m_angle }
-  getColor(): number { return this.m_color }
-  setColor(color: number): void { this.m_color = color }
   getName(): string { return this.m_objectName }
   setName(name: string): void { this.m_objectName = name }
   setThingTemplate(thing: ThingTemplate | null): void {
@@ -112,12 +110,6 @@ export class MapObject {
   }
   /** Next map object in the list.  Not a copy, don't delete it. */
   getNext(): MapObject | null { return this.m_nextMapObject }
-  duplicate(): MapObject {
-    const pObj = new MapObject(this.m_location, this.m_objectName, this.m_angle, this.m_flags, this.m_properties, this.m_thingTemplate)
-    pObj.setColor(this.getColor())
-    pObj.m_runtimeFlags = this.m_runtimeFlags
-    return pObj
-  }
 
   getFlag(flag: number): boolean { return (this.m_flags & flag) !== 0 }
 
@@ -130,7 +122,6 @@ export class MapObject {
   setIsLight(): void { this.m_runtimeFlags |= MapObject_MO_LIGHT }
   setIsWaypoint(): void { this.m_runtimeFlags |= MapObject_MO_WAYPOINT }
   setIsScorch(): void { this.m_runtimeFlags |= MapObject_MO_SCORCH }
-
 
   setBridgeRenderObject(type: BridgeTowerType, renderObj: unknown): void {
     if (type >= 0 && type < BridgeTowerType.BRIDGE_MAX_TOWERS) this.m_bridgeTowers[type] = renderObj

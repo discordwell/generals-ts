@@ -70,5 +70,4 @@ export class PivotClass {
     }
   }
   Is_Captured(): boolean { return this.IsCaptured }
-
 }

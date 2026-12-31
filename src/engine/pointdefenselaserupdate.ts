@@ -295,5 +295,4 @@ export class PointDefenseLaserUpdate extends UpdateModule {
     xfer!.xferInt(refTo(this, 'm_nextScanFrames'))
     xfer!.xferInt(refTo(this, 'm_nextShotAvailableInFrames'))
   }
-
 }

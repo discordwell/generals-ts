@@ -36,7 +36,6 @@ export class StreamingArchiveFile extends RAMFile {
   // Ini's should not be parsed with streaming files, that's just dumb.
   override nextLine(): void {}
   override scanInt(_newInt: Ref<number>): boolean { return false }
-  override scanReal(_newReal: Ref<number>): boolean { return false }
   override scanString(_newString: Ref<string>): boolean { return false }
 
   override copyDataToFile(_localFile: File | null): boolean { return false }

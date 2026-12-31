@@ -134,5 +134,4 @@ export class SabotageSupplyDropzoneCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

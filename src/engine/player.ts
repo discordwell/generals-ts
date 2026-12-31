@@ -61,11 +61,6 @@ export class KindOfPercentProductionChange {
 export class SpecialPowerReadyTimerType {
   m_templateID: number = ObjectID.INVALID_ID
   m_readyFrame = 0xffffffff
-
-  clear(): void {
-    this.m_readyFrame = 0xffffffff
-    this.m_templateID = ObjectID.INVALID_ID
-  }
 }
 
 class ClosestKindOfData {

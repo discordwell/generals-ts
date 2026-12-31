@@ -250,5 +250,4 @@ export class JetSlowDeathBehavior extends SlowDeathBehavior {
     // roll rate
     xfer!.xferReal(refTo(this, 'm_rollRate'))
   }
-
 }

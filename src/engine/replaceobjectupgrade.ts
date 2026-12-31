@@ -89,5 +89,4 @@ export class ReplaceObjectUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -113,5 +113,4 @@ export class InactiveBody extends BodyModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -315,5 +315,4 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
 
     xfer!.xferBool(refTo(this, 'm_scorchPlaced'))
   }
-
 }

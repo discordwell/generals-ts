@@ -203,5 +203,4 @@ export class DemoTrapUpdate extends UpdateModule {
     xfer.xferInt(refTo(this, 'm_nextScanFrames'))
     xfer.xferBool(refTo(this, 'm_detonated'))
   }
-
 }

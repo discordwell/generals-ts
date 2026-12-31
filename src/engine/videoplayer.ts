@@ -66,7 +66,6 @@ export abstract class VideoBuffer {
   abstract valid(): boolean
   xPos(): number { return this.m_xPos }
   yPos(): number { return this.m_yPos }
-  width(): number { return this.m_width }
   height(): number { return this.m_height }
   pitch(): number { return this.m_pitch }
   format(): VideoBuffer_Type { return this.m_format }
@@ -125,7 +124,6 @@ export abstract class VideoPlayerInterface extends SubsystemInterface {
   abstract override update(): void
   abstract deinit(): void
   abstract open(movieTitle: string): VideoStreamInterface | null
-  abstract load(movieTitle: string): VideoStreamInterface | null
   abstract firstStream(): VideoStreamInterface | null
   abstract closeAllStreams(): void
   abstract addVideo(videoToAdd: Video | null): void
@@ -166,7 +164,6 @@ export class VideoPlayer extends VideoPlayerInterface {
     super.destroy()
   }
   override open(movieTitle: string): VideoStreamInterface | null { return null }
-  override load(movieTitle: string): VideoStreamInterface | null { return null }
   override firstStream(): VideoStreamInterface | null { return this.m_firstStream }
   override closeAllStreams(): void {
     let stream: VideoStreamInterface | null

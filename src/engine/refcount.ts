@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: refcount.h of WWLib. Left out: TotalRefs and the list of the active references, which only a debug build counts.
 
 /** An object that counts who keeps a pointer to it, and goes when nobody does any more. Whoever keeps one calls Add_Ref, and Release_Ref at the end. */

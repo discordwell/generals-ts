@@ -49,5 +49,4 @@ export class StealthUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

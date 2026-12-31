@@ -90,6 +90,4 @@ export class W3DDynamicLight extends LightClass {
   }
   setDecayRange(): void { this.m_decayRange = true }
   setDecayColor(): void { this.m_decayColor = true }
-  /** True if the terrain vertex at x,y is outside of the light's influence. */
-  cull(x: number, y: number): boolean { return x < this.m_minX || y < this.m_minY || x > this.m_maxX || y > this.m_maxY }
 }

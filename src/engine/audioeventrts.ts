@@ -359,12 +359,6 @@ export class AudioEventRTS {
     this.m_ownerType = OwnerType.OT_Positional
   }
 
-  getPosition(): Coord3D | null {
-    if (this.m_ownerType !== OwnerType.OT_INVALID) return this.m_positionOfAudio
-
-    return null
-  }
-
   setObjectID(objID: ObjectID): void {
     if (!(this.m_ownerType === OwnerType.OT_Object || this.m_ownerType === OwnerType.OT_INVALID)) return
 

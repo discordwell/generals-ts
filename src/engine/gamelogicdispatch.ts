@@ -116,7 +116,6 @@ export class GameLogic_Dispatch {
   clearGameData(this: GameLogic, showScoreScreen = true): void {
     if (!this.isInGame()) return
 
-
     // reset the game engine to accept data for a new game
     if (G.TheStatsCollector) G.TheStatsCollector.writeFileEnd()
 

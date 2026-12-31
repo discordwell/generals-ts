@@ -192,5 +192,4 @@ export class WindowVideoManager extends SubsystemInterface {
       this.m_playingVideos.delete(win)
     }
   }
-
 }

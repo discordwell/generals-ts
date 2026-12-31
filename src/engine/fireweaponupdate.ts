@@ -110,5 +110,4 @@ export class FireWeaponUpdate extends UpdateModule {
 
     if (version.value >= 2) xfer!.xferUnsignedInt(refTo(this, 'm_initialDelayFrame'))
   }
-
 }

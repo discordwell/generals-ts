@@ -85,5 +85,4 @@ export class SpecialPowerCompletionDie extends DieModule {
 
     xfer!.xferBool(refTo(this, 'm_creatorSet'))
   }
-
 }

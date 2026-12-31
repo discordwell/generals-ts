@@ -111,5 +111,4 @@ export class W3DDefaultDraw extends DrawModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -850,7 +850,6 @@ export class MilesAudioManager extends AudioManager {
 
   override getNum2DSamples(): number { return this.m_num2DSamples }
   override getNum3DSamples(): number { return this.m_num3DSamples }
-  override getNumStreams(): number { return this.m_numStreams }
 
   override doesViolateLimit(event: AudioEventRTS): boolean {
     const limit = event.getAudioEventInfo()!.m_limit

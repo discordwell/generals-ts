@@ -428,7 +428,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
     xfer!.xferReal(refTo(this, 'm_pushOutsideDistancePerFrame'))
     xfer!.xferInt(refTo(this, 'm_unloadCount'))
   }
-
 }
 
 /** Iterate callback for the finding the first contained object */

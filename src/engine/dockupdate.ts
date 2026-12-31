@@ -471,5 +471,4 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     xfer!.xferBool(refTo(this, 'm_dockCrippled'))
     xfer!.xferBool(refTo(this, 'm_dockOpen'))
   }
-
 }

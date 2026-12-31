@@ -165,7 +165,6 @@ export class LightEnvironmentClass {
     this.FillIntensity = that.FillIntensity
     return this
   }
-  destroy(): void {}
 
   /**
    * A copy for whoever is drawn later in this picture. Who has the same lights gets the same copy, and nobody changes it: so the C++'s copy for each mesh becomes one for many objects, and the lights go to

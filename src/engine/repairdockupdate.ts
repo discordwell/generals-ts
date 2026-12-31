@@ -140,5 +140,4 @@ export class RepairDockUpdate extends DockUpdate {
     xfer!.xferObjectID(refTo(this, 'm_lastRepair'))
     xfer!.xferReal(refTo(this, 'm_healthToAddPerFrame'))
   }
-
 }

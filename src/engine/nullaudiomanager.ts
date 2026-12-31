@@ -42,7 +42,6 @@ export class NullAudioManager extends AudioManager {
   override setSpeakerType(_speakerType: number): void {}
   override getNum2DSamples(): number { return 0 }
   override getNum3DSamples(): number { return 0 }
-  override getNumStreams(): number { return 0 }
   override doesViolateLimit(_event: AudioEventRTS | null): boolean { return false }
   override isPlayingLowerPriority(_event: AudioEventRTS | null): boolean { return false }
   override isPlayingAlready(_event: AudioEventRTS | null): boolean { return false }

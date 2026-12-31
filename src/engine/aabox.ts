@@ -22,7 +22,6 @@ import type { Matrix3D } from './matrix3d.ts'
 import { Vector3 } from './vector3.ts'
 import { WWMATH_FLOAT_MAX } from './wwmath.ts'
 
-const fround = Math.fround
 const min = new Vector3()
 const max = new Vector3()
 const corner = new Vector3()
@@ -84,9 +83,6 @@ export class AABoxClass {
   Translate(trans: Vector3): void {
     this.Center.plusEquals(trans)
   }
-  Volume(): number {
-    return fround(2 * this.Extent.X * 2 * this.Extent.Y * 2 * this.Extent.Z)
-  }
 }
 
 /** The same box given by two corners. It can be faster to build one of these and then convert it. */
@@ -104,11 +100,6 @@ export class MinMaxAABoxClass {
     return this
   }
 
-  Init(points: readonly Vector3[], num: number): void {
-    this.MinCorner.set(points[0]!)
-    this.MaxCorner.set(points[0]!)
-    for (let i = 0; i < num; i++) this.Add_Point(points[i]!)
-  }
   Init_AABoxClass(box: AABoxClass): void {
     Vector3.Subtract(box.Center, box.Extent, this.MinCorner)
     Vector3.Add(box.Center, box.Extent, this.MaxCorner)
@@ -134,11 +125,5 @@ export class MinMaxAABoxClass {
     min.set(this.MinCorner)
     max.set(this.MaxCorner)
     tm.Transform_Min_Max_AABox(min, max, this.MinCorner, this.MaxCorner)
-  }
-  Volume(): number {
-    const x = fround(this.MaxCorner.X - this.MinCorner.X)
-    const y = fround(this.MaxCorner.Y - this.MinCorner.Y)
-    const z = fround(this.MaxCorner.Z - this.MinCorner.Z)
-    return fround(fround(x * y) * z)
   }
 }

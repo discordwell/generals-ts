@@ -222,6 +222,5 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
       xfer!.xferUnsignedInt(refTo(this, 'm_disabledUntilFrame'))
     }
   }
-
 }
 mixin(SpyVisionUpdate, UpgradeMux)

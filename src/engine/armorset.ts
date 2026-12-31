@@ -40,12 +40,6 @@ export class ArmorTemplateSet {
     return set
   }
 
-  clear(): void {
-    this.m_types.clear()
-    this.m_template = null
-    this.m_fx = null
-  }
-
   getArmorTemplate(): ArmorTemplate | null { return this.m_template }
   getDamageFX(): DamageFX | null { return this.m_fx }
   getConditionsYesCount(): number { return 1 }

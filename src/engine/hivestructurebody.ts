@@ -108,5 +108,4 @@ export class HiveStructureBody extends StructureBody {
 
     super.xfer(xfer)
   }
-
 }

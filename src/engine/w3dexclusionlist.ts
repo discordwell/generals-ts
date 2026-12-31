@@ -44,5 +44,4 @@ export class W3DExclusionListClass {
     return tmp >= 0 && this.Is_Excluded_char(name.slice(tmp + 1))
   }
   Is_Excluded_char(root_name: string): boolean { return this.NameHash.has(root_name) }
-
 }

@@ -70,5 +70,4 @@ export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

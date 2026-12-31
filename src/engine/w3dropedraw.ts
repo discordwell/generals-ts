@@ -210,5 +210,4 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
 
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.tossSegments()
   }
-
 }

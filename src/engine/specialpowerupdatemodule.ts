@@ -62,5 +62,4 @@ export abstract class SpecialPowerUpdateModule extends UpdateModule implements S
 
     super.xfer(xfer)
   }
-
 }

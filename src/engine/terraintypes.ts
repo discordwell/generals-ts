@@ -120,5 +120,4 @@ export class TerrainTypeCollection extends SubsystemInterface {
     // return the new terrain
     return terrain
   }
-
 }

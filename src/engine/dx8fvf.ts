@@ -71,5 +71,4 @@ export class FVFInfoClass {
   Get_Specular_Offset(): number { return this.specular_offset }
   Get_FVF(): number { return this.FVF }
   Get_FVF_Size(): number { return this.fvf_size }
-
 }

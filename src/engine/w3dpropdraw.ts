@@ -84,5 +84,4 @@ export class W3DPropDraw extends DrawModule {
 
     // no data to save here, nobody will ever notice
   }
-
 }

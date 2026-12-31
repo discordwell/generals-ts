@@ -186,6 +186,5 @@ export class SpawnPointProductionExitUpdate extends UpdateModule implements Exit
     // spawn point occupants
     xfer!.xferUser(this.m_spawnPointOccupier, 4 * MAX_SPAWN_POINTS)
   }
-
 }
 mixin(SpawnPointProductionExitUpdate, ExitInterface)

@@ -761,7 +761,6 @@ export class Parameter {
   }
 
   setInt(i: number): void { this.m_int = i }
-  setReal(r: number): void { this.m_real = r }
   setCoord3D(pLoc: Coord3D): void {
     if (this.m_paramType === Parameter_ParameterType.COORD3D) this.m_coord.set(pLoc)
   }
@@ -1171,8 +1170,6 @@ export class Template {
   m_parameters: Parameter_ParameterType[] = new Array(MAX_PARMS).fill(Parameter_ParameterType.INT)
   m_helpText = ''
 
-  destroy(): void {}
-
   getName(): string { return this.m_uiName }
 
   getUiStrings(strings: string[]): number {
@@ -1336,13 +1333,6 @@ export class ScriptList extends Snapshot {
       pScr.setNextScript(this.m_firstScript)
       this.m_firstScript = pScr
     }
-  }
-
-  /** Deletes a script list, but not any children. */
-  discard(): void {
-    this.m_firstGroup = null
-    this.m_firstScript = null
-    this.destroy()
   }
 
   /** Creates a full, "deep" copy of scriptlist. */

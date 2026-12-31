@@ -78,7 +78,6 @@ export class DeliverPayloadStateMachine extends StateMachine {
 
     super.xfer(xfer)
   }
-
 }
 
 /** Approaching the drop zone */
@@ -1008,5 +1007,4 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
     if (version.value >= 3) xfer.xferBool(refTo(this, 'm_acceptingCommands'))
     if (version.value >= 4) xfer.xferReal(refTo(this, 'm_previousDistanceSqr'))
   }
-
 }

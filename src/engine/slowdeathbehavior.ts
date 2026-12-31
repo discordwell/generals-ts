@@ -420,5 +420,4 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
     xfer!.xferReal(refTo(this, 'm_acceleratedTimeScale'))
     xfer!.xferUnsignedInt(refTo(this, 'm_flags'))
   }
-
 }

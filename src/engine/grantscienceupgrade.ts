@@ -74,5 +74,4 @@ export class GrantScienceUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

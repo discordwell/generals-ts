@@ -132,5 +132,4 @@ export class W3DTreeDraw extends DrawModule {
 
     // no data to save here, nobody will ever notice
   }
-
 }

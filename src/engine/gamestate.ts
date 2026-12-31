@@ -84,8 +84,6 @@ export class SaveGameInfo {
   /** used for mission saves */
   missionMapName: string = ''
 
-  destroy(): void {}
-
   set(that: SaveGameInfo): SaveGameInfo {
     this.saveGameMapName = that.saveGameMapName
     this.pristineMapName = that.pristineMapName

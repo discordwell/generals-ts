@@ -1140,5 +1140,4 @@ export class ActiveBody extends BodyModule {
     // armor set flags
     this.m_curArmorSetFlags.xfer(xfer)
   }
-
 }

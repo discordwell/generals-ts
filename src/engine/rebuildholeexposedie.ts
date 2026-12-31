@@ -114,5 +114,4 @@ export class RebuildHoleExposeDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

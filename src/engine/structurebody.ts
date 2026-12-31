@@ -59,5 +59,4 @@ export class StructureBody extends ActiveBody {
     // constructor object id
     xfer.xferObjectID(refTo(this, 'm_constructorObjectID'))
   }
-
 }

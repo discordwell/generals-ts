@@ -45,5 +45,4 @@ export class HighlanderBody extends ActiveBody {
 
     super.xfer(xfer)
   }
-
 }

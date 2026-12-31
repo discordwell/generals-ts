@@ -49,5 +49,4 @@ export class ArmorUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

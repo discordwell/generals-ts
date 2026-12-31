@@ -161,5 +161,4 @@ export class BunkerBusterBehavior extends UpdateModule implements DieModuleInter
 
     super.xfer(xfer)
   }
-
 }

@@ -219,6 +219,5 @@ export class SupplyCenterProductionExitUpdate extends UpdateModule implements Ex
     // rally point exists
     xfer!.xferBool(refTo(this, 'm_rallyPointExists'))
   }
-
 }
 mixin(SupplyCenterProductionExitUpdate, ExitInterface)

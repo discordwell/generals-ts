@@ -101,5 +101,4 @@ export class ProneUpdate extends UpdateModule {
 
     xfer.xferInt(refTo(this, 'm_proneFrames'))
   }
-
 }

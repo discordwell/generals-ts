@@ -117,5 +117,4 @@ export class FireWeaponCollide extends CollideModule {
     // ever fired
     xfer!.xferBool(refTo(this, 'm_everFired'))
   }
-
 }

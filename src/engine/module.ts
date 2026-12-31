@@ -117,7 +117,6 @@ export abstract class ObjectModule extends Module {
 
     super.xfer(xfer)
   }
-
 }
 
 /** Module interface specific for Drawables. */
@@ -141,5 +140,4 @@ export abstract class DrawableModule extends Module {
 
     super.xfer(xfer)
   }
-
 }

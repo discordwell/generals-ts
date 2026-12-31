@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: CaveSystem.cpp and CaveSystem.h.
 
 import { ref, type Snapshot, SubsystemInterface, TunnelTracker, type Xfer, XferMode } from './all.ts'

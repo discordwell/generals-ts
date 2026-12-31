@@ -78,5 +78,4 @@ export class W3DScienceModelDraw extends W3DModelDraw {
 
     super.xfer(xfer)
   }
-
 }

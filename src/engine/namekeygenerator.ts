@@ -23,9 +23,6 @@ import { NameKeyType } from './enums.ts'
 import { G } from './globals.ts'
 import type { Ref } from './ref.ts'
 
-
-
-
 const SOCKET_COUNT = 45007
 
 interface Bucket {
@@ -72,8 +69,6 @@ export class NameKeyGenerator {
     this.freeSockets()
     this.m_nextID = 1
   }
-
-  update(): void {}
 
   private freeSockets(): void {
     this.m_sockets.fill(null)

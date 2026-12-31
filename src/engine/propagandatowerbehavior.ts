@@ -363,5 +363,4 @@ export class PropagandaTowerBehavior extends UpdateModule implements DieModuleIn
       }
     }
   }
-
 }

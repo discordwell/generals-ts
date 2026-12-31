@@ -305,7 +305,6 @@ export class PolygonTrigger extends Snapshot {
   setNextPoly(nextPoly: PolygonTrigger | null): void { this.m_nextPolygonTrigger = nextPoly } // Link the next map object.
   setTriggerName(name: string): void { this.m_triggerName = name }
 
-
   /** Get a point. */
   getPoint(ndx: number): ICoord3D | null {
     if (ndx < 0) ndx = 0

@@ -99,5 +99,4 @@ export class W3DSupplyDraw extends W3DModelDraw {
 
     // Graham says there's no data to save here
   }
-
 }

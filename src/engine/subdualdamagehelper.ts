@@ -84,5 +84,4 @@ export class SubdualDamageHelper extends ObjectHelper {
 
     xfer!.xferUnsignedInt(refTo(this, 'm_healingStepCountdown'))
   }
-
 }

@@ -47,5 +47,4 @@ export class HealCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

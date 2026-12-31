@@ -125,5 +125,4 @@ export class ConvertToCarBombCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

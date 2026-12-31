@@ -34,8 +34,6 @@ export class ProductionPrerequisite {
     this.init()
   }
 
-  destroy(): void {}
-
   /** What the C++ does when it copies a list of these. */
   clone(): ProductionPrerequisite {
     const prereq = new ProductionPrerequisite()

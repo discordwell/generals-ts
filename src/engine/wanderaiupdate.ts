@@ -61,5 +61,4 @@ export class WanderAIUpdate extends AIUpdateInterface {
 
     super.xfer(xfer)
   }
-
 }

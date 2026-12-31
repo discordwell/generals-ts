@@ -666,5 +666,4 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     xfer.xferUser_Ref(refTo(this, 'm_repairState'), XferType.Enum)
     xfer.xferBool(refTo(this, 'm_repairing'))
   }
-
 }

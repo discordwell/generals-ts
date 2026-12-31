@@ -164,7 +164,6 @@ export class BridgeTowerBehavior extends BehaviorModule implements BridgeTowerBe
     xfer!.xferObjectID(refTo(this, 'm_bridgeID'))
     xfer!.xferUser_Ref(refTo(this, 'm_type'), XferType.Enum as XferType<BridgeTowerType>)
   }
-
 }
 
 /** The C++ writes this loop out in onDamage and in onHealing. */

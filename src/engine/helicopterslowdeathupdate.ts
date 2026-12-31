@@ -359,5 +359,4 @@ export class HelicopterSlowDeathBehavior extends SlowDeathBehavior {
     xfer.xferUnsignedInt(refTo(this, 'm_bladeFlyOffFrame'))
     xfer.xferUnsignedInt(refTo(this, 'm_hitGroundFrame'))
   }
-
 }

@@ -108,8 +108,6 @@ export abstract class RenderObjClass implements MultiListObject {
   // Rendering
   abstract Render(rinfo: RenderInfoClass): void
   On_Frame_Update(): void {}
-  /** Puts the object back into a state as if it has never been rendered. */
-  Restart(): void {}
 
   // "Scene Graph"
   Add(scene: SceneClass): void {

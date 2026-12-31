@@ -115,5 +115,4 @@ export class TransportAIUpdate extends AIUpdateInterface {
 
     super.xfer(xfer)
   }
-
 }

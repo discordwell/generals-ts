@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: file.h and File.cpp.
 
-import { File_access, File_seekMode, type Ref, format } from './all.ts'
+import { File_access, File_seekMode, type Ref } from './all.ts'
 
 const { NONE, READ, WRITE, APPEND, TRUNCATE, TEXT, BINARY, STREAMING } = File_access
 
@@ -75,7 +75,6 @@ export abstract class File {
   /** reads until it reaches a new-line character */
   abstract nextLine(buf?: Ref<string> | null, bufSize?: number): void
   abstract scanInt(newInt: Ref<number>): boolean
-  abstract scanReal(newReal: Ref<number>): boolean
   abstract scanString(newString: Ref<string>): boolean
 
   /** Derived classes can optimize this member function. */
@@ -90,13 +89,6 @@ export abstract class File {
 
   position(): number {
     return this.seek(0, File_seekMode.CURRENT)
-  }
-
-  /** Prints formated string to text file. `format` cuts it long before the 10240 characters at which the C++ gives up. Nobody calls it. */
-  print(text: string, ...args: (number | string | boolean | null)[]): boolean {
-    if (!(this.m_access & TEXT)) return false
-    const buffer = Uint8Array.from(format(text, ...args), c => c.charCodeAt(0))
-    return this.write(buffer, buffer.length) === buffer.length
   }
 
   eof(): boolean {

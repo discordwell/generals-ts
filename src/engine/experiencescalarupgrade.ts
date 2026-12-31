@@ -69,5 +69,4 @@ export class ExperienceScalarUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

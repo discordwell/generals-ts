@@ -433,5 +433,4 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
     xfer!.xferBool(refTo(this, 'm_hasPendingCommand'))
     if (this.m_hasPendingCommand) this.m_pendingCommand.doXfer(xfer)
   }
-
 }

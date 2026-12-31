@@ -120,5 +120,4 @@ export class W3DDependencyModelDraw extends W3DModelDraw {
     // Dependency status
     xfer!.xferBool(refTo(this, 'm_dependencyCleared'))
   }
-
 }

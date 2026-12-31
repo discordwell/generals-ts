@@ -66,5 +66,4 @@ export class ObjectCreationUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -97,5 +97,4 @@ export class SabotageSuperweaponCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

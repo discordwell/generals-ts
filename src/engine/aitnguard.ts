@@ -534,7 +534,6 @@ export class AITNGuardReturnState extends AIEnterState {
     if (ret === STATE_CONTINUE) return STATE_CONTINUE
     return STATE_SUCCESS
   }
-
 }
 
 export class AITNGuardPickUpCrateState extends AIPickUpCrateState {

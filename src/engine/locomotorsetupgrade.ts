@@ -41,5 +41,4 @@ export class LocomotorSetUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

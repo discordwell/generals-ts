@@ -111,5 +111,4 @@ export class FloatUpdate extends UpdateModule {
 
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
-
 }

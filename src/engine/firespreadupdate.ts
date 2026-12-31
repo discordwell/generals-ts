@@ -115,5 +115,4 @@ export class FireSpreadUpdate extends UpdateModule {
 
     super.xfer(xfer)
   }
-
 }

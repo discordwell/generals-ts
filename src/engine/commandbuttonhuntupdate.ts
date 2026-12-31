@@ -316,5 +316,4 @@ export class CommandButtonHuntUpdate extends UpdateModule {
       }
     }
   }
-
 }

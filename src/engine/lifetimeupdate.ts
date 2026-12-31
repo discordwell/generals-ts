@@ -95,5 +95,4 @@ export class LifetimeUpdate extends UpdateModule {
 
     xfer!.xferUnsignedInt(refTo(this, 'm_dieFrame'))
   }
-
 }

@@ -104,7 +104,6 @@ export abstract class TextureBaseClass extends RefCountClass {
   Is_Reducible(): boolean { return this.IsReducible }
   Is_Compression_Allowed(): boolean { return this.IsCompressionAllowed }
 
-
   /** Lets the pictures go. The next Apply loads them again. */
   Invalidate(): void {
     // Don't invalidate procedural textures

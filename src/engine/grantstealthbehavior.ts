@@ -161,5 +161,4 @@ export class GrantStealthBehavior extends UpdateModule {
     // Timer safety
     xfer!.xferReal(refTo(this, 'm_currentScanRadius'))
   }
-
 }

@@ -101,5 +101,4 @@ export abstract class DieModule extends BehaviorModule implements DieModuleInter
 
     super.xfer(xfer)
   }
-
 }

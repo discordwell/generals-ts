@@ -60,5 +60,4 @@ export class DamDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -127,5 +127,4 @@ export class W3DPoliceCarDraw extends W3DTruckDraw {
 
     // John A says there is no data for these to save
   }
-
 }

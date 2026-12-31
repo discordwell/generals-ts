@@ -91,5 +91,4 @@ export class CommandSetUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

@@ -937,8 +937,7 @@ function createWindow(
 
     // save strings for edit data if present
     const editData = window.winGetEditData()
-    if (editData) {
-    }
+    if (editData) {}
   }
 
   // set any text read from the textLabel

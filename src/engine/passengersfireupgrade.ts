@@ -44,5 +44,4 @@ export class PassengersFireUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

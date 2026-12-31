@@ -331,5 +331,4 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
       } else this.m_rebuildTemplate = null
     }
   }
-
 }

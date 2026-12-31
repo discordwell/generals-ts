@@ -217,7 +217,6 @@ export class GameMessage {
     a.m_data.wChar = arg
     a.m_type = GameMessageArgumentDataType.ARGUMENTDATATYPE_WIDECHAR
   }
-
 }
 
 /** The manipulation of lists of GameMessages. Both MessageStream and CommandList derive from this class. */
@@ -332,7 +331,6 @@ export class MessageStream extends GameMessageList {
     }
     super.destroy()
   }
-
 
   /**
    * Create a new message of the given message type and append it

@@ -1462,7 +1462,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     }
     xfer.xferUser_Ref(refTo(this, 'm_buildSubTask'), XferType.Enum)
   }
-
 }
 
 export class DozerAIUpdate_DozerTaskInfo {

@@ -43,5 +43,4 @@ export class KeepObjectDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

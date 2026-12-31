@@ -174,5 +174,4 @@ export class ConvertToHijackedVehicleCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

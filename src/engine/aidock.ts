@@ -572,5 +572,4 @@ export class AIDockMoveToRallyState extends AIInternalMoveToState {
   override update(): StateReturnType {
     return super.update()
   }
-
 }

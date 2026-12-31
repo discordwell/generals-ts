@@ -127,5 +127,4 @@ export class SupplyCenterDockUpdate extends DockUpdate {
     xfer!.xferVersion(version, currentVersion)
     super.xfer(xfer)
   }
-
 }

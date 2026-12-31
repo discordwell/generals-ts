@@ -203,8 +203,6 @@ function fieldAt(what: any, offset: Offset, extraOffset: Offset): Ref<any> {
 
 const INI_MAX_CHARS_PER_LINE = 1028
 
-
-
 const isspace = (c: string | undefined): boolean => c !== undefined && ' \t\n\v\f\r'.includes(c)
 
 /** INI Reader interface */

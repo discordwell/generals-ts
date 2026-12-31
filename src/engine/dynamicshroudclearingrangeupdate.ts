@@ -249,5 +249,4 @@ export class DynamicShroudClearingRangeUpdate extends UpdateModule {
     xfer!.xferReal(refTo(this, 'm_nativeClearingRange'))
     xfer!.xferReal(refTo(this, 'm_currentClearingRange'))
   }
-
 }

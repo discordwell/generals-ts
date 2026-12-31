@@ -121,5 +121,4 @@ export class UndeadBody extends ActiveBody {
 
     xfer.xferBool(refTo(this, 'm_isSecondLife'))
   }
-
 }

@@ -86,5 +86,4 @@ export class EjectPilotDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

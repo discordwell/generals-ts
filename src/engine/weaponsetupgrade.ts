@@ -43,5 +43,4 @@ export class WeaponSetUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

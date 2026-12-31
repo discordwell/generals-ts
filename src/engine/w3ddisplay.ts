@@ -147,7 +147,6 @@ export class W3DDisplay extends Display {
       this.m_myLight[j] = null
     }
 
-
     // shutdown
     W3DShaderManager.shutdown()
     W3DDisplay.m_assetManager?.destroy()

@@ -601,5 +601,4 @@ export class SupplyTruckAIUpdate extends AIUpdateInterface implements SupplyTruc
     xfer.xferInt(refTo(this, 'm_numberBoxes'))
     xfer.xferBool(refTo(this, 'm_forcePending'))
   }
-
 }

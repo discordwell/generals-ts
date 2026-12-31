@@ -2315,6 +2315,5 @@ export class AIGroup extends Snapshot {
     xfer.xferVersion(version, currentVersion)
   }
 
-  override loadPostProcess(): void {
-  }
+  override loadPostProcess(): void {}
 }

@@ -254,5 +254,4 @@ export class BridgeScaffoldBehavior extends UpdateModule implements BridgeScaffo
     xfer!.xferReal(refTo(this, 'm_verticalSpeed'))
     xfer!.xferCoord3D(this.m_targetPos)
   }
-
 }

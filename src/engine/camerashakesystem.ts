@@ -98,8 +98,6 @@ export class CameraShakeSystemClass_CameraShakerClass {
 export class CameraShakeSystemClass {
   readonly CameraShakerList: CameraShakeSystemClass_CameraShakerClass[] = []
 
-  destroy(): void { this.CameraShakerList.length = 0 }
-
   /** Power is in degrees of amplitude. */
   Add_Camera_Shake(position: Vector3, radius = 50, duration = 1.5, power = 1): void {
     power = fround(fround(power * PI) / 180)

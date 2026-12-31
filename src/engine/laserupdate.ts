@@ -379,5 +379,4 @@ export class LaserUpdate extends ClientUpdateModule {
     xfer!.xferDrawableID(refTo(this, 'm_targetID'))
     xfer!.xferAsciiString(refTo(this, 'm_parentBoneName'))
   }
-
 }

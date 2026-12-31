@@ -298,5 +298,4 @@ export class FiringTracker extends UpdateModule {
     // frame to start cooldown
     xfer!.xferUnsignedInt(refTo(this, 'm_frameToStartCooldown'))
   }
-
 }

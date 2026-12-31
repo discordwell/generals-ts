@@ -259,7 +259,6 @@ export class AIStateMachine extends StateMachine {
 
     xfer.xferUnsignedInt(refTo(this, 'm_temporaryStateFramEnd'))
   }
-
 }
 
 // The conditions of AttackStateMachine. They use the CONTINUE mode (not NEW) since we already have acquired the target.
@@ -321,7 +320,6 @@ export class AttackStateMachine extends StateMachine {
 
     super.xfer(xfer)
   }
-
 }
 
 const IDLE_COUNTDOWN_DELAY = LOGICFRAMES_PER_SECOND * 2
@@ -982,7 +980,6 @@ export class AIAttackMoveStateMachine extends StateMachine {
 
     super.xfer(xfer)
   }
-
 }
 
 /** Move to the GoalPosition, or GoalObject. Has no crc/xfer as has no member vars. jba. */
@@ -1179,7 +1176,6 @@ export class AIMoveAndTightenState extends AIInternalMoveToState {
     xfer.xferInt(refTo(this, 'm_okToRepathTimes'))
     xfer.xferBool(refTo(this, 'm_checkForPath'))
   }
-
 }
 
 /** Moves toward goal pos to get away from an enemy. */
@@ -1876,7 +1872,6 @@ export class AIPickUpCrateState extends AIInternalMoveToState {
     xfer.xferInt(refTo(this, 'm_delayCounter'))
     xfer.xferCoord3D(this.m_goalPosition)
   }
-
 }
 
 /** Execute an Attack-Move */
@@ -2424,7 +2419,6 @@ export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
       this.m_lastWaypoint = G.TheTerrainLogic!.getWaypointByID(id.value)
     }
   }
-
 }
 
 /** Follow a waypoint path, attacking targets encountered along the way */
@@ -2602,7 +2596,6 @@ export class AIWanderState extends AIFollowWaypointPathState {
     xfer.xferInt(refTo(this, 'm_waitFrames'))
     xfer.xferInt(refTo(this, 'm_timer'))
   }
-
 }
 
 /** Wanders around a point. */
@@ -2680,7 +2673,6 @@ export class AIWanderInPlaceState extends AIInternalMoveToState {
     xfer.xferInt(refTo(this, 'm_waitFrames'))
     xfer.xferInt(refTo(this, 'm_timer'))
   }
-
 }
 
 /** Runs around screaming following a waypoint path. onEnter, update and onExit call those of AIInternalMoveToState and leave out the base's in between. */
@@ -2775,7 +2767,6 @@ export class AIPanicState extends AIFollowWaypointPathState {
     xfer.xferInt(refTo(this, 'm_waitFrames'))
     xfer.xferInt(refTo(this, 'm_timer'))
   }
-
 }
 
 /** Follow simple list of points. */
@@ -2940,7 +2931,6 @@ export class AIFollowPathState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_adjustFinal'))
     xfer.xferBool(refTo(this, 'm_adjustFinalOverride'))
   }
-
 }
 
 /** Move to and unload transport. */
@@ -3000,7 +2990,6 @@ export class AIMoveAndEvacuateState extends AIInternalMoveToState {
 
     xfer.xferCoord3D(this.m_origin)
   }
-
 }
 
 /** Move to and delete self.  Used for removing reinforcement transports. */
@@ -3059,7 +3048,6 @@ export class AIMoveAndDeleteState extends AIInternalMoveToState {
 
     xfer.xferBool(refTo(this, 'm_appendGoalPosition'))
   }
-
 }
 
 export class AIAttackAimAtTargetState extends State {

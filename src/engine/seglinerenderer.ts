@@ -618,11 +618,6 @@ export class SegLineRendererClass {
     this.CurrentUVOffset.Set(0, 0)
   }
 
-  Scale(scale: number): void {
-    this.Width = fround(this.Width * scale)
-    this.NoiseAmplitude = fround(this.NoiseAmplitude * scale)
-  }
-
   /** Three numbers for each point and, if there are colours of the points, four for each colour */
   Render(_rinfo: RenderInfoClass, transform: Matrix3D, num_points: number, points: Float32Array, obj_sphere: SphereClass, rgbas: Float32Array | null = null): void {
     const modelview = Begin_Line(transform)

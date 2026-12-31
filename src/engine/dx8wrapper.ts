@@ -1224,7 +1224,6 @@ export class DX8Wrapper {
     const clamp = (x: number): number => Math.max(0, Math.min(1, x)) * 255
     return ((clamp(color.W) << 24) | (clamp(color.X) << 16) | (clamp(color.Y) << 8) | clamp(color.Z)) >>> 0
   }
-
 }
 
 /** 0 for a format that no screen has. */

@@ -642,5 +642,4 @@ export class WaveGuideUpdate extends UpdateModule {
     xfer.xferUnsignedInt(refTo(this, 'm_splashSoundFrame'))
     xfer.xferCoord3D(this.m_finalDestination)
   }
-
 }

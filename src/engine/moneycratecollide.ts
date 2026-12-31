@@ -96,5 +96,4 @@ export class MoneyCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

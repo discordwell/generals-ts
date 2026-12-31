@@ -334,5 +334,4 @@ export class ToppleUpdate extends UpdateModule implements CollideModuleInterface
     xfer.xferUnsignedInt(refTo(this, 'm_options'))
     xfer.xferObjectID(refTo(this, 'm_stumpID'))
   }
-
 }

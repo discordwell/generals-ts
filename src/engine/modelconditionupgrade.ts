@@ -67,5 +67,4 @@ export class ModelConditionUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

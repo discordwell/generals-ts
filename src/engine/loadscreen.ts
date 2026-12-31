@@ -74,8 +74,6 @@ export abstract class LoadScreen {
   /** Reset the system */
   abstract reset(): void
   /** Update the state of the slider bars */
-  abstract update(): void
-  /** Update the state of the slider bars */
   update_Int(percent: number): void {
     G.TheGameEngine!.serviceWindowsOS()
     if (G.TheGameEngine!.getQuitting()) return //don't bother with any of this if the player is exiting game.
@@ -342,8 +340,6 @@ export class SinglePlayerLoadScreen extends LoadScreen {
     this.setLoadScreen(null)
     this.m_progressBar = null
   }
-
-  override update(): void {}
 
   override update_Int(percent: number): void {
     percent = percentAfterFilm(percent)
@@ -682,8 +678,6 @@ export class ChallengeLoadScreen extends LoadScreen {
     this.m_progressBar = null
   }
 
-  override update(): void {}
-
   override update_Int(percent: number): void {
     percent = percentAfterFilm(percent)
     G.TheMouse!.setCursorTooltip('')
@@ -735,8 +729,6 @@ export class ShellGameLoadScreen extends LoadScreen {
     this.setLoadScreen(null)
     this.m_progressBar = null
   }
-
-  override update(): void {}
 
   override update_Int(percent: number): void {
     G.TheMouse!.setCursorTooltip('')
@@ -929,8 +921,6 @@ export class MultiPlayerLoadScreen extends LoadScreen {
     this.m_playerNames.fill(null)
     this.m_playerSide.fill(null)
   }
-
-  override update(): void {}
 
   override update_Int(percent: number): void {
     if (percent <= 100) G.TheGameLogic!.processProgress(G.TheGameInfo!.getLocalSlotNum(), percent)

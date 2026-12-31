@@ -319,5 +319,4 @@ export class StealthDetectorUpdate extends UpdateModule {
 
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
-
 }

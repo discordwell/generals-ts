@@ -89,5 +89,4 @@ export class StatusDamageHelper extends ObjectHelper {
     xfer!.xferUser_Ref(refTo(this, 'm_statusToHeal'), XferType.Enum)
     xfer!.xferUnsignedInt(refTo(this, 'm_frameToHeal'))
   }
-
 }

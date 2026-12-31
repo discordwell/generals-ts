@@ -41,11 +41,6 @@ export class GenericMultiListClass {
     for (let lnode = obj.ListNode; lnode; lnode = lnode.NextList) if (lnode.List === this) return true
     return false
   }
-  Count(): number {
-    let counter = 0
-    for (let node = this.Head.Next; node !== this.Head; node = node.Next) counter++
-    return counter
-  }
 
   Internal_Add(obj: MultiListObject, onlyonce = true): boolean { return this.link(obj, this.Head, onlyonce) }
   private link(obj: MultiListObject, prev: MultiListNodeClass, onlyonce: boolean): boolean {
@@ -100,16 +95,11 @@ export class GenericMultiListIterator {
     if (list) this.List = list
     this.CurNode = this.List.Head.Next
   }
-  Last(list?: GenericMultiListClass): void {
-    if (list) this.List = list
-    this.CurNode = this.List.Head.Prev
-  }
   Next(): void { this.CurNode = this.CurNode.Next }
   Is_Done(): boolean { return this.CurNode === this.List.Head }
 }
 
 export class MultiListClass<T extends MultiListObject> extends GenericMultiListClass {
-  destroy(): void { this.Reset_List() }
   Add(obj: T, onlyonce = true): boolean { return this.Internal_Add(obj, onlyonce) }
   Remove(obj: T): boolean { return this.Internal_Remove(obj) }
   Remove_Head(): T | null { return this.Internal_Remove_List_Head() as T | null }

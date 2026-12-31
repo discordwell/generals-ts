@@ -136,7 +136,6 @@ export class CollectionClass extends CompositeRenderObjClass {
     }
     this.Set_Sub_Object_Transforms_Dirty(false)
   }
-
 }
 
 export class CollectionPrototypeClass extends PrototypeClass {

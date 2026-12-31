@@ -137,5 +137,4 @@ export class NeutronBlastBehavior extends UpdateModule implements DieModuleInter
 
     super.xfer(xfer)
   }
-
 }

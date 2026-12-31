@@ -77,5 +77,4 @@ export class VeterancyGainCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

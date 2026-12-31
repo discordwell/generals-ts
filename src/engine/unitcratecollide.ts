@@ -89,5 +89,4 @@ export class UnitCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

@@ -44,5 +44,4 @@ export class ImmortalBody extends ActiveBody {
 
     super.xfer(xfer)
   }
-
 }

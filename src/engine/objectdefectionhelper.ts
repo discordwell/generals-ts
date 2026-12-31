@@ -38,7 +38,6 @@ export class ObjectDefectionHelper extends ObjectHelper {
   /** AmericaInfPilot uses defect to become temporarily "invulnerable" */
   m_doDefectorFX: boolean = false
 
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new ObjectDefectionHelper(thing, moduleData)
   }
@@ -136,5 +135,4 @@ export class ObjectDefectionHelper extends ObjectHelper {
     xfer!.xferReal(refTo(this, 'm_defectionDetectionFlashPhase'))
     xfer!.xferBool(refTo(this, 'm_doDefectorFX'))
   }
-
 }

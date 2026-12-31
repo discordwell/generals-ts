@@ -117,5 +117,4 @@ export class WeaponBonusUpdate extends UpdateModule {
 
     super.xfer(xfer)
   }
-
 }

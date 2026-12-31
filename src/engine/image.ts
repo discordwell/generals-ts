@@ -67,7 +67,6 @@ export class Image {
   setTextureHeight(height: number): void { this.m_textureSize.y = height }
   getTextureSize(): ICoord2D { return this.m_textureSize }
   setImageSize(size: ICoord2D): void { this.m_imageSize.set(size) }
-  getImageSize(): ICoord2D { return this.m_imageSize }
   getImageWidth(): number { return this.m_imageSize.x }
   getImageHeight(): number { return this.m_imageSize.y }
   setRawTextureData(data: unknown): void { this.m_rawTextureData = data }
@@ -163,12 +162,6 @@ export class ImageCollection extends SubsystemInterface {
   /** Find an image given the image name */
   findImageByName(name: string): Image | null {
     return this.m_imageMap.get(G.TheNameKeyGenerator!.nameToLowercaseKey(name)) ?? null
-  }
-
-  /** enumerates the list of existing images */
-  Enum(index: number): Image | null {
-    const key = [...this.m_imageMap.keys()].sort((a, b) => a - b)[index]
-    return key === undefined ? null : this.m_imageMap.get(key)!
   }
 
   /** Load this image collection with all the images specified in the INI files for the proper texture size directory */

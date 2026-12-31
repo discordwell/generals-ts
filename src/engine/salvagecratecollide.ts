@@ -214,5 +214,4 @@ export class SalvageCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

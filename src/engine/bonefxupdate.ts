@@ -552,5 +552,4 @@ export class BoneFXUpdate extends UpdateModule {
     xfer!.xferUser(this.m_bonesResolved, BODYDAMAGETYPE_COUNT)
     xfer!.xferBool(refTo(this, 'm_active'))
   }
-
 }

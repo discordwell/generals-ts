@@ -36,8 +36,6 @@ export class WaterSetting {
   m_uScrollPerMs: number = 0
   m_vScrollPerMs: number = 0
 
-  destroy(): void {}
-
   /** the parse table for INI definition */
   static readonly m_waterSettingFieldParseTable: readonly FieldParse<WaterSetting>[] = [
     ['SkyTexture', INI.parseAsciiString, null, 'm_skyTextureFile'],

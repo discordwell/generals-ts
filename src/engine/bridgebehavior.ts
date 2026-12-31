@@ -1011,5 +1011,4 @@ export class BridgeBehavior extends UpdateModule implements BridgeBehaviorInterf
     // death frame
     xfer!.xferUnsignedInt(refTo(this, 'm_deathFrame'))
   }
-
 }

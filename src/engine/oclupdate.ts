@@ -217,5 +217,4 @@ export class OCLUpdate extends UpdateModule {
     xfer!.xferBool(refTo(this, 'm_isFactionNeutral'))
     xfer!.xferInt(refTo(this, 'm_currentPlayerColor'))
   }
-
 }

@@ -93,5 +93,4 @@ export class SpyVisionSpecialPower extends SpecialPowerModule {
 
     super.xfer(xfer)
   }
-
 }

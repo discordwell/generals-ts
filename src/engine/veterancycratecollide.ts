@@ -137,5 +137,4 @@ export class VeterancyCrateCollide extends CrateCollide {
 
     super.xfer(xfer)
   }
-
 }

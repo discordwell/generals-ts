@@ -345,26 +345,6 @@ export class Anim2D extends Snapshot {
 
   getAnimTemplate(): Anim2DTemplate { return this.m_template }
 
-  /** Draw an Anim2D using the natural width and height of the image data */
-  draw(x: number, y: number): void {
-    // get the current image
-    const image = this.m_template.getFrame(this.m_currentFrame)!
-
-    // get the natural width and height of this image
-    const imageSize = image.getImageSize()
-
-    // draw the image
-    const color = GameMakeColor(255, 255, 255, toInt(fround(255 * this.m_alpha)) & 0xff)
-    G.TheDisplay!.drawImage(image, x, y, x + imageSize.x, y + imageSize.y, color)
-
-    //
-    // see if it's time for us to go to the next frame in the sequence, we do not update
-    // frame numbers for animation instances that are registered with a system as the
-    // system will update them during its update phase
-    //
-    if (this.m_collectionSystem === null && !(this.m_status & Anim2DStatus.ANIM_2D_STATUS_FROZEN)) this.tryNextFrame()
-  }
-
   /** Drawing an Anim2D using a forced width and height */
   draw_Int_Int_Int_Int(x: number, y: number, width: number, height: number): void {
     // get the current image

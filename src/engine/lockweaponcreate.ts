@@ -69,5 +69,4 @@ export class LockWeaponCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

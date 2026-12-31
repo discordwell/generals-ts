@@ -99,7 +99,6 @@ export abstract class GameWindow {
   constructor() {
     this.m_status = WIN_STATUS_NONE
 
-
     this.m_userData = null
 
     this.winSetDrawFunc(G.TheWindowManager!.getDefaultDraw())

@@ -107,5 +107,4 @@ export class PowerPlantUpdate extends UpdateModule implements PowerPlantUpdateIn
 
     xfer!.xferBool(refTo(this, 'm_extended'))
   }
-
 }

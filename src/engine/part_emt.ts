@@ -114,9 +114,6 @@ export class ParticleEmitterClass extends RenderObjClass {
   override Set_Name(pname: string): void { this.NameString = pname }
   Render(_rinfo: RenderInfoClass): void {}
 
-  /** calling Start will cause all internal counters to reset */
-  override Restart(): void { this.Start() }
-
   override Notify_Added(scene: SceneClass | null): void {
     super.Notify_Added(scene)
     scene!.Register(this, SceneClass_RegType.ON_FRAME_UPDATE)

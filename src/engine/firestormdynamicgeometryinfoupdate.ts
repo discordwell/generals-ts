@@ -191,5 +191,4 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
     xfer!.xferBool(refTo(this, 'm_scorchPlaced'))
     xfer!.xferUnsignedInt(refTo(this, 'm_lastDamageFrame'))
   }
-
 }

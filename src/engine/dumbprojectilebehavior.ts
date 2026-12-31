@@ -428,5 +428,4 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
 
     xfer!.xferUnsignedInt(refTo(this, 'm_lifespanFrame'))
   }
-
 }

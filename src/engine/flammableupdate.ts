@@ -230,5 +230,4 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     xfer.xferReal(refTo(this, 'm_flameDamageLimit'))
     xfer.xferUnsignedInt(refTo(this, 'm_lastFlameDamageDealt'))
   }
-
 }

@@ -1029,5 +1029,4 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
     xfer.xferInt(refTo(production, 'm_productionQuantityProduced'))
     xfer.xferInt(refTo(production, 'm_exitDoor') as Ref<number>)
   }
-
 }

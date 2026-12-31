@@ -101,5 +101,4 @@ export class SquishCollide extends CollideModule {
 
     super.xfer(xfer)
   }
-
 }

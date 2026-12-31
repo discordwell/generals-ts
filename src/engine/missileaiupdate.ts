@@ -705,7 +705,6 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
 
     if (version.value >= 6) xfer!.xferBool(refTo(this, 'm_isJammed'))
   }
-
 }
 
 /** What detonate() of the C++ writes out twice: damage that kills the missile for certain. */

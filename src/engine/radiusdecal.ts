@@ -104,8 +104,6 @@ export class RadiusDecalTemplate {
   }
   clone(): RadiusDecalTemplate { return new RadiusDecalTemplate().set(this) }
 
-  valid(): boolean { return this.m_name !== '' }
-
   xferRadiusDecalTemplate(xfer: Xfer): void {
     // version
     const currentVersion = 1

@@ -91,5 +91,4 @@ export class TempWeaponBonusHelper extends ObjectHelper {
     xfer!.xferUser_Ref(refTo(this, 'm_currentBonus'), XferType.Enum)
     xfer!.xferUnsignedInt(refTo(this, 'm_frameToRemove'))
   }
-
 }

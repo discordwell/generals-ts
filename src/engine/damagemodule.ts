@@ -69,5 +69,4 @@ export abstract class DamageModule extends BehaviorModule implements DamageModul
 
     super.xfer(xfer)
   }
-
 }

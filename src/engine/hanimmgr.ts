@@ -79,7 +79,4 @@ export class HAnimManagerClass {
 
   Register_Missing(name: string): void { this.MissingAnimTable.add(toLower(name)) }
   Is_Missing(name: string): boolean { return this.MissingAnimTable.has(toLower(name)) }
-
-  /** For HAnimManagerIterator. The C++ goes by the hash of the names; nobody in the game asks for them all. */
-  Anims(): HAnimClass[] { return [...this.AnimPtrTable.values()] }
 }

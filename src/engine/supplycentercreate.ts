@@ -53,5 +53,4 @@ export class SupplyCenterCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

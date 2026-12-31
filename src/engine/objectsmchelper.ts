@@ -56,5 +56,4 @@ export class ObjectSMCHelper extends ObjectHelper {
 
     super.xfer(xfer)
   }
-
 }

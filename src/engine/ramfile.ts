@@ -18,13 +18,12 @@
 
 // Translated to TypeScript and changed: RAMFile.h, RAMFile.cpp.
 
-import { File, File_access, File_seekMode, G, type Ref, atof, atoi } from './all.ts'
+import { File, File_access, File_seekMode, G, type Ref, atoi } from './all.ts'
 
 const isdigit = (c: number): boolean => c >= 48 && c <= 57
 const isspace = (c: number): boolean => c === 32 || (c >= 9 && c <= 13)
 const NEWLINE = 10
 const MINUS = 45
-const POINT = 46
 
 export class RAMFile extends File {
   /** File data in memory */
@@ -160,29 +159,6 @@ export class RAMFile extends File {
     } while (this.m_pos < this.m_size && isdigit(m_data[this.m_pos]!))
 
     newInt.value = atoi(tempstr)
-    return true
-  }
-
-  override scanReal(newReal: Ref<number>): boolean {
-    const m_data = this.m_data!
-    newReal.value = 0
-    let tempstr = ''
-    let sawDec = false
-
-    while (this.m_pos < this.m_size && !isdigit(m_data[this.m_pos]!) && m_data[this.m_pos] !== MINUS && m_data[this.m_pos] !== POINT) ++this.m_pos
-
-    if (this.m_pos >= this.m_size) {
-      this.m_pos = this.m_size
-      return false
-    }
-
-    do {
-      tempstr += String.fromCharCode(m_data[this.m_pos]!)
-      if (m_data[this.m_pos] === POINT) sawDec = true
-      ++this.m_pos
-    } while (this.m_pos < this.m_size && (isdigit(m_data[this.m_pos]!) || (m_data[this.m_pos] === POINT && !sawDec)))
-
-    newReal.value = Math.fround(atof(tempstr))
     return true
   }
 

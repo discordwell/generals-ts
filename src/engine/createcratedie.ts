@@ -214,5 +214,4 @@ export class CreateCrateDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

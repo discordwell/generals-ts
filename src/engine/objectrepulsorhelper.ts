@@ -56,5 +56,4 @@ export class ObjectRepulsorHelper extends ObjectHelper {
 
     super.xfer(xfer)
   }
-
 }

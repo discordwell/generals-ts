@@ -374,5 +374,4 @@ export class DeployStyleAIUpdate extends AIUpdateInterface {
       this.m_state = READY_TO_MOVE
     }
   }
-
 }

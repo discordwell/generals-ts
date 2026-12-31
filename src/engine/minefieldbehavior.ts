@@ -540,7 +540,6 @@ export class MinefieldBehavior extends UpdateModule implements CollideModuleInte
 
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_detonators.length = 0
   }
-
 }
 
 export class MinefieldBehavior_ImmuneInfo {

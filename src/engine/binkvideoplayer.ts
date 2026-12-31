@@ -148,9 +148,6 @@ export class BinkVideoPlayer extends VideoPlayer {
     return this.createStream(handle ?? dll.BinkOpen(`${VIDEO_PATH}\\${pVideo.m_filename}.${VIDEO_EXT}`, BINKPRELOADALL))
   }
 
-  /** load() used to have the same body as open(), so I'm combining them.  Munkee. */
-  override load(movieTitle: string): VideoStreamInterface | null { return this.open(movieTitle) }
-
   override notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void {
     if (!nowHasValid) {
       G.TheAudio!.releaseHandleForBink()

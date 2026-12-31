@@ -222,5 +222,4 @@ export class W3DDebrisDraw extends DrawModule implements DebrisDrawInterface {
     // final stop
     xfer!.xferBool(refTo(this, 'm_finalStop'))
   }
-
 }

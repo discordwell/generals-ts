@@ -194,5 +194,4 @@ export class HeightDieUpdate extends UpdateModule {
     if (version.value >= 2) xfer.xferUnsignedInt(refTo(this, 'm_earliestDeathFrame'))
     else this.m_earliestDeathFrame = 0
   }
-
 }

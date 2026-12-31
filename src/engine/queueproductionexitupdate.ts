@@ -290,6 +290,5 @@ export class QueueProductionExitUpdate extends UpdateModule implements ExitInter
     // current burst count
     xfer!.xferUnsignedInt(refTo(this, 'm_currentBurstCount'))
   }
-
 }
 mixin(QueueProductionExitUpdate, ExitInterface)

@@ -70,5 +70,4 @@ export class Version {
     const timeStr = translate_AsciiString(this.m_buildTime)
     return format(G.TheGameText!.fetch('Version:BuildTime'), dateStr, timeStr)
   }
-
 }

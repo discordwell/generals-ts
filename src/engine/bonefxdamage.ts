@@ -54,5 +54,4 @@ export class BoneFXDamage extends DamageModule {
 
     super.xfer(xfer)
   }
-
 }

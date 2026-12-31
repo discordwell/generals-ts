@@ -50,5 +50,4 @@ export class SpecialPowerCreate extends CreateModule {
 
     super.xfer(xfer)
   }
-
 }

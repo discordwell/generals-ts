@@ -49,9 +49,6 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
     return this
   }
 
-  override Restart(): void {
-    for (let ni = 0; ni < this.Get_Num_Sub_Objects(); ni++) this.Get_Sub_Object(ni)!.Restart()
-  }
   override Get_Name(): string { return this.Name }
   override Set_Name(name: string): void { this.Name = name }
   override Get_Base_Model_Name(): string | null { return this.BaseModelName === '' ? null : this.BaseModelName }

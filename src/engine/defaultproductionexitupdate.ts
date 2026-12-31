@@ -198,6 +198,5 @@ export class DefaultProductionExitUpdate extends UpdateModule implements ExitInt
     // rally point exists
     xfer!.xferBool(refTo(this, 'm_rallyPointExists'))
   }
-
 }
 mixin(DefaultProductionExitUpdate, ExitInterface)

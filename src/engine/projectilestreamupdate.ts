@@ -175,5 +175,4 @@ export class ProjectileStreamUpdate extends UpdateModule {
       xfer.xferCoord3D(this.m_targetPosition)
     }
   }
-
 }

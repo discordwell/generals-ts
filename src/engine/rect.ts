@@ -54,7 +54,6 @@ export class RectClass {
 
   Width(): number { return fround(this.Right - this.Left) }
   Height(): number { return fround(this.Bottom - this.Top) }
-  Center(): Vector2 { return new Vector2(fround(fround(this.Left + this.Right) / 2), fround(fround(this.Top + this.Bottom) / 2)) }
 
   timesEquals(k: number): this { return this.Scale(k) }
   dividedByEquals(k: number): this { return this.Scale(fround(1 / k)) }
@@ -82,5 +81,4 @@ export class RectClass {
   }
 
   equals(rval: RectClass): boolean { return rval.Left === this.Left && rval.Right === this.Right && rval.Top === this.Top && rval.Bottom === this.Bottom }
-
 }

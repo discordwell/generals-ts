@@ -65,5 +65,4 @@ export class StatusBitsUpgrade extends UpgradeModule {
 
     super.xfer(xfer)
   }
-
 }

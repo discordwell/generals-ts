@@ -108,5 +108,4 @@ export class CreateObjectDie extends DieModule {
 
     super.xfer(xfer)
   }
-
 }

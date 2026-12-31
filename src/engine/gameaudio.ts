@@ -460,7 +460,6 @@ export abstract class AudioManager extends SubsystemInterface {
 
   abstract getNum2DSamples(): number
   abstract getNum3DSamples(): number
-  abstract getNumStreams(): number
   abstract doesViolateLimit(event: AudioEventRTS | null): boolean
   abstract isPlayingLowerPriority(event: AudioEventRTS | null): boolean
   abstract isPlayingAlready(event: AudioEventRTS | null): boolean

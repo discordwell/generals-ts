@@ -94,5 +94,4 @@ export class DeletionUpdate extends UpdateModule {
 
     xfer.xferUnsignedInt(refTo(this, 'm_dieFrame'))
   }
-
 }
