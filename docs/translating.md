@@ -29,6 +29,7 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 - The type of an operation is asked of clang and never decided by eye. The compiler does not contract `a * b + c`.
 - `Int` and `UnsignedInt` are 32 bits wide and wrap (`| 0`, `>>> 0`, `Math.imul`). Integer division cuts off toward zero. `Short`, `Byte` and bit fields keep their widths.
 - Float to int cuts off. `REAL_TO_INT_FLOOR` and `REAL_TO_INT_CEIL` floor and ceil first. `fast_float2long_round` is `lroundf` in the reference: halves go away from zero.
+  What does not fit into an `Int`, infinity too, is 0x80000000 there, as the original's `fistp` makes it: a weapon with speed 0 delays its damage for ever. A plain cast in the original (`_ftol`) keeps the lower 32 bits, as `| 0` does, and gives 0 for infinity.
 - Sine, cosine, tangent, their inverses, powers and logarithms come from `src/engine/gamemath.ts` and never from `Math`. Exact by definition, and therefore allowed: `Math.sqrt` (rounded for a float), `Math.abs`, `Math.floor`, `Math.ceil`.
 - `WWMath::Pow`, `Atan` and `Atan2` on doubles go through the float functions in the reference. Keep that.
 

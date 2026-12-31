@@ -58,8 +58,8 @@ export function sign(x: number): Int {
 export const rad2deg = (rad: Real): Real => fround(rad * fround(180 / PI))
 export const deg2rad = (deg: Real): Real => fround(deg * fround(PI / 180))
 
-/** Halves go away from zero, as in the reference. The original rounds as the processor is set. */
-export const fast_float2long_round = (f: Real): Int => (f < 0 ? -Math.floor(0.5 - f) : Math.floor(f + 0.5)) | 0
+/** Halves go away from zero, as in the reference. The original rounds as the processor is set. Infinity gives the smallest int. */
+export const fast_float2long_round = (f: Real): Int => toInt(f < 0 ? -Math.floor(0.5 - f) : Math.floor(f + 0.5))
 
 const F32 = new Float32Array(1)
 const I32 = new Int32Array(F32.buffer)
