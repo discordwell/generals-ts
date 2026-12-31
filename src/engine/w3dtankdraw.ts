@@ -244,7 +244,7 @@ export class W3DTankDraw extends W3DModelDraw {
     const DEBRIS_THRESHOLD = fround(0.00001)
 
     let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
     if (frozen) return
     if (this.getRenderObject() === null) return
     if (this.getRenderObject() !== this.m_prevRenderObj) this.updateTreadObjects()

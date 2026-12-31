@@ -741,7 +741,7 @@ export class W3DView extends View implements SubsystemInterface {
             curpos.x = fround(curpos.x + fround(dx * ratio))
             curpos.y = fround(curpos.y + fround(dy * ratio))
           }
-          if (!(TheScriptEngine.isTimeFrozenDebug() || TheScriptEngine.isTimeFrozenScript()) && !TheGameLogic.isGamePaused()) this.m_previousLookAtPosition.set(this.m_pos)
+          if (!TheScriptEngine.isTimeFrozenScript() && !TheGameLogic.isGamePaused()) this.m_previousLookAtPosition.set(this.m_pos)
           this.setPosition(curpos)
 
           if (this.m_lockType === View_CameraLockType.LOCK_FOLLOW) {
@@ -762,7 +762,7 @@ export class W3DView extends View implements SubsystemInterface {
       }
     }
 
-    if (!TheScriptEngine.isTimeFrozenDebug() && !TheGameLogic.isGamePaused()) {
+    if (!TheGameLogic.isGamePaused()) {
       // If we aren't frozen for debug, allow the camera to follow scripted movements.
       if (this.updateCameraMovements()) {
         didScriptedMovement = true
@@ -796,7 +796,6 @@ export class W3DView extends View implements SubsystemInterface {
     if (CameraShakerSystem.IsCameraShaking()) recalcCamera = true
 
     if (this.adjustHeight(didScriptedMovement)) recalcCamera = true
-    if (TheScriptEngine.isTimeFast()) return // don't draw - makes it faster :) jba.
 
     // if m_isCameraSlaved then force the camera to update each frame
     if (recalcCamera || this.m_isCameraSlaved) this.setCameraTransform()

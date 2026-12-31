@@ -178,9 +178,6 @@ export class AISkirmishPlayer extends AIPlayer {
         }
         // A fault of the C++: it asks for bldgPlan and not for curPlan. With null the answer is no, so only priority builds and power plants are ever chosen.
         if (G.TheBuildAssistant!.canMakeUnit(dozer, bldgPlan) !== CanMakeType.CANMAKE_OK) {
-          if (info.isBuildable()) {
-            G.TheScriptEngine!.AppendDebugMessage(`${info.getTemplateName()} - Dozer unable to build - money or technology missing.`, false)
-          }
           continue
         }
         // check if this building has any "rebuilds" left
@@ -231,9 +228,6 @@ export class AISkirmishPlayer extends AIPlayer {
       const pu = factory.getProductionUpdateInterface()
       if (pu && pu.queueCreateUnit(order.m_thing, pu.requestUniqueUnitID())) {
         order.m_factoryID = factory.getID()
-        if (G.TheWritableGlobalData!.m_debugAI) {
-          G.TheScriptEngine!.AppendDebugMessage(`Queuing ${order.m_thing!.getName()} for ${teamName}`, false)
-        }
         return true
       }
     }
@@ -249,9 +243,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
     // check build limit
     if (proto.countTeamInstances() >= proto.getTemplateInfo()!.m_maxInstances) {
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - ${proto.countTeamInstances()} already exist.`, false)
-      }
       return false // Max already built.
     }
 
@@ -262,13 +253,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
     const needMoney = ref(false)
     if (!this.isPossibleToBuildTeam(proto, true, needMoney)) {
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        if (needMoney.value) {
-          G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - Not enough money.`, false)
-        } else {
-          G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - Factory/tech missing or busy.`, false)
-        }
-      }
       return false
     }
     return true
@@ -276,8 +260,6 @@ export class AISkirmishPlayer extends AIPlayer {
 
   /** Build a specific building. */
   override buildSpecificAIBuilding(thingName: string): void {
-    //
-    let found = false
     let foundUnbuilt = false
     for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
       if (info.getTemplateName() === thingName) {
@@ -288,7 +270,6 @@ export class AISkirmishPlayer extends AIPlayer {
           continue
         }
         const bldg = G.TheGameLogic!.findObjectByID(info.getObjectID())
-        found = true
         if (bldg) {
           continue // already built.
         }
@@ -302,11 +283,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
     if (foundUnbuilt) {
       this.m_buildDelay = 0
-      G.TheScriptEngine!.AppendDebugMessage(`Queueing building '${thingName}' for construction.`, false)
-    } else if (found) {
-      G.TheScriptEngine!.AppendDebugMessage(`Warning - all instances of building '${thingName}' are already built or queued for build, not queueing.`, false)
-    } else {
-      G.TheScriptEngine!.AppendDebugMessage(`Error - could not find building '${thingName}' in the building template list.`, false)
     }
   }
 
@@ -380,7 +356,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
     if (bestEnemy !== null && bestEnemy !== this.m_currentEnemy) {
       this.m_currentEnemy = bestEnemy
-      G.TheScriptEngine!.AppendDebugMessage(`${G.TheNameKeyGenerator!.keyToName(this.m_player.getPlayerNameKey())} acquiring target enemy player: ${G.TheNameKeyGenerator!.keyToName(this.m_currentEnemy.getPlayerNameKey())}`, false)
     }
   }
 
@@ -557,17 +532,12 @@ export class AISkirmishPlayer extends AIPlayer {
       if (teamProto.getIsSingleton()) {
         const singletonTeam = G.TheTeamFactory!.findTeam(teamProto.getName())
         if (singletonTeam && singletonTeam.hasAnyObjects()) {
-          G.TheScriptEngine!.AppendDebugMessage("Unable to recruit singleton team '' because team already exists.", false)
           return
         }
-      }
-      if (!teamProto.getTemplateInfo()!.m_hasHomeLocation) {
-        G.TheScriptEngine!.AppendDebugMessage(`Error : team '${teamProto.getName()}' has no Home Position (or Origin).`, false)
       }
       // create inactive team to place members into as they are built
       // when team is complete, the team is activated
       const theTeam: Team = G.TheTeamFactory!.createInactiveTeam(teamProto.getName())!
-      G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Recruiting.`, false)
       const unitInfo = teamProto.getTemplateInfo()!.m_unitsInfo
       let unitsRecruited = 0
       // Recruit.
@@ -579,8 +549,6 @@ export class AISkirmishPlayer extends AIPlayer {
             const unit = theTeam.tryToRecruit(thing, teamProto.getTemplateInfo()!.m_homeLocation, recruitRadius)
             if (unit) {
               unitsRecruited++
-
-              G.TheScriptEngine!.AppendDebugMessage(`Team '${theTeam.getPrototype()!.getName()}' recruits ${thing.getName()} from team '${unit.getTeam()!.getPrototype()!.getName()}'`, false)
 
               unit.setTeam(theTeam)
 
@@ -604,13 +572,11 @@ export class AISkirmishPlayer extends AIPlayer {
         team.m_workOrders = null
         team.m_frameStarted = G.TheGameLogic!.getFrame()
         team.m_team = theTeam
-        G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Finished recruiting.`, false)
       } else {
         // disband.
         if (!theTeam.getPrototype()!.getIsSingleton()) {
           theTeam.destroy()
         }
-        G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Recruited 0 units, disbanding.`, false)
       }
     }
   }

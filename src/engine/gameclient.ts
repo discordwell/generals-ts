@@ -509,7 +509,6 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheVideoPlayer!.UPDATE()
 
     let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenDebug()
     freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
     freezeTime = freezeTime || G.TheGameLogic!.isGamePaused()
     const localPlayerIndex = G.ThePlayerList ? G.ThePlayerList.getLocalPlayer()!.getPlayerIndex() : 0

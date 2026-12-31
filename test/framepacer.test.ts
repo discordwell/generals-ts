@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Display, FilterTypes, FramePacer, G, type GlobalData, type ScriptEngine, type View } from '../src/engine/all.ts'
+import { type Display, FilterTypes, FramePacer, G, type GlobalData, type View } from '../src/engine/all.ts'
 
 // The original and the reference have no pictures between the frames of the logic, so no comparison sees this.
 let filter: FilterTypes = FilterTypes.FT_VIEW_DEFAULT
 G.TheTacticalView = { getTimeMultiplier: () => 1, isTimeFrozen: () => false, isCameraMovementFinished: () => true, getViewFilterType: () => filter } as unknown as View
-G.TheScriptEngine = { isTimeFast: () => false } as unknown as ScriptEngine
 G.TheDisplay = { isMoviePlaying: () => false } as unknown as Display
 G.TheWritableGlobalData = { m_TiVOFastMode: false } as unknown as GlobalData
 

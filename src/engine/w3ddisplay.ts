@@ -394,7 +394,7 @@ export class W3DDisplay extends Display {
     if (TheGlobalData.m_terrainLOD === TerrainLOD.TERRAIN_LOD_AUTOMATIC && TheTerrainRenderObject) this.calculateTerrainLOD()
 
     let freezeTime = TheTacticalView.isTimeFrozen() && !TheTacticalView.isCameraMovementFinished()
-    freezeTime = freezeTime || TheScriptEngine.isTimeFrozenDebug() || TheScriptEngine.isTimeFrozenScript()
+    freezeTime = freezeTime || TheScriptEngine.isTimeFrozenScript()
     freezeTime = freezeTime || TheGameLogic.isGamePaused()
 
     // hack to let client spin fast in network games but still do effects at the same pace. -MDC
@@ -403,12 +403,6 @@ export class W3DDisplay extends Display {
 
     // I'm assuming the first view is our main 3D view.
     const primaryW3DView = this.getFirstView() as W3DView
-    if (!freezeTime && TheScriptEngine.isTimeFast()) {
-      primaryW3DView.updateCameraMovements() // Update camera motion effects.
-      F.syncTime = (F.syncTime + W3DViewFile.TheW3DFrameLengthInMsec) >>> 0
-      return
-    }
-
     Debug_Statistics.Begin_Statistics() // reset all counters (polygons, vertices, etc) before drawing
 
     // update state of all the terrain tracks (fade, remove, etc.)
@@ -463,7 +457,7 @@ export class W3DDisplay extends Display {
       if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(Clock.timeGetTime())
       G.TheFramePacer!.moveBack()
 
-      if (TheScriptEngine.isTimeFrozenDebug() || TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused()) {
+      if (TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused()) {
         freezeTime = false // We're frozen for debug or for pause, and need to continue out of the loop.
       }
     } while (freezeTime && !TheTacticalView.isCameraMovementFinished())

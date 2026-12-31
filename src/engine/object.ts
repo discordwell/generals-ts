@@ -131,7 +131,6 @@ export const Object_statics = {
   weaponStatusModuleData: null as ObjectWeaponStatusHelperModuleData | null,
   firingTrackerModuleData: null as FiringTrackerModuleData | null,
   tempWeaponBonusModuleData: null as TempWeaponBonusHelperModuleData | null,
-  didWarn: false,
 }
 
 const scratchStatus = new ObjectStatusMaskType()
@@ -3581,12 +3580,6 @@ export class Object extends Thing implements Snapshot {
           if (this.m_team) this.m_team.setEnteredExited()
           G.TheGameLogic!.updateObjectsChangedTriggerAreas()
           ++this.m_numTriggerAreasActive
-        } else {
-          // Shouldn't happen.
-          if (!Object_statics.didWarn) {
-            Object_statics.didWarn = true
-            G.TheScriptEngine!.AppendDebugMessage('***WARNING - Too many nested trigger areas. ***', true)
-          }
         }
       }
     }

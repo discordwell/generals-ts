@@ -298,8 +298,6 @@ export class Team extends Snapshot {
       if (proto.getTemplateInfo().m_scriptOnAllClear !== '' || proto.getTemplateInfo().m_scriptOnEnemySighted !== '') {
         this.m_checkEnemySighted = true // Only keep track of enemy sighted if there is a script that cares.
       }
-
-      G.TheScriptEngine!.AppendDebugMessage(`${proto.getName()} - creating team instance.`, false)
     }
 
     for (let i = 0; i < MAX_GENERIC_SCRIPTS; ++i) {
@@ -1143,7 +1141,6 @@ export class Team extends Snapshot {
               this.m_shouldAttemptGenericScript[i] = false
             }
             G.TheScriptEngine!.friend_executeAction(script.getAction(), this)
-            G.TheScriptEngine!.AppendDebugMessage(`Generic script '${script.getName()}' run on team ${this.getName()}`, false)
           }
         } else {
           this.m_shouldAttemptGenericScript[i] = false

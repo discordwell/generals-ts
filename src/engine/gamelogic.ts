@@ -1771,12 +1771,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     G.TheScriptEngine!.UPDATE()
 
     let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
 
-    if (freezeTime) {
-      if (G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) G.TheScriptEngine!.forceUnfreezeTime()
-      else return
-    }
+    if (freezeTime && !G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) return
 
     // Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     // This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update

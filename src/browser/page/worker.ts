@@ -232,7 +232,7 @@ let last = 0
 /** Whether GameEngine::execute runs one frame after the other without a wait. */
 function isUnlimited(): boolean {
   const TheGlobalData = G.TheWritableGlobalData!
-  return isFast || !TheGlobalData.m_useFpsLimit || G.TheTacticalView!.getTimeMultiplier() > 1 || G.TheScriptEngine!.isTimeFast() ||
+  return isFast || !TheGlobalData.m_useFpsLimit || G.TheTacticalView!.getTimeMultiplier() > 1 ||
     // always allow this cheatkey if we're in a replaygame.
     (TheGlobalData.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
 }

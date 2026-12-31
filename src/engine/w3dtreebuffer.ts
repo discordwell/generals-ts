@@ -920,7 +920,7 @@ export class W3DTreeBuffer extends Snapshot {
     // so that things offscreen won't 'pop' when first viewed
     const info = G.TheScriptEngine!.getBreezeInfo()
     const isMirrorPass = ShaderClass.Is_Backface_Culling_Inverted()
-    const pause = isMirrorPass || G.TheScriptEngine!.isTimeFrozenScript() || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheGameLogic!.isGamePaused()
+    const pause = isMirrorPass || G.TheScriptEngine!.isTimeFrozenScript() || G.TheGameLogic!.isGamePaused()
     if (!pause && info.m_breezeVersion !== this.m_curSwayVersion) this.updateSway(info)
     const timeScale = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
     for (let i = 0; i < MAX_SWAY_TYPES; i++) {

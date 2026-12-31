@@ -131,10 +131,7 @@ export class ScriptActions extends ScriptActionsInterface {
       default:
         return
       case ScriptAction_ScriptActionType.DEBUG_MESSAGE_BOX:
-        this.doDebugMessage(pAction.getParameter(0)!.getString(), true)
-        return
       case ScriptAction_ScriptActionType.DEBUG_STRING:
-        this.doDebugMessage(pAction.getParameter(0)!.getString(), false)
         return
       case ScriptAction_ScriptActionType.DAMAGE_MEMBERS_OF_TEAM:
         this.doDamageTeamMembers(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
@@ -933,9 +930,6 @@ export class ScriptActions extends ScriptActionsInterface {
       case ScriptAction_ScriptActionType.TEAM_MOVE_TOWARDS_NEAREST_OBJECT_TYPE:
         this.doMoveTeamTowardsNearest(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
         return
-      case ScriptAction_ScriptActionType.NAMED_RECEIVE_UPGRADE:
-        this.doUnitReceiveUpgrade(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
-        return
       case ScriptAction_ScriptActionType.SKIRMISH_ATTACK_NEAREST_GROUP_WITH_VALUE:
         this.doSkirmishAttackNearestGroupWithValue(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), pAction.getParameter(2)!.getInt())
         return
@@ -1177,9 +1171,6 @@ export class ScriptActions extends ScriptActionsInterface {
   }
   doChooseVictimAlwaysUsesNormal(enable: boolean): void {
     G.TheScriptEngine!.setChooseVictimAlwaysUsesNormal(enable)
-  }
-  doDebugMessage(msg: string, pause: boolean): void {
-    G.TheScriptEngine!.AppendDebugMessage(msg, pause)
   }
   doPlaySoundEffect(sound: string): void {
     const audioEvent = new AudioEventRTS(sound)
@@ -1620,7 +1611,6 @@ export class ScriptActions extends ScriptActionsInterface {
       pOldObj = G.TheScriptEngine!.getUnitNamed(objectName)
 
       if (pOldObj && !pOldObj.isEffectivelyDead()) {
-        G.TheScriptEngine!.AppendDebugMessage(`WARNING - Object with name ${objectName} already exists. Failed Create.`, false)
         // Unit by that name already exists
         return
       }
@@ -1634,8 +1624,6 @@ export class ScriptActions extends ScriptActionsInterface {
       theTeam = G.TheTeamFactory!.createTeam(teamName)
     }
     if (!theTeam) {
-      G.TheScriptEngine!.AppendDebugMessage('***WARNING - Team not found:***', false)
-      G.TheScriptEngine!.AppendDebugMessage(teamName, true)
       return
     }
     // get thing template based from map object name
@@ -1720,7 +1708,6 @@ export class ScriptActions extends ScriptActionsInterface {
     const pOldObj = G.TheScriptEngine!.getUnitNamed(unitName)
 
     if (pOldObj && !pOldObj.isEffectivelyDead()) {
-      G.TheScriptEngine!.AppendDebugMessage(`WARNING - Object with name ${unitName} already exists. Failed Create.`, false)
       // Unit by that name already exists
       return
     }
@@ -1733,8 +1720,6 @@ export class ScriptActions extends ScriptActionsInterface {
       theTeam = G.TheTeamFactory!.createTeam(teamName)
     }
     if (!theTeam) {
-      G.TheScriptEngine!.AppendDebugMessage('***WARNING - Team not found:***', false)
-      G.TheScriptEngine!.AppendDebugMessage(teamName, true)
       return
     }
     // get thing template based from map object name
@@ -2062,7 +2047,6 @@ export class ScriptActions extends ScriptActionsInterface {
             // OK, we can hunt with a power that targets an object.
             break
           }
-          G.TheScriptEngine!.AppendDebugMessage(`ERROR-Team hunt with command button - cannot hunt with ability ${ability}`, false)
           return
         }
         return
@@ -2079,7 +2063,6 @@ export class ScriptActions extends ScriptActionsInterface {
         break
 
       default:
-        G.TheScriptEngine!.AppendDebugMessage(`ERROR-Team hunt with command button - cannot hunt with ability ${ability}`, false)
         return
     }
 
@@ -2101,7 +2084,6 @@ export class ScriptActions extends ScriptActionsInterface {
         }
       }
       if (!foundCommand) {
-        G.TheScriptEngine!.AppendDebugMessage(`Error - Team hunt with command button - unit type '${obj.getTemplate()!.getName()}' is not valid for ability ${ability}`, false)
         continue
       }
 
@@ -2114,7 +2096,6 @@ export class ScriptActions extends ScriptActionsInterface {
         case GUICommandType.GUICOMMANDMODE_SABOTAGE_BUILDING: {
           const huntUpdate = obj.findUpdateModule(key_CommandButtonHuntUpdate.key()) as CommandButtonHuntUpdate | null
           if (huntUpdate) huntUpdate.setCommandButton(ability)
-          else G.TheScriptEngine!.AppendDebugMessage(`Error - Team hunt with command button - unit type '${obj.getTemplate()!.getName()}' requires CommandButtonHuntUpdate in .ini definition to hunt with ${ability}`, false)
           break
         }
       }
@@ -2959,7 +2940,6 @@ export class ScriptActions extends ScriptActionsInterface {
 
     if (!theTeamProto) return
     theTeamProto.increaseAIPriorityForSuccess()
-    G.TheScriptEngine!.AppendDebugMessage(`Team '${teamName}' priority increased to ${theTeamProto.getTemplateInfo()!.m_productionPriority} for success.`, false)
   }
   doTeamDecreasePriority(teamName: string): void {
     const team = G.TheScriptEngine!.getTeamNamed(teamName)
@@ -2969,7 +2949,6 @@ export class ScriptActions extends ScriptActionsInterface {
 
     if (!theTeamProto) return
     theTeamProto.decreaseAIPriorityForFailure()
-    G.TheScriptEngine!.AppendDebugMessage(`Team '${teamName}' priority decreased to ${theTeamProto.getTemplateInfo()!.m_productionPriority} for failure.`, false)
   }
   doTeamWander(teamName: string, waypointPathLabel: string): void {
     const team = G.TheScriptEngine!.getTeamNamed(teamName)
@@ -3908,15 +3887,6 @@ export class ScriptActions extends ScriptActionsInterface {
       ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
       ai.aiMoveToObject(bestObj, CommandSourceType.CMD_FROM_SCRIPT)
     }
-  }
-  doUnitReceiveUpgrade(unitName: string, upgradeName: string): void {
-    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
-    if (!obj) return
-
-    const templ = G.TheUpgradeCenter!.findUpgrade(upgradeName)
-    if (!templ) return
-
-    obj.giveUpgrade(templ)
   }
   doSkirmishAttackNearestGroupWithValue(teamName: string, comparison: number, value: number): void {
     const team = G.TheScriptEngine!.getTeamNamed(teamName)

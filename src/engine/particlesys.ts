@@ -1371,7 +1371,6 @@ export class ParticleSystem extends ParticleSystemInfo {
   /** not the particle life, the system!... Lorenzen */
   setSystemLifetime(frames: number): void { this.m_systemLifetimeLeft = frames }
   setLifetimeRange(min: number, max: number): void { this.m_lifetime.setRange(min, max) }
-  isSystemForever(): boolean { return this.m_isForever }
 
   /** set control particle */
   setControlParticle(p: Particle | null): void { this.m_controlParticle = p }
@@ -2376,22 +2375,6 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
     return sysTemplate
   }
-
-  /** Find a particle system's parent. Should really only be called by TheScriptEngine */
-  findParentTemplate(name: string, parentNum: number): ParticleSystemTemplate | null {
-    if (name === '') return null
-
-    for (const sysTemplate of this.m_templateMap.values()) {
-      if (name === sysTemplate.m_slaveSystemName) {
-        if (!parentNum--) return sysTemplate
-      }
-    }
-
-    return null
-  }
-
-  /** The walk over the templates. The C++ has endParticleSystemTemplate for its end. */
-  beginParticleSystemTemplate(): IterableIterator<[string, ParticleSystemTemplate]> { return this.m_templateMap.entries() }
 
   /** Destroy any particle systems that are attached to this object */
   destroyAttachedSystems(obj: Object | null): void {

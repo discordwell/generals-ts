@@ -1281,7 +1281,7 @@ export class Drawable extends Thing implements Snapshot {
     }
 
     let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
     if (frozen) return
     const info = physicsXformInfo
     info.m_totalPitch = info.m_totalRoll = info.m_totalYaw = info.m_totalZ = 0

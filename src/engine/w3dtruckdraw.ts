@@ -334,7 +334,7 @@ export class W3DTruckDraw extends W3DModelDraw {
     const moduleData = this.getW3DTruckDrawModuleData()
 
     let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
     if (frozen) return
 
     const ACCEL_THRESHOLD = fround(0.01)

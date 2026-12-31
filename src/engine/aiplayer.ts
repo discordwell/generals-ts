@@ -20,7 +20,7 @@
 
 import {
   AIPlayer_MAX_STRUCTURES_TO_REPAIR, AllowPlayerRelationship, BodyDamageType, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CommandSourceType, Coord2D, Coord3D, Dict,
-  DistanceCalculationType, DozerTask, format, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KEYNAME, KINDOFMASK_NONE, KindOfType, LegalBuildCode,
+  DistanceCalculationType, DozerTask, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KINDOFMASK_NONE, KindOfType, LegalBuildCode,
   LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
   PartitionFilterInsignificantBuildings, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByKindOf,
   PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship,
@@ -290,7 +290,6 @@ export class TeamInQueue extends Snapshot {
   /** Disbands the team (moves units into the default team). */
   disband(): void {
     const newTeam = this.m_team!.getPrototype()!.getControllingPlayer()!.getDefaultTeam()
-    G.TheScriptEngine!.AppendDebugMessage(`${this.m_team!.getPrototype()!.getName()} - team disbanded, build time expired.`, false)
     if (this.m_team !== newTeam) {
       this.m_team!.transferUnitsTo(newTeam)
       if (!this.m_team!.getPrototype()!.getIsSingleton()) {
@@ -402,9 +401,6 @@ export class AIPlayer extends Snapshot {
 
       G.TheScriptEngine!.addObjectToCache(bldg)
       G.TheScriptEngine!.runObjectScript(info.getScript(), bldg)
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        G.TheScriptEngine!.AppendDebugMessage(`${bldg.getTemplate()!.getName()} - Building completed.`, false)
-      }
       this.checkForSupplyCenter(info, bldg)
       return
     }
@@ -622,7 +618,6 @@ export class AIPlayer extends Snapshot {
               team.m_frameStarted = G.TheGameLogic!.getFrame()
               // Stick it on the default team
               team.m_team = this.m_player.getDefaultTeam()
-              G.TheScriptEngine!.AppendDebugMessage(`Supply truck - building one at the ${factory.getTemplate()!.getName()}`, false)
               this.m_teamDelay = 0
               if (info.getCurrentGatherers() === -1) {
                 // First one is automatic. jba.
@@ -671,9 +666,6 @@ export class AIPlayer extends Snapshot {
       // UnderConstruction just cleared, so update our upgrades
       if (!RTS.GENERALS) bldg.updateUpgradeModules()
 
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        G.TheScriptEngine!.AppendDebugMessage(`${bldgPlan.getName()} - Building completed.`, false)
-      }
       G.TheScriptEngine!.addObjectToCache(bldg)
       G.TheScriptEngine!.runObjectScript(info.getScript(), bldg)
       this.checkForSupplyCenter(info, bldg)
@@ -712,8 +704,6 @@ export class AIPlayer extends Snapshot {
 
     // validate the the position to build at is valid
     if (G.TheBuildAssistant!.isLocationLegalToBuild(pos, bldgPlan, angle, CLEAR_PATH | TERRAIN_RESTRICTIONS | NO_OBJECT_OVERLAP, dozer, this.m_player) !== LBC_OK) {
-      // Warn.
-      G.TheScriptEngine!.AppendDebugMessage(`${bldgPlan.getName()} - Dozer unable to place.  Attempting to adjust position.`, false)
       // try to fix.
       let valid = false
       // Wiggle it a little :)
@@ -763,7 +753,6 @@ export class AIPlayer extends Snapshot {
 
     G.TheTerrainVisual!.removeAllBibs() // isLocationLegalToBuild adds bib feedback, turn it off.  jba.
     if (!G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(dozer.getAI()!.getLocomotorSet(), dozer.getPosition(), pos)) {
-      G.TheScriptEngine!.AppendDebugMessage(`${bldgPlan.getName()} - Dozer unable to reach building.  Teleporting.`, false)
       dozer.setPosition(pos)
     }
 
@@ -776,10 +765,6 @@ export class AIPlayer extends Snapshot {
       info.setObjectID(bldg.getID())
       info.setObjectTimestamp(G.TheGameLogic!.getFrame() + 1) // Has to be non-zero, so add 1.
       info.setUnderConstruction(true)
-
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        G.TheScriptEngine!.AppendDebugMessage(`${bldgPlan.getName()} - Building started.`, false)
-      }
     }
     G.TheTerrainVisual!.removeAllBibs() // isLocationLegalToBuild adds bib feedback, turn it off.  jba.
     return bldg
@@ -1295,9 +1280,6 @@ export class AIPlayer extends Snapshot {
       const pu = factory.getProductionUpdateInterface()
       if (pu && pu.queueCreateUnit(order.m_thing, pu.requestUniqueUnitID())) {
         order.m_factoryID = factory.getID()
-        if (G.TheWritableGlobalData!.m_debugAI) {
-          G.TheScriptEngine!.AppendDebugMessage(`Queuing ${order.m_thing!.getName()} for ${teamName}`, false)
-        }
         return true
       }
     }
@@ -1384,9 +1366,6 @@ export class AIPlayer extends Snapshot {
     }
     // check build limit
     if (proto.countTeamInstances() >= proto.getTemplateInfo()!.m_maxInstances) {
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - ${proto.countTeamInstances()} already exist.`, false)
-      }
       return false // Max already built.
     }
 
@@ -1397,13 +1376,6 @@ export class AIPlayer extends Snapshot {
     }
     const needMoney = ref(false)
     if (!this.isPossibleToBuildTeam(proto, true, needMoney)) {
-      if (G.TheWritableGlobalData!.m_debugAI) {
-        if (needMoney.value) {
-          G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - Not enough money.`, false)
-        } else {
-          G.TheScriptEngine!.AppendDebugMessage(`Team ${proto.getName()} not chosen - Factory/tech missing or busy.`, false)
-        }
-      }
       return false
     }
     return true
@@ -1467,8 +1439,6 @@ export class AIPlayer extends Snapshot {
       teamQ.m_frameStarted = G.TheGameLogic!.getFrame()
       teamQ.m_team = curTeam
 
-      G.TheScriptEngine!.AppendDebugMessage(`${curTeam.getPrototype()!.getName()} - AutoReinforcing one ${curThing.getName()}`, false)
-
       // start the creation of a new unit
       const origin = curTeam.getPrototype()!.getTemplateInfo()!.m_homeLocation.clone()
       if (curTeam.getFirstItemIn_TeamMemberList()) {
@@ -1477,8 +1447,6 @@ export class AIPlayer extends Snapshot {
       const unit = curTeam.tryToRecruit(curThing, origin, G.TheAI!.getAiData()!.m_maxRecruitDistance)
       if (unit) {
         order.m_numCompleted = 1
-
-        G.TheScriptEngine!.AppendDebugMessage(`Team '${curTeam.getPrototype()!.getName()}' recruits ${curThing.getName()} from team '${unit.getTeam()!.getPrototype()!.getName()}'`, false)
 
         unit.setTeam(curTeam)
 
@@ -1522,10 +1490,6 @@ export class AIPlayer extends Snapshot {
     // check if no team prototypes are valid for production
     if (hiPri === invalidPri) return false
 
-    if (G.TheWritableGlobalData!.m_debugAI) {
-      G.TheScriptEngine!.AppendDebugMessage('**AI** Selecting team to build', false)
-    }
-
     // collect all teams that are possible to build, and are at the highest priority
     const candidateList: TeamPrototype[] = []
     let count = 0
@@ -1550,9 +1514,6 @@ export class AIPlayer extends Snapshot {
       i++
     }
     if (teamProto) {
-      if (!teamProto.getTemplateInfo()!.m_hasHomeLocation && !this.isSkirmishAI()) {
-        G.TheScriptEngine!.AppendDebugMessage(`Error : team '${teamProto.getName()}' has no Home Position (or Origin).`, false)
-      }
       // Build it at low priority, as we have selected it automagically.
       this.buildSpecificAITeam(teamProto, false)
       this.m_readyToBuildTeam = false
@@ -1568,35 +1529,28 @@ export class AIPlayer extends Snapshot {
   }
 
   /** Build a specific building. */
-  buildSpecificAIBuilding(thingName: string): void {
-    G.TheScriptEngine!.AppendDebugMessage(`Error : Solo ai doesn't support BuildSpecificBuilding. '${thingName}' not built.`, false)
-  }
+  buildSpecificAIBuilding(_thingName: string): void {}
 
   /** Build an upgrade. */
   buildUpgrade(upgrade: string): void {
     const curUpgrade = G.TheUpgradeCenter!.findUpgrade(upgrade)
     if (curUpgrade === null) {
-      G.TheScriptEngine!.AppendDebugMessage(`Upgrade ${upgrade} does not exist.  Ignoring request.`, false)
       return
     }
     if (curUpgrade.getUpgradeType() === UpgradeType.UPGRADE_TYPE_OBJECT) {
-      G.TheScriptEngine!.AppendDebugMessage(`Player build upgrade: Upgrade ${upgrade} is an object, not a player upgrade.  Ignoring request.`, false)
       return
     }
     // See if it is in progress.
     if (this.m_player.hasUpgradeInProduction(curUpgrade)) {
-      G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} already has upgrade ${upgrade} queued.  Ignoring request.`, false)
       return
     }
     // See if it is in progress.
     if (this.m_player.hasUpgradeComplete(curUpgrade)) {
-      G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} already has upgrade ${upgrade} completed.  Ignoring request.`, false)
       return
     }
 
     // No money.
     if (G.TheUpgradeCenter!.canAffordUpgrade(this.m_player, curUpgrade) === false) {
-      G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} lacks money to build upgrade ${upgrade} at this time.  Ignoring request.`, false)
       return
     }
     // Find a production queue.
@@ -1624,13 +1578,10 @@ export class AIPlayer extends Snapshot {
         if (!pu) continue
         // Try to queue it.
         if (pu.queueUpgrade(curUpgrade)) {
-          G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} queues ${curUpgrade.getUpgradeName()} at ${factory.getTemplate()!.getName()}`, false)
           return
         }
       }
     }
-
-    G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} lacks factory to build upgrade ${upgrade} at this time.  Ignoring request.`, false)
   }
 
   /** Build a supply center near a supply source with minimumCash or more resources. */
@@ -1673,9 +1624,6 @@ export class AIPlayer extends Snapshot {
       let valid = false
       const newPos = location.clone()
       if (G.TheBuildAssistant!.isLocationLegalToBuild(location, tTemplate, angle, NO_OBJECT_OVERLAP, null, this.m_player) !== LBC_OK) {
-        // Warn.
-        const warehouseLocation = bestSupplyWarehouse.getPosition()!
-        G.TheScriptEngine!.AppendDebugMessage(format(' %s - buildBySupplies unable to place near dock at (%.2f,%.2f).  Attempting to adjust position.', tTemplate.getName(), warehouseLocation.x, warehouseLocation.y), false)
         // try to fix.
         // Wiggle it a little :)
         for (let posOffset = 0; posOffset < 2 * SUPPLY_CENTER_CLOSE_DIST; posOffset = fround(posOffset + 2 * PATHFIND_CELL_SIZE_F)) {
@@ -1729,8 +1677,6 @@ export class AIPlayer extends Snapshot {
     let valid = false // It stays false where the first place is good, so that this fails there.
     const newPos = location.clone()
     if (G.TheBuildAssistant!.isLocationLegalToBuild(location, constructTemplate, angle, NO_OBJECT_OVERLAP, null, this.m_player) !== LBC_OK) {
-      // Warn.
-      G.TheScriptEngine!.AppendDebugMessage(`${constructTemplate.getName()} - calcClosestConstructionZoneLocation unable to place.  Attempting to adjust position.`, false)
       // try to fix.
       // Wiggle it a little :)
       for (let posOffset = 0; posOffset < 2 * SUPPLY_CENTER_CLOSE_DIST; posOffset = fround(posOffset + 2 * PATHFIND_CELL_SIZE_F)) {
@@ -1799,8 +1745,6 @@ export class AIPlayer extends Snapshot {
     let valid = false // As above: where the first place is good, nothing is built.
     const newPos = location.clone()
     if (G.TheBuildAssistant!.isLocationLegalToBuild(location, tTemplate, angle, NO_OBJECT_OVERLAP, null, this.m_player) !== LBC_OK) {
-      // Warn.
-      G.TheScriptEngine!.AppendDebugMessage(`${tTemplate.getName()} - buildSpecificBuildingNearestTeam unable to place.  Attempting to adjust position.`, false)
       // try to fix.
       // Wiggle it a little :)
       for (let posOffset = 0; posOffset < 2 * SUPPLY_CENTER_CLOSE_DIST; posOffset = fround(posOffset + 2 * PATHFIND_CELL_SIZE_F)) {
@@ -1911,14 +1855,10 @@ export class AIPlayer extends Snapshot {
   }
 
   /** Build a base defense. */
-  buildAIBaseDefense(_flank: boolean): void {
-    G.TheScriptEngine!.AppendDebugMessage("Error : Solo ai doesn't support buildAIBaseDefense. '", false)
-  }
+  buildAIBaseDefense(_flank: boolean): void {}
 
   /** Build a base defense. */
-  buildAIBaseDefenseStructure(_thingName: string, _flank: boolean): void {
-    G.TheScriptEngine!.AppendDebugMessage("Error : Solo ai doesn't support buildAIBaseDefenseStructure. '", false)
-  }
+  buildAIBaseDefenseStructure(_thingName: string, _flank: boolean): void {}
 
   /** Solo AI attacks based on scripting.  Only skirmish auto-acquires an enemy at this point.  jba. */
   isSkirmishAI(): boolean { return false }
@@ -2043,13 +1983,11 @@ export class AIPlayer extends Snapshot {
     //
     if (teamProto) {
       if (!this.m_player.getCanBuildUnits()) {
-        G.TheScriptEngine!.AppendDebugMessage(`Can't build team '${teamProto.getName()}' because build units is disabled.`, false)
         return
       }
       if (priorityBuild && teamProto.getIsSingleton()) {
         const singletonTeam = G.TheTeamFactory!.findTeam(teamProto.getName())
         if (singletonTeam && singletonTeam.hasAnyObjects()) {
-          G.TheScriptEngine!.AppendDebugMessage("Unable to build singleton team '' because team already exists.", false)
           return
         }
       }
@@ -2058,10 +1996,8 @@ export class AIPlayer extends Snapshot {
       if (!this.isPossibleToBuildTeam(teamProto, false, needMoney)) {
         if (needMoney.value) {
           // Queue it up anyway.
-          G.TheScriptEngine!.AppendDebugMessage(`Note - queueing team '${teamProto.getName()}' but there is enough money.`, false)
         } else {
           // Tech tree doesn't work.
-          G.TheScriptEngine!.AppendDebugMessage(`Unable to build team '${teamProto.getName()}' because required factories/tech don't exist.`, false)
           return
         }
       }
@@ -2117,17 +2053,12 @@ export class AIPlayer extends Snapshot {
         // create inactive team to place members into as they are built
         // when team is complete, the team is activated
         team.m_team = G.TheTeamFactory!.createInactiveTeam(teamProto.getName())
-        G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - starting team build.`, false)
         this.m_teamDelay = 0
         if (team.m_team!.getPrototype()!.getTemplateInfo()!.m_executeActions) {
           const script = G.TheScriptEngine!.findScriptByName(team.m_team!.getPrototype()!.getTemplateInfo()!.m_productionCondition)
           if (script && script.getAction()) {
             G.TheScriptEngine!.friend_executeAction(script.getAction(), team.m_team)
           }
-        }
-      } else {
-        if (G.TheWritableGlobalData!.m_debugAI) {
-          G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - contains 0 buildable units.`, false)
         }
       }
     }
@@ -2143,17 +2074,12 @@ export class AIPlayer extends Snapshot {
       if (teamProto.getIsSingleton()) {
         const singletonTeam = G.TheTeamFactory!.findTeam(teamProto.getName())
         if (singletonTeam && singletonTeam.hasAnyObjects()) {
-          G.TheScriptEngine!.AppendDebugMessage("Unable to recruit singleton team '' because team already exists.", false)
           return
         }
-      }
-      if (!teamProto.getTemplateInfo()!.m_hasHomeLocation && !this.isSkirmishAI()) {
-        G.TheScriptEngine!.AppendDebugMessage(`Error : team '${teamProto.getName()}' has no Home Position (or Origin).`, false)
       }
       // create inactive team to place members into as they are built
       // when team is complete, the team is activated
       const theTeam = G.TheTeamFactory!.createInactiveTeam(teamProto.getName())!
-      G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Recruiting.`, false)
       const unitInfo = teamProto.getTemplateInfo()!.m_unitsInfo
       let unitsRecruited = 0
       // Recruit.
@@ -2165,8 +2091,6 @@ export class AIPlayer extends Snapshot {
             const unit = theTeam.tryToRecruit(thing, teamProto.getTemplateInfo()!.m_homeLocation, recruitRadius)
             if (unit) {
               unitsRecruited++
-
-              G.TheScriptEngine!.AppendDebugMessage(`Team '${theTeam.getPrototype()!.getName()}' recruits ${thing.getName()} from team '${unit.getTeam()!.getPrototype()!.getName()}'`, false)
 
               unit.setTeam(theTeam)
 
@@ -2190,13 +2114,11 @@ export class AIPlayer extends Snapshot {
         team.m_workOrders = null
         team.m_frameStarted = G.TheGameLogic!.getFrame()
         team.m_team = theTeam
-        G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Finished recruiting.`, false)
       } else {
         // disband.
         if (!theTeam.getPrototype()!.getIsSingleton()) {
           theTeam.destroy()
         }
-        G.TheScriptEngine!.AppendDebugMessage(`${teamProto.getName()} - Recruited 0 units, disbanding.`, false)
       }
     }
   }
@@ -2231,8 +2153,6 @@ export class AIPlayer extends Snapshot {
           const unit = team.m_team!.tryToRecruit(order.m_thing, home, G.TheAI!.getAiData()!.m_maxRecruitDistance)
           if (unit) {
             order.m_numCompleted++
-
-            G.TheScriptEngine!.AppendDebugMessage(`Team '${team.m_team!.getPrototype()!.getName()}' recruits ${order.m_thing!.getName()} from team '${unit.getTeam()!.getPrototype()!.getName()}'`, false)
 
             unit.setTeam(team.m_team)
 
@@ -2329,9 +2249,6 @@ export class AIPlayer extends Snapshot {
           team.m_team!.setActive()
           if (this.isSkirmishAI()) {
             G.TheScriptEngine!.clearTeamFlags()
-          }
-          if (G.TheWritableGlobalData!.m_debugAI) {
-            G.TheScriptEngine!.AppendDebugMessage(`${team.m_team!.getPrototype()!.getName()} - team activated.`, false)
           }
         }
         team.destroy()
@@ -2476,9 +2393,7 @@ export class AIPlayer extends Snapshot {
       for (let i = 0; i < skillset.m_numSkills; i++) {
         const science = skillset.m_skills[i]!
         if (this.m_player.isCapableOfPurchasingScience(science)) {
-          if (this.m_player.attemptToPurchaseScience(science)) {
-            G.TheScriptEngine!.AppendDebugMessage(`${KEYNAME(this.m_player.getPlayerNameKey())} purchases from SkillSet${String.fromCharCode(49 + this.m_skillsetSelector)} ${G.TheScienceStore!.getInternalNameForScience(science)}.`, false)
-          }
+          this.m_player.attemptToPurchaseScience(science)
         }
       }
     }
@@ -2619,7 +2534,6 @@ export class AIPlayer extends Snapshot {
           team.m_frameStarted = G.TheGameLogic!.getFrame()
           // Stick it on the default team
           team.m_team = this.m_player.getDefaultTeam()
-          G.TheScriptEngine!.AppendDebugMessage(`DOZER - building one at the ${factory.getTemplate()!.getName()}`, false)
           this.m_teamDelay = 0
           this.startTraining(order, team.m_priorityBuild, team.m_team!.getName())
           break

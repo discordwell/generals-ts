@@ -254,7 +254,7 @@ export class W3DTankTruckDraw extends W3DModelDraw {
     if (!G.TheWritableGlobalData!.m_showClientPhysics) return
 
     let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheScriptEngine!.isTimeFrozenScript()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
     if (frozen) return
 
     const ACCEL_THRESHOLD = fround(0.01)

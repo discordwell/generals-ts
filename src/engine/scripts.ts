@@ -19,11 +19,9 @@
 // Translated to TypeScript and changed: Scripts.h and Scripts.cpp. The lists of names of Scripts.cpp are in enums.ts, SignalUIInteraction is in shellhooks.ts.
 
 import {
-  AttitudeType, BORDER_COLORS, BORDER_COLORS_SIZE, BuildableStatus, BuildableStatusNames, Condition_ConditionType, Coord3D, type DataChunkInfo, type DataChunkInput,
-  EvacDisposition, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MAX_PLAYER_COUNT, NameKeyType, ObjectStatusMaskType, ObjectStatusTypes, PI, Parameter_EQUAL,
-  Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Parameter_REL_ENEMY, Parameter_REL_FRIEND,
-  Parameter_REL_NEUTRAL, RadarEventType, ScriptAction_ScriptActionType, ShakeIntensities, Snapshot, Surfaces, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, View_CameraShakeType,
-  type Xfer, compareNoCase, format, ref, refTo, RTS,
+  Condition_ConditionType, Coord3D, type DataChunkInfo, type DataChunkInput, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MAX_PLAYER_COUNT, NameKeyType,
+  ObjectStatusMaskType, ObjectStatusTypes, Parameter_ParameterType, ScriptAction_ScriptActionType, Snapshot, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, type Xfer, compareNoCase,
+  ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -286,7 +284,6 @@ export class ScriptAction {
   m_numParms = 0
   m_parms: (Parameter | null)[] = new Array(MAX_PARMS).fill(null)
   m_nextAction: ScriptAction | null = null
-  m_hasWarnings = false // Runtime flag used by the editor only.
 
   /** Without a type it is the constructor for reading. */
   constructor(type?: ScriptAction_ScriptActionType) {
@@ -375,32 +372,12 @@ export class ScriptAction {
   getActionType(): ScriptAction_ScriptActionType { return this.m_actionType }
   getNext(): ScriptAction | null { return this.m_nextAction }
 
-  getUiText(): string {
-    let uiText = ''
-    const strings: string[] = new Array(MAX_PARMS).fill('')
-    const numStrings = this.getUiStrings(strings)
-
-    if (this.m_hasWarnings) uiText = '[???]'
-
-    for (let i = 0; i < MAX_PARMS; i++) {
-      if (i < numStrings) uiText += strings[i]!
-      if (i < this.m_numParms) uiText += this.m_parms[i]!.getUiText()
-    }
-
-    return uiText
-  }
-
   getParameter(ndx: number): Parameter | null {
     if (ndx >= 0 && ndx < this.m_numParms) return this.m_parms[ndx]!
     return null
   }
 
   getNumParameters(): number { return this.m_numParms }
-
-  getUiStrings(strings: string[]): number {
-    const pTemplate = G.TheScriptEngine!.getActionTemplate(this.m_actionType)!
-    return pTemplate.getUiStrings(strings)
-  }
 
   static ParseActionDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
     const pScript = userData as Script
@@ -798,116 +775,6 @@ export class Parameter {
 
   getString(): string { return this.m_string }
 
-  getUiText(): string {
-    const uiString = this.m_string || '???'
-
-    switch (this.m_paramType) {
-      case Parameter_ParameterType.SOUND: return `Sound '${uiString}'`
-      case Parameter_ParameterType.SCRIPT: return `Script '${uiString}'`
-      case Parameter_ParameterType.TEAM_STATE: return `'${uiString}'`
-      case Parameter_ParameterType.SCRIPT_SUBROUTINE: return `Subroutine '${uiString}'`
-      case Parameter_ParameterType.ATTACK_PRIORITY_SET: return `Attack priority set '${uiString}'`
-      case Parameter_ParameterType.WAYPOINT: return `Waypoint '${uiString}'`
-      case Parameter_ParameterType.WAYPOINT_PATH: return `Waypoint Path '${uiString}'`
-      case Parameter_ParameterType.TRIGGER_AREA: return ` area '${uiString}'`
-      case Parameter_ParameterType.COMMAND_BUTTON: return `Command button: '${uiString}'`
-      case Parameter_ParameterType.FONT_NAME: return `Font: '${uiString}'`
-      case Parameter_ParameterType.LOCALIZED_TEXT: return `Localized String: '${uiString}'`
-      case Parameter_ParameterType.TEXT_STRING: return `String: '${uiString}'`
-      case Parameter_ParameterType.TEAM: return `Team '${uiString}'`
-      case Parameter_ParameterType.UNIT: return `Unit '${uiString}'`
-      case Parameter_ParameterType.BRIDGE: return `Bridge '${uiString}'`
-      case Parameter_ParameterType.ANGLE: return format('%.2f degrees', fround(fround(this.m_real * 180) / PI))
-      case Parameter_ParameterType.PERCENT: return format('%.2f%%', fround(this.m_real * 100))
-      case Parameter_ParameterType.COORD3D: {
-        const pos = new Coord3D()
-        this.getCoord3D(pos)
-        return format('(%.2f,%.2f,%.2f)', pos.x, pos.y, pos.z)
-      }
-      case Parameter_ParameterType.OBJECT_TYPE: return `'${uiString}'`
-      case Parameter_ParameterType.KIND_OF_PARAM:
-        if (this.m_int >= KindOfType.KINDOF_FIRST && this.m_int < KindOfType.KINDOF_COUNT) return `Kind is '${KindOfMaskType.getNameFromSingleBit(this.m_int)}'`
-        return "Kind is '???'"
-      case Parameter_ParameterType.SIDE: return `Player '${uiString}'`
-      case Parameter_ParameterType.COUNTER: return `'${uiString}'`
-      case Parameter_ParameterType.INT: return ` ${this.m_int} `
-      case Parameter_ParameterType.BOOLEAN: return this.m_int ? 'TRUE' : 'FALSE'
-      case Parameter_ParameterType.REAL: return format('%.2f', this.m_real)
-      case Parameter_ParameterType.FLAG: return `Flag named '${uiString}'`
-      case Parameter_ParameterType.COMPARISON:
-        switch (this.m_int) {
-          case Parameter_LESS_THAN: return 'Less Than'
-          case Parameter_LESS_EQUAL: return 'Less Than or Equal'
-          case Parameter_EQUAL: return 'Equal To'
-          case Parameter_GREATER_EQUAL: return 'Greater Than or Equal To'
-          case Parameter_GREATER: return 'Greater Than'
-          case Parameter_NOT_EQUAL: return 'Not Equal To'
-        }
-        return ''
-      case Parameter_ParameterType.RELATION:
-        switch (this.m_int) {
-          case Parameter_REL_ENEMY: return 'Enemy'
-          case Parameter_REL_NEUTRAL: return 'Neutral'
-          case Parameter_REL_FRIEND: return 'Friend'
-        }
-        return ''
-      case Parameter_ParameterType.AI_MOOD:
-        switch (this.m_int) {
-          case AttitudeType.AI_SLEEP: return 'Sleep'
-          case AttitudeType.AI_PASSIVE: return 'Passive'
-          case AttitudeType.AI_NORMAL: return 'Normal'
-          case AttitudeType.AI_ALERT: return 'Alert'
-          case AttitudeType.AI_AGGRESSIVE: return 'Aggressive'
-        }
-        return ''
-      case Parameter_ParameterType.RADAR_EVENT_TYPE:
-        switch (this.m_int) {
-          case RadarEventType.RADAR_EVENT_INVALID: return 'Construction'
-          case RadarEventType.RADAR_EVENT_CONSTRUCTION: return 'Construction'
-          case RadarEventType.RADAR_EVENT_UPGRADE: return 'Upgrade'
-          case RadarEventType.RADAR_EVENT_UNDER_ATTACK: return 'Under Attack'
-          case RadarEventType.RADAR_EVENT_INFORMATION: return 'Information'
-          case RadarEventType.RADAR_EVENT_INFILTRATION: return 'Infiltration'
-        }
-        return ''
-      case Parameter_ParameterType.LEFT_OR_RIGHT:
-        switch (this.m_int) {
-          case EvacDisposition.EVAC_BURST_FROM_CENTER: return 'normal (burst from center)'
-          case EvacDisposition.EVAC_TO_LEFT: return 'left'
-          case EvacDisposition.EVAC_TO_RIGHT: return 'right'
-        }
-        return 'unspecified'
-      case Parameter_ParameterType.DIALOG: return `'${uiString}'`
-      case Parameter_ParameterType.SKIRMISH_WAYPOINT_PATH: return `'${uiString}'`
-      case Parameter_ParameterType.COLOR: return ` R:${(this.m_int & 0x00ff0000) >> 16} G:${(this.m_int & 0x0000ff00) >> 8} B:${this.m_int & 0x000000ff} `
-      case Parameter_ParameterType.MUSIC: return `'${uiString}'`
-      case Parameter_ParameterType.MOVIE: return `'${uiString}'`
-      case Parameter_ParameterType.SPECIAL_POWER: return `Special power '${uiString}'`
-      case Parameter_ParameterType.SCIENCE: return `Science '${uiString}'`
-      case Parameter_ParameterType.SCIENCE_AVAILABILITY: return `Science availability '${uiString}'`
-      case Parameter_ParameterType.UPGRADE: return `Upgrade '${uiString}'`
-      case Parameter_ParameterType.COMMANDBUTTON_ABILITY:
-      case Parameter_ParameterType.COMMANDBUTTON_ALL_ABILITIES: return `Ability '${uiString}'`
-      case Parameter_ParameterType.EMOTICON: return `Emoticon '${uiString}'`
-      case Parameter_ParameterType.BOUNDARY: return `Boundary ${BORDER_COLORS[this.m_int % BORDER_COLORS_SIZE]!.m_colorName}`
-      case Parameter_ParameterType.BUILDABLE:
-        if (this.m_int >= BuildableStatus.BSTATUS_YES && this.m_int < BuildableStatus.BSTATUS_NUM_TYPES) return `Buildable (${BuildableStatusNames[this.m_int - BuildableStatus.BSTATUS_YES]})`
-        return 'Buildable (???)'
-      case Parameter_ParameterType.SURFACES_ALLOWED:
-        if (this.m_int > 0 && this.m_int <= 3) return `Surfaces Allowed: ${Surfaces[this.m_int - 1]}`
-        return 'Surfaces Allowed: ???'
-      case Parameter_ParameterType.SHAKE_INTENSITY:
-        if (this.m_int > 0 && this.m_int < View_CameraShakeType.SHAKE_COUNT) return `Shake Intensity: ${ShakeIntensities[this.m_int]}`
-        return 'Shake Intensity: ???'
-      case Parameter_ParameterType.OBJECT_STATUS: return `Object Status is '${uiString}'`
-      case Parameter_ParameterType.FACTION_NAME: return `Faction Name: ${uiString}`
-      case Parameter_ParameterType.OBJECT_TYPE_LIST: return `'${uiString}'`
-      case Parameter_ParameterType.REVEALNAME: return `Reveal Name: ${uiString}`
-      case Parameter_ParameterType.OBJECT_PANEL_FLAG: return `Object Flag: ${uiString}`
-    }
-    return ''
-  }
-
   static ReadParameter(file: DataChunkInput): Parameter {
     const pParm = new Parameter(file.readInt() as Parameter_ParameterType)
     pParm.m_initialized = true
@@ -1158,24 +1025,13 @@ export class Condition {
   }
 }
 
-/** Defines the parameters and ui strings used to display a condition or action. */
+/** Defines the parameters of a condition or action. */
 export class Template {
-  m_uiName = 'UNUSED/(placeholder)/placeholder'
-  m_uiName2 = ''
   m_internalName = ''
   m_internalNameKey: NameKeyType = NameKeyType.NAMEKEY_INVALID
-  m_numUiStrings = 0
-  m_uiStrings: string[] = new Array(MAX_PARMS).fill('')
   m_numParameters = 0
   m_parameters: Parameter_ParameterType[] = new Array(MAX_PARMS).fill(Parameter_ParameterType.INT)
-  m_helpText = ''
 
-  getName(): string { return this.m_uiName }
-
-  getUiStrings(strings: string[]): number {
-    for (let i = 0; i < this.m_numUiStrings; i++) strings[i] = this.m_uiStrings[i]!
-    return this.m_numUiStrings
-  }
 
   getNumParameters(): number { return this.m_numParameters }
 

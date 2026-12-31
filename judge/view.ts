@@ -30,11 +30,11 @@ let timeMultiplierCounter = 1
 /** W3DDisplay::draw without a picture. */
 export function updateView(): void {
   const view = G.TheTacticalView!, scripts = G.TheScriptEngine!
-  if (!scripts.isTimeFast() && view.getTimeMultiplier() > 1) {
+  if (view.getTimeMultiplier() > 1) {
     if (--timeMultiplierCounter > 1) return
     timeMultiplierCounter = view.getTimeMultiplier()
   }
-  const wait = view.isTimeFrozen() && !(scripts.isTimeFrozenDebug() || scripts.isTimeFrozenScript())
+  const wait = view.isTimeFrozen() && !scripts.isTimeFrozenScript()
   do view.updateView()
   while (wait && !view.isCameraMovementFinished())
 }
