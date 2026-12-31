@@ -680,6 +680,8 @@ export class Object extends Thing implements Snapshot {
       if (body) body.setInitialHealth(valInt)
     }
 
+    if (RTS.GENERALS) this.setTimeAndWeather(properties!, this.getDrawable()!)
+
     // set the veterancy level
     valInt = properties!.getInt(TheKey_objectVeterancy.key(), exists)
     if (exists.value) {
@@ -764,31 +766,10 @@ export class Object extends Thing implements Snapshot {
       ++upgradeNum
     } while (valStr !== '')
 
-    const drawable = this.getDrawable()
+    // The first game knows no sounds that a map gives its objects.
+    const drawable = RTS.GENERALS ? null : this.getDrawable()
     if (drawable) {
-      valInt = properties!.getInt(TheKey_objectTime.key(), exists)
-      if (exists.value) {
-        switch (valInt) {
-          case 1:
-            drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
-            break
-          case 2:
-            drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
-            break
-        }
-      }
-
-      valInt = properties!.getInt(TheKey_objectWeather.key(), exists)
-      if (exists.value) {
-        switch (valInt) {
-          case 1:
-            drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
-            break
-          case 2:
-            drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
-            break
-        }
-      }
+      this.setTimeAndWeather(properties!, drawable)
 
       // See if we are supposed to playing the ambient sound
       const soundEnabledExists = ref(false)
@@ -908,6 +889,32 @@ export class Object extends Thing implements Snapshot {
         // Play sound now that it is set up, if needed. Don't call if already enabled because that
         // can cause sound to play twice
         if (!drawable.getAmbientSoundEnabledFromScript()) drawable.enableAmbientSoundFromScript(true)
+      }
+    }
+  }
+  private setTimeAndWeather(properties: Dict, drawable: Drawable): void {
+    const exists = ref(false)
+    let valInt = properties.getInt(TheKey_objectTime.key(), exists)
+    if (exists.value) {
+      switch (valInt) {
+        case 1:
+          drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
+          break
+        case 2:
+          drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
+          break
+      }
+    }
+
+    valInt = properties.getInt(TheKey_objectWeather.key(), exists)
+    if (exists.value) {
+      switch (valInt) {
+        case 1:
+          drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
+          break
+        case 2:
+          drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
+          break
       }
     }
   }

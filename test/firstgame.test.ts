@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
+  Dict, G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, Object as GameObject, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
   populateMapListboxNoReset,
 } from '../src/engine/all.ts'
 
@@ -77,4 +77,12 @@ test('the radar shows water in the blue of the first game, whose files do not sa
     return true
   } } as never)
   assert.deepEqual([...drawn], [GameMakeColor(140, 140, 255, 255)])
+})
+
+test('a sound that plays once, of an object that stands on the map, is not switched off by the map', () => {
+  let switched = 0
+  const drawable = quiet({ getBaseSoundAmbientInfo: () => ({ isPermanentSound: () => false }), enableAmbientSoundFromScript: () => void switched++ })
+  G.TheNameKeyGenerator = quiet({ nameToKey: () => 1 })
+  GameObject.prototype.updateObjValuesFromMapProperties.call(quiet({ getDrawable: () => drawable, setTimeAndWeather: () => {} }), new Dict())
+  assert.equal(switched, 0)
 })
