@@ -16,130 +16,262 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/Part_Emt.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: part_emt.h and part_emt.cpp. Left out is what editors ask of an emitter, and one-time bursts.
 
-import { AABoxClass, NewParticleStruct, ParticleBufferClass, ParticleEmitterDefClass, Quaternion, type Ref, RenderInfoClass, RenderObjClass, SceneClass, ShaderClass, SphereClass, TextureClass, Vector2, Vector3, blank, rand, untranslated } from './all.ts'
+import {
+  type AABoxClass, Build_Quaternion, Cached_Slerp, ParticleBufferClass, type ParticleEmitterDefClass, type Quaternion, type RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_PARTICLEEMITTER,
+  type SceneClass, SceneClass_RegType, SlerpInfoStruct, Slerp_Setup, type SphereClass, Vector3, WW3D,
+} from './all.ts'
+import type { Vector3Randomizer } from './v3_rnd.ts'
 
+/** A particle that the buffer has not taken over yet */
+export class NewParticleStruct {
+  /** Position at time of emission in worldspace. */
+  readonly Position = new Vector3()
+  /** Velocity at time of emission in worldspace. */
+  readonly Velocity = new Vector3()
+  /** Time of emission in milliseconds. */
+  TimeStamp = 0
+}
+
+const curr_orig = new Vector3(), orig = new Vector3(), rand_pos = new Vector3(), rand_vel = new Vector3(), InheritedWorldSpaceEmitterVel = new Vector3()
+const slerp_info = new SlerpInfoStruct()
+
+const greatest_common_divisor = (a: number, b: number): number => (b ? greatest_common_divisor(b, a % b) : a)
+
+/** Makes particles and puts them into its buffer, which draws them. The emitter itself is not seen. */
 export class ParticleEmitterClass extends RenderObjClass {
-  EmitRate: number = 0
-  BurstSize: number = 0
-  OneTimeBurstSize: number = 0
-  OneTimeBurst: boolean = false
-  PosRand: unknown = null
-  BaseVel: Vector3 = blank(() => new Vector3())
-  VelRand: unknown = null
-  OutwardVel: number = 0
-  VelInheritFactor: number = 0
-  EmitRemain: number = 0
-  PrevQ: Quaternion = blank(() => new Quaternion())
-  PrevOrig: Vector3 = blank(() => new Vector3())
-  Active: boolean = false
-  FirstTime: boolean = false
-  BufferSceneNeeded: boolean = false
-  ParticlesLeft: number = 0
-  MaxParticles: number = 0
-  IsComplete: boolean = false
-  NameString: string | null = null
-  UserString: string | null = null
-  RemoveOnComplete: boolean = false
-  IsInScene: boolean = false
-  GroupID: number = 0
-  Buffer: ParticleBufferClass | null = null
-  IsInvisible: boolean = false
-  static DefaultRemoveOnComplete: boolean = false
-  static DebugDisable: boolean = false
-  /** The C++ has others: (const ParticleEmitterClass &) */
-  constructor(emit_rate: number, burst_size: number, pos_rnd: unknown, base_vel: Vector3, vel_rnd: unknown, out_vel: number, vel_inherit_factor: number, color: Ref<unknown>, opacity: Ref<unknown>, size: Ref<unknown>, rotation: Ref<unknown>, orient_rnd: number, frames: Ref<unknown>, blur_times: Ref<unknown>, accel: Vector3, max_age: number, future_start: number, tex: TextureClass | null, shader?: ShaderClass, max_particles?: number, max_buffer_size?: number, pingpong?: boolean, render_mode?: number, frame_mode?: number, line_props?: unknown) { super(...([] as unknown as ConstructorParameters<typeof RenderObjClass>)); untranslated('ParticleEmitterClass::ParticleEmitterClass') }
-  set_ParticleEmitterClass(arg0: ParticleEmitterClass): ParticleEmitterClass { return untranslated('ParticleEmitterClass::operator=(const ParticleEmitterClass &)') }
-  override destroy(): void { return untranslated('ParticleEmitterClass::~ParticleEmitterClass') }
-  static Create_From_Definition(definition: ParticleEmitterDefClass): ParticleEmitterClass | null { return untranslated('ParticleEmitterClass::Create_From_Definition') }
-  Build_Definition(): ParticleEmitterDefClass | null { return untranslated('ParticleEmitterClass::Build_Definition') }
-  override Class_ID(): number { return untranslated('ParticleEmitterClass::Class_ID') }
-  override Set_Name(pname: string | null): void { return untranslated('ParticleEmitterClass::Set_Name') }
-  override Notify_Added(scene: SceneClass | null): void { return untranslated('ParticleEmitterClass::Notify_Added') }
-  override Notify_Removed(scene: SceneClass | null): void { return untranslated('ParticleEmitterClass::Notify_Removed') }
-  override Restart(): void { return untranslated('ParticleEmitterClass::Restart') }
-  override Scale(scale: number): void { return untranslated('ParticleEmitterClass::Scale') }
-  override On_Frame_Update(): void { return untranslated('ParticleEmitterClass::On_Frame_Update') }
-  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('ParticleEmitterClass::Get_Obj_Space_Bounding_Sphere') }
-  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('ParticleEmitterClass::Get_Obj_Space_Bounding_Box') }
-  override Set_LOD_Bias(bias: number): void { return untranslated('ParticleEmitterClass::Set_LOD_Bias') }
-  Reset(): void { return untranslated('ParticleEmitterClass::Reset') }
-  Start(): void { return untranslated('ParticleEmitterClass::Start') }
-  Stop(): void { return untranslated('ParticleEmitterClass::Stop') }
-  Is_Stopped(): boolean { return untranslated('ParticleEmitterClass::Is_Stopped') }
-  Set_Invisible(onoff: boolean): void { return untranslated('ParticleEmitterClass::Set_Invisible') }
-  Is_Invisible(): boolean { return untranslated('ParticleEmitterClass::Is_Invisible') }
-  Set_Position_Randomizer(rand: unknown): void { return untranslated('ParticleEmitterClass::Set_Position_Randomizer') }
-  Set_Velocity_Randomizer(rand: unknown): void { return untranslated('ParticleEmitterClass::Set_Velocity_Randomizer') }
-  Set_Base_Velocity(base_vel: Vector3): void { return untranslated('ParticleEmitterClass::Set_Base_Velocity') }
-  Set_Outwards_Velocity(out_vel: number): void { return untranslated('ParticleEmitterClass::Set_Outwards_Velocity') }
-  Set_Velocity_Inheritance_Factor(inh_factor: number): void { return untranslated('ParticleEmitterClass::Set_Velocity_Inheritance_Factor') }
-  Set_Acceleration(acceleration: Vector3): void { return untranslated('ParticleEmitterClass::Set_Acceleration') }
-  Reset_Colors(new_props: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Reset_Colors') }
-  Reset_Opacity(new_props: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Reset_Opacity') }
-  Reset_Size(new_props: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Reset_Size') }
-  Reset_Rotations(new_props: Ref<unknown>, orient_rnd: number): void { return untranslated('ParticleEmitterClass::Reset_Rotations') }
-  Reset_Frames(new_props: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Reset_Frames') }
-  Reset_Blur_Times(new_props: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Reset_Blur_Times') }
-  Set_Emission_Rate(rate: number): void { return untranslated('ParticleEmitterClass::Set_Emission_Rate') }
-  Set_Burst_Size(size: number): void { return untranslated('ParticleEmitterClass::Set_Burst_Size') }
-  Set_One_Time_Burst(size: number): void { return untranslated('ParticleEmitterClass::Set_One_Time_Burst') }
-  Emit(): void { return untranslated('ParticleEmitterClass::Emit') }
-  Peek_Buffer(): ParticleBufferClass | null { return untranslated('ParticleEmitterClass::Peek_Buffer') }
-  Buffer_Scene_Not_Needed(): void { return untranslated('ParticleEmitterClass::Buffer_Scene_Not_Needed') }
-  Remove_Buffer_From_Scene(): void { return untranslated('ParticleEmitterClass::Remove_Buffer_From_Scene') }
-  override Is_Complete(): boolean { return untranslated('ParticleEmitterClass::Is_Complete') }
-  Is_Remove_On_Complete_Enabled(): boolean { return untranslated('ParticleEmitterClass::Is_Remove_On_Complete_Enabled') }
-  Enable_Remove_On_Complete(onoff: boolean): void { return untranslated('ParticleEmitterClass::Enable_Remove_On_Complete') }
-  static Default_Remove_On_Complete(): boolean { return untranslated('ParticleEmitterClass::Default_Remove_On_Complete') }
-  static Set_Default_Remove_On_Complete(onoff: boolean): void { return untranslated('ParticleEmitterClass::Set_Default_Remove_On_Complete') }
-  Get_User_Type(): number { return untranslated('ParticleEmitterClass::Get_User_Type') }
-  Get_User_String(): string | null { return untranslated('ParticleEmitterClass::Get_User_String') }
-  Get_Render_Mode(): number { return untranslated('ParticleEmitterClass::Get_Render_Mode') }
-  Get_Frame_Mode(): number { return untranslated('ParticleEmitterClass::Get_Frame_Mode') }
-  Get_Particle_Size(): number { return untranslated('ParticleEmitterClass::Get_Particle_Size') }
-  Get_Acceleration(): Vector3 { return untranslated('ParticleEmitterClass::Get_Acceleration') }
-  Get_Lifetime(): number { return untranslated('ParticleEmitterClass::Get_Lifetime') }
-  Get_Future_Start_Time(): number { return untranslated('ParticleEmitterClass::Get_Future_Start_Time') }
-  Get_End_Color(): Vector3 { return untranslated('ParticleEmitterClass::Get_End_Color') }
-  Get_End_Opacity(): number { return untranslated('ParticleEmitterClass::Get_End_Opacity') }
-  Get_Texture(): TextureClass | null { return untranslated('ParticleEmitterClass::Get_Texture') }
-  Set_Texture(tex: TextureClass | null): void { return untranslated('ParticleEmitterClass::Set_Texture') }
-  Get_Fade_Time(): number { return untranslated('ParticleEmitterClass::Get_Fade_Time') }
-  Get_Start_Color(): Vector3 { return untranslated('ParticleEmitterClass::Get_Start_Color') }
-  Get_Start_Opacity(): number { return untranslated('ParticleEmitterClass::Get_Start_Opacity') }
-  Get_Position_Random(): number { return untranslated('ParticleEmitterClass::Get_Position_Random') }
-  Get_Emission_Rate(): number { return untranslated('ParticleEmitterClass::Get_Emission_Rate') }
-  Get_Burst_Size(): number { return untranslated('ParticleEmitterClass::Get_Burst_Size') }
-  Get_Max_Particles(): number { return untranslated('ParticleEmitterClass::Get_Max_Particles') }
-  Get_Start_Velocity(): Vector3 { return untranslated('ParticleEmitterClass::Get_Start_Velocity') }
-  Get_Creation_Volume(): unknown { return untranslated('ParticleEmitterClass::Get_Creation_Volume') }
-  Get_Velocity_Random(): unknown { return untranslated('ParticleEmitterClass::Get_Velocity_Random') }
-  Get_Outwards_Vel(): number { return untranslated('ParticleEmitterClass::Get_Outwards_Vel') }
-  Get_Velocity_Inherit(): number { return untranslated('ParticleEmitterClass::Get_Velocity_Inherit') }
-  Get_Shader(): ShaderClass { return untranslated('ParticleEmitterClass::Get_Shader') }
-  Get_Color_Key_Frames(colors: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Color_Key_Frames') }
-  Get_Opacity_Key_Frames(opacities: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Opacity_Key_Frames') }
-  Get_Size_Key_Frames(sizes: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Size_Key_Frames') }
-  Get_Rotation_Key_Frames(rotations: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Rotation_Key_Frames') }
-  Get_Frame_Key_Frames(frames: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Frame_Key_Frames') }
-  Get_Blur_Time_Key_Frames(blurtimes: Ref<unknown>): void { return untranslated('ParticleEmitterClass::Get_Blur_Time_Key_Frames') }
-  Get_Initial_Orientation_Random(): number { return untranslated('ParticleEmitterClass::Get_Initial_Orientation_Random') }
-  Get_Line_Texture_Mapping_Mode(): number { return untranslated('ParticleEmitterClass::Get_Line_Texture_Mapping_Mode') }
-  Is_Merge_Intersections(): number { return untranslated('ParticleEmitterClass::Is_Merge_Intersections') }
-  Is_Freeze_Random(): number { return untranslated('ParticleEmitterClass::Is_Freeze_Random') }
-  Is_Sorting_Disabled(): number { return untranslated('ParticleEmitterClass::Is_Sorting_Disabled') }
-  Are_End_Caps_Enabled(): number { return untranslated('ParticleEmitterClass::Are_End_Caps_Enabled') }
-  Get_Subdivision_Level(): number { return untranslated('ParticleEmitterClass::Get_Subdivision_Level') }
-  Get_Noise_Amplitude(): number { return untranslated('ParticleEmitterClass::Get_Noise_Amplitude') }
-  Get_Merge_Abort_Factor(): number { return untranslated('ParticleEmitterClass::Get_Merge_Abort_Factor') }
-  Get_Texture_Tile_Factor(): number { return untranslated('ParticleEmitterClass::Get_Texture_Tile_Factor') }
-  Get_UV_Offset_Rate(): Vector2 { return untranslated('ParticleEmitterClass::Get_UV_Offset_Rate') }
-  Update_On_Visibilty(): void { return untranslated('ParticleEmitterClass::Update_On_Visibilty') }
-  override Update_Cached_Bounding_Volumes(): void { return untranslated('ParticleEmitterClass::Update_Cached_Bounding_Volumes') }
-  Create_New_Particles(curr_quat: Quaternion, curr_orig: Vector3): void { return untranslated('ParticleEmitterClass::Create_New_Particles') }
-  Initialize_Particle(newpart: NewParticleStruct | null, age: number, quat: Quaternion, orig: Vector3): void { return untranslated('ParticleEmitterClass::Initialize_Particle') }
-  override Clone(): RenderObjClass { return untranslated('ParticleEmitterClass::Clone') }
-  override Render(_rinfo: RenderInfoClass): void { return untranslated('ParticleEmitterClass::Render') }
+  private readonly Definition: ParticleEmitterDefClass
+  private NameString: string
+  /** Emission rate (1/milliseconds). */
+  private readonly EmitRate: number
+  /** Burst size (how many particles in each emission). */
+  private readonly BurstSize: number
+  private readonly PosRand: Vector3Randomizer
+  /** In world units for each millisecond, as all velocities here */
+  private readonly BaseVel: Vector3
+  private readonly VelRand: Vector3Randomizer
+  /** Size of outwards velocity. */
+  private OutwardVel: number
+  /** Affects emitter vel. inherited by particles. */
+  private readonly VelInheritFactor: number
+  /** Millisecond emitter remainder. */
+  private EmitRemain = 0
+  /** Previous quaternion and origin (for interpolation). */
+  private PrevQ: Quaternion
+  private readonly PrevOrig = new Vector3()
+  /** Is the emitter currently Active? */
+  private Active = false
+  /** Has it been rendered before? */
+  private FirstTime = true
+  /** Particles left to emit, and all of them; 0 is without end */
+  private ParticlesLeft: number
+  private readonly MaxParticles: number
+  /** Completed Emissions */
+  private IsComplete = false
+  private IsInScene = false
+  private readonly Buffer: ParticleBufferClass
+
+  constructor(src: ParticleEmitterDefClass | ParticleEmitterClass) {
+    super(src instanceof ParticleEmitterClass ? src : null)
+    const def = src instanceof ParticleEmitterClass ? src.Definition : src
+    this.Definition = def
+    this.NameString = def.Name
+    this.EmitRate = def.EmissionRate > 0 ? Math.trunc(1000 / def.EmissionRate) : 1000
+    this.BurstSize = def.BurstSize || 1
+    this.PosRand = def.CreationVolume.Clone()
+    this.BaseVel = def.Velocity.times(0.001)
+    this.VelRand = def.VelocityRandomizer.Clone()
+    this.VelRand.Scale(0.001)
+    this.OutwardVel = def.OutwardVel * 0.001
+    this.VelInheritFactor = def.VelInherit
+    this.PrevQ = Build_Quaternion(this.Transform)
+    this.ParticlesLeft = this.MaxParticles = Math.trunc(def.MaxEmissions)
+
+    // The maximum number of particles is determined by the emission rate, burst size and lifetime, and by the particle cap if there is one.
+    const max_age = def.Lifetime > 0 ? def.Lifetime : 1
+    let max_num = Math.trunc(this.BurstSize * def.EmissionRate * (max_age + 1))
+    if (this.MaxParticles > 0) max_num = Math.min(max_num, this.MaxParticles)
+    this.Buffer = new ParticleBufferClass(this, def, Math.max(max_num, 2), max_age)
+
+    if (src instanceof ParticleEmitterClass) {
+      this.NameString = src.NameString
+      this.Active = true // default to on
+    }
+  }
+
+  override destroy(): void {
+    this.Buffer.Emitter_Is_Dead()
+    super.destroy()
+  }
+
+  Clone(): RenderObjClass { return new ParticleEmitterClass(this) }
+  override Class_ID(): number { return RenderObjClass_CLASSID_PARTICLEEMITTER }
+  override Get_Name(): string { return this.NameString }
+  override Set_Name(pname: string): void { this.NameString = pname }
+  Render(_rinfo: RenderInfoClass): void {}
+
+  /** calling Start will cause all internal counters to reset */
+  override Restart(): void { this.Start() }
+
+  override Notify_Added(scene: SceneClass | null): void {
+    super.Notify_Added(scene)
+    scene!.Register(this, SceneClass_RegType.ON_FRAME_UPDATE)
+    if (!this.FirstTime) this.Active = true
+    this.IsInScene = true
+  }
+  override Notify_Removed(scene: SceneClass | null): void {
+    scene!.Unregister(this, SceneClass_RegType.ON_FRAME_UPDATE)
+    super.Notify_Removed(scene)
+    this.Active = false
+    this.IsInScene = false
+  }
+
+  /** Scales the size of all particles and effects positions/velocities of particles emitted after the Scale() call (but not before) */
+  override Scale(scale: number): void {
+    this.PosRand.Scale(scale)
+    this.BaseVel.timesEquals(scale)
+    this.VelRand.Scale(scale)
+    this.OutwardVel *= scale
+    this.Buffer.Scale(scale)
+  }
+
+  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void {
+    sphere.Center.Set(0, 0, 0)
+    sphere.Radius = 0
+  }
+  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void {
+    box.Center.Set(0, 0, 0)
+    box.Extent.Set(0, 0, 0)
+  }
+
+  override Set_Hidden(onoff: boolean): void {
+    super.Set_Hidden(onoff)
+    this.Update_On_Visibilty()
+  }
+  override Set_Visible(onoff: boolean): void {
+    super.Set_Visible(onoff)
+    this.Update_On_Visibilty()
+  }
+  override Set_Animation_Hidden(onoff: boolean): void {
+    super.Set_Animation_Hidden(onoff)
+    this.Update_On_Visibilty()
+  }
+  override Set_Force_Visible(onoff: boolean): void {
+    super.Set_Force_Visible(onoff)
+    this.Update_On_Visibilty()
+  }
+  override Set_LOD_Bias(bias: number): void { this.Buffer.Set_LOD_Bias(bias) }
+
+  /** Simply start or stop the emission based on the visibility state of the emitter. */
+  private Update_On_Visibilty(): void {
+    const seen = this.Is_Not_Hidden_At_All()
+    if (seen && !this.Active && this.IsInScene) this.Start()
+    else if (!seen && this.Active) this.Stop()
+  }
+
+  private Remember_Transform(): void {
+    this.PrevQ = Build_Quaternion(this.Get_Transform())
+    this.Transform.Get_Translation(this.PrevOrig)
+  }
+
+  Start(): void {
+    // Note: This flag needs to be set first thing, otherwise getting the transform may in turn call this function.
+    this.Active = true
+    this.Remember_Transform()
+    if (this.IsComplete) {
+      this.ParticlesLeft = this.MaxParticles
+      this.IsComplete = false
+    }
+  }
+  Stop(): void { this.Active = false }
+  Is_Stopped(): boolean { return !this.Active }
+  override Is_Complete(): boolean { return this.IsComplete }
+
+  /** Put particle buffer in scene if this is the first time */
+  override On_Frame_Update(): void {
+    if (this.Active && !this.IsComplete && this.FirstTime) {
+      if (!this.Scene) return
+      this.Buffer.Add(this.Scene)
+      this.Remember_Transform()
+      this.FirstTime = false
+    }
+    // An emitter that is done takes itself out of the scene.
+    if (this.IsComplete) this.Scene?.Register(this, SceneClass_RegType.RELEASE)
+  }
+
+  /** Emit particles (put in particle buffer). This is called by the particle buffer's On_Frame_Update() function to avoid order dependence. */
+  Emit(): void {
+    if (this.Active && !this.IsComplete) {
+      const curr_quat = Build_Quaternion(this.Get_Transform())
+      this.Transform.Get_Translation(curr_orig)
+      this.Create_New_Particles(curr_quat)
+    }
+    this.Remember_Transform()
+  }
+
+  /**
+   * Creation location and velocity are in local coordinates, so new particles need to be transformed into worldspace. It is important to get the correct transform at the
+   * exact time of particle creation (for frame-rate independence), so it is interpolated between the transforms at the beginning and end of the current frame.
+   */
+  private Create_New_Particles(curr_quat: Quaternion): void {
+    // The time remaining in the previous interval when the last particle was emitted is added to the size of the current frame.
+    let frametime = WW3D.Get_Frame_Time()
+
+    // Since the particles are written into a wraparound buffer, we can take the time modulo the time it takes to fill up the entire buffer with new particles.
+    if (frametime > 100 * this.EmitRate) {
+      const buf_size = this.Buffer.Get_Buffer_Size()
+      const cycle_time = this.EmitRate * (buf_size / greatest_common_divisor(buf_size, this.BurstSize))
+      frametime = cycle_time > 1 ? frametime % cycle_time : 1
+    }
+    if (frametime === 0) return // The C++ divides by it.
+    this.EmitRemain += frametime
+
+    // The interpolation factor (0: start of interval: 1: end of interval). Possibly negative at this point, but after the delta is added to it, it will be positive.
+    let alpha = 1 - this.EmitRemain / frametime
+    const d_alpha = this.EmitRate / frametime
+    Slerp_Setup(this.PrevQ, curr_quat, slerp_info)
+
+    // Find the velocity of the emitter (for velocity inheritance).
+    Vector3.Subtract(curr_orig, this.PrevOrig, InheritedWorldSpaceEmitterVel)
+    InheritedWorldSpaceEmitterVel.timesEquals(this.VelInheritFactor / frametime)
+
+    while (this.EmitRemain > this.EmitRate) {
+      this.EmitRemain -= this.EmitRate
+      alpha += d_alpha
+      const quat = Cached_Slerp(this.PrevQ, curr_quat, alpha, slerp_info)
+      Vector3.Lerp(this.PrevOrig, curr_orig, alpha, orig)
+
+      let burst_size = this.BurstSize
+      if (this.ParticlesLeft > 0) {
+        // if we are counting, count and if done stop
+        burst_size = Math.min(burst_size, this.ParticlesLeft)
+        this.ParticlesLeft -= burst_size
+        if (this.ParticlesLeft <= 0) this.IsComplete = true
+      }
+      const timestamp = WW3D.Get_Sync_Time() - this.EmitRemain
+      for (let i = 0; i < burst_size; i++) this.Initialize_Particle(this.Buffer.Add_Uninitialized_New_Particle(), timestamp, quat)
+      if (this.IsComplete) break
+    }
+  }
+
+  private Initialize_Particle(newpart: NewParticleStruct, timestamp: number, quat: Quaternion): void {
+    newpart.TimeStamp = timestamp
+
+    // Set starting (random) local position, and transform it to worldspace, using the transform at moment of particle creation.
+    this.PosRand.Get_Vector(rand_pos)
+    quat.Rotate_Vector(rand_pos, newpart.Position).plusEquals(orig)
+
+    // Set (random) local velocity.
+    this.VelRand.Get_Vector(rand_vel)
+    if (this.OutwardVel) {
+      // Find vector pointing outwards (from origin to creation position)
+      const length = rand_pos.Length()
+      if (length) rand_vel.plusEquals(rand_pos.timesEquals(this.OutwardVel / length))
+      else rand_vel.X += this.OutwardVel
+    }
+    rand_vel.plusEquals(this.BaseVel)
+    // Rotate velocity to worldspace and add emitter's inherited velocity.
+    quat.Rotate_Vector(rand_vel, newpart.Velocity).plusEquals(InheritedWorldSpaceEmitterVel)
+  }
 }
