@@ -7,6 +7,8 @@ import type { Link } from './link.ts'
 /** `time` is in milliseconds since 1970, for the clocks of the page and of the worker began at different times. */
 export type InputMessage =
   | { kind: 'key'; key: number; isDown: boolean }
+  /** The window has lost the keys. */
+  | { kind: 'leave' }
   | { kind: 'text'; text: string; time: number }
   | { kind: 'composition'; text: string }
   | { kind: 'move'; x: number; y: number; time: number }
@@ -72,10 +74,14 @@ class Wheel {
     const passed = event.timeStamp - this.last
     this.last = event.timeStamp
     const isInPixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL
-    const delta = (event as { wheelDeltaY?: number }).wheelDeltaY ?? event.deltaY * (isInPixels ? -3 : -40)
+    // With shift held many browsers turn a wheel into a sideways one.
+    const isTurned = event.shiftKey && event.deltaY === 0
+    const { wheelDeltaX, wheelDeltaY } = event as { wheelDeltaX?: number; wheelDeltaY?: number }
+    const way = isTurned ? event.deltaX : event.deltaY
+    const delta = (isTurned ? wheelDeltaX : wheelDeltaY) ?? way * (isInPixels ? -3 : -40)
     if (delta === 0) return 0
     if (passed >= LIFTED || Math.sign(delta) !== Math.sign(this.rest)) this.rest = 0
-    if (passed >= ALONE && Math.abs(delta) < NOTCH && Math.abs(event.deltaY) >= CLICK) {
+    if (passed >= ALONE && Math.abs(delta) < NOTCH && Math.abs(way) >= CLICK) {
       this.rest = 0
       return Math.sign(delta)
     }
@@ -265,9 +271,10 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
     if (notches !== 0) send({ kind: 'wheel', notches, x, y, time: timeOf(event) })
   }
 
-  /** Who leaves the window lets go of everything, or it would stay down. The keys are forgotten in WndProc, with WM_KILLFOCUS. */
+  /** Who leaves the window lets go of everything, or it would stay down. WndProc forgets the keys that the engine knows of, with WM_KILLFOCUS, and the worker those that it has not fetched yet. */
   const leave = (event: Event): void => {
     down.clear()
+    send({ kind: 'leave' })
     hold(x, y)
     for (const button of held.values()) send({ kind: 'button', button, action: 'up', x, y, time: timeOf(event) })
     held.clear()

@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: Keyboard.h and Keyboard.cpp.
 //
 // Two repairs of the reference are in here. A key gets the shift, control and alt that are held when it is its turn, and not those at the end of the frame. And resetKeys lets go of
-// shift, control and alt with a message, or the game stays in its mode for waypoints when alt and tab lead to another window.
+// shift, control and alt with a message, or the game stays in its mode for waypoints when alt and tab lead to another window. Here it does so for the arrows too, or the view scrolls on.
 
 import {
   G, GameIsAlpha, type GameMessage, GameMessage_Type, KEY_STATE_AUTOREPEAT, KEY_STATE_CAPSLOCK, KEY_STATE_DOWN, KEY_STATE_LALT, KEY_STATE_LCONTROL, KEY_STATE_LSHIFT, KEY_STATE_NONE, KEY_STATE_RALT,
@@ -291,9 +291,9 @@ export abstract class Keyboard extends SubsystemInterface {
     if (this.getCapsState()) this.m_modifiers |= KEY_STATE_CAPSLOCK
   }
 
-  /** Of the reference. */
+  /** Of the reference, for the keys that the game does something with as long as they are held. */
   emitModifierKeyUps(): void {
-    for (const key of [KeyDefType.KEY_LCTRL, KeyDefType.KEY_RCTRL, KeyDefType.KEY_LSHIFT, KeyDefType.KEY_RSHIFT, KeyDefType.KEY_LALT, KeyDefType.KEY_RALT]) {
+    for (const key of [K.KEY_LCTRL, K.KEY_RCTRL, K.KEY_LSHIFT, K.KEY_RSHIFT, K.KEY_LALT, K.KEY_RALT, K.KEY_UP, K.KEY_DOWN, K.KEY_LEFT, K.KEY_RIGHT]) {
       if (this.m_keyStatus[key]!.state & KEY_STATE_DOWN) {
         const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_RAW_KEY_UP)
         msg.appendIntegerArgument(key)

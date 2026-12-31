@@ -22,6 +22,9 @@ class KeyboardDevice implements IDirectInputDevice8 {
     if (this.data.length < KEYBOARD_BUFFER_SIZE) this.data.push({ key, isDown })
   }
 
+  /** Nobody hears how the keys that are down go up again. */
+  forget(): void { this.data.length = 0 }
+
   Acquire(): number {
     if (!WinMainFile.isWinMainActive) {
       this.isAcquired = false
@@ -98,6 +101,7 @@ export function startInput(link: Link): void {
 
   link.on<InputMessage>('input', message => {
     if (message.kind === 'key') return keyboard.add(message.key, message.isDown)
+    if (message.kind === 'leave') return keyboard.forget()
     if (message.kind === 'caps') return void (isCapsOn = message.isOn)
     if (message.kind === 'layout') {
       // Some browsers know it only a moment after the start.

@@ -3,7 +3,7 @@
  *
  *   node judge/input.ts <GeneralsMD/Code of the original> [frames] [seed]
  *
- * Keyboard.cpp gets the two repairs that the port takes over from the reference (see src/engine/keyboard.ts) before it is compiled.
+ * Keyboard.cpp gets the two repairs of the port (see src/engine/keyboard.ts) before it is compiled.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ for (const file of ['GameEngine/Include/GameClient/Mouse.h', 'GameEngine/Source/
     text = replace(text, /(\/\/ end else if\s*)index\+\+;/, '\nBitSet( m_keys[ index ].state, m_modifiers ); index++;')
     text = replace(text, 'KEY_STATE_DOWN | KEY_STATE_AUTOREPEAT;', 'KEY_STATE_DOWN | KEY_STATE_AUTOREPEAT | m_modifiers;')
     text = replace(text, /void Keyboard::resetKeys\( void \)\s*\{/, `void Keyboard::resetKeys( void ) {
-      for (int key : { KEY_LCTRL, KEY_RCTRL, KEY_LSHIFT, KEY_RSHIFT, KEY_LALT, KEY_RALT }) if (m_keyStatus[key].state & KEY_STATE_DOWN) {
+      for (int key : { KEY_LCTRL, KEY_RCTRL, KEY_LSHIFT, KEY_RSHIFT, KEY_LALT, KEY_RALT, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT }) if (m_keyStatus[key].state & KEY_STATE_DOWN) {
         GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_RAW_KEY_UP); msg->appendIntegerArgument(key); msg->appendIntegerArgument(KEY_STATE_UP);
       }`)
   }
