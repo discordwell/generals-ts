@@ -16,42 +16,194 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/CrateSystem.h. Take this line away when the file is translated.
 
-import { type FieldParse, INI, KindOfMaskType, Overridable, ScienceType, SubsystemInterface, VeterancyLevel, untranslated } from './all.ts'
+// Translated to TypeScript and changed: CrateSystem.cpp and CrateSystem.h.
+
+import {
+  type FieldParse, G, INI, INILoadType, KindOfMaskType, Overridable, ScienceType, SubsystemInterface, TheVeterancyNames, VeterancyLevel,
+} from './all.ts'
 
 export class crateCreationEntry {
   crateName: string = ''
   crateChance: number = 0
+
+  clone(): crateCreationEntry {
+    const entry = new crateCreationEntry()
+    entry.crateName = this.crateName
+    entry.crateChance = this.crateChance
+    return entry
+  }
 }
 
+/** A CrateTemplate is a ini defined set of conditions plus a ThingTemplate that is the Object containing the correct CrateCollide module. */
 export class CrateTemplate extends Overridable {
-  static TheCrateTemplateFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
   m_name: string = ''
+
+  /** Condition for random percentage chance of creating */
   m_creationChance: number = 0
-  m_veterancyLevel: VeterancyLevel = 0 as VeterancyLevel
-  m_killedByTypeKindof: KindOfMaskType = null as unknown as KindOfMaskType
-  m_killerScience: ScienceType = 0 as ScienceType
-  m_possibleCrates: (crateCreationEntry)[] = []
+  /** Condition specifing level of killed unit */
+  m_veterancyLevel: VeterancyLevel = VeterancyLevel.LEVEL_INVALID
+  /** Must be killed by something with all these bits set */
+  m_killedByTypeKindof: KindOfMaskType = new KindOfMaskType()
+  /** Must be killed by something posessing this science */
+  m_killerScience: ScienceType = ScienceType.SCIENCE_INVALID
+  /** CreationChance is for this CrateData to succeed, this list controls one-of-n crates created on success */
+  m_possibleCrates: crateCreationEntry[] = []
+  /** Design needs crates to be owned sometimes. */
   m_isOwnedByMaker: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Overridable>));  }
-  override destroy(): void { return untranslated('CrateTemplate::~CrateTemplate') }
-  setName(name: string): void { return untranslated('CrateTemplate::setName') }
-  getName(): string { return untranslated('CrateTemplate::getName') }
-  getFieldParse(): FieldParse | null { return untranslated('CrateTemplate::getFieldParse') }
-  static parseCrateCreationEntry(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('CrateTemplate::parseCrateCreationEntry') }
+
+  /** operator=, which copies m_nextOverride and m_isOverride too */
+  set(that: CrateTemplate): this {
+    this.m_nextOverride = that.m_nextOverride
+    this.m_isOverride = that.m_isOverride
+    this.m_name = that.m_name
+    this.m_creationChance = that.m_creationChance
+    this.m_veterancyLevel = that.m_veterancyLevel
+    this.m_killedByTypeKindof.assign(that.m_killedByTypeKindof)
+    this.m_killerScience = that.m_killerScience
+    this.m_possibleCrates = that.m_possibleCrates.map(entry => entry.clone())
+    this.m_isOwnedByMaker = that.m_isOwnedByMaker
+    return this
+  }
+
+  override destroy(): void {
+    this.m_possibleCrates.length = 0
+    super.destroy()
+  }
+
+  setName(name: string): void { this.m_name = name }
+  getName(): string { return this.m_name }
+
+  getFieldParse(): readonly FieldParse<CrateTemplate>[] { return CrateTemplate.TheCrateTemplateFieldParseTable }
+
+  static parseCrateCreationEntry(ini: INI, self: CrateTemplate, store: unknown, userData: unknown): void {
+    const crateName = ini.getNextToken()
+
+    const crateValue = INI.scanReal(ini.getNextToken())
+
+    const newEntry = new crateCreationEntry()
+    newEntry.crateName = crateName
+    newEntry.crateChance = crateValue
+
+    self.m_possibleCrates.push(newEntry)
+  }
+
+  /** the parse table for INI definition */
+  static readonly TheCrateTemplateFieldParseTable: readonly FieldParse<CrateTemplate>[] = [
+    ['CreationChance', INI.parseReal, null, 'm_creationChance'],
+    ['VeterancyLevel', INI.parseIndexList, TheVeterancyNames, 'm_veterancyLevel'],
+    ['KilledByType', KindOfMaskType.parseFromINI, null, 'm_killedByTypeKindof'],
+    ['CrateObject', CrateTemplate.parseCrateCreationEntry, null, 0],
+    ['KillerScience', INI.parseScience, null, 'm_killerScience'],
+    ['OwnedByMaker', INI.parseBool, null, 'm_isOwnedByMaker'],
+    [null, null, null, 0],
+  ]
 }
 
+/** System responsible for Crates as code objects - ini, new/delete etc */
 export class CrateSystem extends SubsystemInterface {
   m_crateTemplateVector: (CrateTemplate | null)[] = []
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('CrateSystem::~CrateSystem') }
-  override init(): void { return untranslated('CrateSystem::init') }
-  override reset(): void { return untranslated('CrateSystem::reset') }
-  override update(): void { return untranslated('CrateSystem::update') }
-  findCrateTemplate(name: string): CrateTemplate | null { return untranslated('CrateSystem::findCrateTemplate') }
-  friend_findCrateTemplate(name: string): CrateTemplate | null { return untranslated('CrateSystem::friend_findCrateTemplate') }
-  newCrateTemplate(name: string): CrateTemplate | null { return untranslated('CrateSystem::newCrateTemplate') }
-  newCrateTemplateOverride(crateToOverride: CrateTemplate | null): CrateTemplate | null { return untranslated('CrateSystem::newCrateTemplateOverride') }
-  static parseCrateTemplateDefinition(ini: INI | null): void { return untranslated('CrateSystem::parseCrateTemplateDefinition') }
+
+  override destroy(): void {
+    for (const currentTemplate of this.m_crateTemplateVector) {
+      if (currentTemplate) currentTemplate.destroy()
+    }
+    this.m_crateTemplateVector.length = 0
+    super.destroy()
+  }
+
+  override init(): void {
+    this.reset()
+  }
+
+  override reset(): void {
+    // clean up overrides
+    for (let it = 0; it !== this.m_crateTemplateVector.length;) {
+      const currentTemplate = this.m_crateTemplateVector[it]!
+      if (currentTemplate) {
+        const tempCrateTemplate = currentTemplate.deleteOverrides()
+        if (!tempCrateTemplate) {
+          // base dude was an override - kill it from the vector
+          this.m_crateTemplateVector.splice(it, 1)
+        } else {
+          ++it
+        }
+      } else {
+        this.m_crateTemplateVector.splice(it, 1)
+      }
+    }
+  }
+
+  override update(): void {}
+
+  static parseCrateTemplateDefinition(ini: INI): void {
+    // read the crateTemplate name
+    const name = ini.getNextToken()
+
+    let crateTemplate = G.TheCrateSystem!.friend_findCrateTemplate(name)
+    if (crateTemplate === null) {
+      crateTemplate = G.TheCrateSystem!.newCrateTemplate(name)
+
+      if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
+        crateTemplate!.markAsOverride()
+      }
+    } else if (ini.getLoadType() !== INILoadType.INI_LOAD_CREATE_OVERRIDES) {
+      // A duplicate: the lines that follow go into the crate that is there.
+    } else {
+      crateTemplate = G.TheCrateSystem!.newCrateTemplateOverride(crateTemplate)
+    }
+
+    // parse the ini weapon definition
+    ini.initFromINI(crateTemplate, crateTemplate!.getFieldParse())
+  }
+
+  newCrateTemplate(name: string): CrateTemplate | null {
+    // sanity
+    if (name === '') return null
+
+    // allocate a new weapon
+    const ct = new CrateTemplate()
+
+    // if the default template is present, get it and copy over any data to the new template
+    const defaultCT = this.findCrateTemplate('DefaultCrate')
+    if (defaultCT) {
+      ct.set(defaultCT)
+    }
+
+    ct.setName(name)
+    this.m_crateTemplateVector.push(ct)
+
+    return ct
+  }
+
+  newCrateTemplateOverride(crateToOverride: CrateTemplate | null): CrateTemplate | null {
+    if (!crateToOverride) {
+      return null
+    }
+
+    const newOverride = new CrateTemplate()
+    newOverride.set(crateToOverride)
+
+    newOverride.markAsOverride()
+
+    crateToOverride.setNextOverride(newOverride)
+    return newOverride
+  }
+
+  findCrateTemplate(name: string): CrateTemplate | null {
+    // search weapon list for name
+    for (let i = 0; i < this.m_crateTemplateVector.length; i++) {
+      if (this.m_crateTemplateVector[i]!.getName() === name) return this.m_crateTemplateVector[i]!.getFinalOverride() as CrateTemplate
+    }
+
+    return null
+  }
+
+  friend_findCrateTemplate(name: string): CrateTemplate | null {
+    // search weapon list for name
+    for (let i = 0; i < this.m_crateTemplateVector.length; i++) {
+      if (this.m_crateTemplateVector[i]!.getName() === name) return this.m_crateTemplateVector[i]!.getFinalOverride() as CrateTemplate
+    }
+    return null
+  }
 }
