@@ -39,7 +39,7 @@ function frameToSleepTime(frame1: number, frame2: number = FOREVER, frame3: numb
   if (frame1 > frame4) frame1 = frame4
   const now = G.TheGameLogic!.getFrame()
   if (frame1 > now) {
-    return STATE_SLEEP((frame1 - now) | 0)
+    return STATE_SLEEP((frame1 - now) >>> 0)
   } else {
     // ignore times that are in the past, since this can frequently happen
     return STATE_CONTINUE
@@ -98,14 +98,13 @@ export class TurretStateMachine extends StateMachine {
 
   /** The state itself is not saved: a turret that is loaded begins in its default state, as in the original. */
   override xfer(xfer: Xfer): void {
-    xferVersionOnly(xfer)
+    xferVersion1(xfer)
   }
 
   override loadPostProcess(): void {}
 }
 
-/** What the xfer of a class without anything to save does. */
-function xferVersionOnly(xfer: Xfer): void {
+function xferVersion1(xfer: Xfer): void {
   const cv = 1
   xfer.xferVersion(ref<number>(cv), cv)
 }
@@ -123,11 +122,7 @@ export class TurretAIIdleState extends TurretState {
   override crc(xfer: Xfer): void {}
 
   override xfer(xfer: Xfer): void {
-    // version
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    xfer.xferVersion(version, currentVersion)
-
+    xferVersion1(xfer)
     xfer.xferUnsignedInt(refTo(this, 'm_nextIdleScan'))
   }
 
@@ -174,11 +169,7 @@ export class TurretAIIdleScanState extends TurretState {
   override crc(xfer: Xfer): void {}
 
   override xfer(xfer: Xfer): void {
-    // version
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    xfer.xferVersion(version, currentVersion)
-
+    xferVersion1(xfer)
     xfer.xferReal(refTo(this, 'm_desiredAngle'))
   }
 
@@ -225,7 +216,7 @@ export class TurretAIAimTurretState extends TurretState {
   constructor(machine: TurretStateMachine | null) { super(machine, 'TurretAIAimTurretState') }
 
   override crc(xfer: Xfer): void {}
-  override xfer(xfer: Xfer): void { xferVersionOnly(xfer) }
+  override xfer(xfer: Xfer): void { xferVersion1(xfer) }
   override loadPostProcess(): void {}
 
   override onEnter(): StateReturnType {
@@ -408,7 +399,7 @@ export class TurretAIRecenterTurretState extends TurretState {
   constructor(machine: TurretStateMachine | null) { super(machine, 'TurretAIRecenterTurretState') }
 
   override crc(xfer: Xfer): void {}
-  override xfer(xfer: Xfer): void { xferVersionOnly(xfer) }
+  override xfer(xfer: Xfer): void { xferVersion1(xfer) }
   override loadPostProcess(): void {}
 
   override onEnter(): StateReturnType { return STATE_CONTINUE }
@@ -440,11 +431,7 @@ export class TurretAIHoldTurretState extends TurretState {
   override crc(xfer: Xfer): void {}
 
   override xfer(xfer: Xfer): void {
-    // version
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    xfer.xferVersion(version, currentVersion)
-
+    xferVersion1(xfer)
     xfer.xferUnsignedInt(refTo(this, 'm_timestamp'))
   }
 
