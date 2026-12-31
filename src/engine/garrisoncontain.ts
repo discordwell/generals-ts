@@ -22,7 +22,7 @@ import {
   BodyDamageType, CommandSourceType, Coord2D, Coord3D, Cos, DamageInfo, DamageType, DeathType, DisabledType, type Drawable, DrawableID, EvacDisposition, type ExitDoorType, type FieldParse,
   FindPositionFlags, FindPositionOptions, G, GameLogicRandomValueReal, GarrisonContain_GARRISON_INDEX_INVALID, GarrisonContain_GARRISON_POINT_DAMAGED, GarrisonContain_GARRISON_POINT_PRISTINE,
   GarrisonContain_GARRISON_POINT_REALLY_DAMAGED, GarrisonContain_MAX_GARRISON_POINTS, GarrisonContain_MAX_GARRISON_POINT_CONDITIONS, GarrisonContain_SEARCH_FOR_REMOVE, INI, KindOfType,
-  LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
+  LOGICFRAMES_PER_SECOND, Large, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
   type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PathfindLayerEnum, type Player, Relationship, Sin, StaticNameKey, TEAM_ID_INVALID, type Team, type Thing, type ThingTemplate,
   TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS,
 } from './all.ts'
@@ -650,7 +650,7 @@ export class GarrisonContain extends OpenContain {
     if (this.isEnclosingContainerFor(null) === false) {
       // enforce that everybody stays at their pre-assigned space
       this.positionObjectsAtStationGarrisonPoints()
-    } else {
+    } else if (!Large.on || this.m_garrisonPointsInUse > 0 || this.getContainList().length > 0) { // the original looks at each empty house of a town as well, with the same result
       // are there any objects at the garrison points who now need to go back to the center of the structure
       this.removeInvalidObjectsFromGarrisonPoints()
       // are there any objects in the center that have now obtained targets and need to move to
