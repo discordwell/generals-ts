@@ -20,7 +20,7 @@
 // The open list is the heap of the reference, which gives the cells in the same order as Electronic Arts' sorted list. The reference's repair of crashes is here too:
 // where the original would read the info of a cell that has none, the pathfinder starts over with `s_useFixedPathfinding`.
 
-import { BodyDamageType, Bridge, Coord2D, Coord3D, G, ICoord2D, IRegion2D, type Int, KindOfType, Locomotor, LocomotorSet, LocomotorSurfaceType, MAX_WALL_PIECES, Object, ObjectID, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, Path_MAX_CPOP, PathfindCell_CellFlags, PathfindCell_CellType, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, REAL_TO_INT, REAL_TO_INT_FLOOR, type Ref, Snapshot, Sqrt, Weapon, Xfer, XferMode, XferType, ref, refTo, sqr, untranslated } from './all.ts'
+import { BodyDamageType, Bridge, BridgeInfo, Coord2D, Coord3D, Cos, CrushSquishTestType, DamageInfo, DamageType, DeathType, G, GeometryType, HUGE_DAMAGE_AMOUNT, ICoord2D, IRegion2D, type Int, KindOfType, LAYER_Z_CLOSE_ENOUGH_F, Locomotor, LocomotorSet, LocomotorSurfaceType, MAX_WALL_PIECES, NO_SURFACES, Object, ObjectID, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, Path_MAX_CPOP, PathfindCell_CellFlags, PathfindCell_CellType, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, type Ref, Region2D, Region3D, Relationship, Sin, Snapshot, Sqrt, Weapon, Xfer, XferMode, XferType, ref, refTo, sqr, toInt, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -1769,6 +1769,31 @@ function applyBlockZone(targetCell: PathfindCell, sourceCell: PathfindCell, zone
   resolveBlockZones(srcZone, targetZone, zoneEquivalency, sizeOfZE)
 }
 
+/** new PathfindCell[count] */
+function newCells(count: number): PathfindCell[] {
+  const cells: PathfindCell[] = []
+  for (let i = 0; i < count; i++) cells.push(new PathfindCell())
+  return cells
+}
+
+/** The matrix that points into a block of cells: `rows[x][y]`. */
+function rowsOfCells(cells: PathfindCell[], width: number, height: number): PathfindCell[][] {
+  const rows: PathfindCell[][] = []
+  for (let i = 0; i < width; i++) rows.push(cells.slice(i * height, (i + 1) * height))
+  return rows
+}
+
+/** delete []: the last one goes first. */
+function destroyCells(cells: PathfindCell[]): void {
+  for (let i = cells.length - 1; i >= 0; i--) cells[i].destroy()
+}
+
+// Used again and again, so that no garbage arises: the corners of a cell while it is classified.
+const cellTopLeft = new Coord3D()
+const cellBottomRight = new Coord3D()
+const cellCorner = new Coord3D()
+const cellRegion = new Region2D()
+
 export class PathfindLayer {
   m_blockOfMapCells: PathfindCell[] | null = null
   m_layerCells: PathfindCell[][] | null = null
@@ -1782,28 +1807,414 @@ export class PathfindLayer {
   m_zone: number = 0
   m_bridge: Bridge | null = null
   m_destroyed: boolean = false
-  constructor() {  }
-  destroy(): void { return untranslated('PathfindLayer::~PathfindLayer') }
-  reset(): void { return untranslated('PathfindLayer::reset') }
-  init(theBridge: Bridge | null, layer: PathfindLayerEnum): boolean { return untranslated('PathfindLayer::init') }
-  allocateCells(extent: IRegion2D | null): void { return untranslated('PathfindLayer::allocateCells') }
-  allocateCellsForWallLayer(extent: IRegion2D | null, wallPieces: ObjectID | null, numPieces: number): void { return untranslated('PathfindLayer::allocateCellsForWallLayer') }
-  classifyCells(): void { return untranslated('PathfindLayer::classifyCells') }
-  classifyWallCells(wallPieces: ObjectID | null, numPieces: number): void { return untranslated('PathfindLayer::classifyWallCells') }
-  setDestroyed(destroyed: boolean): boolean { return untranslated('PathfindLayer::setDestroyed') }
-  isUnused(): boolean { return untranslated('PathfindLayer::isUnused') }
+  constructor() {
+    this.m_startCell.x = -1
+    this.m_startCell.y = -1
+    this.m_endCell.x = -1
+    this.m_endCell.y = -1
+  }
+  destroy(): void {
+    this.reset()
+  }
+  reset(): void {
+    this.m_bridge = null
+    if (this.m_layerCells) {
+      for (let i = 0; i < this.m_width; i++) {
+        for (let j = 0; j < this.m_height; j++) {
+          this.m_layerCells[i][j].reset()
+        }
+      }
+      this.m_layerCells = null
+    }
+    if (this.m_blockOfMapCells) {
+      destroyCells(this.m_blockOfMapCells)
+      this.m_blockOfMapCells = null
+    }
+    this.m_width = 0
+    this.m_height = 0
+    this.m_xOrigin = 0
+    this.m_yOrigin = 0
+    this.m_startCell.x = -1
+    this.m_startCell.y = -1
+    this.m_endCell.x = -1
+    this.m_endCell.y = -1
+    this.m_layer = PathfindLayerEnum.LAYER_GROUND
+  }
+  /** Sets the bridge & layer number for a layer. */
+  init(theBridge: Bridge | null, layer: PathfindLayerEnum): boolean {
+    if (this.m_bridge !== null) return false
+    this.m_bridge = theBridge
+    this.m_layer = layer
+    this.m_destroyed = false
+    return true
+  }
+  /** Allocates the pathfind cells for the bridge layer. */
+  allocateCells(extent: IRegion2D): void {
+    if (this.m_bridge === null) return
+    this.allocateCellsWithin(extent, this.m_bridge.getBounds()!)
+  }
+  /** Allocates the pathfind cells for the wall bridge layer. */
+  allocateCellsForWallLayer(extent: IRegion2D, wallPieces: ObjectID[], numPieces: number): void {
+    if (this.m_layer !== PathfindLayerEnum.LAYER_WALL) return
+    const bridgeBounds = new Region2D() // stays 0 when no piece is left
+
+    let first = true
+    for (let i = 0; i < numPieces; i++) {
+      const obj = G.TheGameLogic!.findObjectByID(wallPieces[i])
+      const objBounds = new Region2D()
+      if (obj === null) continue
+      obj.getGeometryInfo().get2DBounds(obj.getPosition()!, obj.getOrientation(), objBounds)
+      if (first) {
+        bridgeBounds.set(objBounds)
+        first = false
+      } else {
+        if (bridgeBounds.lo.x > objBounds.lo.x) bridgeBounds.lo.x = objBounds.lo.x
+        if (bridgeBounds.lo.y > objBounds.lo.y) bridgeBounds.lo.y = objBounds.lo.y
+        if (bridgeBounds.hi.x < objBounds.hi.x) bridgeBounds.hi.x = objBounds.hi.x
+        if (bridgeBounds.hi.y < objBounds.hi.y) bridgeBounds.hi.y = objBounds.hi.y
+      }
+    }
+
+    this.allocateCellsWithin(extent, bridgeBounds)
+  }
+
+  /** The end of allocateCells and allocateCellsForWallLayer, which the C++ has twice. */
+  allocateCellsWithin(extent: IRegion2D, bridgeBounds: Region2D): void {
+    this.m_xOrigin = REAL_TO_INT_FLOOR(fround(fround(bridgeBounds.lo.x - toInt(PATHFIND_CELL_SIZE / 100)) / PATHFIND_CELL_SIZE))
+    this.m_yOrigin = REAL_TO_INT_FLOOR(fround(fround(bridgeBounds.lo.y - toInt(PATHFIND_CELL_SIZE / 100)) / PATHFIND_CELL_SIZE))
+    this.m_width = 0
+    this.m_height = 0
+    let maxX = REAL_TO_INT_CEIL(fround(fround(bridgeBounds.hi.x + toInt(PATHFIND_CELL_SIZE / 100)) / PATHFIND_CELL_SIZE))
+    let maxY = REAL_TO_INT_CEIL(fround(fround(bridgeBounds.hi.y + toInt(PATHFIND_CELL_SIZE / 100)) / PATHFIND_CELL_SIZE))
+    // Pad with 1 extra;
+    this.m_xOrigin--
+    this.m_yOrigin--
+    maxX++
+    maxY++
+
+    if (this.m_xOrigin < extent.lo.x) this.m_xOrigin = extent.lo.x
+    if (this.m_yOrigin < extent.lo.y) this.m_yOrigin = extent.lo.y
+    if (maxX > extent.hi.x) maxX = extent.hi.x
+    if (maxY > extent.hi.y) maxY = extent.hi.y
+    if (maxX <= this.m_xOrigin) return
+    if (maxY <= this.m_yOrigin) return
+    this.m_width = maxX - this.m_xOrigin
+    this.m_height = maxY - this.m_yOrigin
+
+    // Allocate cells.
+    this.m_blockOfMapCells = newCells(this.m_width * this.m_height)
+    this.m_layerCells = rowsOfCells(this.m_blockOfMapCells, this.m_width, this.m_height)
+  }
+  /** Classifies the pathfind cells for the bridge layer. */
+  classifyCells(): void {
+    this.m_startCell.x = -1
+    this.m_startCell.y = -1
+    this.m_endCell.x = -1
+    this.m_endCell.y = -1
+    for (let i = 0; i < this.m_width; i++) {
+      for (let j = 0; j < this.m_height; j++) {
+        const cell = this.m_layerCells![i][j]
+        cell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID)
+        cell.setLayer(this.m_layer)
+        this.classifyLayerMapCell(i + this.m_xOrigin, j + this.m_yOrigin, cell, this.m_bridge!)
+      }
+      const info = new BridgeInfo()
+      this.m_bridge!.getBridgeInfo(info)
+      const bridgeDir = info.to.clone()
+      bridgeDir.x = fround(bridgeDir.x - info.from.x)
+      bridgeDir.y = fround(bridgeDir.y - info.from.y)
+      bridgeDir.z = fround(bridgeDir.z - info.from.z)
+      bridgeDir.normalize()
+      bridgeDir.x = fround(bridgeDir.x * fround(PATHFIND_CELL_SIZE_F * fround(0.7)))
+      bridgeDir.y = fround(bridgeDir.y * fround(PATHFIND_CELL_SIZE_F * fround(0.7)))
+
+      this.m_startCell.x = REAL_TO_INT_FLOOR(fround(fround(info.from.x - bridgeDir.x) / PATHFIND_CELL_SIZE_F))
+      this.m_startCell.y = REAL_TO_INT_FLOOR(fround(fround(info.from.y - bridgeDir.y) / PATHFIND_CELL_SIZE_F))
+      this.m_endCell.x = REAL_TO_INT_FLOOR(fround(fround(info.to.x + bridgeDir.x) / PATHFIND_CELL_SIZE_F))
+      this.m_endCell.y = REAL_TO_INT_FLOOR(fround(fround(info.to.y + bridgeDir.y) / PATHFIND_CELL_SIZE_F))
+    }
+    if (this.m_destroyed) {
+      for (let i = 0; i < this.m_width; i++) {
+        for (let j = 0; j < this.m_height; j++) {
+          const cell = this.m_layerCells![i][j]
+          if (cell.getConnectLayer() === PathfindLayerEnum.LAYER_GROUND) {
+            const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i + this.m_xOrigin, j + this.m_yOrigin)
+            if (groundCell) {
+              groundCell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID) // disconnect it.
+            }
+          }
+          cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+        }
+      }
+    }
+  }
+  /** Classifies the pathfind cells for the wall bridge layer. */
+  classifyWallCells(wallPieces: ObjectID[], numPieces: number): void {
+    if (this.m_layer !== PathfindLayerEnum.LAYER_WALL) return
+    if (this.m_layerCells === null) return
+
+    for (let i = 0; i < this.m_width; i++) {
+      for (let j = 0; j < this.m_height; j++) {
+        const cell = this.m_layerCells[i][j]
+        cell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID)
+        cell.setLayer(this.m_layer)
+        this.classifyWallMapCell(i + this.m_xOrigin, j + this.m_yOrigin, cell, wallPieces, numPieces)
+        cell.setPinched(false)
+      }
+    }
+    if (this.m_destroyed) {
+      for (let i = 0; i < this.m_width; i++) {
+        for (let j = 0; j < this.m_height; j++) {
+          const cell = this.m_layerCells[i][j]
+          if (cell.getConnectLayer() === PathfindLayerEnum.LAYER_GROUND) {
+            const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i + this.m_xOrigin, j + this.m_yOrigin)
+            if (groundCell) {
+              groundCell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID) // disconnect it.
+            }
+          }
+          cell.setType(PathfindCell_CellType.CELL_IMPASSABLE)
+        }
+      }
+    }
+
+    // Tighten up 1 cell.
+    for (let i = 1; i < this.m_width - 1; i++) {
+      for (let j = 1; j < this.m_height - 1; j++) {
+        const cell = this.m_layerCells[i][j]
+        for (let k = i - 1; k < i + 2; k++) {
+          for (let l = j - 1; l < j + 2; l++) {
+            const adjacentCell = this.m_layerCells[k][l]
+            if (adjacentCell.getType() !== PathfindCell_CellType.CELL_CLEAR) {
+              cell.setPinched(true)
+            }
+          }
+        }
+      }
+    }
+    for (let i = 0; i < this.m_width; i++) {
+      for (let j = 0; j < this.m_height; j++) {
+        const cell = this.m_layerCells[i][j]
+        if (cell.getPinched() && cell.getType() === PathfindCell_CellType.CELL_CLEAR) {
+          cell.setType(PathfindCell_CellType.CELL_CLIFF)
+        }
+        cell.setPinched(false)
+      }
+    }
+  }
+  /** Relassifies the pathfind cells for the destroyed bridge layer. */
+  setDestroyed(destroyed: boolean): boolean {
+    if (destroyed === this.m_destroyed) return false
+
+    this.m_destroyed = destroyed
+    this.classifyCells()
+
+    return true
+  }
+  isUnused(): boolean {
+    // Special case - wall layer is built from not a bridge.  jba.
+    if (this.m_layer === PathfindLayerEnum.LAYER_WALL && this.m_width > 0) return false
+
+    if (this.m_bridge === null) return true
+    return false
+  }
   isDestroyed(): boolean { return this.m_destroyed }
-  getCell(x: number, y: number): PathfindCell | null { return untranslated('PathfindLayer::getCell') }
+  /** Return the cell at the index location. */
+  getCell(x: number, y: number): PathfindCell | null {
+    if (this.m_layerCells === null) {
+      return null
+    }
+    x -= this.m_xOrigin
+    y -= this.m_yOrigin
+    if (x < 0 || x >= this.m_width) return null
+    if (y < 0 || y >= this.m_height) return null
+    const cell = this.m_layerCells[x][y]
+    if (cell.getType() === PathfindCell_CellType.CELL_IMPASSABLE) {
+      return null // Impassable cells are ignored.
+    }
+    return cell
+  }
   getZone(): number { return this.m_zone }
   setZone(zone: number): void { this.m_zone = zone }
-  applyZone(): void { return untranslated('PathfindLayer::applyZone') }
+  /** Copies m_zone into the zone for all the member cells. */
+  applyZone(): void {
+    for (let i = 0; i < this.m_width; i++) {
+      for (let j = 0; j < this.m_height; j++) {
+        const cell = this.m_layerCells![i][j]
+        cell.setZone(this.m_zone)
+      }
+    }
+  }
   getStartCellIndex(start: ICoord2D | null): void { start!.set(this.m_startCell) }
   getEndCellIndex(end: ICoord2D | null): void { end!.set(this.m_endCell) }
-  getBridgeID(): ObjectID { return untranslated('PathfindLayer::getBridgeID') }
-  connectsZones(zm: PathfindZoneManager | null, locomotorSet: LocomotorSet, zone1: number, zone2: number): boolean { return untranslated('PathfindLayer::connectsZones') }
-  isPointOnWall(wallPieces: ObjectID | null, numPieces: number, pt: Coord3D | null): boolean { return untranslated('PathfindLayer::isPointOnWall') }
-  classifyLayerMapCell(i: number, j: number, cell: PathfindCell | null, theBridge: Bridge | null): void { return untranslated('PathfindLayer::classifyLayerMapCell') }
-  classifyWallMapCell(i: number, j: number, cell: PathfindCell | null, wallPieces: ObjectID | null, numPieces: number): void { return untranslated('PathfindLayer::classifyWallMapCell') }
+  /** Return the bridge's object id. */
+  getBridgeID(): ObjectID {
+    return this.m_bridge!.peekBridgeInfo()!.bridgeObjectID
+  }
+  /** Checks to see if a broken bridge connects 2 zones. */
+  connectsZones(zm: PathfindZoneManager, locoSet: LocomotorSet, zone1: number, zone2: number): boolean {
+    if (!this.m_destroyed) {
+      return false
+    }
+    let found1 = false
+    let found2 = false
+    for (let i = 0; i < this.m_width; i++) {
+      for (let j = 0; j < this.m_height; j++) {
+        const cell = this.m_layerCells![i][j]
+        if (cell.getConnectLayer() === PathfindLayerEnum.LAYER_GROUND) {
+          const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i + this.m_xOrigin, j + this.m_yOrigin)
+          if (groundCell) {
+            let zone = zm.getEffectiveZone(locoSet.getValidSurfaces(), true, groundCell.getZone())
+            zone = zm.getEffectiveTerrainZone(zone)
+            if (zone === zone1) found1 = true
+            if (zone === zone2) found2 = true
+          }
+        }
+      }
+    }
+    return found1 && found2
+  }
+  isPointOnWall(wallPieces: ObjectID[], numPieces: number, pt: Coord3D): boolean {
+    for (let i = 0; i < numPieces; i++) {
+      const obj = G.TheGameLogic!.findObjectByID(wallPieces[i])
+      if (obj === null) continue
+      const major = obj.getGeometryInfo().getMajorRadius()
+      const minor = (obj.getGeometryInfo().getGeomType() === GeometryType.GEOMETRY_SPHERE) ? obj.getGeometryInfo().getMajorRadius() : obj.getGeometryInfo().getMinorRadius()
+
+      const c = Cos(-obj.getOrientation())
+      const s = Sin(-obj.getOrientation())
+
+      // convert to a delta relative to rect ctr
+      const ptx = fround(pt.x - obj.getPosition()!.x)
+      const pty = fround(pt.y - obj.getPosition()!.y)
+
+      // inverse-rotate it to the right coord system
+      const ptx_new = Math.abs(fround(fround(ptx * c) - fround(pty * s)))
+      const pty_new = Math.abs(fround(fround(ptx * s) + fround(pty * c)))
+
+      if (ptx_new <= major && pty_new <= minor) {
+        return true
+      }
+    }
+    return false
+  }
+  /** Classify the given map cell as clear, or not, etc. */
+  classifyLayerMapCell(i: number, j: number, cell: PathfindCell, theBridge: Bridge): void {
+    const topLeftCorner = cellTopLeft
+    const bottomRightCorner = cellBottomRight
+
+    topLeftCorner.y = fround(j * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.y = fround(topLeftCorner.y + PATHFIND_CELL_SIZE_F)
+
+    topLeftCorner.x = fround(i * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.x = fround(topLeftCorner.x + PATHFIND_CELL_SIZE_F)
+
+    let bridgeCount = 0
+    const pt = cellCorner
+    if (theBridge.isPointOnBridge(topLeftCorner)) {
+      bridgeCount++
+    }
+    pt.set(topLeftCorner)
+    pt.y = bottomRightCorner.y
+    if (theBridge.isPointOnBridge(pt)) {
+      bridgeCount++
+    }
+    if (theBridge.isPointOnBridge(bottomRightCorner)) {
+      bridgeCount++
+    }
+    pt.set(topLeftCorner)
+    pt.x = bottomRightCorner.x
+    if (theBridge.isPointOnBridge(pt)) {
+      bridgeCount++
+    }
+    cell.reset()
+    cell.setLayer(this.m_layer)
+    cell.setType(PathfindCell_CellType.CELL_IMPASSABLE)
+    if (bridgeCount === 4) {
+      cell.setType(PathfindCell_CellType.CELL_CLEAR)
+    } else {
+      if (bridgeCount !== 0) {
+        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE) // it's off the bridge.
+      }
+
+      // check against the end lines.
+
+      const cellBounds = cellRegion
+      cellBounds.lo.x = topLeftCorner.x
+      cellBounds.lo.y = topLeftCorner.y
+      cellBounds.hi.x = bottomRightCorner.x
+      cellBounds.hi.y = bottomRightCorner.y
+
+      if (this.m_bridge!.isCellOnSide(cellBounds)) {
+        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+      } else {
+        if (this.m_bridge!.isCellOnEnd(cellBounds)) {
+          cell.setType(PathfindCell_CellType.CELL_CLEAR)
+        }
+        if (this.m_bridge!.isCellEntryPoint(cellBounds)) {
+          cell.setType(PathfindCell_CellType.CELL_CLEAR)
+          cell.setConnectLayer(PathfindLayerEnum.LAYER_GROUND)
+          const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)!
+          groundCell.setConnectLayer(cell.getLayer())
+        }
+      }
+    }
+    const center = pt.set(topLeftCorner)
+    center.x = fround(center.x + PATHFIND_CELL_SIZE / 2)
+    center.y = fround(center.y + PATHFIND_CELL_SIZE / 2)
+    if (cell.getType() !== PathfindCell_CellType.CELL_IMPASSABLE) {
+      if (!(cell.getConnectLayer() === PathfindLayerEnum.LAYER_GROUND)) {
+        // Check for bridge clearance.  If the ground isn't 1 pathfind cells below, mark impassable.
+        const groundHeight = G.TheTerrainLogic!.getLayerHeight(center.x, center.y, PathfindLayerEnum.LAYER_GROUND)
+        const bridgeHeight = theBridge.getBridgeHeight(center, null)
+        if (fround(groundHeight + LAYER_Z_CLOSE_ENOUGH_F) > bridgeHeight) {
+          const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i, j)!
+          if (!(groundCell.getType() === PathfindCell_CellType.CELL_OBSTACLE)) {
+            groundCell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE)
+          }
+        }
+      }
+    }
+  }
+  /** Classify the given map cell as clear, or not, etc. */
+  classifyWallMapCell(i: number, j: number, cell: PathfindCell, wallPieces: ObjectID[], numPieces: number): void {
+    const topLeftCorner = cellTopLeft
+    const bottomRightCorner = cellBottomRight
+
+    topLeftCorner.y = fround(j * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.y = fround(topLeftCorner.y + PATHFIND_CELL_SIZE_F)
+
+    topLeftCorner.x = fround(i * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.x = fround(topLeftCorner.x + PATHFIND_CELL_SIZE_F)
+
+    let bridgeCount = 0
+    const pt = cellCorner
+    if (this.isPointOnWall(wallPieces, numPieces, topLeftCorner)) {
+      bridgeCount++
+    }
+    pt.set(topLeftCorner)
+    pt.y = bottomRightCorner.y
+    if (this.isPointOnWall(wallPieces, numPieces, pt)) {
+      bridgeCount++
+    }
+    if (this.isPointOnWall(wallPieces, numPieces, bottomRightCorner)) {
+      bridgeCount++
+    }
+    pt.set(topLeftCorner)
+    pt.x = bottomRightCorner.x
+    if (this.isPointOnWall(wallPieces, numPieces, pt)) {
+      bridgeCount++
+    }
+    cell.reset()
+    cell.setLayer(this.m_layer)
+    cell.setType(PathfindCell_CellType.CELL_IMPASSABLE)
+    if (bridgeCount === 4) {
+      cell.setType(PathfindCell_CellType.CELL_CLEAR)
+    } else {
+      if (bridgeCount !== 0) {
+        cell.setType(PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE) // it's off the bridge.
+      }
+    }
+  }
 }
 
 export class ZoneBlock {
@@ -1978,6 +2389,10 @@ const scratchCollapsedZones = new Int32Array(maxZones)
 const scratchBounds = new IRegion2D()
 const scratchNdx = new ICoord2D()
 
+// Used again and again by updateZonesForModify.
+const modifiedBounds = new IRegion2D()
+const modifiedBlockBounds = new IRegion2D()
+
 export class PathfindZoneManager {
   m_blockOfZoneBlocks: ZoneBlock[] | null = null
   m_zoneBlocks: ZoneBlock[][] | null = null
@@ -2009,7 +2424,98 @@ export class PathfindZoneManager {
     }
     this.m_nextFrameToCalculateZones = Math.min(this.m_nextFrameToCalculateZones, G.TheGameLogic!.getFrame() + ZONE_UPDATE_FREQUENCY)
   }
-  updateZonesForModify(map: PathfindCell | null, layers: PathfindLayer | null, structureBounds: IRegion2D, globalBounds: IRegion2D): void { return untranslated('PathfindZoneManager::updateZonesForModify') }
+  /**
+   * Update zones where a structure has been added or removed.
+   * This can be done by just updating the equivalency arrays, without rezoning the map.
+   */
+  updateZonesForModify(map: PathfindCell[][], layers: PathfindLayer[], structureBounds: IRegion2D, globalBounds: IRegion2D): void {
+    const bounds = modifiedBounds.set(structureBounds)
+    bounds.hi.x++
+    bounds.hi.y++
+    if (bounds.hi.x > globalBounds.hi.x) {
+      bounds.hi.x = globalBounds.hi.x
+    }
+    if (bounds.hi.y > globalBounds.hi.y) {
+      bounds.hi.y = globalBounds.hi.y
+    }
+
+    for (let xBlock = 0; xBlock < this.m_zoneBlockExtent.x; xBlock++) {
+      for (let yBlock = 0; yBlock < this.m_zoneBlockExtent.y; yBlock++) {
+        const blockBounds = modifiedBlockBounds
+        blockBounds.lo.x = globalBounds.lo.x + xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
+        blockBounds.lo.y = globalBounds.lo.y + yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
+        blockBounds.hi.x = blockBounds.lo.x + PathfindZoneManager_ZONE_BLOCK_SIZE - 1 // blockBounds are inclusive.
+        blockBounds.hi.y = blockBounds.lo.y + PathfindZoneManager_ZONE_BLOCK_SIZE - 1 // blockBounds are inclusive.
+        if (blockBounds.hi.x > bounds.hi.x) {
+          blockBounds.hi.x = bounds.hi.x
+        }
+        if (blockBounds.hi.y > bounds.hi.y) {
+          blockBounds.hi.y = bounds.hi.y
+        }
+        if (blockBounds.lo.x < bounds.lo.x) {
+          blockBounds.lo.x = bounds.lo.x
+        }
+        if (blockBounds.lo.y < bounds.lo.y) {
+          blockBounds.lo.y = bounds.lo.y
+        }
+        if (blockBounds.lo.x > blockBounds.hi.x || blockBounds.lo.y > blockBounds.hi.y) {
+          continue
+        }
+        this.m_zoneBlocks![xBlock][yBlock].setInteractsWithBridge(false)
+        for (let j = blockBounds.lo.y; j <= blockBounds.hi.y; j++) {
+          for (let i = blockBounds.lo.x; i <= blockBounds.hi.x; i++) {
+            const cell = map[i][j]
+            if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+
+            if (i > blockBounds.lo.x) {
+              if (map[i][j].getType() === map[i - 1][j].getType()) {
+                cell.setZone(map[i - 1][j].getZone())
+                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+              }
+            }
+            if (j > blockBounds.lo.y) {
+              if (cell.getType() === map[i][j - 1].getType()) {
+                cell.setZone(map[i][j - 1].getZone())
+                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+              }
+              if (i < blockBounds.hi.x) {
+                if (typesMatch(cell, map[i + 1][j - 1]) &&
+                    typesMatch(cell, map[i + 1][j])) {
+                  cell.setZone(map[i + 1][j - 1].getZone())
+                  if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+                }
+              }
+            }
+          }
+        }
+        for (let j = blockBounds.hi.y; j >= blockBounds.lo.y; j--) {
+          for (let i = blockBounds.hi.x; i >= blockBounds.lo.x; i--) {
+            const cell = map[i][j]
+            if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+            if (i < blockBounds.hi.x) {
+              if (map[i][j].getType() === map[i + 1][j].getType()) {
+                cell.setZone(map[i + 1][j].getZone())
+                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+              }
+            }
+            if (j < blockBounds.hi.y) {
+              if (cell.getType() === map[i][j + 1].getType()) {
+                cell.setZone(map[i][j + 1].getZone())
+                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+              }
+              if (i < blockBounds.hi.x) {
+                if (typesMatch(cell, map[i + 1][j + 1]) &&
+                    typesMatch(cell, map[i + 1][j])) {
+                  cell.setZone(map[i + 1][j + 1].getZone())
+                  if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
   /**
    * Calculate zones.  A zone is an area of the same terrain - clear, water or cliff.
    * The utility of zones is that if current location and destiontion are in the same zone,
@@ -2241,10 +2747,69 @@ export class PathfindZoneManager {
 
     this.m_nextFrameToCalculateZones = 0xffffffff
   }
-  getEffectiveZone(acceptableSurfaces: number, crusher: boolean, zone: number): number { return untranslated('PathfindZoneManager::getEffectiveZone') }
-  getEffectiveTerrainZone(zone: number): number { return untranslated('PathfindZoneManager::getEffectiveTerrainZone') }
+  getEffectiveZone(acceptableSurfaces: number, crusher: boolean, zone: number): number {
+    if (zone > this.m_maxZone) {
+      return 0
+    }
+    if (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return 1 // air is all zone 1.
+
+    if ((acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) &&
+        (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_WATER) &&
+        (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_CLIFF)) {
+      // Locomotors can go on ground, water & cliff, so all is zone 1.
+      return 1
+    }
+
+    if (crusher) {
+      zone = this.m_crusherZones![zone]
+    }
+
+    if ((acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) &&
+        (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_CLIFF)) {
+      // Locomotors can go on ground & cliff, so use the ground cliff combiner.
+      zone = this.m_groundCliffZones![zone]
+      return zone
+    }
+
+    if ((acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) &&
+        (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_WATER)) {
+      // Locomotors can go on ground & water, so use the ground water combiner.
+      zone = this.m_groundWaterZones![zone]
+      return zone
+    }
+
+    if ((acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) &&
+        (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_RUBBLE)) {
+      // Locomotors can go on ground & rubble, so use the ground rubble combiner.
+      zone = this.m_groundRubbleZones![zone]
+      return zone
+    }
+
+    // Cliff and water without ground is not supported and falls through.
+    zone = this.m_hierarchicalZones![zone]
+
+    return zone
+  }
+  getEffectiveTerrainZone(zone: number): number {
+    return this.m_hierarchicalZones![this.m_terrainZones![zone]]
+  }
   getExtent(extent: ICoord2D): void { extent.set(this.m_zoneBlockExtent) }
-  getBlockZone(acceptableSurfaces: number, crusher: boolean, cellX: number, cellY: number, map: PathfindCell | null): number { return untranslated('PathfindZoneManager::getBlockZone') }
+  getBlockZone(acceptableSurfaces: number, crusher: boolean, cellX: number, cellY: number, map: PathfindCell[][]): number {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return 0
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return 0
+    }
+    const zone = this.m_zoneBlocks![blockX][blockY].getEffectiveZone(acceptableSurfaces, crusher, map[cellX][cellY].getZone())
+    if (zone >= this.m_maxZone) {
+      return PathfindZoneManager_UNINITIALIZED_ZONE
+    }
+    return zone
+  }
   /** Allocate zone blocks for hierarchical pathfinding. */
   allocateBlocks(globalBounds: IRegion2D): void {
     this.freeBlocks()
@@ -2259,13 +2824,80 @@ export class PathfindZoneManager {
       this.m_zoneBlocks[i] = this.m_blockOfZoneBlocks.slice(i * this.m_zoneBlockExtent.y, (i + 1) * this.m_zoneBlockExtent.y)
     }
   }
-  clearPassableFlags(): void { return untranslated('PathfindZoneManager::clearPassableFlags') }
-  isPassable(cellX: number, cellY: number): boolean { return untranslated('PathfindZoneManager::isPassable') }
-  clipIsPassable(cellX: number, cellY: number): boolean { return untranslated('PathfindZoneManager::clipIsPassable') }
-  setPassable(cellX: number, cellY: number, passable: boolean): void { return untranslated('PathfindZoneManager::setPassable') }
-  setAllPassable(): void { return untranslated('PathfindZoneManager::setAllPassable') }
-  setBridge(cellX: number, cellY: number, bridge: boolean): void { return untranslated('PathfindZoneManager::setBridge') }
-  interactsWithBridge(cellX: number, cellY: number): boolean { return untranslated('PathfindZoneManager::interactsWithBridge') }
+  clearPassableFlags(): void {
+    for (let blockX = 0; blockX < this.m_zoneBlockExtent.x; blockX++) {
+      for (let blockY = 0; blockY < this.m_zoneBlockExtent.y; blockY++) {
+        this.m_zoneBlocks![blockX][blockY].setPassable(false)
+      }
+    }
+  }
+  isPassable(cellX: number, cellY: number): boolean {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return false
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return false
+    }
+    return this.m_zoneBlocks![blockX][blockY].isPassable()
+  }
+  clipIsPassable(cellX: number, cellY: number): boolean {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return false
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return false
+    }
+    return this.m_zoneBlocks![blockX][blockY].isPassable()
+  }
+  setPassable(cellX: number, cellY: number, passable: boolean): void {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return
+    }
+    this.m_zoneBlocks![blockX][blockY].setPassable(passable)
+  }
+  setAllPassable(): void {
+    for (let blockX = 0; blockX < this.m_zoneBlockExtent.x; blockX++) {
+      for (let blockY = 0; blockY < this.m_zoneBlockExtent.y; blockY++) {
+        this.m_zoneBlocks![blockX][blockY].setPassable(true)
+      }
+    }
+  }
+  setBridge(cellX: number, cellY: number, bridge: boolean): void {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return // Bridges can be off the playable grid. jba.
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return // Bridges can be off the playable grid. jba.
+    }
+    this.m_zoneBlocks![blockX][blockY].setInteractsWithBridge(bridge)
+  }
+  interactsWithBridge(cellX: number, cellY: number): boolean {
+    const blockX = toInt(cellX / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    const blockY = toInt(cellY / PathfindZoneManager_ZONE_BLOCK_SIZE)
+
+    if (blockX < 0 || blockX >= this.m_zoneBlockExtent.x) {
+      return false
+    }
+    if (blockY < 0 || blockY >= this.m_zoneBlockExtent.y) {
+      return false
+    }
+    return this.m_zoneBlocks![blockX][blockY].getInteractsWithBridge()
+  }
   /**
    * Allocate zone equivalency arrays large enough to hold m_maxZone entries.  If the arrays are already
    * large enough, just return.
@@ -2321,6 +2953,20 @@ export const Pathfinder_TightenPathInitMode_CalcCoordinates = 2
 /** scratch object of Pathfinder::getCell and getClippedCell */
 const worldCell = new ICoord2D()
 
+// Used again and again: the cells under an object while they are classified.
+const footprintBounds = new IRegion2D()
+const footprintCell = new ICoord2D()
+// What getRadiusAndCenter gives, and what the functions that adjust and snap a position begin with. They read it before they call each other.
+const radiusOfUnit = ref(0)
+const centerOfUnit = ref(false)
+const snapCell = new ICoord2D()
+const snapDest = new Coord3D()
+const landingExtent = new Region3D()
+/** Of checkForLanding and checkForTarget. */
+const checkedDest = new Coord3D()
+/** Of checkForMovement. */
+const movementAllies = new Uint32Array(5)
+
 export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   m_blockOfMapCells: PathfindCell[] | null = null
   m_map: PathfindCell[][] | null = null
@@ -2350,14 +2996,79 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   m_tightenPathInitMode: number = Pathfinder_TightenPathInitMode_None
   /** Updates in Bridge::isPointOnBridge (via TerrainLogic::getLayerForDestination). */
   m_tightenPathCoords: Coord3D = new Coord3D()
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof PathfindServicesInterface>));  }
+  constructor() {
+    super()
+    PathfindCellInfo.allocateCellInfos()
+    this.reset()
+  }
   override findPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): Path | null { return untranslated('Pathfinder::findPath') }
   override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, blocked: boolean, pathCostMultiplier: number, moveAllies: boolean): Path | null { return untranslated('Pathfinder::findClosestPath') }
   override findAttackPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, victim: Object | null, victimPos: Coord3D | null, weapon: Weapon | null): Path | null { return untranslated('Pathfinder::findAttackPath') }
   override findSafePath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, repulsorPos1: Coord3D | null, repulsorPos2: Coord3D | null, repulsorRadius: number): Path | null { return untranslated('Pathfinder::findSafePath') }
   override patchPath(obj: Object | null, locomotorSet: LocomotorSet, originalPath: Path | null, blocked: boolean): Path | null { return untranslated('Pathfinder::patchPath') }
-  destroy(): void { return untranslated('Pathfinder::~Pathfinder') }
-  reset(): void { return untranslated('Pathfinder::reset') }
+  destroy(): void {
+    PathfindCellInfo.releaseCellInfos()
+  }
+  reset(): void {
+    if (this.m_blockOfMapCells) {
+      destroyCells(this.m_blockOfMapCells)
+      this.m_blockOfMapCells = null
+    }
+    if (this.m_map) {
+      this.m_map = null
+    }
+
+    for (let i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
+      this.m_layers[i].reset()
+    }
+
+    // reset the pathfind grid
+    this.m_extent.zero()
+    this.m_logicalExtent.zero()
+    this.m_openList.reset()
+    this.m_closedList.reset()
+
+    this.m_ignoreObstacleID = ObjectID.INVALID_ID
+    this.m_isTunneling = false
+
+    this.m_moveAlliesDepth = 0
+
+    // pathfind grid cells have not been classified yet
+    this.m_isMapReady = false
+    this.m_cumulativeCellsAllocated = 0
+
+    this.debugPathPos.zero()
+
+    if (this.debugPath) this.debugPath.destroy()
+
+    this.debugPath = null
+    this.m_frameToShowObstacles = 0
+
+    for (this.m_queuePRHead = 0; this.m_queuePRHead < PATHFIND_QUEUE_LEN; this.m_queuePRHead++) {
+      this.m_queuedPathfindRequests[this.m_queuePRHead] = ObjectID.INVALID_ID
+    }
+    this.m_queuePRHead = 0
+    this.m_queuePRTail = 0
+
+    this.m_numWallPieces = 0
+    for (let i = 0; i < MAX_WALL_PIECES; ++i) {
+      this.m_wallPieces[i] = ObjectID.INVALID_ID
+    }
+
+    if (G.TheAI && G.TheAI.getAiData()) {
+      this.m_wallHeight = G.TheAI.getAiData()!.m_wallHeight
+    } else {
+      this.m_wallHeight = 0
+    }
+    this.m_zoneManager.reset()
+
+    AIPathfind.s_useFixedPathfinding = false
+    AIPathfind.s_forceCleanCells = false
+
+    this.m_classifyFenceZeroInit = false
+    this.m_tightenPathInitMode = Pathfinder_TightenPathInitMode_None
+    this.m_tightenPathCoords.zero()
+  }
   crc(xfer: Xfer | null): void { return untranslated('Pathfinder::crc') }
   xfer(xfer: Xfer | null): void { return untranslated('Pathfinder::xfer') }
   loadPostProcess(): void { return untranslated('Pathfinder::loadPostProcess') }
@@ -2366,7 +3077,10 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   slowDoesPathExist(obj: Object | null, from: Coord3D | null, to: Coord3D | null, ignoreObject?: ObjectID): boolean { return untranslated('Pathfinder::slowDoesPathExist') }
   queueForPath(id: ObjectID): boolean { return untranslated('Pathfinder::queueForPath') }
   processPathfindQueue(): void { return untranslated('Pathfinder::processPathfindQueue') }
-  forceMapRecalculation(): void { return untranslated('Pathfinder::forceMapRecalculation') }
+  /** Force pathfind map recomputation. */
+  forceMapRecalculation(): void {
+    this.classifyMap()
+  }
   getAircraftPath(obj: Object | null, to: Coord3D | null): Path | null { return untranslated('Pathfinder::getAircraftPath') }
   findGroundPath(from: Coord3D | null, to: Coord3D | null, pathRadius: number, crusher: boolean): Path | null { return untranslated('Pathfinder::findGroundPath') }
   addObjectToPathfindMap(obj: Object | null): void { this.classifyObjectFootprint(obj, true) }
@@ -2385,7 +3099,50 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   getMoveAwayFromPath(obj: Object | null, otherObj: Object | null, pathToAvoid: Path | null, otherObj2: Object | null, pathToAvoid2: Path | null): Path | null { return untranslated('Pathfinder::getMoveAwayFromPath') }
   changeBridgeState(layer: PathfindLayerEnum, repaired: boolean): void { return untranslated('Pathfinder::changeBridgeState') }
   findBrokenBridge(locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, bridgeID: ObjectID | null): boolean { return untranslated('Pathfinder::findBrokenBridge') }
-  newMap(): void { return untranslated('Pathfinder::newMap') }
+  /** Set up for a new map. */
+  newMap(): void {
+    this.m_wallHeight = G.TheAI!.getAiData()!.m_wallHeight // may be updated by map.ini.
+    const terrainExtent = new Region3D()
+    G.TheTerrainLogic!.getMaximumPathfindExtent(terrainExtent)
+    const bounds = new IRegion2D()
+    bounds.lo.x = REAL_TO_INT_FLOOR(fround(terrainExtent.lo.x / PATHFIND_CELL_SIZE_F))
+    bounds.hi.x = REAL_TO_INT_FLOOR(fround(terrainExtent.hi.x / PATHFIND_CELL_SIZE_F))
+    bounds.lo.y = REAL_TO_INT_FLOOR(fround(terrainExtent.lo.y / PATHFIND_CELL_SIZE_F))
+    bounds.hi.y = REAL_TO_INT_FLOOR(fround(terrainExtent.hi.y / PATHFIND_CELL_SIZE_F))
+    bounds.hi.x--
+    bounds.hi.y--
+    let dataAllocated = false
+    if (this.m_extent.hi.x === bounds.hi.x && this.m_extent.hi.y === bounds.hi.y) {
+      if (this.m_blockOfMapCells !== null && this.m_map !== null) {
+        dataAllocated = true
+      }
+    }
+    // For map load from file, we have to call newMap twice to do sequencing issues.
+    // so the second time through, dataAllocated==TRUE, so we skip the allocate.
+    if (!dataAllocated) {
+      this.m_extent.set(bounds)
+      this.m_zoneManager.allocateBlocks(this.m_extent)
+      // Allocate cells.
+      this.m_blockOfMapCells = newCells((bounds.hi.x + 1) * (bounds.hi.y + 1))
+      this.m_map = rowsOfCells(this.m_blockOfMapCells, bounds.hi.x + 1, bounds.hi.y + 1)
+      for (let i = 0; i < PathfindLayerEnum.LAYER_LAST; i++) {
+        if (!this.m_layers[i].isUnused()) {
+          this.m_layers[i].allocateCells(this.m_extent)
+        }
+      }
+      if (this.m_numWallPieces > 0) {
+        this.m_layers[PathfindLayerEnum.LAYER_WALL].init(null, PathfindLayerEnum.LAYER_WALL)
+        this.m_layers[PathfindLayerEnum.LAYER_WALL].allocateCellsForWallLayer(this.m_extent, this.m_wallPieces, this.m_numWallPieces)
+      }
+    }
+    this.classifyMap()
+    // Add existing objects.
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      this.classifyObjectFootprint(obj, true)
+    }
+
+    this.m_isMapReady = true
+  }
   getCell(layer: PathfindLayerEnum, x: number, y: number): PathfindCell | null {
     if (x >= this.m_extent.lo.x && x <= this.m_extent.hi.x && y >= this.m_extent.lo.y && y <= this.m_extent.hi.y) {
       let cell: PathfindCell | null = null
@@ -2439,7 +3196,24 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
   }
   setIgnoreObstacleID(objID: ObjectID): void { this.m_ignoreObstacleID = objID }
-  validMovementPosition(isCrusher: boolean, acceptableSurfaces: number, toCell: PathfindCell | null, fromCell?: PathfindCell | null): boolean { return untranslated('Pathfinder::validMovementPosition') }
+  /** Return true if we can move onto this position */
+  validMovementPosition(isCrusher: boolean, acceptableSurfaces: number, toCell: PathfindCell | null, fromCell: PathfindCell | null = null): boolean {
+    if (toCell === null) return false
+
+    // check if the destination cell is classified as an obstacle,
+    // and we happen to be ignoring it
+    if (toCell.isObstaclePresent(this.m_ignoreObstacleID)) return true
+
+    if (isCrusher && toCell.isObstacleFence()) {
+      return true
+    }
+
+    // check validity of destination cell
+    const cellSurfaces = Pathfinder.validLocomotorSurfacesForCellType(toCell.getType())
+    if ((cellSurfaces & acceptableSurfaces) === 0) return false
+
+    return true
+  }
   validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Int_Int(isCrusher: boolean, layer: PathfindLayerEnum, locomotorSet: LocomotorSet, x: number, y: number): boolean {
     return this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), this.getCell(layer, x, y))
   }
@@ -2449,8 +3223,35 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     return this.validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Int_Int(isCrusher, layer, locomotorSet, x, y)
   }
-  validMovementTerrain(layer: PathfindLayerEnum, locomotor: Locomotor | null, pos: Coord3D | null): boolean { return untranslated('Pathfinder::validMovementTerrain') }
-  chooseBestLocomotorForPosition(layer: PathfindLayerEnum, locomotorSet: LocomotorSet | null, pos: Coord3D | null): Locomotor | null { return untranslated('Pathfinder::chooseBestLocomotorForPosition') }
+  /** Return true if we can move onto this position */
+  validMovementTerrain(layer: PathfindLayerEnum, locomotor: Locomotor | null, pos: Coord3D | null): boolean {
+    const x = REAL_TO_INT_FLOOR(fround(pos!.x / PATHFIND_CELL_SIZE))
+    const y = REAL_TO_INT_FLOOR(fround(pos!.y / PATHFIND_CELL_SIZE))
+
+    const toCell = this.getCell(layer, x, y)
+
+    if (toCell === null) return false
+    if (toCell.getType() === PathfindCell_CellType.CELL_OBSTACLE) return true
+    if (toCell.getType() === PathfindCell_CellType.CELL_IMPASSABLE) return true
+    // A fault of the C++: it compares the layer with a type of cell, which is 0 here.
+    if (toCell.getLayer() !== PathfindLayerEnum.LAYER_GROUND && toCell.getLayer() === PathfindCell_CellType.CELL_CLEAR) {
+      return true
+    }
+    // check validity of destination cell
+    const acceptableSurfaces = Pathfinder.validLocomotorSurfacesForCellType(toCell.getType())
+    if ((locomotor!.getLegalSurfaces() & acceptableSurfaces) === 0) return false
+    return true
+  }
+  chooseBestLocomotorForPosition(layer: PathfindLayerEnum, locomotorSet: LocomotorSet | null, pos: Coord3D | null): Locomotor | null {
+    const x = REAL_TO_INT_FLOOR(fround(pos!.x / PATHFIND_CELL_SIZE))
+    const y = REAL_TO_INT_FLOOR(fround(pos!.y / PATHFIND_CELL_SIZE))
+    const cell = this.getCell(layer, x, y)
+    // off the map? call it CELL_CLEAR...
+    const celltype = cell ? cell.getType() : PathfindCell_CellType.CELL_CLEAR
+
+    const acceptableSurfaces = Pathfinder.validLocomotorSurfacesForCellType(celltype)
+    return locomotorSet!.findLocomotor(acceptableSurfaces)
+  }
   isViewBlockedByObstacle(obj: Object | null, objOther: Object | null): boolean { return untranslated('Pathfinder::isViewBlockedByObstacle') }
   isAttackViewBlockedByObstacle(obj: Object | null, attackerPos: Coord3D, victim: Object | null, victimPos: Coord3D): boolean { return untranslated('Pathfinder::isAttackViewBlockedByObstacle') }
   isLinePassable(obj: Object | null, acceptableSurfaces: number, layer: PathfindLayerEnum, startWorld: Coord3D, endWorld: Coord3D, blocked: boolean, allowPinched: boolean): boolean { return untranslated('Pathfinder::isLinePassable') }
@@ -2460,35 +3261,689 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   setDebugPathPosition(pos: Coord3D | null): void { this.debugPathPos.set(pos!) }
   getDebugPath(): Path | null { return this.debugPath }
   setDebugPath(debugpath: Path | null): void { return untranslated('Pathfinder::setDebugPath') }
-  cleanOpenAndClosedLists(): void { return untranslated('Pathfinder::cleanOpenAndClosedLists') }
-  adjustDestination(obj: Object | null, locomotorSet: LocomotorSet, dest: Coord3D | null, groupDest?: Coord3D | null): boolean { return untranslated('Pathfinder::adjustDestination') }
-  adjustToLandingDestination(obj: Object | null, dest: Coord3D | null): boolean { return untranslated('Pathfinder::adjustToLandingDestination') }
-  adjustTargetDestination(obj: Object | null, target: Object | null, targetPos: Coord3D | null, weapon: Weapon | null, dest: Coord3D | null): boolean { return untranslated('Pathfinder::adjustTargetDestination') }
+  /** Releases the cells on the open & closed lists. */
+  cleanOpenAndClosedLists(): void {
+    let count = 0
+    if (!this.m_openList.empty()) {
+      count += PathfindCell.releaseOpenList(this.m_openList)
+      this.m_openList.reset()
+    }
+
+    // Where the original crashes, releaseOpenList and releaseClosedList ask for this. It is a repair of the reference.
+    if (AIPathfind.s_forceCleanCells) {
+      this.forceCleanCells()
+      AIPathfind.s_forceCleanCells = false
+    }
+
+    if (!this.m_closedList.empty()) {
+      count += PathfindCell.releaseClosedList(this.m_closedList)
+      this.m_closedList.reset()
+    }
+
+    if (AIPathfind.s_forceCleanCells) {
+      this.forceCleanCells()
+      AIPathfind.s_forceCleanCells = false
+    }
+
+    this.m_cumulativeCellsAllocated += count
+  }
+  /**
+   * Find an unoccupied spot for a unit to move to.
+   * Returns false if there are no spots available within a reasonable radius.
+   */
+  adjustDestination(obj: Object | null, locomotorSet: LocomotorSet, dest: Coord3D | null, groupDest: Coord3D | null = null): boolean {
+    if (obj!.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+      return true // missiles can go wherever they want to. jba.
+    }
+
+    let isHuman = true
+    if (obj && obj.getControllingPlayer() && (obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER)) {
+      isHuman = false // computer gets to cheat.
+    }
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const iRadius = radiusOfUnit.value
+    const center = centerOfUnit.value
+    const cell = snapCell
+    const adjustDest = snapDest.set(dest!)
+    if (!center) {
+      adjustDest.x = fround(adjustDest.x + PATHFIND_CELL_SIZE_F / 2)
+      adjustDest.y = fround(adjustDest.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    this.worldToCell(adjustDest, cell)
+    let layer = G.TheTerrainLogic!.getLayerForDestination(dest)
+    if (groupDest) {
+      layer = G.TheTerrainLogic!.getLayerForDestination(groupDest)
+    }
+
+    this.m_tightenPathCoords.zero()
+
+    const MAX_CELLS_TO_TRY = 400
+    let limit = MAX_CELLS_TO_TRY
+    let i = cell.x
+    let j = cell.y
+    if (this.checkForAdjust(obj, locomotorSet, isHuman, i, j, layer, iRadius, center, dest, groupDest)) {
+      return true
+    }
+
+    let delta = 1
+    while (limit > 0) {
+      for (let count = delta; count > 0; count--) {
+        i++
+        limit--
+        if (this.checkForAdjust(obj, locomotorSet, isHuman, i, j, layer, iRadius, center, dest, groupDest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j++
+        limit--
+        if (this.checkForAdjust(obj, locomotorSet, isHuman, i, j, layer, iRadius, center, dest, groupDest)) {
+          return true
+        }
+      }
+      delta++
+      for (let count = delta; count > 0; count--) {
+        i--
+        limit--
+        if (this.checkForAdjust(obj, locomotorSet, isHuman, i, j, layer, iRadius, center, dest, groupDest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j--
+        limit--
+        if (this.checkForAdjust(obj, locomotorSet, isHuman, i, j, layer, iRadius, center, dest, groupDest)) {
+          return true
+        }
+      }
+      delta++
+    }
+    if (groupDest) {
+      // Didn't work, so just do simple adjust.
+      return this.adjustDestination(obj, locomotorSet, dest, null)
+    }
+    return false
+  }
+  /**
+   * Find an unoccupied spot for a unit to land at.
+   * Returns false if there are no spots available within a reasonable radius.
+   */
+  adjustToLandingDestination(obj: Object | null, dest: Coord3D | null): boolean {
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const iRadius = radiusOfUnit.value
+    const center = centerOfUnit.value
+    const cell = snapCell
+    const adjustDest = snapDest.set(dest!)
+
+    const extent = landingExtent
+    G.TheTerrainLogic!.getMaximumPathfindExtent(extent)
+    // If the object is off the map & the goal is off the map, it is a scripted setup, so just
+    // go to the dest.
+    if (!extent.isInRegionNoZ(dest!)) {
+      if (!extent.isInRegionNoZ(obj!.getPosition()!)) {
+        return true
+      }
+    }
+
+    if (!center) {
+      adjustDest.x = fround(adjustDest.x + PATHFIND_CELL_SIZE_F / 2)
+      adjustDest.y = fround(adjustDest.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    this.worldToCell(adjustDest, cell)
+
+    const MAX_CELLS_TO_TRY = 400
+    let limit = MAX_CELLS_TO_TRY
+    let i = cell.x
+    let j = cell.y
+    const layer = G.TheTerrainLogic!.getLayerForDestination(dest)
+    if (this.checkForLanding(i, j, layer, iRadius, center, dest)) {
+      return true
+    }
+
+    let delta = 1
+    while (limit > 0) {
+      for (let count = delta; count > 0; count--) {
+        i++
+        limit--
+        if (this.checkForLanding(i, j, layer, iRadius, center, dest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j++
+        limit--
+        if (this.checkForLanding(i, j, layer, iRadius, center, dest)) {
+          return true
+        }
+      }
+      delta++
+      for (let count = delta; count > 0; count--) {
+        i--
+        limit--
+        if (this.checkForLanding(i, j, layer, iRadius, center, dest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j--
+        limit--
+        if (this.checkForLanding(i, j, layer, iRadius, center, dest)) {
+          return true
+        }
+      }
+      delta++
+    }
+    return false
+  }
+  /**
+   * Find an unoccupied spot for a unit to move to that can fire at victim.
+   * Returns false if there are no spots available within a reasonable radius.
+   */
+  adjustTargetDestination(obj: Object | null, target: Object | null, targetPos: Coord3D | null, weapon: Weapon | null, dest: Coord3D | null): boolean {
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const iRadius = radiusOfUnit.value
+    const center = centerOfUnit.value
+    const cell = snapCell
+    const adjustDest = snapDest.set(dest!)
+    if (!center) {
+      adjustDest.x = fround(adjustDest.x + PATHFIND_CELL_SIZE_F / 2)
+      adjustDest.y = fround(adjustDest.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    if (this.worldToCell(adjustDest, cell)) {
+      return false // outside of bounds.
+    }
+    const MAX_CELLS_TO_TRY = 400
+    let limit = MAX_CELLS_TO_TRY
+    let i = cell.x
+    let j = cell.y
+    if (this.checkForTarget(obj, i, j, weapon, target, targetPos, iRadius, center, dest)) {
+      return true
+    }
+
+    let delta = 1
+    while (limit > 0) {
+      for (let count = delta; count > 0; count--) {
+        i++
+        limit--
+        if (this.checkForTarget(obj, i, j, weapon, target, targetPos, iRadius, center, dest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j++
+        limit--
+        if (this.checkForTarget(obj, i, j, weapon, target, targetPos, iRadius, center, dest)) {
+          return true
+        }
+      }
+      delta++
+      for (let count = delta; count > 0; count--) {
+        i--
+        limit--
+        if (this.checkForTarget(obj, i, j, weapon, target, targetPos, iRadius, center, dest)) {
+          return true
+        }
+      }
+      for (let count = delta; count > 0; count--) {
+        j--
+        limit--
+        if (this.checkForTarget(obj, i, j, weapon, target, targetPos, iRadius, center, dest)) {
+          return true
+        }
+      }
+      delta++
+    }
+    return false
+  }
   adjustToPossibleDestination(obj: Object | null, locomotorSet: LocomotorSet, dest: Coord3D | null): boolean { return untranslated('Pathfinder::adjustToPossibleDestination') }
-  snapPosition(obj: Object | null, pos: Coord3D | null): void { return untranslated('Pathfinder::snapPosition') }
-  snapClosestGoalPosition(obj: Object | null, pos: Coord3D | null): void { return untranslated('Pathfinder::snapClosestGoalPosition') }
-  goalPosition(obj: Object | null, pos: Coord3D | null): boolean { return untranslated('Pathfinder::goalPosition') }
-  addBridge(theBridge: Bridge | null): PathfindLayerEnum { return untranslated('Pathfinder::addBridge') }
-  addWallPiece(wallPiece: Object | null): void { return untranslated('Pathfinder::addWallPiece') }
-  removeWallPiece(wallPiece: Object | null): void { return untranslated('Pathfinder::removeWallPiece') }
+  /** Snaps the current position to it's grid location. */
+  snapPosition(obj: Object | null, pos: Coord3D | null): void {
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const center = centerOfUnit.value
+    const cell = snapCell
+    const adjustDest = snapDest.set(pos!)
+    if (!center) {
+      adjustDest.x = fround(adjustDest.x + PATHFIND_CELL_SIZE_F / 2)
+      adjustDest.y = fround(adjustDest.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    this.worldToCell(adjustDest, cell)
+    this.adjustCoordToCell(cell.x, cell.y, center, pos!, PathfindLayerEnum.LAYER_GROUND)
+  }
+  /** Adjusts a goal position to the center of it's cell. */
+  snapClosestGoalPosition(obj: Object | null, pos: Coord3D | null): void {
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const iRadius = radiusOfUnit.value
+    const center = centerOfUnit.value
+    const cell = snapCell
+    const adjustDest = snapDest.set(pos!)
+    if (!center) {
+      adjustDest.x = fround(adjustDest.x + PATHFIND_CELL_SIZE_F / 2)
+      adjustDest.y = fround(adjustDest.y + PATHFIND_CELL_SIZE_F / 2)
+    }
+    const layer = G.TheTerrainLogic!.getLayerForDestination(pos)
+    this.worldToCell(adjustDest, cell)
+    this.adjustCoordToCell(cell.x, cell.y, center, pos!, PathfindLayerEnum.LAYER_GROUND)
+    if (this.checkDestination(obj, cell.x, cell.y, layer, iRadius, center)) {
+      return
+    }
+
+    // Try adjusting by 1.
+    for (let i = cell.x - 1; i < cell.x + 2; i++) {
+      for (let j = cell.y - 1; j < cell.y + 2; j++) {
+        if (this.checkDestination(obj, i, j, layer, iRadius, center)) {
+          this.adjustCoordToCell(i, j, center, pos!, layer)
+          return
+        }
+      }
+    }
+    if (iRadius === 0) {
+      // Try to find an unoccupied cell.
+      for (let i = cell.x - 1; i < cell.x + 2; i++) {
+        for (let j = cell.y - 1; j < cell.y + 2; j++) {
+          const newCell = this.getCell(layer, i, j)
+          if (newCell) {
+            if (newCell.getGoalUnit() === ObjectID.INVALID_ID || newCell.getGoalUnit() === obj!.getID()) {
+              this.adjustCoordToCell(i, j, center, pos!, layer)
+              return
+            }
+          }
+        }
+      }
+      // Try to find an unoccupied cell.
+      for (let i = cell.x - 1; i < cell.x + 2; i++) {
+        for (let j = cell.y - 1; j < cell.y + 2; j++) {
+          const newCell = this.getCell(layer, i, j)
+          if (newCell) {
+            if (newCell.getFlags() !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED) {
+              this.adjustCoordToCell(i, j, center, pos!, layer)
+              return
+            }
+          }
+        }
+      }
+    }
+  }
+  /** Returns coordinates of goal. */
+  goalPosition(obj: Object | null, pos: Coord3D | null): boolean {
+    const ai = obj!.getAIUpdateInterface()
+    if (!ai) return false // only consider ai objects.
+    this.getRadiusAndCenter(obj, radiusOfUnit, centerOfUnit)
+    const center = centerOfUnit.value
+    const cell = snapCell.set(ai.getPathfindGoalCell()!)
+    pos!.zero()
+    if (cell.x < 0 || cell.y < 0) return false
+    this.adjustCoordToCell(cell.x, cell.y, center, pos!, PathfindLayerEnum.LAYER_GROUND)
+    return true
+  }
+  /** Adds a bridge & returns the layer. */
+  addBridge(theBridge: Bridge | null): PathfindLayerEnum {
+    let layer = PathfindLayerEnum.LAYER_GROUND + 1
+    while (layer <= PathfindLayerEnum.LAYER_WALL) {
+      if (this.m_layers[layer].isUnused()) {
+        if (this.m_layers[layer].init(theBridge, layer)) {
+          return layer
+        }
+        return PathfindLayerEnum.LAYER_GROUND // failed to init, usually cause off of the map.  jba.
+      }
+      layer++
+    }
+    return PathfindLayerEnum.LAYER_GROUND
+  }
+  /** Adds a piece of a wall. */
+  addWallPiece(wallPiece: Object | null): void {
+    if (this.m_numWallPieces < MAX_WALL_PIECES - 1) {
+      this.m_wallPieces[this.m_numWallPieces] = wallPiece!.getID()
+      this.m_numWallPieces++
+    }
+  }
+  /** Removes a piece of a wall */
+  removeWallPiece(wallPiece: Object | null): void {
+    // sanity
+    if (wallPiece === null) return
+
+    // find entry
+    for (let i = 0; i < this.m_numWallPieces; ++i) {
+      // match by id
+      if (this.m_wallPieces[i] === wallPiece.getID()) {
+        // put the last id in the wall piece array here
+        this.m_wallPieces[i] = this.m_wallPieces[this.m_numWallPieces - 1]
+
+        // we now have one less entry
+        this.m_numWallPieces--
+
+        // all done
+        return
+      }
+    }
+  }
   getWallHeight(): number { return this.m_wallHeight }
-  isPointOnWall(pos: Coord3D | null): boolean { return untranslated('Pathfinder::isPointOnWall') }
-  updateLayer(obj: Object | null, layer: PathfindLayerEnum): void { return untranslated('Pathfinder::updateLayer') }
-  static classifyMapCell(x: number, y: number, cell: PathfindCell | null): void { return untranslated('Pathfinder::classifyMapCell') }
+  /** Checks if a point is on the wall. */
+  isPointOnWall(pos: Coord3D | null): boolean {
+    if (this.m_numWallPieces === 0) return false
+    if (this.m_layers[PathfindLayerEnum.LAYER_WALL].isUnused()) return false
+    const layer = PathfindLayerEnum.LAYER_WALL
+    const cell = this.getCell_PathfindLayerEnum_Coord3D(layer, pos)
+    // make sure the layer matches, since getCell can return ground layer cells if the pos is 'off' the bridge/wall
+    if (cell && cell.getLayer() === layer) {
+      if (cell.getType() === PathfindCell_CellType.CELL_CLEAR) {
+        return true
+      }
+    }
+    return false
+  }
+  /** Updates an object's layer, making sure the object is actually on the bridge first. */
+  updateLayer(obj: Object | null, layer: PathfindLayerEnum): void {
+    if (layer !== PathfindLayerEnum.LAYER_GROUND) {
+      if (!G.TheTerrainLogic!.objectInteractsWithBridgeLayer(obj, layer)) {
+        layer = PathfindLayerEnum.LAYER_GROUND
+      }
+    }
+    obj!.setLayer(layer)
+  }
+  /**
+   * Classify the given map cell as WATER, CLIFF, etc.
+   * Note that this does NOT classify cells as OBSTACLES.
+   * OBSTACLE cells are classified only via objects.
+   */
+  static classifyMapCell(i: number, j: number, cell: PathfindCell): void {
+    const topLeftCorner = cellTopLeft
+    const bottomRightCorner = cellBottomRight
+
+    const hasObstacle = (cell.getType() === PathfindCell_CellType.CELL_OBSTACLE)
+
+    topLeftCorner.y = fround(j * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.y = fround(topLeftCorner.y + PATHFIND_CELL_SIZE_F)
+
+    topLeftCorner.x = fround(i * PATHFIND_CELL_SIZE_F)
+    bottomRightCorner.x = fround(topLeftCorner.x + PATHFIND_CELL_SIZE_F)
+
+    cell.setPinched(false)
+
+    let type: PathfindCell_CellType = PathfindCell_CellType.CELL_CLEAR
+    if (G.TheTerrainLogic!.isCliffCell(topLeftCorner.x, topLeftCorner.y)) {
+      type = PathfindCell_CellType.CELL_CLIFF
+    }
+
+    //
+    // If any corners are underwater, this is a water cell
+    //
+    if (G.TheTerrainLogic!.isUnderwater(topLeftCorner.x, topLeftCorner.y)) type = PathfindCell_CellType.CELL_WATER
+    if (G.TheTerrainLogic!.isUnderwater(topLeftCorner.x, bottomRightCorner.y)) type = PathfindCell_CellType.CELL_WATER
+    if (G.TheTerrainLogic!.isUnderwater(bottomRightCorner.x, bottomRightCorner.y)) type = PathfindCell_CellType.CELL_WATER
+    if (G.TheTerrainLogic!.isUnderwater(bottomRightCorner.x, topLeftCorner.y)) type = PathfindCell_CellType.CELL_WATER
+
+    if (hasObstacle) {
+      type = PathfindCell_CellType.CELL_OBSTACLE
+    }
+    cell.setType(type)
+    cell.releaseInfo()
+  }
   clearCellForDiameter(crusher: boolean, cellX: number, cellY: number, layer: PathfindLayerEnum, pathDiameter: number): number { return untranslated('Pathfinder::clearCellForDiameter') }
   internalFindPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): Path | null { return untranslated('Pathfinder::internalFindPath') }
   findHierarchicalPath(isHuman: boolean, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, crusher: boolean): Path | null { return untranslated('Pathfinder::findHierarchicalPath') }
   findClosestHierarchicalPath(isHuman: boolean, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null, crusher: boolean): Path | null { return untranslated('Pathfinder::findClosestHierarchicalPath') }
   internal_findHierarchicalPath(isHuman: boolean, locomotorSurface: number, from: Coord3D | null, to: Coord3D | null, crusher: boolean, closestOK: boolean): Path | null { return untranslated('Pathfinder::internal_findHierarchicalPath') }
   processHierarchicalCell(scanCell: ICoord2D, deltaPathfindCell: ICoord2D, parentCell: PathfindCell | null, goalCell: PathfindCell | null, parentZone: number, examinedZones: number | null, numExZones: Ref<number>, crusher: boolean, cellCount: Ref<number>): void { return untranslated('Pathfinder::processHierarchicalCell') }
-  checkForAdjust(arg0: Object | null, locomotorSet: LocomotorSet, isHuman: boolean, cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, center: boolean, dest: Coord3D | null, groupDest: Coord3D | null): boolean { return untranslated('Pathfinder::checkForAdjust') }
-  checkForLanding(cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, center: boolean, dest: Coord3D | null): boolean { return untranslated('Pathfinder::checkForLanding') }
-  checkForTarget(obj: Object | null, cellX: number, cellY: number, weapon: Weapon | null, victim: Object | null, victimPos: Coord3D | null, iRadius: number, center: boolean, dest: Coord3D | null): boolean { return untranslated('Pathfinder::checkForTarget') }
-  checkForPossible(isCrusher: boolean, fromZone: number, center: boolean, locomotorSet: LocomotorSet, cellX: number, cellY: number, layer: PathfindLayerEnum, dest: Coord3D | null, startingInObstacle: boolean): boolean { return untranslated('Pathfinder::checkForPossible') }
+  checkForAdjust(obj: Object | null, locomotorSet: LocomotorSet, isHuman: boolean, cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, center: boolean, dest: Coord3D | null, groupDest: Coord3D | null): boolean {
+    const cellP = this.getCell(layer, cellX, cellY)
+    if (cellP === null) return false
+    if (cellP && cellP.getType() === PathfindCell_CellType.CELL_CLIFF) {
+      return false // no final destinations on cliffs.
+    }
+    if (isHuman) {
+      // check if new cell is in logical map.	(computer can move off logical map)
+      if (cellX < this.m_logicalExtent.lo.x ||
+          cellY < this.m_logicalExtent.lo.y ||
+          cellX > this.m_logicalExtent.hi.x ||
+          cellY > this.m_logicalExtent.hi.y) return false
+    }
+    if (this.checkDestination(obj, cellX, cellY, layer, iRadius, center)) {
+      const adjustDest = new Coord3D() // tightenPath comes back to this function, so nothing at the level of the file
+      this.adjustCoordToCell(cellX, cellY, center, adjustDest, cellP.getLayer())
+      let adjustedPathExists: boolean
+      if (obj!.isKindOf(KindOfType.KINDOF_AIRCRAFT)) {
+        adjustedPathExists = true
+      } else {
+        // The last of these calls leaves m_tightenPathCoords, so they stand in the order of the reference. Electronic Arts asks for obj to adjustDest before dest to adjustDest.
+        this.m_tightenPathInitMode = groupDest ? Pathfinder_TightenPathInitMode_BridgeHeight : Pathfinder_TightenPathInitMode_None
+
+        const pathExists = this.clientSafeQuickDoesPathExist(locomotorSet, obj!.getPosition(), dest)
+        if (!pathExists && this.clientSafeQuickDoesPathExist(locomotorSet, dest, adjustDest)) {
+          adjustedPathExists = true
+        } else {
+          adjustedPathExists = this.clientSafeQuickDoesPathExist(locomotorSet, obj!.getPosition(), adjustDest)
+        }
+
+        this.m_tightenPathInitMode = Pathfinder_TightenPathInitMode_None
+      }
+      if (adjustedPathExists) {
+        if (groupDest) {
+          this.tightenPath(obj, locomotorSet, adjustDest, groupDest)
+          // Check to see if it is a long way to get to the adjusted destination.
+          const cost = this.checkPathCost(obj, locomotorSet, groupDest, adjustDest)
+          const dx = IABS(toInt(fround(groupDest.x - adjustDest.x)))
+          const dy = IABS(toInt(fround(groupDest.y - adjustDest.y)))
+          if (fround(fround(1.4) * (dx + dy)) < cost) {
+            return false
+          }
+        }
+        dest!.set(adjustDest)
+        return true
+      }
+    }
+    return false
+  }
+  checkForLanding(cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, center: boolean, dest: Coord3D | null): boolean {
+    const cellP = this.getCell(layer, cellX, cellY)
+    if (cellP === null) return false
+    switch (cellP.getType()) {
+      case PathfindCell_CellType.CELL_CLIFF:
+      case PathfindCell_CellType.CELL_WATER:
+      case PathfindCell_CellType.CELL_IMPASSABLE:
+        return false // no final destinations on cliffs, water, etc.
+    }
+    if (this.checkDestination(null, cellX, cellY, layer, iRadius, center)) {
+      const adjustDest = checkedDest
+      this.adjustCoordToCell(cellX, cellY, center, adjustDest, cellP.getLayer())
+      dest!.set(adjustDest)
+      return true
+    }
+    return false
+  }
+  checkForTarget(obj: Object | null, cellX: number, cellY: number, weapon: Weapon | null, victim: Object | null, victimPos: Coord3D | null, iRadius: number, center: boolean, dest: Coord3D | null): boolean {
+    if (this.checkDestination(obj, cellX, cellY, PathfindLayerEnum.LAYER_GROUND, iRadius, center)) {
+      const adjustDest = checkedDest
+      this.adjustCoordToCell(cellX, cellY, center, adjustDest, PathfindLayerEnum.LAYER_GROUND)
+      if (weapon!.isGoalPosWithinAttackRange(obj, adjustDest, victim, victimPos)) {
+        dest!.set(adjustDest)
+        return true
+      }
+    }
+    return false
+  }
+  checkForPossible(isCrusher: boolean, fromZone: number, center: boolean, locomotorSet: LocomotorSet, cellX: number, cellY: number, layer: PathfindLayerEnum, dest: Coord3D | null, startingInObstacle: boolean): boolean {
+    const goalCell = this.getCell(layer, cellX, cellY)
+    if (!goalCell) return false
+    if (IS_IMPASSABLE(goalCell.getType())) return false
+    let zone2 = this.m_zoneManager.getEffectiveZone(locomotorSet.getValidSurfaces(), isCrusher, goalCell.getZone())
+    if (startingInObstacle) {
+      zone2 = this.m_zoneManager.getEffectiveTerrainZone(zone2)
+    }
+    if (fromZone === zone2) {
+      this.adjustCoordToCell(cellX, cellY, center, dest!, layer)
+      return true
+    }
+    return false
+  }
   getRadiusAndCenter(obj: Object | null, iRadius: Ref<number>, center: Ref<boolean>): void { return untranslated('Pathfinder::getRadiusAndCenter') }
   adjustCoordToCell(cellX: number, cellY: number, centerInCell: boolean, pos: Coord3D, layer: PathfindLayerEnum): void { return untranslated('Pathfinder::adjustCoordToCell') }
-  checkDestination(obj: Object | null, cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, centerInCell: boolean): boolean { return untranslated('Pathfinder::checkDestination') }
-  checkForMovement(obj: Object | null, info: Ref<unknown>): boolean { return untranslated('Pathfinder::checkForMovement') }
+  /**
+   * Checks to see if obj can occupy the pathfind cell at x,y.
+   * Returns false if there is another unit's goal already there.
+   * Assumes your locomotor already said you can go there.
+   */
+  checkDestination(obj: Object | null, cellX: number, cellY: number, layer: PathfindLayerEnum, iRadius: number, centerInCell: boolean): boolean {
+    // If obj==NULL, means we are checking for any ground units present.  jba.
+    let numCellsAbove = iRadius
+    if (centerInCell) numCellsAbove++
+    let checkForAircraft = false
+    let ignoreId: ObjectID = ObjectID.INVALID_ID
+    let objID: ObjectID = ObjectID.INVALID_ID
+    if (obj && obj.getAIUpdateInterface()) {
+      ignoreId = obj.getAIUpdateInterface()!.getIgnoredObstacleID()
+      checkForAircraft = obj.getAI()!.isAircraftThatAdjustsDestination()
+      objID = obj.getID()
+    }
+    for (let i = cellX - iRadius; i < cellX + numCellsAbove; i++) {
+      for (let j = cellY - iRadius; j < cellY + numCellsAbove; j++) {
+        const cell = this.getCell(layer, i, j)
+        if (cell) {
+          if (checkForAircraft) {
+            if (!cell.isAircraftGoal()) continue
+            if (cell.getGoalAircraft() === objID) continue
+            return false
+          }
+          if (cell.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+            if (cell.isObstaclePresent(ignoreId)) continue
+            return false
+          }
+          if (IS_IMPASSABLE(cell.getType())) {
+            return false
+          }
+          if (cell.getFlags() === PathfindCell_CellFlags.NO_UNITS) {
+            continue // Nobody is here, so it's ok.
+          }
+          const goalUnitID = cell.getGoalUnit()
+          if (goalUnitID === objID) {
+            continue // we got it.
+          } else if (ignoreId === goalUnitID) {
+            continue // we are ignoring it.
+          } else if (goalUnitID !== ObjectID.INVALID_ID) {
+            if (obj === null) {
+              return false
+            }
+            const unit = G.TheGameLogic!.findObjectByID(goalUnitID)
+            if (unit) {
+              // order matters: we want to know if I consider it to be an ally, not vice versa
+              if (obj.getRelationship(unit) === Relationship.ALLIES) {
+                return false // Don't usurp your allies goals.  jba.
+              }
+              if (cell.getFlags() === PathfindCell_CellFlags.UNIT_PRESENT_FIXED) {
+                const canCrush = obj.canCrushOrSquish(unit, CrushSquishTestType.TEST_CRUSH_OR_SQUISH)
+                if (!canCrush) {
+                  return false // Don't move to an occupied cell.
+                }
+              }
+            }
+          }
+        } else {
+          return false // off the map, so can't place here.
+        }
+      }
+    }
+
+    return true
+  }
+  /**
+   * Checks to see if obj can move through the pathfind cell at x,y.
+   * Returns false if there are other units already there.
+   * Assumes your locomotor already said you can go there.
+   */
+  checkForMovement(obj: Object | null, info: TCheckMovementInfo): boolean {
+    info.allyFixedCount = 0
+    info.allyMoving = false
+    info.allyGoal = false
+    info.enemyFixed = false
+
+    const maxAlly = 5
+    const allies = movementAllies
+    let numAlly = 0
+
+    if (!obj) return true // not object can move there.
+    let ignoreId: ObjectID = ObjectID.INVALID_ID
+    if (obj.getAIUpdateInterface()) {
+      ignoreId = obj.getAIUpdateInterface()!.getIgnoredObstacleID()
+    }
+
+    let numCellsAbove = info.radius
+    if (info.centerInCell) numCellsAbove++
+    for (let i = info.cell.x - info.radius; i < info.cell.x + numCellsAbove; i++) {
+      for (let j = info.cell.y - info.radius; j < info.cell.y + numCellsAbove; j++) {
+        const cell = this.getCell(info.layer, i, j)
+        if (cell) {
+          const flags = cell.getFlags()
+          const posUnit = cell.getPosUnit()
+          if ((flags === PathfindCell_CellFlags.UNIT_GOAL) || (flags === PathfindCell_CellFlags.UNIT_GOAL_OTHER_MOVING)) {
+            info.allyGoal = true
+          }
+          if (flags === PathfindCell_CellFlags.NO_UNITS) {
+            continue // Nobody is here, so it's ok.
+          } else if (posUnit === obj.getID()) {
+            continue // we got it.
+          } else if (posUnit === ignoreId) {
+            continue // we are ignoring this one.
+          } else {
+            let check = false
+            let unit: Object | null = null
+            if (flags === PathfindCell_CellFlags.UNIT_PRESENT_MOVING || flags === PathfindCell_CellFlags.UNIT_GOAL_OTHER_MOVING) {
+              unit = G.TheGameLogic!.findObjectByID(posUnit)
+              // order matters: we want to know if I consider it to be an ally, not vice versa
+              if (unit && obj.getRelationship(unit) === Relationship.ALLIES) {
+                info.allyMoving = true
+              }
+              if (info.considerTransient) {
+                check = true
+              }
+            }
+            if (flags === PathfindCell_CellFlags.UNIT_PRESENT_FIXED) {
+              check = true
+              unit = G.TheGameLogic!.findObjectByID(posUnit)
+            }
+            if (check && unit !== null) {
+              if (obj.getAIUpdateInterface() && obj.getAIUpdateInterface()!.getIgnoredObstacleID() === unit.getID()) {
+                // Don't check if it's the ignored obstacle.
+                check = false
+              }
+            }
+            if (check && unit) {
+              if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) && unit.isKindOf(KindOfType.KINDOF_INFANTRY)) {
+                // Infantry can run through infantry.
+                continue
+              }
+              // See if it is an ally.
+              // order matters: we want to know if I consider it to be an ally, not vice versa
+              if (obj.getRelationship(unit) === Relationship.ALLIES) {
+                if (!unit.getAIUpdateInterface()) {
+                  return false // can't path through not-idle units.
+                }
+                let found = false
+                for (let k = 0; k < numAlly; k++) {
+                  if (allies[k] === unit.getID()) {
+                    found = true
+                  }
+                }
+                if (!found) {
+                  info.allyFixedCount++
+                  if (numAlly < maxAlly) {
+                    allies[numAlly] = unit.getID()
+                    numAlly++
+                  }
+                }
+              } else {
+                const canCrush = obj.canCrushOrSquish(unit, CrushSquishTestType.TEST_CRUSH_OR_SQUISH)
+                if (!canCrush) {
+                  info.enemyFixed = true
+                }
+              }
+            }
+          }
+        } else {
+          return false // off the map, so can't place here.
+        }
+      }
+    }
+    return true
+  }
   segmentIntersectsTallBuilding(curNode: PathNode | null, nextNode: PathNode | null, ignoreBuilding: ObjectID, insertPos1: Coord3D | null, insertPos2: Coord3D | null, insertPos3: Coord3D | null): boolean { return untranslated('Pathfinder::segmentIntersectsTallBuilding') }
   circleClipsTallBuilding(from: Coord3D | null, to: Coord3D | null, radius: number, ignoreBuilding: ObjectID, adjustTo: Coord3D | null): boolean { return untranslated('Pathfinder::circleClipsTallBuilding') }
   examineNeighboringCells(parentCell: PathfindCell | null, goalCell: PathfindCell | null, locomotorSet: LocomotorSet, isHumanPlayer: boolean, centerInCell: boolean, radius: number, startCellNdx: ICoord2D, obj: Object | null, attackDistance: number): number { return untranslated('Pathfinder::examineNeighboringCells') }
@@ -2506,10 +3961,428 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   static groundCellsCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::groundCellsCallback') }
   static moveAlliesDestinationCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::moveAlliesDestinationCallback') }
   static segmentIntersectsBuildingCallback(pathfinder: Pathfinder | null, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, userData: void | null): number { return untranslated('Pathfinder::segmentIntersectsBuildingCallback') }
-  classifyMap(): void { return untranslated('Pathfinder::classifyMap') }
-  classifyObjectFootprint(obj: Object | null, insert: boolean): void { return untranslated('Pathfinder::classifyObjectFootprint') }
-  internal_classifyObjectFootprint(obj: Object | null, insert: boolean): void { return untranslated('Pathfinder::internal_classifyObjectFootprint') }
-  classifyFence(obj: Object | null, insert: boolean): void { return untranslated('Pathfinder::classifyFence') }
+  /** Classify all cells in grid as obstacles, etc. */
+  classifyMap(): void {
+    const map = this.m_map!
+    const extent = this.m_extent
+
+    // for now, sample cell corners and classify cell accordingly
+    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
+      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
+        Pathfinder.classifyMapCell(i, j, map[i][j])
+      }
+    }
+    // Expand all cliff cells one step (mark pinched)
+    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
+      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
+        if (map[i][j].getType() & PathfindCell_CellType.CELL_CLIFF) {
+          for (let k = i - 1; k < i + 2; k++) {
+            if (k < extent.lo.x || k > extent.hi.x) continue
+            for (let l = j - 1; l < j + 2; l++) {
+              if (l < extent.lo.y || l > extent.hi.y) continue
+              if (map[k][l].getType() === PathfindCell_CellType.CELL_CLEAR) {
+                map[k][l].setPinched(true)
+              }
+            }
+          }
+        }
+      }
+    }
+    // Convert pinched to cliff.
+    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
+      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
+        if (map[i][j].getPinched()) {
+          if (map[i][j].getType() === PathfindCell_CellType.CELL_CLEAR) {
+            map[i][j].setType(PathfindCell_CellType.CELL_CLIFF)
+          }
+        }
+      }
+    }
+    // Add a border of pinched cells to cliffs.
+    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
+      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
+        if (map[i][j].getType() & PathfindCell_CellType.CELL_CLIFF) {
+          for (let k = i - 1; k < i + 2; k++) {
+            if (k < extent.lo.x || k > extent.hi.x) continue
+            for (let l = j - 1; l < j + 2; l++) {
+              if (l < extent.lo.y || l > extent.hi.y) continue
+              if (map[k][l].getType() === PathfindCell_CellType.CELL_CLEAR) {
+                map[k][l].setPinched(true)
+              }
+            }
+          }
+        }
+      }
+    }
+    for (let i = 0; i < PathfindLayerEnum.LAYER_LAST; i++) {
+      if (!this.m_layers[i].isUnused()) {
+        this.m_layers[i].classifyCells()
+      }
+    }
+    if (!this.m_layers[PathfindLayerEnum.LAYER_WALL].isUnused()) {
+      this.m_layers[PathfindLayerEnum.LAYER_WALL].classifyWallCells(this.m_wallPieces, this.m_numWallPieces)
+    }
+    this.m_zoneManager.calculateZones(map, this.m_layers, extent)
+  }
+  /**
+   * Classify the cells under the given object
+   * If 'insert' is true, object is being added
+   * If 'insert' is false, object is being removed
+   */
+  classifyObjectFootprint(obj: Object | null, insert: boolean): void {
+    obj = obj!
+    if (obj.isKindOf(KindOfType.KINDOF_MINE)) {
+      return // don't pathfind around mines.
+    }
+
+    if (obj.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
+      return // don't care about projectiles.
+    }
+
+    if (obj.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) {
+      return // It is important to not abuse bridge towers.
+    }
+
+    if (obj.getTemplate()!.getFenceWidth() > 0) {
+      if (!obj.isKindOf(KindOfType.KINDOF_DEFENSIVE_WALL)) {
+        this.classifyFence(obj, insert)
+        return
+      }
+    }
+
+    if (!insert) {
+      // Just in case, remove the object.  Remove checks that the object has been added before
+      // removing, so it's safer to just remove it, as by the time some units "die", they've become
+      // lifeless immobile husks of debris, but we still need to remove them.  jba.
+
+      if (obj.isKindOf(KindOfType.KINDOF_BLAST_CRATER)) return // since these footprints are permanent, never remove them
+
+      this.removeUnitFromPathfindMap(obj)
+      if (obj.isKindOf(KindOfType.KINDOF_WALK_ON_TOP_OF_WALL)) {
+        const wall = this.m_layers[PathfindLayerEnum.LAYER_WALL]
+        if (!wall.isUnused()) {
+          const curID = obj.getID()
+          for (let i = 0; i < this.m_numWallPieces; i++) {
+            if (curID === this.m_wallPieces[i]) {
+              this.m_wallPieces[i] = ObjectID.INVALID_ID
+            }
+          }
+          // Kill anybody on the wall.
+          const curPiece = [curID]
+          for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+            if (obj.getLayer() === PathfindLayerEnum.LAYER_WALL) {
+              if (wall.isPointOnWall(curPiece, 1, obj.getPosition()!)) {
+                // The object fell off the wall.
+                // Destroy it.
+                const extraDamageInfo = new DamageInfo()
+                extraDamageInfo.in.m_damageType = DamageType.DAMAGE_FALLING
+                extraDamageInfo.in.m_deathType = DeathType.DEATH_SPLATTED
+                extraDamageInfo.in.m_sourceID = obj.getID()
+                extraDamageInfo.in.m_amount = HUGE_DAMAGE_AMOUNT
+                obj.attemptDamage(extraDamageInfo)
+              }
+            }
+          }
+          // recalc the wall.
+          wall.classifyWallCells(this.m_wallPieces, this.m_numWallPieces)
+        }
+      }
+    }
+    if (!obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+      return // Only path around structures.
+    }
+    if (obj.isMobile()) {
+      return // mobile aren't obstacles.
+    }
+    /// For now, all small objects will not be obstacles
+    if (obj.getGeometryInfo().getIsSmall()) {
+      return
+    }
+
+    if (obj.getHeightAboveTerrain() > PATHFIND_CELL_SIZE_F && (!obj.isKindOf(KindOfType.KINDOF_BLAST_CRATER))) {
+      return // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
+    }
+    this.internal_classifyObjectFootprint(obj, insert)
+  }
+  internal_classifyObjectFootprint(obj: Object | null, insert: boolean): void {
+    obj = obj!
+    const map = this.m_map!
+    const extent = this.m_extent
+    const cellBounds = footprintBounds
+    const pos = obj.getPosition()!
+    cellBounds.lo.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + 0.5) / PATHFIND_CELL_SIZE_F))
+    cellBounds.lo.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + 0.5) / PATHFIND_CELL_SIZE_F))
+    cellBounds.hi.set(cellBounds.lo)
+
+    switch (obj.getGeometryInfo().getGeomType()) {
+      case GeometryType.GEOMETRY_BOX: {
+        this.m_zoneManager.markZonesDirty(insert)
+
+        const angle = obj.getOrientation()
+
+        const halfsizeX = obj.getGeometryInfo().getMajorRadius()
+        const halfsizeY = obj.getGeometryInfo().getMinorRadius()
+
+        const c = Cos(angle)
+        const s = Sin(angle)
+
+        const STEP_SIZE = fround(PATHFIND_CELL_SIZE_F * 0.5) // in theory, should be PATHFIND_CELL_SIZE_F exactly, but needs to be smaller to avoid aliasing problems
+        const ydx = fround(s * STEP_SIZE)
+        const ydy = fround(-c * STEP_SIZE)
+        const xdx = fround(c * STEP_SIZE)
+        const xdy = fround(s * STEP_SIZE)
+
+        const numStepsX = REAL_TO_INT_CEIL(fround(fround(2 * halfsizeX) / STEP_SIZE))
+        const numStepsY = REAL_TO_INT_CEIL(fround(fround(2 * halfsizeY) / STEP_SIZE))
+
+        let tl_x = fround(fround(pos.x - fround(halfsizeX * c)) - fround(halfsizeY * s))
+        let tl_y = fround(fround(pos.y + fround(halfsizeY * c)) - fround(halfsizeX * s))
+
+        for (let iy = 0; iy < numStepsY; ++iy, tl_x = fround(tl_x + ydx), tl_y = fround(tl_y + ydy)) {
+          let x = tl_x
+          let y = tl_y
+          for (let ix = 0; ix < numStepsX; ++ix, x = fround(x + xdx), y = fround(y + xdy)) {
+            const cx = REAL_TO_INT_FLOOR(fround(fround(x + 0.5) / PATHFIND_CELL_SIZE_F))
+            const cy = REAL_TO_INT_FLOOR(fround(fround(y + 0.5) / PATHFIND_CELL_SIZE_F))
+
+            if (cx >= 0 && cy >= 0 && cx < extent.hi.x && cy < extent.hi.y) {
+              if (insert) {
+                const pos = footprintCell
+                pos.x = cx
+                pos.y = cy
+                if (map[cx][cy].setTypeAsObstacle(obj, false, pos)) {
+                  map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                }
+              } else {
+                if (map[cx][cy].removeObstacle(obj)) {
+                  map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                }
+              }
+              if (cellBounds.lo.x > cx) cellBounds.lo.x = cx
+              if (cellBounds.lo.y > cy) cellBounds.lo.y = cy
+              if (cellBounds.hi.x < cx) cellBounds.hi.x = cx
+              if (cellBounds.hi.y < cy) cellBounds.hi.y = cy
+            }
+          }
+        }
+      }
+      break
+
+      case GeometryType.GEOMETRY_SPHERE: // not quite right, but close enough
+      case GeometryType.GEOMETRY_CYLINDER: {
+        this.m_zoneManager.markZonesDirty(insert)
+        // fill in all cells that overlap as obstacle cells
+        /// @todo This is a very inefficient circle-rasterizer
+        const radius = obj.getGeometryInfo().getMajorRadius()
+
+        const topLeftX = REAL_TO_INT_FLOOR(fround(0.5 + fround(fround(pos.x - radius) / PATHFIND_CELL_SIZE_F))) - 1
+        const topLeftY = REAL_TO_INT_FLOOR(fround(0.5 + fround(fround(pos.y - radius) / PATHFIND_CELL_SIZE_F))) - 1
+        let size = fround(radius / PATHFIND_CELL_SIZE_F)
+        const centerX = fround(pos.x / PATHFIND_CELL_SIZE_F)
+        const centerY = fround(pos.y / PATHFIND_CELL_SIZE_F)
+
+        size = fround(size + fround(0.4))
+        const r2 = fround(size * size)
+
+        const bottomRightX = toInt(fround(fround(topLeftX + fround(2 * size)) + 2))
+        const bottomRightY = toInt(fround(fround(topLeftY + fround(2 * size)) + 2))
+
+        for (let j = topLeftY; j < bottomRightY; j++) {
+          for (let i = topLeftX; i < bottomRightX; i++) {
+            const deltaX = fround(fround(i + 0.5) - centerX)
+            const deltaY = fround(fround(j + 0.5) - centerY)
+
+            if (fround(fround(deltaX * deltaX) + fround(deltaY * deltaY)) <= r2) {
+              if (i >= 0 && j >= 0 && i < extent.hi.x && j < extent.hi.y) {
+                if (insert) {
+                  const pos = footprintCell
+                  pos.x = i
+                  pos.y = j
+                  if (map[i][j].setTypeAsObstacle(obj, false, pos)) {
+                    map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                  }
+                } else {
+                  if (map[i][j].removeObstacle(obj)) {
+                    map[i][j].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+                  }
+                }
+                if (cellBounds.lo.x > i) cellBounds.lo.x = i
+                if (cellBounds.lo.y > j) cellBounds.lo.y = j
+                if (cellBounds.hi.x < i) cellBounds.hi.x = i
+                if (cellBounds.hi.y < j) cellBounds.hi.y = j
+              }
+            }
+          }
+        }
+      }
+      break
+    }
+    this.m_zoneManager.updateZonesForModify(map, this.m_layers, cellBounds, extent)
+
+    cellBounds.lo.x -= 2
+    cellBounds.lo.y -= 2
+    cellBounds.hi.x += 2
+    cellBounds.hi.y += 2
+    if (cellBounds.lo.x < extent.lo.x) {
+      cellBounds.lo.x = extent.lo.x
+    }
+    if (cellBounds.lo.y < extent.lo.y) {
+      cellBounds.lo.y = extent.lo.y
+    }
+    if (cellBounds.hi.x > extent.hi.x) {
+      cellBounds.hi.x = extent.hi.x
+    }
+    if (cellBounds.hi.y > extent.hi.y) {
+      cellBounds.hi.y = extent.hi.y
+    }
+
+    if (!insert) {
+      for (let j = cellBounds.lo.y; j <= cellBounds.hi.y; j++) {
+        for (let i = cellBounds.lo.x; i <= cellBounds.hi.x; i++) {
+          if (map[i][j].getType() === PathfindCell_CellType.CELL_IMPASSABLE) {
+            map[i][j].setType(PathfindCell_CellType.CELL_CLEAR)
+          }
+        }
+      }
+    }
+    // Check for pinched cells, and close them off.
+
+    for (let j = cellBounds.lo.y; j <= cellBounds.hi.y; j++) {
+      for (let i = cellBounds.lo.x; i <= cellBounds.hi.x; i++) {
+        map[i][j].setPinched(false)
+        if (map[i][j].getType() === PathfindCell_CellType.CELL_CLEAR) {
+          let totalCount = 0
+          let orthogonalCount = 0
+          for (let k = i - 1; k < i + 2; k++) {
+            if (k < extent.lo.x || k > extent.hi.x) continue
+            for (let l = j - 1; l < j + 2; l++) {
+              if (l < extent.lo.y || l > extent.hi.y) continue
+              if ((k === i) && (j === l)) continue
+              if (map[k][l].getType() === PathfindCell_CellType.CELL_CLEAR) {
+                totalCount++
+                if ((k === i) || (l === j)) {
+                  orthogonalCount++
+                }
+              }
+            }
+          }
+          // If the total open cells are < 2 or total cells < 4, we are pinched.
+          if (orthogonalCount < 2 || totalCount < 4) {
+            map[i][j].setPinched(true)
+          }
+        }
+      }
+    }
+
+    for (let j = cellBounds.lo.y; j <= cellBounds.hi.y; j++) {
+      for (let i = cellBounds.lo.x; i <= cellBounds.hi.x; i++) {
+        if (map[i][j].getPinched() && (map[i][j].getType() === PathfindCell_CellType.CELL_CLEAR)) {
+          map[i][j].setType(PathfindCell_CellType.CELL_IMPASSABLE)
+          map[i][j].setPinched(false)
+        }
+      }
+    }
+
+    // Expand building bounds 1 cell.
+    for (let j = cellBounds.lo.y; j <= cellBounds.hi.y; j++) {
+      for (let i = cellBounds.lo.x; i <= cellBounds.hi.x; i++) {
+        if (map[i][j].getType() === PathfindCell_CellType.CELL_CLEAR) {
+          let objectAdjacent = false
+          for (let k = i - 1; k < i + 2; k++) {
+            if (k < extent.lo.x || k > extent.hi.x) continue
+            for (let l = j - 1; l < j + 2; l++) {
+              if (l < extent.lo.y || l > extent.hi.y) continue
+              if ((k === i) && (l === j)) continue
+              if ((k !== i) && (l !== j)) continue
+              if (map[k][l].getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+                objectAdjacent = true
+                break
+              }
+            }
+          }
+          if (objectAdjacent) {
+            map[i][j].setPinched(true)
+          }
+        }
+      }
+    }
+  }
+  /**
+   * Classify the cells under the given object
+   * If 'insert' is true, object is being added
+   * If 'insert' is false, object is being removed
+   */
+  classifyFence(obj: Object | null, insert: boolean): void {
+    obj = obj!
+    const map = this.m_map!
+    const pos = obj.getPosition()!
+    const angle = obj.getOrientation()
+
+    const halfsizeX = fround(obj.getTemplate()!.getFenceWidth() / 2)
+    const halfsizeY = fround(PATHFIND_CELL_SIZE_F / 10)
+    const fenceOffset = obj.getTemplate()!.getFenceXOffset()
+
+    const c = Cos(angle)
+    const s = Sin(angle)
+
+    const STEP_SIZE = fround(PATHFIND_CELL_SIZE_F * 0.5) // in theory, should be PATHFIND_CELL_SIZE_F exactly, but needs to be smaller to avoid aliasing problems
+    const ydx = fround(s * STEP_SIZE)
+    const ydy = fround(-c * STEP_SIZE)
+    const xdx = fround(c * STEP_SIZE)
+    const xdy = fround(s * STEP_SIZE)
+
+    const numStepsX = REAL_TO_INT_CEIL(fround(fround(2 * halfsizeX) / STEP_SIZE))
+    const numStepsY = REAL_TO_INT_CEIL(fround(fround(2 * halfsizeY) / STEP_SIZE))
+
+    let tl_x = fround(fround(pos.x - fround(fenceOffset * c)) - fround(halfsizeY * s))
+    let tl_y = fround(fround(pos.y + fround(halfsizeY * c)) - fround(fenceOffset * s))
+
+    const cellBounds = footprintBounds
+    cellBounds.lo.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + 0.5) / PATHFIND_CELL_SIZE_F))
+    cellBounds.lo.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + 0.5) / PATHFIND_CELL_SIZE_F))
+    // Electronic Arts sets no hi. These are the reference's values for what lay on the stack.
+    if (this.m_classifyFenceZeroInit) {
+      cellBounds.hi.x = 0
+      cellBounds.hi.y = 0
+    } else {
+      cellBounds.hi.x = 1000000
+      cellBounds.hi.y = 1000000
+    }
+    let didAnything = false
+
+    for (let iy = 0; iy < numStepsY; ++iy, tl_x = fround(tl_x + ydx), tl_y = fround(tl_y + ydy)) {
+      let x = tl_x
+      let y = tl_y
+      for (let ix = 0; ix < numStepsX; ++ix, x = fround(x + xdx), y = fround(y + xdy)) {
+        const cx = REAL_TO_INT_FLOOR(fround(fround(x + 0.5) / PATHFIND_CELL_SIZE_F))
+        const cy = REAL_TO_INT_FLOOR(fround(fround(y + 0.5) / PATHFIND_CELL_SIZE_F))
+        if (cx >= 0 && cy >= 0 && cx < this.m_extent.hi.x && cy < this.m_extent.hi.y) {
+          if (insert) {
+            const pos = footprintCell
+            pos.x = cx
+            pos.y = cy
+            if (map[cx][cy].setTypeAsObstacle(obj, true, pos)) {
+              didAnything = true
+              map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+            }
+          } else {
+            if (map[cx][cy].removeObstacle(obj)) {
+              didAnything = true
+              map[cx][cy].setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
+            }
+          }
+          if (cellBounds.lo.x > cx) cellBounds.lo.x = cx
+          if (cellBounds.lo.y > cy) cellBounds.lo.y = cy
+          if (cellBounds.hi.x < cx) cellBounds.hi.x = cx
+          if (cellBounds.hi.y < cy) cellBounds.hi.y = cy
+        }
+      }
+    }
+    if (didAnything) {
+      this.m_zoneManager.markZonesDirty(insert)
+      this.m_zoneManager.updateZonesForModify(map, this.m_layers, cellBounds, this.m_extent)
+    }
+  }
   classifyUnitFootprint(obj: Object | null, insert: boolean, remove: boolean, update: boolean): void { return untranslated('Pathfinder::classifyUnitFootprint') }
   /** Convert world coordinate to array index */
   worldToGrid(pos: Coord3D | null, cellIndex: ICoord2D | null): void {
@@ -2521,7 +4394,31 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   buildGroundPath(isCrusher: boolean, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, pathDiameter: number): Path | null { return untranslated('Pathfinder::buildGroundPath') }
   buildHierachicalPath(fromPos: Coord3D | null, goalCell: PathfindCell | null): Path | null { return untranslated('Pathfinder::buildHierachicalPath') }
   prependCells(path: Path | null, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean): void { return untranslated('Pathfinder::prependCells') }
-  debugShowSearch(pathFound: boolean): void { return untranslated('Pathfinder::debugShowSearch') }
-  static validLocomotorSurfacesForCellType(t: PathfindCell_CellType): number { return untranslated('Pathfinder::validLocomotorSurfacesForCellType') }
+  /** Show all cells touched in the last search: only in a debug build. */
+  debugShowSearch(pathFound: boolean): void { }
+  static validLocomotorSurfacesForCellType(t: PathfindCell_CellType): number {
+    if (t === PathfindCell_CellType.CELL_OBSTACLE) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_IMPASSABLE) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_BRIDGE_IMPASSABLE) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_CLEAR) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND | LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_WATER) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_WATER | LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_RUBBLE) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_RUBBLE | LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    if (t === PathfindCell_CellType.CELL_CLIFF) {
+      return LocomotorSurfaceType.LOCOMOTORSURFACE_CLIFF | LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
+    }
+    return NO_SURFACES
+  }
   checkChangeLayers(parentCell: PathfindCell | null): void { return untranslated('Pathfinder::checkChangeLayers') }
 }
