@@ -11,8 +11,8 @@ node tools/relay.ts update            gets the newest version, builds it and tri
 ```
 
 - **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`.
-- **An update ends no game.** Each version runs in a process of its own from `build/relay/COMMIT`. The link of a room begins with the sign of its version, so whoever follows it gets the program that the others have. New rooms are on the
-  newest version, and an old one ends with its last room. A version that does not build or does not start changes nothing. `update COMMIT` goes to any version, also back. When `tools/relay.ts` itself has changed the service starts again
+- **An update ends no game.** Each version runs in a process of its own from `build/relay/COMMIT`. The link of a room begins with the sign of its version, so whoever follows it gets the program that the others have. Whoever opens
+  the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version that does not build or does not start changes nothing. `update COMMIT` goes to any version, also back. When `tools/relay.ts` itself has changed the service starts again
   as soon as there is no room.
 - **After a crash** the service starts again within seconds. Its rooms are gone, and the pages say so.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.

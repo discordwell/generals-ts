@@ -326,7 +326,8 @@ export class Client implements Line {
     }
   }
   private end(reason: Closed): void {
-    if (reason === 'busy') {
+    // Whoever has a room comes again. A new one is refused for good, and the player hears why.
+    if (reason === 'busy' && (this.room?.code ?? this.options.code) !== '') {
       this.retry = LONGEST_RETRY
       return this.lost()
     }

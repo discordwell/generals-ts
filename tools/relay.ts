@@ -28,7 +28,7 @@ export interface Count {
 export type ToVersion =
   /** With a connection. `head` is what has been read from it. */
   | { kind: 'visit'; head: string }
-  /** No new rooms, and an end when the last one has ended. */
+  /** No new rooms, and an end with the last one. */
   | { kind: 'retire' }
   /** No new rooms for lack of memory. */
   | { kind: 'full'; is: boolean }
@@ -51,6 +51,9 @@ const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)
 const FULL = memory * 0.6
 const TOO_FULL = memory * 0.8
 const PROCESSES = Math.min(availableParallelism(), 4)
+/** So long, and so many of them, versions that have been replaced still make rooms, for those who have their page open. */
+const STAYS = 2 * HOUR
+const STAY = 3
 
 function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 16)}Z ${line}`
@@ -88,9 +91,14 @@ async function make(commit: string): Promise<void> {
   drop(commit)
   git('worktree', 'add', '--detach', folder, commit)
   const pnpm = spawnSync('pnpm', ['--version'], { cwd: folder, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } }).status === 0 ? ['pnpm'] : ['npx', '--yes', 'pnpm@10.34.5']
-  await run(folder, ...pnpm, 'install', '--frozen-lockfile')
-  await run(folder, process.execPath, 'tools/relay/version.ts', 'build')
-  await run(folder, process.execPath, 'tools/relay/version.ts', 'try')
+  try {
+    await run(folder, ...pnpm, 'install', '--frozen-lockfile')
+    await run(folder, process.execPath, 'tools/relay/version.ts', 'build')
+    await run(folder, process.execPath, 'tools/relay/version.ts', 'try')
+  } catch (error) {
+    drop(commit)
+    throw error
+  }
   mkdirSync(join(folder, 'build'), { recursive: true })
   writeFileSync(made, '')
 }
@@ -108,7 +116,7 @@ class Worker {
   readonly startedAt: number = Date.now()
   count: Count = { rooms: 0, players: 0, watchers: 0, memory: 0, processor: 0, up: 0, down: 0 }
   heardAt: number = Date.now()
-  isRetired = false
+  private isRetired = false
   /** Pages that it has handed out since its last word. */
   visits: number = 0
   private readonly child: ChildProcess
@@ -155,6 +163,7 @@ class Worker {
     else socket.destroy()
   }
   retire(): void {
+    if (this.isRetired) return
     this.isRetired = true
     this.tell({ kind: 'retire' })
   }
@@ -167,6 +176,8 @@ class Front {
   private readonly isProxied: boolean
   private readonly workers = new Map<string, Worker>()
   private newest: { commit: string; workers: Worker[] } | null = null
+  /** The versions before it, the oldest first. */
+  private readonly older: { commit: string; workers: Worker[]; since: number }[] = []
   private readonly program = readFileSync(import.meta.filename)
   private isOutdated = false
   /** Seconds until a process that has broken off is started again. */
@@ -186,9 +197,8 @@ class Front {
       for (const worker of workers) worker.end()
       throw error
     }
-    const before = this.newest
+    if (this.newest) this.older.push({ ...this.newest, since: Date.now() })
     this.newest = { commit, workers }
-    for (const worker of before?.workers ?? []) worker.retire()
     log(`version ${commit.slice(0, 8)} is ready`)
   }
   private launch(commit: string): Worker {
@@ -212,10 +222,16 @@ class Front {
       this.newest.workers = this.newest.workers.filter(other => other !== worker)
       this.patience = Date.now() - worker.startedAt > HOUR / 6 ? 1 : Math.min(60, this.patience * 2)
       setTimeout(() => this.replace(commit), this.patience * SECOND)
-    } else if (worker.isRetired && this.newest?.commit !== commit && ![...this.workers.values()].some(other => other.commit === commit)) {
-      log(`version ${commit.slice(0, 8)} has ended`)
-      drop(commit)
+      return
     }
+    const at = this.older.findIndex(version => version.workers.includes(worker))
+    if (at < 0) return
+    const version = this.older[at]!
+    version.workers = version.workers.filter(other => other !== worker)
+    if (version.workers.length > 0) return
+    this.older.splice(at, 1)
+    log(`version ${commit.slice(0, 8)} has ended`)
+    if (![...this.workers.values()].some(other => other.commit === commit)) drop(commit)
   }
   private replace(commit: string): void {
     if (this.newest?.commit !== commit) return
@@ -282,6 +298,7 @@ class Front {
     const used = this.sum('memory')
     for (const worker of workers) worker.tell({ kind: 'full', is: used > FULL })
     if (used > TOO_FULL) workers.toSorted((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
+    for (const [at, version] of this.older.entries()) if (now - version.since > STAYS || at < this.older.length - STAY) for (const worker of version.workers) worker.retire()
     this.hour.rooms = Math.max(this.hour.rooms, this.sum('rooms'))
     if (Math.floor(now / HOUR) !== Math.floor(this.hour.at / HOUR)) {
       const { rooms, players, watchers, processor, memory, up, down } = this.numbers()

@@ -178,7 +178,7 @@ export const downLetter = message({
 export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
 
-/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy'. */
+/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there. */
 export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed'] as const
 export type Closed = (typeof CLOSED)[number]
 
