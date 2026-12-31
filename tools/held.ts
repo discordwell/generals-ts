@@ -36,7 +36,7 @@ const play = (rounds: number): Promise<void[]> => all(`{ const display = Engine.
 
 let differ = 0
 async function compare(what: string): Promise<void> {
-  const painter = games[2]!.page.workers().find(worker => worker !== games[2]!.worker)!
+  const painter = games[2]!.screen()!
   for (let calm = 0; calm < 4; await sleep(250)) calm = await painter.evaluate(() => isSettled()) ? calm + 1 : 0
   const files = NAMES.map(name => join(values.out, `${what}-${name}.png`))
   await Promise.all(games.map((game, i) => game.shot(files[i]!)))

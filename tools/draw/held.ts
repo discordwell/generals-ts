@@ -62,8 +62,7 @@ const rounds = (count: number): Promise<unknown> => both(`{ const display = Engi
 
 /** Until the worker that draws shows the last tape whole. */
 async function settled(): Promise<void> {
-  const [, { page, worker }] = games as [Game, Game]
-  const painter = page.workers().find(one => one !== worker)!
+  const painter = games[1]!.screen()!
   for (let calm = 0; calm < 4;) {
     await sleep(200)
     calm = (await painter.evaluate(() => (self as unknown as { isSettled(): boolean }).isSettled())) ? calm + 1 : 0

@@ -54,8 +54,8 @@ for (const threads of values.threads.split(',').map(Number)) {
     skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: count > 0 ? RULES_LARGE_BATTLES : RULES_ORIGINAL },
   })
   try {
-    const painter = threads > 1 ? game.page.workers().find(worker => worker !== game.worker)! : game.worker
     await game.until(30)
+    const painter = game.screen() ?? game.worker
     if (count > 0) {
       await game.evaluate(`void (globalThis.many = (${placeMany})(Engine, { scene: 'armies', count: ${count}, kinds: [] }, (${kindsOf})(Engine)), Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex()))`)
       await game.until(60)
@@ -108,6 +108,7 @@ for (const threads of values.threads.split(',').map(Number)) {
     })
     await sleep(2500)
     const model = 'unit.getDrawable().getDrawModules().find(module => module.getRenderObject?.()).getRenderObject()'
+    if (threads > 1) await game.evaluate('void (Engine.Crate.rows = null)') // The player knows where a thing on the tape is, and not where one of the crate is.
     const numbers = threads > 1 ? await game.evaluate<number[]>(`(() => { const model = ${model}; return Array.from({ length: model.Get_Num_Sub_Objects() }, (_, i) => model.Get_Sub_Object(i).Get_Number()) })()`) : null
     if (numbers === null) await game.evaluate(`void (globalThis.placeOf = () => ${model}.Get_Transform().Row)`)
     await painter.evaluate(numbers => {

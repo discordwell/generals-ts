@@ -224,7 +224,7 @@ for (const map of values.map) {
   const units: Unit[] = []
   try {
     await game.until(5)
-    const screen = game.page.workers()[1]!
+    const screen = game.screen()!
     const run = <T>(act: (Engine: EngineType, ...words: never[]) => T, ...words: unknown[]): Promise<T> => game.evaluate<T>(`(${act})(Engine${words.map(word => `, ${JSON.stringify(word)}`).join('')})`)
     const shoot = async (numbers: number[]): Promise<{ width: number; height: number; rgb: Uint8Array }> => {
       await screen.evaluate(async () => {

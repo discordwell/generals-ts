@@ -127,6 +127,8 @@ export interface Game {
   readonly ratio: number
   readonly page: Page
   readonly worker: Worker
+  /** The worker that draws, once the game has begun. Null when the engine's worker does it. */
+  screen(): Worker | null
   /** What a piece of code gives in the worker, where Engine is all of src/engine/all.ts. In every browser, unlike worker.evaluate. */
   evaluate<T>(code: string): Promise<T>
   frame(): Promise<number>
@@ -402,6 +404,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
+    screen: () => page.workers().find(one => /\/picture\b/.test(one.url())) ?? null,
     state: () => ask(describe),
     windows: () => ask(listWindows),
     times: () => ask(describeTimes),
@@ -418,7 +421,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
   const numbers = rest!.split(',').map(Number)
   const { keyboard, mouse: hand } = game.page
   /** The worker that draws, with --draw new */
-  const screen = game.page.workers()[1]
+  const screen = game.screen()
   /** Places are points of the picture, and the browser counts in pixels of the page. */
   const mouse = {
     move: (x: number, y: number, how?: { steps: number }) => hand.move(x / game.ratio, y / game.ratio, how),

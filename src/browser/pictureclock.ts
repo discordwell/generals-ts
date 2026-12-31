@@ -9,25 +9,27 @@ const BREAK = 250
 /** What a letter needs to be here and read. */
 const WAY = 3
 /** By so much of what is wrong with it does the time go slower in each second to get farther behind, and faster to come nearer again. */
-const BACK = 4, FORTH = 0.5
-/** The longest wait for a next tape is remembered for so many milliseconds, and less and less. */
-const REMEMBERED = 3000
+const BACK = 4, FORTH = 1
+/** So many waits for a next one are remembered: three seconds of tapes. */
+const REMEMBERED = 90
 /** In a game over a network what moves is shown so many frames before the time of the line, whether the next one is there or not: BEHIND of framepacer.ts. */
 const BEHIND_LINE = 0.6
 
 /** So long behind the clock something is shown. */
 class Delay {
   behind = 0
-  /** From one moment until the next was handed over, the longest of the last seconds. */
+  /** From one moment until the next was handed over. */
+  private readonly waits: number[] = []
+  /** So long are 95 of 100 of them at most. For a few that take longer, as when something is seen for the first time, not all has to be seen late for seconds. */
   private need = 0
   private last = -Infinity
 
   /** What shows the moment `at` was handed over at `sent`. */
   hear(at: number, sent: number): void {
-    const passed = at - this.last, need = sent - this.last + WAY
+    const passed = at - this.last, { waits } = this
+    if (passed > 0 && passed <= BREAK && waits.push(Math.min(sent - this.last + WAY, 2 * BREAK)) > REMEMBERED) waits.shift()
     this.last = at
-    if (passed <= 0 || passed > BREAK) return
-    this.need = need > this.need ? Math.min(need, 2 * BREAK) : this.need + (need - this.need) * Math.min(1, passed / REMEMBERED)
+    this.need = waits.toSorted((a, b) => b - a)[Math.floor(waits.length / 20)] ?? 0
     this.behind ||= this.need
   }
   /** Nothing was told up to then, since nothing went on. */

@@ -38,6 +38,19 @@ test('what moves goes evenly from picture to picture, however unevenly the tapes
   }
 })
 
+test('a game that has stumbled once is not seen late for the seconds behind that', () => {
+  const turns = new Turns(), late: number[] = []
+  // One frame takes 200 ms, and the next tape has four in it.
+  const tapes = Array.from({ length: 300 }, (_, i) => ({ time: { at: (i > 100 ? i + 4 : i) * 1000 / 30, step: 1000 / 30, beyond: 0, isAtOnce: false }, sent: (i > 100 ? i + 4 : i) * 1000 / 30 + (i === 100 ? 200 : i === 101 ? 40 : 5) }) as Tape)
+  for (let now = 0; now < 9000; now += 1000 / 60) {
+    while (tapes[0]!.sent + 1 <= now) turns.add(tapes.shift()!)
+    turns.tick(now)
+    while (turns.next());
+    if (now > 4000) late.push(turns.behind)
+  }
+  assert.ok(Math.max(...late) < 45, `${Math.max(...late)} ms behind the game`)
+})
+
 test('the camera moves evenly and soon, though it is told when the engine has time for that', () => {
   const camera = new Camera(), chance = random(11), view = (x: number): Float32Array => Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1)
   const told: { at: number; since: number }[] = []
