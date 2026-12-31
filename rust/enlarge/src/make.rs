@@ -133,12 +133,14 @@ impl Picture {
 
     /// In blocks of BC7
     pub fn pack(&self) -> Vec<u8> {
+        self.pack_as(bc7::pack)
+    }
+    /// In blocks of 4 by 4 points, of bc7 or of astc
+    pub fn pack_as(&self, pack: impl Fn(&[[u8; 4]; 16]) -> [u8; 16]) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.width.div_ceil(4) * self.height.div_ceil(4) * 16);
         for top in (0..self.height).step_by(4) {
             for left in (0..self.width).step_by(4) {
-                bytes.extend(bc7::pack(&std::array::from_fn(|i| {
-                    self.points[(top + i / 4).min(self.height - 1) * self.width + (left + i % 4).min(self.width - 1)]
-                })));
+                bytes.extend(pack(&std::array::from_fn(|i| self.points[(top + i / 4).min(self.height - 1) * self.width + (left + i % 4).min(self.width - 1)])));
             }
         }
         bytes
