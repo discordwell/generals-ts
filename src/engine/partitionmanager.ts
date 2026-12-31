@@ -1695,8 +1695,8 @@ export class PartitionFilterStealthedAndUndetected extends PartitionFilter {
       //This handles neutral containers that hold stealth units. This specifically fixes a bug where hunt scripts would ignore
       //this case -- units would acquire the building Jarmen Kell occupied even though it was not stealth detected.
       const contain = objOther.getContain()
-      // The original does not ask whether the list is empty and reads its first element. The reference does.
-      if (contain && contain.getContainedItemsList()!.length !== 0) {
+      // The original does not ask whether the list is empty and reads its first element. The reference does. A tunnel of a player without tunnels has no list, and both crash.
+      if (contain && contain.getContainedItemsList()?.length) {
         const victimApparentController = contain.getApparentControllingPlayer(this.m_obj!.getControllingPlayer())
         //Check if it's stealthed!
         if (contain.getStealthUnitsContained() === contain.getContainCount()) {
