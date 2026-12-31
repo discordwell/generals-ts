@@ -626,9 +626,14 @@ function assignGatherers(player: Player, centers: BuildListInfo[]): void {
 }
 
 function learnUnits(ai: StandInPlayer): void {
+  let hasCalled = false
   for (const obj of objectsOf(ai.m_player)) {
     const pilot = obj.findUpdateModule(key_pilotFindVehicle.key()) as PilotFindVehicleUpdate | null
     if (pilot) pilot.setWakeFrame(obj, UpdateSleepTime.UPDATE_SLEEP_NONE) // It sleeps for ever when its owner is no computer.
+    const contain = obj.getContain()
+    if (hasCalled || !contain?.isTunnelContain() || contain.getContainCount() === 0) continue
+    contain.orderAllPassengersToExit(CommandSourceType.CMD_FROM_SCRIPT, false) // Nobody would ever fetch them. All tunnels have the same ones.
+    hasCalled = true
   }
 }
 
