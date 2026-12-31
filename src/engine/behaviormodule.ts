@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: BehaviorModule.cpp and BehaviorModule.h.
 
 import {
-  type AIUpdateInterface, type BodyModuleInterface, type BridgeBehaviorInterface, type BridgeScaffoldBehaviorInterface, type BridgeTowerBehaviorInterface,
+  type AIUpdateInterface, type BodyModuleInterface, type BridgeBehaviorInterface, type BridgeTowerBehaviorInterface,
   type CollideModuleInterface, type ContainModuleInterface, Coord3D, type CountermeasuresBehaviorInterface, type CreateModuleInterface, type DamageModuleInterface,
   type DestroyModuleInterface, type DieModuleInterface, type DockUpdateInterface, type ExitInterface, type HordeUpdateInterface, ModuleData, ModuleType, type MultiIniFieldParse,
   type Object, type ObjectID, ObjectModule, type OverchargeBehaviorInterface, type PowerPlantUpdateInterface, type ProductionUpdateInterface, type ProjectileUpdateInterface,
@@ -49,7 +49,6 @@ export abstract class BehaviorModuleInterface {
   abstract getRebuildHoleBehaviorInterface(): RebuildHoleBehaviorInterface | null
   abstract getBridgeBehaviorInterface(): BridgeBehaviorInterface | null
   abstract getBridgeTowerBehaviorInterface(): BridgeTowerBehaviorInterface | null
-  abstract getBridgeScaffoldBehaviorInterface(): BridgeScaffoldBehaviorInterface | null
   abstract getOverchargeBehaviorInterface(): OverchargeBehaviorInterface | null
   abstract getCaveInterface(): CaveInterface | null
   abstract getLandMineInterface(): LandMineInterface | null
@@ -90,7 +89,6 @@ export abstract class BehaviorModule extends ObjectModule implements BehaviorMod
   getRebuildHoleBehaviorInterface(): RebuildHoleBehaviorInterface | null { return null }
   getBridgeBehaviorInterface(): BridgeBehaviorInterface | null { return null }
   getBridgeTowerBehaviorInterface(): BridgeTowerBehaviorInterface | null { return null }
-  getBridgeScaffoldBehaviorInterface(): BridgeScaffoldBehaviorInterface | null { return null }
   getOverchargeBehaviorInterface(): OverchargeBehaviorInterface | null { return null }
   getCaveInterface(): CaveInterface | null { return null }
   getLandMineInterface(): LandMineInterface | null { return null }

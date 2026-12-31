@@ -111,8 +111,6 @@ export class TerrainRoadType {
   getRoadWidth(): number { return this.m_roadWidth }
   getRoadWidthInTexture(): number { return this.m_roadWidthInTexture }
   getBridgeScale(): number { return this.m_bridgeScale }
-  getScaffoldObjectName(): string { return this.m_scaffoldObjectName }
-  getScaffoldSupportObjectName(): string { return this.m_scaffoldSupportObjectName }
   getRadarColor(): RGBColor { return this.m_radarColor.clone() }
   getBridgeModel(): string { return this.m_bridgeModelName }
   getBridgeModelNameDamaged(): string { return this.m_bridgeModelNameDamaged }

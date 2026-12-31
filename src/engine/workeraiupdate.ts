@@ -20,9 +20,9 @@
 // The reference also remembers the task that a disabled worker had, and resumes it when RETAIL_COMPATIBLE_CRC is 0. That is not here.
 
 import {
-  type AICommandParms, AICommandType, AIStateType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, BridgeBehavior, BridgeTowerBehavior,
+  type AICommandParms, AICommandType, AIStateType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS,
   BuildAssistant_LocalLegalToBuildOptions, CanMakeType, CommandSourceType, Coord3D, type DozerAIInterface, DozerAIUpdate, DozerBuildSubTask, DozerDockPoint,
-  DozerPrimaryStateMachine, DozerTask, type FieldParse, G, INI, INVALID_STATE_ID, KindOfType, LegalBuildCode, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
+  DozerPrimaryStateMachine, DozerTask, type FieldParse, G, INI, INVALID_STATE_ID, LegalBuildCode, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
   ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, type Player, PlayerType, ref, refTo,
   ST_BUSY, ST_DOCKING, ST_IDLE, ST_REGROUPING, ST_WANTING, State, StateConditionInfo, StateMachine, StateReturnType, StaticNameKey, type SupplyTruckAIInterface,
   SupplyTruckStateMachine, type Thing, type ThingTemplate, UpdateSleepTime, type UpgradeTemplate, WeaponSetType, type Xfer, XferType,
@@ -465,17 +465,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
 
     if (currentRepair) {
       if (currentRepair === obj) return false
-
-      // check for repairing any tower on the same bridge
-      if (currentRepair.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER) && obj.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) {
-        const currentTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(currentRepair)
-        const newTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(obj)
-
-        if (currentTowerInterface === null || newTowerInterface === null) return false
-
-        // if they are part of the same bridge, ignore this repair command
-        if (currentTowerInterface.getBridgeID() === newTowerInterface.getBridgeID()) return false
-      }
     }
 
     return true
@@ -643,18 +632,10 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
         ///@todo This would be correct except that we don't have idle crane animations and it is December.
         break
 
-      case DozerTask.DOZER_TASK_REPAIR: {
+      case DozerTask.DOZER_TASK_REPAIR:
         // the builder is no longer actively repairing something
         this.getObject()!.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_ACTIVELY_CONSTRUCTING)
-
-        const obj = G.TheGameLogic!.findObjectByID(this.m_task[task]!.m_targetObjectID)
-
-        if (obj) {
-          // when we're done repairing bridges, tell the scaffolding to go away
-          if (obj.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) this.removeBridgeScaffolding(obj)
-        }
         break
-      }
 
       case DozerTask.DOZER_TASK_FORTIFY:
         break
@@ -792,34 +773,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
 
   isSupplyTruckBrainActiveAndBusy(): boolean {
     return this.m_workerMachine!.getCurrentStateID() === AS_SUPPLY_TRUCK && this.m_supplyTruckStateMachine!.getCurrentStateID() === ST_BUSY
-  }
-
-  /** Create the bridge scaffolding if necessary for the bridge that is attached to this tower */
-  createBridgeScaffolding(bridgeTower: Object | null): void {
-    if (bridgeTower === null) return
-
-    const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
-    if (btbi === null) return
-    const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
-    if (bridgeObject === null) return
-    const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
-    if (bbi === null) return
-
-    bbi.createScaffolding()
-  }
-
-  /** Remove the bridge scaffolding from the bridge object that is attached to this tower */
-  removeBridgeScaffolding(bridgeTower: Object | null): void {
-    if (bridgeTower === null) return
-
-    const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
-    if (btbi === null) return
-    const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
-    if (bridgeObject === null) return
-    const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
-    if (bbi === null) return
-
-    bbi.removeScaffolding()
   }
 
   startBuildingSound(sound: AudioEventRTS | null, constructionSiteID: ObjectID): void {

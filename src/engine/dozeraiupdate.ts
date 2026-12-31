@@ -20,7 +20,7 @@
 // The reference also remembers the task that a disabled dozer had, and resumes it when RETAIL_COMPATIBLE_CRC is 0. That is not here.
 
 import {
-  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType,
+  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS,
   BuildAssistant_LocalLegalToBuildOptions, CanMakeType, CommandSourceType, CONSTRUCTION_COMPLETE, Coord2D, Coord3D, DisabledType, DistanceCalculationType, DozerBuildSubTask,
   DozerDockPoint, DozerTask, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, type FieldParse, FindPositionOptions, format, G, INI, INVALID_STATE_ID, KINDOFMASK_NONE,
   KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData,
@@ -387,35 +387,18 @@ class DozerActionDoActionState extends State {
 
           complete = true
         } else {
-          let canHeal = true
-
-          // if we are repairing a bridge, create scaffolding over the bridge if we need to
-          if (goalObject.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) dozerAI.createBridgeScaffolding(goalObject)
-
           dozer.setModelConditionState(ModelConditionFlagType.MODELCONDITION_ACTIVELY_CONSTRUCTING)
 
-          // when repairing bridges, we cannot actually do any repairing until the
-          // scaffolding is extended and all the way complete
-          if (goalObject.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) {
-            const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(goalObject)!
-            const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
-            const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)!
+          const health = fround(fround(body.getMaxHealth() * dozerAI.getRepairHealthPerSecond()) / LOGICFRAMES_PER_SECOND)
 
-            if (bbi.isScaffoldInMotion()) canHeal = false
-          }
-
-          if (canHeal) {
-            const health = fround(fround(body.getMaxHealth() * dozerAI.getRepairHealthPerSecond()) / LOGICFRAMES_PER_SECOND)
-
-            // try to give it a little bit-o-health
-            if (!goalObject.attemptHealingFromSoleBenefactor(health, dozer, 2)) { // this frame and the next
-              // Several dozers/workers can target the same sick building for repair, but attemptHealingFromSoleBenefactor() lets the beneficiary
-              // of the healing remember who has been healing it, and will return false to everybody else.
-              // So I must stop, since my healing is getting rejected here
-              dozerAI.internalTaskComplete(this.m_task)
-              this.getMachine()!.setGoalObject(null)
-              return StateReturnType.STATE_FAILURE
-            }
+          // try to give it a little bit-o-health
+          if (!goalObject.attemptHealingFromSoleBenefactor(health, dozer, 2)) { // this frame and the next
+            // Several dozers/workers can target the same sick building for repair, but attemptHealingFromSoleBenefactor() lets the beneficiary
+            // of the healing remember who has been healing it, and will return false to everybody else.
+            // So I must stop, since my healing is getting rejected here
+            dozerAI.internalTaskComplete(this.m_task)
+            this.getMachine()!.setGoalObject(null)
+            return StateReturnType.STATE_FAILURE
           }
         }
 
@@ -831,8 +814,6 @@ export abstract class DozerAIInterface {
   abstract getBuildSubTask(): DozerBuildSubTask
 
   abstract canAcceptNewRepair(obj: Object | null): boolean
-  abstract createBridgeScaffolding(bridgeTower: Object | null): void
-  abstract removeBridgeScaffolding(bridgeTower: Object | null): void
 
   abstract startBuildingSound(sound: AudioEventRTS | null, constructionSiteID: ObjectID): void
   abstract finishBuildingSound(): void
@@ -936,34 +917,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       this.m_dozerMachine = new DozerPrimaryStateMachine(this.getObject())
       this.m_dozerMachine.initDefaultState()
     }
-  }
-
-  /** Create the bridge scaffolding if necessary for the bridge that is attached to this tower */
-  createBridgeScaffolding(bridgeTower: Object | null): void {
-    if (bridgeTower === null) return
-
-    const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
-    if (btbi === null) return
-    const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
-    if (bridgeObject === null) return
-    const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
-    if (bbi === null) return
-
-    bbi.createScaffolding()
-  }
-
-  /** Remove the bridge scaffolding from the bridge object that is attached to this tower */
-  removeBridgeScaffolding(bridgeTower: Object | null): void {
-    if (bridgeTower === null) return
-
-    const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
-    if (btbi === null) return
-    const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
-    if (bridgeObject === null) return
-    const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
-    if (bbi === null) return
-
-    bbi.removeScaffolding()
   }
 
   /**
@@ -1080,17 +1033,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
     if (currentRepair) {
       if (currentRepair === obj) return false
-
-      // check for repairing any tower on the same bridge
-      if (currentRepair.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER) && obj.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) {
-        const currentTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(currentRepair)
-        const newTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(obj)
-
-        if (currentTowerInterface === null || newTowerInterface === null) return false
-
-        // if they are part of the same bridge, ignore this repair command
-        if (currentTowerInterface.getBridgeID() === newTowerInterface.getBridgeID()) return false
-      }
     }
 
     return true
@@ -1159,35 +1101,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   }
 
   static findGoodBuildOrRepairPositionAndTarget(me: Object, target: Object, positionOut: Coord3D): Object | null {
-    if (target.isKindOf(KindOfType.KINDOF_BRIDGE)) {
-      const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(target)
-      if (bbi) {
-        const ai = me.getAI()!
-
-        // have to repair at a tower.
-        let bestDistSqr = fround(1e10)
-        let bestTower: Object | null = null
-        const tmp = new Coord3D()
-        for (let i = 0; i < BridgeTowerType.BRIDGE_MAX_TOWERS; ++i) {
-          const tower = G.TheGameLogic!.findObjectByID(bbi.getTowerID(i as BridgeTowerType))
-          if (tower) {
-            const found = DozerAIUpdate.findGoodBuildOrRepairPosition(me, tower, tmp)
-            // do isPathAvail against the result of this, NOT the tower pos,
-            // since towers are often in cliff cells.
-            if (found && ai.isPathAvailable(tmp)) {
-              const thisDistSqr = fround(sqr(fround(me.getPosition()!.x - tmp.x)) + sqr(fround(me.getPosition()!.y - tmp.y)))
-              if (thisDistSqr < bestDistSqr) {
-                positionOut.set(tmp)
-                bestDistSqr = thisDistSqr
-                bestTower = tower
-              }
-            }
-          }
-        }
-        return bestTower
-      }
-    }
-
     DozerAIUpdate.findGoodBuildOrRepairPosition(me, target, positionOut)
     return target
   }

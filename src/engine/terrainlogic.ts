@@ -464,10 +464,7 @@ export class Bridge {
           }
         }
         if (curState === BodyDamageType.BODY_RUBBLE) {
-          // we do not set the bridge as usable if scaffolding is up ... the scaffolding
-          // code will take care of that
-          const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridge)
-          if (bbi === null || bbi.isScaffoldPresent() === false) G.TheAI!.pathfinder()!.changeBridgeState(this.m_layer, true)
+          G.TheAI!.pathfinder()!.changeBridgeState(this.m_layer, true)
           m_bridgeInfo.damageStateChanged = true
         }
       }
