@@ -127,6 +127,19 @@ index 52b563806..09499014f 100644
  		throw std::bad_alloc();
  	return p;
  }
+diff --git a/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp b/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
+index 4a06b8bcb..4ae3f0973 100644
+--- a/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
++++ b/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
+@@ -133,7 +133,7 @@ GlobalLanguage::GlobalLanguage()
+ 	m_militaryCaptionSpeed = 0;
+ 	m_useHardWrap = FALSE;
+ 	m_resolutionFontSizeAdjustment = 0.7f;
+-	m_resolutionFontSizeMethod = ResolutionFontSizeMethod_Default;
++	m_resolutionFontSizeMethod = getenv( "GENERALS_PICTURES_STRICT" ) ? ResolutionFontSizeMethod_Strict : ResolutionFontSizeMethod_Classic;		// the judge's pictures: as in the original, or as the page of generals-ts has it
+ 	m_militaryCaptionDelayMS = 750;
+ 
+ 	m_userResolutionFontSizeAdjustment = -1.0f;
 diff --git a/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h b/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
 index 3cea590e6..ffbd16145 100644
 --- a/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
@@ -250,6 +263,97 @@ index ebea1beeb..87d884076 100644
  }
  
  
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
+index 0a189ed9a..8e3affc1e 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
+@@ -1801,6 +1801,8 @@ void W3DDisplay::gatherDebugStats()
+ // W3DDisplay::drawDebugStats =================================================
+ /** Draw debug statistics */
+ //=============================================================================
++void JudgeDrawn( const char *format, ... );		// the judge's pictures: PicturesWindows.inl
++
+ void W3DDisplay::drawDebugStats()
+ {
+ 	Int	x = 3;
+@@ -2723,6 +2725,7 @@ void W3DDisplay::drawLine( Int startX, Int startY,
+ 													 Real lineWidth,
+ 													 UnsignedInt lineColor )
+ {
++	JudgeDrawn( "line %d,%d %d,%d width %g %08x", startX, startY, endX, endY, lineWidth, lineColor );
+ 	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+ 
+ 	m_2DRender->Add_Line( Vector2( startX, startY ), Vector2( endX, endY ),
+@@ -2742,6 +2745,7 @@ void W3DDisplay::drawLine( Int startX, Int startY,
+ 													 Real lineWidth,
+ 													 UnsignedInt lineColor1,UnsignedInt lineColor2 )
+ {
++	JudgeDrawn( "line %d,%d %d,%d width %g %08x %08x", startX, startY, endX, endY, lineWidth, lineColor1, lineColor2 );
+ 	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+ 
+ 	m_2DRender->Add_Line( Vector2( startX, startY ), Vector2( endX, endY ),
+@@ -2760,6 +2764,7 @@ void W3DDisplay::drawLine( Int startX, Int startY,
+ void W3DDisplay::drawOpenRect( Int startX, Int startY, Int width, Int height,
+ 															 Real lineWidth, UnsignedInt lineColor )
+ {
++	JudgeDrawn( "frame %d,%d %dx%d width %g %08x", startX, startY, width, height, lineWidth, lineColor );
+ 
+ 	if (m_isClippedEnabled)
+ 	{
+@@ -2812,6 +2817,7 @@ void W3DDisplay::drawOpenRect( Int startX, Int startY, Int width, Int height,
+ void W3DDisplay::drawFillRect( Int startX, Int startY, Int width, Int height,
+ 															 UnsignedInt color )
+ {
++	JudgeDrawn( "area %d,%d %dx%d %08x", startX, startY, width, height, color );
+ 	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+ 
+ 	m_2DRender->Add_Rect( RectClass( startX, startY,
+@@ -2826,6 +2832,7 @@ void W3DDisplay::drawFillRect( Int startX, Int startY, Int width, Int height,
+ 
+ void W3DDisplay::drawRectClock(Int startX, Int startY, Int width, Int height, Int percent, UnsignedInt color)
+ {
++	JudgeDrawn( "clock %d,%d %dx%d %d %08x", startX, startY, width, height, percent, color );
+ 	// sanity
+ 	if(percent < 1 || percent > 100)
+ 		return;
+@@ -2990,6 +2997,7 @@ void W3DDisplay::drawRectClock(Int startX, Int startY, Int width, Int height, In
+ //--------------------------------------------------------------------------------------------------------------------
+ void W3DDisplay::drawRemainingRectClock(Int startX, Int startY, Int width, Int height, Int percent, UnsignedInt color)
+ {
++	JudgeDrawn( "rest %d,%d %dx%d %d %08x", startX, startY, width, height, percent, color );
+ 	// sanity
+ 	if( percent < 0 || percent > 99 )
+ 		return;
+@@ -3168,6 +3176,7 @@ void W3DDisplay::drawRemainingRectClock(Int startX, Int startY, Int width, Int h
+ void W3DDisplay::drawImage( const Image *image, Int startX, Int startY,
+ 														Int endX, Int endY, Color color, DrawImageMode mode)
+ {
++	JudgeDrawn( "picture %d,%d %d,%d %08x mode %d %s", startX, startY, endX, endY, color, (int)mode, image ? image->getName().str() : "-" );
+ 
+ 	// sanity
+ 	if( image == nullptr )
+@@ -3457,6 +3466,7 @@ void W3DDisplay::drawScaledVideoBuffer( VideoBuffer *buffer, VideoStreamInterfac
+ 
+ void W3DDisplay::drawVideoBuffer( VideoBuffer *buffer, Int startX, Int startY, Int endX, Int endY )
+ {
++	JudgeDrawn( "film %d,%d %d,%d", startX, startY, endX, endY );
+ 	W3DVideoBuffer *vbuffer = (W3DVideoBuffer*) buffer;
+ 
+ 	setup2DRenderState(vbuffer->texture(), DRAW_IMAGE_ALPHA, FALSE);
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplayString.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplayString.cpp
+index c3c4326eb..86fcf3d6e 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplayString.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplayString.cpp
+@@ -170,6 +170,9 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
+ 	if( getTextLength() == 0 )
+ 		return;  // nothing to draw
+ 
++	extern void JudgeDrawnText( DisplayString *string, Int x, Int y, Color color, Color dropColor );
++	JudgeDrawnText( this, x, y, color, dropColor );
++
+ 	// if our font or text has changed we need to build a new sentence
+ 	if( m_fontChanged || m_textChanged )
+ 	{
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp
 index 2d3d25951..71931719c 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp
@@ -397,10 +501,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..515e5525f
+index 000000000..faa3f927d
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,335 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -436,6 +540,7 @@ index 000000000..515e5525f
 +#include "GameNetwork/GameInfo.h"
 +#include "WW3D2/dx8wrapper.h"
 +#include "WW3D2/ww3d.h"
++#include "PicturesWindows.h"
 +#include <cmath>
 +#include <fstream>
 +#include <sstream>
@@ -525,8 +630,8 @@ index 000000000..515e5525f
 +	}
 +	const W3DView *tactical = static_cast<const W3DView *>( TheTacticalView );
 +	const Matrix3D camera = tactical->get3DCamera()->Get_Transform();
-+	fprintf( list, "%s draw %u frame %u clock %u sync %u logic-draws %u client-draws %u camera", name.c_str(), s_draws, TheGameLogic->getFrame(), ThePictureClock, WW3D::Get_Sync_Time(),
-+		TheJudgeLogicDraws, TheJudgeClientDraws );
++	fprintf( list, "%s draw %u frame %u clock %u sync %u logic-draws %u client-draws %u systems %u particles %u on-screen %u camera", name.c_str(), s_draws, TheGameLogic->getFrame(), ThePictureClock, WW3D::Get_Sync_Time(),
++		TheJudgeLogicDraws, TheJudgeClientDraws, TheParticleSystemManager->getParticleSystemCount(), TheParticleSystemManager->getParticleCount(), TheParticleSystemManager->getOnScreenParticleCount() );
 +	for( int row = 0; row < 3; ++row )
 +		for( int column = 0; column < 4; ++column )
 +			fprintf( list, " %.9g", camera[ row ][ column ] );
@@ -571,6 +676,8 @@ index 000000000..515e5525f
 +	event.key.down = down;
 +	SDL_PushEvent( &event );
 +}
++
++#include "PicturesWindows.inl"
 +
 +void startSkirmish( const std::string &rest )
 +{
@@ -663,13 +770,15 @@ index 000000000..515e5525f
 +	else if( order.what == "mission" ) startMission( order.rest );
 +	else if( order.what == "reveal" ) ThePartitionManager->revealMapForPlayerPermanently( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
 +	else if( order.what == "objects" ) writeObjects();
-+	else if( !carryOutForObjects( order.what, order.rest ) ) fprintf( stderr, "pictures: unknown order %s\n", order.what.c_str() );
++	else if( !carryOutForObjects( order.what, order.rest ) && !carryOutWindows( order ) ) fprintf( stderr, "pictures: unknown order %s\n", order.what.c_str() );
 +}
 +
 +// Before a finished picture is shown: everything that is due now. What the mouse does shows in the next picture.
 +void picturesDrawn()
 +{
 +	++s_draws;
++	s_drawn.swap( s_drawing );
++	s_drawing.clear();
 +	if( TheGlobalData->m_loadScreenRender == TRUE )
 +		++s_loadDraws;
 +	while( s_next < s_orders.size() && pictureDue( s_orders[ s_next ] ) )
@@ -958,6 +1067,317 @@ index 000000000..d16161ef4
 +}
 +
 +}
+diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.h b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.h
+new file mode 100644
+index 000000000..584ec7ba5
+--- /dev/null
++++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.h
+@@ -0,0 +1,79 @@
++// Part of the judge of generals-ts, beside Pictures.inl: what is drawn flat, for the order "drawn" of PicturesWindows.inl. GPL v3, like the engine it is built into.
++#include "Common/FileSystem.h"
++#include "Common/ThingFactory.h"
++#include "Common/Team.h"
++#include "Common/Upgrade.h"
++#include "Common/Science.h"
++#include "GameLogic/Module/CreateModule.h"
++#include "GameLogic/Module/BehaviorModule.h"
++#include "Common/NameKeyGenerator.h"
++#include "GameClient/ControlBar.h"
++#include "GameClient/Drawable.h"
++#include "GameClient/DisplayString.h"
++#include "GameClient/Gadget.h"
++#include "GameClient/GadgetCheckBox.h"
++#include "GameClient/GadgetComboBox.h"
++#include "GameClient/GadgetListBox.h"
++#include "GameClient/GadgetProgressBar.h"
++#include "GameClient/GadgetPushButton.h"
++#include "GameClient/GadgetRadioButton.h"
++#include "GameClient/GadgetSlider.h"
++#include "GameClient/GadgetStaticText.h"
++#include "GameClient/GadgetTextEntry.h"
++#include "GameClient/GameFont.h"
++#include "GameClient/GameWindow.h"
++#include "GameClient/GameWindowManager.h"
++#include "GameClient/InGameUI.h"
++#include "GameClient/Shell.h"
++#include "GameClient/WindowLayout.h"
++#include "GameLogic/AI.h"
++#include "GameLogic/AIPathfind.h"
++#include "GameLogic/ScriptActions.h"
++#include "GameLogic/ScriptEngine.h"
++#include "GameLogic/Module/AIUpdate.h"
++
++static std::string s_drawn, s_drawing;
++
++// W3DDisplay.cpp and W3DDisplayString.cpp say here what they draw.
++void JudgeDrawn( const char *format, ... )
++{
++	static const bool wanted = getenv( "GENERALS_PICTURES" ) != nullptr;
++	if( !wanted )
++		return;
++	char line[ 512 ];
++	va_list args;
++	va_start( args, format );
++	vsnprintf( line, sizeof( line ), format, args );
++	va_end( args );
++	s_drawing += line;
++	s_drawing += '\n';
++}
++
++static std::string utf8( const UnicodeString &text )
++{
++	std::string out;
++	for( Int i = 0; i < text.getLength(); ++i )
++	{
++		const unsigned int c = static_cast<unsigned int>( text.getCharAt( i ) ) & 0xffff;
++		if( c == '\n' ) out += "\\n";
++		else if( c < 0x80 ) out += static_cast<char>( c );
++		else if( c < 0x800 ) { out += static_cast<char>( 0xc0 | ( c >> 6 ) ); out += static_cast<char>( 0x80 | ( c & 63 ) ); }
++		else { out += static_cast<char>( 0xe0 | ( c >> 12 ) ); out += static_cast<char>( 0x80 | ( ( c >> 6 ) & 63 ) ); out += static_cast<char>( 0x80 | ( c & 63 ) ); }
++	}
++	return out;
++}
++
++static std::string describeText( DisplayString *string )
++{
++	Int width = 0, height = 0;
++	string->getSize( &width, &height );
++	GameFont *font = string->getFont();
++	char line[ 200 ];
++	snprintf( line, sizeof( line ), "%dx%d %s %d%s ", width, height, font ? font->nameString.str() : "-", font ? font->pointSize : 0, font && font->bold ? " bold" : "" );
++	return line + utf8( string->getText() );
++}
++
++void JudgeDrawnText( DisplayString *string, Int x, Int y, Color color, Color dropColor )
++{
++	JudgeDrawn( "text %d,%d %08x %08x %s", x, y, color, dropColor, describeText( string ).c_str() );
++}
+diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl
+new file mode 100644
+index 000000000..eb63bf781
+--- /dev/null
++++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl
+@@ -0,0 +1,220 @@
++// Part of the judge of generals-ts, beside Pictures.inl: orders for windows and what a control bar shows, and a list of everything that is drawn flat. GPL v3, like the engine it is built into.
++//
++//   layout NAME                       hides all windows and shows those of a window file, such as Menus/QuitMenu.wnd, without running what belongs to it; "layout off" brings the others back
++//   state WHAT                        all gadgets to be seen: normal, hilite, pressed, disabled, filled (texts into lists, boxes and fields), open (combo boxes), all (what is hidden in the layout too)
++//   over WINDOW                       the mouse into the middle of a window, such as MainMenu.wnd:ButtonSkirmish
++//   menu NAME                         TheShell->push
++//   create TEMPLATE X Y ANGLE PLAYER  an object that is finished, of a player by his number, -1 for the one at this computer
++//   select TEMPLATE ... | none        all finished objects of these kinds that belong to the player at this computer, in the order of the list
++//   cash N, rank N, points N, science NAME, upgrade NAME     for the player at this computer
++//   message TEXT, subtitle LABEL, popup LABEL, action NAME   texts of a running game; victory, defeat, localdefeat
++//   drawn NAME                        writes NAME.drawn.txt: the windows to be seen, and each text, picture, line and area drawn flat in this picture
++
++static void describeWindows( std::string &out, GameWindow *first, int depth )
++{
++	for( GameWindow *window = first; window; window = window->winGetNext() )
++	{
++		if( window->winIsHidden() )
++			continue;
++		Int x, y, width, height;
++		window->winGetScreenPosition( &x, &y );
++		window->winGetSize( &width, &height );
++		WinInstanceData *data = window->winGetInstanceData();
++		char line[ 400 ];
++		snprintf( line, sizeof( line ), "%*s%s %d,%d %dx%d style %x status %x state %x ", depth * 2, "", data->m_decoratedNameString.isEmpty() ? "-" : data->m_decoratedNameString.str(), x, y, width, height,
++			window->winGetStyle(), window->winGetStatus(), data->m_state );
++		out += line;
++		if( BitIsSet( window->winGetStyle(), GWS_STATIC_TEXT ) )
++		{
++			TextData *text = static_cast<TextData *>( window->winGetUserData() );
++			if( text && text->text ) out += describeText( text->text );
++		}
++		else if( data->m_text ) out += describeText( data->m_text );
++		out += '\n';
++		describeWindows( out, window->winGetChild(), depth + 1 );
++	}
++}
++
++static void writeDrawn( const std::string &name )
++{
++	std::string windows;
++	describeWindows( windows, TheWindowManager->winGetWindowList(), 0 );
++	FILE *out = fopen( ( std::string( pictureOut() ) + "/" + name + ".drawn.txt" ).c_str(), "w" );
++	fprintf( out, "%s\n%s", windows.c_str(), s_drawn.c_str() );
++	fclose( out );
++}
++
++static WindowLayout *s_layout = nullptr;
++static std::vector<GameWindow *> s_hiddenWindows;
++
++static void showLayout( const std::string &name )
++{
++	if( s_layout )
++	{
++		s_layout->destroyWindows();
++		deleteInstance( s_layout );
++		s_layout = nullptr;
++	}
++	else
++		for( GameWindow *window = TheWindowManager->winGetWindowList(); window; window = window->winGetNext() )
++			if( !window->winIsHidden() ) { window->winHide( TRUE ); s_hiddenWindows.push_back( window ); }
++	if( name == "off" )
++	{
++		for( GameWindow *window : s_hiddenWindows ) window->winHide( FALSE );
++		s_hiddenWindows.clear();
++		return;
++	}
++	s_layout = TheWindowManager->winCreateLayout( name.c_str() );
++	if( s_layout == nullptr ) { fprintf( stderr, "pictures: no layout %s\n", name.c_str() ); return; }
++	s_layout->hide( FALSE );
++}
++
++static UnicodeString number( const char *before, Int n )
++{
++	AsciiString text;
++	UnicodeString wide;
++	text.format( "%s %d", before, n );
++	wide.translate( text );
++	return wide;
++}
++
++static void fillGadget( GameWindow *window )
++{
++	const UnsignedInt style = window->winGetStyle();
++	const Color white = GameMakeColor( 255, 255, 255, 255 ), green = GameMakeColor( 0, 255, 0, 255 );
++	if( BitIsSet( style, GWS_COMBO_BOX ) )
++	{
++		for( Int i = 0; i < 12; ++i ) GadgetComboBoxAddEntry( window, number( "Entry of a box", i ), i & 1 ? green : white );
++		GadgetComboBoxSetSelectedPos( window, 2 );
++	}
++	else if( BitIsSet( style, GWS_SCROLL_LISTBOX ) )
++	{
++		const Int columns = GadgetListBoxGetNumColumns( window );
++		for( Int row = 0; row < 40; ++row )
++		{
++			Int at = -1;
++			for( Int column = 0; column < columns; ++column )
++				at = GadgetListBoxAddEntryText( window, number( row % 5 == 3 ? "A long line of a list that may need more than one row in its column" : "Line", row * 10 + column ), row & 1 ? green : white, at, column );
++		}
++		GadgetListBoxSetSelected( window, 2 );
++	}
++	else if( BitIsSet( style, GWS_ENTRY_FIELD ) ) GadgetTextEntrySetText( window, number( "Typed", 12 ) );
++	else if( BitIsSet( style, GWS_STATIC_TEXT ) ) { if( GadgetStaticTextGetText( window ).isEmpty() ) GadgetStaticTextSetText( window, number( "A text of a window that may go on in the next line, number", 1 ) ); }
++	else if( BitIsSet( style, GWS_PROGRESS_BAR ) ) GadgetProgressBarSetProgress( window, 60 );
++	else if( BitIsSet( style, GWS_CHECK_BOX ) ) GadgetCheckBoxSetChecked( window, TRUE );
++	else if( BitIsSet( style, GWS_ALL_SLIDER ) )
++	{
++		Int low = 0, high = 0;
++		GadgetSliderGetMinMax( window, &low, &high );
++		GadgetSliderSetPosition( window, low + ( high - low ) / 3 );
++	}
++}
++
++static void setState( GameWindow *first, const std::string &what, bool isTop )
++{
++	for( GameWindow *window = first; window; window = isTop ? window->winGetNextInLayout() : window->winGetNext() )
++	{
++		WinInstanceData *data = window->winGetInstanceData();
++		if( what == "all" ) window->winHide( FALSE );
++		if( window->winIsHidden() ) continue;
++		if( window->winGetStyle() & GWS_GADGET_WINDOW )
++		{
++			if( what == "filled" ) fillGadget( window );
++			else if( what == "open" )
++			{
++				if( BitIsSet( window->winGetStyle(), GWS_COMBO_BOX ) )
++					TheWindowManager->winSendSystemMsg( window, GBM_SELECTED, (WindowMsgData)static_cast<ComboBoxData *>( window->winGetUserData() )->dropDownButton, 0 );
++			}
++			else if( what != "all" )
++			{
++				data->m_state &= ~( WIN_STATE_HILITED | WIN_STATE_SELECTED );
++				if( what == "hilite" || what == "pressed" ) data->m_state |= WIN_STATE_HILITED;
++				if( what == "pressed" ) data->m_state |= WIN_STATE_SELECTED;
++				window->winEnable( what != "disabled" );
++			}
++			if( what == "filled" || what == "open" ) continue;		// what the gadget is made of
++		}
++		setState( window->winGetChild(), what, false );
++	}
++}
++
++static void createObject( const std::string &rest )
++{
++	std::istringstream in( rest );
++	std::string name;
++	double x = 0, y = 0, angle = 0;
++	int index = -1;
++	in >> name >> x >> y >> angle >> index;
++	const ThingTemplate *thing = TheThingFactory->findTemplate( name.c_str() );
++	Player *player = index < 0 ? ThePlayerList->getLocalPlayer() : ThePlayerList->getNthPlayer( index );
++	if( thing == nullptr ) { fprintf( stderr, "pictures: no template %s\n", name.c_str() ); return; }
++	Object *obj = TheThingFactory->newObject( thing, player->getDefaultTeam() );
++	Coord3D pos;
++	pos.x = static_cast<Real>( x );
++	pos.y = static_cast<Real>( y );
++	pos.z = TheTerrainLogic->getGroundHeight( pos.x, pos.y );
++	obj->setOrientation( static_cast<Real>( angle * 3.14159265358979323846 / 180 ) );
++	obj->setPosition( &pos );
++	for( BehaviorModule **m = obj->getBehaviorModules(); *m; ++m )
++		if( CreateModuleInterface *create = ( *m )->getCreate() )
++			create->onBuildComplete();
++	TheAI->pathfinder()->addObjectToPathfindMap( obj );
++	if( obj->isKindOf( KINDOF_STRUCTURE ) )
++	{
++		player->onStructureCreated( nullptr, obj );
++		player->onStructureConstructionComplete( nullptr, obj, FALSE );
++	}
++	else
++		player->onUnitCreated( nullptr, obj );
++}
++
++static void selectObjects( const std::string &rest )
++{
++	TheInGameUI->deselectAllDrawables();
++	std::istringstream in( rest );
++	for( std::string name; in >> name; )
++		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
++			if( obj->getTemplate()->getName().compareNoCase( name.c_str() ) == 0 && obj->isLocallyControlled() && obj->getDrawable() )
++				TheInGameUI->selectDrawable( obj->getDrawable() );
++}
++
++static bool carryOutWindows( const PictureOrder &order )
++{
++	std::istringstream in( order.rest );
++	int count = 0;
++	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
++	const AsciiString text = order.rest.c_str();
++	if( order.what == "layout" ) showLayout( order.rest );
++	else if( order.what == "state" ) setState( s_layout ? s_layout->getFirstWindow() : TheWindowManager->winGetWindowList(), order.rest, s_layout != nullptr );
++	else if( order.what == "over" )
++	{
++		GameWindow *window = TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( text ) );
++		if( window == nullptr ) { fprintf( stderr, "pictures: no window %s\n", text.str() ); return true; }
++		Int x, y, width, height;
++		window->winGetScreenPosition( &x, &y );
++		window->winGetSize( &width, &height );
++		s_mouseX = static_cast<float>( x + width / 2 );
++		s_mouseY = static_cast<float>( y + height / 2 );
++		pushMouse( SDL_EVENT_MOUSE_MOTION, 0 );
++	}
++	else if( order.what == "menu" ) TheShell->push( text );
++	else if( order.what == "create" ) createObject( order.rest );
++	else if( order.what == "select" ) selectObjects( order.rest );
++	else if( order.what == "cash" ) { in >> count; player->getMoney()->withdraw( player->getMoney()->countMoney(), FALSE ); player->getMoney()->deposit( count, FALSE ); }
++	else if( order.what == "rank" ) { in >> count; player->setRankLevel( count ); }
++	else if( order.what == "points" ) { in >> count; player->addSciencePurchasePoints( count ); }
++	else if( order.what == "science" ) player->grantScience( TheScienceStore->getScienceFromInternalName( text ) );
++	else if( order.what == "upgrade" ) player->addUpgrade( TheUpgradeCenter->findUpgrade( text ), UPGRADE_STATUS_COMPLETE );
++	else if( order.what == "message" ) { UnicodeString wide; wide.translate( text ); TheInGameUI->messageNoFormat( wide ); }
++	else if( order.what == "subtitle" ) TheInGameUI->militarySubtitle( text, 8000 );
++	else if( order.what == "popup" ) TheInGameUI->popupMessage( text, 20, 20, 30, FALSE, FALSE );
++	else if( order.what == "action" )
++	{
++		ScriptAction *action = newInstance( ScriptAction )( order.rest == "victory" ? ScriptAction::VICTORY : order.rest == "defeat" ? ScriptAction::DEFEAT : ScriptAction::LOCALDEFEAT );
++		TheScriptActions->executeAction( action );
++		deleteInstance( action );
++	}
++	else if( order.what == "drawn" ) writeDrawn( order.rest );
++	else return false;
++	return true;
++}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp b/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
 index cde3c81ac..dbfd3b1ce 100644
 --- a/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
@@ -979,6 +1399,123 @@ index cde3c81ac..dbfd3b1ce 100644
  	pollSDL3Events();
  	GameEngine::update();
  
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp b/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp
+index 02214a43e..5af3899dd 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp
++++ b/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.cpp
+@@ -2184,6 +2184,24 @@ FontCharsClass::Locate_Font_FontConfig (const char *font_name)
+ //
+ // GeneralsX @build fbraz 11/02/2026 BenderAI -  Initialize FreeType font (fighter19 pattern)
+ ////////////////////////////////////////////////////////////////////////////////////
++#include <string>
++#include <strings.h>
++#include <cmath>
++#include FT_OUTLINE_H
++
++// The judge's pictures: which font GDI takes, with letters as wide and lines as high as in Windows. src/browser/gdi.ts of generals-ts has the same rules.
++static std::string Picture_Font (const char *name, bool bold, int size, int *ascent, int *height)
++{
++	struct { const char *file; int ascent, descent, lifted; } const sans = { "Sans", 1854, 434, 13 }, serif = { "Serif", 1825, 443, 16 }, mono = { "Mono", 1705, 615, 13 };
++	auto family = sans;
++	if ( strcasecmp( name, "Times New Roman" ) == 0 ) family = serif;
++	if ( strcasecmp( name, "Courier New" ) == 0 || strcasecmp( name, "Courier" ) == 0 || strcasecmp( name, "FixedSys" ) == 0 ) family = mono;
++	const int lifted = size <= family.lifted ? 1 : 0;
++	*ascent = (int)ceil( family.ascent / 2048.0 * size ) + lifted;
++	*height = (int)ceil( ( family.ascent + family.descent ) / 2048.0 * size ) + lifted;
++	return std::string( "/usr/share/fonts/truetype/liberation/Liberation" ) + family.file + ( bold ? "-Bold.ttf" : "-Regular.ttf" );
++}
++
+ bool
+ FontCharsClass::Create_Freetype_Font (const char *font_name)
+ {
+@@ -2213,7 +2231,12 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
+ 	//
+ 	//	Locate the font file using Fontconfig
+ 	//
+-	const char *font_path = Locate_Font_FontConfig( font_name );
++	int picture_ascent = 0, picture_height = 0;
++	const std::string picture_path = Picture_Font( font_name, IsBold, font_height, &picture_ascent, &picture_height );
++	const char *font_path = picture_path.c_str();
++	FreetypeFontPath = picture_path.c_str();
++	PictureScale = doingGenerals ? (int)( font_height * 0.40f ) / floor( ( IsBold ? 983 / 2048.0 : 904 / 2048.0 ) * font_height + 0.5 ) : 1;
++	PictureSize = font_height;
+ 	if ( font_path == nullptr ) {
+ 		FT_Done_FreeType( FTLibrary );
+ 		FTLibrary = nullptr;
+@@ -2268,7 +2291,9 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
+ 	//
+ 	//	Calculate pixel overlap (same logic as GDI version)
+ 	//
+-	PixelOverlap = (-font_height) / 8;
++	CharAscent = picture_ascent;
++	CharHeight = picture_height;
++	PixelOverlap = font_height / 8;
+ 	if ( PixelOverlap < 0 ) PixelOverlap = 0;
+ 	if ( PixelOverlap > 4 ) PixelOverlap = 4;
+ 
+@@ -2319,10 +2344,19 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
+ 	//
+ 	//	Load the glyph (without rendering yet)
+ 	//
+-	FT_Error error = FT_Load_Glyph( FTFace, glyph_index, FT_LOAD_DEFAULT );
++	FT_Error error = FT_Load_Glyph( FTFace, glyph_index, FT_LOAD_NO_SCALE );
+ 	if ( error != 0 ) {
+ 		return nullptr;
+ 	}
++	const int picture_width = (int)floor( FTFace->glyph->metrics.horiAdvance / 2048.0 * PictureSize * PictureScale + 0.5 );
++	error = FT_Load_Glyph( FTFace, glyph_index, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP );
++	if ( error != 0 ) {
++		return nullptr;
++	}
++	if ( PictureScale != 1 && FTFace->glyph->format == FT_GLYPH_FORMAT_OUTLINE ) {
++		FT_Matrix matrix = { (FT_Fixed)( PictureScale * 0x10000 ), 0, 0, 0x10000 };
++		FT_Outline_Transform( &FTFace->glyph->outline, &matrix );
++	}
+ 
+ 	//
+ 	//	Convert to an anti-aliased bitmap
+@@ -2345,7 +2379,7 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
+ 	//
+ 	//	Calculate character width (advance + overlap)
+ 	//
+-	int char_width = static_cast<int>(glyph->advance.x >> 6);
++	int char_width = picture_width;
+ 
+ 	//
+ 	//	Sometimes bitmap is wider than advancement (fix it)
+@@ -2353,9 +2387,7 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
+ 	// GeneralsX @bugfix fbraz3 12/09/2026 bitmap_left is signed and negative for combining marks
+ 	// (e.g. U+0303); the old unsigned add wrapped to ~4 billion and corrupted the buffer index below.
+ 	int bitmap_extent = static_cast<int>(glyph->bitmap.width) + glyph->bitmap_left;
+-	if ( char_width < bitmap_extent ) {
+-		char_width = bitmap_extent;
+-	}
++	(void)bitmap_extent;		// GDI cuts it off
+ 	if ( char_width < 0 ) {
+ 		char_width = 0;
+ 	}
+@@ -2370,7 +2402,7 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
+ 	//
+ 	//	Calculate bitmap offsets (match GDI baseline)
+ 	//
+-	int x_offset = glyph->bitmap_left;
++	int x_offset = glyph->bitmap_left + x_pos;
+ 	int descent = CharHeight - CharAscent;
+ 	int y_offset = (CharHeight - glyph->bitmap_top) - descent;
+ 
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.h b/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.h
+index 12ff77674..bc80fcf6a 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.h
++++ b/Core/Libraries/Source/WWVegas/WW3D2/render2dsentence.h
+@@ -184,6 +184,8 @@ private:
+ #if defined(SAGE_USE_FREETYPE) && !defined(_WIN32)
+ 	FT_Library							FTLibrary;
+ 	FT_Face								FTFace;
++	double PictureScale = 1;		// the judge's pictures
++	int PictureSize = 0;
+ 	StringClass							FreetypeFontPath;
+ #endif
+ 	
 diff --git a/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp b/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp
 index 66eee199c..a291ea704 100644
 --- a/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp

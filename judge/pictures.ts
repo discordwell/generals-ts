@@ -64,6 +64,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     if (moment === 'draw') return draws >= when
     if (moment === 'load') return isLoading() && loadDraws >= when
     if (isLoading() || !G.TheGameLogic!.isInGame()) return false
+    if (hasBegun) return false
     return G.TheGameLogic!.isInShellGame() === (moment === 'shell') && G.TheGameLogic!.getFrame() >= when
   }
 
@@ -116,7 +117,10 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   const post = (message: number, wParam: number, [x, y]: [number, number]): void => Engine.PostMessage(message, wParam, ((y & 0xffff) << 16) | (x & 0xffff), Clock.timeGetTime())
   const BUTTONS: Record<number, [number, number, number]> = { 1: [Engine.WM_LBUTTONDOWN, Engine.WM_LBUTTONUP, 1], 2: [Engine.WM_MBUTTONDOWN, Engine.WM_MBUTTONUP, 16], 3: [Engine.WM_RBUTTONDOWN, Engine.WM_RBUTTONUP, 2] }
 
+  /** An order has begun a game, and until its first loading screen the frame is that of the game before. */
+  let hasBegun = false
   const startSkirmish = (rest: string): void => {
+    hasBegun = true
     const [, seed, options] = /^(\d+)\s+(.*)$/.exec(rest)!
     const game = (G.TheSkirmishGameInfo ??= new Engine.SkirmishGameInfo())
     game.init()
@@ -137,6 +141,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   }
 
   const startMission = (rest: string): void => {
+    hasBegun = true
     const [, seed, map] = /^(\d+)\s+(.*)$/.exec(rest)!
     if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
     G.TheWritableGlobalData!.m_pendingFile = `Maps\\${map}\\${map}.map`
@@ -148,6 +153,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   }
 
   const startReplay = (file: string): void => {
+    hasBegun = true
     if (!G.TheRecorder!.playbackFile(file)) throw new Error('the recording cannot be opened')
     Engine.InitRandom(Engine.GetGameLogicRandomSeed())
   }
@@ -190,7 +196,10 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   const drawn = (): void => {
     draws++
     drawnAt = frame
-    if (isLoading()) loadDraws++
+    if (isLoading()) {
+      loadDraws++
+      hasBegun = false
+    }
     while (next < orders.length && isDue(orders[next]!)) carryOut(orders[next++]!)
   }
 
