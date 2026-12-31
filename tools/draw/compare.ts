@@ -4,7 +4,8 @@ import type { Place } from './engine.ts'
 import { Engine, objectsOf, otherKinds, put, round, start, tenKinds, view } from './engine.ts'
 import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
 import { weather } from '../../src/browser/cratelook.ts'
-import { ground, shroud } from './ground.ts'
+import { GroundTeller } from '../../src/browser/ground.ts'
+import { groundSkins, shroud } from './ground.ts'
 import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, UNIT_LIT, UNIT_SHROUDED, type ShotLight, type UnitLook } from './intake.ts'
 
 export interface CompareOrder extends Place {
@@ -84,7 +85,8 @@ function compare(data: CompareOrder): Compared[] {
   drawing.setWeather(weather(scene, intake.palette))
   if (data.isWhole) {
     round() // so that the engine has drawn its ground once
-    drawing.setGround(ground(Engine, intake))
+    new GroundTeller(block => drawing.setGround(block)).tell(G.TheTerrainRenderObject!)
+    groundSkins(Engine, intake)
   }
   drawing.setShadows(data.shadows)
   drawing.setEnhance(data.enhance)

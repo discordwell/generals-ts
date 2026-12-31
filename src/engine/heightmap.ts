@@ -22,9 +22,9 @@
 // textures of the ground, as in the reference.
 
 import {
-  BUFFER_TYPE_DYNAMIC_DX8, BaseHeightMapRenderObjClass, CollisionMath, CollisionMath_OverlapType, CustomScenePassModes, D3DPOINTER, D3DRS_TEXTUREFACTOR, D3DTA_TFACTOR,
+  BUFFER_TYPE_DYNAMIC_DX8, BaseHeightMapRenderObjClass, CollisionMath, CollisionMath_OverlapType, Crate, CustomScenePassModes, D3DPOINTER, D3DRS_TEXTUREFACTOR, D3DTA_TFACTOR,
   D3DTSS_COLORARG2, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV2, DX8_FVF_XYZNDUV2, DynamicIBAccessClass,
-  DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE,
+  DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, GroundPart, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE,
   MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, Matrix3D, REAL_TO_INT, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType,
   ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_AppendLockClass, VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager,
   W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WWMath, ref, terrainDrawSize, type CameraClass, type FrustumClass,
@@ -460,6 +460,10 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       this.m_stageOneTexture?.Release_Ref()
       this.m_stageOneTexture = alphaTerrainTexture
     }
+    if (Crate.ground) {
+      Crate.ground.tell(this)
+      return 0
+    }
 
     // step through each vertex buffer that needs updating
     for (let j = 0; j < this.m_numVBTilesY; j++) {
@@ -552,6 +556,11 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     if (this.m_stageOneTexture === null) {
       needToAllocate = true
     }
+    if (Crate.ground) {
+      this.m_x = x
+      this.m_y = y
+      needToAllocate = false
+    }
     if (pMap?.getDataPtr() && needToAllocate && this.m_treeBuffer) {
       // requested heightmap different from old one.
       this.freeIndexVertexBuffers()
@@ -600,7 +609,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   override On_Frame_Update(): void {
     super.On_Frame_Update()
     const { Scene, m_map } = this
-    if (Scene === null) return
+    if (Scene === null || Crate.ground) return
     if (m_map === null) {
       return
     }
@@ -690,7 +699,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     if (this.m_updating) {
       return
     }
-    if (this.m_vertexBufferTiles === null) return // did not initialize resources yet.
+    if (this.m_vertexBufferTiles === null && !Crate.ground) return // did not initialize resources yet.
 
     super.updateCenter(camera, pLights)
 
@@ -731,6 +740,10 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     }
     let deltaX = newOrgX - m_map.getDrawOrgX()
     let deltaY = newOrgY - m_map.getDrawOrgY()
+    if (Crate.ground) {
+      if (Math.abs(deltaX) > CENTER_LIMIT || Math.abs(deltaY) > CENTER_LIMIT) m_map.setDrawOrg(newOrgX, newOrgY)
+      return // Roads, marks and shores still go by it.
+    }
     if (Math.abs(deltaX) > toInt(m_x / 2) || Math.abs(deltaY) > toInt(m_x / 2)) {
       m_map.setDrawOrg(newOrgX, newOrgY)
       this.m_originY = 0
@@ -947,7 +960,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
           W3DShaderManager.setShader(st, pass)
         }
       }
-      this.drawVertexBufferTiles()
+      this.drawVertexBufferTiles(GroundPart.CELLS, thrownBy(st))
     }
 
     if (!doMultiPassWireFrame) {
@@ -1017,7 +1030,11 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     DX8Wrapper.Set_Material(null)
   }
 
-  private drawVertexBufferTiles(): void {
+  private drawVertexBufferTiles(part: GroundPart = GroundPart.BARE, thrown = 1): void {
+    if (Crate.ground) {
+      if (!this.Is_Hidden()) Crate.ground.draw(part, thrown)
+      return
+    }
     for (const pVB of this.m_vertexBufferTiles!) {
       DX8Wrapper.Set_Vertex_Buffer(pVB)
       if (!this.Is_Hidden()) {
@@ -1052,6 +1069,10 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
 
     this.m_numVisibleExtraBlendTiles = 0
 
+    if (Crate.ground) {
+      if (this.m_extraBlendTilePositions.length > 0) this.drawExtraBlendTiles(null, null, 0)
+      return
+    }
     if (maxBlendTiles > 10000) maxBlendTiles = 10000 // we can only fit about 10000 tiles into a single VB.
 
     // Loop over visible terrain and extract all the tiles that need extra blend
@@ -1121,15 +1142,15 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     vb_access.destroy()
     ib_access.destroy()
   }
-  private drawExtraBlendTiles(vb_access: DynamicVBAccessClass, ib_access: DynamicIBAccessClass, vertexCount: number): void {
+  private drawExtraBlendTiles(vb_access: DynamicVBAccessClass | null, ib_access: DynamicIBAccessClass | null, vertexCount: number): void {
     const TheGlobalData = G.TheWritableGlobalData!
     const polygonCount = vertexCount / 2
     // Check if we couldn't fit all blend tiles into vertex buffer so we can enlarge it for next frame.
     if (vertexCount === maxBlendTiles * 4) maxBlendTiles += 16 // enlarge by 16 to reduce trashing.
 
     ShaderClass.Invalidate() // invalidate to force shader to reset since we directly changed states
-    DX8Wrapper.Set_Index_Buffer_DynamicIBAccessClass_unsignedshort(ib_access, 0)
-    DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(vb_access)
+    if (ib_access) DX8Wrapper.Set_Index_Buffer_DynamicIBAccessClass_unsignedshort(ib_access, 0)
+    if (vb_access) DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(vb_access)
     const vmat = VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_DIFFUSE)!
     DX8Wrapper.Set_Material(vmat)
     vmat.Release_Ref()
@@ -1162,13 +1183,21 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     const devicePasses = W3DShaderManager.getShaderPasses(st)
     for (let pass = 0; pass < devicePasses; pass++) {
       W3DShaderManager.setShader(st, pass)
-      if (!this.Is_Hidden()) {
+      if (this.Is_Hidden()) continue
+      if (Crate.ground) Crate.ground.draw(GroundPart.THIRDS, thrownBy(st))
+      else {
         DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, polygonCount, 0, vertexCount) // draw a quad, 2 triangles, 4 verts
         this.m_numVisibleExtraBlendTiles += polygonCount / 2
       }
     }
     W3DShaderManager.resetShader(st)
   }
+}
+
+/** How many of clouds and noise a shader throws on the ground. */
+const thrownBy = (st: W3DShaderManager_ShaderTypes): number => {
+  const { ST_ROAD_BASE, ST_ROAD_BASE_NOISE12, ST_TERRAIN_BASE, ST_TERRAIN_BASE_NOISE12 } = W3DShaderManager_ShaderTypes
+  return st === ST_TERRAIN_BASE || st === ST_ROAD_BASE ? 0 : st === ST_TERRAIN_BASE_NOISE12 || st === ST_ROAD_BASE_NOISE12 ? 2 : 1
 }
 
 /** A shade between 0 and 1 as a byte. */

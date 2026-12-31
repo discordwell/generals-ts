@@ -3,7 +3,8 @@
 use std::cell::RefCell;
 
 use draw::enhance::Enhance;
-use draw::format::{Plain, rows};
+use draw::format::{Light, Plain, rows};
+use draw::ground::{self, Turn};
 use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
 use draw::scene::{Part, Scene, View, Weather};
@@ -73,7 +74,7 @@ pub extern "C" fn set_weather() -> bool {
     with(|scene, block| first::<Weather>(block).map(|weather| scene.weather = weather).is_some())
 }
 
-/// The block is a `GroundHead`, a height for each corner of a cell, the cells, and those with a third picture.
+/// What `Ground::tell` takes
 #[unsafe(no_mangle)]
 pub extern "C" fn set_ground() -> bool {
     with(|scene, block| scene.set_ground(block).is_some())
@@ -131,6 +132,18 @@ pub extern "C" fn draw_part(part: usize, kept: u32) {
     with(|scene, _| {
         if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass, Part::Effects].get(part) {
             scene.draw_part(part, kept);
+        }
+    });
+}
+
+/// A part of the ground alone, with the states and textures that are set. The block is a `Turn` and its lights.
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_ground(part: usize) {
+    with(|scene, block| {
+        let Some((turn, rest)) = rows::<Turn>(block, 1) else { return };
+        let Some((lights, _)) = rows::<Light>(rest, turn[0].lights as usize) else { return };
+        if let (Some(&part), Some(ground)) = ([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare].get(part), &mut scene.ground) {
+            ground.draw(part, &turn[0], lights);
         }
     });
 }

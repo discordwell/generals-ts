@@ -3,7 +3,8 @@
 import type { Skin } from '../../src/rust/drawing.ts'
 import { Engine, objectsOf, put, round, start, tenKinds, type Place } from './engine.ts'
 import { weather } from '../../src/browser/cratelook.ts'
-import { ground, shroud } from './ground.ts'
+import { GroundTeller } from '../../src/browser/ground.ts'
+import { groundSkins, shroud } from './ground.ts'
 import { Intake, keepingCard, type UnitRow, UNIT_CASTS } from './intake.ts'
 import { March, type Pattern } from './march.ts'
 
@@ -65,7 +66,8 @@ function load(place: Place, send: (letter: ToDrawing) => void): void {
     look: { set: objects[kind]!.isKindOf(Engine.KindOfType.KINDOF_INFANTRY) ? 1 : 0, marks: intake.casts(robj) ? UNIT_CASTS : 0 },
   }))).filter(models => models.length > 0)
 
-  send({ kind: 'ground', words: ground(Engine, intake) })
+  new GroundTeller(block => send({ kind: 'ground', words: block.slice() })).tell(G.TheTerrainRenderObject!)
+  groundSkins(Engine, intake)
   shroud(Engine, intake)
   send({ kind: 'weather', words: weather(scene, intake.palette) })
   const heights = Float32Array.from(map.getDataPtr()!.subarray(0, columns * rows), height => height * Engine.MAP_HEIGHT_SCALE)

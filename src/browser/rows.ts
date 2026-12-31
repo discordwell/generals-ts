@@ -9,6 +9,7 @@ import { TELL } from './d3d8tape.ts'
 import { MARK, RowWriter, SET, type Shown, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
 import { EffectRows } from './effectrows.ts'
+import { CrateGround } from './ground.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
 const SHROUD = 0xffffffff
@@ -149,4 +150,8 @@ export class CrateRows implements Rows {
 const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_Texture() as unknown as Recorded | null
 
 /** Once more after the card was lost. */
-export function installRows(tape: Recorder): void { Crate.rows = new CrateRows(tape) }
+export function installRows(tape: Recorder): void {
+  Crate.rows = new CrateRows(tape)
+  Crate.ground = new CrateGround(tape)
+  if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
+}

@@ -639,7 +639,6 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     }
 
     const isRegular = this.m_customPassMode === SCENE_PASS_DEFAULT && this.Get_Extra_Pass_Polygon_Mode() === EXTRA_PASS_DISABLE && !isMirror
-    if (isRegular) Crate.rows?.turn(Stage.GROUND)
     // terrain needs to be rendered first. Don't check visibility - terrain is always visible. jba.
     if (terrainObject) {
       rinfo.light_environment = null // Terrain is self lit.

@@ -47,7 +47,7 @@ pub struct Picture {
     pub sun_place: [f32; 4],
     /// The shroud: where its picture begins in the world, and which part of it one step of the world is
     pub shroud: [f32; 4],
-    /// Of the ground: its border in cells, how large a cell, how high a step; how many lights there are
+    /// Of the ground: its border in cells, how large a cell, how high a step
     pub ground: [f32; 4],
 }
 
@@ -231,7 +231,8 @@ void main() {
 /// A dark spot that lies on the ground, cell by cell: `W3DProjectedShadowManager::queueDecal`. There are no vertices, only their numbers.
 const SPOT: &str = "
 uniform vec4 spot; // one over its size along the unit and across, and where the unit is on it
-uniform sampler2D heights;
+uniform sampler2D corners;
+uniform usampler2D cells;
 out vec2 at;
 void main() {
   uint before = unit.y & 0x7fffffffu;
@@ -242,11 +243,11 @@ void main() {
   // Only the cells that it touches, turned as it is
   vec2 reach = .5 * (abs(along) / spot.x + abs(along.yx) / spot.y);
   bool isBelow = all(greaterThanEqual(vec2(cell), floor((place - reach) / ground.y + ground.x))) && all(lessThan(vec2(cell), ceil((place + reach) / ground.y + ground.x)));
-  bool flips = texelFetch(heights, cell, 0).g > 0.;
+  bool flips = (texelFetch(cells, cell, 0).w & 1u) != 0u;
   int corner = gl_VertexID % 6;
   corner = flips ? int[6](1, 3, 0, 1, 2, 3)[corner] : int[6](0, 2, 3, 0, 1, 2)[corner];
   cell += ivec2(corner == 1 || corner == 2, corner >= 2);
-  vec3 world = vec3((vec2(cell) - ground.x) * ground.y, texelFetch(heights, cell, 0).r * 255. * ground.z + .01 * ground.y);
+  vec3 world = vec3((vec2(cell) - ground.x) * ground.y, texelFetch(corners, cell, 0).a * 255. * ground.z + .01 * ground.y);
   vec2 from = world.xy - place;
   at = vec2(dot(along, from), dot(vec2(-along.y, along.x), from)) * spot.xy + spot.zw;
   gl_Position = isBelow && (row(unit.x, 2u).w & 0x1000000u) != 0u ? seen(world) : NOWHERE;
@@ -267,7 +268,7 @@ flat VARYING uint isShrouded;
 ";
 
 /// Where a picture of the world lies under the shroud
-pub const SHROUD_AT: &str = "
+const SHROUD_AT: &str = "
 uniform sampler2D shroud;
 vec3 shroudAt(vec3 spot) { return texture(shroud, (spot.xy - shroudPlace.xy) * shroudPlace.zw).rgb; }
 ";
@@ -297,15 +298,15 @@ void main() {
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shroud", "noise", "heights"];
+const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
 pub const SKIN: u32 = 3;
 pub const DETAIL: u32 = 4;
 pub const SHROUD: u32 = 5;
-pub const NOISE: u32 = 6;
-pub const HEIGHTS: u32 = 7;
+pub const CELLS: u32 = 6;
+pub const CORNERS: u32 = 7;
 
 pub struct Program {
     pub number: u32,

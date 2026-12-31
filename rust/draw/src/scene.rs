@@ -10,7 +10,7 @@ use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
-use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex, Words};
+use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, SOFT, Traits, VEILED};
 use crate::shadow::{self, Rim, Shadows};
@@ -19,6 +19,10 @@ use crate::store::{Skin, SkinHead, Table, round_up};
 const POSES_A_ROW: usize = 1024;
 /// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
+/// And of the kinds of ground, the clouds and the unevenness, where nobody else draws them. All of these are flat, and white until they come.
+pub const TILES: u32 = u32::MAX - 1;
+pub const CLOUDS: u32 = u32::MAX - 2;
+pub const NOISE: u32 = u32::MAX - 3;
 
 /// What the page says of the camera for each picture.
 #[repr(C)]
@@ -245,7 +249,9 @@ impl Scene {
             wrap: [gl::REPEAT; 2],
         };
         skins.insert(0, Skin::new(&head, &[255; 4], false));
-        skins.insert(SHROUD, Skin::new(&head, &[255; 4], true));
+        for number in NOISE..=SHROUD {
+            skins.insert(number, Skin::new(&head, &[255; 4], true));
+        }
         let block = gl::create_buffer();
         gl::bind_buffer(gl::UNIFORM_BUFFER, block);
         gl::buffer_size(gl::UNIFORM_BUFFER, size_of::<Picture>() as u32, gl::STREAM_DRAW);
@@ -334,7 +340,7 @@ impl Scene {
     }
 
     pub fn add_skin(&mut self, number: u32, head: &SkinHead, bytes: &[u8]) {
-        self.add_texture(number, Skin::new(head, bytes, number == SHROUD));
+        self.add_texture(number, Skin::new(head, bytes, number >= NOISE));
     }
 
     /// The same for one that is on the card already.
@@ -351,8 +357,7 @@ impl Scene {
 
     /// None if the words break off.
     pub fn set_ground(&mut self, words: &[u32]) -> Option<()> {
-        self.ground = Some(Ground::read(&mut Words(words))?);
-        Some(())
+        Ground::tell(&mut self.ground, words)
     }
 
     pub fn take_frame(&mut self, block: &[u32]) -> Option<()> {
@@ -441,13 +446,12 @@ impl Scene {
         gl::bind_vertex_array(0);
     }
 
-    fn draw_ground(&self) {
-        let Some(ground) = &self.ground else { return };
-        let head = &ground.head;
-        for (unit, number) in [(shader::SKIN, head.tiles), (shader::DETAIL, head.clouds), (shader::NOISE, head.noise)] {
-            self.bind_skin(unit, number);
+    fn draw_ground(&mut self) {
+        let pictures = [TILES, CLOUDS, NOISE, SHROUD].map(|number| self.skins[&number].texture);
+        let View { camera, place, time, .. } = self.view;
+        if let Some(ground) = &mut self.ground {
+            ground.draw_alone(camera, place, self.weather.shroud, time * 0.001 % 100.0, pictures, &self.frames.lights);
         }
-        ground.draw(&self.planes);
     }
 
     fn bind_tables(&self) {
@@ -508,8 +512,10 @@ impl Scene {
                 gl::enable_vertex_attrib_array(8);
                 gl::vertex_attrib_divisor(8, 1);
                 gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-                gl::active_texture(gl::TEXTURE0 + shader::HEIGHTS);
-                gl::bind_texture(gl::TEXTURE_2D, ground.height_map);
+                for (unit, texture) in [(shader::CORNERS, ground.corners), (shader::CELLS, ground.cells)] {
+                    gl::active_texture(gl::TEXTURE0 + unit);
+                    gl::bind_texture(gl::TEXTURE_2D, texture);
+                }
                 gl::depth_mask(0);
                 gl::blend_func(gl::ZERO, gl::SRC_COLOR);
             }
@@ -669,7 +675,7 @@ impl Scene {
             shade,
             sun_place: sun,
             shroud,
-            ground: self.ground.as_ref().map_or([0.0; 4], |ground| ground.scale(self.frames.lights.len())),
+            ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
         };
         for (light, to) in self.frames.lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment

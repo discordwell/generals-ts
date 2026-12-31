@@ -271,12 +271,12 @@ in vec2 at;
 in vec4 colour;
 flat in vec4 which;
 flat in vec2 shift;
-uniform highp sampler2D noise;
+uniform highp sampler2D detail;
 out vec4 pixel;
 void main() {
   vec2 from = abs(2. * at - 1.);
   float middle = 1. - max(from.x, from.y);
-  pixel = vec4(texture(noise, (gl_FragCoord.xy + middle * shift) / vec2(textureSize(noise, 0))).rgb * colour.rgb, colour.a * middle);
+  pixel = vec4(texture(detail, (gl_FragCoord.xy + middle * shift) / vec2(textureSize(detail, 0))).rgb * colour.rgb, colour.a * middle);
 }
 ";
 
@@ -504,7 +504,7 @@ fn point_to(first: u32) {
 /// Copies what is drawn so far, for hot air to show it beside its place.
 fn keep_behind(texture: &mut u32, size: &mut [i32; 2], view: &View) {
     let [x, y, width, height] = view.viewport;
-    gl::active_texture(gl::TEXTURE0 + shader::NOISE);
+    gl::active_texture(gl::TEXTURE0 + shader::DETAIL);
     if *size != [x + width, y + height] {
         *size = [x + width, y + height];
         gl::delete_texture(*texture);

@@ -31,6 +31,7 @@ export class CratePlayer implements CrateHere {
     else this.now?.tell(name, number, bytes)
   }
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.now?.addTexture(number, texture, isFlat, filters) }
+  drawGround(part: number, turn: Float32Array, lights: Float32Array): void { this.now?.drawGround(part, turn, lights) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     const drawing = this.now
     if (!drawing) return

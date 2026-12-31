@@ -21,6 +21,8 @@ export interface CrateHere {
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
+  /** A part of the ground: `Turn` of ground.rs and the lights behind it. The rest is set. */
+  drawGround(part: number, turn: Float32Array, lights: Float32Array): void
 }
 
 const stencilMask = ref(0)
@@ -541,6 +543,12 @@ export class Player {
         case OP.WHO: case OP.BESIDE:
           who = w[at]!
           isBeside = (word & 255) === OP.BESIDE
+          break
+        case OP.GROUND:
+          if (this.crate && beforeDraw()) {
+            const lights = f.subarray(at + 4, at + 4 + 12 * w[at + 3]!)
+            ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => this.crate!.drawGround(w[at]!, turn, lights))
+          }
           break
         case OP.WORLD:
           if (isUnseen || !this.crate) break

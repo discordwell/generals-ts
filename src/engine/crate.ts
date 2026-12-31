@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { Drawable, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass } from './all.ts'
+import type { BaseHeightMapRenderObjClass, Drawable, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -39,8 +39,27 @@ export interface Rows {
   turn(stage: (typeof Stage)[keyof typeof Stage]): void
 }
 
+/** What of the ground is drawn */
+export const GroundPart = {
+  /** Each cell with its two pictures */
+  CELLS: 0,
+  /** The third pictures, where three kinds of ground meet */
+  THIRDS: 1,
+  /** All of it once more, with nothing but what is thrown on it: the shroud */
+  BARE: 2,
+} as const
+export type GroundPart = (typeof GroundPart)[keyof typeof GroundPart]
+
+export interface GroundRows {
+  /** Another map, or its heights or its light have changed. */
+  tell(terrain: BaseHeightMapRenderObjClass): void
+  /** A draw like any other, with the states and textures that are set. `thrown`: so many of them, behind its own ones, lie over all of it. */
+  draw(part: GroundPart, thrown: number): void
+}
+
 export const Crate = {
   rows: null as Rows | null,
+  ground: null as GroundRows | null,
   /** Whether the crate draws it in this picture. */
   has: (robj: RenderObjClass): boolean => robj.In_Crate,
 }

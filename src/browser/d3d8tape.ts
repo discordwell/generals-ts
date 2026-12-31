@@ -98,6 +98,11 @@ export const OP = {
   /** Beside whom the next draws lie flat on the screen. */
   BESIDE: 52,
 
+  /**
+   * The crate draws a part of the ground (GroundPart of src/engine/crate.ts) with the states and textures as they are now: how many textures of its own it has, how many are thrown on it behind them, how many lights, and
+   * twelve f for each: `Light` of rust/draw/src/format.rs.
+   */
+  GROUND: 63,
   /** The crate draws here, with the camera as it is now: Stage of src/engine/crate.ts, f milliseconds of the game's clock for what moves by itself. */
   WORLD: 61,
 } as const

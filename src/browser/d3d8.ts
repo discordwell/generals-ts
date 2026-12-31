@@ -1106,6 +1106,39 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.samplersDirty = 0xff
     this.dirty = ALL_DIRTY
   }
+  /**
+   * Lets somebody else draw as this device would now, with its target, its states and the textures of its first stages: he brings only a program and vertices. `Turn` of rust/draw/src/ground.rs says what he is told, and that
+   * is good until the next call: `own` textures have coordinates of his, the `thrown` ones behind them lie where the camera's own coordinates and the matrix of their stage put them.
+   */
+  lendDraw(own: number, thrown: number, draw: (turn: Float32Array) => void): void {
+    const { gl, turn, turnCounts, worldView, product } = this
+    if (this.rhwNow) {
+      this.rhwNow = false
+      this.dirty |= DIRTY_VIEWPORT
+    }
+    this.settle()
+    for (let i = 0; i < STAGES; i++) {
+      if (i < own + thrown) this.useTexture(i)
+      else if (this.boundSamplers[i]) {
+        gl.bindSampler(i, null)
+        this.boundSamplers[i] = null
+        this.samplersDirty |= 1 << i
+      }
+    }
+    turn.set(this.transforms(4).subarray(0, 16))
+    turn.set(this.placement(), 16)
+    turn[19] = -1
+    for (let i = 0; i < thrown; i++) {
+      multiply(product, worldView, this.textureMatrices[own + i]!)
+      for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) turn[20 + 8 * i + 4 * c + r] = product[4 * r + c]!
+    }
+    turnCounts[36] = thrown
+    draw(turn)
+    this.target.drawn = true
+    this.forgetBindings()
+  }
+  private readonly turn = new Float32Array(38)
+  private readonly turnCounts = new Uint32Array(this.turn.buffer)
   /** Somebody else has bound textures, buffers or programs. */
   forgetBindings(): void {
     const { gl } = this
@@ -1128,9 +1161,28 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       this.pointsNow = points
       this.dirty |= DIRTY_KEY
     }
+    if (this.dirty & DIRTY_KEY) {
+      if (this.dirty & DIRTY_TARGET) this.bindTarget()
+      this.choose()
+      this.dirty &= ~(DIRTY_TARGET | DIRTY_KEY)
+    }
+    this.settle()
+    const program = this.program!
+    const { groups, seen } = program
+    for (let i = 0; i < groups.length; i++) {
+      const group = groups[i]!, version = this.versions[group]!
+      if (seen[group] === version) continue
+      seen[group] = version
+      this.send(group, program.locations[i]!, program.sizes[group]!)
+    }
+    for (let stages = program.textures, i = 0; stages; stages >>= 1, i++) if (stages & 1) this.useTexture(i)
+    this.target.drawn = true
+  }
+  /** Everything but program and vertices */
+  private settle(): void {
+    const { gl } = this
     if (this.dirty) {
       if (this.dirty & DIRTY_TARGET) this.bindTarget()
-      if (this.dirty & DIRTY_KEY) this.choose()
       if (this.dirty & DIRTY_BLEND) this.setBlend()
       if (this.dirty & DIRTY_DEPTH) this.setDepth()
       if (this.dirty & DIRTY_STENCIL) this.setStencil()
@@ -1153,18 +1205,8 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
         this.versions[SCREEN]!++
         this.versions[POINTSIZE]!++
       }
-      this.dirty &= DIRTY_LAYOUT
+      this.dirty &= DIRTY_LAYOUT | DIRTY_KEY
     }
-    const program = this.program!
-    const { groups, seen } = program
-    for (let i = 0; i < groups.length; i++) {
-      const group = groups[i]!, version = this.versions[group]!
-      if (seen[group] === version) continue
-      seen[group] = version
-      this.send(group, program.locations[i]!, program.sizes[group]!)
-    }
-    for (let stages = program.textures, i = 0; stages; stages >>= 1, i++) if (stages & 1) this.useTexture(i)
-    this.target.drawn = true
   }
 
   private useTexture(i: number): void {
@@ -1425,11 +1467,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
         color(small, 16, rs[D3DRS_AMBIENT]!)
         break
       }
-      case PLACEMENT:
-        small[0] = 1 / this.viewport.Width
-        small[1] = 1 / this.viewport.Height
-        small[2] = ZBIAS * rs[D3DRS_ZBIAS]!
-        break
+      case PLACEMENT: this.placement(); break
       case SCREEN: {
         const { X, Y, Width, Height } = this.viewport
         small[0] = 2 / Width
@@ -1477,6 +1515,15 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       }
     }
     gl.uniform4fv(location, data, 0, 4 * vectors)
+  }
+
+  /** The middle of a point, and what brings nearer */
+  private placement(): Float32Array {
+    const { small } = this
+    small[0] = 1 / this.viewport.Width
+    small[1] = 1 / this.viewport.Height
+    small[2] = ZBIAS * this.rs[D3DRS_ZBIAS]!
+    return small.subarray(0, 4)
   }
 
   /** World * view * projection in the first four vectors, world * view in the next three, what turns normals in the last three: each a column. */

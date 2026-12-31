@@ -4,7 +4,8 @@ import type { Place } from './engine.ts'
 import { Engine, round, start, view } from './engine.ts'
 import { EffectRows } from '../../src/browser/effectrows.ts'
 import { Drawing } from '../../src/rust/drawing.ts'
-import { ground } from './ground.ts'
+import { GroundTeller } from '../../src/browser/ground.ts'
+import { groundSkins } from './ground.ts'
 import { Intake, KeptTextures } from './intake.ts'
 
 export interface EffectsOrder extends Place {
@@ -80,7 +81,10 @@ async function compare(data: EffectsOrder): Promise<void> {
   }
   ;(G.TheTacticalView as Engine.W3DView).m_isCameraSlaved = true
   round() // so that the engine has drawn its ground once
-  if (data.hasGround) drawing.setGround(ground(Engine, new Intake(Engine, textures!, [], drawing)))
+  if (data.hasGround) {
+    new GroundTeller(block => drawing.setGround(block)).tell(G.TheTerrainRenderObject!)
+    groundSkins(Engine, new Intake(Engine, textures!, [], drawing))
+  }
 
   const terrain = G.TheTerrainRenderObject as unknown as { Render?: unknown }
   const display = G.TheDisplay as unknown as { DRAW?: () => void }

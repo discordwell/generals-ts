@@ -62,7 +62,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       const is16 = kind === gl.UNSIGNED_SHORT_5_6_5 || kind === gl.UNSIGNED_SHORT_5_5_5_1 || kind === gl.UNSIGNED_SHORT_4_4_4_4
       const View = kind === gl.FLOAT ? Float32Array : kind === gl.UNSIGNED_INT ? Uint32Array : is16 ? Uint16Array : Uint8Array
       const data = new View(memory().buffer, from!, length! / View.BYTES_PER_ELEMENT)
-      if (target === gl.TEXTURE_2D) gl.texSubImage2D(target, level!, x!, y!, width!, height!, format!, kind!, data)
+      if (target === gl.TEXTURE_2D && kind === 0) gl.compressedTexSubImage2D(target, level!, x!, y!, width!, height!, format!, data)
+      else if (target === gl.TEXTURE_2D) gl.texSubImage2D(target, level!, x!, y!, width!, height!, format!, kind!, data)
       else if (kind === 0) gl.compressedTexSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, data)
       else gl.texSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, kind!, data)
     },

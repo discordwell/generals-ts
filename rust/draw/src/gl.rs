@@ -51,6 +51,7 @@ pub const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
 pub const SRC_ALPHA: u32 = 0x0302;
 pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const DST_COLOR: u32 = 0x0306;
+pub const EQUAL: u32 = 0x0202;
 pub const LEQUAL: u32 = 0x0203;
 pub const NOTEQUAL: u32 = 0x0205;
 pub const GEQUAL: u32 = 0x0206;

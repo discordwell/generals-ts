@@ -20,6 +20,7 @@ interface Exports {
   draw(): number
   begin(): number
   draw_part(part: number, kept: number): void
+  draw_ground(part: number): void
 }
 
 /** Pictures of one size and kind, one for each colour of a player or a single one. */
@@ -44,6 +45,8 @@ export interface Skin {
 export const SHADOWS = ['none', 'volumes'] as const
 /** The number of the shroud among the skins */
 export const SHROUD = 0xffffffff
+/** And of what lies on the ground where the crate draws alone */
+export const TILES = 0xfffffffe, CLOUDS = 0xfffffffd, NOISE = 0xfffffffc
 
 export class Drawing {
   readonly gl: WebGL2RenderingContext
@@ -138,6 +141,12 @@ export class Drawing {
   }
   /** `Part` of scene.rs, in their order, of the picture that has begun. */
   drawPart(part: number, kept: number): void { this.crate.draw_part(part, kept) }
+  /** A part of the ground, with the states and textures of whoever asks: `Part` and `Turn` of ground.rs, and twelve numbers for each light. */
+  drawGround(part: number, turn: Float32Array, lights: Float32Array): void {
+    new Uint32Array(turn.buffer, turn.byteOffset)[37] = lights.length / 12
+    this.put(turn, lights)
+    this.crate.draw_ground(part)
+  }
   /** `View` of scene.rs. How many units are in the picture. */
   draw(view: Float32Array): number {
     this.put(view)
