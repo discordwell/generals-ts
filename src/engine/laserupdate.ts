@@ -18,7 +18,9 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/LaserUpdate.h. Take this line away when the file is translated.
 
-import { ClientUpdateModule, Coord3D, DrawableID, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ParticleSystemID, Thing, Xfer, blank, untranslated } from './all.ts'
+import { ClientUpdateModule, Coord3D, DrawableID, G, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ParticleSystemID, Thing, Xfer, blank, refTo, untranslated } from './all.ts'
+
+const fround = Math.fround
 
 export class LaserUpdateModuleData {
   m_particleSystemName: string = ''
@@ -26,6 +28,83 @@ export class LaserUpdateModuleData {
   m_punchThroughScalar: number = 0
   constructor() {  }
   static buildFieldParse(p: MultiIniFieldParse): void { return untranslated('LaserUpdateModuleData::buildFieldParse') }
+}
+
+/** How wide a laser is while it grows and decays. From LaserUpdate.h and LaserUpdate.cpp of GeneralsX: there LaserUpdate has one, and so has the particle uplink cannon, so that its damage does not depend on when the client draws. */
+export class LaserRadiusUpdate {
+  m_widening = false
+  m_decaying = false
+  m_widenStartFrame = 0
+  m_widenFinishFrame = 0
+  m_currentWidthScalar = 1
+  m_decayStartFrame = 0
+  m_decayFinishFrame = 0
+
+  set(that: LaserRadiusUpdate): this {
+    this.m_widening = that.m_widening
+    this.m_decaying = that.m_decaying
+    this.m_widenStartFrame = that.m_widenStartFrame
+    this.m_widenFinishFrame = that.m_widenFinishFrame
+    this.m_currentWidthScalar = that.m_currentWidthScalar
+    this.m_decayStartFrame = that.m_decayStartFrame
+    this.m_decayFinishFrame = that.m_decayFinishFrame
+    return this
+  }
+
+  initRadius(sizeDeltaFrames: number): void {
+    if (sizeDeltaFrames > 0) {
+      this.m_widening = true
+      this.m_widenStartFrame = G.TheGameLogic!.getFrame()
+      this.m_widenFinishFrame = (this.m_widenStartFrame + sizeDeltaFrames) >>> 0
+      this.m_currentWidthScalar = 0
+    } else if (sizeDeltaFrames < 0) {
+      this.m_decaying = true
+      this.m_decayStartFrame = G.TheGameLogic!.getFrame()
+      this.m_decayFinishFrame = (this.m_decayStartFrame - sizeDeltaFrames) >>> 0
+      this.m_currentWidthScalar = 1
+    }
+  }
+
+  updateRadius(): boolean {
+    let updated = false
+    if (this.m_decaying) {
+      const now = G.TheGameLogic!.getFrame()
+      this.m_currentWidthScalar = fround(1 - fround(fround((now - this.m_decayStartFrame) >>> 0) / fround((this.m_decayFinishFrame - this.m_decayStartFrame) >>> 0)))
+      updated = true
+      if (this.m_currentWidthScalar <= 0) this.m_currentWidthScalar = 0
+    } else if (this.m_widening) {
+      // We need to resize our laser width based on the growth ratio completed.
+      const now = G.TheGameLogic!.getFrame()
+      this.m_currentWidthScalar = fround(fround((now - this.m_widenStartFrame) >>> 0) / fround((this.m_widenFinishFrame - this.m_widenStartFrame) >>> 0))
+      updated = true
+      if (this.m_currentWidthScalar >= 1) {
+        this.m_currentWidthScalar = 1
+        this.m_widening = false
+      }
+    }
+    return updated
+  }
+
+  setDecayFrames(decayFrames: number): void {
+    if (decayFrames > 0) {
+      this.m_decaying = true
+      this.m_decayStartFrame = G.TheGameLogic!.getFrame()
+      this.m_decayFinishFrame = (this.m_decayStartFrame + decayFrames) >>> 0
+      this.m_currentWidthScalar = 1
+    }
+  }
+
+  xfer(xfer: Xfer): void {
+    xfer.xferBool(refTo(this, 'm_widening'))
+    xfer.xferBool(refTo(this, 'm_decaying'))
+    xfer.xferUnsignedInt(refTo(this, 'm_widenStartFrame'))
+    xfer.xferUnsignedInt(refTo(this, 'm_widenFinishFrame'))
+    xfer.xferReal(refTo(this, 'm_currentWidthScalar'))
+    xfer.xferUnsignedInt(refTo(this, 'm_decayStartFrame'))
+    xfer.xferUnsignedInt(refTo(this, 'm_decayFinishFrame'))
+  }
+
+  getWidthScale(): number { return this.m_currentWidthScalar }
 }
 
 export class LaserUpdate extends ClientUpdateModule {
@@ -57,6 +136,9 @@ export class LaserUpdate extends ClientUpdateModule {
   setDecayFrames(decayFrames: number): void { return untranslated('LaserUpdate::setDecayFrames') }
   getStartPos(): Coord3D | null { return untranslated('LaserUpdate::getStartPos') }
   getEndPos(): Coord3D | null { return untranslated('LaserUpdate::getEndPos') }
+  /** This and getTemplateLaserRadius as in GeneralsX. */
+  getLaserRadiusUpdate(): LaserRadiusUpdate { return untranslated('LaserUpdate::getLaserRadiusUpdate') }
+  getTemplateLaserRadius(): number { return untranslated('LaserUpdate::getTemplateLaserRadius') }
   getCurrentLaserRadius(): number { return untranslated('LaserUpdate::getCurrentLaserRadius') }
   setDirty(dirty: boolean): void { return untranslated('LaserUpdate::setDirty') }
   isDirty(): boolean { return untranslated('LaserUpdate::isDirty') }
