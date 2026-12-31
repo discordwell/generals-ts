@@ -149,6 +149,8 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     } else if (what === 'wheel') post(Engine.WM_MOUSEWHEEL, (numbers[0]! * 120) << 16, mouse)
     else if (what === 'skirmish') startSkirmish(rest)
     else if (what === 'mission') startMission(rest)
+    else if (what === 'reveal') G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    else if (what === 'objects') return // The reference writes a list of them, for whoever looks for a place.
     else throw new Error(`no such order here: ${what}`)
   }
 
