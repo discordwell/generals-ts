@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Coord3D, G, Path, PathfindLayerEnum, type PlayerList, type ScriptEngine, Team } from '../src/engine/all.ts'
+import { Coord3D, G, GarrisonContain, Path, PathfindLayerEnum, type PlayerList, type ScriptEngine, Team } from '../src/engine/all.ts'
 
 const pathOf = (...xs: number[]): Path => {
   const path = Path.newInstance()
@@ -38,4 +38,19 @@ test('a new team lies where the last deleted one lay', () => {
   second.destroy()
   assert.equal(new Team(null, 3).m_address, second.m_address)
   assert.equal(new Team(null, 4).m_address, first.m_address)
+})
+
+// A civilian building remembers its team when somebody moves in, and that team can be gone when he leaves.
+test('a building whose team is gone falls to the team that lies there now', () => {
+  G.TheScriptEngine = { notifyOfTeamDestruction() {} } as unknown as ScriptEngine
+  G.ThePlayerList = { getPlayerCount: () => 0 } as unknown as PlayerList
+  let team: Team | null = new Team(null, 1)
+  const building = { getTeam: () => team, setTeam: (t: Team | null) => { team = t }, getDrawable: () => null }
+  const contain = Object.assign(Object.create(GarrisonContain.prototype), { m_originalTeam: null, getObject: () => building, getContainCount: () => 0 }) as GarrisonContain
+  contain.recalcApparentControllingPlayer()
+  team.destroy()
+  team = new Team(null, 2)
+  const next = team
+  contain.recalcApparentControllingPlayer()
+  assert.equal(team, next)
 })

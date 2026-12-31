@@ -48,7 +48,7 @@ const dataFieldParse: readonly FieldParse<CaveContainModuleData>[] = [
 export class CaveContain extends OpenContain implements CreateModuleInterface, CaveInterface {
   m_needToRunOnBuildComplete = true
   m_caveIndex = 0
-  m_originalTeam: Team | null = null
+  m_originalTeam: Team['m_address'] | null = null
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CaveContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -158,7 +158,7 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
       // usually means we are being called during game-teardown and
       // the teams are no longer valid...)
       if (this.getObject()!.getTeam() !== null) {
-        this.changeTeamOnAllConnectedCaves(this.m_originalTeam, false)
+        this.changeTeamOnAllConnectedCaves(this.m_originalTeam?.m_team ?? null, false)
         this.m_originalTeam = null
       }
 
@@ -233,7 +233,7 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
 
   override recalcApparentControllingPlayer(): void {
     //Record original team first time through.
-    if (this.m_originalTeam === null) this.m_originalTeam = this.getObject()!.getTeam()
+    if (this.m_originalTeam === null) this.m_originalTeam = this.getObject()!.getTeam()?.m_address ?? null
 
     // (hokey trick: if our team is null, nuke originalTeam -- this
     // usually means we are being called during game-teardown and
@@ -249,7 +249,7 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
       if (rider.getControllingPlayer()) this.changeTeamOnAllConnectedCaves(rider.getControllingPlayer()!.getDefaultTeam(), true)
     } else if (this.getContainCount() === 0) {
       // And a 0 is the edge trigger to do uncapture stuff
-      this.changeTeamOnAllConnectedCaves(this.m_originalTeam, false)
+      this.changeTeamOnAllConnectedCaves(this.m_originalTeam?.m_team ?? null, false)
     }
 
     // Handle the team color that is rendered
@@ -283,7 +283,7 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
   }
 
   setOriginalTeam(oldTeam: Team | null): void {
-    this.m_originalTeam = oldTeam
+    this.m_originalTeam = oldTeam?.m_address ?? null
   }
 
   override crc(xfer: Xfer | null): void {
@@ -308,11 +308,11 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
     xfer.xferInt(refTo(this, 'm_caveIndex'))
 
     // original team
-    const teamID = ref<number>(this.m_originalTeam ? this.m_originalTeam.getID() : TEAM_ID_INVALID)
+    const teamID = ref<number>(this.m_originalTeam ? this.m_originalTeam.m_team!.getID() : TEAM_ID_INVALID)
     xfer.xferUser_Ref(teamID, XferType.UnsignedInt)
     if (xfer.getXferMode() === XferMode.XFER_LOAD) {
       if (teamID.value !== TEAM_ID_INVALID) {
-        this.m_originalTeam = G.TheTeamFactory!.findTeamByID(teamID.value)
+        this.m_originalTeam = G.TheTeamFactory!.findTeamByID(teamID.value)?.m_address ?? null
         if (this.m_originalTeam === null) throw new Error('SC_INVALID_DATA')
       } else {
         this.m_originalTeam = null

@@ -954,7 +954,8 @@ export class ScriptActions extends ScriptActionsInterface {
         this.doTeamSpinForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
         return
       case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED:
-        this.doTeamUseCommandButtonOnNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        // The template has two parameters, so there is no name: the original stops here once it asks for the object.
+        this.doTeamUseCommandButtonOnNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)?.getString() ?? '')
         return
       case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_UNIT:
         this.doTeamUseCommandButtonOnNearestEnemy(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())

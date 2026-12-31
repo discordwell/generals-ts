@@ -253,10 +253,12 @@ const scratch = {
   filters: null as [PartitionFilterRelationship, PartitionFilterAlive, PartitionFilterSameMapStatus] | null,
 }
 
-const TeamPool = new MemoryPool<MemoryPoolObject>(() => ({ m_owningBlob: null }), 128, 32)
+/** A place in memory with the team that was put there last. */
+export interface TeamAddress extends MemoryPoolObject { m_team: Team | null }
+const TeamPool = new MemoryPool<TeamAddress>(() => ({ m_owningBlob: null, m_team: null }), 128, 32)
 
 export class Team extends Snapshot {
-  /** Its place in memory. Who attacks remembers the team of his victim by it, also when that team is gone: a new team in the same place is the same one to him. */
+  /** Its place in memory. The C++ keeps pointers to teams that are gone meanwhile, and a new team in the same place is the same one to them: that of a victim, that of a building before somebody moved in. */
   readonly m_address = TeamPool.allocateBlock()
   declare m_proto: TeamPrototype | null
   declare m_id: number
@@ -283,6 +285,7 @@ export class Team extends Snapshot {
 
   constructor(proto: TeamPrototype | null, id: number) {
     super()
+    this.m_address.m_team = this
     this.m_proto = proto
     this.m_id = id
 

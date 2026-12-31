@@ -133,7 +133,7 @@ export class GarrisonContain_StationPointData {
 }
 
 export class GarrisonContain extends OpenContain {
-  m_originalTeam: Team | null = null // our original team before we were garrisoned
+  m_originalTeam: Team['m_address'] | null = null // our original team before we were garrisoned
   m_garrisonPointData = Array.from({ length: MAX_GARRISON_POINTS }, () => new GarrisonContain_GarrisonPointData()) // the garrison point placement data
   m_garrisonPointsInUse = 0
   /** the garrison point positions (in world coords) for pristine, damaged, and really damaged */
@@ -762,14 +762,14 @@ export class GarrisonContain extends OpenContain {
 
     if (this.m_hideGarrisonedStateFromNonallies && this.m_originalTeam && myPlayer && observingPlayer) {
       const r = myPlayer.getRelationship(observingPlayer.getDefaultTeam())
-      if (r !== Relationship.ALLIES) return this.m_originalTeam.getControllingPlayer()
+      if (r !== Relationship.ALLIES) return this.m_originalTeam.m_team!.getControllingPlayer()
     }
     return myPlayer
   }
 
   override recalcApparentControllingPlayer(): void {
     // Record original team first time through.
-    if (this.m_originalTeam === null) this.m_originalTeam = this.getObject()!.getTeam()
+    if (this.m_originalTeam === null) this.m_originalTeam = this.getObject()!.getTeam()?.m_address ?? null
 
     // (hokey trick: if our team is null, nuke originalTeam -- this
     // usually means we are being called during game-teardown and
@@ -789,7 +789,7 @@ export class GarrisonContain extends OpenContain {
       if (team) this.getObject()!.setTeam(team)
     } else {
       // Nothing in object, so set team to original team.
-      this.getObject()!.setTeam(this.m_originalTeam)
+      this.getObject()!.setTeam(this.m_originalTeam?.m_team ?? null)
       this.m_hideGarrisonedStateFromNonallies = false
     }
 
@@ -1100,7 +1100,7 @@ export class GarrisonContain extends OpenContain {
       // usually means we are being called during game-teardown and
       // the teams are no longer valid...)
       if (this.getObject()!.getTeam() !== null) {
-        this.getObject()!.setTeam(this.m_originalTeam)
+        this.getObject()!.setTeam(this.m_originalTeam?.m_team ?? null)
         this.m_originalTeam = null
       }
 
@@ -1182,11 +1182,11 @@ export class GarrisonContain extends OpenContain {
     super.xfer(xfer)
 
     // original team
-    const teamID = ref<number>(this.m_originalTeam ? this.m_originalTeam.getID() : TEAM_ID_INVALID)
+    const teamID = ref<number>(this.m_originalTeam ? this.m_originalTeam.m_team!.getID() : TEAM_ID_INVALID)
     xfer.xferUser_Ref(teamID, XferType.UnsignedInt)
     if (xfer.getXferMode() === XferMode.XFER_LOAD) {
       if (teamID.value !== TEAM_ID_INVALID) {
-        this.m_originalTeam = G.TheTeamFactory!.findTeamByID(teamID.value)
+        this.m_originalTeam = G.TheTeamFactory!.findTeamByID(teamID.value)?.m_address ?? null
         if (this.m_originalTeam === null) throw new Error('SC_INVALID_DATA')
       } else {
         this.m_originalTeam = null
