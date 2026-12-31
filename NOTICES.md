@@ -13,6 +13,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 | Mark Adler, `puff.c` of [zlib](https://zlib.net) | How a deflated file is unpacked | `src/formats/inflate.ts` |
 | [Wine](https://www.winehq.org) | Names and numbers of Direct3D 8, out of its headers | `src/engine/d3d8types.ts` |
 | The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman | the `.woff2` files of the built page, from the packages `@fontsource/...` |
+| [The Rust Project](https://www.rust-lang.org), [wasi-libc](https://github.com/WebAssembly/wasi-libc) and, in it, [musl](https://musl.libc.org) and Doug Lea's dlmalloc | The standard library of Rust and the C library below it, as rustup brings them | the `.wasm` files of the built page and of the branches with built programs |
 
 ## GeneralsX and TheSuperHackers
 
@@ -262,6 +263,23 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+## Rust's standard library, wasi-libc and musl
+
+Unchanged, in what `rustc` makes of `rust/` for the page. Copyright (c) The Rust Project Contributors, MIT licence or Apache License 2.0. wasi-libc: MIT licence, Apache License 2.0 or that with the LLVM exceptions. musl: Copyright (c)
+2005-2020 Rich Felker, et al., MIT licence. dlmalloc: Doug Lea gave it into the public domain (CC0). The MIT licence:
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without
+limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## GNU Lesser General Public License

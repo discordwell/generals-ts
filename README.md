@@ -105,7 +105,7 @@ These programs need the C++ and most of them a copy of the game. The heads of th
 | `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
 | `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
 
-Begin with [docs/map.md](docs/map.md): the folders, how a frame runs, and where to start reading. [docs/translating.md](docs/translating.md) says how C++ becomes TypeScript here, and [docs/order.md](docs/order.md) what is settled where the C++ leaves an order open.
+Begin with [docs/map.md](docs/map.md): the folders, how a frame runs, and where to start reading. [docs/translating.md](docs/translating.md) says how C++ becomes TypeScript here, and [docs/order.md](docs/order.md) what is settled where the C++ leaves an order open. A second engine with the same rules, written in Rust for battles of thousands, is being built in `rust/`: [docs/rust.md](docs/rust.md).
 
 ## Licence
 
