@@ -76,7 +76,8 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
   const isStuck = ai?.isBlockedAndStuck() ?? false
   // A gap that lets one through at a time is no way for a group, unless there is no other.
   const mine = order?.isWide && !isStuck ? ground.forCrowd() : ground
-  if (!order || order.rank < 0 || !traceWithGroup(mine, start, goal, order, isCenter)) if (!findTrace(mine, start, goal, order ? GROUP_SHIFT : GOAL_SHIFT, mine === ground ? null : order!.flow)) return null
+  if (!order || order.rank < 0 || !traceWithGroup(mine, start, goal, order, isCenter)) if (!findTrace(mine, start, goal, order ? GROUP_SHIFT : GOAL_SHIFT, mine === ground ? null : order!.flow, order?.countedIn !== mine.version)) return null
+  if (order && mine !== ground) order.countedIn = mine.version
   if (lazy > 0) {
     const place = cellAt(ground, layer, to, isCenter)
     const isFree = (cell: number): boolean => isFreeFor(ground, obj, cell, isCenter)

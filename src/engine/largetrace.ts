@@ -8,8 +8,8 @@ export const ENDLESS = 0x7fffffff
 /** One search over the gates serves all goals in a square of 1 << 3 cells, or for the places of a group of 1 << 4. */
 export const GOAL_SHIFT = 3
 export const GROUP_SHIFT = 4
-/** So many searches over the gates are kept. */
-const KEPT = 128
+/** So many costs of gates are kept in all searches together, which is some 600 of them on a large map of the original. */
+const KEPT = 2000000
 /** Up to here a way is searched cell by cell, in the square around both ends and so many cells more. */
 export const NEAR = 24
 const MARGIN = 16
@@ -46,9 +46,10 @@ export class Flow {
 class GateCounts {
   private version = 0
   private loads: Int32Array = new Int32Array(0)
-  /** What a gate costs more, as it was at the beginning of this frame */
+  /** What a gate costs more, as it was at the beginning of this frame. It is worked out anew when units were counted since, or after a while. */
   private waits: Int32Array = new Int32Array(0)
   private frame = -1
+  private hasNew = false
   private began = 0
   private readonly ways = new Map<number, GateWays>()
 
@@ -61,8 +62,9 @@ class GateCounts {
       this.began = now
       this.frame = -1
     }
-    if (this.frame !== now) {
+    if (this.frame < 0 || this.hasNew && this.frame !== now || now - this.frame >= AGAIN) {
       this.frame = now
+      this.hasNew = false
       this.ways.clear()
       for (let gate = 0; gate < ground.gateCount; gate++) {
         const width = ground.gateWidth[gate]!
@@ -74,8 +76,12 @@ class GateCounts {
     if (!ways) this.ways.set(key, ways = searchGates(ground, goalTile, goalPlace, -1, this.waits))
     return ways
   }
-  add(gate: number): void { ++this.loads[gate]! }
+  add(gate: number): void {
+    ++this.loads[gate]!
+    this.hasNew = true
+  }
 }
+const AGAIN = 300
 
 const kept = new WeakMap<LargeGround, { version: number; ways: Map<number, GateWays> }>()
 
@@ -171,7 +177,7 @@ export function gateWays(ground: LargeGround, goal: number, from: number, shift:
   if (counts) return counts.find(ground, key, tile, middleOf(ground, tile, place, slot, shift))
   const old = mine.ways.get(key)
   if (old && isFinal(ground, old.cost, from, old.final)) return old
-  if (!old && mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
+  if (!old && mine.ways.size * ground.gateCount >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
   const ways = searchGates(ground, tile, middleOf(ground, tile, place, slot, shift), old ? -1 : from)
   mine.ways.set(key, ways)
   return ways
@@ -313,7 +319,7 @@ export function firstGate(ground: LargeGround, ways: GateWays, tile: number, pla
 }
 
 /** Writes the way over the gates into the trace. */
-function traceGates(ground: LargeGround, start: number, goal: number, shift: number, counts: GateCounts | null): boolean {
+function traceGates(ground: LargeGround, start: number, goal: number, shift: number, counts: GateCounts | null, isCounted: boolean): boolean {
   const goalTile = tileOf(ground, goal)
   const goalPlace = placeOf(ground, goal)
   if (slotFrom(ground, goalTile, goalPlace) < 0) return false
@@ -328,7 +334,7 @@ function traceGates(ground: LargeGround, start: number, goal: number, shift: num
   for (;;) {
     all = follow(ground, tile, slot, place, all)
     const gate = ground.tileGates[ground.tileFirst[tile]! + slot]!
-    counts?.add(gate)
+    if (counts && isCounted) counts.add(gate)
     if (ways.tile[gate] !== tile) {
       // To the other side
       const side = ground.gateTile[gate << 1] === tile ? 1 : 0
@@ -551,8 +557,8 @@ function traceLine(height: number, start: number, dx: number, dy: number): void 
   }
 }
 
-/** The way from one cell to another, into the trace */
-export function findTrace(ground: LargeGround, start: number, goal: number, shift: number = GOAL_SHIFT, flow: Flow | null = null): boolean {
+/** The way from one cell to another, into the trace. With a flow it looks at who goes where already, and counts this one too if it is new. */
+export function findTrace(ground: LargeGround, start: number, goal: number, shift: number = GOAL_SHIFT, flow: Flow | null = null, isCounted: boolean = true): boolean {
   const sheet = ground.map.sheetOf(start)
   if (sheet === ground.map.sheetOf(goal)) {
     const { height, firstCell } = sheet
@@ -567,7 +573,7 @@ export function findTrace(ground: LargeGround, start: number, goal: number, shif
     }
     if (Math.abs(dx) <= NEAR && Math.abs(dy) <= NEAR && traceNear(ground, start, goal)) return true
   }
-  return traceGates(ground, start, goal, shift, flow?.of(ground) ?? null)
+  return traceGates(ground, start, goal, shift, flow?.of(ground) ?? null, isCounted)
 }
 
 /** The cell nearest to this one for which `is` says yes, at most `most` away in both directions, or -1 */

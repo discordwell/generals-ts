@@ -32,6 +32,8 @@ export class LargeOrder {
   isWide = false
   /** In a crowd: who goes where already */
   flow: Flow | null = null
+  /** and the ground (LargeGround.version) for which this unit is counted there */
+  countedIn = 0
   /** When it attacks this one: so many cells further than to the edge of its range it should go. */
   victim: ObjectID = ObjectID.INVALID_ID
   depth = 0
