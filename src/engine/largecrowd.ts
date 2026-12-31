@@ -29,6 +29,10 @@ const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.86
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
 const FIELDS = 9
+/** No unit drives farther in a frame. */
+const STEP = 8
+/** Nothing touches a unit that stands so much lower or higher. */
+const HIGH = 60
 
 // What a unit without an order does
 const STANDS = 0
@@ -46,6 +50,46 @@ function largerBytes(old: Uint8Array, size: number): Uint8Array {
   const array = new Uint8Array(size)
   array.set(old)
   return array
+}
+
+/** What LargeCrowd.nearby has found. As a heap it gives the nearest first, and among equals the one with the lower place. */
+export class Nearby {
+  count = 0
+  who = new Int32Array(64)
+  private far = new Float64Array(64)
+
+  add(j: number, far: number): void {
+    if (this.count === this.who.length) {
+      const who = new Int32Array(2 * this.count)
+      who.set(this.who)
+      this.who = who
+      this.far = larger(this.far, 2 * this.count)
+    }
+    this.who[this.count] = j
+    this.far[this.count++] = far
+  }
+  sort(): void { for (let i = (this.count >> 1) - 1; i >= 0; i--) this.sink(i, this.who[i]!, this.far[i]!) }
+  /** The next one, unless it is farther away than `most`: then, and when there is none left, -1. */
+  next(most: number): number {
+    if (this.count === 0 || this.far[0]! > most) return -1
+    const j = this.who[0]!, last = --this.count
+    if (last > 0) this.sink(0, this.who[last]!, this.far[last]!)
+    return j
+  }
+  private sink(i: number, j: number, distance: number): void {
+    const { who, far, count } = this
+    for (;;) {
+      let child = 2 * i + 1
+      if (child >= count) break
+      if (child + 1 < count && (far[child + 1]! < far[child]! || (far[child + 1] === far[child] && who[child + 1]! < who[child]!))) child++
+      if (far[child]! > distance || (far[child] === distance && who[child]! > j)) break
+      who[i] = who[child]!
+      far[i] = far[child]!
+      i = child
+    }
+    who[i] = j
+    far[i] = distance
+  }
 }
 
 /**
@@ -109,6 +153,7 @@ export class LargeCrowd {
   private sorted = new Int32Array(0)
   private squares = new Int32Array(0)
   private near = new Int32Array(256)
+  private readonly lists: Nearby[] = []
   /** What `steer` has to know of those in `near`: FIELDS numbers for each */
   private seen = new Float64Array(64 * FIELDS)
 
@@ -252,6 +297,37 @@ export class LargeCrowd {
       }
     }
     return count
+  }
+
+  /** The same for a shot, a wreck or whatever else moves and is no unit on the ground: with all units that it could touch. */
+  touchedBy(obj: Object, touch: (a: Object, b: Object) => void): void {
+    const pos = obj.getPosition()!, shape = obj.getGeometryInfo()
+    const count = this.look(pos.x, pos.y, Math.max(shape.getBoundingCircleRadius(), 1.5 * shape.getMajorRadius()) + 1)
+    for (let n = 0; n < count; n++) {
+      const j = this.near[n]!
+      if (Math.abs(this.z[j]! - pos.z) < HIGH) touch(obj, this.objects[j]!)
+    }
+  }
+
+  /** Of these players the units that stand so close to a place, beside their own size, or have been there a frame ago. With `isSorted` Nearby.next gives them by their distance. `depth` counts the searches that go on at once. */
+  nearby(depth: number, x: number, y: number, distance: number, players: number, isSorted: boolean): Nearby {
+    const near = this.lists[depth] ??= new Nearby()
+    near.count = 0
+    const { first, sorted, squaresX, squaresY, reach, player, objects } = this
+    distance += STEP
+    const isAll = distance > 40 * SQUARE
+    const x1 = isAll ? 0 : Math.max(0, Math.floor((x - distance - this.fromX) / SQUARE - 0.5)), x2 = isAll ? 0 : Math.min(squaresX - 1, Math.floor((x + distance - this.fromX) / SQUARE + 0.5))
+    const y1 = Math.min(squaresY - 1, Math.max(0, Math.floor((y - distance - this.fromY) / SQUARE - 0.5))), y2 = Math.max(0, Math.min(squaresY - 1, Math.floor((y + distance - this.fromY) / SQUARE + 0.5)))
+    for (let sx = x1; sx <= x2; sx++) {
+      for (let at = isAll ? 0 : first[sx * squaresY + y1]!, end = isAll ? first[first.length - 1]! : first[sx * squaresY + y2 + 1]!; at < end; at++) {
+        const j = sorted[at]!
+        if ((players & (1 << player[j]!)) === 0 || objects[j] === null) continue
+        const dx = this.x[j]! - x, dy = this.y[j]! - y, far = distance + reach[j]!, square = dx * dx + dy * dy
+        if (square < far * far) near.add(j, Math.sqrt(square) - reach[j]! - STEP)
+      }
+    }
+    if (isSorted) near.sort()
+    return near
   }
 
   /** Calls `touch` for each two that touch and of which one can run over the other, or for whom a touch means something else. All others are kept apart by `steer`. */

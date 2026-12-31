@@ -684,10 +684,10 @@ export class CellAndObjectIntersection {
   addCoverage(cell: PartitionCell, module: PartitionData): void {
     if (this.m_module !== null && this.m_module !== module) return
 
-    if (this.m_cell === null) {
+    // In a large battle the cells do not know the units on the ground: whoever looks for those asks LargeCrowd.
+    if (this.m_cell === null && module.m_place < 0) {
       cell.friend_addToCellList(this)
       cell.addPlayer(module.m_player)
-      if (module.m_isOther) ++G.ThePartitionManager!.m_cellOthers[cell.m_index]!
     }
 
     this.m_cell = cell
@@ -697,9 +697,10 @@ export class CellAndObjectIntersection {
   removeAllCoverage(): void {
     if (this.m_module === null) return
 
-    this.m_cell!.friend_removeFromCellList(this)
-    this.m_cell!.removePlayer(this.m_module.m_player)
-    if (this.m_module.m_isOther) --G.ThePartitionManager!.m_cellOthers[this.m_cell!.m_index]!
+    if (this.m_module.m_place < 0) {
+      this.m_cell!.friend_removeFromCellList(this)
+      this.m_cell!.removePlayer(this.m_module.m_player)
+    }
     this.m_cell = null
     this.m_module = null
   }
@@ -994,6 +995,11 @@ export class PartitionData {
   updatePlayer(): void {
     const player = this.m_object?.getControllingPlayer()?.getPlayerIndex() ?? NO_PLAYER
     if (player === this.m_player) return
+    if (this.m_place >= 0) {
+      this.m_player = player
+      G.ThePartitionManager!.m_crowd!.setPlayer(this.m_place, player)
+      return
+    }
     for (let i = 0; i < this.m_coiArrayCount; ++i) {
       const cell = this.m_coiArray[i]!.getCell()
       if (!cell) continue
@@ -1005,12 +1011,10 @@ export class PartitionData {
       ++G.ThePartitionManager!.m_touching[player]!
     }
     this.m_player = player
-    if (this.m_place >= 0) G.ThePartitionManager!.m_crowd!.setPlayer(this.m_place, player)
   }
 
-  /** In a large battle: the place in the arrays of LargeCrowd, or -1, and whether it is something else that units can touch. */
+  /** In a large battle: the place in the arrays of LargeCrowd, or -1. */
   m_place: number = -1
-  m_isOther: boolean = false
   /** The cells that such a unit touches */
   private m_cellsFromX: number = -1
   private m_cellsFromY: number = -1
@@ -1030,12 +1034,10 @@ export class PartitionData {
           if (this.m_coiInUseCount < this.m_coiArrayCount) this.m_coiArray[this.m_coiInUseCount++]!.addCoverage(manager.m_cells[y * m_cellCountX + x]!, this)
         }
       }
-      if (this.m_coiInUseCount > 0) ++manager.m_touching[this.m_player]!
       this.m_cellsFromX = fromX
       this.m_cellsFromY = fromY
       this.m_cellsToX = toX
       this.m_cellsToY = toY
-      this.invalidateShroudedStatusForAllPlayers()
     }
     manager.worldToCell(pos.x, pos.y, cellX1, cellY1)
     const currentCell = manager.getCellAt(cellX1.value, cellY1.value)
@@ -1088,7 +1090,7 @@ export class PartitionData {
   }
 
   removeAllTouchedCells(): void {
-    if (this.m_coiInUseCount > 0 && G.ThePartitionManager) --G.ThePartitionManager.m_touching[this.m_player]!
+    if (this.m_coiInUseCount > 0 && this.m_place < 0 && G.ThePartitionManager) --G.ThePartitionManager.m_touching[this.m_player]!
     for (let i = 0; i < this.m_coiArrayCount; ++i) {
       const coi = this.m_coiArray[i]!
       if (coi.getModule()) {
@@ -1314,15 +1316,11 @@ export class PartitionData {
     this.makeDirty(true)
 
     const crowd = G.ThePartitionManager!.m_crowd
-    if (crowd) {
-      if (LargeCrowd.isMember(object)) this.m_place = crowd.add(object, this.m_player)
-      else this.m_isOther = !object.isKindOf(KindOfType.KINDOF_NO_COLLIDE)
-    }
+    if (crowd && LargeCrowd.isMember(object)) this.m_place = crowd.add(object, this.m_player)
   }
   private leaveCrowd(): void {
     if (this.m_place >= 0) G.ThePartitionManager!.m_crowd?.remove(this.m_place)
     this.m_place = -1
-    this.m_isOther = false
   }
 
   detachFromObject(): void {
@@ -1408,7 +1406,8 @@ export class PartitionData {
       return this.m_shroudedness[playerIndex]!
     }
 
-    if (this.m_shroudedness[playerIndex] === ObjectShroudStatus.OBJECTSHROUD_INVALID) {
+    // The cells do not tell a unit of LargeCrowd when they change, and it has four at most.
+    if (this.m_shroudedness[playerIndex] === ObjectShroudStatus.OBJECTSHROUD_INVALID || this.m_place >= 0) {
       let shroudedCells = 0
       let foggedCells = 0
       for (let i = 0; i < this.m_coiInUseCount; ++i) {
@@ -1501,12 +1500,10 @@ export class PartitionData {
     this.m_foundBy = number
     for (let i = 0; i < this.m_coiInUseCount; ++i) {
       const cell = this.m_coiArray[i]!.getCell()!
-      if (cell.getCoiCount() < 2) continue
-      if (this.m_place >= 0 && G.ThePartitionManager!.m_cellOthers[cell.m_index] === 0) continue
+      if (cell.getCoiCount() < (this.m_place < 0 ? 2 : 1)) continue
 
       for (let coi = cell.getFirstCoiInCell(); coi; coi = coi.getNextCoi()) {
         const that = coi.getModule()!
-        if (this.m_place >= 0 && that.m_place >= 0) continue // LargeCrowd.touching
         if (that.m_foundBy === number) continue
         that.m_foundBy = number
         const other = that.m_object
@@ -2235,9 +2232,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_cellPlayers: Uint32Array = new Uint32Array(0)
   m_cellCounts: Uint16Array = new Uint16Array(0)
   readonly m_touching: Int32Array = new Int32Array(PLAYERS)
-  /** In a large battle only: the units on the ground, and how much there is in each cell beside them that they can touch */
+  /** In a large battle only: the units on the ground, and what else moves in this frame and can touch them */
   m_crowd: LargeCrowd | null = null
-  m_cellOthers: Uint16Array = new Uint16Array(0)
+  private readonly m_movedThings: PartitionData[] = []
   m_dirtyModules: PartitionData | null = null
   /** Used to force a return of OBJECTSHROUD_INVALID before update has been called. */
   m_updatedSinceLastReset: boolean = false
@@ -2302,7 +2299,34 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     let notYetMet = 0
     for (let i = 0; i < PLAYERS; ++i) if (players & (1 << i)) notYetMet += this.m_touching[i]!
     const own = obj ? obj.friend_getPartitionData() : null
-    if (own && own.m_coiInUseCount > 0 && players & (1 << own.m_player)) --notYetMet
+    if (own && own.m_place < 0 && own.m_coiInUseCount > 0 && players & (1 << own.m_player)) --notYetMet
+
+    // In a large battle the units on the ground stand in arrays, and the cells have only what is left. Of the units none is touched but the nearest ones, until the filters allow one.
+    if (this.m_crowd) {
+      const ownRadius = objToUse ? objToUse.getGeometryInfo().getBoundingCircleRadius() : 0
+      const near = this.m_crowd.nearby(statics.depth, objPos.x, objPos.y, maxDist + ownRadius, players, iterArg === null)
+      for (let n = 0; ; ++n) {
+        const place: number = iterArg ? (n < near.count ? near.who[n]! : -1) : near.next(closestObj ? Math.sqrt(closestDistSqr) + ownRadius : Infinity)
+        if (place < 0) break
+        const thisObj: Object | null = this.m_crowd.objects[place]!
+        if (thisObj === null || thisObj === obj || !distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
+        const thisDistSqr = distSqr.value
+        const { x: foundX, y: foundY, z: foundZ } = foundVec
+        ++statics.depth
+        const allowed = filtersAllow(filters, thisObj)
+        --statics.depth
+        if (!allowed) continue
+        if (iterArg) iterArg.insert(thisObj, thisDistSqr)
+        else {
+          closestObj = thisObj
+          closestDistSqr = thisDistSqr
+          closestX = foundX
+          closestY = foundY
+          closestZ = foundZ
+        }
+      }
+      if (closestObj) end = this.m_radiusEnd[Math.min(maxRadius, this.worldToCellDist(Math.sqrt(closestDistSqr)))] ?? 0
+    }
     let touched: Int32Array | null = null
 
     /*
@@ -2787,7 +2811,6 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_totalCellCount = Math.imul(this.m_cellCountX, this.m_cellCountY)
       this.m_cellPlayers = new Uint32Array(this.m_totalCellCount)
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
-      this.m_cellOthers = new Uint16Array(this.m_totalCellCount)
       const { lo, hi } = this.m_worldExtents
       this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
       this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts))
@@ -2836,12 +2859,17 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       if (dirty.m_place >= 0) this.m_crowd!.moved(dirty.m_place)
       if (updateEm) dirty.friend_updateCellsTouched()
 
-      if (collideEm && !dirty.getObject()!.isKindOf(KindOfType.KINDOF_IMMOBILE)) dirty.addPossibleCollisions(ctList)
+      if (collideEm && !dirty.getObject()!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
+        dirty.addPossibleCollisions(ctList)
+        if (this.m_crowd && dirty.m_place < 0 && !dirty.getObject()!.isKindOf(KindOfType.KINDOF_NO_COLLIDE)) this.m_movedThings.push(dirty)
+      }
     }
 
     if (this.m_crowd) {
       this.m_crowd.settle()
       this.m_crowd.touching(addTouching)
+      for (const thing of this.m_movedThings) this.m_crowd.touchedBy(thing.getObject()!, addTouching)
+      this.m_movedThings.length = 0
     }
     ctList.processContactList()
     TheContactList = null
