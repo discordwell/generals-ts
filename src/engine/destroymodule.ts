@@ -16,21 +16,43 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DestroyModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DestroyModule.cpp and DestroyModule.h.
 
-import { BehaviorModule, ModuleData, Thing, Xfer, untranslated } from './all.ts'
+import { BehaviorModule, type ModuleData, ModuleInterfaceType, type Thing, type Xfer, ref } from './all.ts'
 
-export class DestroyModuleInterface {
-  onDestroy(): void { return untranslated('DestroyModuleInterface::onDestroy = 0') }
+export abstract class DestroyModuleInterface {
+  abstract onDestroy(): void
 }
 
-export class DestroyModule extends BehaviorModule implements DestroyModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('DestroyModule::DestroyModule') }
-  override destroy(): void { return untranslated('DestroyModule::~DestroyModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('DestroyModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DestroyModule::xfer') }
-  override loadPostProcess(): void { return untranslated('DestroyModule::loadPostProcess') }
-  static override getInterfaceMask(): number { return untranslated('DestroyModule::getInterfaceMask') }
-  override getDestroy(): DestroyModuleInterface | null { return untranslated('DestroyModule::getDestroy') }
-  onDestroy(): void { return untranslated('DestroyModule::onDestroy = 0') }
+/** OBJECT DESTROY MODULE base class */
+export abstract class DestroyModule extends BehaviorModule implements DestroyModuleInterface {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_DESTROY }
+
+  override getDestroy(): DestroyModuleInterface | null { return this }
+
+  abstract onDestroy(): void
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
