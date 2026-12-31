@@ -467,8 +467,8 @@ export class WaterTracksRenderSystem {
 
   /** Update the state of all active track marks - fade, expire, etc. */
   update(): void {
-    // Lock framerate to 30 fps
-    const timeDiff = REAL_TO_INT(fround(fround(1 / 30) * 1000))
+    // Lock framerate to 30 fps. This is called for each picture, so with pictures between the frames of the logic it is only a part of that.
+    const timeDiff = REAL_TO_INT(fround(fround(1 / 30) * 1000)) * G.TheFramePacer!.getBaseOverUpdateFpsRatio()
 
     // first update all the tracks
     for (let mod = this.m_usedModules; mod;) {
