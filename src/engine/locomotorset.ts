@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/LocomotorSet.h. Take this line away when the file is translated.
 
-import { Locomotor, LocomotorTemplate, Snapshot, Xfer, untranslated } from './all.ts'
+import { Locomotor, LocomotorTemplate, type Ref, Snapshot, Xfer, untranslated } from './all.ts'
 
 export class LocomotorSet extends Snapshot {
   m_locomotors: (Locomotor | null)[] = []
@@ -34,7 +34,7 @@ export class LocomotorSet extends Snapshot {
   clear(): void { return untranslated('LocomotorSet::clear') }
   addLocomotor(lt: LocomotorTemplate | null): void { return untranslated('LocomotorSet::addLocomotor') }
   findLocomotor(t: number): Locomotor | null { return untranslated('LocomotorSet::findLocomotor') }
-  xferSelfAndCurLocoPtr(xfer: Xfer | null, loco: Locomotor | null): void { return untranslated('LocomotorSet::xferSelfAndCurLocoPtr') }
+  xferSelfAndCurLocoPtr(xfer: Xfer | null, loco: Ref<Locomotor | null>): void { return untranslated('LocomotorSet::xferSelfAndCurLocoPtr') }
   getValidSurfaces(): number { return untranslated('LocomotorSet::getValidSurfaces') }
   isDownhillOnly(): boolean { return untranslated('LocomotorSet::isDownhillOnly') }
 }
