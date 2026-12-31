@@ -62,7 +62,6 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
   string id(const Decl *d) {
     llvm::SmallString<128> s;
     if (index::generateUSRForDecl(d->getCanonicalDecl(), s)) return "";
-    // A static function or variable carries its file only when it is not in a header.
     return string(s);
   }
   string text(const Expr *e) {
@@ -180,11 +179,12 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
   }
 
   /** Reads the operands of an expression one by one, when at least two of them do more than name a constant. */
-  void operands(const char *kind, const Expr *e, llvm::ArrayRef<const Expr *> list) {
+  void operands(const char *kind, const Expr *e, std::vector<const Expr *> list) {
     if (!operand.empty() || !function() || e->isTypeDependent()) return;
     int busy = 0, acting = 0;
-    for (auto *o : list) {
-      if (!o || isa<CXXDefaultArgExpr>(o)) continue;
+    for (auto *&o : list) {
+      if (auto *d = dyn_cast_or_null<CXXDefaultArgExpr>(o)) o = d->getExpr();
+      if (!o) continue;
       if (!o->isEvaluatable(ctx)) busy++;
       if (o->HasSideEffects(ctx)) acting++;
     }
@@ -426,7 +426,7 @@ public:
     llvm::ArrayRef<const Expr *> args(e->getArgs(), e->getNumArgs());
     edge(e->getConstructor(), 'l');
     arguments(e->getConstructor(), args);
-    if (!e->isListInitialization()) operands("call", e, args);
+    if (!e->isListInitialization()) operands("call", e, args.vec());
     if (!function() || !operand.empty()) return true;
     if (e->getConstructor()->isCopyOrMoveConstructor()) walk(e, open(e->getType()), "copy");
     // new gives memory that is zero, and a field was counted with its class.

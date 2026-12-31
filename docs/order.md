@@ -11,7 +11,7 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 2. **A hash map that is only looked up stays what it is.** Nobody sees its order. In the port it is a `Map`.
 3. **A sort is stable:** what is equal stays in the order it came in. `Array.prototype.sort` does that.
 4. **What nobody has set is 0,** `false` or `null`. The flag `-ftrivial-auto-var-init=zero` does it for the reference's local variables; `new` gives memory that is zero in Electronic Arts' code already.
-5. **Arguments with effects on each other** are evaluated from the last to the first, as gcc does on x86-64 (measured) and as is known of the original's compiler. The simulation has no such place; the client has three.
+5. **Arguments with effects on each other** are evaluated from the last to the first, as gcc 15 does on x86-64 (measured; clang goes from the first to the last). The simulation has no such place, the client has three.
 
 ## Containers that are walked
 
@@ -23,8 +23,8 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 | ZH/GameLogic/System/GameLogic.cpp:5698 | :4965 | hash map of names | `GameLogic::xfer`, `m_controlBarOverrides` | saved game only | name, patched |
 | ZH/Common/RTS/ScoreKeeper.cpp:436 | :439 | map by address of template | `ScoreKeeper::xferObjectCountMap` | saved game only | name of the template, patched |
 | ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:288 | :297 | map by address of template | `AttackPriorityInfo::xfer` | saved game only | name of the template, patched |
-| ZH/GameClient/InGameUI.cpp:5109 | :4706 | set by address of template | `InGameUI::selectMatchingAcrossRegion` | **yes:** the order of the IDs in `MSG_CREATE_SELECTED_GROUP`, and so the order of the units in the group | name of the template, patched |
-| ZH/Common/RTS/ScoreKeeper.cpp:158, 171 | yes | map by address of template | `getTotalUnitsBuilt`, `getTotalObjectsBuilt` | yes, but it is a sum | any |
+| ZH/GameClient/InGameUI.cpp:5109 | :4706 | set by address of template | `InGameUI::selectMatchingAcrossRegion` | **yes:** the order of the IDs in `MSG_CREATE_SELECTED_GROUP_NO_SOUND`, and so the order of the units in the group | name of the template, patched |
+| ZH/Common/RTS/ScoreKeeper.cpp:158, 171 | :161, :174 | map by address of template | `getTotalUnitsBuilt`, `getTotalObjectsBuilt` | yes, but it is a sum | any |
 | ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:269 | :278 | map by address of template | counts its entries | no | any |
 | Core/GameClient/FXList.cpp:885 | no | hash map of name keys | looks for one name | no, a name occurs once | any |
 | Core/GameClient/System/ParticleSys.cpp:3221, 3514, 3672, ScriptEngine.cpp:9343, 9559 | yes | hash map of names | destructor, particle editor, loading of textures | no | any |
@@ -35,7 +35,7 @@ Before the patch the last two of these six followed the addresses of the templat
 
 All other walks over hash maps are in the windows (`WindowVideoManager`), the network and the graphics drivers.
 Hash maps that are only looked up: objects and drawables by ID, templates, weapons, armour, damage effects, particle systems, existence of files.
-Every other `std::map` and `std::set` of the engine has numbers, names, `NameKeyType` or `BitFlags` as keys, never an address.
+Outside of the network's menus every other `std::map` and `std::set` has numbers, names, `NameKeyType` or `BitFlags` as keys, never an address.
 
 **`NameKeyType`.** Such a map is walked in the order in which the names got their numbers. So the port has to call `nameToKey` for the same names in the same order, also for names that only the client uses. `StaticNameKey` and the
 function's own `static NameKeyType` get their number at the first use and not at the start.
@@ -54,7 +54,7 @@ The rest sorts for drawing, for tools or for statistics.
 Not a sort of the library, but the order of equals matters: these are written by hand in the C++, their order is settled, and it has to be translated statement by statement.
 
 - `GameLogic::m_sleepyUpdates`, the heap of the update modules. Modules that wake in the same frame run in the order that the swaps of the heap leave.
-- `SimpleObjectIterator` in PartitionManager.cpp, which sorts the objects in a range by distance.
+- `SimpleObjectIterator::sort`, a merge sort of the objects in a range by distance or cost. The same in both sources.
 - `SparseMatchFinder::findBestInfoSlow`: of two equally good matches the first wins.
 
 ## Comparisons of addresses
@@ -84,13 +84,13 @@ With rule 4 all of these are 0 on both sides.
 
 | Reference | EA | Value | When it is read without being set | Reaches the game? |
 |---|---|---|---|---|
-| ZH/GameLogic/Object/Update/StealthUpdate.cpp:614, 874 | :618, :875 | `stealthDelay`, `orderIdlesToAttack` | the rider decides about stealth and has no `StealthUpdate` | yes: when the vehicle may hide again |
+| ZH/GameLogic/Object/Update/StealthUpdate.cpp:614, 875 | :618, :875 | `stealthDelay`, `orderIdlesToAttack` | the rider decides about stealth and has no `StealthUpdate` | yes: when the vehicle may hide again |
 | ZH/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp:815 | :773 | `ppinfo.hangarInternal`, `hangarInternalOrient` | no parking place is free for a new aircraft | yes: its position |
 | ZH/GameLogic/Object/Update/AIUpdate/JetAIUpdate.cpp:875 | :873 | all of `ppinfo` | the airfield has given away the place of an aircraft that takes off | yes: its lift |
 | Core/GameLogic/Map/TerrainLogic.cpp:986 | :951 | `t` in `Bridge::getBridgeHeight` | the plane of the bridge is vertical | yes: a height |
 | Core/GameLogic/AI/Pathfinder/PathfindLayer.cpp:242 | AIPathfind.cpp:3414 | `bridgeBounds` | no piece of a wall is left | yes: the cells of the wall |
 | ZH/GameLogic/AI/AISkirmishPlayer.cpp:1011 | :994 | `buildPos` | the computer's list of buildings has no command centre | yes: where it builds |
-| Core/GameLogic/Map/TerrainLogic.cpp:2547 | yes | `p[i].z` | always, for the water grid | no, unless the water is tilted |
+| Core/GameLogic/Map/TerrainLogic.cpp:2547 | :2498 | `p[i].z` | always, for the water grid | no, unless the water is tilted |
 | ZH/GameLogic/Object/Body/ActiveBody.cpp:1027 | :1015 | `pos` | fewer bones than expected | no: particles |
 
 Electronic Arts' code reads more such values, which the reference has set in its source. The port takes the reference's value, since the first build's value was whatever lay on the stack:
@@ -113,7 +113,7 @@ In today's reference the allocators are real calls, so nothing is lost yet, but 
 
 ## Where the reference keeps things otherwise than Electronic Arts
 
-The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
+The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out; with `s_useFixedPathfinding` the higher cost so far goes before that), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
 its head), objects by ID and weapons by name (a hash map for a search).
 
 ## How the list was made, and how to make it again
@@ -127,7 +127,7 @@ ORDER_TOOL=./order node tools/order.ts read <reference, built> <folder for the f
 node tools/order.ts list <folder of the facts>
 ```
 
-Reading takes 17 minutes of processor time (2.5 minutes on 8 threads), listing 30 seconds. `tools/original/order-planted.cpp` holds 14 planted faults and one innocent line. The list has to name all 14 and not `quiet`:
+Reading takes 17 minutes of processor time (2.5 minutes on 8 threads), listing 30 seconds. `tools/original/order-planted.cpp` holds 15 planted faults, numbered, and one innocent line, `quiet`. `list` has to name 14 of them, `list ... unset` number 9, and none `quiet`:
 
 ```
 ./order --source=$PWD/tools/original tools/original/order-planted.cpp -- -std=c++20 > <folder>/planted.facts && node tools/order.ts list <folder>

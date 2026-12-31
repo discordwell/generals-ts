@@ -30,4 +30,6 @@ bool above(Base *a, Base *b) { return a < b; } // 11
 int index(int *a) { int i = draw(); a[i] = i++; return i; } // 12
 int early = two(); // 13
 int late = early + draw(); // 14
+int later(int a, int b = draw()) { return a - b; }
+int defaulted() { return later(draw()); } // 15
 int quiet(Host &h) { return pair(h.peek(), h.peek()); }

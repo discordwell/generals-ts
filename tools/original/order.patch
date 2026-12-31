@@ -1,5 +1,5 @@
 diff --git a/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp b/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
-index 35d1f2ca7..4bfc16421 100644
+index 35d1f2ca7..bdff03131 100644
 --- a/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
 +++ b/Core/GameEngine/Source/GameClient/System/ParticleSys.cpp
 @@ -3348,7 +3348,9 @@ void ParticleSystemManager::update()
@@ -7,7 +7,7 @@ index 35d1f2ca7..4bfc16421 100644
  					Smudge *smudge = set->addSmudgeToSet(p);
  					smudge->m_pos.Set(pos->x, pos->y, pos->z);
 -					smudge->m_offset.Set(GameClientRandomValueReal(-0.06f,0.06f), GameClientRandomValueReal(-0.06f,0.06f));
-+					const Real offsetY = GameClientRandomValueReal(-0.06f,0.06f); // generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++					const Real offsetY = GameClientRandomValueReal(-0.06f,0.06f); // generals-ts: the last argument is drawn first, as gcc does it.
 +					const Real offsetX = GameClientRandomValueReal(-0.06f,0.06f);
 +					smudge->m_offset.Set(offsetX, offsetY);
  					smudge->m_size = p->getSize();
@@ -127,7 +127,7 @@ index 65a42c51e..680af4882 100644
  		data.templateToSelect = templateName;
  		data.isCarBomb        = carBomb;
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
-index 8d2c95556..d74c8711f 100644
+index 8d2c95556..7523d44ea 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
 @@ -185,7 +185,10 @@ UpdateSleepTime StructureCollapseUpdate::update()
@@ -135,7 +135,7 @@ index 8d2c95556..d74c8711f 100644
  		const Coord3D *currentPosition = building->getPosition();
  		Vector3 shudder;
 -		shudder.Set(GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), 0);
-+		// generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++		// generals-ts: the last argument is drawn first, as gcc does it.
 +		const Real shudderY = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
 +		const Real shudderX = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
 +		shudder.Set(shudderX, shudderY, 0);
@@ -147,7 +147,7 @@ index 8d2c95556..d74c8711f 100644
  		const Coord3D *currentPosition = building->getPosition();
  		Vector3 shudder;
 -		shudder.Set(GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder), m_currentHeight);
-+		// generals-ts: the last argument is drawn first, as the original's compiler and gcc do it.
++		// generals-ts: the last argument is drawn first, as gcc does it.
 +		const Real shudderY = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
 +		const Real shudderX = GameClientRandomValueReal(-(d->m_maxShudder), d->m_maxShudder);
 +		shudder.Set(shudderX, shudderY, m_currentHeight);
