@@ -20,11 +20,11 @@
 //
 // What is done in another way than in Electronic Arts' code, with the same shadows:
 // - A silhouette is needed only until its volume is built, so all share one. It has room for every edge of the mesh, as in the reference: the original writes behind its end.
-// - constructVolume and constructVolumeVB build the volume with the same lines (buildVolume). As in the reference the edges that follow each other are found through a list
-//   for each vertex, and not by a search through all edges.
-// - The volumes of meshes that turn are drawn together, in world space, as in the reference. In the original each has two draws.
+// - All volumes that can be seen are put into one buffer, in world space, and drawn together, as in the reference. In the original each has two draws, and those that stand still
+//   have slots in static buffers: without them W3DBufferManager has nothing to do, so it is left out, and with it constructVolumeVB and the lists of tasks. Two hundred
+//   tanks take half the time.
+// - As in the reference the edges that follow each other are found through a list for each vertex, and not by a search through all edges.
 // - The neighbors of a polygon are looked for among the polygons that share a vertex with it, and not among all.
-// - A volume that has no room in the static buffers is drawn with the moving ones. In the original it has no shadow.
 // - What a shadow keeps for each mesh it has for as many meshes as there are, and not for 160.
 // Left out: shadows of the terrain (DO_TERRAIN_SHADOW_VOLUMES), of ShdMeshClass, which the game does not load, and what only debug builds draw and count.
 
@@ -36,11 +36,10 @@ import {
   D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE,
   D3DSHADE_FLAT, D3DSHADE_GOURAUD, D3DSTENCILOP_DECRSAT, D3DSTENCILOP_INCR, D3DSTENCILOP_KEEP, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTOP_SELECTARG2, D3DTS_WORLD,
   D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_TEXCOORDINDEX, D3DUSAGE_DYNAMIC, D3DUSAGE_WRITEONLY, type Drawable, DX8Wrapper, FAILED, G,
-  type HLodClass, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DVertexBuffer8, IndexBufferClass_AppendLockClass, type Int, KindOfType, LineSegClass,
+  type HLodClass, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DVertexBuffer8, type Int, KindOfType, LineSegClass,
   MAP_XY_FACTOR, Matrix4x4, type Matrix3D, MAX_SHADOW_LIGHTS, type MeshClass, PI, projectBoxCorners, RayCollisionTestClass, type Real, REAL_TO_INT_CEIL, ref, RefCountClass,
   type RenderObjClass, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH, ShaderClass, Shadow, type Shadow_ShadowTypeInfo, SphereClass, toLower, Vector3,
-  VertexBufferClass_AppendLockClass, VertexMaterialClass, VertexMaterialClass_PresetType, W3DBufferManager, W3DBufferManager_VBM_FVF_TYPES,
-  type W3DBufferManager_W3DIndexBufferSlot, W3DBufferManager_W3DRenderTask, type W3DBufferManager_W3DVertexBufferSlot, W3DShadowFile,
+  VertexMaterialClass, VertexMaterialClass_PresetType, W3DShadowFile,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 import { gm_asin, gm_cos, gm_tan } from './gamemath.ts'
@@ -49,8 +48,6 @@ const fround = Math.fround
 
 /** number of meshes allowed in animated hierarchy (must be <256 since index is a byte). */
 const MAX_SHADOW_CASTER_MESHES = 160
-/** flag indicating a dynamic shadow caster (animated mesh). */
-const SHADOW_DYNAMIC = 0x1
 const MAX_SHADOW_VOLUME_VERTS = 16384
 
 // when the change in angle from the object to the light source
@@ -93,8 +90,6 @@ export const W3DVolumetricShadowFile = {
   // useful for quick culling
   visibleBox: new AABoxClass(),
 
-  lastActiveVertexBuffer: null as IDirect3DVertexBuffer8 | null,
-
   /** Room for so many vertices behind those in the buffer, or at the start of a new one. */
   lockShadowVertices(numVerts: Int, pvVertices: D3DPOINTER): Bool {
     if (this.nShadowVertsInBuf > SHADOW_VERTEX_SIZE - numVerts) {
@@ -124,15 +119,13 @@ const Geometry_VisibleState = {
 
 /** A simple structure to hold random geometry (vertices, polygons, etc.).  We'll use this to store shadow volumes. */
 class Geometry {
-  /** x,y,z of each vertex and three indices of each polygon, for dynamic volumes only. The arrays are kept while the next volume fits. */
+  /** x,y,z of each vertex and three indices of each polygon. The arrays are kept while the next volume fits. */
   m_verts: Float32Array | null = null
   m_indices: Uint16Array | null = null
   /** number of polygons filled with valid data */
   m_numActivePolygon: Int = 0
   /** number of vertices filled with valid data */
   m_numActiveVertex: Int = 0
-  /** geometry attribute flags - static vs. dynamic, etc. */
-  m_flags: Int = 0
   /** object space bounding box of shadow volume */
   readonly m_boundingBox = new AABoxClass()
   /** object space bounding sphere of shadow volume */
@@ -407,9 +400,8 @@ let edgeUsed = new Uint8Array(2048)
 let volumeVerts = new Float32Array(3 * 8192)
 let volumeIndices = new Uint16Array(6 * 2048)
 let vertexCount: Int = 0
-let polygonCount: Int = 0
 
-// of buildVolume
+// of constructVolume
 let builtMesh: W3DShadowGeometryMesh
 let lightX = 0, lightY = 0, lightZ = 0
 let extrudeDistance: Real = 0
@@ -445,9 +437,11 @@ function popNextEdge(vertex: Int): Int {
  * The polygon we will create for a given edge will be that edge extruded out in the direction away from the light source.  This conceptual 4 sided polygon is however
  * broken up into two triangles for storage. Edges that follow each other share their vertices.
  */
-function buildVolume(geomMesh: W3DShadowGeometryMesh, lightPosObject: Vector3, shadowExtrudeDistance: Real): void {
+function constructVolume(geomMesh: W3DShadowGeometryMesh, lightPosObject: Vector3, shadowExtrudeDistance: Real, shadowVolume: Geometry): void {
   vertexCount = 0
-  polygonCount = 0
+  let polygonCount = 0
+  shadowVolume.m_numActivePolygon = 0
+  shadowVolume.m_numActiveVertex = 0
   const numEdges = numSilhouetteIndices >> 1
   if (!numEdges) return // nothing to draw
 
@@ -502,12 +496,20 @@ function buildVolume(geomMesh: W3DShadowGeometryMesh, lightPosObject: Vector3, s
 
     // Start a new strip with an edge that is left
     while (firstUnused < numEdges && edgeUsed[firstUnused]) firstUnused++
-    if (firstUnused === numEdges) return // finished with all silhouette edges
+    if (firstUnused === numEdges) break // finished with all silhouette edges
     edge = firstUnused++
     edgeUsed[edge] = 1
     stripStartIndex = m_silhouetteIndex[2 * edge]!
     lastEdgeVertex2Index = stripStartVertex = addExtruded(stripStartIndex)
   }
+
+  shadowVolume.Create(vertexCount, polygonCount)
+  const verts = shadowVolume.m_verts!
+  const indices = shadowVolume.m_indices!
+  for (let i = 0; i < vertexCount * 3; i++) verts[i] = volumeVerts[i]!
+  for (let i = 0; i < polygonCount * 3; i++) indices[i] = volumeIndices[i]!
+  shadowVolume.m_numActivePolygon = polygonCount
+  shadowVolume.m_numActiveVertex = vertexCount
 }
 
 function addSilhouetteIndices(edgeStart: Int, edgeEnd: Int): void {
@@ -674,25 +676,8 @@ function buildSilhouette(geomMesh: W3DShadowGeometryMesh, lightPosObject: Vector
   }
 }
 
-export class W3DVolumetricShadowRenderTask extends W3DBufferManager_W3DRenderTask {
-  /** main casting object to which this volume belongs. */
-  readonly m_parentShadow: W3DVolumetricShadow
-  /** mesh index of volume within parent to render. */
-  readonly m_meshIndex: Int
-  /** light index of volume within parent to render. */
-  readonly m_lightIndex: Int
-
-  constructor(parentShadow: W3DVolumetricShadow, meshIndex: Int, lightIndex: Int) {
-    super()
-    this.m_parentShadow = parentShadow
-    this.m_meshIndex = meshIndex
-    this.m_lightIndex = lightIndex
-  }
-}
-
 const pvVertices = new D3DPOINTER()
 const pvIndices = new D3DPOINTER()
-const mWorld = new Matrix4x4(true)
 const identity = new Matrix4x4(true)
 
 // of Update, updateVolumes and updateMeshVolume
@@ -746,9 +731,6 @@ export class W3DVolumetricShadow extends Shadow {
   // this geometry is our actual shadow volume data, we have an array of them so we can have separate shadow volume for each light source casting shadows. Behind the
   // light comes the mesh.
   private readonly m_shadowVolume: (Geometry | null)[][] = []
-  private readonly m_shadowVolumeVB: (W3DBufferManager_W3DVertexBufferSlot | null)[][] = []
-  private readonly m_shadowVolumeIB: (W3DBufferManager_W3DIndexBufferSlot | null)[][] = []
-  private readonly m_shadowVolumeRenderTask: W3DVolumetricShadowRenderTask[][] = []
   private readonly m_lightPosHistory: Vector3[][] = []
   private readonly m_objectXformHistory: Matrix4x4[][] = []
 
@@ -758,9 +740,6 @@ export class W3DVolumetricShadow extends Shadow {
   }
 
   destroy(): void {
-    // free any shadow volume data
-    for (let i = 0; i < MAX_SHADOW_LIGHTS; i++) for (let j = 0; j < this.m_geometry!.getMeshCount(); j++) this.resetShadowVolume(i, j)
-
     this.m_geometry!.Release_Ref()
     this.m_geometry = null
     this.m_robj = null
@@ -775,9 +754,6 @@ export class W3DVolumetricShadow extends Shadow {
     const count = geometry.getMeshCount()
     for (let i = 0; i < MAX_SHADOW_LIGHTS; i++) {
       this.m_shadowVolume[i] = Array.from({ length: count }, () => null)
-      this.m_shadowVolumeVB[i] = Array.from({ length: count }, () => null)
-      this.m_shadowVolumeIB[i] = Array.from({ length: count }, () => null)
-      this.m_shadowVolumeRenderTask[i] = Array.from({ length: count }, (_, j) => new W3DVolumetricShadowRenderTask(this, j, i))
       this.m_lightPosHistory[i] = Array.from({ length: count }, () => new Vector3(0, 0, 0))
       this.m_objectXformHistory[i] = Array.from({ length: count }, () => new Matrix4x4(true))
     }
@@ -802,7 +778,7 @@ export class W3DVolumetricShadow extends Shadow {
    * Use raycasting to figure out a shadow extrusion length that guarantees that the highest point of the object is extruded long enough to hit some ground. This is a very
    * slow operation so only do once for static non-moving objects.
    */
-  updateOptimalExtrusionPadding(): void {
+  private updateOptimalExtrusionPadding(): void {
     const TheTerrainRenderObject = G.TheTerrainRenderObject!
     // get the light
     const light = new Vector3()
@@ -883,47 +859,8 @@ export class W3DVolumetricShadow extends Shadow {
     this.m_extraExtrusionPadding = fround(fround(objPos.Z - baseGroundHeight) + SHADOW_EXTRUSION_BUFFER)
   }
 
-  /** renders a specifc volume from the model hierarchy */
-  RenderVolume(m_pDev: IDirect3DDevice8, meshIndex: Int, lightIndex: Int): void {
-    const mesh = this.Peek_Mesh(meshIndex)
-    if (!mesh) return
-    if (this.m_shadowVolume[lightIndex]![meshIndex]!.m_flags & SHADOW_DYNAMIC) this.RenderDynamicMeshVolume(m_pDev, meshIndex, lightIndex, mesh.Get_Transform())
-    else this.RenderMeshVolume(m_pDev, meshIndex, lightIndex, mesh.Get_Transform())
-  }
-
-  /** render single mesh which could belong to a larger hierarchy (optimized for static meshes). */
-  RenderMeshVolume(m_pDev: IDirect3DDevice8, meshIndex: Int, lightIndex: Int, meshXform: Matrix3D): void {
-    const geometry = this.m_shadowVolume[lightIndex]![meshIndex]!
-
-    // get geometry requirements
-    const numVerts = geometry.m_numActiveVertex
-    const numPolys = geometry.m_numActivePolygon
-
-    // reject shadows with no data
-    if (numVerts === 0 || numPolys === 0) return
-
-    const vbSlot = this.m_shadowVolumeVB[lightIndex]![meshIndex]
-    const ibSlot = this.m_shadowVolumeIB[lightIndex]![meshIndex]
-    if (!vbSlot || !ibSlot) return
-
-    /// @todo: W3D always does transpose on all of matrix sets.  Slow???  Better to hack view matrix.
-    m_pDev.SetTransform(D3DTS_WORLD, transposed(meshXform.Row, mWorld.Row))
-
-    const vertexBuffer = vbSlot.m_VB!.m_DX8VertexBuffer!
-    if (vertexBuffer.Get_DX8_Vertex_Buffer() !== V.lastActiveVertexBuffer) {
-      V.lastActiveVertexBuffer = vertexBuffer.Get_DX8_Vertex_Buffer()
-      m_pDev.SetStreamSource(0, V.lastActiveVertexBuffer, vertexBuffer.FVF_Info().Get_FVF_Size()) // 12 bytes per vertex.
-    }
-
-    m_pDev.SetIndices(ibSlot.m_IB!.m_DX8IndexBuffer!.Get_DX8_Index_Buffer(), vbSlot.m_start)
-
-    if (DX8Wrapper._Is_Triangle_Draw_Enabled()) m_pDev.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, numVerts, ibSlot.m_start, numPolys)
-  }
-
-  /** add single mesh which could belong to a larger hierarchy to the moving ones (optimized for animated meshes): drawDynamicVolumes draws them. */
-  RenderDynamicMeshVolume(m_pDev: IDirect3DDevice8, meshIndex: Int, lightIndex: Int, meshXform: Matrix3D): void {
-    const geometry = this.m_shadowVolume[lightIndex]![meshIndex]!
-
+  /** add single mesh which could belong to a larger hierarchy to those that drawVolumes draws. */
+  private RenderDynamicMeshVolume(m_pDev: IDirect3DDevice8, geometry: Geometry, meshXform: Matrix3D): void {
     // get geometry requirements
     const numVerts = geometry.m_numActiveVertex
     const numIndex = geometry.m_numActivePolygon * 3
@@ -934,9 +871,9 @@ export class W3DVolumetricShadow extends Shadow {
     // check if room for model verts
     if (V.nShadowVertsInBuf > SHADOW_VERTEX_SIZE - numVerts || V.nShadowIndicesInBuf > SHADOW_INDEX_SIZE - numIndex) {
       // Those so far are drawn from both sides at once, and both buffers begin anew.
-      drawDynamicVolumes(m_pDev)
+      drawVolumes(m_pDev)
       setStencilPass(m_pDev, false)
-      drawDynamicVolumes(m_pDev)
+      drawVolumes(m_pDev)
       setStencilPass(m_pDev, true)
       forceDiscard()
     }
@@ -970,7 +907,7 @@ export class W3DVolumetricShadow extends Shadow {
   /**
    * Called once per frame for each object, when necessary it will reconstruct the shadow volume for this shadow from the silhouette of the geometry and any light sources
    */
-  Update(): void {
+  Update(m_pDev: IDirect3DDevice8): void {
     const TheTerrainRenderObject = G.TheTerrainRenderObject!
     this.m_robj!.Get_Position(pos)
     // the transform on this object was never set so we can't make any determination
@@ -990,7 +927,7 @@ export class W3DVolumetricShadow extends Shadow {
 
       // this unit is above ground, extend shadow volume to reach lowest point on the terrain plus extra bit to make
       // sure shadow goes under ground.
-      this.updateVolumes(fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER))
+      this.updateVolumes(m_pDev, fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER))
     } else {
       // normal object that is not floating above ground so we don't need to extend the shadow lower than the object's
       // base since it should be sitting directly at ground level.
@@ -1000,7 +937,7 @@ export class W3DVolumetricShadow extends Shadow {
       // immobile objects because finding an optimal extrusion length is expensive.
       if (!this.m_extraExtrusionPadding) this.updateOptimalExtrusionPadding()
 
-      this.updateVolumes(this.m_extraExtrusionPadding)
+      this.updateVolumes(m_pDev, this.m_extraExtrusionPadding)
     }
   }
   /** `pos` is within the reach of what can be seen. */
@@ -1009,8 +946,8 @@ export class W3DVolumetricShadow extends Shadow {
     return Math.abs(pos.X - Center.X) <= Extent.X + extent && Math.abs(pos.Y - Center.Y) <= Extent.Y + extent && Math.abs(pos.Z - Center.Z) <= Extent.Z + extent
   }
 
-  /** Update shadow volumes belonging to all meshes of this shadow caster. Use zoffset to extend shadows below object's base by given amount. */
-  updateVolumes(zoffset: Real): void {
+  /** Update shadow volumes belonging to all meshes of this shadow caster, and add the visible ones to those that are drawn. Use zoffset to extend shadows below object's base by given amount. */
+  private updateVolumes(m_pDev: IDirect3DDevice8, zoffset: Real): void {
     const { STATE_UNKNOWN, STATE_VISIBLE, STATE_INVISIBLE } = Geometry_VisibleState
     const { OUTSIDE, OVERLAPPED } = CollisionMath_OverlapType
     const shadowCameraFrustum = W3DShadowFile.shadowCameraFrustum!
@@ -1050,16 +987,7 @@ export class W3DVolumetricShadow extends Shadow {
             } else volume.m_visibleState = result
           }
         }
-        if (volume.m_visibleState === STATE_VISIBLE) {
-          // shadow volume is visible.  Add it to list of rendertasks.
-          const vbSlot = this.m_shadowVolumeVB[i]![j]
-          const task = this.m_shadowVolumeRenderTask[i]![j]!
-          if (vbSlot) {
-            // add to static mesh volume list.
-            task.m_nextTask = vbSlot.m_VB!.m_renderTaskList
-            vbSlot.m_VB!.m_renderTaskList = task
-          } else G.TheW3DVolumetricShadowManager!.addDynamicShadowTask(task)
-        }
+        if (volume.m_visibleState === STATE_VISIBLE) this.RenderDynamicMeshVolume(m_pDev, volume, meshXform)
       }
     }
   }
@@ -1068,7 +996,7 @@ export class W3DVolumetricShadow extends Shadow {
    * update shadow volume of this mesh.
    * floorZ is the assumed ground height below the model.  The code will try to extrude shadows just long enough to hit this point in order to reduce fill rate usage.
    */
-  updateMeshVolume(meshIndex: Int, lightIndex: Int, meshXform: Matrix3D, meshBox: AABoxClass, floorZ: Real): void {
+  private updateMeshVolume(meshIndex: Int, lightIndex: Int, meshXform: Matrix3D, meshBox: AABoxClass, floorZ: Real): void {
     // Figuring out if mesh has rotated is cheaper (no normalization) than figuring out if light angle has changed.
     // So we divide the 2 tests.  Also, our light (sun) almost never moves so no second test needed at all.
     let isLightMoving = false // flag if light has moved since last update.
@@ -1144,27 +1072,13 @@ export class W3DVolumetricShadow extends Shadow {
       const geomMesh = this.m_geometry!.getMesh(meshIndex)
       buildSilhouette(geomMesh, lightPosObject)
 
-      volume ??= this.m_shadowVolume[lightIndex]![meshIndex] = new Geometry()
-      if (this.m_shadowVolumeVB[lightIndex]![meshIndex]) {
-        // Updating an existing vertex buffer shadow volume.  This means we're
-        // probably dealing with an animated mesh.  Update flags to reflect this fact.
-        // rotating meshes will most likely need updates each frame, so stop using static vertex buffers.
-        if (isMeshRotating) volume.m_flags |= SHADOW_DYNAMIC
-        // release memory used to store vertices/polygons
-        this.resetShadowVolume(lightIndex, meshIndex)
-      }
 
       //
       // construct the shadow volume at this light position in the
       // passed shadow volume geometry index
       //
-      buildVolume(geomMesh, lightPosObject, vectorScaleMax)
-      volume.m_numActiveVertex = vertexCount
-      volume.m_numActivePolygon = polygonCount
-      if (polygonCount) {
-        if (!(volume.m_flags & SHADOW_DYNAMIC) && !this.constructVolumeVB(lightIndex, meshIndex)) volume.m_flags |= SHADOW_DYNAMIC
-        if (volume.m_flags & SHADOW_DYNAMIC) this.constructVolume(volume)
-      }
+      volume ??= this.m_shadowVolume[lightIndex]![meshIndex] = new Geometry()
+      constructVolume(geomMesh, lightPosObject, vectorScaleMax, volume)
 
       //
       // store the current light position and orientation that
@@ -1182,62 +1096,6 @@ export class W3DVolumetricShadow extends Shadow {
       volume.m_visibleState = result !== OUTSIDE ? Geometry_VisibleState.STATE_VISIBLE : Geometry_VisibleState.STATE_INVISIBLE
     }
   }
-
-  /** Keeps the volume that was built inside a system memory buffer - to be rendered via a dynamic vertex buffer. */
-  private constructVolume(shadowVolume: Geometry): void {
-    shadowVolume.Create(vertexCount, polygonCount)
-    const verts = shadowVolume.m_verts!
-    const indices = shadowVolume.m_indices!
-    for (let i = 0; i < vertexCount * 3; i++) verts[i] = volumeVerts[i]!
-    for (let i = 0; i < polygonCount * 3; i++) indices[i] = volumeIndices[i]!
-  }
-
-  /** Keeps the volume that was built inside a vertex buffer so it's optimal for static geometry. False if there is no room. */
-  private constructVolumeVB(volumeIndex: Int, meshIndex: Int): Bool {
-    const TheW3DBufferManager = G.TheW3DBufferManager!
-    const vbSlot = TheW3DBufferManager.getSlot(W3DBufferManager_VBM_FVF_TYPES.VBM_FVF_XYZ, vertexCount)
-    const ibSlot = TheW3DBufferManager.getSlot_Int(polygonCount * 3)
-    if (!ibSlot || !vbSlot) {
-      // could not allocate storage to hold buffers
-      if (ibSlot) TheW3DBufferManager.releaseSlot_W3DIndexBufferSlot(ibSlot)
-      if (vbSlot) TheW3DBufferManager.releaseSlot(vbSlot)
-      return false
-    }
-    this.m_shadowVolumeVB[volumeIndex]![meshIndex] = vbSlot
-    this.m_shadowVolumeIB[volumeIndex]![meshIndex] = ibSlot
-
-    const lockVtxBuffer = new VertexBufferClass_AppendLockClass(vbSlot.m_VB!.m_DX8VertexBuffer!, vbSlot.m_start, vertexCount)
-    const vb = lockVtxBuffer.Get_Vertex_Array()
-    vb.f32.set(volumeVerts.subarray(0, vertexCount * 3), vb.offset >> 2)
-    lockVtxBuffer.destroy()
-
-    const lockIdxBuffer = new IndexBufferClass_AppendLockClass(ibSlot.m_IB!.m_DX8IndexBuffer!, ibSlot.m_start, polygonCount * 3)
-    const ib = lockIdxBuffer.Get_Index_Array()
-    ib.u16.set(volumeIndices.subarray(0, polygonCount * 3), ib.offset >> 1)
-    lockIdxBuffer.destroy()
-    return true
-  }
-
-  /** Release buffers used to hold shadow volume geometry */
-  private resetShadowVolume(volumeIndex: Int, meshIndex: Int): void {
-    const vbSlot = this.m_shadowVolumeVB[volumeIndex]![meshIndex]
-    if (vbSlot) G.TheW3DBufferManager!.releaseSlot(vbSlot)
-    this.m_shadowVolumeVB[volumeIndex]![meshIndex] = null
-
-    const ibSlot = this.m_shadowVolumeIB[volumeIndex]![meshIndex]
-    if (ibSlot) G.TheW3DBufferManager!.releaseSlot_W3DIndexBufferSlot(ibSlot)
-    this.m_shadowVolumeIB[volumeIndex]![meshIndex] = null
-  }
-}
-
-/** Matrix4x4(meshXform).Transpose(), as Direct3D wants it */
-function transposed(m: Float32Array, out: Float32Array): Float32Array {
-  for (let i = 0; i < 4; i++) {
-    out[4 * i] = m[i]!
-    out[4 * i + 1] = m[4 + i]!
-    out[4 * i + 2] = m[8 + i]!
-  }
-  return out // the last column stays 0, 0, 0, 1
 }
 
 /** The next volume begins a new buffer. */
@@ -1253,13 +1111,10 @@ function setStencilPass(m_pDev: IDirect3DDevice8, front: Bool): void {
 }
 
 /** Draws all volumes that RenderDynamicMeshVolume has put into the buffer. */
-function drawDynamicVolumes(m_pDev: IDirect3DDevice8): void {
+function drawVolumes(m_pDev: IDirect3DDevice8): void {
   if (V.nShadowIndicesInBuf === SHADOW_INDEX_SIZE && V.nShadowVertsInBuf === SHADOW_VERTEX_SIZE) return // none yet
   m_pDev.SetTransform(D3DTS_WORLD, identity.Row)
-  if (V.shadowVertexBufferD3D !== V.lastActiveVertexBuffer) {
-    m_pDev.SetStreamSource(0, V.shadowVertexBufferD3D, SHADOW_DYNAMIC_VOLUME_VERTEX)
-    V.lastActiveVertexBuffer = V.shadowVertexBufferD3D
-  }
+  m_pDev.SetStreamSource(0, V.shadowVertexBufferD3D, SHADOW_DYNAMIC_VOLUME_VERTEX)
   m_pDev.SetIndices(V.shadowIndexBufferD3D, 0)
   if (DX8Wrapper._Is_Triangle_Draw_Enabled()) m_pDev.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, V.nShadowVertsInBuf, 0, V.nShadowIndicesInBuf / 3)
 }
@@ -1268,37 +1123,19 @@ function drawDynamicVolumes(m_pDev: IDirect3DDevice8): void {
 const TRANSLITVERTEX = 20
 const quad = new D3DPOINTER().alloc(4 * TRANSLITVERTEX)
 
-const { VBM_FVF_XYZ } = W3DBufferManager_VBM_FVF_TYPES
-
 export class W3DVolumetricShadowManager {
   m_shadowList: W3DVolumetricShadow | null = null
-  m_dynamicShadowVolumesToRender: W3DVolumetricShadowRenderTask | null = null
   readonly m_W3DShadowGeometryManager = new W3DShadowGeometryManager()
-
-  constructor() {
-    G.TheW3DBufferManager = new W3DBufferManager()
-  }
 
   destroy(): void {
     this.ReleaseResources()
     this.m_W3DShadowGeometryManager.Free_All_Geoms()
-    G.TheW3DBufferManager?.destroy()
-    G.TheW3DBufferManager = null
   }
 
   init(): Bool { return true }
 
   /** Reset our list of shadows to empty */
-  reset(): void {
-    this.m_W3DShadowGeometryManager.Free_All_Geoms()
-    G.TheW3DBufferManager!.freeAllBuffers()
-  }
-
-  /** queues up a dynamic shadow caster for rendering - only used internally by shadow system. */
-  addDynamicShadowTask(task: W3DVolumetricShadowRenderTask): void {
-    task.m_nextTask = this.m_dynamicShadowVolumesToRender
-    this.m_dynamicShadowVolumesToRender = task
-  }
+  reset(): void { this.m_W3DShadowGeometryManager.Free_All_Geoms() }
 
   /** to render the stencil buffer polygon to the screen: a big transparent rectangle, wherever there is data in the stencil buffer */
   private renderStencilShadows(m_pDev: IDirect3DDevice8): void {
@@ -1420,31 +1257,13 @@ export class W3DVolumetricShadowManager {
       m_pDev.SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP)
       setStencilPass(m_pDev, true)
 
-      // The volumes that move and those that do not have the same vertices.
       m_pDev.SetVertexShader(SHADOW_DYNAMIC_VOLUME_FVF)
-
-      V.lastActiveVertexBuffer = null // reset
-
-      this.m_dynamicShadowVolumesToRender = null // clear list of pending dynamic shadows
 
       // step through each of our shadows and render
       for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) {
-        if (!shadow.m_isEnabled || shadow.m_isInvisibleEnabled) continue
-        // Record last added task
-        const shadowDynamicTasksStart = this.m_dynamicShadowVolumesToRender
-        shadow.Update()
-        let shadowDynamicTask: W3DVolumetricShadowRenderTask | null = this.m_dynamicShadowVolumesToRender
-        while (shadowDynamicTask && shadowDynamicTask !== shadowDynamicTasksStart) {
-          // update() added a dynamic shadow
-          shadow.RenderVolume(m_pDev, shadowDynamicTask.m_meshIndex, shadowDynamicTask.m_lightIndex)
-          // move to next dynamic task
-          shadowDynamicTask = shadowDynamicTask.m_nextTask as W3DVolumetricShadowRenderTask | null
-        }
+        if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled) shadow.Update(m_pDev)
       }
-      drawDynamicVolumes(m_pDev)
-
-      // static shadow volumes
-      this.renderStaticVolumes(m_pDev)
+      drawVolumes(m_pDev)
 
       // change the stencil op to decrement
       //
@@ -1452,13 +1271,7 @@ export class W3DVolumetricShadowManager {
       // stencil buffer and render
       //
       setStencilPass(m_pDev, false)
-
-      this.renderStaticVolumes(m_pDev)
-      drawDynamicVolumes(m_pDev)
-
-      // Reset all render tasks for next frame.
-      const TheW3DBufferManager = G.TheW3DBufferManager!
-      for (let vb = TheW3DBufferManager.getNextVertexBuffer(null, VBM_FVF_XYZ); vb; vb = TheW3DBufferManager.getNextVertexBuffer(vb, VBM_FVF_XYZ)) vb.m_renderTaskList = null
+      drawVolumes(m_pDev)
 
       m_pDev.SetRenderState(D3DRS_CULLMODE, D3DCULL_CW)
 
@@ -1486,16 +1299,6 @@ export class W3DVolumetricShadowManager {
     }
   }
 
-  /** Those that updateVolumes has put into the list of their vertex buffer. */
-  private renderStaticVolumes(m_pDev: IDirect3DDevice8): void {
-    const TheW3DBufferManager = G.TheW3DBufferManager!
-    for (let vb = TheW3DBufferManager.getNextVertexBuffer(null, VBM_FVF_XYZ); vb; vb = TheW3DBufferManager.getNextVertexBuffer(vb, VBM_FVF_XYZ)) {
-      for (let task = vb.m_renderTaskList as W3DVolumetricShadowRenderTask | null; task; task = task.m_nextTask as W3DVolumetricShadowRenderTask | null) {
-        task.m_parentShadow.RenderVolume(m_pDev, task.m_meshIndex, task.m_lightIndex)
-      }
-    }
-  }
-
   /** forces shadow volumes to update regardless of last lightposition */
   invalidateCachedLightPositions(): void {
     // step through each of our shadows and update previous light position.
@@ -1508,10 +1311,6 @@ export class W3DVolumetricShadowManager {
     V.shadowVertexBufferD3D?.Release()
     V.shadowIndexBufferD3D = null
     V.shadowVertexBufferD3D = null
-    if (G.TheW3DBufferManager) {
-      G.TheW3DBufferManager.ReleaseResources()
-      this.invalidateCachedLightPositions() // vertex buffers need to be refilled.
-    }
   }
 
   /** (Re)allocates all W3D/D3D assets after a reset.. */
@@ -1530,7 +1329,7 @@ export class W3DVolumetricShadowManager {
     if (FAILED(m_pDev.CreateVertexBuffer(SHADOW_VERTEX_SIZE * SHADOW_DYNAMIC_VOLUME_VERTEX, D3DUSAGE_WRITEONLY | D3DUSAGE_DYNAMIC, 0, D3DPOOL_DEFAULT, vertexBuffer))) return false
     V.shadowVertexBufferD3D = vertexBuffer.value
 
-    return G.TheW3DBufferManager?.ReAcquireResources() ?? true
+    return true
   }
 
   /** adds shadow caster to rendering system. */
