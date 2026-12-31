@@ -583,6 +583,13 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RGB)
   }
 
+  /** Not in the C++, where the queues hold pointers to what is gone: here they would keep the last picture of a game, and with it its drawables, until as many objects are in a picture again. */
+  emptyQueues(): void {
+    this.m_translucentObjectsBuffer.length = this.m_translucentObjectsCount = 0
+    this.m_potentialOccluders.length = this.m_numPotentialOccluders = 0
+    this.m_potentialOccludees.length = this.m_numPotentialOccludees = 0
+    this.m_nonOccludersOrOccludees.length = this.m_numNonOccluderOrOccludee = 0
+  }
   protected override Customized_Render(rinfo: RenderInfoClass): void {
     const lockDirtyStuff = new StDrawableDirtyStuffLocker()
     this.renderObjects(rinfo)

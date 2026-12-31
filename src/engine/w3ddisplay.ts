@@ -279,6 +279,7 @@ export class W3DDisplay extends Display {
     for (sceneIter.First(); !sceneIter.Is_Done(); sceneIter.Next()) objects.push(sceneIter.Current_Item()!)
     m_3DScene.Destroy_Iterator(sceneIter)
     for (const robj of objects) m_3DScene.Remove_Render_Object(robj)
+    m_3DScene.emptyQueues()
 
     this.m_isClippedEnabled = false
 

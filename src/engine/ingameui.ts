@@ -819,6 +819,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     this.clearFloatingText()
     this.clearWorldAnimations()
     this.resetIdleWorker()
+    this.m_selectedLocalDrawables.length = 0 // Not in the C++, where it only holds dead pointers until somebody asks for it again. One of them would keep all drawables of this game.
     // clear hint lists
     for (const hint of this.m_moveHint) {
       hint.pos.zero()
