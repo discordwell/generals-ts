@@ -212,7 +212,7 @@ interface Pointer { location: number; size: number; type: number; normalized: bo
 /** How the vertices of an FVF or a shader lie with a certain stride */
 interface Layout { id: number; pointers: Pointer[]; stride: number; streams: boolean; own: VertexArray }
 
-interface Shader { handle: number; vertex: VertexShader | null; fvf: number; tokens: number[] }
+interface Shader { handle: number; vertex: VertexShader | null; fvf: number }
 
 const DIRTY_KEY = 1, DIRTY_BLEND = 2, DIRTY_DEPTH = 4, DIRTY_STENCIL = 8, DIRTY_CULL = 16, DIRTY_TARGET = 32, DIRTY_VIEWPORT = 64, DIRTY_LAYOUT = 128
 const ALL_DIRTY = 255
@@ -390,7 +390,7 @@ export class Device implements IDirect3DDevice8 {
 
   private restore(): void {
     this.card.extensions()
-    for (const resource of this.card.live) resource.forget()
+    for (const thing of this.card.live) thing.forget()
     this.vertexStream.name = this.indexStream.name = null
     this.programs.clear()
     this.halves.clear()
@@ -418,12 +418,13 @@ export class Device implements IDirect3DDevice8 {
     parameters.BackBufferWidth = width
     parameters.BackBufferHeight = height
     parameters.BackBufferFormat ||= D3DFMT_X8R8G8B8
-    this.backBuffer?.Release()
-    this.backDepth?.Release()
+    for (const surface of [this.backBuffer, this.backDepth, this.target, this.depth]) surface?.Release()
     this.backBuffer = this.makeTarget(width, height, parameters.BackBufferFormat)
     this.backDepth = parameters.EnableAutoDepthStencil ? this.makeDepth(width, height, parameters.AutoDepthStencilFormat) : null
     this.target = this.backBuffer
+    this.target.AddRef()
     this.depth = this.backDepth
+    this.depth?.AddRef()
 
     const { rs, tss } = this
     rs.fill(0)
@@ -700,8 +701,14 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   SetRenderTarget(pRenderTarget: IDirect3DSurface8 | null, pNewZStencil: IDirect3DSurface8 | null): HRESULT {
     const target = pRenderTarget as Surface | null, depth = pNewZStencil as Surface | null
     if (target && !target.isTarget) return D3DERR_INVALIDCALL
-    if (target) this.target = target
+    depth?.AddRef()
+    this.depth?.Release()
     this.depth = depth
+    if (target) {
+      target.AddRef()
+      this.target.Release()
+      this.target = target
+    }
     this.wholeViewport()
     this.dirty |= DIRTY_TARGET | DIRTY_DEPTH | DIRTY_STENCIL | DIRTY_BLEND
     return D3D_OK

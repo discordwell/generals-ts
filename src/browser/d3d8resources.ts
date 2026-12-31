@@ -19,7 +19,8 @@ export type GL = WebGL2RenderingContext
 export class Card {
   readonly gl: GL
   s3tc: WEBGL_compressed_texture_s3tc | null = null
-  readonly live = new Set<Resource>()
+  /** everything that has something on it */
+  readonly live = new Set<{ forget(): void }>()
   /** the palette of the formats with one, as D3DCOLOR */
   palette = new Uint32Array(256).fill(0xffffffff)
   private bytes = new D3DPOINTER().alloc(1 << 16)
@@ -365,6 +366,7 @@ export class Surface implements IDirect3DSurface8 {
     this.usage = usage
     this.pool = pool
     this.pitch = formatPitch(this.info, width)
+    if (!container && this.isDepth) card.live.add(this)
   }
 
   /** A level lives and dies with its texture. */
@@ -557,6 +559,7 @@ export class Surface implements IDirect3DSurface8 {
     for (const { framebuffer } of this.framebuffers) gl.deleteFramebuffer(framebuffer)
     if (this.store) gl.deleteRenderbuffer(this.store)
     this.ownDepth?.free()
+    this.card.live.delete(this)
     this.forget()
   }
   forget(): void {
