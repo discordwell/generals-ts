@@ -1,0 +1,359 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: GameLogicDispatch.cpp: what an order of a player does to his units, and who of them is selected. What an order does then stands with whoever does it: `object/src/calls.rs` has their names.
+
+use bitflags::ObjectStatusMaskType;
+use enums::*;
+use math::basetype::Coord3D;
+use object::*;
+use world::{One, World, notYet};
+use xfer::State;
+
+type Type = GameMessage_Type;
+const CMD_FROM_PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
+const NO_MAX_SHOTS_LIMIT: i32 = 0x7fffffff;
+
+/// GameMessageArgumentType: the words of one argument. As in the original nobody looks at what it is before he takes it.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Argument(pub [u32; 4]);
+impl Argument {
+    pub fn integer(self) -> i32 {
+        self.0[0] as i32
+    }
+    pub fn real(self) -> Real {
+        Real::from_bits(self.0[0])
+    }
+    pub fn boolean(self) -> bool {
+        self.0[0] & 0xff != 0
+    }
+    pub fn location(self) -> Coord3D {
+        let [x, y, z] = [0, 1, 2].map(|i| Real::from_bits(self.0[i]));
+        Coord3D { x, y, z }
+    }
+}
+
+/// GameMessage
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Message {
+    pub kind: Type,
+    pub player: u8,
+    pub arguments: Vec<Argument>,
+}
+impl Message {
+    /// One that is not there is empty.
+    fn getArgument(&self, i: usize) -> Argument {
+        self.arguments.get(i).copied().unwrap_or_default()
+    }
+}
+
+/// Of each player who is selected, in the order in which they were: Player::m_currentSelection.
+#[derive(Default)]
+pub struct Selections(Vec<Vec<ObjectID>>);
+impl One for Selections {
+    const NUMBER: usize = ones::SELECTIONS;
+}
+impl State for Selections {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.0.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.0.take(from)
+    }
+}
+impl Selections {
+    pub fn new(players: usize) -> Selections {
+        Selections(vec![Vec::new(); players])
+    }
+}
+
+fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
+    w[object].m_team.map(|team| w[team].m_player)
+}
+fn isMassSelectable(w: &World, object: Obj) -> bool {
+    let template = &w.rules::<Rules>().TheThingFactory[w[object].m_template];
+    template.m_kindof.test(KindOfType::KINDOF_SELECTABLE)
+        && !w[object].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE)
+        && !w[object].isEffectivelyDead()
+        && !template.m_kindof.test(KindOfType::KINDOF_STRUCTURE)
+}
+
+/// GameLogic::logicMessageDispatcher
+pub fn dispatch(w: &mut World, msg: &Message) {
+    let player = msg.player;
+    if player as usize >= w.the::<Selections>().0.len() {
+        return;
+    }
+    let find = |w: &World, i: usize| w.find::<Object>(msg.getArgument(i).0[0]);
+    let selected = |w: &World| w.the::<Selections>().0[player as usize].clone();
+
+    // We can't issue commands to groups that contain units that don't belong the issuing player.
+    let mut group: Vec<Obj> = selected(w).into_iter().filter_map(|id| w.find(id.0 as u32)).filter(|it| controllingPlayer(w, *it) == Some(player)).collect();
+    // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
+    if msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {
+        let underConstruction = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION]);
+        group.retain(|it| w[*it].m_status.testForNone(underConstruction))
+    }
+    let group = &group[..];
+    let single = group.first().copied();
+    let toGroup = |w: &mut World, does: &dyn Fn(&mut Now)| {
+        if let Some(first) = single {
+            w.now(first, does)
+        }
+    };
+    // Many orders release any temporary locks.
+    let unlocked = |w: &mut World, does: &dyn Fn(&mut Now)| {
+        toGroup(w, &|w| {
+            AIGroup_releaseWeaponLockForGroup(w, group, WeaponLockType::LOCKED_TEMPORARILY);
+            does(w)
+        })
+    };
+    // lock it just till the weapon is empty or the attack is "done"
+    let locked = |w: &mut World, does: &dyn Fn(&mut Now)| {
+        let slot = WeaponSlotType(msg.getArgument(0).integer());
+        toGroup(w, &|w| {
+            if AIGroup_setWeaponLockForGroup(w, group, slot, WeaponLockType::LOCKED_TEMPORARILY) {
+                does(w)
+            }
+        })
+    };
+    let at = |i: usize| msg.getArgument(i).location();
+
+    match msg.kind {
+        Type::MSG_CREATE_SELECTED_GROUP | Type::MSG_CREATE_SELECTED_GROUP_NO_SOUND => {
+            // selectObject: the first one begins a new selection, and only then a building can be selected.
+            let mut createNewSelection = msg.getArgument(0).boolean();
+            for i in 1..msg.arguments.len() {
+                let Some(object) = find(w, i) else { continue };
+                if createNewSelection || isMassSelectable(w, object) {
+                    let id = ObjectID(w.number(object) as i32);
+                    let selection = &mut w.the_mut::<Selections>().0[player as usize];
+                    if createNewSelection {
+                        selection.clear()
+                    }
+                    if !selection.contains(&id) {
+                        selection.push(id)
+                    }
+                }
+                createNewSelection = false
+            }
+        }
+        Type::MSG_REMOVE_FROM_SELECTED_GROUP => {
+            let gone: Vec<u32> = msg.arguments.iter().map(|it| it.0[0]).collect();
+            w.the_mut::<Selections>().0[player as usize].retain(|id| !gone.contains(&(id.0 as u32)))
+        }
+        Type::MSG_DESTROY_SELECTED_GROUP => w.the_mut::<Selections>().0[player as usize].clear(),
+
+        Type::MSG_DO_MOVETO | Type::MSG_DO_FORCEMOVETO | Type::MSG_DO_SALVAGE => {
+            unlocked(w, &|w| AIGroup_groupMoveToPosition(w, group, &at(0), false, CMD_FROM_PLAYER))
+        }
+        Type::MSG_ADD_WAYPOINT => unlocked(w, &|w| AIGroup_groupMoveToPosition(w, group, &at(0), true, CMD_FROM_PLAYER)),
+        Type::MSG_DO_ATTACKMOVETO => unlocked(w, &|w| AIGroup_groupAttackMoveToPosition(w, group, &at(0), NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER)),
+        Type::MSG_DO_STOP => toGroup(w, &|w| AIGroup_groupIdle(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_DO_SCATTER => toGroup(w, &|w| AIGroup_groupScatter(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_CREATE_FORMATION => toGroup(w, &|w| AIGroup_groupCreateFormation(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_DO_CHEER => toGroup(w, &|w| AIGroup_groupCheer(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_DO_GUARD_POSITION => toGroup(w, &|w| AIGroup_groupGuardPosition(w, group, &at(0), GuardMode(msg.getArgument(1).integer()), CMD_FROM_PLAYER)),
+        Type::MSG_DO_GUARD_OBJECT => {
+            if let Some(guarded) = find(w, 0) {
+                toGroup(w, &|w| AIGroup_groupGuardObject(w, group, guarded, GuardMode(msg.getArgument(1).integer()), CMD_FROM_PLAYER))
+            }
+        }
+
+        Type::MSG_DO_ATTACK_OBJECT => {
+            // Check enemy, as it is possible that he died this frame.
+            if let Some(enemy) = find(w, 0) {
+                unlocked(w, &|w| AIGroup_groupAttackObject(w, group, enemy, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER))
+            }
+        }
+        Type::MSG_DO_FORCE_ATTACK_OBJECT => {
+            if let Some(enemy) = find(w, 0) {
+                unlocked(w, &|w| AIGroup_groupForceAttackObject(w, group, enemy, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER))
+            }
+        }
+        Type::MSG_DO_FORCE_ATTACK_GROUND => toGroup(w, &|w| {
+            // This allows the toxin tractor to force attack while contaminating. The temporary lock fails whenever a permanent one is in effect, so rangers and scud launchers keep their weapon.
+            let forceAttackRequiresPrimaryWeapon = !AIGroup_isIdle(w, group);
+            if forceAttackRequiresPrimaryWeapon {
+                AIGroup_setWeaponLockForGroup(w, group, WeaponSlotType::PRIMARY_WEAPON, WeaponLockType::LOCKED_TEMPORARILY);
+            } else {
+                AIGroup_releaseWeaponLockForGroup(w, group, WeaponLockType::LOCKED_TEMPORARILY)
+            }
+            AIGroup_groupAttackPosition(w, group, Some(at(0)), NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER);
+            if forceAttackRequiresPrimaryWeapon {
+                AIGroup_releaseWeaponLockForGroup(w, group, WeaponLockType::LOCKED_TEMPORARILY)
+            }
+        }),
+        Type::MSG_DO_WEAPON => locked(w, &|w| AIGroup_groupAttackPosition(w, group, None, msg.getArgument(1).integer(), CMD_FROM_PLAYER)),
+        Type::MSG_DO_WEAPON_AT_LOCATION => locked(w, &|w| AIGroup_groupAttackPosition(w, group, Some(at(1)), msg.getArgument(2).integer(), CMD_FROM_PLAYER)),
+        Type::MSG_DO_WEAPON_AT_OBJECT => {
+            if let Some(target) = find(w, 1) {
+                locked(w, &|w| AIGroup_groupAttackObject(w, group, target, msg.getArgument(2).integer(), CMD_FROM_PLAYER))
+            }
+        }
+        Type::MSG_SWITCH_WEAPONS => toGroup(w, &|w| {
+            // lock until un-switched, or switched to something else.
+            AIGroup_setWeaponLockForGroup(w, group, WeaponSlotType(msg.getArgument(0).integer()), WeaponLockType::LOCKED_PERMANENTLY);
+        }),
+        Type::MSG_SET_MINE_CLEARING_DETAIL => toGroup(w, &|w| AIGroup_setMineClearingDetail(w, group, true)),
+        Type::MSG_ENABLE_RETALIATION_MODE => {
+            let set = msg.getArgument(1).boolean();
+            w.now_nobody(|w| Player_setLogicalRetaliationModeEnabled(w, msg.getArgument(0).integer() as u8, set))
+        }
+
+        Type::MSG_ENTER => {
+            if let Some(enter) = find(w, 1) {
+                unlocked(w, &|w| AIGroup_groupEnter(w, group, enter, CMD_FROM_PLAYER))
+            }
+        }
+        Type::MSG_EXIT => {
+            // sanity, the player must actually control this object
+            if let (Some(who), Some(container)) = (find(w, 0), single)
+                && controllingPlayer(w, who) == Some(player)
+            {
+                w.now(who, |w| {
+                    AIGroup_releaseWeaponLockForGroup(w, &[who], WeaponLockType::LOCKED_TEMPORARILY);
+                    AIUpdateInterface_aiExit(w, who, container, CMD_FROM_PLAYER)
+                })
+            }
+        }
+        Type::MSG_EVACUATE => unlocked(w, &|w| AIGroup_groupEvacuate(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_EXECUTE_RAILED_TRANSPORT => toGroup(w, &|w| AIGroup_groupExecuteRailedTransport(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_COMBATDROP_AT_OBJECT => {
+            if let Some(target) = find(w, 0) {
+                let pos = *w[target].getPosition();
+                toGroup(w, &|w| AIGroup_groupCombatDrop(w, group, Some(target), &pos, CMD_FROM_PLAYER))
+            }
+        }
+        Type::MSG_COMBATDROP_AT_LOCATION => toGroup(w, &|w| AIGroup_groupCombatDrop(w, group, None, &at(0), CMD_FROM_PLAYER)),
+
+        Type::MSG_INTERNET_HACK => unlocked(w, &|w| AIGroup_groupHackInternet(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_GET_REPAIRED | Type::MSG_DOCK | Type::MSG_GET_HEALED | Type::MSG_DO_REPAIR | Type::MSG_RESUME_CONSTRUCTION => {
+            if let Some(target) = find(w, 0) {
+                toGroup(w, &|w| match msg.kind {
+                    Type::MSG_GET_REPAIRED => AIGroup_groupGetRepaired(w, group, target, CMD_FROM_PLAYER),
+                    Type::MSG_DOCK => AIGroup_groupDock(w, group, target, CMD_FROM_PLAYER),
+                    // tell the currently selected group to enter the building for healing
+                    Type::MSG_GET_HEALED => AIGroup_groupGetHealed(w, group, target, CMD_FROM_PLAYER),
+                    // only one of the group will actually go ahead and do the repair
+                    Type::MSG_DO_REPAIR => AIGroup_groupRepair(w, group, target, CMD_FROM_PLAYER),
+                    _ => AIGroup_groupResumeConstruction(w, group, target, CMD_FROM_PLAYER),
+                })
+            }
+        }
+        Type::MSG_SELL => toGroup(w, &|w| AIGroup_groupSell(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_TOGGLE_OVERCHARGE => toGroup(w, &|w| AIGroup_groupToggleOvercharge(w, group, CMD_FROM_PLAYER)),
+        Type::MSG_SET_RALLY_POINT => {
+            if let Some(building) = find(w, 0) {
+                w.now(building, |w| Object_setRallyPoint(w, building, &at(1)))
+            }
+        }
+
+        Type::MSG_QUEUE_UPGRADE => toGroup(w, &|w| AIGroup_queueUpgrade(w, group, NameKeyType(msg.getArgument(1).integer()))),
+        Type::MSG_CANCEL_UPGRADE => toGroup(w, &|w| ProductionUpdate_cancelUpgrade(w, group[0], NameKeyType(msg.getArgument(0).integer()))),
+        Type::MSG_QUEUE_UNIT_CREATE => {
+            let what = findByTemplateID(w, msg.getArgument(0).integer());
+            if what.is_some() {
+                toGroup(w, &|w| ProductionUpdate_queueCreateUnit(w, group[0], what, msg.getArgument(1).integer()))
+            }
+        }
+        Type::MSG_CANCEL_UNIT_CREATE => toGroup(w, &|w| ProductionUpdate_cancelUnitCreate(w, group[0], msg.getArgument(0).integer())),
+        Type::MSG_DOZER_CONSTRUCT | Type::MSG_DOZER_CONSTRUCT_LINE => {
+            let (what, angle) = (findByTemplateID(w, msg.getArgument(0).integer()), msg.getArgument(2).real());
+            // These are not crashes, as the object may have died before this message came in
+            if what.is_some() {
+                toGroup(w, &|w| match msg.kind {
+                    Type::MSG_DOZER_CONSTRUCT => BuildAssistant_buildObjectNow(w, group[0], what, &at(1), angle),
+                    // place the line of structures, the end location being present will make it happen
+                    _ => BuildAssistant_buildObjectLineNow(w, group[0], what, &at(1), &at(3), angle),
+                })
+            }
+        }
+        Type::MSG_DOZER_CANCEL_CONSTRUCT => {
+            // Check to make sure it is actually under construction
+            if let Some(building) = single
+                && w[building].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+            {
+                w.now(building, |w| GameLogic_cancelConstruct(w, building))
+            }
+        }
+        Type::MSG_PURCHASE_SCIENCE => {
+            let science = ScienceType(msg.getArgument(0).integer());
+            if science != ScienceType::SCIENCE_INVALID {
+                w.now_nobody(|w| Player_attemptToPurchaseScience(w, player, science))
+            }
+        }
+
+        Type::MSG_DO_SPECIAL_POWER
+        | Type::MSG_DO_SPECIAL_POWER_AT_LOCATION
+        | Type::MSG_DO_SPECIAL_POWER_AT_OBJECT
+        | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => specialPower(w, msg, group),
+
+        Type::MSG_SELF_DESTRUCT => {
+            // transfer control to any living ally
+            let list = w.the::<PlayerList>();
+            let isAlly = |that: u8| {
+                that != player && list.getRelationship(player, that) == Relationship::ALLIES && list.getRelationship(that, player) == Relationship::ALLIES
+            };
+            let ally = (0..list.relationships.len() as u8).find(|that| isAlly(*that)).filter(|_| msg.getArgument(0).boolean());
+            w.now_nobody(|w| {
+                if let Some(ally) = ally {
+                    Player_transferAssetsFromThat(w, ally, player)
+                }
+                Player_killPlayer(w, player)
+            })
+        }
+        Type::MSG_META_BEGIN_PATH_BUILD | Type::MSG_META_END_PATH_BUILD => notYet("waypoints"),
+        _ => {}
+    }
+}
+
+/// The ID of a template is an UnsignedShort.
+fn findByTemplateID(w: &World, id: i32) -> ThingTemplateRef {
+    let all = &w.rules::<Rules>().TheThingFactory;
+    all.iter().find(|(_, it)| it.m_templateID as i32 == id & 0xffff).map_or(ThingTemplateRef::NONE, |(at, _)| at)
+}
+
+/// A power that comes from no unit names its building itself, and the selection does not matter.
+fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
+    let word = |i: usize| msg.getArgument(i).0[0];
+    let find = |i: usize| w.find::<Object>(word(i));
+    let sourceAt = match msg.kind {
+        Type::MSG_DO_SPECIAL_POWER | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => 2,
+        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => 5,
+        _ => 3,
+    };
+    let source = find(sourceAt);
+    let source = source.as_slice();
+    let group = if source.is_empty() { group } else { source };
+    let Some(&first) = group.first() else { return };
+    let (id, loc) = (word(0), |i: usize| msg.getArgument(i).location());
+    let (inWay, target) = (find(3), find(1));
+    w.now(first, |w| match msg.kind {
+        Type::MSG_DO_SPECIAL_POWER => AIGroup_groupDoSpecialPower(w, group, id, word(1)),
+        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => AIGroup_groupDoSpecialPowerAtLocation(w, group, id, &loc(1), msg.getArgument(2).real(), inWay, word(4)),
+        Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => {
+            AIGroup_groupOverrideSpecialPowerDestination(w, group, SpecialPowerType(word(1) as i32), &loc(0), CMD_FROM_PLAYER)
+        }
+        _ => {
+            if let Some(target) = target {
+                AIGroup_groupDoSpecialPowerAtObject(w, group, id, target, word(2))
+            }
+        }
+    })
+}

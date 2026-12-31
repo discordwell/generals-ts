@@ -246,6 +246,14 @@ function play(more: Partial<Start> = {}): void {
     rememberRead(read, start.isGenerals)
     input?.refit()
   })
+  // With ?rust: what this game has asked for and nobody has written yet.
+  const missing = document.createElement('p')
+  missing.id = 'missing'
+  element('stage').append(missing)
+  ended.signal.addEventListener('abort', () => missing.remove())
+  link.on<string[]>('missing', names => {
+    missing.textContent = names.length === 0 ? '' : `Not there yet: ${names.join(', ')}`
+  })
   link.on('quit', () => end(null))
   link.on<Failure>('failed', ({ message, stack, file }) => end({ message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
 

@@ -38,6 +38,7 @@ fn fill() {
     ONCE.call_once(|| {
         moving::fill();
         damage::fill();
+        ai::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // Stand-ins, until the crates of the ground and of the partition manager are there.
@@ -48,7 +49,7 @@ fn fill() {
 }
 
 /// A ground that is a function: what TerrainLogic will be.
-pub struct Ground(pub fn(Real, Real) -> Real);
+pub struct Ground(pub Box<dyn Fn(Real, Real) -> Real + Send + Sync>);
 impl One for Ground {
     const NUMBER: usize = ones::TERRAIN_LOGIC;
 }
@@ -98,7 +99,9 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         destroyed: vec![0; players],
     });
     w.put(HistoricDamage::default());
-    w.put(Ground(|_, _| 0.0));
+    w.put(Shown::default());
+    w.put(FromPage::default());
+    w.put(Ground(Box::new(|_, _| 0.0)));
     w.put(GameLogic::default());
     w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());
@@ -108,7 +111,8 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
 
 /// ThingFactory::newObject: the object with its modules, in the order of the INI file. Then those that sleep and wake have their turns: GameLogic::registerObject.
 fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>>) -> Obj {
-    let template = &rules(w).TheThingFactory[m_template];
+    let rules = rules(w);
+    let template = &rules.TheThingFactory[m_template];
     let me = w.begin(Object { m_team, base: Thing { m_template, ..Default::default() }, ..Default::default() });
     let more = w.add(ObjectMore::default(), me);
     w[me].m_more = Some(more);
@@ -116,6 +120,15 @@ fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>
         addBehavior(w, me, info.class, info.data);
     }
     w.the_mut::<GameLogic>().objects.push(me);
+    let handed = w.the::<FromPage>();
+    if let Some((geometry, weapons)) = handed.geometry.get(m_template.index()).cloned().zip(handed.weapons.get(m_template.index()).copied()) {
+        w[me].m_geometryInfo = geometry;
+        for (slot, weapon) in weapons.into_iter().enumerate().filter(|(_, weapon)| weapon.is_some()) {
+            let weapon = Weapon { m_wslot: WeaponSlotType(slot as i32), ..Weapon::new(weapon, &rules.TheWeaponStore[weapon]) };
+            w[me].m_weaponSet.m_weapons[slot] = Some(w.add(weapon, me));
+            w[me].m_weaponSet.m_filledWeaponSlotMask |= 1 << slot
+        }
+    }
     for module in w[me].m_behaviors.clone().iter().copied() {
         let class = moduleClass(w, module);
         if class.update.is_some() {

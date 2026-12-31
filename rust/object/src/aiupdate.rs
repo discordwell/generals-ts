@@ -138,6 +138,9 @@ fields! {
         m_targeters: u32, state;
         /// What it does now, while there are no states but these
         m_attackState: Option<Idx<AIAttackState>>, state;
+        /// Where ai/src/straight.rs drives, and whom it goes near to attack him
+        m_straightTo: Option<Coord3D>, state;
+        m_straightAt: ObjectID, state;
     }
 }
 fields! {

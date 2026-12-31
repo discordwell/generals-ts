@@ -200,15 +200,27 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 
 ## In the page
 
-`?rust` in the address of the page chooses this engine, and `src/browser/page/engine.ts` is the only place of the page that knows of two. `&threads=4` says on how many threads. Both engines run in a worker, and both workers have the same
-letters with the page: `src/browser/page/worker.ts` for the one in TypeScript, `src/rust/page.ts` for this one.
+`?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's (`&draw=new` works beside it). `&threads=4` says on how many threads. What this game has asked
+for and nobody has written yet stands in the upper left corner of the page.
+
+- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over what stands there (`rust/engine/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
+- **Its objects are twins from then on:** the control bar and the pointer ask them, but none of them has a turn. In each frame the orders of the players go over (`rust/orders` is GameLogicDispatch.cpp), and what comes back is set on the twins.
+- **Whoever writes to a row is seen without doing anything for it.** `rust/engine/src/twins.rs` looks at all things behind each frame and hands over what is another than before: who is new, who has gone, place, speed, health, status, model conditions, owner, level. A field that windows or pictures
+  need and that is not among them gets a line there and one in `src/rust/logic.ts`.
+- **What happens and is no thing** (a shot, an effect, a sound, a line of text) a rule says with `show(w, Audience::Thing, Seen::Shot { .. })`, from a turn or a deed. `Audience` says for whom it is.
+- Whenever a game begins, is loaded, or is changed around this engine, all is handed over anew.
+- Fog, radar and whether something may be built at a place are worked out by the twins' own partition manager and path finder until this engine says them.
+
+`node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
+
+`?rust=show` starts this engine alone, and `src/browser/page/engine.ts` is the only place of the page that knows of the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
 
 - `rust/engine` is the whole of it, and runs without a page too: `rust/x run engine 100`, or `rust/x node engine 100`, with the folders of the games in `ZEROHOUR` and `GENERALS`. `rust/web` has the functions that the page calls: `start`,
   `hear` for a letter, `picture` for each picture of the screen. `rust/page` has those that a program calls, from any thread: `say` for a letter, and the player's folders. What stands in a letter from the page are lines NAME=VALUE, and in one to it JSON, or bytes where `src/rust/page.ts` says so.
 - The picture is drawn on the thread that the page calls. The logic has one of its own beside it (`threads::Beside`), and `threads::Threads` works for the logic. With one thread the same code does one after the other.
 - A panic ends the game as an error of the other engine does: its words and the names of the functions stand in what the page shows.
 
-Until the logic has something to show, `?rust` shows models out of the player's files that turn round (`rust/engine/src/show.rs`). They go the way of a game: the thread of the logic reads them and writes the frames, the one of the picture draws
+Until this engine has a client of its own, `?rust=show` shows models out of the player's files that turn round (`rust/engine/src/show.rs`). They go the way of a game: the thread of the logic reads them and writes the frames, the one of the picture draws
 what is there, between two frames too.
 
 The page is built with what lies in `build/rust` (`rust/x wasm web`, `rust/x wasm drawpage`), as long as it fits: `tools/rust/built.ts` makes a number out of the source that settles what page and crate say to each other, and takes no build
@@ -303,6 +315,8 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
 | `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
+| `orders` | What an order of a player does to his units, and who of them is selected |
+| `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |

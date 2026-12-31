@@ -1,0 +1,238 @@
+//! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
+//! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
+
+use math::basetype::Coord3D;
+use object::*;
+use world::World;
+
+/// Which of a thing's words follow, in this order.
+mod has {
+    /// Somebody new: his template, his team, who has made him
+    pub const NEW: u32 = 1;
+    /// 12 of his matrix
+    pub const PLACE: u32 = 2;
+    /// 3 of his speed
+    pub const SPEED: u32 = 4;
+    /// Health, and the most he can have
+    pub const HEALTH: u32 = 8;
+    /// 4 for the bits that go and 4 for those that come: ObjectStatusMaskType
+    pub const STATUS: u32 = 16;
+    /// The same of ModelConditionFlags
+    pub const CONDITION: u32 = 32;
+    pub const TEAM: u32 = 64;
+    pub const LEVEL: u32 = 128;
+}
+
+/// What the page knows of a thing.
+#[derive(Clone, Default)]
+struct Told {
+    id: u32,
+    transform: [u32; 12],
+    speed: [u32; 3],
+    health: [u32; 2],
+    status: u128,
+    condition: u128,
+    team: u32,
+    level: u32,
+}
+
+#[derive(Default)]
+pub struct Twins {
+    /// By the place of the thing's row
+    told: Vec<Told>,
+    missing: usize,
+}
+
+fn text(to: &mut Vec<u32>, text: &[u8]) {
+    to.push(text.len() as u32);
+    to.extend(text.chunks(4).map(|four| four.iter().rev().fold(0, |word, &byte| word << 8 | byte as u32)))
+}
+fn coord(it: &Coord3D) -> [u32; 3] {
+    [it.x, it.y, it.z].map(f32::to_bits)
+}
+fn words(bits: u128) -> [u32; 4] {
+    [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
+}
+
+pub fn bodyOf(w: &World, object: Obj) -> Option<Idx<ActiveBody>> {
+    w[object].m_body.and_then(|body| w.down(body))
+}
+fn look(w: &World, object: Obj) -> Told {
+    let it = &w[object];
+    let m = it.getTransformMatrix();
+    let mut transform = [0; 12];
+    for (at, word) in transform.iter_mut().enumerate() {
+        *word = m[at / 4][at % 4].to_bits()
+    }
+    Told {
+        id: w.number(object),
+        transform,
+        speed: it.m_physics.map_or([0; 3], |physics| coord(&w[physics].m_vel)),
+        health: bodyOf(w, object).map_or([0; 2], |body| [w[body].m_currentHealth, w[body].m_maxHealth].map(f32::to_bits)),
+        status: it.m_status.0,
+        condition: it.m_modelCondition.0,
+        team: it.m_team.map_or(0, |team| w[team].m_id),
+        level: it.m_experienceTracker.m_currentLevel.0 as u32,
+    }
+}
+
+impl Twins {
+    /// All that is there now the page knows already.
+    pub fn begin(&mut self, w: &World) {
+        for object in w.all::<Object>() {
+            *self.of(object) = look(w, object)
+        }
+    }
+    fn of(&mut self, object: Obj) -> &mut Told {
+        let place = object.place();
+        if self.told.len() <= place {
+            self.told.resize(place + 1, Told::default())
+        }
+        &mut self.told[place]
+    }
+
+    pub fn look(&self, w: &World, to: &mut Vec<u32>) {
+        for object in w.all::<Object>() {
+            let it = look(w, object);
+            to.extend([it.id, w[object].m_template.index() as u32]);
+            to.extend(it.transform);
+            to.extend(it.health)
+        }
+    }
+
+    /// The names of the weapons, by which `Seen` calls them.
+    pub fn names(&self, w: &World) -> Vec<u32> {
+        let weapons = &w.rules::<Rules>().TheWeaponStore;
+        let mut to = vec![weapons.iter().count() as u32];
+        weapons.iter().for_each(|(_, weapon)| text(&mut to, &weapon.m_name));
+        to
+    }
+
+    pub fn write(&mut self, w: &mut World, to: &mut Vec<u32>) {
+        // By their numbers, since the page makes them in this order.
+        let mut all: Vec<Obj> = w.all::<Object>().collect();
+        all.sort_unstable_by_key(|object| w.number(*object));
+
+        // First who has gone: his row may be somebody else's by now.
+        let gone: Vec<u32> = self.told.iter().map(|it| it.id).filter(|id| *id != 0 && w.find::<Object>(*id).is_none()).collect();
+        to.push(gone.len() as u32);
+        to.extend(&gone);
+
+        let count = to.len();
+        to.push(0);
+        for object in all {
+            let (now, told) = (look(w, object), self.of(object));
+            let isNew = told.id != now.id;
+            if isNew {
+                *told = Told { id: now.id, ..Default::default() }
+            }
+            let at = to.len();
+            to.extend([now.id, 0]);
+            let mut mask = 0;
+            let mut put = |is: bool, bit: u32, words: &[u32]| {
+                if is {
+                    mask |= bit;
+                    to.extend(words)
+                }
+            };
+            put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team, w[object].m_producerID.0 as u32]);
+            put(now.transform != told.transform, has::PLACE, &now.transform);
+            put(now.speed != told.speed, has::SPEED, &now.speed);
+            put(now.health != told.health, has::HEALTH, &now.health);
+            for (bit, now, told) in [(has::STATUS, now.status, told.status), (has::CONDITION, now.condition, told.condition)] {
+                put(now != told, bit, &[words(told & !now), words(now & !told)].concat())
+            }
+            put(!isNew && now.team != told.team, has::TEAM, &[now.team]);
+            put(now.level != told.level, has::LEVEL, &[now.level]);
+            if mask == 0 {
+                to.truncate(at);
+                continue;
+            }
+            to[at + 1] = mask;
+            to[count] += 1;
+            *told = now
+        }
+        for told in self.told.iter_mut().filter(|it| gone.contains(&it.id)) {
+            told.id = 0
+        }
+
+        let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
+        let missing = world::missing();
+        let isMissing = missing.len() != self.missing;
+        to.push(shown.len() as u32 + isMissing as u32);
+        for (audience, seen) in &shown {
+            put_seen(to, w, *audience, seen)
+        }
+        if isMissing {
+            self.missing = missing.len();
+            to.extend([kind::MISSING, 0, 0]);
+            text(to, missing.join("\n").as_bytes())
+        }
+    }
+}
+
+mod kind {
+    pub const SHOT: u32 = 1;
+    pub const BURST: u32 = 2;
+    pub const HIT: u32 = 3;
+    pub const DIED: u32 = 4;
+    pub const EFFECT: u32 = 5;
+    pub const SOUND: u32 = 6;
+    pub const MESSAGE: u32 = 7;
+    pub const EVA: u32 = 8;
+    /// The names of what was asked for and is not written yet: all of them, when there is one more
+    pub const MISSING: u32 = 9;
+}
+/// Its kind, for whom it is (two words), and what it says.
+fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
+    let begin = |to: &mut Vec<u32>, kind: u32| {
+        let whom = match audience {
+            Audience::All => [0, 0],
+            Audience::Place => [1, 0],
+            Audience::Thing => [2, 0],
+            Audience::Player(player) => [3, player as u32],
+        };
+        to.push(kind);
+        to.extend(whom)
+    };
+    match seen {
+        Seen::Shot { who, weapon, slot, victim, pos } => {
+            begin(to, kind::SHOT);
+            to.extend([who.0 as u32, weapon.index() as u32, slot.0 as u32, victim.0 as u32]);
+            to.extend(coord(pos))
+        }
+        Seen::Burst { who, weapon, pos } => {
+            begin(to, kind::BURST);
+            to.extend([who.0 as u32, weapon.index() as u32]);
+            to.extend(coord(pos))
+        }
+        Seen::Hit { victim, source, damageType, amount } => {
+            begin(to, kind::HIT);
+            to.extend([victim.0 as u32, source.0 as u32, damageType.0 as u32, amount.to_bits()])
+        }
+        Seen::Died { who, killer, damageType, deathType } => {
+            begin(to, kind::DIED);
+            to.extend([who.0 as u32, killer.0 as u32, damageType.0 as u32, deathType.0 as u32])
+        }
+        Seen::Effect { fx, who, pos } => {
+            begin(to, kind::EFFECT);
+            to.push(who.0 as u32);
+            to.extend(coord(pos));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*fx))
+        }
+        Seen::Sound { name, who, pos } => {
+            begin(to, kind::SOUND);
+            to.push(who.0 as u32);
+            to.extend(coord(pos));
+            text(to, name)
+        }
+        Seen::Message { label } => {
+            begin(to, kind::MESSAGE);
+            text(to, label)
+        }
+        Seen::Eva { message } => {
+            begin(to, kind::EVA);
+            to.push(*message as u32)
+        }
+    }
+}

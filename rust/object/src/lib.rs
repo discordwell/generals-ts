@@ -13,6 +13,7 @@ mod damage;
 mod damagemodule;
 mod diemodule;
 mod dockupdate;
+mod frompage;
 mod locomotor;
 mod modules;
 mod object;
@@ -20,6 +21,7 @@ mod objecthelper;
 mod opencontain;
 mod physics;
 mod radiusdecal;
+mod shown;
 mod specialpowermodule;
 mod specialpowerupdatemodule;
 mod statemachine;
@@ -41,6 +43,7 @@ pub use damage::*;
 pub use damagemodule::*;
 pub use diemodule::*;
 pub use dockupdate::*;
+pub use frompage::*;
 pub use locomotor::*;
 pub use modules::*;
 pub use object::*;
@@ -48,6 +51,7 @@ pub use objecthelper::*;
 pub use opencontain::*;
 pub use physics::*;
 pub use radiusdecal::*;
+pub use shown::*;
 pub use specialpowermodule::*;
 pub use specialpowerupdatemodule::*;
 pub use statemachine::*;
@@ -59,6 +63,7 @@ pub use weaponset::*;
 
 // What every rule needs, so that one line brings it: `use object::*`.
 pub use rules::*;
+pub use text::{AsciiString, NameKeyType};
 pub use world::{self, BehaviorModule, Idx, Mine, Now, SleepTime, UPDATE_SLEEP_FOREVER, UPDATE_SLEEP_NONE, UpdateModule, W, class, notYet};
 
 use enums::ObjectID;
@@ -297,6 +302,9 @@ pub mod ones {
     pub const TERRAIN_LOGIC: usize = 3;
     pub const PARTITION_MANAGER: usize = 4;
     pub const GAME_LOGIC: usize = 5;
+    pub const SHOWN: usize = 6;
+    pub const FROM_PAGE: usize = 7;
+    pub const SELECTIONS: usize = 8;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {
@@ -314,6 +322,8 @@ pub mod rank {
     pub const MONEY: Rank = Rank::of(60);
     /// Counts, cells and sight: what is a sum
     pub const COUNT: Rank = Rank::of(70);
+    /// What is only seen or heard
+    pub const SHOWN: Rank = Rank::of(80);
 }
 
 class!(Team = classes::TEAM, shared);

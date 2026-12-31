@@ -25,6 +25,7 @@ import { abreast } from '../../net/abreast.ts'
 import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
+import { type Built, RustLogic } from '../../rust/logic.ts'
 import { canDraw } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
@@ -99,6 +100,8 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** The engine in Rust. Null when the page was built without it. */
+declare const RUST: Built | null
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
@@ -257,6 +260,14 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   applyComfort(settings, isFull)
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
+  const asked = new URLSearchParams(self.location.search)
+  if (RUST && asked.has('rust')) {
+    starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], Number(asked.get('threads')) || 1, names => link.send('missing', names))
+    if (DEVELOPMENT) {
+      Object.assign(self, { rust: starting.m_logicElsewhere })
+      measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
+    }
+  }
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
@@ -271,7 +282,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (rooms?.code) enterRoom(rooms.code)
   WinMainFile.IsIconic = held ?? false
   if (DEVELOPMENT) {
-    measure(G.TheGameLogic!, 'UPDATE', times.logic)
+    if (!starting.m_logicElsewhere) measure(G.TheGameLogic!, 'UPDATE', times.logic)
     measure(G.TheDisplay!, 'DRAW', times.pictures)
   }
   engine = starting

@@ -101,6 +101,10 @@ impl World {
     pub fn order(&self) -> Order {
         self.order
     }
+    /// What the files say.
+    pub fn rules<R: 'static>(&self) -> &R {
+        self.rules.downcast_ref().expect("the world was made with other rules")
+    }
     #[inline(always)]
     pub fn isExact(&self) -> bool {
         self.order == Order::Exact
@@ -269,13 +273,20 @@ impl World {
 
     /// Something is done to `who`, or he does something, while no batch runs: an order of a player, the making of somebody. It counts at once in both orders, and what waits because he has said `then` is done when this returns.
     pub fn now<T, R>(&mut self, who: Idx<T>, does: impl FnOnce(&mut Now) -> R) -> R {
+        let number = self.numbers.get(who.place()).copied().unwrap_or(0);
+        self.run_outside(who.bits(), number, does)
+    }
+    /// The same when it is nobody's turn: an order to a player himself.
+    pub fn now_nobody<R>(&mut self, does: impl FnOnce(&mut Now) -> R) -> R {
+        self.run_outside(0, 0, does)
+    }
+    fn run_outside<R>(&mut self, who: u32, number: u32, does: impl FnOnce(&mut Now) -> R) -> R {
         let mut out = std::mem::take(&mut self.out);
         if !self.isExact() {
-            let number = self.numbers.get(who.place()).copied().unwrap_or(0);
             out.random = UnitRandom::new(self.seed, number, self.frame, crate::deeds::OUTSIDE | self.outside);
             self.outside = (self.outside + 1) & !crate::deeds::OUTSIDE
         }
-        let result = does(&mut Now(W::alone(self, &mut out, who.bits())));
+        let result = does(&mut Now(W::alone(self, &mut out, who)));
         self.out = out;
         self.settle(crate::batch::BETWEEN);
         result

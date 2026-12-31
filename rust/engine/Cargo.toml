@@ -10,7 +10,19 @@ workspace = true
 
 [dependencies]
 assets = { path = "../assets" }
+bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }
+enums = { path = "../enums" }
+fields = { path = "../fields" }
 files = { path = "../files" }
+ini = { path = "../ini" }
+logic = { path = "../logic" }
+math = { path = "../math" }
+object = { path = "../object" }
+orders = { path = "../orders" }
 page = { path = "../page" }
+rules = { path = "../rules" }
+text = { path = "../text" }
 threads = { path = "../threads" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

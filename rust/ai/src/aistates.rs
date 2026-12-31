@@ -402,6 +402,7 @@ impl AIUpdateInterface {
         {
             AIAttackState::onExit(w, attack, StateExitType::EXIT_NORMAL)
         }
+        crate::straight::update(w, this);
         if let Some(angle) = w[this].m_locomotorGoalAngle.take() {
             // Until there are locomotors: at once.
             let mut mtx = w[w.me()].m_transform;

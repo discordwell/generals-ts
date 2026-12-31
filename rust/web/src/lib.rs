@@ -1,18 +1,20 @@
-//! The engine for the page: what src/rust/page.ts calls, always on the same thread. It asks for `room`, writes there what it has to say, and calls one of the others.
+//! The engine for the page: what src/rust/page.ts calls, always on the same thread. It asks for `room`, writes there what it has to say, and calls one of the others. src/rust/logic.ts does the same with those that
+//! begin with `play`: the logic alone, under the client of the engine in TypeScript.
 
-use engine::{Engine, Words};
+use engine::{Engine, Play, Words};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Called {
     room: Vec<u8>,
     engine: Option<Engine>,
+    play: Option<Play>,
 }
 
 thread_local! { static CALLED: RefCell<Called> = RefCell::default(); }
 
 fn with<T>(act: impl FnOnce(&mut Engine, &str, &[u8]) -> T, kind_size: usize) -> T {
-    CALLED.with_borrow_mut(|Called { room, engine }| {
+    CALLED.with_borrow_mut(|Called { room, engine, .. }| {
         let (kind, data) = room.split_at(kind_size);
         act(engine.as_mut().expect("the engine was started"), std::str::from_utf8(kind).expect("the page writes UTF-8"), data)
     })
@@ -45,4 +47,39 @@ extern "C" fn hear(kind_size: usize) {
 #[unsafe(no_mangle)]
 extern "C" fn picture(now: f64, step: f64) -> bool {
     with(|engine, _, _| engine.picture(now, step), 0)
+}
+
+/// In the room: what the page hands over of the map that it has started. Afterwards the names of the weapons are in the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_begin(threads: usize) {
+    CALLED.with_borrow_mut(|called| {
+        called.play = None;
+        called.play = Some(Play::begin(&page::folders(), &called.room, threads))
+    });
+}
+
+/// A frame, with the orders of the players in the room.
+#[unsafe(no_mangle)]
+extern "C" fn play_frame() {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").frame(room))
+}
+
+/// For a test: all things there are, in the place of the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_look() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").look())
+}
+
+/// Where the rows are that this frame has left, and how many words.
+#[unsafe(no_mangle)]
+extern "C" fn play_rows() -> *const u32 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(std::ptr::null(), |play| play.rows().as_ptr()))
+}
+#[unsafe(no_mangle)]
+extern "C" fn play_words() -> usize {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.rows().len()))
+}
+#[unsafe(no_mangle)]
+extern "C" fn play_end() {
+    CALLED.with_borrow_mut(|called| called.play = None)
 }

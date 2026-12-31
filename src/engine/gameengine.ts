@@ -362,6 +362,9 @@ export abstract class GameEngine extends SubsystemInterface {
     this.runDue(true)
   }
 
+  /** With ?rust: who has the frames of a game in the place of TheGameLogic (src/rust/logic.ts). */
+  m_logicElsewhere: { UPDATE(): void } | null = null
+
   /** Has a frame of the logic run behind the last whole picture? */
   private m_isFrameUndrawn = false
   private m_pictureBegun = 0
@@ -402,7 +405,7 @@ export abstract class GameEngine extends SubsystemInterface {
         this.m_isFrameUndrawn = true
         continue
       }
-      G.TheGameLogic!.UPDATE()
+      ;(this.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
       G.TheFramePacer!.m_ran++
       this.m_isFrameUndrawn = true
       const before = now

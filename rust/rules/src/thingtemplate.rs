@@ -79,6 +79,7 @@ fields! {
     #[derive(Clone)]
     pub struct ThingTemplate {
         m_nameString: AsciiString;
+        m_templateID: u16;
         m_kindof: KindOfMaskType;
         m_isTrainable: bool;
         m_experienceValues: [i32; LEVEL_COUNT];

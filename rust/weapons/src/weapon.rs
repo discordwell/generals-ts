@@ -266,7 +266,15 @@ impl Weapon {
             weapon.m_status = WeaponStatus::BETWEEN_FIRING_SHOTS;
             weapon.m_whenWeCanFireAgain = now + delay as u32
         }
-        let (me, template) = (w.me().idx(), w[this].m_template);
-        w.then(rank::DAMAGE, me, move |w| dealDamageInternal(w, template, Some(me), victimID, &pos, false))
+        let (me, template, slot) = (w.me().idx(), w[this].m_template, w[this].m_wslot);
+        let who = w.getID(me);
+        show(w, Audience::Thing, Seen::Shot { who, weapon: template, slot, victim: victimID, pos });
+        // Until something flies: it is there at once.
+        let isProjectileDetonation = !t.m_projectileName.is_empty();
+        if isProjectileDetonation {
+            world::notYet("projectiles");
+            show(w, Audience::Place, Seen::Burst { who, weapon: template, pos })
+        }
+        w.then(rank::DAMAGE, me, move |w| dealDamageInternal(w, template, Some(me), victimID, &pos, isProjectileDetonation))
     }
 }

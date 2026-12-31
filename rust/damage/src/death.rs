@@ -92,12 +92,22 @@ impl Object {
     }
 
     pub fn onDie(w: &mut Now, this: Obj, damageInfo: &DamageInfo) {
+        let hit = damageInfo.in_;
+        let who = w.getID(this);
+        show(&mut w.be(this), Audience::Thing, Seen::Died { who, killer: hit.m_sourceID, damageType: hit.m_damageType, deathType: hit.m_deathType });
         // FIRST, call our die modules.
+        let mut isSettled = false;
         Self::eachModule(w, this, |w, module, class| {
             if let Some(onDie) = class.onDie {
-                onDie(w, module, damageInfo)
+                onDie(w, module, damageInfo);
+                isSettled = true
             }
-        })
+        });
+        // A stand-in: DestroyDie, SlowDeathBehavior and the like are not there yet, and whoever has none of them that says when he goes would lie there for ever.
+        if !isSettled && !w.the::<FromPage>().geometry.is_empty() {
+            world::notYet("ways to die");
+            TheGameLogic_destroyObject(w, this)
+        }
     }
 
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {

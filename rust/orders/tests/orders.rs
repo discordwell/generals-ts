@@ -1,0 +1,97 @@
+//! Orders as a player gives them, in a world that is made up here: he selects, he sends, he attacks.
+
+use bitflags::KindOfMaskType;
+use enums::*;
+use math::basetype::Coord3D;
+use object::*;
+use orders::*;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, World};
+
+fn location(x: Real, y: Real) -> Argument {
+    Argument([x.to_bits(), y.to_bits(), 0, 0])
+}
+fn word(number: u32) -> Argument {
+    Argument([number, 0, 0, 0])
+}
+fn order(w: &mut World, player: u8, kind: GameMessage_Type, arguments: &[Argument]) {
+    dispatch(w, &Message { kind, player, arguments: arguments.to_vec() })
+}
+fn select(w: &mut World, player: u8, who: &[Obj]) {
+    let ids: Vec<Argument> = std::iter::once(word(1)).chain(who.iter().map(|it| word(w.number(*it)))).collect();
+    order(w, player, GameMessage_Type::MSG_CREATE_SELECTED_GROUP, &ids)
+}
+fn x(w: &World, who: Obj) -> Real {
+    w[who].getPosition().x
+}
+
+/// Two tanks of player 0 and one of player 1, 200 apart in y.
+fn scene(threads: usize) -> (World, Vec<Obj>) {
+    let mut rules = Rules::default();
+    let text = "Locomotor Treads\n Speed = 60\n TurnRate = 720\nEnd\nWeapon Gun\n PrimaryDamage = 60\n AttackRange = 150\n AcceptableAimDelta = 5\n DelayBetweenShots = 100\nEnd\n";
+    let mut bytes = text.as_bytes().to_vec();
+    INI::ready(&mut bytes);
+    INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
+    let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
+    let ai = rules.moduleDatas.add(UpdateModuleData::default());
+    let template = ThingTemplate {
+        m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
+        m_behaviorModuleInfo: vec![ModuleInfo { class: ActiveBody::NUMBER, data: body }, ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai }],
+        ..Default::default()
+    };
+    let tank = key(&mut rules, b"Tank");
+    let tank = rules.TheThingFactory.put(tank, template, false);
+    let treads = key(&mut rules, b"Treads");
+    let page = FromPage {
+        geometry: vec![GeometryInfo::default()],
+        weapons: vec![[rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE]],
+        locomotors: vec![rules.TheLocomotorStore.find(treads)],
+    };
+    let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
+    w.put(page);
+    w.put(Selections::new(2));
+    let teams = [0, 1].map(|m_player| w.add_free(Team { m_player, ..Default::default() }));
+    let tanks = [(0, 0.0), (0, 20.0), (1, 200.0)].map(|(player, y)| {
+        let it = w.now_nobody(|w| TheThingFactory_newObject(w, tank, Some(teams[player])));
+        w.now(it, |w| setPosition(w, &Coord3D { x: 0.0, y, z: 0.0 }));
+        it
+    });
+    (w, tanks.to_vec())
+}
+
+#[test]
+fn who_is_selected_and_is_ones_own_drives_there() {
+    let (mut w, tanks) = scene(1);
+    select(&mut w, 0, &[tanks[0], tanks[2]]);
+    order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
+    (0..100).for_each(|_| logic::update(&mut w));
+    assert!((x(&w, tanks[0]) - 100.0).abs() < 1.0, "{}", x(&w, tanks[0]));
+    assert_eq!([x(&w, tanks[1]), x(&w, tanks[2])], [0.0, 0.0]);
+
+    order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(0.0, 0.0)]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    order(&mut w, 0, GameMessage_Type::MSG_DO_STOP, &[]);
+    let there = x(&w, tanks[0]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    assert!(there > 1.0 && there < 99.0 && x(&w, tanks[0]) == there);
+}
+
+#[test]
+fn he_comes_near_and_shoots_until_the_other_is_gone_with_any_number_of_threads() {
+    let games = [1, 3].map(|threads| {
+        let (mut w, tanks) = scene(threads);
+        select(&mut w, 0, &tanks[..2]);
+        let victim = word(w.number(tanks[2]));
+        order(&mut w, 0, GameMessage_Type::MSG_DO_ATTACK_OBJECT, &[victim]);
+        let mut shots = 0;
+        for _ in 0..300 {
+            logic::update(&mut w);
+            shots += std::mem::take(&mut w.the_mut::<Shown>().0).iter().filter(|(_, seen)| matches!(seen, Seen::Shot { .. })).count()
+        }
+        assert!(!w.isThere(tanks[2]) && w.isThere(tanks[0]) && shots >= 2, "{shots}");
+        w.sums()
+    });
+    assert_eq!(games[0], games[1])
+}

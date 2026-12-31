@@ -59,6 +59,63 @@ calls! {
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
     fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);
+
+    // What the orders of players call (crate orders). `group` is who is selected and belongs to him: never empty, by when they were selected.
+    // moving
+    fn AIGroup_groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoint: bool, cmdSource: CommandSourceType);
+    fn AIGroup_groupIdle(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupScatter(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupCreateFormation(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupCheer(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    /// Whether all are idle.
+    fn AIGroup_isIdle(w: &W, group: &[Obj]) -> bool = true;
+    fn AIUpdateInterface_executeWaypointQueue(w: &mut Now, object: Obj);
+    // fighting
+    fn AIGroup_groupAttackObject(w: &mut Now, group: &[Obj], victim: Obj, maxShotsToFire: i32, cmdSource: CommandSourceType);
+    fn AIGroup_groupForceAttackObject(w: &mut Now, group: &[Obj], victim: Obj, maxShotsToFire: i32, cmdSource: CommandSourceType);
+    /// Without a place each fires where he stands.
+    fn AIGroup_groupAttackPosition(w: &mut Now, group: &[Obj], pos: Option<Coord3D>, maxShotsToFire: i32, cmdSource: CommandSourceType);
+    fn AIGroup_groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxShotsToFire: i32, cmdSource: CommandSourceType);
+    fn AIGroup_groupGuardPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, guardMode: GuardMode, cmdSource: CommandSourceType);
+    fn AIGroup_groupGuardObject(w: &mut Now, group: &[Obj], objToGuard: Obj, guardMode: GuardMode, cmdSource: CommandSourceType);
+    /// Whether all could lock it.
+    fn AIGroup_setWeaponLockForGroup(w: &mut Now, group: &[Obj], weaponSlot: WeaponSlotType, lockType: WeaponLockType) -> bool = false;
+    fn AIGroup_releaseWeaponLockForGroup(w: &mut Now, group: &[Obj], lockType: WeaponLockType);
+    fn AIGroup_setMineClearingDetail(w: &mut Now, group: &[Obj], set: bool);
+    // contain
+    fn AIGroup_groupEnter(w: &mut Now, group: &[Obj], obj: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupEvacuate(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupCombatDrop(w: &mut Now, group: &[Obj], obj: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType);
+    fn AIGroup_groupExecuteRailedTransport(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIUpdateInterface_aiExit(w: &mut Now, object: Obj, objectToExit: Obj, cmdSource: CommandSourceType);
+    // building
+    fn AIGroup_groupHackInternet(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupGetRepaired(w: &mut Now, group: &[Obj], repairDepot: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupDock(w: &mut Now, group: &[Obj], obj: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupGetHealed(w: &mut Now, group: &[Obj], healDest: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupRepair(w: &mut Now, group: &[Obj], obj: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupResumeConstruction(w: &mut Now, group: &[Obj], obj: Obj, cmdSource: CommandSourceType);
+    fn AIGroup_groupSell(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_groupToggleOvercharge(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
+    fn AIGroup_queueUpgrade(w: &mut Now, group: &[Obj], upgrade: NameKeyType);
+    fn ProductionUpdate_queueCreateUnit(w: &mut Now, producer: Obj, unitType: ThingTemplateRef, productionID: i32);
+    fn ProductionUpdate_cancelUnitCreate(w: &mut Now, producer: Obj, productionID: i32);
+    fn ProductionUpdate_cancelUpgrade(w: &mut Now, producer: Obj, upgrade: NameKeyType);
+    fn BuildAssistant_buildObjectNow(w: &mut Now, constructorObject: Obj, what: ThingTemplateRef, pos: &Coord3D, angle: Real);
+    fn BuildAssistant_buildObjectLineNow(w: &mut Now, constructorObject: Obj, what: ThingTemplateRef, start: &Coord3D, end: &Coord3D, angle: Real);
+    /// MSG_DOZER_CANCEL_CONSTRUCT: the money back, unless a hole builds it again, and the building dies.
+    fn GameLogic_cancelConstruct(w: &mut Now, building: Obj);
+    /// doSetRallyPoint
+    fn Object_setRallyPoint(w: &mut Now, building: Obj, pos: &Coord3D);
+    fn Player_attemptToPurchaseScience(w: &mut Now, player: u8, science: ScienceType);
+    fn Player_setLogicalRetaliationModeEnabled(w: &mut Now, player: u8, set: bool);
+    fn Player_killPlayer(w: &mut Now, player: u8);
+    fn Player_transferAssetsFromThat(w: &mut Now, player: u8, that: u8);
+    // special powers
+    fn AIGroup_groupDoSpecialPower(w: &mut Now, group: &[Obj], specialPowerID: u32, commandOptions: u32);
+    fn AIGroup_groupDoSpecialPowerAtLocation(w: &mut Now, group: &[Obj], specialPowerID: u32, location: &Coord3D, angle: Real, objectInWay: Option<Obj>, commandOptions: u32);
+    fn AIGroup_groupDoSpecialPowerAtObject(w: &mut Now, group: &[Obj], specialPowerID: u32, target: Obj, commandOptions: u32);
+    fn AIGroup_groupOverrideSpecialPowerDestination(w: &mut Now, group: &[Obj], spType: SpecialPowerType, loc: &Coord3D, cmdSource: CommandSourceType);
 }
 
 /// Object::setTransformMatrix for the one whose turn it is.
