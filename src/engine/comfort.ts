@@ -45,12 +45,12 @@ export const Comfort = {
   m_translator: null as ComfortTranslator | null,
 }
 
+/** How much wider the picture is than one of this shape. */
+const widerThan = (width: number, height: number): number => (Comfort.m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width)) : 1)
 /** How much higher than in the original the camera may stand. */
-export function cameraHeightFactor(): number {
-  const { m_fitWideScreens, m_cameraHeight } = Comfort
-  const wide = m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * 3) / (G.TheDisplay!.getHeight() * 4)) : 1
-  return fround(wide * m_cameraHeight)
-}
+export const cameraHeightFactor = (): number => fround(widerThan(4, 3) * Comfort.m_cameraHeight)
+/** The same for a camera that scripts lead. They were made for a picture of 4:3 with bars above and below, which leave 16:9. */
+export const filmHeightFactor = (): number => fround(widerThan(16, 9))
 
 /** So many cells deep may the lowest ground of a map lie below the one that the camera's height is counted from. */
 const LOWER = 6

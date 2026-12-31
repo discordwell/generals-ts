@@ -823,12 +823,12 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
         rayDirectionPt.Normalize()
         rayDirectionPt.plusEquals(rayLocation)
 
-        const groundX = Vector3.Find_X_At_Z(intersectionZ, rayLocation, rayDirectionPt)
-        const groundY = Vector3.Find_Y_At_Z(intersectionZ, rayLocation, rayDirectionPt)
-        if (groundX < minCell.X) minCell.X = groundX
-        if (groundX > maxCell.X) maxCell.X = groundX
-        if (groundY < minCell.Y) minCell.Y = groundY
-        if (groundY > maxCell.Y) maxCell.Y = groundY
+        if (z < 0) seeCell(Vector3.Find_X_At_Z(intersectionZ, rayLocation, rayDirectionPt), Vector3.Find_Y_At_Z(intersectionZ, rayLocation, rayDirectionPt))
+        else {
+          // It looks over the horizon. The C++ takes the ground behind the camera then, and a wide picture of a low camera, whose lower edge looks up too, has no hills.
+          seeCell(rayLocation.X, rayLocation.Y)
+          seeCell(rayLocation.X + (rayDirectionPt.X - rayLocation.X) * this.m_x * MAP_XY_FACTOR, rayLocation.Y + (rayDirectionPt.Y - rayLocation.Y) * this.m_y * MAP_XY_FACTOR)
+        }
       }
     }
 
@@ -1197,6 +1197,13 @@ const viewPlaneMax = new Vector2()
 const minCell = new Vector2()
 const maxCell = new Vector2()
 const loc = new Vector3()
+
+function seeCell(x: number, y: number): void {
+  if (x < minCell.X) minCell.X = x
+  if (x > maxCell.X) maxCell.X = x
+  if (y < minCell.Y) minCell.Y = y
+  if (y > maxCell.Y) maxCell.Y = y
+}
 
 /**
  * Where the drawn columns or rows begin if the camera sees more of them than are drawn: they lie before the camera, as far as it looks along them.
