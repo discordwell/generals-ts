@@ -20,7 +20,7 @@
 //
 // Left out: what belongs to Windows (timeBeginPeriod, the module of COM, TheSystemIsUnicode), and TheGameResultsQueue, which reports finished games to GameSpy.
 
-import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateCDManager, CreateGameTextInterface, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
+import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateCDManager, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -101,6 +101,9 @@ export abstract class GameEngine extends SubsystemInterface {
    * ERROR_INVALID_D3D the C++ goes on with what it has.
    */
   init_int_char(argc: number, argv: string[]): void {
+    // Empty when the C++ begins, and an engine may have run here before.
+    DAMAGE_TYPE_FLAGS_ALL.clear()
+
     // create an INI object to use for loading stuff
     const ini = new INI()
 
