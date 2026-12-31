@@ -87,6 +87,12 @@ export class LargeCrowd {
   private movedIn = new Float64Array(0)
   private frame = 0
 
+  // What `steer` has said last: a direction and a speed, and until when it holds
+  private aimX = new Float64Array(0)
+  private aimY = new Float64Array(0)
+  private aimSpeed = new Float64Array(0)
+  private aimUntil = new Float64Array(0)
+
   private readonly fromX: number
   private readonly fromY: number
   private readonly squaresX: number
@@ -130,6 +136,7 @@ export class LargeCrowd {
     this.goneX[i] = this.goneY[i] = 0
     this.onWay[i] = this.askedIn[i] = -1000
     this.aside[i] = STANDS
+    this.aimUntil[i] = -1
     return i
   }
   remove(i: number): void {
@@ -155,6 +162,10 @@ export class LargeCrowd {
     this.homeX = larger(this.homeX, size)
     this.homeY = larger(this.homeY, size)
     this.askedIn = larger(this.askedIn, size)
+    this.aimX = larger(this.aimX, size)
+    this.aimY = larger(this.aimY, size)
+    this.aimSpeed = larger(this.aimSpeed, size)
+    this.aimUntil = larger(this.aimUntil, size)
     this.x = larger(this.x, size)
     this.y = larger(this.y, size)
     this.z = larger(this.z, size)
@@ -263,10 +274,18 @@ export class LargeCrowd {
       this.nearest[i] = left
       this.nearestIn[i] = this.frame
     }
+    const isNew = this.onWay[i]! < this.frame - 1
     this.onWay[i] = this.frame
     this.aside[i] = STANDS
     const obj = this.objects[i]!, pos = obj.getPosition()!
     const x = pos.x, y = pos.y, z = pos.z
+    if (this.aimUntil[i]! > this.frame && !isNew) {
+      if (this.turn[i] !== 0) {
+        goal.x = Math.fround(x + this.aimX[i]!)
+        goal.y = Math.fround(y + this.aimY[i]!)
+      }
+      return Math.min(speed, this.aimSpeed[i]!)
+    }
     let wayX = goal.x - x, wayY = goal.y - y
     const distance = Math.sqrt(wayX * wayX + wayY * wayY)
     if (distance < 0.5) return speed
@@ -290,6 +309,7 @@ export class LargeCrowd {
       turn[i] = 0
       return speed
     }
+    const wanted = speed
 
     // How long each direction stays free
     let best = 0, bestValue = -1, bestTime = 0
@@ -327,8 +347,10 @@ export class LargeCrowd {
     turn[i] = best
     if (best !== 0) {
       const cos = TURN_COS[best]!, sin = TURN_SIN[best]!, far = Math.max(40, Math.min(distance, 60))
-      goal.x = Math.fround(x + (wayX * cos - wayY * sin) * far)
-      goal.y = Math.fround(y + (wayX * sin + wayY * cos) * far)
+      this.aimX[i] = (wayX * cos - wayY * sin) * far
+      this.aimY[i] = (wayX * sin + wayY * cos) * far
+      goal.x = Math.fround(x + this.aimX[i]!)
+      goal.y = Math.fround(y + this.aimY[i]!)
     }
 
     // Who is in front of it now, wherever it wants to go
@@ -347,6 +369,9 @@ export class LargeCrowd {
     if (bestTime === 0 && speed > 0.1) speed = 0.1
 
     if (bestTime < 20 || best > 4) this.askToPass(i, count, wayX, wayY)
+    // This holds for two frames, and for four when it stands and waits.
+    this.aimSpeed[i] = speed < wanted ? speed : Infinity
+    this.aimUntil[i] = this.frame + (speed === 0 ? 4 : 2) - (isNew ? i & 1 : 0) // not all in the same frame
     return speed
   }
 

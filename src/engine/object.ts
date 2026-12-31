@@ -24,7 +24,7 @@ import {
   Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType,
   DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER,
   FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType,
-  KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
+  KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, Large, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
   MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper,
   ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit,
   ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS,
@@ -942,7 +942,16 @@ export class Object extends Thing implements Snapshot {
 
     for (const b of this.m_behaviors) b.onDrawableBoundToObject()
   }
-  getDrawable(): Drawable | null { return this.m_drawable }
+  getDrawable(): Drawable | null {
+    if (this.m_isDrawableBehind) this.bringDrawable()
+    return this.m_drawable
+  }
+  /** In a large battle: the object has moved, and its drawable follows when somebody asks for it, or at the end of the frame. */
+  private m_isDrawableBehind = false
+  bringDrawable(): void {
+    if (this.m_isDrawableBehind && this.m_drawable) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
+    this.m_isDrawableBehind = false
+  }
   getProducerID(): ObjectID { return this.m_producerID }
   setProducer(obj: Object | null): void { this.m_producerID = obj ? obj.getID() : ObjectID.INVALID_ID }
   getBuilderID(): ObjectID { return this.m_builderID }
@@ -2610,8 +2619,8 @@ export class Object extends Thing implements Snapshot {
   getSingleLogicalBonePosition(boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean {
     if (position) onePosition[0] = position
     if (transform) oneTransform[0] = transform
-    if (this.m_drawable && this.m_drawable.getPristineBonePositions(boneName, 0, position && onePosition, transform && oneTransform, 1) === 1) {
-      this.m_drawable.convertBonePosToWorldPos(position, transform, position, transform)
+    if (this.getDrawable() && this.m_drawable!.getPristineBonePositions(boneName, 0, position && onePosition, transform && oneTransform, 1) === 1) {
+      this.m_drawable!.convertBonePosToWorldPos(position, transform, position, transform)
       return true
     } else {
       if (position) position.set(this.getPosition()!)
@@ -2654,12 +2663,12 @@ export class Object extends Thing implements Snapshot {
   }
   getMultiLogicalBonePosition(boneNamePrefix: string | null, maxBones: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, convertToWorld = true): number {
     let count: number
-    if (this.m_drawable && (count = this.m_drawable.getPristineBonePositions(boneNamePrefix, 1, positions, transforms, maxBones)) > 0) {
+    if (this.getDrawable() && (count = this.m_drawable!.getPristineBonePositions(boneNamePrefix, 1, positions, transforms, maxBones)) > 0) {
       if (convertToWorld) {
         for (let i = 0; i < count; ++i) {
           const position = positions ? positions[i]! : null
           const transform = transforms ? transforms[i]! : null
-          this.m_drawable.convertBonePosToWorldPos(position, transform, position, transform)
+          this.m_drawable!.convertBonePosToWorldPos(position, transform, position, transform)
         }
       }
       return count
@@ -3758,7 +3767,13 @@ export class Object extends Thing implements Snapshot {
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
     const pos = this.getPosition()!
     if (Number.isNaN(pos.x) || Number.isNaN(pos.y) || Number.isNaN(pos.z)) G.TheGameLogic!.destroyObject(this)
-    if (this.m_drawable) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
+    if (this.m_drawable) {
+      if (!Large.on) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
+      else if (!this.m_isDrawableBehind) {
+        this.m_isDrawableBehind = true
+        G.TheGameLogic!.m_drawablesBehind.push(this)
+      }
+    }
 
     const posDiff = isPosDifferent(oldPos!, this.getPosition()!)
     const angDiff = isAngleDifferent(oldAngle, this.getOrientation())

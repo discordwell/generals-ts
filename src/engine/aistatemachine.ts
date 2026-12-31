@@ -28,7 +28,7 @@ import {
   LOGICFRAMES_PER_SECOND, Large, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction,
   MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad,
   PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType,
-  REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
+  REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, IS_STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
   WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr,
 } from './all.ts'
 
@@ -676,8 +676,20 @@ export class AIInternalMoveToState extends State {
       return StateReturnType.STATE_SUCCESS
     }
 
-    return StateReturnType.STATE_CONTINUE
+    return Large.on && onPathDistToGoal > 6 * PATHFIND_CELL_SIZE_F ? this.rest() : StateReturnType.STATE_CONTINUE
   }
+
+  /**
+   * In a large battle: a unit that is far from its goal looks at its order in each sixth frame only, each one in another, while its locomotor goes on. Not where something else than the unit's own
+   * machine runs this state, which could take a sleep for an end.
+   */
+  rest(): StateReturnType {
+    const obj = this.getMachineOwner()!
+    const machine = obj.getAI()!.getStateMachine()!
+    if (this.getMachine() !== machine || machine.getTemporaryState() !== INVALID_STATE_ID || !this.canRest()) return StateReturnType.STATE_CONTINUE
+    return STATE_SLEEP(6 - (G.TheGameLogic!.getFrame() + obj.getID()) % 6)
+  }
+  canRest(): boolean { return false }
 
   setAdjustsDestination(b: boolean): void {
     this.m_adjustDestinations = b
@@ -1069,6 +1081,8 @@ export class AIMoveToState extends AIInternalMoveToState {
 
     return super.update()
   }
+
+  override canRest(): boolean { return this.constructor === AIMoveToState && this.getMachineGoalObject() === null }
 }
 
 /** Moves out of the way of another object. Has no crc/xfer as has no member vars. jba. */
@@ -1850,6 +1864,7 @@ export class AIAttackMoveToState extends AIMoveToState {
   }
 
   override isAttack(): boolean { return this.m_attackMoveMachine ? this.m_attackMoveMachine.isInAttackState() : false }
+  override canRest(): boolean { return true }
 
   override onEnter(): StateReturnType {
     const owner = this.getMachineOwner()!
@@ -1924,7 +1939,7 @@ export class AIAttackMoveToState extends AIMoveToState {
     }
 
     let ret = super.update()
-    if (ret !== StateReturnType.STATE_CONTINUE) {
+    if (ret !== StateReturnType.STATE_CONTINUE && !IS_STATE_SLEEP(ret)) {
       if (this.m_retryCount < 1) return ret
       /* check for close enough. */
       const distSqr = fround(sqr(fround(owner.getPosition()!.x - this.m_pathGoalPosition.x)) + sqr(fround(owner.getPosition()!.y - this.m_pathGoalPosition.y)))

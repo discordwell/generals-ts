@@ -444,6 +444,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    * never modify it directly; please use the proper access methods.
    */
   m_sleepyUpdates: SleepyUpdate[] = []
+  /** In a large battle: the objects whose drawables have to follow them. */
+  readonly m_drawablesBehind: Object[] = []
   /** Not in the C++: the priority of each of them, side by side in memory. */
   private m_sleepyPriorities = new Uint32Array(1024)
   m_curUpdateModule: SleepyUpdate | null = null
@@ -1850,6 +1852,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // Handle disabled statii (and re-enable objects once frame matches)
     for (let obj = this.m_objList; obj; obj = obj.getNextObject()) if (obj.isDisabled()) obj.checkDisabledStatus()
+
+    for (const obj of this.m_drawablesBehind) obj.bringDrawable()
+    this.m_drawablesBehind.length = 0
 
     // increment world time
     if (!this.m_startNewGame) this.m_frame = (this.m_frame + 1) >>> 0
