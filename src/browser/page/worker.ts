@@ -406,17 +406,21 @@ function runDue(): void {
 
 /** A game over a network and its room do not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
 const UNSEEN = 100
+const STEP = 1000 / 60
 let lastUnseen = 0
+/** So many times this thread was free and no picture was wanted. Milliseconds would say the same of a machine that is only busy. */
+let quiet = 0
 setInterval(() => {
   const now = performance.now()
-  if (!engine || !(G.TheNetwork ?? G.TheLAN) || now - last < UNSEEN || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
+  if (++quiet * STEP < UNSEEN && !WinMainFile.IsIconic) return
+  if (!engine || !(G.TheNetwork ?? G.TheLAN) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
   lastUnseen = now
   run(running => {
     running.serviceWindowsOS()
     running.updateUnseen()
     faults.round()
   })
-}, 1000 / 60)
+}, STEP)
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
 const FILLED = 12
@@ -486,6 +490,7 @@ export interface Tick {
 let ahead = Infinity
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on<Tick>('tick', ({ time, step }) => {
+  quiet = 0
   try {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)

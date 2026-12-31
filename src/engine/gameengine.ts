@@ -309,6 +309,7 @@ export abstract class GameEngine extends SubsystemInterface {
 
     G.TheAudio!.UPDATE()
     G.TheGameClient!.UPDATE()
+    this.m_pictureTook = Clock.QueryPerformanceCounter() - this.m_pictureBegun
     G.TheMessageStream!.propagateMessages()
     if (G.TheNetwork?.isInGame()) G.TheNetwork.liteupdate()
     else this.updateLogic(frames, false)
@@ -345,19 +346,28 @@ export abstract class GameEngine extends SubsystemInterface {
   }
 
   private m_pictureBegun = 0
+  /** Milliseconds of the last whole picture, and of the last frame of the logic. */
+  private m_pictureTook = 0
+  private m_frameTook = 0
+
+  /** Whether the next picture would be late behind one more frame of the logic. When it is late anyway, since it takes so long itself, the logic has half as much time again. */
+  private isPictureDue(now: number): boolean {
+    const longest = this.m_pictureTook + this.m_frameTook > LONGEST_PICTURE ? this.m_pictureTook * 1.5 : LONGEST_PICTURE
+    return now - this.m_pictureBegun + this.m_frameTook > longest
+  }
 
   private updateLogic(frames: number, isUnseen: boolean): void {
     const begun = Clock.QueryPerformanceCounter()
+    let now = begun
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
       const network = G.TheNetwork
-      if (i > 0) {
-        const now = Clock.QueryPerformanceCounter()
-        const isHurried = isUnseen || network?.isCatchingUp()
-        const isLong = isHurried ? now - begun > LONGEST_ROUND : now - this.m_pictureBegun + (now - begun) / i > LONGEST_PICTURE
-        if (isLong) return network ? undefined : G.TheFramePacer!.leftOver(frames - i)
-      }
-      if (network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : i > 0) {
+      // In a game over a network the one before may have run in a round of its own.
+      const isBehindAnother = network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : i > 0
+      const isHurried = isUnseen || network?.isCatchingUp()
+      const isLong = isHurried ? i > 0 && now - begun > LONGEST_ROUND : isBehindAnother && this.isPictureDue(now)
+      if (isLong) return network ? undefined : G.TheFramePacer!.leftOver(frames - i)
+      if (isBehindAnother) {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
         G.TheTerrainVisual!.UPDATE()
@@ -370,6 +380,9 @@ export abstract class GameEngine extends SubsystemInterface {
         if (network.isInGame()) G.TheFramePacer!.m_ranSince++
       } else if (G.TheGameLogic!.isGamePaused()) continue
       G.TheGameLogic!.UPDATE()
+      const before = now
+      now = Clock.QueryPerformanceCounter()
+      this.m_frameTook = now - before
     }
   }
 
