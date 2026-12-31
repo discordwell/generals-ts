@@ -93,7 +93,7 @@ These rules are the default, so they have to feel right with two players and ten
 | up to frame 4,000 | 2,558 | 2,637 |
 | up to frame 8,000 | 9,845 | 9,772 (±60) |
 | Buildings and units built up to frame 8,000 | 9.9, 27.6 | 10.0, 27.3 |
-| 24 duels of a hard computer against an easy one: won by the hard one, and frames until then | 24; 14,700 | 24; 13,600 |
+| 24 duels of a hard computer against an easy one: the hard one ahead at the last look, and frames until it is over (looked at every 1,000 to 2,000) | 24; 14,700 | 24; 13,600 |
 | One order to 5 tanks on four maps, frames until the last one is there | 945 | 969 |
 | 10 tanks | 1,265 | 1,270 |
 | 30 tanks; so many of 100 stay elsewhere | 1,756; 33 | 1,579; 1 |
