@@ -68,10 +68,12 @@ export async function openTunnel(port: number, folder: string, say: (part: numbe
   return new Promise((resolve, reject) => {
     let said = ''
     let address = ''
+    let isClosed = false
     const timer = setTimeout(() => child.kill(), PATIENCE)
     child.once('error', reject)
     child.once('exit', () => {
       clearTimeout(timer)
+      if (isClosed) return
       if (address) ended()
       else reject(new Error(/^.*\bERR\b (.*)$/m.exec(said)?.[1] ?? 'cloudflared gives no address.'))
     })
@@ -86,7 +88,7 @@ export async function openTunnel(port: number, folder: string, say: (part: numbe
       resolve({
         address,
         close() {
-          address = ''
+          isClosed = true
           child.kill()
         },
       })
