@@ -103,7 +103,7 @@ export class Reference {
     for (let i = 1; i < words.length; i++) {
       const w = words[i]!
       if (w === '-o') i++
-      else if (/^-(I|D|U|std=|isystem|include|f|m)/.test(w) && !/^-f(no-)?(lto|fat-lto)/.test(w)) out.push(w, ...(/^-(I|D|U|isystem|include)$/.test(w) ? [words[++i]!] : []))
+      else if (/^-(I|D|U|std=|isystem|include|f|m)/.test(w) && !/^-f(no-)?(lto|fat-lto|lifetime-dse)/.test(w)) out.push(w, ...(/^-(I|D|U|isystem|include)$/.test(w) ? [words[++i]!] : []))
     }
     return out
   }
