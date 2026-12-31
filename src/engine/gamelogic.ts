@@ -688,7 +688,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    * point and ready to load up with all the data
    */
   startNewGame(loadingSaveGame: boolean): void {
-    const TheGlobalData = G.TheWritableGlobalData!
+    let TheGlobalData = G.TheWritableGlobalData!
 
     this.setLoadingMap(true)
 
@@ -803,6 +803,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // before loading the map, load the map.ini file in the same directory.
     this.loadMapINI(TheGlobalData.m_mapName)
+    // A map.ini with a GameData block has put an override in the place of the global data.
+    TheGlobalData = G.TheWritableGlobalData!
 
     // load a map
     G.TheTerrainLogic!.loadMap(TheGlobalData.m_mapName, false)
