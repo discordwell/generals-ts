@@ -18,17 +18,18 @@
 
 // Translated to TypeScript and changed: Weapon.cpp and Weapon.h.
 //
-// Firing is entered again while it runs: damage kills something, and that fires a weapon of its own. What lives across a shot is made anew, and the objects at the head of this file are
-// only used where nothing can fire in between.
+// Firing is entered again while it runs: damage kills something, and that fires a weapon of its own. What lives across a shot is made anew. The objects
+// that stand outside of the classes here are only used where nothing can fire in between.
 
 import {
-  AssistedTargetingUpdate, AudioEventRTS, Coord2D, Coord3D, DamageInfo, DamageInfoInput, DamageType, DamageTypeFlags, DeathType, DistanceCalculationType, FXList, type FieldParse, G,
-  GameLogicRandomValue, GameLogicRandomValueReal, ConvertDurationFromMsecsToFrames, Cos, HUGE_DAMAGE_AMOUNT, INI, INILoadType, KindOfType, LaserUpdate, LocomotorSetType, Matrix3D,
-  NO_MAX_SHOTS_LIMIT, NameKeyType, Object, ObjectCreationList, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, ParticleSystemTemplate, PathfindLayerEnum,
-  ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, Sqrt, StaticNameKey,
-  SubsystemInterface, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames, TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames,
-  TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, Vector3, VeterancyLevel, WWMATH_EPSILON, WWMath, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonusConditionType,
-  WeaponBonus_Field, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, isNone, ref, refTo, sqr, stricmp, sum3, toInt,
+  AssistedTargetingUpdate, AudioEventRTS, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, DamageInfo, DamageInfoInput, DamageType, DamageTypeFlags, DeathType,
+  DistanceCalculationType, type FieldParse, FXList, G, GameLogicRandomValue, GameLogicRandomValueReal, HUGE_DAMAGE_AMOUNT, INI, INILoadType, isNone, KindOfType, LaserUpdate,
+  LocomotorSetType, Matrix3D, NameKeyType, NO_MAX_SHOTS_LIMIT, Object, ObjectCreationList, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParticleSystemTemplate,
+  PATHFIND_CELL_SIZE_F, PathfindLayerEnum, PI, ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, ref, refTo,
+  Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
+  TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
+  VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
+  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -235,7 +236,6 @@ export class WeaponTemplate {
   destroy(): void {
     this.m_nextTemplate?.destroy()
 
-    // delete any extra-bonus that's present
     this.m_extraBonus?.destroy()
   }
 
@@ -309,7 +309,6 @@ export class WeaponTemplate {
           victimPos = info.attackPoint1
           const distSqr2 = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(sourceObj, info.attackPoint2, ATTACK_RANGE_CALC_TYPE)
           if (distSqr > distSqr2) {
-            // Try the other one.
             distSqr = distSqr2
             victimPos = info.attackPoint2
           }
@@ -370,7 +369,6 @@ export class WeaponTemplate {
       }
     }
 
-    // Now do the FireOCL if there is one
     {
       const v = sourceObj.getVeterancyLevel()
       const oclToUse = isProjectileDetonation ? this.getProjectileDetonationOCL(v) : this.getFireOCL(v)
@@ -391,8 +389,6 @@ export class WeaponTemplate {
           victimObj.getGeometryInfo().getCenterPosition(victimObj.getPosition()!, projectileDestination)
         }
         if (this.m_infantryInaccuracyDist > 0 && victimObj.isKindOf(KindOfType.KINDOF_INFANTRY)) {
-          //If we are firing a weapon that is considered inaccurate against infantry, then add it to
-          //the scatter radius!
           scatterRadius = fround(scatterRadius + this.m_infantryInaccuracyDist)
         }
         targetLayer = victimObj.getLayer()
@@ -446,7 +442,6 @@ export class WeaponTemplate {
 
       const damagePos = this.getDamageDealtAtSelfPosition() ? sourcePos : victimPos
       if (delayInFrames < 1) {
-        // go ahead and do it now
         if (inflictDamage) {
           this.dealDamageInternal(sourceID, damageID, damagePos, bonus, isProjectileDetonation)
         }
@@ -475,10 +470,8 @@ export class WeaponTemplate {
         owningPlayer.applyBattlePlanBonusesForObject(projectile)
       }
 
-      //Store the project ID in the object as the last projectile fired!
       if (projectileID) projectileID.value = projectile.getID()
 
-      // Notify special power tracking
       let die = sourceObj.findSpecialPowerCompletionDie()
       if (die) {
         die.notifyScriptEngine()
@@ -512,13 +505,10 @@ export class WeaponTemplate {
         projectile.setPosition(projectileDestination)
       }
 
-      //If we're launching a missile at a unit with valid countermeasures, then communicate it
       if (projectile.isKindOf(KindOfType.KINDOF_SMALL_MISSILE) && victimObj && victimObj.hasCountermeasures()) {
         const ai = victimObj.getAI()
         //Only allow jets not currently supersonic to launch countermeasures
         if (ai && ai.getCurLocomotorSetType() !== LocomotorSetType.LOCOMOTORSET_SUPERSONIC) {
-          //This function will determine now whether or not the fired projectile will be diverted to
-          //an available decoy flare.
           victimObj.reportMissileForCountermeasures(projectile)
         }
       }
@@ -562,14 +552,12 @@ export class WeaponTemplate {
     if (damageType === DamageType.DAMAGE_SURRENDER || this.m_allowAttackGarrisonedBldgs) {
       const contain = victimObj.getContain()
       if (contain && contain.getContainCount() > 0 && contain.isGarrisonable() && !contain.isImmuneToClearBuildingAttacks()) {
-        // this is just a nonzero value, to ensure we can target garrisoned things with surrender weapons, regardless...
         return 1
       }
     }
 
     if (damageType === DamageType.DAMAGE_DISARM) {
       if (victimObj.isKindOf(KindOfType.KINDOF_MINE) || victimObj.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || victimObj.isKindOf(KindOfType.KINDOF_DEMOTRAP)) {
-        // this is just a nonzero value, to ensure we can target mines with disarm weapons, regardless...
         return 1
       }
       return 0
@@ -612,8 +600,6 @@ export class WeaponTemplate {
     return REAL_TO_INT_FLOOR(fround(fround(delayToUse) / bonusROF))
   }
   getClipReloadTime(bonus: WeaponBonus): number {
-    // yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter
-    // we want the reload time to be.
     return REAL_TO_INT_FLOOR(fround(fround(this.m_clipReloadTime) / bonus.getField(WeaponBonus_Field.RATE_OF_FIRE)))
   }
   getPrimaryDamage(bonus: WeaponBonus): number { return fround(this.m_primaryDamage * bonus.getField(WeaponBonus_Field.DAMAGE)) }
@@ -687,7 +673,6 @@ export class WeaponTemplate {
     if (intendedVictimID === thingWeCollidedWith.getID()) return true
 
     if (projectileLauncher !== null) {
-      // Don't hit your own launcher, ever.
       if (projectileLauncher === thingWeCollidedWith) return false
 
       // If our launcher is inside something, and that something is 'thingWeCollidedWith' we won't collide
@@ -706,16 +691,11 @@ export class WeaponTemplate {
     // "collide" with the airfield's (invisible) collision geometry when a resting plane
     // is targeted. we don't want this. special case it:
     if (thingWeCollidedWith.isKindOf(KindOfType.KINDOF_FS_AIRFIELD)) {
-      //
       // ok, so if we are an airfield, and our intended victim has a reserved space
       // with us, it "belongs" to us and collisions intended for it should not detonate
       // as a result of colliding with us.
-      //
-      // notes:
-      //	-- we have already established that "thingWeCollidedWith" is not the intended victim (above)
-      //	-- this does NOT verify that the plane is actually parked at the airfield; it might be elsewhere
-      //			(but if it is, it's highly unlikely that this sort of collision could occur)
-      //
+      // this does NOT verify that the plane is actually parked at the airfield; it might be elsewhere
+      // (but if it is, it's highly unlikely that this sort of collision could occur)
       for (const i of thingWeCollidedWith.getBehaviorModules()) {
         const pp = i.getParkingPlaceBehaviorInterface()
         if (pp !== null && pp.hasReservedSpace(intendedVictimID)) return false
@@ -745,7 +725,6 @@ export class WeaponTemplate {
     if (thingWeCollidedWith.isKindOf(KindOfType.KINDOF_SMALL_MISSILE)) requiredMask |= WeaponCollideMaskType.WEAPON_COLLIDE_SMALL_MISSILES //All missiles are also projectiles!
     if (thingWeCollidedWith.isKindOf(KindOfType.KINDOF_BALLISTIC_MISSILE)) requiredMask |= WeaponCollideMaskType.WEAPON_COLLIDE_BALLISTIC_MISSILES //All missiles are also projectiles!
 
-    // if any in requiredMask are present in collidemask, do the collision. (srj)
     if ((this.getProjectileCollideMask() & requiredMask) !== 0) return true
 
     return false
@@ -761,7 +740,6 @@ export class WeaponTemplate {
     }
 
     for (let i = VeterancyLevel.LEVEL_FIRST; i <= VeterancyLevel.LEVEL_LAST; ++i) {
-      // And the OCL if there is one
       if (this.m_fireOCLNames[i] === '') {
         this.m_fireOCLs[i] = null
       } else {
@@ -769,7 +747,6 @@ export class WeaponTemplate {
       }
       this.m_fireOCLNames[i] = ''
 
-      // And the other OCL if there is one
       if (this.m_projectileDetonationOCLNames[i] === '') {
         this.m_projectileDetonationOCLs[i] = null
       } else {
@@ -779,23 +756,17 @@ export class WeaponTemplate {
     }
   }
 
-  /** actually deal out the damage. */
   dealDamageInternal(sourceID: ObjectID, victimID: ObjectID, pos: Coord3D | null, bonus: WeaponBonus, isProjectileDetonation: boolean): void {
-    // must have a source
     if (sourceID === 0) return
 
-    // must have some sort of destination
     if (victimID === 0 && pos === null) return
 
     const source = G.TheGameLogic!.findObjectByID(sourceID) // might be null...
 
-    //
     /** @todo We need to rewrite the historic stuff ... if you fire 5 missiles, and the 5th,
-    // one creates a firestorm ... and then half a second later another volley of 5 missiles
-    // come in, the second wave of 5 missiles would all do a historic weapon, making 5 more
-    // firestorms (CBD) */
-    //
-
+     * one creates a firestorm ... and then half a second later another volley of 5 missiles
+     * come in, the second wave of 5 missiles would all do a historic weapon, making 5 more
+     * firestorms (CBD) */
     this.trimOldHistoricDamage()
 
     if (this.m_historicBonusCount > 0 && this.m_historicBonusWeapon !== this) {
@@ -912,7 +883,6 @@ export class WeaponTemplate {
               /* r == NEUTRAL */ else requiredMask = WeaponAffectsMaskType.WEAPON_AFFECTS_NEUTRALS
 
               if (!(affects & requiredMask)) {
-                //Skip if we aren't affected by this weapon.
                 continue
               }
             }
@@ -951,7 +921,6 @@ export class WeaponTemplate {
         // simulate a shockwave pushing objects around
         damageInfo.in.m_shockWaveAmount = this.m_shockWaveAmount
         if (damageInfo.in.m_shockWaveAmount > 0) {
-          // Calculate the vector of the shockwave
           shockWaveVector.set(damageDirection)
 
           // Guard against zero vector. Make vector stright up if that is the case
@@ -959,7 +928,6 @@ export class WeaponTemplate {
             shockWaveVector.z = 1
           }
 
-          // Populate the damge information with the shockwave information
           damageInfo.in.m_shockWaveVector.set(shockWaveVector)
           damageInfo.in.m_shockWaveRadius = this.m_shockWaveRadius
           damageInfo.in.m_shockWaveTaperOff = this.m_shockWaveTaperOff
@@ -1022,7 +990,6 @@ export class WeaponTemplate {
   }
 
   static parseScatterTarget(ini: INI, self: WeaponTemplate, _store: unknown, _userData?: unknown): void {
-    // Accept multiple listings of Coord2D's.
     const target = new Coord2D()
     INI.parseCoord2D(ini, null, ref(target), null)
 
@@ -1038,15 +1005,12 @@ export class WeaponTemplate {
     let token = ini.getNextToken(ini.getSepsColon())
 
     if (stricmp(token, MIN_LABEL) === 0) {
-      // Two entry min/max
       self.m_minDelayBetweenShots = INI.scanInt(ini.getNextToken(ini.getSepsColon()))
       token = ini.getNextToken(ini.getSepsColon())
       if (stricmp(token, MAX_LABEL) !== 0) {
-        // Messed up double entry
         self.m_maxDelayBetweenShots = self.m_minDelayBetweenShots
       } else self.m_maxDelayBetweenShots = INI.scanInt(ini.getNextToken(ini.getSepsColon()))
     } else {
-      // single entry, as in no label so the first token is just a number
       self.m_minDelayBetweenShots = INI.scanInt(token)
       self.m_maxDelayBetweenShots = self.m_minDelayBetweenShots
     }
@@ -1057,7 +1021,6 @@ export class WeaponTemplate {
     self.m_maxDelayBetweenShots = toInt(Math.ceil(ConvertDurationFromMsecsToFrames(fround(self.m_maxDelayBetweenShots))))
   }
 
-  /** the parse table for INI definition */
   static readonly TheWeaponTemplateFieldParseTable: readonly FieldParse<WeaponTemplate>[] = [
     ['PrimaryDamage', INI.parseReal, null, 'm_primaryDamage'],
     ['PrimaryDamageRadius', INI.parseReal, null, 'm_primaryDamageRadius'],
@@ -1153,18 +1116,14 @@ function makeAssistanceRequest(requestOf: Object, requestData: AssistanceRequest
   // Don't ask ourselves (can't believe I forgot this one)
   if (requestOf === requestData.m_requestingObject) return
 
-  // Only request of our kind of people
   if (!requestOf.getTemplate()!.isEquivalentTo(requestData.m_requestingObject!.getTemplate())) return
 
-  // Who are close enough
   const distSq = G.ThePartitionManager!.getDistanceSquared(requestOf, requestData.m_requestingObject, DistanceCalculationType.FROM_CENTER_2D)
   if (distSq > requestData.m_requestDistanceSquared) return
 
-  // and respond to requests
   const assistModule = requestOf.findUpdateModule(key_assistUpdate.key()) as AssistedTargetingUpdate | null
   if (assistModule === null) return
 
-  // and say yes
   if (!assistModule.isFreeToAssist()) return
 
   assistModule.assistAttack(requestData.m_requestingObject, requestData.m_victimObject)
@@ -1244,7 +1203,6 @@ export class Weapon extends Snapshot {
   }
 
   clone(): Weapon {
-    // Weapons lose all ammo when copied.
     const that = new Weapon(this.m_template, this.m_wslot)
     that.m_suspendFXFrame = this.getSuspendFXFrame()
     return that
@@ -1252,7 +1210,6 @@ export class Weapon extends Snapshot {
 
   set(that: Weapon): this {
     if (this !== that) {
-      // Weapons lose all ammo when copied.
       this.m_template = that.m_template
       this.m_wslot = that.m_wslot
       this.m_status = WeaponStatus.OUT_OF_AMMO
@@ -1274,58 +1231,25 @@ export class Weapon extends Snapshot {
 
   override crc(xfer: Xfer): void {
     xfer.xferAsciiString(ref(this.m_template.getName()))
-
-    // slot
     xfer.xferUser_Ref(refTo(this, 'm_wslot'), XferType.Enum)
-
-    // ammo
     xfer.xferUnsignedInt(refTo(this, 'm_ammoInClip'))
-
-    // when can fire again
     xfer.xferUnsignedInt(refTo(this, 'm_whenWeCanFireAgain'))
-
-    // when pre attack finished
     xfer.xferUnsignedInt(refTo(this, 'm_whenPreAttackFinished'))
-
-    // when last reload started
     xfer.xferUnsignedInt(refTo(this, 'm_whenLastReloadStarted'))
-
-    // last fire frame
     xfer.xferUnsignedInt(refTo(this, 'm_lastFireFrame'))
-
-    // projectile stream object
     xfer.xferObjectID(refTo(this, 'm_projectileStreamID'))
-
     // laser object (defunct)
     xfer.xferObjectID(ref<number>(ObjectID.INVALID_ID))
-
-    // max shot count
     xfer.xferInt(refTo(this, 'm_maxShotCount'))
-
-    // current barrel
     xfer.xferInt(refTo(this, 'm_curBarrel'))
-
-    // num shots for current barrel
     xfer.xferInt(refTo(this, 'm_numShotsForCurBarrel'))
-
-    // scatter targets unused
     xfer.xferUnsignedShort(ref(this.m_scatterTargetsUnused.length & 0xffff))
-
     for (const it of this.m_scatterTargetsUnused) xfer.xferInt(ref(it))
-
-    // pitch limited
     xfer.xferBool(refTo(this, 'm_pitchLimited'))
-
-    // leech weapon range active
     xfer.xferBool(refTo(this, 'm_leechWeaponRangeActive'))
   }
 
-  /**
-   * Version Info:
-   * 1: Initial version
-   */
   override xfer(xfer: Xfer): void {
-    // version
     const currentVersion = 3
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
@@ -1339,48 +1263,21 @@ export class Weapon extends Snapshot {
         this.m_template = tmpl
       }
     }
-
-    // slot
     xfer.xferUser_Ref(refTo(this, 'm_wslot'), XferType.Enum)
-
-    // status
     xfer.xferUser_Ref(refTo(this, 'm_status'), XferType.Enum)
-
-    // ammo
     xfer.xferUnsignedInt(refTo(this, 'm_ammoInClip'))
-
-    // when can fire again
     xfer.xferUnsignedInt(refTo(this, 'm_whenWeCanFireAgain'))
-
-    // wehn pre attack finished
     xfer.xferUnsignedInt(refTo(this, 'm_whenPreAttackFinished'))
-
-    // when last reload started
     xfer.xferUnsignedInt(refTo(this, 'm_whenLastReloadStarted'))
-
-    // last fire frame
     xfer.xferUnsignedInt(refTo(this, 'm_lastFireFrame'))
-
     // suspendFXFrame, this affects client only
     if (version.value >= 3) xfer.xferUnsignedInt(refTo(this, 'm_suspendFXFrame'))
     else this.m_suspendFXFrame = 0
-
-    // projectile stream object
     xfer.xferObjectID(refTo(this, 'm_projectileStreamID'))
-
-    // laser object
     xfer.xferObjectID(ref<number>(ObjectID.INVALID_ID))
-
-    // max shot count
     xfer.xferInt(refTo(this, 'm_maxShotCount'))
-
-    // current barrel
     xfer.xferInt(refTo(this, 'm_curBarrel'))
-
-    // num shots for current barrel
     xfer.xferInt(refTo(this, 'm_numShotsForCurBarrel'))
-
-    // scatter targets unused
     const scatterCount = ref(this.m_scatterTargetsUnused.length & 0xffff)
     xfer.xferUnsignedShort(scatterCount)
     const intData = ref(0)
@@ -1390,7 +1287,6 @@ export class Weapon extends Snapshot {
         xfer.xferInt(intData)
       }
     } else {
-      // sanity, the scatter targets must be empty
       this.m_scatterTargetsUnused.length = 0
 
       for (let i = 0; i < scatterCount.value; ++i) {
@@ -1398,11 +1294,7 @@ export class Weapon extends Snapshot {
         this.m_scatterTargetsUnused.push(intData.value)
       }
     }
-
-    // pitch limited
     xfer.xferBool(refTo(this, 'm_pitchLimited'))
-
-    // leech weapon range active
     xfer.xferBool(refTo(this, 'm_leechWeaponRangeActive'))
   }
 
@@ -1507,14 +1399,12 @@ export class Weapon extends Snapshot {
       G.TheTerrainLogic!.getBridgeAttackPoints(target, bridgeInfo)
       distSqr = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(source, bridgeInfo.attackPoint1, ATTACK_RANGE_CALC_TYPE)
       if (distSqr > attackRangeSqr) {
-        // Try the other one.
         distSqr = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(source, bridgeInfo.attackPoint2, ATTACK_RANGE_CALC_TYPE)
       }
     }
 
     const minAttackRangeSqr = sqr(this.m_template.getMinimumAttackRange())
     if (distSqr < minAttackRangeSqr) {
-      // too close. can't attack.
       return false
     }
 
@@ -1588,7 +1478,6 @@ export class Weapon extends Snapshot {
         G.TheTerrainLogic!.getBridgeAttackPoints(target, bridgeInfo)
         distSqr = partition.getGoalDistanceSquared_Object_Coord3D_Coord3D_DistanceCalculationType_Coord3D(source, goalPos, bridgeInfo.attackPoint1, ATTACK_RANGE_CALC_TYPE)
         if (distSqr > attackRangeSqr) {
-          // Try the other one.
           distSqr = partition.getGoalDistanceSquared_Object_Coord3D_Coord3D_DistanceCalculationType_Coord3D(source, goalPos, bridgeInfo.attackPoint2, ATTACK_RANGE_CALC_TYPE)
         }
       } else {
@@ -1644,7 +1533,6 @@ export class Weapon extends Snapshot {
     } else if (pos) {
       targetPos = pos
       G.ThePartitionManager!.getVectorTo_Object_Coord3D_DistanceCalculationType_Coord3D(source, pos, ATTACK_RANGE_CALC_TYPE, dir)
-      // Flip the vector to get from source to pos.
       dir.x = -dir.x
       dir.y = -dir.y
       dir.z = -dir.z
@@ -1698,7 +1586,6 @@ export class Weapon extends Snapshot {
 
     const FUDGE = fround(0.001)
     if (dist < FUDGE) {
-      // we're close enough!
       approachTargetPos.set(source!.getPosition()!)
       return true
     } else {
@@ -1847,7 +1734,6 @@ export class Weapon extends Snapshot {
       this.m_projectileStreamID = projectileStream.getID()
     }
 
-    //Check for projectile stream update
     const update = projectileStream.findUpdateModule(key_ProjectileStreamUpdate.key()) as ProjectileStreamUpdate | null
     if (update) {
       update.setPosition(sourceObj!.getPosition())
@@ -1867,7 +1753,6 @@ export class Weapon extends Snapshot {
     // Give it a good basis in reality to ensure it can draw when on screen.
     laser.setPosition(sourceObj!.getPosition())
 
-    //Check for laser update
     const draw = laser.getDrawable()
     if (draw) {
       const update = draw.findClientUpdateModule(key_LaserUpdate.key()) as LaserUpdate | null
@@ -1953,7 +1838,6 @@ export class Weapon extends Snapshot {
         return false
     }
 
-    //Use no bonus
     const whoCares = bonusScratch
     whoCares.clear()
     if (this.m_template.getPrimaryDamage(whoCares) > 0 || this.m_template.getSecondaryDamage(whoCares) > 0) {
@@ -1976,7 +1860,6 @@ export class Weapon extends Snapshot {
 
     source!.getGeometryInfo().calcPitches(src, victim!.getGeometryInfo(), dst, minPitch, maxPitch)
 
-    // if there's any intersection between the the two pitch ranges, we're good to go.
     if (
       (minPitch.value >= this.m_template.getMinTargetPitch() && minPitch.value <= this.m_template.getMaxTargetPitch()) ||
       (maxPitch.value >= this.m_template.getMinTargetPitch() && maxPitch.value <= this.m_template.getMaxTargetPitch()) ||
@@ -2142,14 +2025,11 @@ export class Weapon extends Snapshot {
     //the weapon unlimited range for the remainder of the attack. While it's triggered here
     //it's the AIAttackState machine that actually uses and resets this value.
     //This makes the ASSUMPTION that it is IMPOSSIBLE TO FIRE A WEAPON WITHOUT BEING IN AN AIATTACKSTATE
-    //
     // @todo srj -- this isn't a universally true assertion! eg, FireWeaponDie lets you do this easily.
-    //
     if (this.m_template.isLeechRangeWeapon()) {
       this.setLeechRangeActive(true)
     }
 
-    //Special case damge type overrides requiring special handling.
     switch (this.m_template.getDamageType()) {
       case DamageType.DAMAGE_DEPLOY: {
         const ai = sourceObj!.getAI()
@@ -2222,7 +2102,6 @@ export class Weapon extends Snapshot {
       }
 
       if (this.m_scatterTargetsUnused.length) {
-        // If I have a set scatter pattern, I need to offset the target by a random pick from that pattern
         if (victimObj) {
           victimPos = victimObj.getPosition()
           victimObj = null
@@ -2239,7 +2118,6 @@ export class Weapon extends Snapshot {
 
         targetPos.z = G.TheTerrainLogic!.getGroundHeight(targetPos.x, targetPos.y)
 
-        // To erase from a vector, put the last on the one you used and pop the back.
         this.m_scatterTargetsUnused[randomPick] = this.m_scatterTargetsUnused[this.m_scatterTargetsUnused.length - 1]!
         this.m_scatterTargetsUnused.pop()
         this.m_template.fireWeaponTemplate(sourceObj, this.m_wslot, this.m_curBarrel, victimObj, targetPos, bonus, isProjectileDetonation, ignoreRanges, this, projectileID, inflictDamage)
@@ -2376,12 +2254,10 @@ export class Weapon extends Snapshot {
     this.m_scatterTargetsUnused.length = 0
     const scatterTargetsCount = this.m_template.getScatterTargetsVector().length
     if (scatterTargetsCount) {
-      // When I reload, I need to rebuild the list of ScatterTargets to shoot at.
       for (let targetIndex = 0; targetIndex < scatterTargetsCount; targetIndex++) this.m_scatterTargetsUnused.push(targetIndex)
     }
   }
 
-  // setter function for status that should not be used outside this class
   setStatus(status: WeaponStatus): void { this.m_status = status }
 }
 
@@ -2478,20 +2354,16 @@ export class WeaponStore extends SubsystemInterface {
   }
 
   static parseWeaponTemplateDefinition(ini: INI): void {
-    // read the weapon name
     const name = ini.getNextToken()
 
-    // find existing item if present
     let weapon = G.TheWeaponStore!.findWeaponTemplatePrivate(G.TheNameKeyGenerator!.nameToKey(name))
     if (weapon) {
       if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) weapon = G.TheWeaponStore!.newOverride(weapon)
       else return
     } else {
-      // no item is present, create a new one
       weapon = G.TheWeaponStore!.newWeaponTemplate(name)
     }
 
-    // parse the ini weapon definition
     ini.initFromINI(weapon, weapon!.getFieldParse())
 
     if (isNone(weapon!.m_projectileName)) weapon!.m_projectileName = ''
@@ -2502,10 +2374,8 @@ export class WeaponStore extends SubsystemInterface {
   }
 
   newWeaponTemplate(name: string): WeaponTemplate | null {
-    // sanity
     if (name === '') return null
 
-    // allocate a new weapon
     const wt = new WeaponTemplate()
     wt.m_name = name
     wt.m_nameKey = G.TheNameKeyGenerator!.nameToKey(name)
@@ -2519,7 +2389,6 @@ export class WeaponStore extends SubsystemInterface {
   newOverride(weaponTemplate: WeaponTemplate | null): WeaponTemplate | null {
     if (!weaponTemplate) return null
 
-    // allocate a new weapon
     const wt = new WeaponTemplate()
     wt.set(weaponTemplate)
     wt.friend_setNextTemplate(weaponTemplate)
