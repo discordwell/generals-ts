@@ -51,7 +51,7 @@ The first game, Generals, is played by the same engine with its own files and ru
 
 The rules of the game live in floating-point numbers: one number rounded otherwise, and the battle goes another way. So nothing is judged by eye that can be compared by a program.
 
-- **The simulation.** The original C++ is built for Linux with a few patches ([tools/original](tools/original/README.md)). It and the port play the same battle, mission or recording, and both write down the state of all objects. `judge/port.ts` plays, `judge/compare.ts` names the first frame, object and field that differ. `judge/battles.ts` does it for many battles and writes the table above.
+- **The simulation.** The original C++ is built for Linux with a few patches ([tools/original](tools/original/README.md)). It and the port play the same battle, mission or recording, and both write down the state of all objects. `judge/port.ts` plays, `judge/compare.ts` names the first frame, object and field that differ. `judge/battles.ts` does it for many battles and writes the table above. `judge/orders.ts` invents people who give orders, for all that computer players never do.
 - **The picture.** `judge/pictures.ts` has both draw the same frame with the same camera and compares the pictures.
 - **The sound.** `judge/sound.ts` and `judge/compare-sound.ts` compare what both ask of the sound library.
 - **The rest.** Each other program in `judge/` compares one part with the C++ that it was translated from: numbers, texts, models, pictures, INI files.
