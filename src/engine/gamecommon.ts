@@ -16,9 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames, the flags of veterancy and the walk through a list so far.
+// Translated to TypeScript and changed: GameCommon.h. Only the conversions from seconds to frames, the kinds of attack, the flags of veterancy and the walk through a list so far.
 
 import { PI } from './basetype.ts'
+import { AbleToAttackType } from './enums.ts'
 
 const fround = Math.fround
 
@@ -51,6 +52,13 @@ export function ConvertAccelerationInSecsToFrames(distPerSec2: number): number {
 const RADS_PER_DEGREE = fround(PI / 180)
 export function ConvertAngularVelocityInDegreesPerSecToRadsPerFrame(degPerSec: number): number {
   return fround(degPerSec * fround(SECONDS_PER_LOGICFRAME_REAL * RADS_PER_DEGREE))
+}
+
+export function isForcedAttack(t: AbleToAttackType): boolean {
+  return (t & AbleToAttackType._ATTACK_FORCED) !== 0
+}
+export function isContinuedAttack(t: AbleToAttackType): boolean {
+  return (t & AbleToAttackType._ATTACK_CONTINUED) !== 0
 }
 
 export const VETERANCY_LEVEL_FLAGS_ALL = 0xffffffff
