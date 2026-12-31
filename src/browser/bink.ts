@@ -122,8 +122,8 @@ const makers: Record<number, () => Tables> = {
   [BINKSURFACE555]: () => [place(5, 10), place(5, 5), place(5, 0)],
   [BINKSURFACE565]: () => [place(5, 11), place(6, 5), place(5, 0)],
 }
-const times = (factor: number, middle: number): Float32Array => Float32Array.from({ length: 256 }, (_, i) => factor * (i - middle))
-const brightness = times(255 / 219, 16).map(y => y + LOW + 0.5)
+const times = (factor: number, middle: number, more = 0): Int32Array => Int32Array.from({ length: 256 }, (_, i) => Math.round(factor * (i - middle) + more))
+const brightness = times(255 / 219, 16, LOW)
 const redOfV = times(1.596, 128)
 const greenOfU = times(-0.391, 128)
 const greenOfV = times(-0.813, 128)
@@ -132,8 +132,9 @@ const blueOfU = times(2.018, 128)
 export function copyPicture(video: BinkVideo, dest: D3DPOINTER, destpitch: number, destheight: number, destx: number, desty: number, flags: number): void {
   const [reds, greens, blues] = (tables[flags] ??= makers[flags]!())
   const [luma, cb, cr] = [video.planes[0]!, video.planes[1]!, video.planes[2]!]
-  const size = flags === BINKSURFACE32 ? 4 : flags === BINKSURFACE24 ? 3 : 2
+  const lights = luma.bytes
   const { u8, u16, u32 } = dest
+  const size = flags === BINKSURFACE32 ? 4 : flags === BINKSURFACE24 ? 3 : 2
   const width = Math.min(video.width, Math.floor(destpitch / size) - destx)
   const height = Math.min(video.height, destheight - desty)
   for (let y = 0; y < height; y++) {
@@ -148,16 +149,25 @@ export function copyPicture(video: BinkVideo, dest: D3DPOINTER, destpitch: numbe
       const r = redOfV[v]!
       const g = greenOfU[u]! + greenOfV[v]!
       const b = blueOfU[u]!
-      for (let i = x + 1 < width ? 2 : 1; i > 0; i--) {
-        const light = brightness[luma.bytes[from++]!]!
-        const pixel = reds[(light + r) | 0]! | greens[(light + g) | 0]! | blues[(light + b) | 0]!
-        if (size === 2) u16[to++] = pixel
-        else if (size === 4) u32[to++] = pixel
-        else {
-          u8[to++] = pixel
-          u8[to++] = pixel >> 8
-          u8[to++] = pixel >> 16
-        }
+      const first = brightness[lights[from++]!]!
+      const second = brightness[lights[from++]!]!
+      const left = reds[first + r]! | greens[first + g]! | blues[first + b]!
+      const right = reds[second + r]! | greens[second + g]! | blues[second + b]!
+      const isPair = x + 1 < width
+      if (size === 2) {
+        u16[to++] = left
+        if (isPair) u16[to++] = right
+      } else if (size === 4) {
+        u32[to++] = left
+        if (isPair) u32[to++] = right
+      } else {
+        u8[to++] = left
+        u8[to++] = left >> 8
+        u8[to++] = left >> 16
+        if (!isPair) break
+        u8[to++] = right
+        u8[to++] = right >> 8
+        u8[to++] = right >> 16
       }
     }
   }

@@ -3,8 +3,8 @@
 import type { BinkSound } from './bink.ts'
 import type { Link } from './link.ts'
 
-/** Pieces that would begin this close to the end of the one before are put next to it, in seconds. */
-const CLOSE = 0.02
+/** Pieces that would begin this close to the end of the one before are put next to it, in seconds: the clocks of page and sound are not read at the same moment, and a cut can be heard. */
+const CLOSE = 0.07
 
 interface Playing {
   gain: GainNode
@@ -39,6 +39,7 @@ export function attachBink(link: Link, { context, output }: { context: AudioCont
     const buffer = new AudioBuffer({ length: channels[0]!.length, numberOfChannels: channels.length, sampleRate: rate })
     channels.forEach((samples, i) => buffer.copyToChannel(samples, i))
     to.end = when + buffer.duration
+    for (const source of to.sources) source.stop(Math.max(0, when))
     const missed = Math.max(0, now - when)
     if (missed >= buffer.duration) return
     const source = new AudioBufferSourceNode(context, { buffer })
