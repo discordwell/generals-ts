@@ -1,0 +1,46 @@
+# The engine in Rust. docs/rust.md says how it is built. A new crate is a new folder here: nothing in this file changes for it.
+[workspace]
+resolver = "3"
+members = ["*"]
+exclude = ["target", "tools"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+# What gives other bits on another machine: clippy.toml says what and what stands there instead.
+disallowed_methods = "deny"
+disallowed_types = "deny"
+undocumented_unsafe_blocks = "deny"
+# Numbers stand as the original has them, and its functions have as many arguments as they have.
+excessive_precision = "allow"
+approx_constant = "allow"
+too_many_arguments = "allow"
+collapsible_if = "allow"
+collapsible_else_if = "allow"
+neg_cmp_op_on_partial_ord = "allow"
+manual_range_contains = "allow"
+manual_clamp = "allow"
+
+# Tests and all that is run while one works: fast enough for a battle, and an overflow that nobody meant is found.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+incremental = false
+
+[profile.release]
+debug = "line-tables-only"
+panic = "abort"
+incremental = false
+
+# What is measured and what players get: all crates as one.
+[profile.fast]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

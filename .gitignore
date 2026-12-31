@@ -34,3 +34,7 @@ oldpad.md
 *.ISO
 *.data
 *.wasm
+
+# What cargo builds when somebody calls it without rust/x.
+/rust/target/
+/rust/Cargo.lock

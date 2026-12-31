@@ -1,0 +1,61 @@
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use threads::{Gathered, Threads};
+
+#[test]
+fn every_part_is_done_once() {
+    let threads = Threads::new(8);
+    for parts in 0..300 {
+        let done: Vec<AtomicU32> = (0..parts).map(|_| AtomicU32::new(0)).collect();
+        threads.run(parts, |part| {
+            done[part].fetch_add(1, Relaxed);
+        });
+        assert!(done.iter().all(|count| count.load(Relaxed) == 1));
+    }
+}
+
+#[test]
+fn the_same_with_one_thread_or_eight() {
+    let results: Vec<_> = [1, 2, 3, 8].map(|count| work(&Threads::new(count))).into_iter().collect();
+    assert!(results.iter().all(|result| *result == results[0]));
+}
+
+fn work(threads: &Threads) -> (Vec<u32>, Vec<usize>) {
+    let mut place: Vec<f32> = (0..5000).map(|row| row as f32 * 0.37).collect();
+    let speed: Vec<f32> = (0..5000).map(|row| 1.0 / (row as f32 + 3.0)).collect();
+    let mut found = Gathered::default();
+    let mut all = Vec::new();
+    for _ in 0..50 {
+        threads.each((&mut place[..], &speed[..]), 64, |first, (place, speed)| {
+            for (row, (place, speed)) in place.iter_mut().zip(speed).enumerate() {
+                *place = *place * 0.99 + *speed * (first + row) as f32;
+            }
+        });
+        threads.gather(&mut found, place.len(), 100, |rows, found| found.extend(rows.filter(|&row| place[row] < 40.0)));
+        all.extend(found.iter().copied());
+    }
+    (place.iter().map(|place| place.to_bits()).collect(), all)
+}
+
+#[test]
+fn work_within_work_goes_on_the_same_thread() {
+    let threads = Threads::new(4);
+    let sum = AtomicU32::new(0);
+    threads.run(10, |_| {
+        threads.run(10, |_| {
+            sum.fetch_add(1, Relaxed);
+        })
+    });
+    assert_eq!(sum.load(Relaxed), 100);
+}
+
+#[test]
+fn a_part_that_fails_is_told_and_the_threads_go_on() {
+    let threads = Threads::new(4);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| threads.run(100, |part| assert!(part != 57))));
+    assert!(failed.is_err());
+    let sum = AtomicU32::new(0);
+    threads.run(100, |_| {
+        sum.fetch_add(1, Relaxed);
+    });
+    assert_eq!(sum.load(Relaxed), 100);
+}

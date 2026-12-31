@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Everything one does with the engine in Rust. docs/rust.md says more.
+#
+#   rust/x check [CRATE...]            what is wrong: compiler, lints, form. Seconds after a change
+#   rust/x fix                         puts the form right
+#   rust/x test [CRATE...] [-- WORDS]  tests, natively
+#   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
+#   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
+#   rust/x all                         what has to go through before it lands
+#   rust/x cargo WORDS...              cargo itself
+#
+# Copies of this repository on one machine share what is built, by contents (tools/cache.rs), below ENGINE_HOME: ~/.cache/generals-rust. Each branch has a folder there in which it is built, so a copy that
+# was just made does not begin anew.
+set -euo pipefail
+here=$PWD
+root=$(cd "$(dirname "$0")/.." && pwd)
+export PATH=$PATH:$HOME/.cargo/bin:/usr/local/cargo/bin
+command -v cargo > /dev/null || { echo "There is no cargo here. https://rustup.rs has it, and it gets the version of rust-toolchain.toml by itself." >&2; exit 1; }
+home=${ENGINE_HOME:-$HOME/.cache/generals-rust}
+mkdir -p "$home"
+
+# The branch's folder, or a second or third one while another job is at work in it.
+branch=$(git -C "$root" symbolic-ref -q --short HEAD || echo main)
+branch=${branch##*/}
+for number in '' .2 .3 .4 .5 .6; do
+  slot=$home/$branch$number
+  exec 7>> "$slot.lock"
+  flock -n 7 && break
+done
+flock 7
+mkdir -p "$slot/rust"
+# By contents and without times: for cargo only that is new which has changed.
+rsync -rlpc --delete --exclude /target --exclude /Cargo.lock "$root/rust/" "$slot/rust/"
+cd "$slot/rust"
+
+export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$slot/rust ENGINE_TARGET=$slot/target ENGINE_STORE=$home/store
+{
+  flock 8
+  ENGINE_RUSTC=$(rustc -vV) # The first time rustup gets it.
+  tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | sha1sum | cut -c1-16)
+  [ -x "$tool" ] || { rustc --edition 2024 -O -o "$tool.new" tools/cache.rs && mv "$tool.new" "$tool"; }
+} 8>> "$home/tool.lock"
+export ENGINE_RUSTC RUSTC_WRAPPER=$tool
+
+crates() { local each; for each; do printf -- '-p\n%s\n' "$each"; done; }
+some() { [ $# = 0 ] && echo --workspace || crates "$@"; }
+
+check() {
+  local each missing
+  missing=$(for each in */Cargo.toml; do grep -q '^\[lints\]' "$each" || echo "$each"; done)
+  [ -z "$missing" ] || { echo "has to say [lints] workspace = true: $missing" >&2; return 1; }
+  cargo fmt --all --check || { echo "rust/x fix puts the form right." >&2; return 1; }
+  # shellcheck disable=SC2046
+  cargo clippy --quiet --all-targets $(some "$@") -- -D warnings
+}
+
+tests() {
+  local names=() words=()
+  while [ $# -gt 0 ]; do [ "$1" != -- ] || { shift; words=(-- "$@"); break; }; names+=("$1"); shift; done
+  # shellcheck disable=SC2046
+  cargo test --quiet $(some ${names[@]+"${names[@]}"}) ${words[@]+"${words[@]}"}
+}
+
+# Of the program or, where the crate has none, of its library for the page.
+wasm() {
+  local target flags kind file
+  mkdir -p "$root/build/rust"
+  for kind in '' -threads; do
+    target=wasm32-wasip1$kind
+    RUSTFLAGS='-C target-feature=+simd128' cargo build --quiet --profile "$profile" --target "$target" -p "$1"
+    for file in "$slot/target/$target/$folder/$1.wasm" "$slot/target/$target/$folder/${1//-/_}.wasm"; do
+      [ ! -e "$file" ] || { cp "$file" "$root/build/rust/$1$kind.wasm"; break; }
+    done
+  done
+}
+
+[ -n "${FAST:-}" ] && profile=fast || profile=release
+folder=$profile
+command=${1:-}; [ $# = 0 ] || shift
+case $command in
+  check) check "$@" ;;
+  fix) cargo fmt --all; rsync -rlpc --exclude /target --exclude /Cargo.lock ./ "$root/rust/" ;;
+  test) tests "$@" ;;
+  run)
+    cargo build --quiet --profile "$profile" -p "$1"
+    program=$slot/target/$folder/$1; shift
+    exec 7>&-
+    cd "$here" && exec "$program" "$@"
+    ;;
+  wasm) wasm "$1" ;;
+  all) check && tests ;;
+  cargo) cargo "$@" ;;
+  *) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
