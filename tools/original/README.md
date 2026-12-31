@@ -8,6 +8,7 @@
 
 `w3d.patch` belongs on top of it: animations then move the bones as in Electronic Arts' release (see `docs/translating.md`). `judge/w3d.ts` applies it to its own copies.
 `order.patch` belongs on top of both: every walk and every value that the C++ leaves open is settled as in `docs/order.md`.
+`rules.patch` goes on last: it puts back the rules of Electronic Arts' release that GeneralsX changes without a switch. Repairs of crashes stay, and so does what only a menu, the sound or the picture shows. Comments that begin with `generals-ts:` say what the original does where a change does not explain itself.
 
 | Variable | Meaning |
 |---|---|

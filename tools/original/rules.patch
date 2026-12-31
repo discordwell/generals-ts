@@ -1,0 +1,1603 @@
+diff --git a/Core/GameEngine/Include/Common/FileSystem.h b/Core/GameEngine/Include/Common/FileSystem.h
+index 6492524..07a6919 100644
+--- a/Core/GameEngine/Include/Common/FileSystem.h
++++ b/Core/GameEngine/Include/Common/FileSystem.h
+@@ -97,9 +97,8 @@ typedef UnsignedByte FileInstance;
+ 
+ // LOAD_TEST_ASSETS automatically loads w3d assets from the TEST_W3D_DIR_PATH
+ // without having to add an INI entry.
+-#if defined(RTS_DEBUG)
++// generals-ts: always, as in Electronic Arts' code
+ #define LOAD_TEST_ASSETS 1
+-#endif
+ 
+ #ifdef LOAD_TEST_ASSETS
+ 	#define ROAD_DIRECTORY		"../TestArt/TestRoad/"
+diff --git a/Core/GameEngine/Include/GameLogic/Damage.h b/Core/GameEngine/Include/GameLogic/Damage.h
+index eea786f..f749239 100644
+--- a/Core/GameEngine/Include/GameLogic/Damage.h
++++ b/Core/GameEngine/Include/GameLogic/Damage.h
+@@ -158,6 +158,8 @@ inline void SET_ALL_DAMAGE_TYPE_BITS(DamageTypeFlags& m)
+ 
+ extern DamageTypeFlags DAMAGE_TYPE_FLAGS_NONE;
+ extern DamageTypeFlags DAMAGE_TYPE_FLAGS_ALL;
++// generals-ts: Electronic Arts' DAMAGE_TYPE_FLAGS_ALL is empty until GameEngine::init has read all INI files.
++extern DamageTypeFlags DAMAGE_TYPE_FLAGS_ALL_SINCE_INIT;
+ 
+ 
+ //-------------------------------------------------------------------------------------------------
+diff --git a/Core/GameEngine/Source/Common/MessageStream.cpp b/Core/GameEngine/Source/Common/MessageStream.cpp
+index c9f9de3..10ec25b 100644
+--- a/Core/GameEngine/Source/Common/MessageStream.cpp
++++ b/Core/GameEngine/Source/Common/MessageStream.cpp
+@@ -1124,6 +1124,8 @@ void MessageStream::propagateMessages()
+ 
+ Bool MessageStream::isRedundantNetworkMessage(const GameMessage *msg) const
+ {
++	return FALSE; // generals-ts: Electronic Arts sends all of them, and they stand in the recording
++
+ 	switch (msg->getType())
+ 	{
+ 	case GameMessage::MSG_DESTROY_SELECTED_GROUP:
+diff --git a/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp b/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
+index de362fe..04330d4 100644
+--- a/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
++++ b/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
+@@ -100,6 +100,8 @@ static const char* kBaseGeneralsAssetIniKey = "GeneralsAssetPath";
+ // GeneralsX @bugfix UnicodeApocalypse 11/09/2026 True if the basename starts with "Patch" (e.g. PatchINI.big).
+ static Bool isPatchArchiveFilename(const AsciiString& archivePath)
+ {
++	return FALSE; // generals-ts: Electronic Arts takes all archives in the order of their names, and the first that has a file wins
++
+ 	const char* raw = archivePath.str();
+ 	const char* lastSlash = strrchr(raw, '/');
+ 	const char* lastBackslash = strrchr(raw, '\\');
+diff --git a/Core/GameEngine/Source/Common/System/Radar.cpp b/Core/GameEngine/Source/Common/System/Radar.cpp
+index 157bd79..d82d2b8 100644
+--- a/Core/GameEngine/Source/Common/System/Radar.cpp
++++ b/Core/GameEngine/Source/Common/System/Radar.cpp
+@@ -1187,7 +1187,9 @@ Bool Radar::tryEvent( RadarEventType event, const Coord3D *pos )
+ 		{
+ 
+ 			// get distance from our new event location to this event location in 2D
+-			const Real distSquared = sqr(m_event[ i ].worldLoc.x - pos->x) + sqr(m_event[ i ].worldLoc.y - pos->y);
++			// generals-ts: Electronic Arts forgot the brackets, so nearly every event of the type counts as close.
++			const Real distSquared = m_event[ i ].worldLoc.x - pos->x * m_event[ i ].worldLoc.x - pos->x +
++															 m_event[ i ].worldLoc.y - pos->y * m_event[ i ].worldLoc.y - pos->y;
+ 
+ 			Bool isClose = distSquared <= closeEnoughDistanceSq;
+ 			#if PRESERVE_RADAR_WARNING_SUPPRESSION
+diff --git a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
+index e5e359e..fd2a391 100644
+--- a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
++++ b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
+@@ -668,6 +668,10 @@ void PathfindCell::removeFromOpenList( PathfindOpenList &list )
+ Int PathfindCell::releaseOpenList( PathfindOpenList &list )
+ {
+ 	Int count = 0;
++	// generals-ts: in the order of the list, lowest cost first, as in Electronic Arts' code, and not as they lie in the heap. A cell that
++	// keeps its info keeps its old parent too, and this order decides to which cell that parent's info belongs next.
++	std::sort(list.m_heap.begin(), list.m_heap.end(),
++		[](const PathfindOpenList::Entry &a, const PathfindOpenList::Entry &b) { return a.key < b.key; });
+ 	for (size_t i = 0; i < list.m_heap.size(); ++i) {
+ 		count++;
+ 		PathfindCell *cur = list.m_heap[i].cell;
+diff --git a/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp b/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
+index 3607bd9..35c0460 100644
+--- a/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
++++ b/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
+@@ -443,23 +443,13 @@ static Bool ParsePlayersDataChunk(DataChunkInput &file, DataChunkInfo *info, voi
+ 	Int i;
+ 	for (i=0; i<numNames; i++) {
+ 		AsciiString playerName = file.readAsciiString();
++		if (i >= MAX_PLAYER_COUNT) break;
+ 		if (i < SidesList::MAX_SKIRMISH_SIDES) {
+ 			static_readPlayerNames[i] = playerName;
+ 		}
+ 		if (readDicts) {
+ 			Dict sideDict = file.readDict();
+-			// GeneralsX @bugfix fbraz3/gpherai 05/10/2026 Import missing skirmish player definitions
+-			// from SkirmishScripts chunk to dynamically support mod factions on custom/retail maps (#335).
+-			if (sides && !playerName.isEmpty() && sides->findSkirmishSideInfo(playerName) == nullptr) {
+-				if (sideDict.getAsciiString(TheKey_playerName).isEmpty()) {
+-					sideDict.setAsciiString(TheKey_playerName, playerName);
+-				}
+-				sides->addSkirmishSide(&sideDict);
+-#ifdef ALLOW_DEBUG_UTILS
+-				fprintf(stderr, "[SKIRMISH_DIAG] Imported missing skirmish side '%s' from SkirmishScripts\n", playerName.str());
+-				fflush(stderr);
+-#endif
+-			}
++			// generals-ts: only read, as in Electronic Arts' code. A side that the map does not have gets no scripts.
+ 		}
+ 	}
+ 	DEBUG_ASSERTCRASH(file.atEndOfChunk(), ("Unexpected data left over."));
+diff --git a/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp b/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
+index 5aa4a8a..51c64b7 100644
+--- a/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
++++ b/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
+@@ -2740,7 +2740,7 @@ void TerrainLogic::flattenTerrain(Object *obj)
+ 			iMax.y = REAL_TO_INT_FLOOR(maxY/MAP_XY_FACTOR);
+ #if RETAIL_COMPATIBLE_CRC
+ 			// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+-			iMin.y = std::max(0, iMin.y);
++			iMin.y = 0; // generals-ts: Electronic Arts goes through all rows from 0 on
+ #endif
+ 
+ 			Int i, j;
+@@ -2835,7 +2835,7 @@ void TerrainLogic::flattenTerrain(Object *obj)
+ 			iMax.y = REAL_TO_INT_FLOOR((pos->y+radius)/MAP_XY_FACTOR);
+ #if RETAIL_COMPATIBLE_CRC
+ 			// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+-			iMin.y = std::max(0, iMin.y);
++			iMin.y = 0; // generals-ts: Electronic Arts goes through all rows from 0 on
+ #endif
+ 
+ 			Int i, j;
+@@ -2929,30 +2929,12 @@ void TerrainLogic::createCraterInTerrain(Object *obj)
+ 	if (radius <= 0.0f || !std::isfinite(radius) || !std::isfinite(pos->x) || !std::isfinite(pos->y))
+ 		return; // sanity
+ 
+-	Region3D mapExtent;
+-	getExtent(&mapExtent);
+-
+-	if (mapExtent.hi.x <= mapExtent.lo.x || mapExtent.hi.y <= mapExtent.lo.y)
+-		return;
+-
+-	// Clamp floating-point bounds to valid map extent before floor conversion
+-	const Real minX = std::max(mapExtent.lo.x, pos->x - radius);
+-	const Real maxX = std::min(mapExtent.hi.x, pos->x + radius);
+-	const Real minY = std::max(mapExtent.lo.y, pos->y - radius);
+-	const Real maxY = std::min(mapExtent.hi.y, pos->y + radius);
+-
+-	if (minX > maxX || minY > maxY)
+-		return;
+-
++	// generals-ts: Electronic Arts digs the whole circle, also outside of the playable area. The height map checks its own bounds.
+ 	ICoord2D iMin, iMax;
+-	iMin.x = REAL_TO_INT_FLOOR(minX / MAP_XY_FACTOR);
+-	iMin.y = REAL_TO_INT_FLOOR(minY / MAP_XY_FACTOR);
+-	iMax.x = REAL_TO_INT_FLOOR(maxX / MAP_XY_FACTOR);
+-	iMax.y = REAL_TO_INT_FLOOR(maxY / MAP_XY_FACTOR);
+-#if RETAIL_COMPATIBLE_CRC
+-	// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+-	iMin.y = std::max( 0, iMin.y );
+-#endif
++	iMin.x = REAL_TO_INT_FLOOR((pos->x - radius) / MAP_XY_FACTOR);
++	iMin.y = 0;
++	iMax.x = REAL_TO_INT_FLOOR((pos->x + radius) / MAP_XY_FACTOR);
++	iMax.y = REAL_TO_INT_FLOOR((pos->y + radius) / MAP_XY_FACTOR);
+ 
+ 	Real deltaX, deltaY;
+ 
+diff --git a/Core/GameEngine/Source/GameLogic/System/Damage.cpp b/Core/GameEngine/Source/GameLogic/System/Damage.cpp
+index 8c8ab5f..78df0fb 100644
+--- a/Core/GameEngine/Source/GameLogic/System/Damage.cpp
++++ b/Core/GameEngine/Source/GameLogic/System/Damage.cpp
+@@ -90,6 +90,7 @@ static_assert(ARRAY_SIZE(DamageTypeFlags::s_bitNameList) == DamageTypeFlags::Num
+ 
+ DamageTypeFlags DAMAGE_TYPE_FLAGS_NONE; 	// inits to all zeroes
+ DamageTypeFlags DAMAGE_TYPE_FLAGS_ALL(DamageTypeFlags::kInitSetAll);
++DamageTypeFlags DAMAGE_TYPE_FLAGS_ALL_SINCE_INIT;
+ 
+ // ------------------------------------------------------------------------------------------------
+ /** Xfer method
+diff --git a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h b/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
+index 4b12cbe..f459e1e 100644
+--- a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
++++ b/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
+@@ -1077,7 +1077,7 @@ WWINLINE float WWMath::Normalize_Angle(float angle)
+ 
+ WWINLINE float WWMath::Div_Safe(float dividend, float divisor, float epsilon)
+ {
+-#if USE_DETERMINISTIC_MATH
++#if 0 // generals-ts: Electronic Arts' code divides plainly at each of these places.
+ 	return dividend / std::max(epsilon, divisor);
+ #else
+ 	return dividend / divisor;
+@@ -1086,7 +1086,7 @@ WWINLINE float WWMath::Div_Safe(float dividend, float divisor, float epsilon)
+ 
+ WWINLINE double WWMath::Div_Safe(double dividend, double divisor, double epsilon)
+ {
+-#if USE_DETERMINISTIC_MATH
++#if 0 // generals-ts: Electronic Arts' code divides plainly at each of these places.
+ 	return dividend / std::max(epsilon, divisor);
+ #else
+ 	return dividend / divisor;
+diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Energy.h b/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
+index 91737c6..f03bfc7 100644
+--- a/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
++++ b/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
+@@ -70,7 +70,7 @@ public:
+ 	{
+ 		m_energyProduction = 0;
+ 		m_energyConsumption = 0;
+-		m_powerSabotagedTillFrame = 0;
++		// generals-ts: m_powerSabotagedTillFrame stays from the last game, as in Electronic Arts' code
+ 		m_owner = owner;
+ 	}
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h b/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
+index 269b4c4..c6fa21f 100644
+--- a/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
++++ b/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
+@@ -68,7 +68,7 @@ public:
+ 			return -1;
+ 		}
+ 
+-		return m_localSlotNum;
++		return GameInfo::getLocalSlotNum(); // generals-ts: found by the address, as in Electronic Arts' code
+ 	}
+ 
+ 	void setLocalSlotNum(Int slotNum) { m_localSlotNum = slotNum; }
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
+index 4d059a6..a2ddef7 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
+@@ -64,7 +64,7 @@ public:
+ 		m_continuousWeaponDamaged = nullptr;
+ 		m_continuousWeaponReallyDamaged = nullptr;
+ 		m_continuousWeaponRubble = nullptr;
+-		m_damageTypes = DAMAGE_TYPE_FLAGS_ALL;
++		m_damageTypes = DAMAGE_TYPE_FLAGS_ALL_SINCE_INIT;
+ 		m_damageAmount = 0;
+ 	}
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
+index 47aeefa..b964283 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
+@@ -75,10 +75,6 @@ public:
+ 	virtual Bool isImmuneToClearBuildingAttacks() const override { return true; }
+   virtual Bool isSpecialOverlordStyleContainer() const override {return TRUE;}
+ 	virtual Bool isPassengerAllowedToFire( ObjectID id = INVALID_ID ) const override;	///< Hey, can I shoot out of this container?
+-	virtual Bool isSpecificRiderFreeToExit(Object* obj) override;
+-	virtual void exitObjectViaDoor(Object* exitObj, ExitDoorType exitDoor) override;
+-	// GeneralsX @bugfix UnicodeApocalypse 12/09/2026 Redirects exit queries to the loaded portable.
+-	virtual ExitInterface* getContainExitInterface() override;
+ 
+ 
+ 	virtual void onDie( const DamageInfo *damageInfo ) override;  ///< the die callback
+@@ -89,14 +85,6 @@ public:
+ 	// Contain stuff we need to override to redirect on a condition
+ 	virtual void onContaining( Object *obj, Bool wasSelected ) override;		///< object now contains 'obj'
+ 	virtual void onRemoving( Object *obj ) override;			///< object no longer contains 'obj'
+-	virtual UpdateSleepTime update() override;
+-	virtual void containReactToTransformChange() override;
+-	// GeneralsX @bugfix copilot 20/04/2026 Issue #95: skip redeployOccupants for PORTABLE_STRUCTURE riders
+-	virtual void redeployOccupants() override;
+-
+-private:
+-	void syncPortablePosition();  ///< Sync portable rider position/orientation to the host Overlord.
+-
+ 
+ 	virtual Bool isValidContainerFor(const Object* obj, Bool checkCapacity) const override;
+ 	// GeneralsX @bugfix UnicodeApocalypse 12/09/2026 Redirects containment checks to the loaded portable.
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
+index 973e44a..43ed102 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
+@@ -885,6 +885,8 @@ void GameEngine::init()
+ 		RELEASE_CRASH(("Uncaught Exception during initialization."));
+ 	}
+ 
++	DAMAGE_TYPE_FLAGS_ALL_SINCE_INIT = DAMAGE_TYPE_FLAGS_ALL; // generals-ts
++
+ 	resetSubsystems();
+ 
+ 	HideControlBar();
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
+index 7015b24..ad87337 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
+@@ -1443,12 +1443,7 @@ Bool ActionManager::canSnipeVehicle( const Object *obj, const Object *objectToSn
+ 			return FALSE;
+ 		}
+ 
+-		// TheSuperHackers @bugfix Caball009 04/09/2025 Disabled bikes may not have a rider to snipe.
+-		ContainModuleInterface* contain = objectToSnipe->getContain();
+-		if ( contain && contain->isRiderChangeContain() && contain->getContainedItemsList()->empty() )
+-		{
+-			return FALSE;
+-		}
++		// generals-ts: Electronic Arts does not ask for the rider. ActiveBody::attemptDamage does, against the crash.
+ 
+ 		return TRUE;
+ 	}
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
+index a991885..b2b23a2 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
+@@ -795,8 +795,6 @@ void Player::initFromDict(const Dict* d)
+ 	Bool exists;
+ 	Bool skirmish = false;
+ 	Bool forceHuman = false;
+-	// GeneralsX @bugfix Copilot 22/03/2026 Initialize multiplayer start index before any skirmish name/script qualification.
+-	m_mpStartIndex = d->getInt(TheKey_multiplayerStartIndex, &exists);
+ 	if (d->getBool(TheKey_playerIsSkirmish, &exists))
+ 	{
+ 
+@@ -860,6 +858,8 @@ void Player::initFromDict(const Dict* d)
+ 	{
+ 		setPlayerType(PLAYER_COMPUTER, skirmish);
+ 	}
++	// generals-ts: read only here, as in Electronic Arts' code, behind the scripts of a human player.
++	m_mpStartIndex = d->getInt(TheKey_multiplayerStartIndex, &exists);
+ 	if (skirmish) {
+ 		// Copy and qualify scripts, and teams.
+ 
+@@ -1039,9 +1039,7 @@ void Player::becomingTeamMember(Object *obj, Bool yes, Bool restoring)
+ 		obj->friend_adjustPowerForPlayer(yes);
+ 	}
+ 
+-	// TheSuperHackers @bugfix Caball009 16/12/2026 Don't apply the bonuses when restoring from a save,
+-	// because the loaded object data, e.g. the vision range, already includes them.
+-	if (!restoring)
++	// generals-ts: Electronic Arts gives the bonuses again when a saved game is loaded.
+ 	{
+ 		// when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it,
+ 		// if so, award the cash bonus
+@@ -2103,9 +2101,9 @@ void Player::killPlayer()
+ 		//
+ 		// When fixing disguises for observers or fixing the team bug in the Contain classes, then this
+ 		// code can be used again.
+-#if 0
++		//
++		// generals-ts: Electronic Arts' rule.
+ 		becomingLocalPlayer(TRUE); // recalc disguises, etc
+-#endif
+ 
+ 		if (TheControlBar )
+ 		{
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+index 8548b86..b3847d2 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+@@ -459,7 +459,7 @@ void RecorderClass::updatePlayback() {
+ void RecorderClass::stopPlayback() {
+ 	// GeneralsX @bugfix fbraz3 22/09/2026 Reset playback frame state and mode on termination (#315, #325)
+ 	m_nextFrame = -1;
+-	m_mode = RECORDERMODETYPE_NONE;
++	// generals-ts: the mode stays RECORDERMODETYPE_PLAYBACK until the reset, as in Electronic Arts' code. isMultiplayer() asks for it.
+ 	if (m_file != nullptr) {
+ 		m_file->close();
+ 		m_file = nullptr;
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
+index f80ae57..2db591e 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
+@@ -693,6 +693,19 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
+ 			}
+ 		}
+ 
++		// generals-ts: asked before everything below, as in Electronic Arts' code.
++#if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
++		//Kris: Patch 1.01 - November 5, 2003
++		//Prevent busy units (black lotus hacking from being moved by trying to place a building -- exploit).
++		if (rel == ALLIES)
++		{
++			if (them->testStatus(OBJECT_STATUS_IS_USING_ABILITY) || (them->getAI() && them->getAI()->isBusy()))
++			{
++				return LBC_OBJECTS_IN_THE_WAY;
++			}
++		}
++#endif
++
+ 		// ignore any kind of class of objects that we will "remove" for building
+ 		if( isRemovableForConstruction( them ) == TRUE )
+ 			continue;
+@@ -717,18 +730,6 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
+ 			return LBC_SHROUD;
+ #endif
+ 
+-#if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
+-		//Kris: Patch 1.01 - November 5, 2003
+-		//Prevent busy units (black lotus hacking from being moved by trying to place a building -- exploit).
+-		if (rel == ALLIES)
+-		{
+-			if (them->testStatus(OBJECT_STATUS_IS_USING_ABILITY) || (them->getAI() && them->getAI()->isBusy()))
+-			{
+-				return LBC_OBJECTS_IN_THE_WAY;
+-			}
+-		}
+-#endif
+-
+ 		// an immobile object may obstruct our building depending on flags.
+ 		if( them->isKindOf( KINDOF_IMMOBILE ) )
+ 		{
+@@ -880,7 +881,7 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
+ 
+ 		// an immobile object will obstruct our building no matter what team it's on
+ 		if ( them->isKindOf( KINDOF_IMMOBILE ) )	{
+-			Bool shrouded = builderObject && them->getShroudedStatus(builderObject->getControllingPlayer()->getPlayerIndex()) >= OBJECTSHROUD_FOGGED;
++			const Bool shrouded = FALSE; // generals-ts: Electronic Arts does not ask, and asking writes m_everSeenByPlayer.
+ 			/* Check for overlap of my exit rectangle to his geom info. */
+ 			if (checkMyExit && ThePartitionManager->geomCollidesWithGeom(them->getPosition(), hisBounds, them->getOrientation(),
+ 				&myExitPos, myGeom, angle)) {
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
+index 9817eaf..4507921 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
+@@ -160,7 +160,6 @@ static FunctionLexicon::TableEntry gameWinSystemTable[] =
+ 	{ NAMEKEY_INVALID, "ScoreScreenSystem",                  (void*)ScoreScreenSystem },
+ 	{ NAMEKEY_INVALID, "DownloadMenuSystem",                 (void*)DownloadMenuSystem },
+ 	// GeneralsX @feature fbraz3 14/10/2026 GeneralsX options menu window callbacks
+-	{ NAMEKEY_INVALID, "GeneralsXMenuSystem",                (void*)GeneralsXMenuSystem },
+ 
+ 	{ NAMEKEY_INVALID, nullptr,                              nullptr }
+ 
+@@ -235,7 +234,6 @@ static FunctionLexicon::TableEntry gameWinInputTable[] =
+ 
+ 	{ NAMEKEY_INVALID, "DownloadMenuInput",                 (void*)DownloadMenuInput },
+ 	// GeneralsX @feature fbraz3 14/10/2026 GeneralsX options menu input callback
+-	{ NAMEKEY_INVALID, "GeneralsXMenuInput",                 (void*)GeneralsXMenuInput },
+ 
+ 	{ NAMEKEY_INVALID, "IMECandidateWindowInput",           (void*)IMECandidateWindowInput },
+ 	{ NAMEKEY_INVALID, nullptr,                             nullptr }
+@@ -301,7 +299,6 @@ static FunctionLexicon::TableEntry winLayoutInitTable[] =
+ 	{ NAMEKEY_INVALID, "ScoreScreenInit",               (void*)ScoreScreenInit },
+ 	{ NAMEKEY_INVALID, "DownloadMenuInit",              (void*)DownloadMenuInit },
+ 	// GeneralsX @feature fbraz3 14/10/2026 GeneralsX options menu init callback
+-	{ NAMEKEY_INVALID, "GeneralsXMenuInit",                (void*)GeneralsXMenuInit },
+ 	{ NAMEKEY_INVALID, "DifficultySelectInit",          (void*)DifficultySelectInit },
+ 	{ NAMEKEY_INVALID, "PopupReplayInit",               (void*)PopupReplayInit },
+ 
+@@ -350,7 +347,6 @@ static FunctionLexicon::TableEntry winLayoutUpdateTable[] =
+ 	{ NAMEKEY_INVALID, "ScoreScreenUpdate",               (void*)ScoreScreenUpdate },
+ 	{ NAMEKEY_INVALID, "DownloadMenuUpdate",              (void*)DownloadMenuUpdate },
+ 	// GeneralsX @feature fbraz3 14/10/2026 GeneralsX options menu update callback
+-	{ NAMEKEY_INVALID, "GeneralsXMenuUpdate",                (void*)GeneralsXMenuUpdate },
+ 	{ NAMEKEY_INVALID, "PopupReplayUpdate",               (void*)PopupReplayUpdate },
+ 	{ NAMEKEY_INVALID, nullptr,                           nullptr }
+ 
+@@ -395,7 +391,6 @@ static FunctionLexicon::TableEntry winLayoutShutdownTable[] =
+ 	{ NAMEKEY_INVALID, "ScoreScreenShutdown",               (void*)ScoreScreenShutdown },
+ 	{ NAMEKEY_INVALID, "DownloadMenuShutdown",              (void*)DownloadMenuShutdown },
+ 	// GeneralsX @feature fbraz3 14/10/2026 GeneralsX options menu shutdown callback
+-	{ NAMEKEY_INVALID, "GeneralsXMenuShutdown",              (void*)GeneralsXMenuShutdown },
+ 	{ NAMEKEY_INVALID, "PopupReplayShutdown",               (void*)PopupReplayShutdown },
+ 	{ NAMEKEY_INVALID, nullptr,                             nullptr }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
+index 27029a0..0db08d2 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
+@@ -243,7 +243,7 @@ void ThingFactory::reset()
+ 
+ 	// TheSuperHackers @bugfix Caball009 25/12/2025 Avoid mismatches by making m_nextTemplateID unique for a single match instead of unique since game launch.
+ 	DEBUG_ASSERTCRASH(m_firstTemplate && m_firstTemplate->getTemplateID() == m_templateHashMap.size(), ("Template ID is unexpected after deleting overrides"));
+-	m_nextTemplateID = static_cast<UnsignedShort>(m_firstTemplate->getTemplateID() + 1);
++	// generals-ts: m_nextTemplateID counts on from game to game, as in Electronic Arts' code.
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
+index ff6b59c..4555a1e 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
+@@ -250,10 +250,7 @@ static void restartMissionMenu()
+ 			TheGameState->queueOfflineSimulationRate(simulationRate);
+ 
+ 		// Restore the original setup before the recorder writes the replay header in response to MSG_NEW_GAME.
+-		if (restartInfo)
+-		{
+-			restartInfo->restoreOriginalSetup();
+-		}
++		// generals-ts: not in Electronic Arts' code, which starts it with the slots as they were drawn and with seed 0.
+ 
+ 		// send a message to the logic for a new game
+ 		TheWritableGlobalData->m_pendingFile = mapName;
+@@ -267,7 +264,7 @@ static void restartMissionMenu()
+ 																																		rankPointsStartedWith)
+ 							);
+ 
+-		InitRandom(seed);
++		InitRandom(0);
+ 	}
+ 	//TheTransitionHandler->remove("QuitFull"); //KRISMORNESS ADD
+ 	//quitMenuLayout = nullptr; //KRISMORNESS ADD
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
+index 8f7df51..ac348b9 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
+@@ -479,8 +479,7 @@ void GameClient::reset()
+ 	// clear any drawable TOC we might have
+ 	m_drawableTOC.clear();
+ 
+-	// TheSuperHackers @fix Mauller 13/04/2025 Reset the drawable id so it does not keep growing over the lifetime of the game.
+-	m_nextDrawableID = (DrawableID)1;
++	// generals-ts: m_nextDrawableID counts on from game to game, as in Electronic Arts' code. Objects save these numbers.
+ 
+ }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
+index 42cdaae..43a21fd 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
+@@ -424,7 +424,9 @@ void CampaignManager::xfer( Xfer *xfer )
+ {
+ 
+ 	// version
+-	const XferVersion currentVersion = 7;
++	// generals-ts: Electronic Arts' version 5, as long as no computer player of GeneralsX's own is chosen
++	const XferVersion currentVersion = xfer->getXferMode() == XFER_LOAD ||
++		(TheChallengeGenerals && TheChallengeGenerals->getAIStrategyType() != GeneralsX::AI::AIStrategyType::Retail) ? 7 : 5;
+ 	XferVersion version = currentVersion;
+ 	xfer->xferVersion( &version, currentVersion );
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
+index e385ac1..79d4bc9 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
+@@ -3534,7 +3534,8 @@ void AIPlayer::xfer( Xfer *xfer )
+ {
+ 
+ 	// version
+-	XferVersion currentVersion = 5;
++	// generals-ts: Electronic Arts' version 1, as long as no computer player of GeneralsX's own is there
++	XferVersion currentVersion = m_aiStrategy || xfer->getXferMode() == XFER_LOAD ? 5 : 1;
+ 	XferVersion version = currentVersion;
+ 	xfer->xferVersion( &version, currentVersion );
+ 
+@@ -4011,7 +4012,7 @@ void WorkOrder::xfer( Xfer *xfer )
+ {
+ 
+ 	// version
+-	XferVersion currentVersion = 2;
++	XferVersion currentVersion = m_isScout || xfer->getXferMode() == XFER_LOAD ? 2 : 1; // generals-ts: as in AIPlayer::xfer
+ 	XferVersion version = currentVersion;
+ 	xfer->xferVersion( &version, currentVersion );
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
+index 975d3e2..32aaa52 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
+@@ -1212,7 +1212,7 @@ void AISkirmishPlayer::xfer( Xfer *xfer )
+ {
+ 
+ 	// version
+-	XferVersion currentVersion = 2;
++	XferVersion currentVersion = m_aiStrategy || xfer->getXferMode() == XFER_LOAD ? 2 : 1; // generals-ts: as in AIPlayer::xfer
+ 	XferVersion version = currentVersion;
+ 	xfer->xferVersion( &version, currentVersion );
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
+index fa1afbf..6d3b20e 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
+@@ -95,6 +95,9 @@ AutoHealBehavior::AutoHealBehavior( Thing *thing, const ModuleData* moduleData )
+ 	m_soonestHealFrame = 0;
+ 	m_stopped = false;
+ 
++	// generals-ts: made here and not in the first update, as in Electronic Arts' code. The object still stands at the origin.
++	createEmitters();
++
+ 	if (d->m_initiallyActive)
+ 	{
+ 		giveSelfUpgrade();
+@@ -179,10 +182,6 @@ UpdateSleepTime AutoHealBehavior::update()
+ 		return UPDATE_SLEEP_FOREVER;
+ 	}
+ 
+-	// TheSuperHackers @bugfix stephanmeesters 18/04/2026 Delay emitter creation until update, to ensure that the particle
+-	// systems are not created before ParticleManager has xfer-loaded.
+-	createEmitters();
+-
+ //DEBUG_LOG(("doing auto heal %d",TheGameLogic->getFrame()));
+ 
+ 	if( d->m_affectsWholePlayer )
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
+index 97648bb..f994147 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
+@@ -447,7 +447,7 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
+ 	if (recalcNumSegments)
+ 	{
+ 		Real flightDistance = flightCurve.getApproximateLength();
+-		m_flightPathSegments = (Int)WWMath::Ceil( WWMath::Div_Safe(flightDistance, m_flightPathSpeed, 1.0f) );
++		m_flightPathSegments = (Int)WWMath::Ceil( flightDistance / (m_flightPathSpeed > 0.0f ? m_flightPathSpeed : 1.0f) );
+ 	}
+ 
+ 	// TheSuperHackers @info The way flight paths are used requires at least two curve points.
+@@ -831,9 +831,6 @@ void DumbProjectileBehavior::loadPostProcess()
+ 	// extend base class
+ 	UpdateModule::loadPostProcess();
+ 
+-	if( m_flightPathSegments > 0 )
+-	{
+-		calcFlightPath( false );
+-	}
++	// generals-ts: Electronic Arts does not make the flight path anew, so a shell in flight detonates in its next update.
+ 
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
+index 121d9ee..5584527 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
+@@ -586,8 +586,7 @@ void FlightDeckBehavior::releaseSpace(ObjectID id)
+ 	{
+ 		if (it->m_objectInSpace == id)
+ 		{
+-			it->m_objectInSpace = INVALID_ID;
+-			break;
++			it->m_objectInSpace = INVALID_ID; // generals-ts: no break, as in Electronic Arts' code
+ 		}
+ 	}
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
+index cd917b4..f3cc8aa 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
+@@ -96,6 +96,9 @@ GrantStealthBehavior::GrantStealthBehavior( Thing *thing, const ModuleData* modu
+ 
+   m_currentScanRadius = d->m_startRadius;
+ 
++	// generals-ts: made here and not in the first update, as in Electronic Arts' code. The object still stands at the origin.
++	createEmitters();
++
+ 	setWakeFrame( getObject(), UPDATE_SLEEP_NONE );
+ }
+ 
+@@ -122,10 +125,6 @@ UpdateSleepTime GrantStealthBehavior::update()
+ 	if ( self->isEffectivelyDead())
+ 		return UPDATE_SLEEP_FOREVER;
+ 
+-	// TheSuperHackers @bugfix stephanmeesters 18/04/2026 Delay emitter creation until update, to ensure that the particle
+-	// systems are not created before ParticleManager has xfer-loaded.
+-	createEmitters();
+-
+ 	const GrantStealthBehaviorModuleData *d = getGrantStealthBehaviorModuleData();
+ 	// setup scan filters
+ 	PartitionFilterRelationship relationship( self, PartitionFilterRelationship::ALLOW_ALLIES );
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
+index ddcebf7..8965cd1 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
+@@ -322,7 +322,7 @@ void OverchargeBehavior::loadPostProcess()
+ 		Object* obj = getObject();
+ 		Player* player = obj->getControllingPlayer();
+ 
+-		if (player && !obj->isDisabled())
++		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
+ 		{
+ 			player->addPowerBonus(obj);
+ 		}
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
+index 8e5c38b..f667ac3 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
+@@ -409,7 +409,7 @@ void ParkingPlaceBehavior::calcPPInfo( ObjectID id, PPInfo *info )
+ 				{
+ 					info->runwayStart = info->runwayPrep;
+ 				}
+-				break;
++				// generals-ts: no break here, in releaseSpace and in transferRunwayReservationToNextInLineForTakeoff, as in Electronic Arts' code.
+ 			}
+ 		}
+ 	}
+@@ -431,7 +431,6 @@ void ParkingPlaceBehavior::releaseSpace(ObjectID id)
+ 			it->m_postponedRunwayReservationForTakeoff = false;
+ 			if (pu)
+ 				pu->setHoldDoorOpen(it->m_door, false);
+-			break;
+ 		}
+ 	}
+ 
+@@ -482,7 +481,6 @@ void ParkingPlaceBehavior::transferRunwayReservationToNextInLineForTakeoff(Objec
+ 				it->m_wasInLine = true;
+ 				it->m_nextInLineForTakeoff = INVALID_ID;
+ 			}
+-			break;
+ 		}
+ 	}
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
+index 3beaa24..bd6b89c 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
+@@ -175,7 +175,9 @@ Bool ConvertToHijackedVehicleCrateCollide::executeCrateBehavior( Object *other )
+ 	DozerAIInterface * dozerAI = targetAI->getDozerAIInterface();
+ 	if ( dozerAI )
+ 	{
+-		dozerAI->cancelAllTasks();
++		// generals-ts: one after the other, each with a reset of the machine, as in Electronic Arts' code
++		for( UnsignedInt task = DOZER_TASK_FIRST; task < DOZER_NUM_TASKS; ++task )
++			dozerAI->cancelTask( (DozerTask)task );
+ 	}
+ 
+ 	AudioEventRTS hijackEvent( "HijackDriver", obj->getID() );
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
+index 42173c7..4408f16 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
+@@ -1555,19 +1555,24 @@ void OpenContain::processDamageToContained(Real percentDamage)
+ 	// because causing damage to the occupants may remove some or all elements from the list
+ 	// while iterating over it, which may be unsafe.
+ 
++	// generals-ts: Electronic Arts takes the list of getContainedItemsList(), which a container may redirect to another one.
++	const ContainedItemsList *items = getContainedItemsList();
++	if (items == nullptr)
++		return;
++
+ 	constexpr const UnsignedInt smallContainerSize = 16;
+-	const size_t containCount = m_containList.size();
++	const size_t containCount = items->size();
+ 	if (containCount < smallContainerSize)
+ 	{
+ 		// GeneralsX @bugfix Bender 01/04/2026 Use copied element count to avoid invalid reads in non-assert builds.
+ 		Object* containCopy[smallContainerSize];
+-		std::copy(m_containList.begin(), m_containList.end(), containCopy);
++		std::copy(items->begin(), items->end(), containCopy);
+ 
+ 		processDamageToContainedInternal(containCopy, containCount, percentDamage);
+ 	}
+ 	else
+ 	{
+-		const std::vector<Object*> containCopy(m_containList.begin(), m_containList.end());
++		const std::vector<Object*> containCopy(items->begin(), items->end());
+ 
+ 		processDamageToContainedInternal(&containCopy[0], containCopy.size(), percentDamage);
+ 	}
+@@ -1959,8 +1964,7 @@ void OpenContain::loadPostProcess()
+ 	}
+ 
+ 	// turn the contained id list into actual object pointers in the contain list
+-	m_containListSize = 0;
+-	m_stealthUnitsContained = 0;
++	// generals-ts: Electronic Arts keeps the two counts of the saved game and puts all on its own list. The count of heroes is new here.
+ 	m_heroUnitsContained = 0;
+ 	Object *obj;
+ 	std::list<ObjectID>::const_iterator idIt;
+@@ -1980,7 +1984,9 @@ void OpenContain::loadPostProcess()
+ 		}
+ 
+ 		// put object on list
+-		addToContainList( obj );
++		m_containList.push_back( obj );
++		if( obj->isKindOf( KINDOF_HERO ) )
++			++m_heroUnitsContained;
+ 
+ 		// remove this object from the world if we need to
+ 		if( isEnclosingContainerFor( obj ) )
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
+index b49c372..aa69c35 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
+@@ -108,88 +108,8 @@ void OverlordContain::onObjectCreated()
+   OverlordContain::createPayload();
+ }
+ 
+-void OverlordContain::syncPortablePosition()
+-{
+-	Object* portable = (m_containListSize > 0) ? m_containList.front() : nullptr;
+-	if (portable && portable->isKindOf(KINDOF_PORTABLE_STRUCTURE))
+-	{
+-		// GeneralsX @bugfix copilot 19/04/2026 Keep Overlord portable structures spatially synced with the host tank.
+-		portable->setPosition(getObject()->getPosition());
+-		portable->setOrientation(getObject()->getOrientation());
+-	}
+-}
+-
+-UpdateSleepTime OverlordContain::update()
+-{
+-	syncPortablePosition();
+-	return TransportContain::update();
+-}
+-
+-void OverlordContain::containReactToTransformChange()
+-{
+-	// Let the base class run redeployOccupants() (bone-based placement).
+-	OpenContain::containReactToTransformChange();
+-	// GeneralsX @bugfix copilot 19/04/2026 Immediately correct portable position after transform;
+-	// bone queries return wrong world coords on POSIX, so override with the host tank's position.
+-	syncPortablePosition();
+-}
+-
+-// GeneralsX @bugfix copilot 19/04/2026 Prevent portable structures from ever exiting the Overlord.
+-// On Windows/VC6, DISABLED_HELD caused getCurLocomotor() to return null, blocking exit naturally.
+-// On POSIX the locomotor is still present even when HELD, so portables could exit when commanded
+-// (e.g., force-attack). Portables are permanent upgrades and must never leave the Overlord.
+-Bool OverlordContain::isSpecificRiderFreeToExit(Object* obj)
+-{
+-	if (obj && obj->isKindOf(KINDOF_PORTABLE_STRUCTURE))
+-		return FALSE;
+-	return TransportContain::isSpecificRiderFreeToExit(obj);
+-}
+-
+-// GeneralsX @bugfix copilot 19/04/2026 Block instant-exit path for portable structures.
+-// AIExitInstantlyState::onEnter() calls exitObjectViaDoor(obj, DOOR_1) directly, bypassing
+-// reserveDoorForExit and isSpecificRiderFreeToExit entirely. The Gatling Cannon enters
+-// AI_EXIT_INSTANTLY because it has attack weapons and its attack state machine transitions
+-// through CHASE_TARGET (ContinueState) -> EXIT_MACHINE_WITH_FAILURE -> AI_EXIT_INSTANTLY
+-// when force-attacking empty terrain. Propaganda Tower never hits this path (no weapons).
+-// GeneralsX @bugfix copilot 20/04/2026 Issue #95: redeployOccupants calls putObjAtNextFirePoint on
+-// PORTABLE_STRUCTURE riders which triggers Object::reactToTransformChange and destroys them.
+-// The portable position is managed exclusively by syncPortablePosition().
+-// Non-portable occupants (if any) are still redeployed via the parent.
+-void OverlordContain::redeployOccupants()
+-{
+-	// In practice the Overlord's own contain list only ever has a single portable upgrade,
+-	// so this is effectively a no-op — but guarded correctly for safety.
+-	bool hasNonPortable = false;
+-	const ContainedItemsList& list = getContainList();
+-	for (ContainedItemsList::const_iterator it = list.begin(); it != list.end(); ++it)
+-	{
+-		Object* obj = *it;
+-		if (obj && !obj->isKindOf(KINDOF_PORTABLE_STRUCTURE))
+-		{
+-			hasNonPortable = true;
+-			break;
+-		}
+-	}
+-	if (hasNonPortable)
+-		TransportContain::redeployOccupants();
+-	// Portables are repositioned by syncPortablePosition() called from containReactToTransformChange().
+-}
+-
+-void OverlordContain::exitObjectViaDoor(Object* exitObj, ExitDoorType exitDoor)
+-{
+-	if (exitObj && exitObj->isKindOf(KINDOF_PORTABLE_STRUCTURE))
+-		return;
+-	TransportContain::exitObjectViaDoor(exitObj, exitDoor);
+-}
+-
+-// GeneralsX @bugfix UnicodeApocalypse 12/09/2026 Without this, exit/evacuate silently no-ops.
+-ExitInterface* OverlordContain::getContainExitInterface()
+-{
+-	if( getRedirectedContain() == nullptr )
+-		return OpenContain::getContainExitInterface();
+-
+-	return getRedirectedContain()->getContainExitInterface();
+-}
++// generals-ts: Electronic Arts' class has no functions of its own here. The portable structure stands at the bone of the tank,
++// and passengers of a bunker leave through the tank.
+ 
+ //-------------------------------------------------------------------------------------------------
+ // ------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
+index 2e6d031..ce3964f 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
+@@ -82,14 +82,7 @@ GrantUpgradeCreate::~GrantUpgradeCreate()
+ //-------------------------------------------------------------------------------------------------
+ void GrantUpgradeCreate::onCreate()
+ {
+-	// GeneralsX @bugfix fbraz3 28/11/2026 Skip onCreate upgrade grants during savegame load;
+-	// player and object upgrades are restored by xfer, and running onCreate on temporary NeutralPlayer
+-	// objects triggers updateUpgradeModules on objects whose sleepy update index is -1 (#239).
+-	if( TheGameState != nullptr && TheGameState->isInLoadGame() )
+-	{
+-		return;
+-	}
+-
++	// generals-ts: Electronic Arts grants the upgrade also while a saved game is loaded, then to the neutral player.
+ 	ObjectStatusMaskType exemptStatus = getGrantUpgradeCreateModuleData()->m_exemptStatus;
+ 	ObjectStatusMaskType currentStatus = getObject()->getStatusBits();
+ 	if( exemptStatus.test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
+index ce57bd0..33dde27 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
+@@ -363,7 +363,8 @@ void TransitionDamageFX::onBodyDamageStateChange( const DamageInfo* damageInfo,
+ 			}
+ 
+ 			// do any object creation list for our new state
+-			if( damageSource && modData->m_OCL[ newState ][ i ].ocl )
++			// generals-ts: also without a source, as in Electronic Arts' code. The nuggets that need its position do nothing then.
++			if( modData->m_OCL[ newState ][ i ].ocl )
+ 			{
+ 
+ 				if( lastDamageInfo == nullptr ||
+@@ -373,7 +374,7 @@ void TransitionDamageFX::onBodyDamageStateChange( const DamageInfo* damageInfo,
+ 					pos = getLocalEffectPos( &modData->m_OCL[ newState ][ i ].locInfo, draw );
+ 					getObject()->convertBonePosToWorldPos( &pos, nullptr, &pos, nullptr );
+ 					ObjectCreationList::create( modData->m_OCL[ newState ][ i ].ocl,
+-																			getObject(), &pos, damageSource->getPosition(), INVALID_ANGLE );
++																			getObject(), &pos, damageSource ? damageSource->getPosition() : nullptr, INVALID_ANGLE );
+ 
+ 				}
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
+index ce85a63..2ec7f53 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
+@@ -131,7 +131,9 @@ GhostObjectManager::GhostObjectManager()
+ {
+ 	m_lockGhostObjects = FALSE;
+ 	m_saveLockGhostObjects = FALSE;
+-	m_trackAllPlayers = TheGlobalData->m_enablePlayerObserver;
++	// generals-ts: only for the local player, as in Electronic Arts' code. For all, the client writes m_everSeenByPlayer of every
++	// player with each picture. Without it nobody can watch another player, so rts::getObservedOrLocalPlayer() is the local one.
++	m_trackAllPlayers = FALSE;
+ 	m_localPlayer = 0;
+ }
+ 
+@@ -145,7 +147,9 @@ GhostObjectManager::~GhostObjectManager()
+ // ------------------------------------------------------------------------------------------------
+ void GhostObjectManager::reset()
+ {
+-	m_trackAllPlayers = TheGlobalData->m_enablePlayerObserver;
++	// generals-ts: only for the local player, as in Electronic Arts' code. For all, the client writes m_everSeenByPlayer of every
++	// player with each picture. Without it nobody can watch another player, so rts::getObservedOrLocalPlayer() is the local one.
++	m_trackAllPlayers = FALSE;
+ }
+ 
+ // ------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
+index 0cdf0dc..08115aa 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
+@@ -4219,6 +4219,20 @@ void Object::xfer( Xfer *xfer )
+ 	// private status
+ 	xfer->xferUnsignedByte( &m_privateStatus );
+ 
++	// OK, now that we have xferred our status bits, it's safe to set the team...
++	// generals-ts: before the disabled data, as in Electronic Arts' code, so a disabled power plant gives its power.
++	if( xfer->getXferMode() == XFER_LOAD )
++	{
++		Team *team = TheTeamFactory->findTeamByID( teamID );
++		if( team == nullptr )
++		{
++			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
++			throw SC_INVALID_DATA;
++		}
++		const Bool restoring = true;
++		setOrRestoreTeam( team, restoring );
++	}
++
+ 	// geometry info
+ 	xfer->xferSnapshot( &m_geometryInfo );
+ 
+@@ -4307,20 +4321,6 @@ void Object::xfer( Xfer *xfer )
+ 		xfer->xferUnsignedInt(&m_disabledTillFrame[DISABLED_SCRIPT_UNDERPOWERED]);
+ 	}
+ 
+-	// OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
+-	// TheSuperHackers @todo Refactor so that this code can be moved to loadPostProcess.
+-	if( xfer->getXferMode() == XFER_LOAD )
+-	{
+-		Team *team = TheTeamFactory->findTeamByID( teamID );
+-		if( team == nullptr )
+-		{
+-			DEBUG_CRASH(( "Object::xfer - Unable to load team" ));
+-			throw SC_INVALID_DATA;
+-		}
+-		const Bool restoring = true;
+-		setOrRestoreTeam( team, restoring );
+-	}
+-
+ 	// special model condition until
+ 	xfer->xferUnsignedInt( &m_smcUntil );
+ 
+@@ -5760,11 +5760,6 @@ void Object::doCommandButtonAtObject( const CommandButton *commandButton, Object
+ 				return;
+ 			case GUI_COMMAND_SPECIAL_POWER:
+ 			{
+-#if RETAIL_COMPATIBLE_CRC
+-				if (!obj)
+-					return;
+-#endif
+-
+ 				if( commandButton->getSpecialPowerTemplate() )
+ 				{
+ 					CommandOption commandOptions = (CommandOption)(commandButton->getOptions() | COMMAND_FIRED_BY_SCRIPT);
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
+index 3af4102..9303149 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
+@@ -1833,10 +1833,8 @@ void PartitionData::doCircleFill(
+ 	Int dec = 3 - 2*cellRadius;
+ 
+ #if RETAIL_COMPATIBLE_CRC
+-	// Cell coverage diverges at radii >= 240 between algorithms.
+-	Int end = cellRadius - 1;
+-	Int& endRef = (cellRadius < 240) ? y : end;
+-	for (Int x = 0; x <= endRef; ++x)
++	// generals-ts: Electronic Arts' loop. The two differ from a radius of 7 cells on.
++	for (Int x = 0; x < cellRadius; ++x)
+ #else
+ 	for (Int x = 0; x <= y; ++x)
+ #endif
+@@ -4535,7 +4533,7 @@ Int PartitionManager::iterateCellsBreadthFirst(const Coord3D *pos, CellBreadthFi
+ 		}
+ 
+ 		// bottom
+-		if (curY + 1 > 0) {
++		if (curY + 1 < m_cellCountY) { // generals-ts: Electronic Arts' code reads behind the last row here.
+ 			if (!bitField[(curY + 1) * m_cellCountX + curX]) {
+ 				bitField[(curY + 1) * m_cellCountX + curX] = true;
+ 				cellQ.push(&m_cells[(curY + 1) * m_cellCountX + curX]);
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
+index 2a96a9c..811a3e4 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
+@@ -776,6 +776,9 @@ void SpecialPowerModule::doSpecialPowerAtObject( Object *obj, UnsignedInt comman
+ 	//is the napalm strike. If we don't call this now, it's up to the update module to do so.
+ 	if( !getSpecialPowerModuleData()->m_updateModuleStartsAttack )
+ 	{
++		// generals-ts: Object::doCommandButtonAtObject lets a missing object through, as in Electronic Arts' code. Only here it would crash.
++		if( !obj )
++			return;
+ 		triggerSpecialPower( obj->getPosition() );
+ 	}
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
+index a1708d2..f51c3e5 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
+@@ -4769,6 +4769,20 @@ Bool AIUpdateInterface::hasFanaticism() const
+ // ------------------------------------------------------------------------------------------------
+ void AIUpdateInterface::evaluateMoraleBonus( Bool inHorde, Bool allowNationalism, HordeActionType type )
+ {
++	// generals-ts: Electronic Arts asks all HordeUpdates of the object, and AllowedNationalism only of those that are in a horde.
++	inHorde = FALSE;
++	allowNationalism = TRUE;
++	for( BehaviorModule** u = getObject()->getBehaviorModules(); *u; ++u )
++	{
++		HordeUpdateInterface *hui = (*u)->getHordeUpdateInterface();
++		if( hui && hui->isInHorde() )
++		{
++			inHorde = TRUE;
++			if( !hui->isAllowedNationalism() )
++				allowNationalism = FALSE;
++		}
++	}
++
+ #ifdef ALLOW_DEMORALIZE
+ 
+ 	// if we are demoralized, then we can not have horde and nationalism effects
+@@ -5176,10 +5190,11 @@ void AIUpdateInterface::xfer( Xfer *xfer )
+ 	xfer->xferAsciiString(&attackName);
+ 	if (xfer->getXferMode() == XFER_LOAD)
+ 	{
+-		// TheSuperHackers @bugfix elephancy 10/12/2026 Defer AttackPriorityInfo lookup to loadPostProcess
+-		// because CHUNK_GameLogic loads before CHUNK_ScriptEngine.
+-		m_xferAttackInfoName = attackName;
+-		m_attackInfo = nullptr;
++		// generals-ts: Electronic Arts looks it up here, before the script engine is loaded.
++		if (attackName.isNotEmpty())
++		{
++			m_attackInfo = TheScriptEngine->getAttackInfo(attackName);
++		}
+ 	}
+ 
+ 	xfer->xferInt(&m_waypointCount);
+@@ -5397,11 +5412,7 @@ void AIUpdateInterface::loadPostProcess()
+ 		}
+ 	}
+ 
+-	// TheSuperHackers @bugfix bobtista 11/10/2026 The pathfind queue is not saved, so queue the pending request again.
+-	if (m_waitingForPath && m_queueForPathFrame == 0)
+-	{
+-		TheAI->pathfinder()->queueForPath(getObject()->getID());
+-	}
++	// generals-ts: Electronic Arts does not queue a unit again that waited for its path.
+ 
+ }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
+index e8556a5..6261dca 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
+@@ -65,10 +65,8 @@ void AssistedTargetingUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
+ //-------------------------------------------------------------------------------------------------
+ AssistedTargetingUpdate::AssistedTargetingUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateModule( thing, moduleData )
+ {
+-	const AssistedTargetingUpdateModuleData* d = getAssistedTargetingUpdateModuleData();
+-
+-	m_laserFromAssisted = TheThingFactory->findTemplate(d->m_laserFromAssistedName);
+-	m_laserToTarget = TheThingFactory->findTemplate(d->m_laserToTargetName);
++	m_laserFromAssisted = nullptr;
++	m_laserToTarget = nullptr;
+ #if RTS_GENERALS || !RETAIL_COMPATIBLE_CRC
+ 	// TheSuperHackers @info Zero Hour needs the update to run once to avoid mismatches with retail.
+ 	setWakeFrame(getObject(), UPDATE_SLEEP_FOREVER);
+@@ -125,6 +123,9 @@ void AssistedTargetingUpdate::makeFeedbackLaser( const ThingTemplate *laserTempl
+ 	if( !laser )
+ 		return;
+ 
++	// Give it a good basis in reality to ensure it can draw when on screen.
++	laser->setPosition(from->getPosition());
++
+ 	Drawable *draw = laser->getDrawable();
+ 	static const NameKeyType key_LaserUpdate = NAMEKEY( "LaserUpdate" );
+ 	LaserUpdate *update = (LaserUpdate*)draw->findClientUpdateModule( key_LaserUpdate );
+@@ -134,9 +135,6 @@ void AssistedTargetingUpdate::makeFeedbackLaser( const ThingTemplate *laserTempl
+ 		return;
+ 	}
+ 
+-	// Give it a good basis in reality to ensure it can draw when on screen.
+-	laser->setPosition(from->getPosition());
+-
+ 	update->initLaser( getObject(), to, from->getPosition(), to->getPosition(), "" );
+ }
+ 
+@@ -144,6 +142,11 @@ void AssistedTargetingUpdate::makeFeedbackLaser( const ThingTemplate *laserTempl
+ //-------------------------------------------------------------------------------------------------
+ UpdateSleepTime AssistedTargetingUpdate::update()
+ {
++	// generals-ts: Electronic Arts looks them up here and not in the constructor, and takes the first name for both.
++	const AssistedTargetingUpdateModuleData *d = getAssistedTargetingUpdateModuleData();
++	m_laserFromAssisted = TheThingFactory->findTemplate( d->m_laserFromAssistedName );
++	m_laserToTarget = TheThingFactory->findTemplate( d->m_laserFromAssistedName );
++
+ 	return UPDATE_SLEEP_FOREVER;
+ }
+ 
+@@ -181,6 +184,10 @@ void AssistedTargetingUpdate::xfer( Xfer *xfer )
+ // ------------------------------------------------------------------------------------------------
+ void AssistedTargetingUpdate::loadPostProcess()
+ {
++	const AssistedTargetingUpdateModuleData *d = getAssistedTargetingUpdateModuleData();
++	m_laserFromAssisted = TheThingFactory->findTemplate( d->m_laserFromAssistedName );
++	m_laserToTarget = TheThingFactory->findTemplate( d->m_laserFromAssistedName );
++
+ 	// extend base class
+ 	UpdateModule::loadPostProcess();
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
+index 99561c7..6228da5 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
+@@ -622,7 +622,7 @@ void DockUpdate::xfer( Xfer *xfer )
+ 		// Vector of Bool gets packed as bitfield internally
+ 		Bool unpack = m_approachPositionReached[vectorIndex];
+ 		xfer->xferBool( &unpack );
+-		m_approachPositionReached[vectorIndex] = unpack;
++		// generals-ts: not written back, as in Electronic Arts' code
+ 	}
+ 
+ 	// active docker
+@@ -648,11 +648,7 @@ void DockUpdate::loadPostProcess()
+ 	// call base class
+ 	UpdateModule::loadPostProcess();
+ 
+-	// TheSuperHackers @bugfix bobtista 30/09/2026 Restore the unsaved approach bone count.
+-	if( m_positionsLoaded )
+-	{
+-		loadDockPositions();
+-	}
++	// generals-ts: Electronic Arts does not restore the unsaved approach bone count.
+ 
+ }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
+index c3f51b6..45b5730 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
+@@ -233,7 +233,7 @@ void FlammableUpdate::doAflameDamage()
+ 
+ 	DamageInfo info;
+ 	info.in.m_amount = data->m_aflameDamageAmount;
+-	info.in.m_sourceID = m_flameSource;
++	info.in.m_sourceID = getObject()->getID(); // generals-ts: always, as in Electronic Arts' code
+ 	info.in.m_damageType = DAMAGE_FLAME;
+ 	info.in.m_deathType = DEATH_BURNED;
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
+index e0be10a..47494da 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
+@@ -477,10 +477,10 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
+ 				break;
+ 			case LASERSTATUS_BORN:
+ 			{
+-				if( orbitalDecayStart <= now )
++				// generals-ts: here, in the next case and below nothing happens without the beam's drawable, as in Electronic Arts' code.
++				Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
++				if( beam && orbitalDecayStart <= now )
+ 				{
+-					Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
+-					if( beam )
+ 					{
+ 						//m_annihilationSound.setPosition( beam->getPosition() );
+ 						static NameKeyType nameKeyClientUpdate = NAMEKEY( "LaserUpdate" );
+@@ -497,19 +497,13 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
+ 			}
+ 			case LASERSTATUS_DECAYING:
+ 			{
+-				if( orbitalDeathFrame <= now )
++				Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
++				if( beam && orbitalDeathFrame <= now )
+ 				{
+ 					TheAudio->removeAudioEvent( m_annihilationSound.getPlayingHandle() );
+-					if ( m_orbitToTargetBeamID != INVALID_DRAWABLE_ID )
+-					{
+-						Drawable *beam = TheGameClient->findDrawableByID( m_orbitToTargetBeamID );
+-						if( beam )
+-						{
+-							//m_annihilationSound.setPosition( beam->getPosition() );
+-							TheGameClient->destroyDrawable( beam );
+-						}
+-						m_orbitToTargetBeamID = INVALID_DRAWABLE_ID;
+-					}
++					//m_annihilationSound.setPosition( beam->getPosition() );
++					TheGameClient->destroyDrawable( beam );
++					m_orbitToTargetBeamID = INVALID_DRAWABLE_ID;
+ 					m_orbitToTargetLaserRadius = LaserRadiusUpdate();
+ 					m_laserStatus = LASERSTATUS_DEAD;
+ 					m_startAttackFrame = 0;
+@@ -522,7 +516,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
+ 				break;
+ 		}
+ 
+-		const Bool isFiring = orbitalBirthFrame <= now && now < orbitalDeathFrame;
++		const Bool isFiring = TheGameClient->findDrawableByID( m_orbitToTargetBeamID ) && orbitalBirthFrame <= now && now <= orbitalDeathFrame;
+ 		if ( isFiring )
+ 		{
+ 
+@@ -649,7 +643,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
+ 
+ 			Real scorchRadius = 0.0f;
+ 			Real damageRadius = 0.0f;
+-			Real templateLaserRadius = 13.0f;
++			Real templateLaserRadius = 0.0f; // generals-ts: 0 without a LaserUpdate, as in Electronic Arts' code
+ 			Real visualLaserRadius = 0.0f;
+ 
+ 			//Reset the laser position
+@@ -713,7 +707,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
+ 
+ 				DamageInfo damageInfo;
+ 
+-				Real totalFiringSeconds = data->m_totalFiringFrames / static_cast<float>(LOGICFRAMES_PER_SECOND);
++				Real totalFiringSeconds = data->m_totalFiringFrames / LOGICFRAMES_PER_SECOND; // generals-ts: whole seconds, as in Electronic Arts' code
+ 				Real damagePerPulse = (Real)(totalFiringSeconds * data->m_damagePerSecond) / (Real)data->m_totalDamagePulses;
+ 
+ 				damageInfo.in.m_amount = damagePerPulse;
+@@ -1000,7 +994,8 @@ void ParticleUplinkCannonUpdate::createGroundToOrbitLaser( UnsignedInt growthFra
+ 	{
+ 		TheGameClient->destroyDrawable( beam );
+ 		// TheSuperHackers @fix helmutbuhler 19/04/2025 Invalidate the relevant drawable ID.
+-		m_groundToOrbitBeamID = INVALID_DRAWABLE_ID;
++		// generals-ts: the other beam's ID, which is Electronic Arts' mistake
++		m_orbitToTargetBeamID = INVALID_DRAWABLE_ID;
+ 	}
+ 
+ 	if( data->m_particleBeamLaserName.isNotEmpty() )
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
+index 3d6bff1..b2ef64a 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
+@@ -172,7 +172,7 @@ void PowerPlantUpgrade::loadPostProcess()
+ 		Object* obj = getObject();
+ 		Player* player = obj->getControllingPlayer();
+ 
+-		if (player && !obj->isDisabled())
++		if (player) // generals-ts: also for a disabled building, as in Electronic Arts' code
+ 		{
+ 			player->addPowerBonus(obj);
+ 		}
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
+index 010f5ba..7d0dd54 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
+@@ -73,8 +73,6 @@ void ReplaceObjectUpgrade::upgradeImplementation()
+ 	const ReplaceObjectUpgradeModuleData *data = getReplaceObjectUpgradeModuleData();
+ 	const ThingTemplate* replacementTemplate = TheThingFactory->findTemplate(data->m_replaceObjectName);
+ 
+-	Bool oldObjectSelected;
+-	Int oldObjectSquadNumber;
+ 	Matrix3D myMatrix;
+ 	Team* myTeam;
+ 
+@@ -90,10 +88,6 @@ void ReplaceObjectUpgrade::upgradeImplementation()
+ 			return;
+ 		}
+ 
+-		Drawable* selectedDrawable = TheInGameUI->getFirstSelectedDrawable();
+-		oldObjectSelected = selectedDrawable && selectedDrawable->getID() == me->getDrawable()->getID();
+-		oldObjectSquadNumber = me->getControllingPlayer()->getSquadNumberForObject(me);
+-
+ 		// Remove us first since occupation of cells is apparently not a refcount, but a flag.  If I don't remove, then the new
+ 		// thing will be placed, and then on deletion I will remove "his" marks.
+ 		TheAI->pathfinder()->removeObjectFromPathfindMap(me);
+@@ -118,24 +112,7 @@ void ReplaceObjectUpgrade::upgradeImplementation()
+ 	{
+ 		replacementObject->getControllingPlayer()->onStructureConstructionComplete(nullptr, replacementObject, FALSE);
+ 
+-		// TheSuperHackers @bugfix Stubbjax 26/05/2025 If the old object was selected, select the new one.
+-		if (oldObjectSelected)
+-		{
+-			GameMessage* msg = TheMessageStream->appendMessage(GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND);
+-			msg->appendBooleanArgument(TRUE);
+-			msg->appendObjectIDArgument(replacementObject->getID());
+-			TheInGameUI->selectDrawable(replacementObject->getDrawable());
+-		}
+-
+-		// TheSuperHackers @bugfix Stubbjax 26/05/2025 If the old object was grouped, group the new one.
+-		if (oldObjectSquadNumber != NO_HOTKEY_SQUAD)
+-		{
+-			if (replacementObject->isLocallyControlled())
+-			{
+-				GameMessage* msg = TheMessageStream->appendMessage((GameMessage::Type)(GameMessage::MSG_CREATE_TEAM0 + oldObjectSquadNumber));
+-				msg->appendObjectIDArgument(replacementObject->getID());
+-			}
+-		}
++		// generals-ts: Electronic Arts neither selects the new object nor puts it into the group of the old one.
+ 	}
+ }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
+index 1510d5e..0cebf5b 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
+@@ -922,7 +922,11 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
+ 
+ 		// TheSuperHackers @todo: Remove hardcoded KINDOF_MINE check and apply PlayFXWhenStealthed = Yes to the mine weapons instead.
+ 
+-		if (!sourceObj->isLogicallyVisible() &&									// if user watching cannot see us
++		// generals-ts: Electronic Arts' condition. An ally's effects stay hidden, and so make no particle system with an ID.
++		if (!sourceObj->isLocallyControlled() &&
++			sourceObj->testStatus(OBJECT_STATUS_STEALTHED) &&
++			!sourceObj->testStatus(OBJECT_STATUS_DETECTED) &&
++			!sourceObj->testStatus(OBJECT_STATUS_DISGUISED) &&
+ 			!sourceObj->isKindOf(KINDOF_MINE) &&								// and not a mine (which always do the FX, even if hidden)...
+ 			!isPlayFXWhenStealthed()													// and not a weapon marked to playwhenstealthed
+ 			)
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
+index 05a1619..5e2dce1 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
+@@ -240,9 +240,7 @@ void WeaponSet::xfer( Xfer *xfer )
+ 			if (tt == nullptr)
+ 				throw INI_INVALID_DATA;
+ 
+-			// TheSuperHackers @fix bobtista 27/01/2026 Use the same final override as Object.
+-			tt = static_cast<const ThingTemplate*>(tt->getFinalOverride());
+-
++			// generals-ts: Electronic Arts takes the set of the template itself, also when a map overrides it.
+ 			m_curWeaponTemplateSet = tt->findWeaponTemplateSet(wsFlags);
+ 			if (m_curWeaponTemplateSet == nullptr)
+ 				throw INI_INVALID_DATA;
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
+index 48c5431..cfdae32 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
+@@ -832,6 +832,14 @@ void ScriptActions::doOversizeTheTerrain(Int amount)
+ {
+ 	oversizeTheTerrain(amount);
+ 	TheTacticalView->forceRedraw();
++	// generals-ts: Electronic Arts scrolls there and back, and that ends a rotation begun by a script.
++	Coord2D offset;
++	offset.x = 0.0001f;
++	offset.y = 0.0001f;
++	TheTacticalView->scrollBy(&offset);
++	offset.x = -0.0001f;
++	offset.y = -0.0001f;
++	TheTacticalView->scrollBy(&offset);
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+@@ -3394,7 +3402,8 @@ void ScriptActions::doTeamGarrisonSpecificBuilding(const AsciiString& teamName,
+ 	}
+ 	PlayerMaskType player = theBuilding->getContain()->getPlayerWhoEntered();
+ 
+-	if (!theBuilding->isKindOf(KINDOF_STRUCTURE) || (player != 0 && player != theTeam->getControllingPlayer()->getPlayerMask())) {
++	// generals-ts: Electronic Arts' brackets. A container of the same player that is no structure is taken too.
++	if (!((theBuilding->isKindOf(KINDOF_STRUCTURE) && (player == 0)) || (player == theTeam->getControllingPlayer()->getPlayerMask()))) {
+ 		return;
+ 	}
+ 
+@@ -3559,7 +3568,8 @@ void ScriptActions::doUnitGarrisonSpecificBuilding(const AsciiString& unitName,
+ 	}
+ 	PlayerMaskType player = theBuilding->getContain()->getPlayerWhoEntered();
+ 
+-	if (!theBuilding->isKindOf(KINDOF_STRUCTURE) || (player != 0 && player != theUnit->getControllingPlayer()->getPlayerMask())) {
++	// generals-ts: Electronic Arts' brackets. A container of the same player that is no structure is taken too.
++	if (!((theBuilding->isKindOf(KINDOF_STRUCTURE) && (player == 0)) || (player == theUnit->getControllingPlayer()->getPlayerMask()))) {
+ 		return;
+ 	}
+ 
+@@ -4744,7 +4754,8 @@ void ScriptActions::doTeamRemoveAllOverrideRelations(const AsciiString& teamName
+ 	if (theTeam) {
+ 		// invalid ID is OK -- it removes all relationships
+ 		theTeam->removeOverrideTeamRelationship( TEAM_ID_INVALID );
+-		theTeam->removeOverridePlayerRelationship( PLAYER_INDEX_INVALID );
++		// generals-ts: Electronic Arts' code hands over NULL, which is player 0 and not all of them.
++		theTeam->removeOverridePlayerRelationship( 0 );
+ 	}
+ }
+ //-------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
+index ab34ddf..13e8f4d 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
+@@ -213,15 +213,16 @@ void VictoryConditions::update()
+ 				TheAudio->addAudioEvent(&leftGameSound);
+ 			}
+ 
+-			if (TheGameInfo)
++			// generals-ts: by the name, as in Electronic Arts' code, which gives the names of empty slots their numbers here.
++			for (Int idx = 0; idx < MAX_SLOTS; ++idx)
+ 			{
+-				const Int slotIndex = ThePlayerList->getSlotIndex(p->getPlayerIndex());
+-				GameSlot *slot = slotIndex >= 0 ? TheGameInfo->getSlot(slotIndex) : nullptr;
+-
+-				if (slot && slot->isAI())
++				AsciiString pName;
++				pName.format("player%d", idx);
++				if (p->getPlayerNameKey() == NAMEKEY(pName))
+ 				{
+-					DEBUG_LOG(("Marking AI player %s as defeated", TheNameKeyGenerator->keyToName(p->getPlayerNameKey()).str()));
+-					slot->setLastFrameInGame(TheGameLogic->getFrame());
++					GameSlot *slot = TheGameInfo ? TheGameInfo->getSlot(idx) : nullptr;
++					if (slot && slot->isAI())
++						slot->setLastFrameInGame(TheGameLogic->getFrame());
+ 				}
+ 			}
+ 
+@@ -284,15 +285,12 @@ Bool VictoryConditions::hasAchievedVictory(Player *player)
+ 	if (!m_singleAllianceRemaining)
+ 		return false;
+ 
++	// generals-ts: asked anew each time, as in Electronic Arts' code
+ 	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+ 	{
+-		if (player == m_players[i])
+-		{
+-			if (m_isVictorious[i])
+-				return true;
+-
+-			break;
+-		}
++		if (m_players[i] && !hasSinglePlayerBeenDefeated(m_players[i]) &&
++			(player == m_players[i] || areAllies(m_players[i], player)))
++			return true;
+ 	}
+ 
+ 	return false;
+@@ -304,21 +302,8 @@ Bool VictoryConditions::hasBeenDefeated(Player *player)
+ 	if (!player)
+ 		return false;
+ 
+-	if (!m_singleAllianceRemaining)
+-		return false;
+-
+-	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+-	{
+-		if (player == m_players[i])
+-		{
+-			if (m_isDefeated[i])
+-				return true;
+-
+-			break;
+-		}
+-	}
+-
+-	return false;
++	// generals-ts: Electronic Arts' rule: whoever has not won has lost
++	return m_singleAllianceRemaining && !hasAchievedVictory(player);
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+index db14cbe..38dc998 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+@@ -833,8 +833,7 @@ static void populateRandomSideAndColor( GameInfo *game )
+ 		Bool disallowLockedGenerals = TRUE;
+ 		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(ptTest->getName()) : nullptr;
+ 		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
+-		if (ptTest->getName().compareNoCase("FactionBossGeneral") == 0)
+-			startsLocked = TRUE;
++		// generals-ts: only ChallengeMode.ini locks a general, as in Electronic Arts' code.
+ 		if (disallowLockedGenerals && startsLocked)
+ 			continue;
+ 
+@@ -1407,20 +1406,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+ 		{
+ 			GameSlot *slot = TheGameInfo->getSlot(i);
+ 			if (!loadingSaveGame) {
+-				if (slot->hasSavedOriginalSetup())
+-				{
+-					DEBUG_ASSERTCRASH(m_gameMode == GAME_SKIRMISH || isChallengeCampaign, ("Expected GAME_SKIRMISH or Challenge but got %s", toString(m_gameMode)));
+-
+-					// TheSuperHackers @fix Caball009 19/03/2026 Random color, position and faction are based on the logical seed. For improved determinism,
+-					// restarted games now set the original values so that the games start with the exact same logical seed values as the first time.
+-					slot->setColor(slot->getOriginalColor());
+-					slot->setStartPos(slot->getOriginalStartPos());
+-					slot->setPlayerTemplate(slot->getOriginalPlayerTemplate());
+-				}
+-				else
+-				{
+-					slot->saveOriginalSetup();
+-				}
++				// generals-ts: a game that is started again keeps what was drawn for the first, as in Electronic Arts' code.
++				slot->saveOriginalSetup();
+ 			}
+ 
+ 			if (slot->isAI())
+@@ -1591,8 +1578,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+ 			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
+ //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
+ //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
+-			const Bool isLocalPlayer = slot->isHuman() && i == TheGameInfo->getLocalSlotNum();
+-			d.setBool(TheKey_multiplayerIsLocal, isLocalPlayer);
++			// generals-ts: the local player is found by his name, as in Electronic Arts' code.
++			const GameSlot *localGameSlot = TheGameInfo->getConstSlot(TheGameInfo->getLocalSlotNum());
++			d.setBool(TheKey_multiplayerIsLocal, slot->isHuman() && localGameSlot && slot->getName().compare(localGameSlot->getName()) == 0);
++			AsciiString slotNameAscii;
++			slotNameAscii.translate(slot->getName());
++			const Bool isLocalPlayer = slot->isHuman() && TheGameInfo->getSlotNum(slotNameAscii) == TheGameInfo->getLocalSlotNum();
+ 
+ /*
+ 			if (slot->getIP() == game->getLocalIP())
+@@ -1982,7 +1973,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+ 
+ 	// If forceFluffToProp == true, removable objects get created on client only. [7/14/2003]
+ 	// If static lod is HIGH, we don't do force fluff to client side only (create logic side props, more expensive. jba)
+-	Bool forceFluffToProp = TheGameLODManager->getStaticLODLevel() < STATIC_GAME_LOD_HIGH;
++	// generals-ts: not < as in GeneralsX. Electronic Arts makes props for STATIC_GAME_LOD_CUSTOM. VERY_HIGH is new and counts as HIGH.
++	Bool forceFluffToProp = TheGameLODManager->getStaticLODLevel() != STATIC_GAME_LOD_HIGH && TheGameLODManager->getStaticLODLevel() != STATIC_GAME_LOD_VERY_HIGH;
+ 	if (TheGameLODManager->getStaticLODLevel() == STATIC_GAME_LOD_CUSTOM &&
+ 			TheGlobalData->m_useShadowVolumes) {
+ 		// Custom LOD, and volumetric shadows turned on - very high detail.  So use logic props too. jba. [7/14/2003]
+@@ -2177,8 +2169,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+ 				Bool disallowLockedGenerals = TRUE;
+ 				const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(pt->getName()) : nullptr;
+ 				Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
+-				if (isInMultiplayerGame() && pt->getName().compareNoCase("FactionBossGeneral") == 0)
+-					startsLocked = TRUE;
++				// generals-ts: only ChallengeMode.ini locks a general, as in Electronic Arts' code.
+ 				if (disallowLockedGenerals && startsLocked)
+ 					continue;
+ 
+@@ -4067,9 +4058,17 @@ void GameLogic::update()
+ 	}
+ 
+ 	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
+-	TheFramePacer->setTimeFrozen(TheGameEngine->isTimeFrozen());
++	// generals-ts: Electronic Arts' rule. A network game freezes too, and the end of the game goes through.
++	Bool freezeTime = TheTacticalView && TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
++	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript();
++	if (freezeTime && TheCommandList->containsMessageOfType(GameMessage::MSG_CLEAR_GAME_DATA))
++	{
++		TheScriptEngine->forceUnfreezeTime();
++		freezeTime = FALSE;
++	}
++	TheFramePacer->setTimeFrozen(freezeTime);
+ 
+-	if (TheFramePacer->isTimeFrozen())
++	if (freezeTime)
+ 		return;
+ 
+ 	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
+@@ -5525,24 +5524,7 @@ void GameLogic::xfer( Xfer *xfer )
+ 
+ 		}
+ 
+-		// TheSuperHackers @fix bobtista 07/03/2026 Reverse object list after load.
+-		// Objects are prepended during creation, which reverses the saved order.
+-		// Version 11+ saves in reverse order so they load in the correct order.
+-		if ( version <= 10 )
+-		{
+-			Object *prev = nullptr;
+-			Object *current = m_objList;
+-			Object *next = nullptr;
+-			while ( current != nullptr )
+-			{
+-				next = current->getNextObject();
+-				current->friend_setNextObject( prev );
+-				current->friend_setPrevObject( next );
+-				prev = current;
+-				current = next;
+-			}
+-			m_objList = prev;
+-		}
++		// generals-ts: Electronic Arts leaves the list as loading made it, in the opposite order.
+ 
+ 	}
+ 
+diff --git a/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp b/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
+index 9bf3d62..e644779 100644
+--- a/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
++++ b/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
+@@ -663,7 +663,7 @@ float Animatable3DObjClass::Compute_Current_Frame(float *newDirection) const
+ 								//step backwards in animation by excess time
+ 								frame = numFrames * 2 - frame;
+ 								// If it is still too far out, reset
+-								if ( frame >= numFrames - 1 )
++								if ( frame >= numFrames ) // generals-ts: numFrames is one less than in Electronic Arts' code already
+ 									frame = numFrames;
+ 								direction = ModeAnim.animDirection * -1.0f;
+ 							}

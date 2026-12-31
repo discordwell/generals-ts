@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the judge's reference: Zero Hour from GeneralsX with the three patches, in the container that GeneralsX's own scripts make.
+# Builds the judge's reference: Zero Hour from GeneralsX with the four patches, in the container that GeneralsX's own scripts make.
 #
-#   tools/original/build.sh <clone of GeneralsX with the three patches applied> <clone of vcpkg, bootstrapped> [threads]
+#   tools/original/build.sh <clone of GeneralsX with the four patches applied> <clone of vcpkg, bootstrapped> [threads]
 #
 # The program is then <clone>/build/judge/GeneralsMD/GeneralsXZH.
 set -euo pipefail
