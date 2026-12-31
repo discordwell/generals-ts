@@ -19,6 +19,8 @@
 //   shot NAME         saves the picture as NAME.png
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures, and memory
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
+//   windows           the windows that can be seen, with their places and texts
+//   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
 //
@@ -45,6 +47,19 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   onMessage?: (text: string) => void
 }
 
+/** A window that can be seen, in pixels of the picture. */
+export interface WindowPlace {
+  name: string
+  x: number
+  y: number
+  width: number
+  height: number
+  isEnabled: boolean
+  text: string
+  /** How deep it lies in others. */
+  depth: number
+}
+
 export interface Game {
   readonly page: Page
   readonly worker: Worker
@@ -52,6 +67,7 @@ export interface Game {
   /** Waits until the logic stands at this frame or behind it. */
   until(frame: number): Promise<void>
   state(): Promise<string>
+  windows(): Promise<WindowPlace[]>
   times(): Promise<string>
   missing(): Promise<string[]>
   shot(file: string): Promise<void>
@@ -92,6 +108,26 @@ function describe(): string {
   const selected = G.TheInGameUI!.getAllSelectedDrawables().map(drawable => drawable.getTemplate()!.getName())
   if (selected.length > 0) lines.push(`selected: ${selected.join(', ')}`)
   return lines.join('\n')
+}
+
+/** In the order of the lists, the one in front first. Runs in the worker. */
+function listWindows(): WindowPlace[] {
+  type Window = import('../src/engine/all.ts').GameWindow
+  const places: WindowPlace[] = []
+  const walk = (first: Window | null, depth: number): void => {
+    for (let window = first; window; window = window.winGetNext()) {
+      if (window.winIsHidden()) continue
+      const [x, y, width, height] = [Engine.ref(0), Engine.ref(0), Engine.ref(0), Engine.ref(0)]
+      window.winGetScreenPosition(x, y)
+      window.winGetSize(width, height)
+      places.push({
+        name: window.winGetInstanceData()!.m_decoratedNameString, x: x.value, y: y.value, width: width.value, height: height.value, isEnabled: window.winGetEnabled(), text: window.winGetText(), depth,
+      })
+      walk(window.winGetChild(), depth + 1)
+    }
+  }
+  walk(Engine.G.TheWindowManager?.winGetWindowList() ?? null, 0)
+  return places
 }
 
 function describeTimes(): string {
@@ -148,6 +184,7 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
       while ((await frame()) < wanted) await sleep(50)
     },
     state: () => ask(describe),
+    windows: () => ask(listWindows),
     times: () => ask(describeTimes),
     missing: () => ask(() => [...missing]),
     shot: async file => void (await page.screenshot({ path: file })),
@@ -192,6 +229,16 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'wheel':
       await mouse.move(x, y)
       return mouse.wheel(0, x2 * 100)
+    case 'windows':
+      for (const { name, x, y, width, height, isEnabled, text, depth } of await game.windows()) {
+        console.log(`${'  '.repeat(depth)}${name || '(no name)'} ${x},${y} ${width}x${height}${isEnabled ? '' : ' disabled'}${text ? ` "${text.slice(0, 60)}"` : ''}`)
+      }
+      return
+    case 'press': {
+      const window = (await game.windows()).find(({ name }) => name === rest || name.endsWith(`:${rest}`))
+      if (window === undefined) throw new Error(`There is no window ${rest} to be seen.`)
+      return runStep(game, `click ${Math.round(window.x + window.width / 2)},${Math.round(window.y + window.height / 2)}`, out)
+    }
     case 'key': return keyboard.press(rest!, { delay: 60 })
     case 'type': return keyboard.type(rest!, { delay: 60 })
     case 'eval': return console.log(await game.worker.evaluate(code => String(new Function('Engine', 'G', `return (${code})`)(Engine, Engine.G)), rest!))

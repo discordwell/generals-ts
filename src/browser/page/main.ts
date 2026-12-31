@@ -153,6 +153,8 @@ function play(more: Partial<Start> = {}): void {
   addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
 
   const start: Start = { zeroHour: zeroHour!, generals: generals!, ...sizeOfPicture(), words: [], ...more }
+  canvas.width = start.width
+  canvas.height = start.height
   link.send('start', start)
   canvas.focus()
 }

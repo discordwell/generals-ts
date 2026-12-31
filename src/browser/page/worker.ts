@@ -94,7 +94,7 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
   G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
-  const argv = ['generals', '-win', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   focus(true)
   if (skirmish) {
