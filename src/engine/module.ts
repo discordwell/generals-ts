@@ -16,61 +16,142 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Module.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Module.h and Module.cpp. The four functions of UpgradeMuxData in Module.cpp stand with their class in upgrademodule.ts.
+//
+// The macros MAKE_STANDARD_MODULE_... are written out in each module: friend_newModuleInstance, friend_newModuleData and getModuleNameKey.
 
-import { Drawable, INI, MultiIniFieldParse, NameKeyType, Object, Player, Snapshot, StaticGameLODLevel, Thing, TimeOfDay, Xfer, untranslated } from './all.ts'
+import { AsDrawable, AsObject, type Drawable, type INI, type MultiIniFieldParse, NameKeyType, type Object, type Player, Snapshot, StaticGameLODLevel, type Thing, type TimeOfDay, type Xfer, ref } from './all.ts'
 
+/** Base class for data-read-from-INI for modules. */
 export class ModuleData extends Snapshot {
+  /** module tag key, unique among all modules for an object instance */
   m_moduleTagNameKey: NameKeyType = 0 as NameKeyType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('ModuleData::~ModuleData') }
-  setModuleTagNameKey(key: NameKeyType): void { return untranslated('ModuleData::setModuleTagNameKey') }
-  getModuleTagNameKey(): NameKeyType { return untranslated('ModuleData::getModuleTagNameKey') }
-  isAiModuleData(): boolean { return untranslated('ModuleData::isAiModuleData') }
-  getAsW3DModelDrawModuleData(): unknown { return untranslated('ModuleData::getAsW3DModelDrawModuleData') }
-  getAsW3DTreeDrawModuleData(): unknown { return untranslated('ModuleData::getAsW3DTreeDrawModuleData') }
-  getMinimumRequiredGameLOD(): StaticGameLODLevel { return untranslated('ModuleData::getMinimumRequiredGameLOD') }
-  static buildFieldParse(p: MultiIniFieldParse): void { return untranslated('ModuleData::buildFieldParse') }
-  override crc(xfer: Xfer | null): void { return untranslated('ModuleData::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ModuleData::xfer') }
-  override loadPostProcess(): void { return untranslated('ModuleData::loadPostProcess') }
+
+  setModuleTagNameKey(key: NameKeyType): void { this.m_moduleTagNameKey = key }
+  getModuleTagNameKey(): NameKeyType { return this.m_moduleTagNameKey }
+
+  isAiModuleData(): boolean { return false }
+
+  /** The C++ gives a W3DModelDrawModuleData. */
+  getAsW3DModelDrawModuleData(): ModuleData | null { return null }
+  /** The C++ gives a W3DTreeDrawModuleData. */
+  getAsW3DTreeDrawModuleData(): ModuleData | null { return null }
+  getMinimumRequiredGameLOD(): StaticGameLODLevel { return 0 as StaticGameLODLevel }
+
+  static buildFieldParse(p: MultiIniFieldParse): void {
+    // nothing
+  }
+
+  override crc(xfer: Xfer | null): void {}
+  override xfer(xfer: Xfer | null): void {}
+  override loadPostProcess(): void {}
 }
 
-export class Module extends Snapshot {
-  m_moduleData: ModuleData | null = null
-  constructor(moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('Module::Module') }
-  override destroy(): void { return untranslated('Module::~Module') }
-  static friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('Module::friend_newModuleData') }
-  getModuleNameKey(): NameKeyType { return untranslated('Module::getModuleNameKey = 0') }
-  getModuleTagNameKey(): NameKeyType { return untranslated('Module::getModuleTagNameKey') }
-  onObjectCreated(): void { return untranslated('Module::onObjectCreated') }
-  onDrawableBoundToObject(): void { return untranslated('Module::onDrawableBoundToObject') }
-  preloadAssets(timeOfDay: TimeOfDay): void { return untranslated('Module::preloadAssets') }
-  onDelete(): void { return untranslated('Module::onDelete') }
-  getModuleData(): ModuleData | null { return untranslated('Module::getModuleData') }
-  override crc(xfer: Xfer | null): void { return untranslated('Module::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('Module::xfer') }
-  override loadPostProcess(): void { return untranslated('Module::loadPostProcess') }
+/** Common interface for thing modules, we want a single common base class for all the modules (either object or drawable) so that we can use a single module factory. */
+export abstract class Module extends Snapshot {
+  m_moduleData: ModuleData | null
+
+  constructor(moduleData: ModuleData | null) {
+    super()
+    this.m_moduleData = moduleData
+  }
+
+  override destroy(): void { super.destroy() }
+
+  /** For a module without data of its own. It is only for use by ModuleFactory. */
+  static friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new ModuleData()
+    if (ini) ini.initFromINI(data, null) // this is just so that an "end" token is required
+    return data
+  }
+
+  /** Each module that can be made has its own. */
+  getModuleNameKey(): NameKeyType { throw new Error('Module::getModuleNameKey is pure virtual') }
+
+  getModuleTagNameKey(): NameKeyType { return this.getModuleData()!.getModuleTagNameKey() }
+
+  /** this is called after all the Modules for a given Thing are created; it allows Modules to resolve any inter-Module dependencies. */
+  onObjectCreated(): void {}
+
+  /** this is called whenever a drawable is bound to the object. drawable is NOT guaranteed to be non-null. */
+  onDrawableBoundToObject(): void {}
+
+  /** preload any assets we might have for this time of day */
+  preloadAssets(timeOfDay: TimeOfDay): void {}
+
+  /** onDelete() will be called on all modules contained by an object or drawable before the actual deletion of each of those modules happens */
+  onDelete(): void {}
+
+  getModuleData(): ModuleData | null { return this.m_moduleData }
+
+  override crc(xfer: Xfer | null): void {}
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+  }
+
+  override loadPostProcess(): void {}
 }
 
-export class ObjectModule extends Module {
-  m_object: Object | null = null
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof Module>)); untranslated('ObjectModule::ObjectModule') }
-  override destroy(): void { return untranslated('ObjectModule::~ObjectModule') }
-  onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('ObjectModule::onCapture') }
-  onDisabledEdge(nowDisabled: boolean): void { return untranslated('ObjectModule::onDisabledEdge') }
-  getObject(): Object | null { return untranslated('ObjectModule::getObject') }
-  override crc(xfer: Xfer | null): void { return untranslated('ObjectModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ObjectModule::xfer') }
-  override loadPostProcess(): void { return untranslated('ObjectModule::loadPostProcess') }
+/** Module interface specific for Objects. */
+export abstract class ObjectModule extends Module {
+  /** the object this module is a part of */
+  m_object: Object | null
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(moduleData)
+    if (!moduleData) throw new Error('INI_INVALID_DATA: module data may not be null')
+
+    this.m_object = AsObject(thing)
+  }
+
+  override destroy(): void { super.destroy() }
+
+  onCapture(oldOwner: Player | null, newOwner: Player | null): void {}
+  onDisabledEdge(nowDisabled: boolean): void {}
+
+  getObject(): Object | null { return this.m_object }
+
+  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void { super.loadPostProcess() }
 }
 
-export class DrawableModule extends Module {
-  m_drawable: Drawable | null = null
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof Module>)); untranslated('DrawableModule::DrawableModule') }
-  override destroy(): void { return untranslated('DrawableModule::~DrawableModule') }
-  getDrawable(): Drawable | null { return untranslated('DrawableModule::getDrawable') }
-  override crc(xfer: Xfer | null): void { return untranslated('DrawableModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DrawableModule::xfer') }
-  override loadPostProcess(): void { return untranslated('DrawableModule::loadPostProcess') }
+/** Module interface specific for Drawables. */
+export abstract class DrawableModule extends Module {
+  /** the drawable this module is a part of */
+  m_drawable: Drawable | null
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(moduleData)
+    if (!moduleData) throw new Error('INI_INVALID_DATA: module data may not be null')
+
+    this.m_drawable = AsDrawable(thing)
+  }
+
+  override destroy(): void { super.destroy() }
+
+  getDrawable(): Drawable | null { return this.m_drawable }
+
+  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void { super.loadPostProcess() }
 }

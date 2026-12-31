@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/UpgradeModule.h. Take this line away when the file is translated.
 
-import { BehaviorModule, BehaviorModuleData, FXList, type FieldParse, INI, ModuleData, MultiIniFieldParse, Object, Thing, UpgradeMaskType, Xfer, blank, mixin, untranslated } from './all.ts'
+import { BehaviorModule, BehaviorModuleData, FXList, type FieldParse, G, INI, ModuleData, MultiIniFieldParse, Object, Thing, UpgradeMaskType, Xfer, blank, mixin, stricmp, untranslated } from './all.ts'
 
 export class UpgradeModuleInterface {
   isAlreadyUpgraded(): boolean { return untranslated('UpgradeModuleInterface::isAlreadyUpgraded = 0') }
@@ -36,16 +36,67 @@ export class UpgradeMuxData {
   m_conflictingUpgradeNames: (string)[] = []
   m_removalUpgradeNames: (string)[] = []
   m_fxListUpgrade: FXList | null = null
-  m_activationMask: UpgradeMaskType = null as unknown as UpgradeMaskType
-  m_conflictingMask: UpgradeMaskType = null as unknown as UpgradeMaskType
+  m_activationMask: UpgradeMaskType = new UpgradeMaskType()
+  m_conflictingMask: UpgradeMaskType = new UpgradeMaskType()
   m_requiresAllTriggers: boolean = false
   constructor() {  }
   static getFieldParse(): readonly FieldParse<UpgradeMuxData>[] { return untranslated('UpgradeMuxData::getFieldParse') }
   requiresAllActivationUpgrades(): boolean { return untranslated('UpgradeMuxData::requiresAllActivationUpgrades') }
-  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { return untranslated('UpgradeMuxData::getUpgradeActivationMasks') }
-  performUpgradeFX(obj: Object | null): void { return untranslated('UpgradeMuxData::performUpgradeFX') }
-  muxDataProcessUpgradeRemoval(obj: Object | null): void { return untranslated('UpgradeMuxData::muxDataProcessUpgradeRemoval') }
-  isTriggeredBy(upgrade: string): boolean { return untranslated('UpgradeMuxData::isTriggeredBy') }
+  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void {
+    // already computed.
+    if (this.m_activationUpgradeNames.length !== 0 || this.m_conflictingUpgradeNames.length !== 0) {
+      this.m_activationMask.clear()
+      this.m_conflictingMask.clear()
+
+      for (const it of this.m_activationUpgradeNames) {
+        const theTemplate = G.TheUpgradeCenter!.findUpgrade(it)
+        if (!theTemplate) throw new Error(`INI_INVALID_DATA: An upgrade module references '${it}', which is not an Upgrade`)
+
+        this.m_activationMask.set_BitFlags(theTemplate.getUpgradeMask())
+      }
+
+      for (const it of this.m_conflictingUpgradeNames) {
+        const theTemplate = G.TheUpgradeCenter!.findUpgrade(it)
+        if (!theTemplate) throw new Error(`INI_INVALID_DATA: An upgrade module references '${it}', which is not an Upgrade`)
+        this.m_conflictingMask.set_BitFlags(theTemplate.getUpgradeMask())
+      }
+
+      // We set the trigger upgrade names with the activationUpgradeNames entries to be used later.
+      // We have to do this because the activationUpgradeNames are toasted just below.
+      this.m_triggerUpgradeNames = this.m_activationUpgradeNames
+
+      // Clear the names now that we've cached the values!
+      this.m_activationUpgradeNames = []
+      this.m_conflictingUpgradeNames = []
+    }
+    activation.assign(this.m_activationMask)
+    conflicting.assign(this.m_conflictingMask)
+  }
+
+  performUpgradeFX(obj: Object | null): void {
+    if (this.m_fxListUpgrade) {
+      FXList.doFXObj(this.m_fxListUpgrade, obj)
+    }
+  }
+
+  muxDataProcessUpgradeRemoval(obj: Object | null): void {
+    for (const it of this.m_removalUpgradeNames) {
+      const theTemplate = G.TheUpgradeCenter!.findUpgrade(it)
+      if (!theTemplate) throw new Error(`INI_INVALID_DATA: An upgrade module references '${it}', which is not an Upgrade`)
+
+      obj!.removeUpgrade(theTemplate)
+    }
+  }
+
+  isTriggeredBy(upgrade: string): boolean {
+    for (const trigger of this.m_triggerUpgradeNames) {
+      if (stricmp(trigger, upgrade) === 0) {
+        return true
+      }
+    }
+
+    return false
+  }
 }
 
 export class UpgradeMux extends UpgradeModuleInterface {

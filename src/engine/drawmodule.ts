@@ -16,80 +16,87 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/DrawModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DrawModule.h and DrawModule.cpp. Bones are given in lists whose elements the caller makes.
 
-import { Coord3D, DrawableModule, FXList, Matrix3D, ModelConditionFlags, ModuleData, ModuleType, RGBColor, type Ref, ShadowType, TerrainDecalType, Thing, WeaponSlotType, WhichTurretType, Xfer, untranslated } from './all.ts'
+import { type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType, type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref } from './all.ts'
 
-export class DrawModule extends DrawableModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DrawableModule>)); untranslated('DrawModule::DrawModule') }
-  override destroy(): void { return untranslated('DrawModule::~DrawModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('DrawModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DrawModule::xfer') }
-  override loadPostProcess(): void { return untranslated('DrawModule::loadPostProcess') }
-  static getModuleType(): ModuleType { return untranslated('DrawModule::getModuleType') }
-  static getInterfaceMask(): number { return untranslated('DrawModule::getInterfaceMask') }
-  doDrawModule(transformMtx: Matrix3D | null): void { return untranslated('DrawModule::doDrawModule = 0') }
-  setShadowsEnabled(enable: boolean): void { return untranslated('DrawModule::setShadowsEnabled = 0') }
-  releaseShadows(): void { return untranslated('DrawModule::releaseShadows = 0') }
-  allocateShadows(): void { return untranslated('DrawModule::allocateShadows = 0') }
-  setTerrainDecal(type: TerrainDecalType): void { return untranslated('DrawModule::setTerrainDecal') }
-  setTerrainDecalSize(x: number, y: number): void { return untranslated('DrawModule::setTerrainDecalSize') }
-  setTerrainDecalOpacity(o: number): void { return untranslated('DrawModule::setTerrainDecalOpacity') }
-  setFullyObscuredByShroud(fullyObscured: boolean): void { return untranslated('DrawModule::setFullyObscuredByShroud = 0') }
-  isVisible(): boolean { return untranslated('DrawModule::isVisible') }
-  reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void { return untranslated('DrawModule::reactToTransformChange = 0') }
-  reactToGeometryChange(): void { return untranslated('DrawModule::reactToGeometryChange = 0') }
-  isLaser(): boolean { return untranslated('DrawModule::isLaser') }
-  getObjectDrawInterface(): ObjectDrawInterface | null { return untranslated('DrawModule::getObjectDrawInterface') }
-  getDebrisDrawInterface(): DebrisDrawInterface | null { return untranslated('DrawModule::getDebrisDrawInterface') }
-  getTracerDrawInterface(): TracerDrawInterface | null { return untranslated('DrawModule::getTracerDrawInterface') }
-  getRopeDrawInterface(): RopeDrawInterface | null { return untranslated('DrawModule::getRopeDrawInterface') }
-  getLaserDrawInterface(): LaserDrawInterface | null { return untranslated('DrawModule::getLaserDrawInterface') }
+export abstract class DrawModule extends DrawableModule {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
+  override destroy(): void { super.destroy() }
+  override crc(xfer: Xfer | null): void { super.crc(xfer) }
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void { super.loadPostProcess() }
+  static getModuleType(): ModuleType { return ModuleType.MODULETYPE_DRAW }
+  static getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_DRAW }
+  abstract doDrawModule(transformMtx: Matrix3D | null): void
+  abstract setShadowsEnabled(enable: boolean): void
+  abstract releaseShadows(): void
+  abstract allocateShadows(): void
+  setTerrainDecal(type: TerrainDecalType): void {}
+  setTerrainDecalSize(x: number, y: number): void {}
+  setTerrainDecalOpacity(o: number): void {}
+  abstract setFullyObscuredByShroud(fullyObscured: boolean): void
+  isVisible(): boolean { return true }
+  abstract reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void
+  abstract reactToGeometryChange(): void
+  isLaser(): boolean { return false }
+  getObjectDrawInterface(): ObjectDrawInterface | null { return null }
+  getDebrisDrawInterface(): DebrisDrawInterface | null { return null }
+  getTracerDrawInterface(): TracerDrawInterface | null { return null }
+  getRopeDrawInterface(): RopeDrawInterface | null { return null }
+  getLaserDrawInterface(): LaserDrawInterface | null { return null }
 }
 
-export class DebrisDrawInterface {
-  setModelName(name: string, color: number, t: ShadowType): void { return untranslated('DebrisDrawInterface::setModelName = 0') }
-  setAnimNames(initial: string, flying: string, final: string, finalFX: FXList | null): void { return untranslated('DebrisDrawInterface::setAnimNames = 0') }
+export abstract class DebrisDrawInterface {
+  abstract setModelName(name: string, color: number, t: ShadowType): void
+  abstract setAnimNames(initial: string, flying: string, final: string, finalFX: FXList | null): void
 }
 
-export class TracerDrawInterface {
-  setTracerParms(speed: number, length: number, width: number, color: RGBColor, initialOpacity: number): void { return untranslated('TracerDrawInterface::setTracerParms = 0') }
+export abstract class TracerDrawInterface {
+  abstract setTracerParms(speed: number, length: number, width: number, color: RGBColor, initialOpacity: number): void
 }
 
-export class RopeDrawInterface {
-  initRopeParms(length: number, width: number, color: RGBColor, wobbleLen: number, wobbleAmp: number, wobbleRate: number): void { return untranslated('RopeDrawInterface::initRopeParms = 0') }
-  setRopeCurLen(length: number): void { return untranslated('RopeDrawInterface::setRopeCurLen = 0') }
-  setRopeSpeed(curSpeed: number, maxSpeed: number, accel: number): void { return untranslated('RopeDrawInterface::setRopeSpeed = 0') }
+export abstract class RopeDrawInterface {
+  abstract initRopeParms(length: number, width: number, color: RGBColor, wobbleLen: number, wobbleAmp: number, wobbleRate: number): void
+  abstract setRopeCurLen(length: number): void
+  abstract setRopeSpeed(curSpeed: number, maxSpeed: number, accel: number): void
 }
 
-export class LaserDrawInterface {
-  getLaserTemplateWidth(): number { return untranslated('LaserDrawInterface::getLaserTemplateWidth = 0') }
+export abstract class LaserDrawInterface {
+  abstract getLaserTemplateWidth(): number
 }
 
-export class ObjectDrawInterface {
-  clientOnly_getRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean { return untranslated('ObjectDrawInterface::clientOnly_getRenderObjInfo = 0') }
-  clientOnly_getRenderObjBoundBox(boundbox: unknown): boolean { return untranslated('ObjectDrawInterface::clientOnly_getRenderObjBoundBox = 0') }
-  clientOnly_getRenderObjBoneTransform(boneName: string, set_tm: Matrix3D | null): boolean { return untranslated('ObjectDrawInterface::clientOnly_getRenderObjBoneTransform = 0') }
-  getPristineBonePositionsForConditionState(condition: ModelConditionFlags, boneNamePrefix: string | null, startIndex: number, positions: Coord3D | null, transforms: Matrix3D | null, maxBones: number): number { return untranslated('ObjectDrawInterface::getPristineBonePositionsForConditionState = 0') }
-  getCurrentBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D | null, transforms: Matrix3D | null, maxBones: number): number { return untranslated('ObjectDrawInterface::getCurrentBonePositions = 0') }
-  getCurrentWorldspaceClientBonePositions(boneName: string | null, transform: Matrix3D): boolean { return untranslated('ObjectDrawInterface::getCurrentWorldspaceClientBonePositions = 0') }
-  getProjectileLaunchOffset(condition: ModelConditionFlags, wslot: WeaponSlotType, specificBarrelToUse: number, launchPos: Matrix3D | null, tur: WhichTurretType, turretRotPos: Coord3D | null, turretPitchPos: Coord3D | null): boolean { return untranslated('ObjectDrawInterface::getProjectileLaunchOffset = 0') }
-  updateProjectileClipStatus(shotsRemaining: number, maxShots: number, slot: WeaponSlotType): void { return untranslated('ObjectDrawInterface::updateProjectileClipStatus = 0') }
-  updateDrawModuleSupplyStatus(maxSupply: number, currentSupply: number): void { return untranslated('ObjectDrawInterface::updateDrawModuleSupplyStatus = 0') }
-  notifyDrawModuleDependencyCleared(): void { return untranslated('ObjectDrawInterface::notifyDrawModuleDependencyCleared = 0') }
-  setHidden(h: boolean): void { return untranslated('ObjectDrawInterface::setHidden = 0') }
-  replaceModelConditionState(a: ModelConditionFlags): void { return untranslated('ObjectDrawInterface::replaceModelConditionState = 0') }
-  replaceIndicatorColor(color: number): void { return untranslated('ObjectDrawInterface::replaceIndicatorColor = 0') }
-  handleWeaponFireFX(wslot: WeaponSlotType, specificBarrelToUse: number, fxl: FXList | null, weaponSpeed: number, victimPos: Coord3D | null, damageRadius: number): boolean { return untranslated('ObjectDrawInterface::handleWeaponFireFX = 0') }
-  getBarrelCount(wslot: WeaponSlotType): number { return untranslated('ObjectDrawInterface::getBarrelCount = 0') }
-  setSelectable(selectable: boolean): void { return untranslated('ObjectDrawInterface::setSelectable = 0') }
-  setAnimationLoopDuration(numFrames: number): void { return untranslated('ObjectDrawInterface::setAnimationLoopDuration = 0') }
-  setAnimationCompletionTime(numFrames: number): void { return untranslated('ObjectDrawInterface::setAnimationCompletionTime = 0') }
-  updateBonesForClientParticleSystems(): boolean { return untranslated('ObjectDrawInterface::updateBonesForClientParticleSystems = 0') }
-  setAnimationFrame(frame: number): void { return untranslated('ObjectDrawInterface::setAnimationFrame = 0') }
-  setPauseAnimation(pauseAnim: boolean): void { return untranslated('ObjectDrawInterface::setPauseAnimation = 0') }
-  updateSubObjects(): void { return untranslated('ObjectDrawInterface::updateSubObjects = 0') }
-  showSubObject(name: string, show: boolean): void { return untranslated('ObjectDrawInterface::showSubObject = 0') }
+export abstract class ObjectDrawInterface {
+  abstract clientOnly_getRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean
+  abstract clientOnly_getRenderObjBoundBox(boundbox: unknown): boolean
+  abstract clientOnly_getRenderObjBoneTransform(boneName: string, set_tm: Matrix3D | null): boolean
+  abstract getPristineBonePositionsForConditionState(condition: ModelConditionFlags, boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
+  abstract getCurrentBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
+  abstract getCurrentWorldspaceClientBonePositions(boneName: string | null, transform: Matrix3D): boolean
+  abstract getProjectileLaunchOffset(condition: ModelConditionFlags, wslot: WeaponSlotType, specificBarrelToUse: number, launchPos: Matrix3D | null, tur: WhichTurretType, turretRotPos: Coord3D | null, turretPitchPos: Coord3D | null): boolean
+  abstract updateProjectileClipStatus(shotsRemaining: number, maxShots: number, slot: WeaponSlotType): void
+  abstract updateDrawModuleSupplyStatus(maxSupply: number, currentSupply: number): void
+  abstract notifyDrawModuleDependencyCleared(): void
+  abstract setHidden(h: boolean): void
+  abstract replaceModelConditionState(a: ModelConditionFlags): void
+  abstract replaceIndicatorColor(color: number): void
+  abstract handleWeaponFireFX(wslot: WeaponSlotType, specificBarrelToUse: number, fxl: FXList | null, weaponSpeed: number, victimPos: Coord3D | null, damageRadius: number): boolean
+  abstract getBarrelCount(wslot: WeaponSlotType): number
+  abstract setSelectable(selectable: boolean): void
+  abstract setAnimationLoopDuration(numFrames: number): void
+  abstract setAnimationCompletionTime(numFrames: number): void
+  abstract updateBonesForClientParticleSystems(): boolean
+  abstract setAnimationFrame(frame: number): void
+  abstract setPauseAnimation(pauseAnim: boolean): void
+  abstract updateSubObjects(): void
+  abstract showSubObject(name: string, show: boolean): void
 }
 
 export class RenderCost {
@@ -98,17 +105,17 @@ export class RenderCost {
   m_skinMeshCount: number = 0
   m_boneCount: number = 0
   m_shadowDrawCount: number = 0
-  constructor() {  }
-  destroy(): void { return untranslated('RenderCost::~RenderCost') }
-  clear(): void { return untranslated('RenderCost::clear') }
-  addDrawCalls(count: number): void { return untranslated('RenderCost::addDrawCalls') }
-  addSortedMeshes(count: number): void { return untranslated('RenderCost::addSortedMeshes') }
-  addSkinMeshes(count: number): void { return untranslated('RenderCost::addSkinMeshes') }
-  addBones(count: number): void { return untranslated('RenderCost::addBones') }
-  addShadowDrawCalls(count: number): void { return untranslated('RenderCost::addShadowDrawCalls') }
-  getDrawCallCount(): number { return untranslated('RenderCost::getDrawCallCount') }
-  getSortedMeshCount(): number { return untranslated('RenderCost::getSortedMeshCount') }
-  getSkinMeshCount(): number { return untranslated('RenderCost::getSkinMeshCount') }
-  getBoneCount(): number { return untranslated('RenderCost::getBoneCount') }
-  getShadowDrawCount(): number { return untranslated('RenderCost::getShadowDrawCount') }
+  constructor() { this.clear() }
+  destroy(): void {}
+  clear(): void { this.m_drawCallCount = this.m_sortedMeshCount = this.m_boneCount = this.m_skinMeshCount = this.m_shadowDrawCount = 0 }
+  addDrawCalls(count: number): void { this.m_drawCallCount += count }
+  addSortedMeshes(count: number): void { this.m_sortedMeshCount += count }
+  addSkinMeshes(count: number): void { this.m_skinMeshCount += count }
+  addBones(count: number): void { this.m_boneCount += count }
+  addShadowDrawCalls(count: number): void { this.m_shadowDrawCount += count }
+  getDrawCallCount(): number { return this.m_drawCallCount }
+  getSortedMeshCount(): number { return this.m_sortedMeshCount }
+  getSkinMeshCount(): number { return this.m_skinMeshCount }
+  getBoneCount(): number { return this.m_boneCount }
+  getShadowDrawCount(): number { return this.m_shadowDrawCount }
 }

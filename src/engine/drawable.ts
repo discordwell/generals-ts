@@ -204,7 +204,7 @@ export class Drawable extends Thing implements Snapshot {
   isInstanceIdentity(): boolean { return untranslated('Drawable::isInstanceIdentity') }
   getInstanceScale(): number { return untranslated('Drawable::getInstanceScale') }
   setInstanceScale(value: number): void { return untranslated('Drawable::setInstanceScale') }
-  override getTransformMatrix(): Matrix3D | null { return untranslated('Drawable::getTransformMatrix') }
+  override getTransformMatrix(): Matrix3D { return untranslated('Drawable::getTransformMatrix') }
   draw(view: View | null): void { return untranslated('Drawable::draw') }
   updateDrawable(): void { return untranslated('Drawable::updateDrawable') }
   drawIconUI(): void { return untranslated('Drawable::drawIconUI') }
