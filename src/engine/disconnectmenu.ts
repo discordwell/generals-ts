@@ -23,7 +23,7 @@
 
 import {
   G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, HideDiplomacy,
-  HideInGameChat, HideQuitMenu, NAMEKEY, type WindowLayout, WindowMsgHandledType, format, trim,
+  HideInGameChat, HideQuitMenu, NAMEKEY, type WindowLayout, WindowMsgHandledType, trim,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -81,8 +81,6 @@ export class DisconnectMenu {
     const displayControl = windowOf('ListboxTextDisplay')
     if (displayControl) GadgetListBoxAddEntryText(displayControl, text, chatNormalColor, -1, -1)
   }
-
-  removePlayer(playerName: string): void { this.showChat(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), playerName)) }
 
   sendChat(text: string): void { G.TheLAN?.RequestChat(text) }
   quitGame(): void { G.TheLAN?.QuitGame() }

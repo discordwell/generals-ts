@@ -32,12 +32,13 @@ confirmations of TCP.
 
 - MULTIPLAYER, NETWORK in the main menu makes a room. Its link is the address of the page with a code behind it, and whoever opens it stands in the room at once. The window is the original's for a local network
   (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes another player is the host.
-- **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). Whoever has something else is named with `version` or `files`, and the game does not start.
+- **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
 - **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
 - **Watching:** who opens the link of a running game, or finds no open slot, watches with the original's bar for observers. The army "Observer" watches from a slot, as in the original.
 - **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
-  him. After the score screen the same room is open again.
+  him. Of a machine that is only too slow the page says it with a button in the corner, since the game goes on meanwhile. After the score screen the same room is open again.
+- **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
 - When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.
 
 ## In the engine
@@ -58,8 +59,7 @@ the original separates them for the most part. `isNetworkGame()` stands where it
 before each frame, whatever the client has drawn meanwhile. `node judge/netplay.ts <folder of the game> <map>` proves it: people who are invented give orders for all slots, sensible ones, spoilt ones and nonsense, and the stream is played by an engine for
 each player, one that watches, one that has played another game before, one with somebody at the windows and one with the least detail and no sound. The whole state of all of them has to be the same. With `--over 150/5/20` it goes over the real relay in
 invented time, 150 ms there and back, 5 of 100 packets lost, the line broken off for 20 seconds. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the
-whole state; with the sums of another machine also across processors. x86 and ARM came to the same games, by both sets of rules. What browsers may do in their own way is not used in the logic: no function of `Math` that is not exact, no
-dates, no language of the system, and lists of files are put into one order. In 18,000 frames of such games no number of the state was infinite or none at all (NaN), whose bits are not the same on every processor.
+whole state; with the sums of another machine also across processors.
 Before a game starts the room compares the program, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.
 

@@ -900,6 +900,10 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     this.addMessageText(format(text, ...args))
   }
 
+  messageColor(rgbColor: RGBColor | null, text: string, ...args: FormatArgument[]): void {
+    this.addMessageText(format(text, ...args), rgbColor)
+  }
+
   /**
    * Same as the unicode message method, but this takes an ascii string which is assumed
    * to me a string manager label

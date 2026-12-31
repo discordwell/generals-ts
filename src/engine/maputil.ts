@@ -102,6 +102,13 @@ export const MapUtilFile = {
   m_mapDY: 0,
 }
 
+/** What one machine has to have the same as another: the map, and the rules that lie beside it (GameLogic.loadMapINI). The original compares the map alone. Empty when it is not there. */
+export function sumOfMap(map: string): string {
+  const md = G.TheMapCache!.findMap(map)
+  const folder = map.slice(0, map.lastIndexOf('\\') + 1)
+  return md ? [md.m_CRC, ...['map.ini', 'solo.ini'].map(name => calcCRC('', folder + name))].map(sum => sum >>> 0).join(' ') : ''
+}
+
 function calcCRC(dirName: string, fname: string): number {
   const theCRC = new CRC()
   theCRC.clear()

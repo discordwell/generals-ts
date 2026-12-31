@@ -22,9 +22,10 @@
 // In the original the host keeps the settings and the others ask him for each change. Here the relay keeps them, and each player's machine makes the same game out of them.
 
 import {
-  AsciiStringToQuotedPrintable, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton, LANGameInfo,
-  LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RTS, RULES_COUNT, RULES_ORIGINAL, ScoreScreenFile, SlotState,
-  UnicodeStringToQuotedPrintable, atoi, format, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame, startsWithNoCase, strtoul, updateGameOptions,
+  AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
+  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, destroyLanMapSelectLayout, format, g_lanPlayerNameLength, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame,
+  startsWithNoCase, strtoul, sumOfMap, trim, updateGameOptions,
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
@@ -34,6 +35,8 @@ import { GAME, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 const PATIENCE = 1500
 /** The same while the map loads, which takes longer here than there. */
 const LOADING = 20_000
+/** So long the relay may take for its first answer. */
+const NO_ANSWER = 15_000
 
 const chatSystemColor = GameMakeColor(255, 255, 255, 255)
 
@@ -49,6 +52,11 @@ function stateOf({ kind, values }: Seat): SlotState {
 function numberOf(text: string | undefined, least: number, end: number): number {
   const value = atoi(text || '-1')
   return value >= least && value < end ? value : -1
+}
+
+/** The list of the slots in a recording has , : and ; between its parts, so the original's lobby allows none of them in a name. */
+function nameOf(text: string): string {
+  return trim(text.replace(/[,:;\p{Cc}]/gu, '')).slice(0, g_lanPlayerNameLength) || G.TheGameText!.fetch('GUI:Player')
 }
 
 export const LANRoomFile = {
@@ -74,7 +82,7 @@ export function sayWhyClosed(): void {
 export function enterRoom(code: string): void {
   if (!LANRoomFile.enter) return
   G.TheLAN?.destroy()
-  G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()))
+  G.TheLAN = new LANRoom(LANRoomFile.enter(code, nameOf(new LANPreferences().getUserName())))
 }
 
 /** What the room says of all players and of the game that they agree on. */
@@ -82,6 +90,7 @@ export class LANRoom {
   readonly m_lobby: Lobby
   readonly m_currentGame = new LANGameInfo()
   private m_room: Room | null = null
+  private readonly m_begunAt = Clock.timeGetTime()
   private m_isShown = false
   /** The map is there now. */
   private m_isStale = false
@@ -91,6 +100,8 @@ export class LANRoom {
   private m_offeredMap = ''
   private m_wantedMap = ''
   private m_isMapHere = false
+  /** Whether this machine has the map as the host has it. */
+  private m_hasMap = false
   /** The number of the game in this room that this machine has begun. */
   private m_begun = 0
   /** Since when nothing comes from the relay, or 0, and whether the player knows it. */
@@ -116,14 +127,17 @@ export class LANRoom {
 
   GetMyGame(): LANGameInfo { return this.m_currentGame }
   AmIHost(): boolean { return this.m_currentGame.amIHost() }
-  GetMyName(): string { return this.m_room ? this.mySeat()?.name ?? '' : '' }
+  GetMyName(): string { return this.m_room ? nameOf(this.mySeat()?.name ?? '') : '' }
 
   /** Each round of the engine, as LANAPI in the original. */
   update(): void {
     this.m_lobby.step()
     const { closed, room } = this.m_lobby
     if (closed) return this.OnClosed()
-    if (!room) return
+    if (!room) {
+      if (Clock.timeGetTime() - this.m_begunAt > NO_ANSWER) this.OnClosed('LAN:ErrorTimeout')
+      return
+    }
 
     const old = this.m_room
     this.m_room = room
@@ -139,7 +153,7 @@ export class LANRoom {
     this.lookAtLine()
     this.moveMap()
     const { setup } = this.m_lobby
-    if (room.phase !== 'room' && setup?.game === room.game && room.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.hasMap()) {
+    if (room.phase !== 'room' && setup?.game === room.game && room.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap) {
       this.m_begun = room.game
       this.OnGameStart(setup)
     }
@@ -160,8 +174,6 @@ export class LANRoom {
     this.m_hasSaidLost = isLost
   }
 
-  private hasMap(): boolean { return G.TheMapCache!.findMap(this.m_currentGame.getMap())?.m_CRC === this.m_currentGame.getMapCRC() }
-
   /** A map of the host's own goes to those who lack it. Its checksum is the name of the file. */
   private moveMap(): void {
     const { m_currentGame: game, m_lobby: lobby } = this
@@ -169,10 +181,13 @@ export class LANRoom {
     const map = game.getMap()
     const name = this.m_room!.values.get('mapCRC')
     if (!name || !packMap || !unpackMap || !startsWithNoCase(map, G.TheMapCache!.getUserMapDir())) return
-    if (this.hasMap()) {
+    if (this.m_hasMap) {
       if (!this.AmIHost() || name === this.m_offeredMap) return
       this.m_offeredMap = name
-      packMap(map).then(bytes => lobby.offer(name, bytes)).catch(console.warn)
+      packMap(map).then(bytes => lobby.offer(name, bytes)).catch(error => {
+        console.warn(error)
+        this.say(`${map.slice(map.lastIndexOf('\\') + 1)}: ${error instanceof RangeError ? 'too large' : 'not sent'}`)
+      })
     } else if (name !== this.m_wantedMap) {
       this.m_wantedMap = name
       this.m_isMapHere = false
@@ -201,7 +216,8 @@ export class LANRoom {
   RequestSlotState(slot: number, state: SlotState): void {
     if (this.m_room!.seats[slot]!.kind === 'player') this.m_lobby.tell({ kind: 'remove', place: slot })
     const level = Object.keys(levels).find(name => levels[name] === state)
-    this.m_lobby.tell({ kind: 'slot', slot, becomes: level ? 'computer' : state === SlotState.SLOT_OPEN ? 'open' : 'closed' })
+    // Another level leaves a computer its side, color, team and place.
+    if (!level || this.m_room!.seats[slot]!.kind !== 'computer') this.m_lobby.tell({ kind: 'slot', slot, becomes: level ? 'computer' : state === SlotState.SLOT_OPEN ? 'open' : 'closed' })
     if (level) this.m_lobby.tell({ kind: 'set', place: slot, name: 'level', value: level, as: 'choice' })
   }
 
@@ -222,7 +238,8 @@ export class LANRoom {
     else this.m_lobby.tell({ kind: 'ready', is: true })
   }
 
-  RequestNameChange(name: string): void {
+  RequestNameChange(text: string): void {
+    const name = nameOf(text)
     this.m_lobby.tell({ kind: 'rename', name })
     const pref = new LANPreferences()
     pref.set('UserName', UnicodeStringToQuotedPrintable(name))
@@ -256,6 +273,13 @@ export class LANRoom {
     G.TheShell!.pop()
   }
 
+  /** Those whose machines hold up the game, and whom this player has not asked to leave behind yet. The game goes on meanwhile, so no window opens for them. */
+  getSlow(): { slot: number; name: string }[] {
+    const { slow, seats, me } = this.m_room!
+    const mine = this.mySeat()
+    if (!mine || me >= SLOTS || mine.isOut) return []
+    return seats.filter(({ place }) => place < SLOTS && place !== me && ((slow & ~mine.without) >> place & 1) !== 0).map(({ place, name }) => ({ slot: place, name: nameOf(name) }))
+  }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
     const isAsked = this.mySeat()?.asksPause ?? false
@@ -284,7 +308,7 @@ export class LANRoom {
   RequestMap(map: string): void {
     const md = G.TheMapCache!.findMap(map)
     if (!md) return
-    this.RequestGameSetting('mapCRC', md.m_CRC)
+    this.RequestGameSetting('mapCRC', sumOfMap(map))
     this.RequestGameSetting('mapSize', md.m_filesize)
     this.RequestGameSetting('map', G.TheGameState!.realMapPathToPortableMapPath(map))
     // reset the start positions. Each player does it for himself.
@@ -296,13 +320,6 @@ export class LANRoom {
 
   OnGameJoin(): void {
     const { me } = this.m_room!
-    const name = this.GetMyName()
-    const others = this.m_room!.seats.filter(({ place }) => place !== me).map(({ name }) => name)
-    if (others.includes(name)) {
-      let count = 2
-      while (others.includes(`${name} ${count}`)) count++
-      this.m_lobby.tell({ kind: 'rename', name: `${name} ${count}` })
-    }
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
     this.tellFact(me, 'program', LANRoomFile.program)
     this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
@@ -311,10 +328,10 @@ export class LANRoom {
   }
 
   /** The room is gone, or there is none, or this player is no longer in it. */
-  OnClosed(): void {
+  OnClosed(reason = ''): void {
     const { closed } = this.m_lobby
     const wasShown = this.m_isShown
-    LANRoomFile.reason = closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'version' ? 'LAN:ErrorCRCMismatch' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone'
+    LANRoomFile.reason = reason || (closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'version' ? 'LAN:ErrorCRCMismatch' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone')
     if (this.m_currentGame.isGameInProgress()) {
       // Behind the game comes its score, and then the menu, which sees that the room is gone.
       if (!this.m_isOver && G.TheNetwork) this.QuitGame()
@@ -322,6 +339,7 @@ export class LANRoom {
       return
     }
     this.destroy()
+    destroyLanMapSelectLayout()
     if (LANGameOptionsMenuFile.parentLanGameOptions) {
       LANGameOptionsMenuFile.LANbuttonPushed = true
       G.TheShell!.pop()
@@ -336,21 +354,24 @@ export class LANRoom {
     game.m_hostSlot = host
     game.setLocalIP(me < SLOTS ? me + 1 : 0)
 
+    const map = G.TheGameState!.portableMapPathToRealMapPath(values.get('map') ?? '')
+    if (map !== game.getMap() && !G.TheMapCache!.findMap(map)) G.TheMapCache!.updateCache()
+    const places = G.TheMapCache!.findMap(map)?.m_numPlayers ?? MAX_SLOTS
     const templates = G.ThePlayerTemplateStore!.getPlayerTemplateCount()
     for (let i = 0; i < MAX_SLOTS; ++i) {
       const seat = seats[i]!
-      const { name, isReady, values } = seat
+      const { name, isReady, isHere, values } = seat
       const slot = new GameSlot()
-      slot.setState(stateOf(seat), name, i + 1)
+      slot.setState(stateOf(seat), nameOf(name), i + 1)
       if (slot.isOccupied()) {
         slot.setPlayerTemplate(numberOf(values.get('side'), PLAYERTEMPLATE_MIN, templates))
         if (slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) {
           slot.setColor(numberOf(values.get('color'), 0, G.TheMultiplayerSettings!.getNumColors()))
           slot.setTeamNumber(numberOf(values.get('team'), 0, MAX_SLOTS / 2))
-          slot.setStartPos(numberOf(values.get('start'), 0, MAX_SLOTS))
+          slot.setStartPos(numberOf(values.get('start'), 0, places))
         }
       }
-      if (isReady || i === host) slot.setAccept()
+      if ((isReady && isHere) || i === host) slot.setAccept()
       game.getSlot(i)!.set(slot)
     }
 
@@ -362,12 +383,11 @@ export class LANRoom {
       game.setSuperweaponRestriction(atoi(values.get('limit') ?? '0'))
     }
     game.setRules(Math.max(RULES_ORIGINAL, numberOf(values.get('rules'), RULES_ORIGINAL, RULES_COUNT)))
-    const map = G.TheGameState!.portableMapPathToRealMapPath(values.get('map') ?? '')
-    if (map !== game.getMap() && !G.TheMapCache!.findMap(map)) G.TheMapCache!.updateCache()
     game.setMap(map)
     game.setMapSize(strtoul(values.get('mapSize') ?? '0'))
-    game.setMapCRC(strtoul(values.get('mapCRC') ?? '0')) // Asks whether this player has the map.
-    for (let i = 0; i < MAX_SLOTS; ++i) if (i !== me) game.getSlot(i)!.setMapAvailability(seats[i]!.values.get('has') === values.get('mapCRC'))
+    game.setMapCRC(strtoul(values.get('mapCRC') ?? '0'))
+    this.m_hasMap = values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC')
+    for (let i = 0; i < MAX_SLOTS; ++i) game.getSlot(i)!.setMapAvailability(i === me ? this.m_hasMap : seats[i]!.values.get('has') === values.get('mapCRC'))
   }
 
   /** What differs from the host's: a word for the program, or for the files with the rules. */
@@ -380,36 +400,49 @@ export class LANRoom {
   /** Whether all play the same program with the same files. */
   isSame(): boolean { return this.m_room!.seats.every(seat => this.differenceOf(seat) === '') }
   sayDifferences(): void {
-    for (const seat of this.m_room!.seats) if (this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
+    for (const seat of this.m_room!.seats) if (this.differenceOf(seat) !== '') this.say(`${nameOf(seat.name)}: ${this.differenceOf(seat)}`)
+  }
+
+  /** Of two with the same name the one in the later place takes another. */
+  private keepNamesApart(): void {
+    const { me, seats } = this.m_room!
+    const name = this.GetMyName()
+    if (!seats.some(seat => seat.kind === 'player' && seat.place < me && nameOf(seat.name) === name)) return
+    const others = seats.map(({ name }) => nameOf(name))
+    const base = trim(name.replace(/ [0-9]+$/, '').slice(0, g_lanPlayerNameLength - 3))
+    let count = 2
+    while (others.includes(`${base} ${count}`)) count++
+    this.m_lobby.tell({ kind: 'rename', name: `${base} ${count}` })
   }
 
   OnGameOptions(old: Room | null = null): void {
     const { m_currentGame: game } = this
     const { seats, values, me, host, phase } = this.m_room!
     // How far somebody's line is changes all the time, and an open list of the menu would close.
-    const shown = JSON.stringify([me, host, phase, [...values], seats.map(({ place, kind, name, isReady, values }) => [place, kind, name, isReady, ...values])])
+    const shown = JSON.stringify([me, host, phase, [...values], seats.map(({ place, kind, name, isReady, isHere, values }) => [place, kind, name, isReady && isHere, ...values])])
     if (old && shown === this.m_shown && !this.m_isStale) return
     this.m_shown = shown
     this.fillGame(this.m_room!)
+    if (phase === 'room') this.keepNamesApart()
 
     // The places on another map are others.
     if (old?.values.has('map') && old.values.get('map') !== values.get('map') && me < SLOTS && this.mySeat()!.values.get('start')) this.RequestSole(me, 'start', -1)
-    if (me < SLOTS && values.has('mapCRC')) this.tellFact(me, 'has', game.getSlot(me)!.hasMap() ? values.get('mapCRC')! : '')
+    if (me < SLOTS && values.has('mapCRC')) this.tellFact(me, 'has', this.m_hasMap ? values.get('mapCRC')! : '')
     if (me < SLOTS && !this.mySeat()!.values.has('side')) {
       const pref = new LANPreferences()
       this.RequestChoice(me, 'side', pref.getPreferredFaction())
       this.RequestSole(me, 'color', pref.getPreferredColor())
     }
     const playersIn = (room: Room): number => room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS).length
-    const isReady = playersIn(old ?? this.m_room!) === playersIn(this.m_room!) && seats.every(({ kind, isReady, place }) => kind !== 'player' || isReady || place >= SLOTS || place === me)
-    if (this.m_gameStartTime !== 0 && !isReady) {
+    const isReady = playersIn(old ?? this.m_room!) === playersIn(this.m_room!) && seats.every(({ kind, isReady, isHere, place }) => kind !== 'player' || (isReady && isHere) || place >= SLOTS || place === me)
+    if (this.AmIHost() && phase === 'room' && !isReady) {
       this.ResetGameStartTimer()
-      LANEnableStartButton(true)
+      LANEnableStartButton(true) // Also when the relay did not begin, since somebody was no longer ready.
     }
     if (old) {
       for (const seat of seats) {
         const before = old.seats.find(({ place }) => place === seat.place)
-        if (seat.values.has('files') && !before?.values.has('files') && this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
+        if (seat.values.has('files') && !before?.values.has('files') && this.differenceOf(seat) !== '') this.say(`${nameOf(seat.name)}: ${this.differenceOf(seat)}`)
       }
       if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.say(G.TheGameText!.fetch('GUI:HostWantsToStart'))
       if (values.get('timer') && values.get('timer') !== old.values.get('timer')) this.OnGameStartTimer(atoi(values.get('timer')!))
@@ -466,15 +499,15 @@ export class LANRoom {
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
       menu.setPlayers(missing.map(({ place: slot, name }) => ({
-        slot, name, seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without & (1 << slot)).length, isVoted: ((this.mySeat()?.without ?? 0) & (1 << slot)) !== 0,
+        slot, name: nameOf(name), seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without & (1 << slot)).length, isVoted: ((this.mySeat()?.without ?? 0) & (1 << slot)) !== 0,
       })))
     }
 
     if (!old || old === this.m_room) return
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Paused' : 'Resumed')
-    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
+    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${nameOf(name)}: Pause?`)
     for (const { place, name, isOut } of seats) {
-      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
+      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), nameOf(name)))
     }
   }
 
@@ -491,6 +524,7 @@ export class LANRoom {
     const isInGame = this.m_currentGame.isGameInProgress()
     const chatWindow = !isInGame ? LANGameOptionsMenuFile.listboxChatWindowLanGame : G.TheShell!.isShellActive() ? ScoreScreenFile.listboxChatWindowScoreScreen : null
     if (chatWindow) GadgetListBoxSetItemData(chatWindow, -1, GadgetListBoxAddEntryText(chatWindow, message, color, -1, -1))
+    else if (G.TheDisconnectMenu?.isScreenVisible()) G.TheDisconnectMenu.showChat(message)
     else if (isInGame && G.TheGameLogic!.isInGame()) G.TheInGameUI!.message('%s', message)
   }
 
@@ -500,13 +534,27 @@ export class LANRoom {
     else if (event.kind === 'differs') this.say('Out of sync')
   }
 
-  OnChat(place: number, name: string, text: string): void {
+  OnChat(place: number, sender: string, text: string): void {
     const slot = this.m_currentGame.getSlot(place)
+    const name = nameOf(sender)
+    if (G.TheNetwork?.isInGame() && !G.TheShell!.isShellActive()) return this.OnChatInGame(place, `[${name}] ${text}`)
     if (slot?.isMuted()) return
     // Do the language filtering.
     const line = ref(text)
     G.TheLanguageFilter!.filterLine(line)
     const color = slot ? G.TheMultiplayerSettings!.getColor(slot.getColor())?.getColor() : undefined
     this.add(`[${name}] ${line.value}`, color ?? GameMakeColor(255, 255, 255, 255))
+  }
+
+  /** ConnectionManager::processChat. What somebody says who only looks on, or has lost and sees everything, is not for those who still play. */
+  private OnChatInGame(place: number, line: string): void {
+    const player = place < 0 ? null : G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${place}`))
+    if (player && G.ThePlayerList!.getLocalPlayer()!.isPlayerActive() && (!player.isPlayerActive() || this.m_currentGame.getConstSlot(place)!.isMuted())) return
+    if (!player || G.TheDisconnectMenu?.isScreenVisible()) return this.say(line)
+    const rgb = new RGBColor()
+    rgb.setFromInt(player.getPlayerColor())
+    G.TheInGameUI!.messageColor(rgb, '%s', line)
+    // feedback for received chat messages in-game
+    G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
   }
 }

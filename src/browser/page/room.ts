@@ -36,8 +36,11 @@ function seats(): Seat[] {
   }
 }
 
+/** Without HTTPS and not on this machine itself, as between two computers at home, a page has neither locks nor the clipboard. */
+const isPlain = !isSecureContext
+
 /** Holds a token for as long as the page is there. Two tabs of a browser are two players. */
-const hold = (token: string): Promise<boolean> => new Promise(resolve => void navigator.locks.request(LOCK + token, { ifAvailable: true }, lock => {
+const hold = async (token: string): Promise<boolean> => isPlain || new Promise(resolve => void navigator.locks.request(LOCK + token, { ifAvailable: true }, lock => {
   resolve(lock !== null)
   return lock === null ? undefined : new Promise(() => {})
 }))
@@ -46,7 +49,7 @@ const hold = (token: string): Promise<boolean> => new Promise(resolve => void na
 async function tokenFor(code: string): Promise<string> {
   const mine = sessionStorage.getItem('seat')
   const known = seats().filter(([of]) => code !== '' && of === code).map(([, token]) => token)
-  for (const token of [...known.filter(token => token === mine), ...known]) if (await hold(token)) return token
+  for (const token of [...known.filter(token => token === mine), ...(isPlain ? [] : known)]) if (await hold(token)) return token
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
   await hold(token)
   return token
@@ -73,12 +76,24 @@ export interface InRoom {
   /** So many seconds late is the game for those who watch it. */
   watch: number
   isHost: boolean
+  /** Whose machines hold up the game. */
+  slow: { slot: number; name: string }[]
+}
+
+function copyText(text: string): Promise<void> | void {
+  if (!isPlain) return navigator.clipboard.writeText(text)
+  const field = document.createElement('textarea')
+  field.value = text
+  document.body.append(field)
+  field.select()
+  document.execCommand('copy')
+  field.remove()
 }
 
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
 export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
-    await navigator.clipboard.writeText(location.href)
+    await copyText(location.href)
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()
@@ -91,13 +106,21 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   })
   const distance = document.createElement('span')
   const bar = document.createElement('progress')
-  copy.hidden = distance.hidden = bar.hidden = watch.hidden = true
-  corner.append(watch, distance, copy)
+  const slow = document.createElement('span')
+  copy.hidden = distance.hidden = bar.hidden = watch.hidden = slow.hidden = true
+  corner.append(watch, distance, copy, slow)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, isHost: false }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, isHost: false, slow: [] }
   link.on<InRoom>('room', async said => {
     const { code } = now
+    if (JSON.stringify(said.slow) !== JSON.stringify(now.slow)) {
+      slow.hidden = said.slow.length === 0
+      slow.replaceChildren(...said.slow.map(({ slot, name }) => button(`Go on without ${name}`, () => {
+        link.send('without', slot)
+        canvas.focus()
+      })))
+    }
     now = said
     copy.hidden = distance.hidden = watch.hidden = now.code === '' || now.isPlaying
     watch.value = String(now.watch)

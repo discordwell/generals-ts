@@ -79,6 +79,8 @@ export const LANGameOptionsMenuFile = {
   localSlot: -1,
   hostSlot: -1,
   myName: '',
+  /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
+  isAI: new Array<boolean>(MAX_SLOTS).fill(false),
 }
 const file = LANGameOptionsMenuFile
 
@@ -294,6 +296,11 @@ export function lanUpdateSlotList(): void {
   if (!AreSlotListUpdatesEnabled() || file.s_isIniting || !file.parentLanGameOptions) return
   const myGame = G.TheLAN!.GetMyGame()
   if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum() || file.myName !== G.TheLAN!.GetMyName()) layOutControls()
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const isAI = myGame.getSlot(i)!.isAI()
+    if (isAI !== file.isAI[i]) PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, myGame, !isAI)
+    file.isAI[i] = isAI
+  }
   UpdateSlotList(myGame, file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
   updateMapStartSpots(myGame, file.buttonMapStartPosition)
   if (!G.TheLAN!.isOpen()) disableControls()
@@ -349,6 +356,7 @@ function InitLanGameGadgets(): void {
     file.comboBoxPlayerTemplateID[i] = key(`ComboBoxPlayerTemplate${i}`)
     file.comboBoxPlayerTemplate[i] = find(file.comboBoxPlayerTemplateID[i]!)
     PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, myGame, true)
+    file.isAI[i] = false
 
     // add tooltips to the player template combobox and listbox. Generals has no texts for them.
     if (!RTS.GENERALS) {

@@ -24,6 +24,7 @@ import {
   G, GadgetGameMessage, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, MAX_SLOTS, NAMEKEY, type Ref, Relationship,
   WindowMsgHandledType, ref, trim,
 } from './all.ts'
+import { TO_WATCHERS } from '../net/protocol.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -94,10 +95,10 @@ export function IsInGameChatActive(): boolean {
   return file.chatWindow !== null && !file.chatWindow.winIsHidden()
 }
 
-/** The slots that a line of this kind goes to. */
+/** The slots that a line of this kind goes to, and those who watch without one. */
 function slotsOf(chatType: InGameChatType): number {
   const localPlayer = G.ThePlayerList!.getLocalPlayer()
-  let playerMask = 0
+  let playerMask = chatType === INGAME_CHAT_EVERYONE ? TO_WATCHERS : 0
   for (let i = 0; i < MAX_SLOTS; ++i) {
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))
     if (!player || !localPlayer) continue
