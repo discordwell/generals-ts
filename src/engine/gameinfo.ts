@@ -574,7 +574,7 @@ export class GameInfo {
 
   /** Set the random seed for the game */
   setSeed(seed: number): void {
-    this.m_seed = seed
+    this.m_seed = seed | 0
   }
   getSeed(): number { return this.m_seed }
 
