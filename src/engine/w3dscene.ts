@@ -491,6 +491,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       DoParticles(rinfo) // queue up particles for rendering.
     }
     SortingRendererClass.Flush() // draw sorted translucent polys like particles.
+    if (regular) Crate.rows?.turn(Stage.EFFECTS)
     TheDX8MeshRenderer.Clear_Pending_Delete_Lists()
   }
 

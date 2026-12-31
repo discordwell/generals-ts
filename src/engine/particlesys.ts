@@ -189,6 +189,8 @@ const EMITTER_POS = 23
 /** The frame of the next key, 0 behind the last. So a picture seldom needs the keys, which lie farther away in memory. */
 const ALPHA_FRAME = 26
 const COLOR_FRAME = 27
+/** Not in the C++: place and size when it was handed over for a picture the last time, or was born (src/browser/effectrows.ts) */
+const SHOWN = 28
 /** value and frame */
 const ALPHA_KEY = 32
 /** red, green, blue and frame */
@@ -196,7 +198,7 @@ const COLOR_KEY = ALPHA_KEY + 2 * MAX_KEYFRAMES
 const ROW = COLOR_KEY + 4 * MAX_KEYFRAMES
 
 /** The rows of all particles. Particle.m_row says where one begins. */
-export const ParticleRows = { f32: new Float32Array(1024 * ROW), POS, ANGLE_Z, SIZE, ALPHA, COLOR }
+export const ParticleRows = { f32: new Float32Array(1024 * ROW), POS, ANGLE_Z, ANGULAR_RATE_Z, SIZE, ALPHA, COLOR, SHOWN }
 const freeRows: number[] = []
 let usedRows = 0
 function takeRow(): number {
@@ -314,6 +316,8 @@ export class Particle extends Snapshot {
     f32[row + SIZE_RATE_DAMPING] = info.m_sizeRateDamping
     f32[row + COLOR_SCALE] = info.m_colorScale
     f32[row + WIND_RANDOMNESS] = info.m_windRandomness
+    putCoord3D(row + SHOWN, info.m_pos)
+    f32[row + SHOWN + 3] = info.m_size
     this.m_lifetime = info.m_lifetime
     this.m_particleUpTowardsEmitter = info.m_particleUpTowardsEmitter
     for (let i = 0, alpha = row + ALPHA_KEY, color = row + COLOR_KEY; i < MAX_KEYFRAMES; i++, alpha += 2, color += 4) {

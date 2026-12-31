@@ -1,13 +1,14 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, ObjectShroudStatus, ref, type RenderObjClass, type Rows, type RTS3DScene,
-  ShaderClass, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
+  Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref, type RenderObjClass, type Rows, type RTS3DScene,
+  type SegmentedLineClass, ShaderClass, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { MARK, RowWriter, SET, type Shown, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
+import { EffectRows } from './effectrows.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
 const SHROUD = 0xffffffff
@@ -15,10 +16,14 @@ const SHROUD = 0xffffffff
 const [inner, outer] = [ref(0), ref(0)]
 const colour = new Vector3(), ambient = new Vector3(), place = new Vector3()
 
+/** What water mirrors is drawn by the engine itself. */
+const isMirror = (): boolean => ShaderClass.Is_Backface_Culling_Inverted()
+
 export class CrateRows implements Rows {
   readonly tape: Recorder
   readonly models: CrateModels
   private readonly writer: RowWriter
+  private readonly effects: EffectRows
   private scene: RTS3DScene | null = null
   private readonly taken: RenderObjClass[] = []
   private readonly animations: number[] = []
@@ -42,11 +47,13 @@ export class CrateRows implements Rows {
       addSkin: (number, layers, filters) => this.addSkin(number, layers, filters),
     })
     this.writer = new RowWriter(this.models)
+    this.effects = new EffectRows((number, texture) => tape.tellSkin(number, [LINEAR, LINEAR, CLAMP, CLAMP], true, [recordedOf(texture)!]))
   }
 
   begin(scene: RTS3DScene): void {
     this.scene = scene
     this.taken.length = 0
+    this.effects.begin()
   }
 
   takes(robj: RenderObjClass, draw: Drawable | null): boolean {
@@ -60,7 +67,7 @@ export class CrateRows implements Rows {
 
   write(): void {
     const { taken, writer, tape, models } = this
-    if (taken.length === 0 || ShaderClass.Is_Backface_Culling_Inverted()) return
+    if (taken.length === 0 || isMirror()) return
     taken.sort((a, b) => a.Get_Number() - b.Get_Number())
     const player = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     writer.begin()
@@ -109,8 +116,15 @@ export class CrateRows implements Rows {
     })
   }
 
+  particles(systems: readonly ParticleSystem[], isInSight: (row: number) => boolean): { all: number; field: number } | null { return isMirror() ? null : this.effects.particles(systems, isInSight) }
+  line(line: SegmentedLineClass | Line3DClass): boolean { return !isMirror() && this.effects.line(line) }
+
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
-    if (stage === Stage.GROUND || this.taken.length === 0 || ShaderClass.Is_Backface_Culling_Inverted()) return // It has no part in what water mirrors.
+    if (isMirror()) return
+    if (stage === Stage.EFFECTS) {
+      if (this.effects.isEmpty) return
+      this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
+    } else if (stage === Stage.GROUND || this.taken.length === 0) return
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
 

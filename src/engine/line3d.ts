@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: line3d.h and line3d.cpp.
 
 import {
-  type AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, Matrix3D,
+  Crate, type AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, Matrix3D,
   RenderObjClass, RenderObjClass_CLASSID_LINE3D, ShaderClass, type SphereClass, Vector3, Vector4, VertexFormatXYZNDUV2, VertexMaterialClass,
   VertexMaterialClass_PresetType, WW3D, dynamic_fvf_type, type RenderInfoClass,
 } from './all.ts'
@@ -77,7 +77,7 @@ export class Line3DClass extends RenderObjClass {
   override Get_Num_Polys(): number { return 12 }
 
   Render(_rinfo: RenderInfoClass): void {
-    if (!this.Is_Not_Hidden_At_All()) return
+    if (!this.Is_Not_Hidden_At_All() || Crate.rows?.line(this)) return
 
     // If static sort lists are enabled and this mesh has a sort level, put it on the list instead of rendering it.
     const sort_level = this.Get_Sort_Level()

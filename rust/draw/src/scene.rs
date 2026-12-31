@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::effects::Effects;
 use crate::enhance::Enhance;
 use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
@@ -155,6 +156,7 @@ pub struct Scene {
     pub ground: Option<Ground>,
     pub shadows: Shadows,
     pub enhance: Enhance,
+    pub effects: Effects,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -198,6 +200,8 @@ pub enum Part {
     Shadows,
     /// The levels that a file asks for, units that can be seen through, and at last glass, lamps and flames from the back to the front
     Glass,
+    /// What burns, smokes and shines
+    Effects,
 }
 
 impl Scene {
@@ -227,6 +231,7 @@ impl Scene {
             ground: None,
             shadows: Shadows::None,
             enhance: Enhance::default(),
+            effects: Effects::default(),
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
@@ -311,6 +316,11 @@ impl Scene {
         }
     }
 
+    /// None if the block is none of effects.rs.
+    pub fn take_effects(&mut self, block: &[u32]) -> Option<()> {
+        self.effects.take(block, &self.skins)
+    }
+
     /// None if the words break off.
     pub fn set_ground(&mut self, words: &[u32]) -> Option<()> {
         self.ground = Some(Ground::read(&mut Words(words))?);
@@ -364,7 +374,7 @@ impl Scene {
         self.baked.truncate(count);
     }
 
-    /// Draws the ground and all units into the canvas, which is clear.
+    /// Draws the ground, all units and the effects into the canvas, which is clear.
     pub fn draw(&mut self, view: &View) {
         self.begin(view);
         self.draw_part(Part::Ground, 0);
@@ -375,6 +385,7 @@ impl Scene {
             shadow::end_volumes(self.cover.get_or_insert_with(shadow::cover));
         }
         self.draw_part(Part::Glass, 0);
+        self.draw_part(Part::Effects, 0);
     }
 
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
@@ -392,6 +403,9 @@ impl Scene {
     /// Somebody else may draw between two parts, and leave the states of the card as he likes, but for: which side is the front one, what a colour is mixed by (added), all of the depth, and no samplers.
     /// `kept`: the bits of the stencil buffer that say whose units stand behind something. Shadows leave those points alone.
     pub fn draw_part(&mut self, part: Part, kept: u32) {
+        if part == Part::Effects && self.effects.is_empty() {
+            return;
+        }
         let [x, y, width, height] = self.view.viewport;
         gl::viewport(x, y, width, height);
         gl::enable(gl::DEPTH_TEST);
@@ -415,6 +429,7 @@ impl Scene {
                 self.draw_veiled();
                 self.draw_sorted();
             }
+            Part::Effects => self.effects.draw(&self.view, &self.planes),
         }
         gl::depth_mask(1);
         gl::disable(gl::BLEND);

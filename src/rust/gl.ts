@@ -6,6 +6,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
   const get = <T>(number: number): T | null => objects[number] as T | null
   const uniforms: WebGLUniformLocation[] = []
   const decoder = new TextDecoder()
+  let layers: WebGLFramebuffer | null = null
+  let before: WebGLFramebuffer | null = null
   const bytes = (from: number, length: number): Uint8Array => new Uint8Array(memory().buffer, from, length)
   const text = (from: number, length: number): string => decoder.decode(bytes(from, length).slice())
 
@@ -64,6 +66,16 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       else if (kind === 0) gl.compressedTexSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, data)
       else gl.texSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, kind!, data)
     },
+    copy_tex_sub_image_2d: (target, level, toX, toY, x, y, width, height) => gl.copyTexSubImage2D(target!, level!, toX!, toY!, x!, y!, width!, height!),
+    copy_tex_sub_image_3d: (target, level, toX, toY, layer, x, y, width, height) => gl.copyTexSubImage3D(target!, level!, toX!, toY!, layer!, x!, y!, width!, height!),
+    // Drawing into a layer of a texture, and back to what was drawn into before
+    begin_target: () => {
+      before = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
+      layers ??= gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layers)
+    },
+    target_layer: (texture, level, layer) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, get(texture!), level!, layer!),
+    end_target: () => gl.bindFramebuffer(gl.FRAMEBUFFER, before),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
     draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),
     draw_elements: (mode, count, kind, offset) => gl.drawElements(mode!, count!, kind!, offset!),

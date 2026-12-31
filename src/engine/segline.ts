@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: segline.h and segline.cpp.
 
 import {
-  AABoxClass, LineSegClass, RenderObjClass, RenderObjClass_CLASSID_SEGLINE, type ShaderClass, SphereClass, Vector2, Vector3, WW3D, ref,
+  AABoxClass, Crate, LineSegClass, RenderObjClass, RenderObjClass_CLASSID_SEGLINE, type ShaderClass, SphereClass, Vector2, Vector3, WW3D, ref,
   type RayCollisionTestClass, type RenderInfoClass, type TextureClass,
 } from './all.ts'
 import { SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
@@ -110,7 +110,7 @@ export class SegmentedLineClass extends RenderObjClass {
   protected Render_Line(rinfo: RenderInfoClass): void { this.Render_Seg_Line(rinfo) }
   Render_Seg_Line(rinfo: RenderInfoClass): void {
     // Line must have at least two points to be valid
-    if (this.NumPoints < 2) return
+    if (this.NumPoints < 2 || Crate.rows?.line(this)) return
     this.Get_Obj_Space_Bounding_Sphere(bounding_sphere)
     this.LineRenderer.Render(rinfo, this.Transform, this.NumPoints, this.PointLocations, bounding_sphere)
   }

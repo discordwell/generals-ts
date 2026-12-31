@@ -32,6 +32,10 @@ as much as at its middle.
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
 in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
 
+**What burns, smokes, sparks and shines** (`effects.rs`): a row of 48 bytes for each particle, and for each point of a laser, a stream, a tracer or the trail of a rocket. For each picture the crate puts them where they are on their way
+between two frames, sorts them from the back to the front and draws all of them in one call: their pictures are copied into the layers of one texture, small ones into the levels where they have their own size, and what shines and what covers
+are blended in the same way, by colours that come multiplied by their opacity. Only what is all or nothing in a point, what multiplies and the hot air of an explosion have calls of their own.
+
 ## In the game of today
 
 With `?draw=new` another worker draws than the one in which the engine runs, from a tape of what the engine asks of Direct3D ([two-threads.md](two-threads.md)). This crate is there too, on the same card, and takes over one thing after the other:
@@ -39,6 +43,7 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 - `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
   All else stays on the tape, so nothing is ever missing.
 - What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
+- It draws the effects so far (`src/browser/effectrows.ts` writes their rows). The engine still moves the particles, since a saved game holds them and what hangs on one asks where it is.
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
 
 ## Is it the same picture?
@@ -48,6 +53,8 @@ With `?draw=new` another worker draws than the one in which the engine runs, fro
 With `--kinds buildings` or `air`, `--hour night`, `--lights 8` and `--shroud` it does the same for others, by night, among explosions and at the edge of the dark.
 
 `node tools/draw/held.ts FOLDER --map NAME --town` plays one game in two pages, with the usual drawing and with `?draw=new`, holds both at the same frames and says how the pictures differ. As long as all is on the tape no point does.
+
+`node tools/draw/run.ts effects FOLDER` does the same with each particle system of the game alone: 1.5 of 255 in the middle of 1,700 pictures, 10 for 95 of 100. What turns does so in steps of 1.4 degrees in the original, and smoothly here.
 
 ## What it costs
 
@@ -78,6 +85,6 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
   same bit for bit, and so are 5,576 of 5,582 pictures. The other six are the sky and the tracks of trains, for which the engine's code sets something itself.
 - `tools/draw/intake.ts` and `ground.ts` take the same out of the TypeScript engine while it runs, for comparing pictures and for the field. The ground has no reader in Rust yet: `Ground::read` wants a height for each corner and the pictures of each
   cell, as `WorldHeightMap` has them.
-- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, particles, lines and beams, silhouettes behind buildings, fog, the windows. What is
+- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, snow, silhouettes behind buildings, fog, the windows. What is
   drawn from the back to the front has to share `layers()` with the units: an `Item` is a circle on the picture, a distance and a kind.
 - If a card should be too slow for the vertices: the units' turns and bones could be worked out once for each picture and not once for each corner, by drawing them into a texture first.

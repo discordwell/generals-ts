@@ -1,0 +1,244 @@
+// What burns, smokes, sparks and shines in this frame, as rows for the crate rust/draw (rust/draw/src/effects.rs), which draws it in the place of W3DParticleSystemManager, W3DSmudgeManager and SegLineRendererClass.
+
+import {
+  G, Line3DClass, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
+  ShaderClass_SrcBlendFuncType, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
+} from '../engine/all.ts'
+
+const MAGIC = 0x62757201
+/** Words of a Puff and of a Joint */
+const ROW = 12
+const { ADDITIVE, ALPHA, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
+const HEAT = 5
+// Marks of a Puff
+const FLAT = 1, DEEP = 2
+/** Mark of a Joint */
+const BEGINS = 1
+/** Of a system, as in w3dparticlesys.ts */
+const MOST_PARTICLES = 512
+/** A line that goes farther in one frame was put there and did not move. A tracer flies. */
+const LEAP = 400
+/** 65536 for the whole circle */
+const TURN = 65536 / (2 * Math.PI)
+/** What turns by itself or flies does it for so many frames at most, if more ran between two pictures. */
+const MOST_FRAMES = 4
+const FIRST_ROOM = 1 << 14
+
+const channel = (value: number): number => (value > 0 ? (value < 1 ? value * 255 : 255) : 0)
+const colourOf = (red: number, green: number, blue: number, alpha: number): number => channel(red) | (channel(green) << 8) | (channel(blue) << 16) | (channel(alpha) << 24)
+
+class Rows {
+  u32 = new Uint32Array(FIRST_ROOM)
+  f32 = new Float32Array(this.u32.buffer)
+  count = 0
+  room(rows: number): number {
+    const at = this.count * ROW
+    this.count += rows
+    if (this.count * ROW > this.u32.length) {
+      const more = new Uint32Array(2 * this.count * ROW)
+      more.set(this.u32)
+      this.u32 = more
+      this.f32 = new Float32Array(more.buffer)
+    }
+    return at
+  }
+  get used(): Uint32Array { return this.u32.subarray(0, this.count * ROW) }
+}
+
+const place = new Vector3()
+/** Of a tracer, which lies along its first axis */
+const ends = new Float32Array(6)
+const size = new SurfaceClass_SurfaceDescription()
+/** Of the skins of the crate those from here on are pictures of effects. */
+const FIRST_SKIN = 1 << 30
+
+export class EffectRows {
+  private readonly puffs = new Rows()
+  private readonly joints = new Rows()
+  private readonly pictures = new Map<string, number>()
+  /** Of those that the crate does not know yet: number, skin, size and levels */
+  private newPictures: number[] = []
+  /** Puts a texture among the crate's skins, as a flat one. */
+  private readonly addSkin: (number: number, texture: TextureClass) => void
+  private readonly before = new WeakMap<RenderObjClass, { serial: number; places: Float32Array }>()
+  /** How often all was handed over, the frame of the logic in the last one, and so many ran since the one before */
+  private serial = 0
+  private frame = 0
+  private frames = 0
+
+  constructor(addSkin: (number: number, texture: TextureClass) => void) { this.addSkin = addSkin }
+
+  begin(): void {
+    const frame = G.TheGameLogic!.getFrame()
+    this.frames = Math.min(Math.max(frame - this.frame, 0), MOST_FRAMES)
+    this.frame = frame
+    this.serial++
+    this.puffs.count = this.joints.count = 0
+  }
+  /** The parts of the block. */
+  end(): Uint32Array[] {
+    const pictures = this.newPictures
+    this.newPictures = []
+    return [new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, 0, 0, 0, ...pictures]), this.puffs.used, this.joints.used]
+  }
+  get isEmpty(): boolean { return this.puffs.count + this.joints.count === 0 }
+
+  private picture(name: string, texture: TextureClass | null): number {
+    let number = this.pictures.get(name)
+    if (number !== undefined) return number
+    number = 0
+    const found = texture ?? (name && W3DDisplay.m_assetManager!.Get_Texture(name))
+    if (found) {
+      if (!found.Is_Initialized()) TextureLoader.Request_Foreground_Loading(found)
+      found.Get_Level_Description(size)
+      number = this.pictures.size + 1
+      this.addSkin(FIRST_SKIN + number, found)
+      this.newPictures.push(number, FIRST_SKIN + number, size.Width | (size.Height << 16), found.Peek_D3D_Texture()!.GetLevelCount())
+    }
+    this.pictures.set(name, number)
+    return number
+  }
+
+  /** `isInSight` is asked for the particles of whose number on the screen there is a limit. How many are there, and how many of those. */
+  particles(systems: readonly ParticleSystem[], isInSight: (row: number) => boolean): { all: number; field: number } {
+    const hasHeat = G.TheSmudgeManager?.getHardwareSupport() === true && G.TheWritableGlobalData!.m_useHeatEffects
+    let field = 0
+    for (const system of systems) {
+      const first = system.getFirstParticle()
+      if (first === null || system.isUsingDrawables()) continue
+      const name = system.getParticleTypeName()
+      const isHot = name.startsWith('SMUD')
+      if (isHot && !hasHeat) continue
+      const way = isHot ? HEAT : system.getShaderType() || ADDITIVE
+      const picture = isHot ? 0 : this.picture(name, null)
+      if (system.isUsingStreak()) {
+        this.streak(system, picture | (way << 16))
+        continue
+      }
+      if (!system.shouldBillboard() && system.getPriority() === ParticlePriorityType.AREA_EFFECT) {
+        for (let p = system.getFirstParticle(); p; p = p.m_systemNext) if (isInSight(p.m_row)) field++
+      }
+      const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
+      this.system(system, (picture | (way << 16) | (marks << 24)) >>> 0)
+    }
+    return { all: this.puffs.count, field }
+  }
+
+  private system(system: ParticleSystem, look: number): void {
+    const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
+    let to = this.puffs.room(count)
+    const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
+    for (let p = system.getFirstParticle(), left = count; p && left > 0; p = p.m_systemNext, left--, to += ROW) {
+      const row = p.m_row
+      f32[to] = from[row + POS]!
+      f32[to + 1] = from[row + POS + 1]!
+      f32[to + 2] = from[row + POS + 2]!
+      f32[to + 3] = from[row + SIZE]!
+      f32[to + 4] = from[row + POS]! - from[row + SHOWN]!
+      from[row + SHOWN] = from[row + POS]!
+      f32[to + 5] = from[row + POS + 1]! - from[row + SHOWN + 1]!
+      from[row + SHOWN + 1] = from[row + POS + 1]!
+      f32[to + 6] = from[row + POS + 2]! - from[row + SHOWN + 2]!
+      from[row + SHOWN + 2] = from[row + POS + 2]!
+      f32[to + 7] = from[row + SIZE]! - from[row + SHOWN + 3]!
+      from[row + SHOWN + 3] = from[row + SIZE]!
+      u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
+      u32[to + 9] = ((from[row + ANGLE_Z]! * TURN) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
+      u32[to + 10] = look
+      u32[to + 11] = 0
+    }
+  }
+
+  /** `StreakRendererClass.RenderStreak`: a band from particle to particle, as broad as they are, on which the picture lies there and back. */
+  private streak(system: ParticleSystem, look: number): void {
+    const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
+    if (count < 2) return
+    let to = this.joints.room(count)
+    const { f32: from, POS, SIZE, SHOWN, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.joints
+    let p = system.getFirstParticle()
+    for (let i = 0; i < count && p; i++, to += ROW) {
+      const row = p.m_row, next = p.m_systemNext
+      f32[to] = from[row + POS]!
+      f32[to + 1] = from[row + POS + 1]!
+      f32[to + 2] = from[row + POS + 2]!
+      f32[to + 3] = 2 * from[row + SIZE]!
+      f32[to + 4] = from[row + POS]! - from[row + SHOWN]!
+      from[row + SHOWN] = from[row + POS]!
+      f32[to + 5] = from[row + POS + 1]! - from[row + SHOWN + 1]!
+      from[row + SHOWN + 1] = from[row + POS + 1]!
+      f32[to + 6] = from[row + POS + 2]! - from[row + SHOWN + 2]!
+      from[row + SHOWN + 2] = from[row + POS + 2]!
+      f32[to + 7] = i > 0 && i < count - 1 ? next!.getPersonality() & 1 : 0
+      u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
+      f32[to + 9] = 0
+      u32[to + 10] = look | (i === 0 ? BEGINS << 24 : 0)
+      u32[to + 11] = 0
+      p = next
+    }
+  }
+
+  /** A laser, a stream, a rope or a tracer. False for one that is not as they are, which somebody else has to draw. */
+  line(line: SegmentedLineClass | Line3DClass): boolean {
+    if (line instanceof Line3DClass) {
+      const { X, Y, Z, W } = line.Color
+      ends[3] = line.Length
+      this.band(line, ends, 2, line.Width, colourOf(X, Y, Z, W), ALPHA << 16, 0, 0, 0)
+      return true
+    }
+    const { LineRenderer: renderer } = line, tile = tileOf(renderer), way = wayOf(renderer.Shader), texture = renderer.Texture
+    if (way === 0 || tile < 0 || renderer.SubdivisionLevel > 0) return false
+    const { X, Y, Z } = renderer.Color, picture = texture ? this.picture(texture.Get_Texture_Name().toLowerCase(), texture) : 0, flow = moveTexture(renderer)
+    this.band(line, line.PointLocations, line.NumPoints, renderer.Width, colourOf(X, Y, Z, renderer.Opacity), picture | (way << 16), tile, renderer.CurrentUVOffset.Y, flow)
+    return true
+  }
+
+  private band(line: RenderObjClass, points: Float32Array, count: number, width: number, colour: number, look: number, tile: number, start: number, flow: number): void {
+    let known = this.before.get(line)
+    const isKnown = known !== undefined && known.places.length === 3 * count && known.serial === this.serial - 1
+    if (known === undefined || known.places.length !== 3 * count) this.before.set(line, (known = { serial: 0, places: new Float32Array(3 * count) }))
+    known.serial = this.serial
+    const { places } = known
+    let to = this.joints.room(count)
+    const { f32, u32 } = this.joints
+    for (let i = 0, at = 0; i < count; i++, at += 3, to += ROW) {
+      place.Set(points[at]!, points[at + 1]!, points[at + 2]!)
+      line.Get_Transform().mulVector3(place)
+      const x = place.X - places[at]!, y = place.Y - places[at + 1]!, z = place.Z - places[at + 2]!
+      const isStep = isKnown && Math.abs(x) + Math.abs(y) + Math.abs(z) < LEAP
+      f32[to] = places[at] = place.X
+      f32[to + 1] = places[at + 1] = place.Y
+      f32[to + 2] = places[at + 2] = place.Z
+      f32[to + 3] = width
+      f32[to + 4] = isStep ? x : 0
+      f32[to + 5] = isStep ? y : 0
+      f32[to + 6] = isStep ? z : 0
+      f32[to + 7] = start + i * tile
+      u32[to + 8] = colour
+      f32[to + 9] = flow
+      u32[to + 10] = look | (i === 0 ? BEGINS << 24 : 0)
+      u32[to + 11] = 0
+    }
+  }
+}
+
+type Renderer = SegmentedLineClass['LineRenderer']
+/** How much of the picture goes from one point of a line to the next. -1 for a line on which it lies the other way. */
+const tileOf = (renderer: Renderer): number => (renderer.Get_Texture_Mapping_Mode() === 0 ? 0 : renderer.Get_Texture_Mapping_Mode() === 2 ? renderer.TextureTileFactor : -1)
+/** As Render does it with each picture. */
+function moveTexture(renderer: Renderer): number {
+  const now = WW3D.Get_Sync_Time(), { CurrentUVOffset: offset, UVOffsetDeltaPerMS: speed } = renderer
+  const flow = Math.fround(speed.Y * ((now - renderer.LastUsedSyncTime) >>> 0))
+  offset.Y = Math.fround(offset.Y + flow)
+  offset.Y = Math.fround(offset.Y - Math.floor(offset.Y))
+  renderer.LastUsedSyncTime = now
+  return flow
+}
+/** The number of a way of blending, 0 for one that is none of these. */
+function wayOf(shader: ShaderClass): number {
+  const [from, onto] = [shader.Get_Src_Blend_Func(), shader.Get_Dst_Blend_Func()]
+  const { SRCBLEND_ONE, SRCBLEND_ZERO, SRCBLEND_SRC_ALPHA } = ShaderClass_SrcBlendFuncType, { DSTBLEND_ONE, DSTBLEND_SRC_COLOR, DSTBLEND_ONE_MINUS_SRC_ALPHA } = ShaderClass_DstBlendFuncType
+  if (from === SRCBLEND_ONE && onto === DSTBLEND_ONE) return ADDITIVE
+  if (from === SRCBLEND_SRC_ALPHA && onto === DSTBLEND_ONE_MINUS_SRC_ALPHA) return ALPHA
+  if (from === SRCBLEND_ZERO && onto === DSTBLEND_SRC_COLOR) return MULTIPLY
+  return 0
+}

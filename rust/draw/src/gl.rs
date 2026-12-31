@@ -21,6 +21,7 @@ pub const TEXTURE_2D: u32 = 0x0de1;
 pub const TEXTURE_2D_ARRAY: u32 = 0x8c1a;
 pub const RGBA: u32 = 0x1908;
 pub const RGBA8: u32 = 0x8058;
+pub const RGB8: u32 = 0x8051;
 pub const RGBA32F: u32 = 0x8814;
 pub const RGBA32UI: u32 = 0x8d70;
 pub const RGBA_INTEGER: u32 = 0x8d99;
@@ -32,6 +33,7 @@ pub const TEXTURE_WRAP_S: u32 = 0x2802;
 pub const TEXTURE_WRAP_T: u32 = 0x2803;
 pub const NEAREST: u32 = 0x2600;
 pub const LINEAR: u32 = 0x2601;
+pub const LINEAR_MIPMAP_NEAREST: u32 = 0x2701;
 pub const REPEAT: u32 = 0x2901;
 pub const CLAMP_TO_EDGE: u32 = 0x812f;
 
@@ -115,6 +117,11 @@ functions! {
     tex_parameteri(target: u32, name: u32, value: u32);
     tex_storage_2d(target: u32, levels: u32, format: u32, width: u32, height: u32);
     tex_storage_3d(target: u32, levels: u32, format: u32, width: u32, height: u32, layers: u32);
+    copy_tex_sub_image_2d(target: u32, level: u32, to_x: i32, to_y: i32, x: i32, y: i32, width: i32, height: i32);
+    copy_tex_sub_image_3d(target: u32, level: u32, to_x: u32, to_y: u32, layer: u32, x: u32, y: u32, width: u32, height: u32);
+    begin_target();
+    target_layer(texture: u32, level: u32, layer: u32);
+    end_target();
     draw_arrays(mode: u32, first: u32, count: u32);
     draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);

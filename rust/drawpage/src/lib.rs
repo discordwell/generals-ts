@@ -97,6 +97,12 @@ pub extern "C" fn take_frame() -> bool {
     with(|scene, block| scene.take_frame(block).is_some())
 }
 
+/// The block is what burns, smokes and shines in a frame of the logic (effects.rs).
+#[unsafe(no_mangle)]
+pub extern "C" fn take_effects() -> bool {
+    with(|scene, block| scene.take_effects(block).is_some())
+}
+
 /// The block is a `View`. How many units are in the picture.
 #[unsafe(no_mangle)]
 pub extern "C" fn draw() -> u32 {
@@ -123,7 +129,7 @@ pub extern "C" fn begin() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn draw_part(part: usize, kept: u32) {
     with(|scene, _| {
-        if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass].get(part) {
+        if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass, Part::Effects].get(part) {
             scene.draw_part(part, kept);
         }
     });

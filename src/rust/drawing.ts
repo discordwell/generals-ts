@@ -16,6 +16,7 @@ interface Exports {
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   take_frame(): number
+  take_effects(): number
   draw(): number
   begin(): number
   draw_part(part: number, kept: number): void
@@ -58,7 +59,7 @@ export class Drawing {
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
     const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
     this.crate = crate = instance.exports as unknown as Exports
-    if (!crate.set_enhance) throw new Error('The crate that draws is an older one.')
+    if (!crate.take_effects) throw new Error('The crate that draws is an older one.')
     crate._initialize?.()
   }
 
@@ -72,7 +73,7 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
@@ -124,6 +125,11 @@ export class Drawing {
   takeFrame(block: Uint32Array): void {
     this.put(block)
     if (!this.crate.take_frame()) throw new Error('This is no frame.')
+  }
+  /** `EffectsHead` of effects.rs and what comes behind it. */
+  takeEffects(...block: Uint32Array[]): void {
+    this.put(...block)
+    if (!this.crate.take_effects()) throw new Error('These are no effects.')
   }
   /** `View` of scene.rs. Nothing is drawn yet. How many units are in the picture. */
   begin(view: Float32Array): number {

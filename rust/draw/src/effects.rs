@@ -1,0 +1,688 @@
+//! What burns, smokes, sparks and shines: pictures around points, and bands along lines of points, thousands of them in one call.
+//!
+//! Whoever has the effects hands over a row for each point (`Puff`, `Joint`) and frame of the logic. For each picture of the screen all that is in sight is put where it is on its way, sorted from the back to the
+//! front, and goes to the card as quads. One call can draw all of them: their pictures are layers of one texture, and what shines (ONE, ONE) and what covers (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) become the same way of
+//! blending once a colour comes multiplied by its opacity, and with an opacity of 0 if it only shines.
+
+use std::collections::BTreeMap;
+
+use crate::format::{Plain, rows};
+use crate::gl;
+use crate::pose::{Vector, add, cross, dot};
+use crate::scene::View;
+use crate::shader::{self, Program, Traits};
+use crate::store::Skin;
+
+/// "burn", and the number of this format.
+pub const MAGIC: u32 = 0x6275_7201;
+
+/// The rows follow it: first the pictures that are new, then the puffs and the joints.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct EffectsHead {
+    pub magic: u32,
+    /// Of the logic
+    pub frame: u32,
+    pub puffs: u32,
+    pub joints: u32,
+    pub pictures: u32,
+    pub spare: [u32; 3],
+}
+impl Plain for EffectsHead {}
+
+/// A picture for `Puff::picture`, taken from a flat skin, which may go afterwards.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Picture {
+    /// From 1 on, close together
+    pub number: u32,
+    pub skin: u32,
+    /// Both sides, the width in the lower half
+    pub size: u32,
+    pub levels: u32,
+}
+impl Plain for Picture {}
+
+/// A picture that turns to the camera or lies on the ground: a particle.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Puff {
+    pub place: Vector,
+    pub size: f32,
+    /// How far it has gone since the frame before, and how much it has grown
+    pub step: Vector,
+    pub growth: f32,
+    /// Red, green, blue and opacity
+    pub colour: [u8; 4],
+    /// 65536 for the whole circle
+    pub turn: u16,
+    /// So much of it since the frame before
+    pub turned: i16,
+    /// Its number, 0 is plain white
+    pub picture: u16,
+    /// How it is blended: `ADD` and those behind it, the numbers of ParticleShaderType
+    pub way: u8,
+    /// `FLAT`, `DEEP`
+    pub marks: u8,
+    pub spare: u32,
+}
+impl Plain for Puff {}
+
+/// A point of a band that turns its broad side to the camera: a laser, a stream, the trail of a rocket. Those of a band follow each other.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Joint {
+    pub place: Vector,
+    pub width: f32,
+    pub step: Vector,
+    /// Which place of the picture is here
+    pub along: f32,
+    pub colour: [u8; 4],
+    /// How far the picture has moved along the band since the frame before
+    pub flow: f32,
+    pub picture: u16,
+    pub way: u8,
+    /// `BEGINS`
+    pub marks: u8,
+    pub spare: u32,
+}
+impl Plain for Joint {}
+
+pub const ADD: u8 = 1;
+pub const ALPHA: u8 = 2;
+/// All or nothing in each point. It is drawn first, and what is behind it is hidden.
+pub const ALPHA_TEST: u8 = 3;
+pub const MULTIPLY: u8 = 4;
+/// Hot air: what is behind it trembles. It has no picture.
+pub const HEAT: u8 = 5;
+
+/// It lies on the ground, and is twice as large as its size then.
+pub const FLAT: u8 = 1;
+/// Is drawn several times, each time a little nearer to the camera: smoke seems to have a volume.
+pub const DEEP: u8 = 2;
+/// The first point of a band
+pub const BEGINS: u8 = 1;
+
+/// `OPTIMUM_VOLUME_PARTICLE_DEPTH`
+const DEPTH: usize = 6;
+/// Where two parts of a band meet at a sharp angle their corner reaches out no farther than this. `MergeAbortFactor`
+const FARTHEST_CORNER: f32 = 1.5;
+/// Steps of a whole circle
+const TURNS: usize = 1024;
+
+/// What the card gets: a quad between two edges.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+struct Quad {
+    /// The middles of both edges
+    from: Vector,
+    to: Vector,
+    /// From there to their right corner
+    from_half: Vector,
+    to_half: Vector,
+    /// Which place of the picture is at each edge. For hot air how far away it takes what one sees, in points.
+    along: [f32; 2],
+    colours: [[u8; 4]; 2],
+    /// The layer of its picture, then from bit 16 on the first and the last level that it has, and `COVERS`
+    look: u32,
+}
+const COVERS: u32 = 1 << 24;
+
+/// Pictures of the game in one texture, small ones in the levels where they have their own size.
+struct Pictures {
+    texture: u32,
+    /// Room for so many
+    layers: u32,
+    /// Of each one its levels, as in `Quad::look`
+    levels: Vec<u32>,
+    /// The program that copies them, and where it is told of level and size
+    copying: Option<(u32, i32)>,
+}
+/// Larger ones lose their first level.
+const SIZE: u32 = 256;
+const LEVELS: u32 = 9;
+
+impl Pictures {
+    fn grow(&mut self, layers: u32) {
+        let old = std::mem::replace(&mut self.texture, gl::create_texture());
+        gl::active_texture(gl::TEXTURE0 + shader::SKIN);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.texture);
+        gl::tex_storage_3d(gl::TEXTURE_2D_ARRAY, LEVELS, gl::RGBA8, SIZE, SIZE, layers);
+        for (name, value) in [
+            (gl::TEXTURE_MIN_FILTER, gl::LINEAR_MIPMAP_NEAREST),
+            (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
+            (gl::TEXTURE_WRAP_S, gl::REPEAT),
+            (gl::TEXTURE_WRAP_T, gl::REPEAT),
+        ] {
+            gl::tex_parameteri(gl::TEXTURE_2D_ARRAY, name, value);
+        }
+        for layer in 0..self.layers {
+            for level in 0..LEVELS {
+                gl::target_layer(old, level, layer);
+                gl::copy_tex_sub_image_3d(gl::TEXTURE_2D_ARRAY, level, 0, 0, layer, 0, 0, SIZE >> level, SIZE >> level);
+            }
+        }
+        if self.layers == 0 {
+            gl::target_layer(self.texture, LEVELS - 1, 0);
+            gl::clear_color(1.0, 1.0, 1.0, 1.0);
+            gl::clear(gl::COLOR_BUFFER_BIT);
+            self.levels.push((LEVELS - 1) * 0x11);
+        }
+        gl::delete_texture(old);
+        self.layers = layers;
+    }
+
+    /// `texture` is a flat one that somebody else has on the card.
+    fn add(&mut self, number: u32, texture: u32, width: u32, height: u32, levels: u32) {
+        gl::begin_target();
+        if number >= self.layers {
+            self.grow((number + 1).next_multiple_of(32));
+        }
+        let side = if width > height { width } else { height };
+        let skipped = (side / SIZE).checked_ilog2().unwrap_or(0).min(levels - 1);
+        let first = (SIZE / side.clamp(1, SIZE)).ilog2();
+        let last = (first + levels - 1 - skipped).min(LEVELS - 1);
+        let (program, spot) = *self.copying.get_or_insert_with(|| {
+            let program = gl::program(COPY_VERTEX, COPY_PIXEL);
+            (program, gl::uniform(program, "spot"))
+        });
+        gl::use_program(program);
+        gl::bind_vertex_array(0);
+        gl::active_texture(gl::TEXTURE0);
+        gl::bind_texture(gl::TEXTURE_2D, texture);
+        for state in [gl::BLEND, gl::DEPTH_TEST, gl::STENCIL_TEST, gl::CULL_FACE] {
+            gl::disable(state);
+        }
+        for level in first..=last {
+            gl::target_layer(self.texture, level, number);
+            gl::viewport(0, 0, (SIZE >> level) as i32, (SIZE >> level) as i32);
+            gl::uniform4f(spot, (SIZE >> level) as f32, (level - first + skipped) as f32, 0.0, 0.0);
+            gl::draw_arrays(gl::TRIANGLES, 0, 3);
+        }
+        gl::end_target();
+        if self.levels.len() <= number as usize {
+            self.levels.resize(number as usize + 1, (LEVELS - 1) * 0x11);
+        }
+        self.levels[number as usize] = first | last << 4;
+    }
+}
+
+const COPY_VERTEX: &str = "#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }";
+/// Point by point, but for a picture that is not square: that is stretched. It reads from texture unit 0.
+const COPY_PIXEL: &str = "#version 300 es
+precision highp float; precision highp int;
+uniform highp sampler2D source;
+uniform vec4 spot; // size of the target, level of the source
+out vec4 pixel;
+void main() {
+  int level = int(spot.y);
+  ivec2 size = textureSize(source, level);
+  vec2 from = gl_FragCoord.xy / spot.x * vec2(size) - .5;
+  ivec2 a = ivec2(floor(from + .001));
+  vec2 part = max(from - vec2(a), 0.);
+#define AT(x, y) texelFetch(source, (a + ivec2(x, y) + size) % size, level)
+  pixel = mix(mix(AT(0, 0), AT(1, 0), part.x), mix(AT(0, 1), AT(1, 1), part.x), part.y);
+}
+";
+
+const VERTEX: &str = "
+layout(location=0) in vec3 from;
+layout(location=1) in vec3 to;
+layout(location=2) in vec3 fromHalf;
+layout(location=3) in vec3 toHalf;
+layout(location=4) in vec2 along;
+layout(location=5) in vec4 first;
+layout(location=6) in vec4 last;
+layout(location=7) in uint look;
+out vec2 at;
+out vec4 colour;
+flat out vec4 which; // layer, first and last level, does it cover
+flat out vec2 shift;
+void main() {
+  int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
+  float side = float(corner & 1), end = float(corner >> 1);
+  gl_Position = seen(mix(from, to, end) + mix(fromHalf, toHalf, end) * (2. * side - 1.));
+  at = vec2(side, HEAT ? end : mix(along.x, along.y, end));
+  colour = mix(first, last, end);
+  which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
+  shift = along;
+}
+";
+const PIXEL: &str = "
+in vec2 at;
+in vec4 colour;
+flat in vec4 which;
+flat in vec2 shift;
+uniform sampler2DArray skin;
+out vec4 pixel;
+void main() {
+  // Magnified or not, it is seen in its own levels.
+  vec2 across = dFdx(at * 256.), down = dFdy(at * 256.);
+  float level = .5 * log2(max(max(dot(across, across), dot(down, down)), 1e-6));
+  vec4 c = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)) * colour;
+  if (TEST && c.a * 255. < 96.) discard;
+  pixel = vec4(c.rgb * mix(1., c.a, which.w), c.a * which.w);
+}
+";
+/// Its middle shows what lies beside it, its edge nothing. `W3DSmudgeManager::render`
+const HEAT_PIXEL: &str = "
+in vec2 at;
+in vec4 colour;
+flat in vec4 which;
+flat in vec2 shift;
+uniform highp sampler2D noise;
+out vec4 pixel;
+void main() {
+  vec2 from = abs(2. * at - 1.);
+  float middle = 1. - max(from.x, from.y);
+  pixel = vec4(texture(noise, (gl_FragCoord.xy + middle * shift) / vec2(textureSize(noise, 0))).rgb * colour.rgb, colour.a * middle);
+}
+";
+
+fn program(pixel: &str, is_heat: bool, is_test: bool) -> Program {
+    let word = |source: &str| source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string());
+    shader::build(Traits(0), &word(VERTEX), &word(pixel))
+}
+
+/// How the quads of a run are drawn. In this order, but for what covers and what multiplies: those are among each other from the back to the front.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Way {
+    Test,
+    Blend,
+    Multiply,
+    Heat,
+}
+
+pub struct Effects {
+    pictures: Pictures,
+    pub puffs: Vec<Puff>,
+    pub joints: Vec<Joint>,
+    frame: u32,
+    /// Sine and cosine
+    turns: Vec<[f32; 2]>,
+    programs: Option<[Program; 3]>,
+    array: u32,
+    buffer: u32,
+    /// The picture without its hot air
+    behind: u32,
+    behind_size: [i32; 2],
+    // Of one picture
+    quads: Vec<(Way, Quad)>,
+    /// How far each one is from the camera, then its number
+    order: Vec<u64>,
+    sorted: Vec<Quad>,
+}
+
+impl Default for Effects {
+    fn default() -> Effects {
+        let turns = (0..TURNS).map(|i| (i as f32 * std::f32::consts::TAU / TURNS as f32).sin_cos()).map(|(sine, cosine)| [sine, cosine]).collect();
+        Effects {
+            pictures: Pictures { texture: 0, layers: 0, levels: Vec::new(), copying: None },
+            puffs: Vec::new(),
+            joints: Vec::new(),
+            frame: 0,
+            turns,
+            programs: None,
+            array: 0,
+            buffer: 0,
+            behind: 0,
+            behind_size: [0; 2],
+            quads: Vec::new(),
+            order: Vec::new(),
+            sorted: Vec::new(),
+        }
+    }
+}
+
+fn times(a: Vector, k: f32) -> Vector {
+    a.map(|value| value * k)
+}
+fn minus(a: Vector, b: Vector) -> Vector {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+/// Of length 1, or 0 for what has no direction
+fn unit(a: Vector) -> Vector {
+    let length = dot(a, a).sqrt();
+    if length > 1e-9 { times(a, 1.0 / length) } else { [0.0; 3] }
+}
+
+/// What the picture is seen with, and where its quads go.
+struct Sight<'a> {
+    view: &'a View,
+    planes: &'a [[f32; 4]; 6],
+    levels: &'a [u32],
+    quads: &'a mut Vec<(Way, Quad)>,
+    order: &'a mut Vec<u64>,
+}
+
+impl Sight<'_> {
+    fn has(&self, place: Vector, reach: f32) -> bool {
+        self.planes.iter().all(|plane| plane[0] * place[0] + plane[1] * place[1] + plane[2] * place[2] + plane[3] > -reach)
+    }
+    fn depth(&self, place: Vector) -> f32 {
+        let row = self.view.camera[3];
+        row[0] * place[0] + row[1] * place[1] + row[2] * place[2] + row[3]
+    }
+    fn look(&self, picture: u16, way: u8) -> (Way, u32) {
+        let levels = self.levels.get(picture as usize).copied().unwrap_or((LEVELS - 1) * 0x11);
+        let look = picture as u32 | levels << 16;
+        match way {
+            ALPHA => (Way::Blend, look | COVERS),
+            ALPHA_TEST => (Way::Test, look),
+            MULTIPLY => (Way::Multiply, look),
+            HEAT => (Way::Heat, look),
+            _ => (Way::Blend, look),
+        }
+    }
+    /// What is drawn first has the smallest number: what is tested, then the farthest, at last hot air.
+    fn push(&mut self, way: Way, depth: f32, quad: Quad) {
+        let first = match way {
+            Way::Test => 0,
+            Way::Heat => u32::MAX,
+            // A number above 0 has bits in its own order.
+            _ => !(if depth > 0.0 { depth } else { 0.0 }).to_bits() & 0x7fff_ffff | 1,
+        };
+        self.order.push((first as u64) << 32 | self.quads.len() as u64);
+        self.quads.push((way, quad));
+    }
+}
+
+impl Effects {
+    /// None if the block is none of these.
+    pub fn take(&mut self, block: &[u32], skins: &BTreeMap<u32, Skin>) -> Option<()> {
+        let (head, rest) = rows::<EffectsHead>(block, 1)?;
+        let head = head.first().filter(|head| head.magic == MAGIC)?;
+        let (pictures, rest) = rows::<Picture>(rest, head.pictures as usize)?;
+        for &Picture { number, skin, size, levels } in pictures {
+            let skin = skins.get(&skin).filter(|skin| skin.is_flat && levels > 0)?;
+            self.pictures.add(number, skin.texture, size & 0xffff, size >> 16, levels);
+        }
+        let (puffs, rest) = rows::<Puff>(rest, head.puffs as usize)?;
+        let (joints, _) = rows::<Joint>(rest, head.joints as usize)?;
+        self.frame = head.frame;
+        self.puffs.clear();
+        self.puffs.extend_from_slice(puffs);
+        self.joints.clear();
+        self.joints.extend_from_slice(joints);
+        Some(())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.puffs.is_empty() && self.joints.is_empty()
+    }
+
+    /// Behind all else of the world: what one sees through, from the back to the front, writes no depth.
+    pub fn draw(&mut self, view: &View, planes: &[[f32; 4]; 6]) {
+        self.quads.clear();
+        self.order.clear();
+        let mut sight = Sight { view, planes, levels: &self.pictures.levels, quads: &mut self.quads, order: &mut self.order };
+        for (number, puff) in self.puffs.iter().enumerate() {
+            if puff.way == HEAT {
+                heat(&mut sight, puff, self.frame.wrapping_mul(0x9e37_79b1).wrapping_add(number as u32))
+            } else {
+                picture(&mut sight, puff, &self.turns)
+            }
+        }
+        for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
+            strip(&mut sight, band);
+        }
+        if self.quads.is_empty() {
+            return;
+        }
+        if self.pictures.layers == 0 {
+            gl::begin_target();
+            self.pictures.grow(32);
+            gl::end_target();
+        }
+        self.order.sort_unstable();
+        self.sorted.clear();
+        self.sorted.extend(self.order.iter().map(|&at| self.quads[at as u32 as usize].1));
+        self.draw_sorted(view);
+    }
+
+    fn draw_sorted(&mut self, view: &View) {
+        if self.array == 0 {
+            self.array = gl::create_vertex_array();
+            self.buffer = gl::create_buffer();
+            gl::bind_vertex_array(self.array);
+            for index in 0..8 {
+                gl::enable_vertex_attrib_array(index);
+                gl::vertex_attrib_divisor(index, 1);
+            }
+        }
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffer);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.sorted[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.sorted);
+        gl::active_texture(gl::TEXTURE0 + shader::SKIN);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
+        gl::disable(gl::CULL_FACE);
+        let programs = self.programs.get_or_insert_with(|| [program(PIXEL, false, false), program(PIXEL, false, true), program(HEAT_PIXEL, true, false)]);
+
+        let mut first = 0;
+        for same in self.order.chunk_by(|&a, &b| self.quads[a as u32 as usize].0 == self.quads[b as u32 as usize].0) {
+            let way = self.quads[same[0] as u32 as usize].0;
+            gl::depth_mask((way == Way::Test) as u32);
+            let (program, [source, target]) = match way {
+                Way::Test => (&programs[1], [gl::ONE, gl::ZERO]),
+                Way::Blend => (&programs[0], [gl::ONE, gl::ONE_MINUS_SRC_ALPHA]),
+                Way::Multiply => (&programs[0], [gl::ZERO, gl::SRC_COLOR]),
+                Way::Heat => {
+                    keep_behind(&mut self.behind, &mut self.behind_size, view);
+                    (&programs[2], [gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA])
+                }
+            };
+            gl::use_program(program.number);
+            gl::blend_func(source, target);
+            point_to(first);
+            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, same.len() as u32);
+            first += same.len() as u32;
+        }
+        gl::depth_mask(1);
+    }
+}
+
+/// Points the attributes to the quads from this one on.
+fn point_to(first: u32) {
+    let size = size_of::<Quad>() as u32;
+    let start = first * size;
+    for (index, count, kind, offset) in [
+        (0, 3, gl::FLOAT, 0),
+        (1, 3, gl::FLOAT, 12),
+        (2, 3, gl::FLOAT, 24),
+        (3, 3, gl::FLOAT, 36),
+        (4, 2, gl::FLOAT, 48),
+        (5, 4, gl::UNSIGNED_BYTE, 56),
+        (6, 4, gl::UNSIGNED_BYTE, 60),
+    ] {
+        gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, start + offset);
+    }
+    gl::vertex_attrib_i_pointer(7, 1, gl::UNSIGNED_INT, size, start + 64);
+}
+
+/// Copies what is drawn so far, for hot air to show it beside its place.
+fn keep_behind(texture: &mut u32, size: &mut [i32; 2], view: &View) {
+    let [x, y, width, height] = view.viewport;
+    gl::active_texture(gl::TEXTURE0 + shader::NOISE);
+    if *size != [x + width, y + height] {
+        *size = [x + width, y + height];
+        gl::delete_texture(*texture);
+        *texture = gl::create_texture();
+        gl::bind_texture(gl::TEXTURE_2D, *texture);
+        gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGB8, size[0] as u32, size[1] as u32);
+        for (name, value) in [
+            (gl::TEXTURE_MIN_FILTER, gl::LINEAR),
+            (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
+            (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
+            (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
+        ] {
+            gl::tex_parameteri(gl::TEXTURE_2D, name, value);
+        }
+    }
+    gl::bind_texture(gl::TEXTURE_2D, *texture);
+    gl::copy_tex_sub_image_2d(gl::TEXTURE_2D, 0, x, y, x, y, width, height);
+}
+
+/// `PointGroupClass::Update_Arrays`
+fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
+    let left = sight.view.phase - 1.0;
+    let size = puff.size + puff.growth * left;
+    let place = add(puff.place, times(puff.step, left));
+    let is_flat = puff.marks & FLAT != 0;
+    let half = if is_flat { size } else { 0.5 * size };
+    if !sight.has(place, half.abs() * std::f32::consts::SQRT_2) {
+        return;
+    }
+    let turn = puff.turn as f32 + puff.turned as f32 * left;
+    let [sine, cosine] = turns[(turn * (TURNS as f32 / 65536.0)) as i32 as usize % TURNS];
+    let (right, up) = if is_flat {
+        // They turn the other way, and are seen from above.
+        ([-cosine * half, sine * half, 0.0], [sine * half, cosine * half, 0.0])
+    } else {
+        let View { right, up, .. } = sight.view;
+        ([0, 1, 2].map(|k| (cosine * right[k] + sine * up[k]) * half), [0, 1, 2].map(|k| (cosine * up[k] - sine * right[k]) * half))
+    };
+    let (way, look) = sight.look(puff.picture, puff.way);
+    let quad = |place: Vector| Quad {
+        from: add(place, up),
+        to: minus(place, up),
+        from_half: right,
+        to_half: right,
+        along: [0.0, 1.0],
+        colours: [puff.colour; 2],
+        look,
+    };
+    if puff.marks & DEEP == 0 {
+        return sight.push(way, sight.depth(place), quad(place));
+    }
+    let nearer = times(unit(minus(sight.view.eye, place)), size * 0.1 / DEPTH as f32);
+    for number in 0..DEPTH {
+        let place = add(place, times(nearer, number as f32));
+        sight.push(way, sight.depth(place), quad(place));
+    }
+}
+
+/// `W3DSmudgeManager::render`. `chance` says where it takes what it shows, another place in each frame of the logic.
+fn heat(sight: &mut Sight, puff: &Puff, chance: u32) {
+    let left = sight.view.phase - 1.0;
+    let half = 0.5 * (puff.size + puff.growth * left);
+    let place = add(puff.place, times(puff.step, left));
+    if !sight.has(place, half.abs() * std::f32::consts::SQRT_2) {
+        return;
+    }
+    let View { camera, right, up, viewport, .. } = sight.view;
+    let (right, up) = (times(*right, half), times(*up, half));
+    let depth = sight.depth(place);
+    let on_screen = |row: &[f32; 4], way: Vector| {
+        [row[0] * place[0] + row[1] * place[1] + row[2] * place[2] + row[3], row[0] * way[0] + row[1] * way[1] + row[2] * way[2]].map(|k| k / depth)
+    };
+    let ([x, wide], [y, high]) = (on_screen(&camera[0], right), on_screen(&camera[1], up));
+    let chance = (chance ^ chance >> 15).wrapping_mul(0x85eb_ca77);
+    let tremble = ((chance ^ chance >> 13) & 0xffff) as f32 / 65535.0 * 0.12 - 0.06;
+    // Not where it would show what is beside the picture. Both ways take the same number, as in the original.
+    let shift = |at: f32, reach: f32, size: i32| if at.abs() + reach.abs() > 1.0 { 0.0 } else { tremble * reach * size as f32 };
+    let along = [shift(x, wide, viewport[2]), -shift(y, high, viewport[3])];
+    let colour = [0xff, 0xee, 0xdd, puff.colour[3]];
+    sight.push(Way::Heat, depth, Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along, colours: [colour; 2], look: 0 });
+}
+
+/// The band's edges are where the sides of a round one would be seen: `SegLineRendererClass::Render`.
+fn strip(sight: &mut Sight, band: &[Joint]) {
+    let left = sight.view.phase - 1.0;
+    let eye = sight.view.eye;
+    let place = |joint: &Joint| add(joint.place, times(joint.step, left));
+    let across = |from: Vector, to: Vector, at: Vector| unit(cross(minus(at, eye), minus(to, from)));
+    let (way, look) = sight.look(band[0].picture, band[0].way);
+    let mut from = place(&band[0]);
+    let mut to = place(&band[1]);
+    let mut from_half = times(across(from, to, from), 0.5 * band[0].width);
+    for (number, pair) in band.windows(2).enumerate() {
+        let [a, b] = pair else { unreachable!() };
+        let half = 0.5 * b.width;
+        let own = across(from, to, to);
+        let next = band.get(number + 2).map(place);
+        let (to_half, next_half) = match next {
+            None => (times(own, half), [0.0; 3]),
+            Some(next) => {
+                let other = across(to, next, to);
+                if dot(own, other) <= 0.0 {
+                    (times(own, half), times(other, half)) // It folds back.
+                } else {
+                    let middle = unit(add(own, other));
+                    let far = 1.0 / dot(middle, own);
+                    let corner = times(middle, half * if far < FARTHEST_CORNER { far } else { FARTHEST_CORNER });
+                    (corner, corner)
+                }
+            }
+        };
+        let middle = times(add(from, to), 0.5);
+        let way_along = minus(to, from);
+        let reach = 0.5 * dot(way_along, way_along).sqrt() + 0.5 * FARTHEST_CORNER * if a.width > b.width { a.width } else { b.width };
+        if sight.has(middle, reach) {
+            let along = [a.along + a.flow * left, b.along + b.flow * left];
+            sight.push(way, sight.depth(middle), Quad { from, to, from_half, to_half, along, colours: [a.colour, b.colour], look });
+        }
+        (from, from_half) = (to, next_half);
+        to = next.unwrap_or(to);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::words;
+
+    /// From above, 200 wide
+    fn view(phase: f32) -> (View, [[f32; 4]; 6]) {
+        let view = View {
+            camera: [[0.01, 0.0, 0.0, 0.0], [0.0, 0.01, 0.0, 0.0], [0.0, 0.0, -0.01, 0.0], [0.0, 0.0, -1.0, 100.0]],
+            eye: [0.0, 0.0, 100.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            phase,
+            ..View::default()
+        };
+        (
+            view,
+            [[1.0, 0.0, 0.0, 100.0], [-1.0, 0.0, 0.0, 100.0], [0.0, 1.0, 0.0, 100.0], [0.0, -1.0, 0.0, 100.0], [0.0, 0.0, -1.0, 90.0], [0.0, 0.0, 1.0, 10.0]],
+        )
+    }
+
+    fn effects(puffs: &[Puff], joints: &[Joint]) -> Effects {
+        let mut effects = Effects::default();
+        let head = EffectsHead { magic: MAGIC, frame: 7, puffs: puffs.len() as u32, joints: joints.len() as u32, ..EffectsHead::default() };
+        effects.take(&[words(&[head]), words(puffs), words(joints)].concat(), &BTreeMap::new()).unwrap();
+        effects
+    }
+
+    #[test]
+    fn from_the_back_to_the_front_and_on_their_way() {
+        let puff = |x: f32, z: f32, way: u8| Puff { place: [x, 0.0, z], step: [2.0, 0.0, 0.0], size: 10.0, way, ..Puff::default() };
+        let mut effects = effects(
+            &[puff(1.0, 50.0, ADD), puff(2.0, 10.0, ALPHA), puff(3.0, 30.0, ADD), puff(500.0, 0.0, ADD), puff(4.0, 80.0, ALPHA_TEST), puff(5.0, 0.0, HEAT)],
+            &[],
+        );
+        let (view, planes) = view(0.5);
+        effects.draw(&view, &planes);
+        // What is tested first, then the farthest; the one outside stays away; each half a step before its place.
+        let places: Vec<f32> = effects.sorted.iter().map(|quad| 0.5 * (quad.from[0] + quad.to[0])).collect();
+        assert_eq!(places, [3.0, 1.0, 2.0, 0.0, 4.0]);
+        #[cfg(not(target_arch = "wasm32"))]
+        assert_eq!(gl::counts().draws, 3);
+    }
+
+    #[test]
+    fn a_band_has_no_gaps() {
+        let joint = |x: f32, y: f32, marks: u8| Joint { place: [x, y, 0.0], width: 2.0, way: ADD, marks, ..Joint::default() };
+        let mut effects = effects(&[], &[joint(0.0, 0.0, BEGINS), joint(10.0, 0.0, 0), joint(20.0, 10.0, 0), joint(50.0, 0.0, BEGINS), joint(60.0, 0.0, 0)]);
+        let (view, planes) = view(1.0);
+        effects.draw(&view, &planes);
+        assert_eq!(effects.quads.len(), 3);
+        let (first, second) = (effects.quads[0].1, effects.quads[1].1);
+        assert_eq!((first.to, first.to_half), (second.from, second.from_half));
+        // Each edge is one away from the line, so its corner is a little farther.
+        let length = dot(first.to_half, first.to_half).sqrt();
+        assert!((length - 1.0 / (std::f32::consts::PI / 8.0).cos()).abs() < 1e-3, "{length}");
+    }
+}

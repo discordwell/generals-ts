@@ -9,6 +9,8 @@
 //        --hour night        morning, afternoon, evening or night in place of the map's own
 //        --lights 6          so many lights of explosions among them
 //        --shroud            only what the first player's units see is not dark
+//   node tools/draw/run.ts effects FOLDER [--map NAME] [--only 12,40] [--frames 5,20] [--ground] [--size 512x384] [--out build/rust-draw]
+//        every particle system of the game alone, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
 //        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
 //        --pictures 120      so many for each line of the table; --shadows none only without them
@@ -33,17 +35,18 @@ import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { sendFile, serve } from '../page.ts'
 import { builtDrawing } from '../rust/built.ts'
 import type { Compared, CompareOrder } from './compare.ts'
+import type { EffectCompared, EffectsOrder } from './effects.ts'
 import type { Measured, Scene } from './field-draw.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
-const [width, height] = (values.size ?? (command === 'field' ? '1440x900' : '1024x768')).split('x').map(Number) as [number, number]
+const [width, height] = (values.size ?? (command === 'field' ? '1440x900' : command === 'effects' ? '512x384' : '1024x768')).split('x').map(Number) as [number, number]
 mkdirSync(values.out, { recursive: true })
 
 async function bundle(name: string): Promise<string> {
@@ -170,6 +173,45 @@ async function field(): Promise<void> {
   close()
 }
 
+async function effects(): Promise<void> {
+  const { page, games, close } = await open()
+  const only = values.only?.split(',').map(Number) ?? []
+  const order: Omit<EffectsOrder, 'wasm'> = { ...(games as unknown as Pick<EffectsOrder, 'zeroHour' | 'generals'>), map: values.map, width, height, only, frames: values.frames.split(',').map(Number), hasGround: values.ground }
+  const answers: (Omit<EffectCompared, 'engine' | 'crate'> & { engine?: string; crate?: string })[] = await page.evaluate(async ({ code, order, wasm }) => {
+    const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' })
+    const compared: EffectCompared[] = []
+    await new Promise<void>((resolve, reject) => {
+      worker.onerror = event => reject(new Error(event.message))
+      worker.addEventListener('message', ({ data }) => (data === 'done' ? resolve() : data.error ? reject(new Error(data.error)) : compared.push(data)))
+      worker.postMessage({ ...order, wasm: Uint8Array.from(atob(wasm), letter => letter.charCodeAt(0)).buffer })
+    })
+    const text = (picture: Uint8Array): string => {
+      let all = ''
+      for (let at = 0; at < picture.length; at += 0x8000) all += String.fromCharCode(...picture.subarray(at, at + 0x8000))
+      return btoa(all)
+    }
+    return compared.map(({ engine, crate, ...more }) => ({ ...more, ...(engine && crate && { engine: text(engine), crate: text(crate) }) }))
+  }, { code: await bundle('effects.ts'), order, wasm: wasm.toString('base64') })
+  const seen = answers.filter(({ drawn }) => drawn > 0)
+  const middle = (list: number[]): string => { list.sort((a, b) => a - b); return [0.5, 0.95, 1].map(part => list[Math.ceil(part * list.length) - 1]?.toFixed(2)).join(' / ') }
+  console.log(`${answers.length} pictures with particles, ${seen.length} with something to see. How far a point is off at most in one of its colours, mean of a picture, in the middle / for 95 of 100 / the worst: ${middle(seen.map(({ mean }) => mean))} of 255`)
+  console.log(`Points that are off by more than 8, in 100: ${middle(seen.map(({ far, drawn }) => (100 * far) / drawn))}`)
+  for (const { number, frame, particles, drawn, mean, far, engine, crate } of seen.sort((a, b) => b.mean * b.drawn - a.mean * a.drawn).slice(0, only.length || 25)) {
+    console.log(`${String(number).padStart(5)} frame ${String(frame).padStart(3)}: ${String(particles).padStart(4)} particles, ${String(drawn).padStart(6)} points, off by ${mean.toFixed(2)}, ${((100 * far) / drawn).toFixed(1)} in 100 by more than 8`)
+    if (!engine || !crate) continue
+    const [left, right] = [Buffer.from(engine, 'base64'), Buffer.from(crate, 'base64')]
+    const rgb = Buffer.alloc(6 * width * height)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++) {
+      const from = 4 * ((height - 1 - y) * width + x) + k
+      rgb[3 * (2 * y * width + x) + k] = left[from]!
+      rgb[3 * ((2 * y + 1) * width + x) + k] = right[from]!
+    }
+    writeFileSync(join(values.out, `effect-${number}-${frame}.png`), writePng({ width: 2 * width, height, rgb }))
+  }
+  await close()
+}
+
 if (command === 'compare') await compare()
+else if (command === 'effects') await effects()
 else if (command === 'field') await field()
 else throw new Error(`What is ${command}?`)
