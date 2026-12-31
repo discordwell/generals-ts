@@ -22,14 +22,12 @@ import {
   AudioEventRTS, type CommandButton, CommandOption, CommandSourceType, Coord3D, DisabledType, DistanceCalculationType, EvaMessage, type FieldParse, G, GameLogicRandomValueReal, GameMakeColor, INI, IterOrderType,
   KINDOFMASK_NONE, KindOfType, type LaserUpdate, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type MultiIniFieldParse, ModelConditionFlagType,
   NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptByKindOf, PartitionFilterLineOfSight, PartitionFilterSamePlayer,
-  type ParticleSystemTemplate, RGBColor, Relationship, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
+  type ParticleSystemTemplate, RGBColor, Relationship, SPECIAL_ABILITY_HUGE_DISTANCE, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
   SpecialPowerUpdateModule, StaticNameKey, type StickyBombUpdate, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, type Waypoint, type Xfer, XferType, format, ref, refTo,
   toInt,
 } from './all.ts'
 
 const fround = Math.fround
-
-export const SPECIAL_ABILITY_HUGE_DISTANCE = 10000000
 
 const nk = new StaticNameKey('SpecialAbilityUpdate')
 const key_LaserUpdate = new StaticNameKey('LaserUpdate')
