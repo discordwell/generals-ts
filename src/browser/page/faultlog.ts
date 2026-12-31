@@ -2,7 +2,7 @@
 
 import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
-import { type Answer, type Beginning, type Details, listen, type Order, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, toBase64 } from './faultfile.ts'
+import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64 } from './faultfile.ts'
 import { behindReset, Trail } from './faulttrail.ts'
 
 /** What the page gets every few seconds. */
@@ -10,6 +10,7 @@ export interface Piece {
   orders: Order[]
   answers: Answer[]
   sums: Sum[]
+  thefts: Theft[]
   seeds: Uint32Array
   end: Standing
 }
@@ -17,12 +18,13 @@ export interface Piece {
 /** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
 const AT_ONCE = 90
 
-/** The name that WebGL gives the graphics card. */
+/** The name that WebGL gives the graphics card. Chrome and Safari tell it only through an extension, and Firefox warns of that one. */
 function graphicsOf(canvas: OffscreenCanvas | undefined): string {
   const gl = canvas?.getContext('webgl2')
   if (!gl) return ''
-  const names = gl.getExtension('WEBGL_debug_renderer_info')
-  return `${gl.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}, ${gl.getParameter(gl.VERSION)}`
+  const name = String(gl.getParameter(gl.RENDERER))
+  const hidden = name.startsWith('WebKit') ? gl.getExtension('WEBGL_debug_renderer_info') : null
+  return `${hidden ? gl.getParameter(hidden.UNMASKED_RENDERER_WEBGL) : name}, ${gl.getParameter(gl.VERSION)}`
 }
 
 export interface FaultLog {
@@ -42,10 +44,13 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
   let orders: Order[] = []
   let answers: Answer[] = []
   let sums: Sum[] = []
+  let thefts: Theft[] = []
   const seeds = new Uint32Array(AT_ONCE)
   let waiting = 0
   /** Rounds since the game began. -1 before the first game. */
   let rounds = -1
+  /** Of the logic behind the last round: a menu can clear the game away before the next. */
+  let frame = 0
   let isInRound = false
   let isBroken = false
   let isMenuOpen = false
@@ -59,15 +64,16 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       G.TheTacticalView.getLocation(at)
       camera = { x: at.m_pos.x, y: at.m_pos.y, z: at.m_pos.z, angle: at.m_angle, pitch: at.m_pitch, zoom: at.m_zoom }
     }
-    return { rounds, frame: G.TheGameLogic!.getFrame(), camera }
+    return { rounds, frame, camera }
   }
 
   function send(): void {
     if (rounds < 0) return
-    link.send('fault piece', { orders, answers, sums, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
+    link.send('fault piece', { orders, answers, sums, thefts, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
     orders = []
     answers = []
     sums = []
+    thefts = []
     waiting = 0
   }
 
@@ -116,18 +122,27 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     const logic = G.TheGameLogic!
     const update = logic.update.bind(logic)
     const trail = new Trail(false)
+    /** seedSum() behind the last round, and who has taken a number since then. */
+    let seed = 0
+    let thief = ''
+    RandomValue.TheJudgeDrawLog = kind => {
+      if (!isInRound && thief === '' && !kind.startsWith('client')) thief = new Error('the client takes random numbers of the simulation').stack ?? ''
+    }
     logic.update = () => {
       takeOrders()
+      if (rounds > 0 && seedSum() !== seed) thefts.push([rounds, [...RandomValue.theGameLogicSeed], thief])
+      thief = ''
       trail.clear()
-      const frame = logic.getFrame()
+      const before = logic.getFrame()
       isInRound = isBroken = true
       update()
       isInRound = isBroken = false
       kept = G.TheCommandList!.m_lastMessage
+      frame = logic.getFrame()
       if (rounds < 0) return
-      if (logic.getFrame() !== frame && frame % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, frame, logic.m_CRC >>> 0, toBase64(trail.bytes)])
+      if (frame !== before && before % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, before, logic.m_CRC >>> 0, toBase64(trail.bytes)])
       rounds++
-      seeds[waiting++] = seedSum()
+      seeds[waiting++] = seed = seedSum()
       if (waiting === AT_ONCE) send()
     }
     const state = G.TheGameState!
@@ -135,7 +150,9 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     state.loadGame = info => {
       begin('load', GAME_NONE, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
       behindReset(() => link.send('fault seeds', seedsNow()))
-      return loadGame(info)
+      const code = loadGame(info)
+      frame = logic.getFrame()
+      return code
     }
   }
 
@@ -179,7 +196,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       if (frame !== last) note('getAllSelectedDrawables', G.TheInGameUI!.getAllSelectedDrawables().map(drawable => drawable.getObject()?.getID() ?? 0))
     })
     watch(G.TheAudio!, 'getAudioLengthMS', (length: number, event: AudioEventRTS) => note(`getAudioLengthMS ${event.getEventName()}`, length))
-    watch(G.TheAudio!, 'hasMusicTrackCompleted', (is: boolean, track: string, times: number) => note(`hasMusicTrackCompleted ${track} ${times}`, is))
+    watch(G.TheAudio!, 'hasMusicTrackCompleted', (is: boolean, track: string, times: number) => note(musicQuestion(track, times), is))
   }
 
   function details(): Details {

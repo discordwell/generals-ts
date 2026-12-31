@@ -26,7 +26,10 @@ export class Trail {
       xferSnapshot.call(this, snapshot)
       if (snapshot !== null) note(this.m_crc, snapshot)
     }
+    this.end = () => void (XferCRC.prototype.xferSnapshot = xferSnapshot)
   }
+
+  readonly end: () => void
 
   #note(crc: number, snapshot: Snapshot): void {
     if (this.#length === this.#bytes.length) {

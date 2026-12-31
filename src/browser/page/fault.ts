@@ -2,7 +2,7 @@
 // Nothing is sent anywhere. The worker tells what happens (faultlog.ts), and this thread keeps it, since it can still answer when the worker has stopped.
 
 import type { Link } from '../link.ts'
-import { type Beginning, type Details, ENDING, type FaultFile, listen, type Log, type Seeds, toBase64 } from './faultfile.ts'
+import { type Beginning, type Details, ENDING, type FaultFile, FORM, listen, type Log, type Seeds, toBase64 } from './faultfile.ts'
 import type { Piece } from './faultlog.ts'
 import { ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
@@ -55,14 +55,15 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
 
   worker.addEventListener('message', () => void (heard = performance.now()))
   link.on('fault said', say)
-  link.on<Beginning>('fault begin', begin => void games.push({ begin, orders: [], answers: [], sums: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }))
+  link.on<Beginning>('fault begin', begin => void games.push({ begin, orders: [], answers: [], sums: [], thefts: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }))
   link.on<Seeds>('fault seeds', seeds => void (games.at(-1)!.begin.seeds = seeds))
-  link.on<Piece>('fault piece', ({ orders, answers, sums, seeds, end }) => {
+  link.on<Piece>('fault piece', ({ orders, answers, sums, thefts, seeds, end }) => {
     const game = games.at(-1)
     if (game === undefined) return
     game.orders.push(...orders)
     game.answers.push(...answers)
     game.sums.push(...sums)
+    game.thefts.push(...thefts)
     if (seeds.length > 0) game.seeds.push(seeds)
     game.end = end
   })
@@ -121,7 +122,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     }
     const picture = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve))
     const file: FaultFile = {
-      form: 1, program: COMMIT, reason, time: new Date().toISOString(), isGenerals: start.isGenerals ?? false, error, said,
+      form: FORM, program: COMMIT, reason, time: new Date().toISOString(), isGenerals: start.isGenerals ?? false, error, said,
       browser: {
         name: navigator.userAgent, language: navigator.language, processors: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null,
         heap: (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null, ratio: devicePixelRatio, settings: { ...ORIGINAL, ...start.settings },

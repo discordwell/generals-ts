@@ -28,7 +28,13 @@ const SEEN = 100
 function beginInWorker({ log, watched }: { log: Log; watched: Watched }): void {
   Engine.WinMainFile.IsIconic = true
   Object.assign(self, { replay: new Replay(log, watched) })
-  Engine.G.TheDisplay!.draw = () => {} // Nobody sees the way there.
+  // Nobody sees the way there, but windows come and go by the picture.
+  const display = Engine.G.TheDisplay!
+  const draw = display.draw.bind(display)
+  let count = 0
+  display.draw = () => {
+    if (count++ % 20 === 0) draw()
+  }
 }
 
 /** Runs in the worker for a second at most. Says whether it has arrived. */
@@ -41,18 +47,25 @@ function playOn(last: number): boolean {
   return false
 }
 
-/** Runs in the worker. From here on there are pictures. */
-function lookWhere({ camera, selected }: { camera: Place | null; selected: Details['selected'] }): void {
+/** Runs in the worker. From here on there are pictures, and the control bar has time to show what is selected. */
+function select(selected: Details['selected']): void {
   const { G } = Engine
   delete (G.TheDisplay as { draw?: () => void }).draw
+  // The logo of the menu was still coming when the game began.
+  G.TheTransitionHandler!.reset()
+  G.TheShell!.top()?.hide(true)
+  G.TheInGameUI!.deselectAllDrawables()
   for (const { id } of selected) {
     const drawable = G.TheGameLogic!.findObjectByID(id)?.getDrawable()
-    if (drawable && !drawable.isSelected()) G.TheInGameUI!.selectDrawable(drawable)
+    if (drawable) G.TheInGameUI!.selectDrawable(drawable)
   }
-  if (!camera) return
+}
+
+/** Runs in the worker. */
+function lookAt({ x, y, z, angle, pitch, zoom }: Place): void {
   const at = new Engine.ViewLocation()
-  at.init(camera.x, camera.y, camera.z, camera.angle, camera.pitch, camera.zoom)
-  G.TheTacticalView!.setLocation(at)
+  at.init(x, y, z, angle, pitch, zoom)
+  Engine.G.TheTacticalView!.setLocation(at)
 }
 
 /** Runs in the page: ours, theirs, and the difference. */
@@ -129,15 +142,16 @@ export async function playInPage(file: FaultFile, log: Log, folder: string, befo
     const playTo = async (round: number): Promise<void> => {
       while (!(await game.worker.evaluate(playOn, round)));
     }
-    const place = { camera: log.end.camera, selected: details?.selected ?? [] }
+    const { camera } = log.end
     await playTo(last - SEEN)
-    await game.worker.evaluate(lookWhere, place)
+    await game.worker.evaluate(select, details?.selected ?? [])
+    if (camera) await game.worker.evaluate(lookAt, camera)
     await playTo(last)
     const { rounds, frame, parting } = await game.worker.evaluate(() => ({ rounds: replay.rounds, frame: Engine.G.TheGameLogic!.getFrame(), parting: replay.parting }))
     console.log(parting ? `In the page of here it parts in round ${parting.round}, frame ${parting.frame}: ${parting.what}.` : `In the page of here ${rounds} rounds up to frame ${frame} are the same as in the player's.`)
     if (parted.round !== null && rounds === parted.round + 1) compareDraws(parted.draws, await game.worker.evaluate(() => replay.draws()))
     if (watched[0] !== Infinity) await compareStates(parted.states, game)
-    await game.worker.evaluate(lookWhere, place)
+    if (camera) await game.worker.evaluate(lookAt, camera) // A script may have led it away.
     await game.worker.evaluate(() => Engine.G.TheGameClient!.UPDATE())
     await new Promise(resolve => setTimeout(resolve, 500)) // The picture is on its way from the worker.
     const { ours, sheet } = await game.page.evaluate(layBeside, file.picture)

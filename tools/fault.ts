@@ -14,15 +14,17 @@
 //   --watch A-B       with --page, compares the whole state in these rounds without a screen and in the page, object by object, and names the first that differs, with its bytes and who writes them
 //   --before N        with --page, takes the picture so many rounds before the end
 //   --game N          another game than the last one of the page. The list has their numbers
+//   --past            plays the games before it in the same page first, for what one game leaves behind for the next
 //   --look            says what is in the file, and plays nothing
-//   --out FOLDER      where the picture goes, .audit/fault if it is not said
+//   --out FOLDER      where theirs.png, the player's picture, goes, and game.rep, the recording of a skirmish, which the reference can play (tools/original/README.md): so it says whether the
+//                     original does the same. .audit/fault if it is not said
 
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { gunzipSync } from 'node:zlib'
-import { fromBase64, type FaultFile } from '../src/browser/page/faultfile.ts'
+import { FORM, fromBase64, type FaultFile } from '../src/browser/page/faultfile.ts'
 import { playHere } from './fault-here.ts'
 import { playInPage } from './fault-page.ts'
 
@@ -38,27 +40,29 @@ function describe(file: FaultFile): void {
     console.log(`milliseconds of a frame: middle ${times[times.length >> 1] ?? '-'}, longest ${times.at(-1) ?? '-'}${browser.memory === null ? '' : `, memory of the computer ${browser.memory} GB`}, ${browser.processors} processors`)
     if (details.selected.length > 0) console.log(`selected: ${details.selected.map(({ id, name }) => `${name} ${id}`).join(', ')}`)
   }
-  for (const text of file.said) if (!file.error || !text.includes(file.error.message)) console.log(`  ${text}`)
+  for (const text of file.said) if (!file.error || !text.includes(file.error.details.split('\n')[0]!)) console.log(`  ${text}`)
   if (file.error) console.log(`${file.error.message}\n${file.error.details}`)
-  file.games.forEach(({ begin, end, orders }, i) => {
+  file.games.forEach(({ begin, end, orders, thefts }, i) => {
     const { camera } = end
     const what = begin.kind === 'load' ? 'saved game' : Modes[begin.mode]
     console.log(`game ${i}: ${what} ${begin.kind === 'load' ? '' : begin.pendingFile || begin.mapName}, ${end.rounds} rounds up to frame ${end.frame}, ${orders.length} orders${
       camera ? `, camera at ${camera.x.toFixed(0)}, ${camera.y.toFixed(0)}` : ''}`)
+    const [first] = thefts
+    if (first) console.log(`  A fault of the port: before ${thefts.length} of these rounds, first before round ${first[0]}, the client had taken random numbers of the simulation.\n${first[2]}`)
   })
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    game: { type: 'string', default: '-1' }, client: { type: 'boolean', default: false }, page: { type: 'boolean' }, before: { type: 'string', default: '0' }, watch: { type: 'string' }, look: { type: 'boolean' },
+    game: { type: 'string', default: '-1' }, client: { type: 'boolean', default: false }, past: { type: 'boolean', default: false }, page: { type: 'boolean' }, before: { type: 'string', default: '0' }, watch: { type: 'string' }, look: { type: 'boolean' },
     out: { type: 'string', default: '.audit/fault' },
   },
 })
 const [path, folder] = positionals
 if (!path || (!folder && !values.look)) throw new Error('usage: node tools/fault.ts FILE.fault FOLDER [options], see the head of this file')
 const file = JSON.parse(gunzipSync(readFileSync(path)).toString()) as FaultFile
-if (file.form !== 1) throw new Error('this file is of another form')
+if (file.form !== FORM) throw new Error(`this file has another form than those of today: play it with the program that wrote it, ${file.program}`)
 if (!values.client) describe(file)
 mkdirSync(values.out, { recursive: true })
 if (file.picture !== '') writeFileSync(join(values.out, 'theirs.png'), fromBase64(file.picture))
@@ -66,10 +70,11 @@ if (!values.look) {
   const log = file.games.at(Number(values.game))
   if (!log) throw new Error('there is no such game in the file')
   const [first = Infinity, end = 0] = values.watch?.split('-').map(Number) ?? []
-  const played = playHere(file, log, folder!, values.client, [first, end])
+  const played = playHere(file, log, folder!, values.client, values.past, [first, end])
+  if (played.recording) writeFileSync(join(values.out, 'game.rep'), played.recording)
   if (!played.isSame && !values.client) {
     console.log("With the page's client:") // One process has one engine.
-    spawnSync(process.execPath, [process.argv[1]!, path, folder!, '--client', '--game', values.game, '--out', values.out], { stdio: 'inherit' })
+    spawnSync(process.execPath, [process.argv[1]!, path, folder!, '--client', '--game', values.game, '--out', values.out, ...(values.past ? ['--past'] : [])], { stdio: 'inherit' })
   }
   if (values.page) await playInPage(file, log, folder!, Number(values.before), values.out, [first, end], played)
   process.exit(played.isSame ? 0 : 1)

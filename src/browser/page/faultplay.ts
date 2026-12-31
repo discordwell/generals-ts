@@ -2,9 +2,9 @@
 // It runs in Node without a screen as well as in the page. After each round it compares the generator of random numbers, and each 100 frames the checksum.
 
 import {
-  AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SkirmishGameInfo, XferDisk,
+  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SkirmishGameInfo, XferDisk,
 } from '../../engine/all.ts'
-import { type Answer, type Beginning, fromBase64, type Log, type Order, seedSum, GlobalSettings, type Sum } from './faultfile.ts'
+import { type Answer, type Beginning, fromBase64, type Log, musicQuestion, type Order, seedSum, GlobalSettings, type Sum, type Theft } from './faultfile.ts'
 import { States } from './faultstate.ts'
 import { behindReset, Trail } from './faulttrail.ts'
 
@@ -60,6 +60,7 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings,
     RandomValue.theGameLogicSeed.set(seeds.logic)
     RandomValue.theGameLogicBaseSeed = seeds.base
   }
+  if (kind === 'new' && G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
   setSeeds()
   if (kind === 'load') {
     if (!file) throw new Error('the saved game is missing')
@@ -103,12 +104,15 @@ export class Replay {
   readonly #watched: Watched
   readonly #seeds: Uint32Array
   readonly #sums: Map<number, Sum>
+  readonly #thefts: Map<number, Theft>
   readonly #trail = new Trail(true)
   readonly #questions = new Map<string, { answers: Answer[]; at: number; round: number; count: number }>()
   #order = 0
   #kept: GameMessage | null = null
   #draws: { text: string; from: { stack?: string } }[] = []
   #isInRound = false
+  /** Takes away what the replay has put before functions of the engine. */
+  readonly #restore: (() => void)[] = []
 
   /** To be made when the engine is ready. From then on each call of GameLogic::update is the next round. */
   constructor(log: Log, watched: Watched = [Infinity, 0]) {
@@ -116,6 +120,7 @@ export class Replay {
     this.#watched = watched
     this.#seeds = new Uint32Array(fromBase64(log.seeds).buffer)
     this.#sums = new Map(log.sums.map(sum => [sum[0], sum]))
+    this.#thefts = new Map(log.thefts.map(theft => [theft[0], theft]))
     for (const answer of log.answers) {
       const known = this.#questions.get(answer[2])
       if (known) known.answers.push(answer)
@@ -129,8 +134,8 @@ export class Replay {
     this.#answer(G.TheGameLODManager!, 'isDebrisSkipped')
     this.#answer(G.TheInGameUI!, 'getFrameSelectionChanged')
     this.#answer(G.TheInGameUI!, 'getAllSelectedDrawables')
-    this.#answer(G.TheAudio!, 'getAudioLengthMS', event => ` ${(event as { getEventName(): string }).getEventName()}`)
-    this.#answer(G.TheAudio!, 'hasMusicTrackCompleted', (track, times) => ` ${track} ${times}`)
+    this.#answer(G.TheAudio!, 'getAudioLengthMS', event => `getAudioLengthMS ${(event as AudioEventRTS).getEventName()}`)
+    this.#answer(G.TheAudio!, 'hasMusicTrackCompleted', (track, times) => musicQuestion(track as string, times as number))
 
     // V8 writes a stack out only when somebody reads it.
     Error.stackTraceLimit = 20
@@ -142,16 +147,29 @@ export class Replay {
     }
 
     beginAgain(log.begin)
-    const logic = G.TheGameLogic!
-    const update = logic.update.bind(logic)
-    logic.update = () => this.#round(update)
+    this.#replace<[], void>(G.TheGameLogic!, 'update', update => this.#round(update))
   }
 
-  #answer(object: object, name: string, about: (...args: unknown[]) => string = () => ''): void {
-    const functions = object as Record<string, (...args: unknown[]) => unknown>
-    const ask = functions[name]!.bind(object)
-    functions[name] = (...args) => {
-      const known = this.#isInRound ? this.#questions.get(name + about(...args)) : undefined
+  /** Before another game is played again in the same engine. */
+  end(): void {
+    for (const restore of this.#restore.splice(0)) restore()
+    this.#trail.end()
+  }
+
+  #replace<A extends unknown[], R>(object: object, name: string, by: (usual: (...args: A) => R, ...args: A) => R): void {
+    const functions = object as Record<string, (...args: A) => R>
+    const [isOwn, before] = [Object.hasOwn(object, name), functions[name]!]
+    const usual = before.bind(object)
+    functions[name] = (...args) => by(usual, ...args)
+    this.#restore.push(() => {
+      if (isOwn) functions[name] = before
+      else delete functions[name]
+    })
+  }
+
+  #answer(object: object, name: string, questionOf: (...args: unknown[]) => string = () => name): void {
+    this.#replace<unknown[], unknown>(object, name, (ask, ...args) => {
+      const known = this.#isInRound ? this.#questions.get(questionOf(...args)) : undefined
       if (known === undefined) return ask(...args)
       if (known.round !== this.rounds) {
         known.round = this.rounds
@@ -162,12 +180,14 @@ export class Replay {
       if (known.at < 0) return ask(...args)
       const answer = known.answers[known.at]![3]
       return Array.isArray(answer) ? answer.flatMap(id => G.TheGameLogic!.findObjectByID(id)?.getDrawable() ?? []) : answer
-    }
+    })
   }
 
   #round(update: () => void): void {
     clearOrders(this.#kept)
     for (let order; (order = this.log.orders[this.#order]) && order[0] <= this.rounds; this.#order++) give(order)
+    const theft = this.#thefts.get(this.rounds)
+    if (theft) RandomValue.theGameLogicSeed.set(theft[1])
     const frame = G.TheGameLogic!.getFrame()
     this.#trail.clear()
     this.#isInRound = true

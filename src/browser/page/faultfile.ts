@@ -45,6 +45,9 @@ export type Order = [round: number, type: number, player: number, ...args: numbe
  */
 export type Answer = [round: number, before: number, question: string, answer: boolean | number | number[]]
 
+/** hasMusicTrackCompleted is asked in each round for each piece of music, so its question is the name that is there already. */
+export const musicQuestion = (track: string, times: number): string => (times === 1 ? track : `${track} ${times}`)
+
 /** The checksum of the original, which the logic takes each 100 frames, and the bytes of faulttrail.ts. */
 export type Sum = [round: number, frame: number, crc: number, trail: string]
 
@@ -77,18 +80,25 @@ export interface Details {
   height: number
 }
 
+/** Between two rounds the client has taken random numbers of the simulation, which it never should: the generator before this round, and who did it. */
+export type Theft = [round: number, seed: number[], by: string]
+
 export interface Log {
   begin: Beginning
   orders: Order[]
   answers: Answer[]
   sums: Sum[]
+  thefts: Theft[]
   /** seedSum() behind each round. In the file the bytes of a Uint32Array. */
   seeds: string
   end: Standing
 }
 
+/** Goes up when what is in the file changes. */
+export const FORM = 2
+
 export interface FaultFile {
-  form: 1
+  form: typeof FORM
   /** The commit of the program. */
   program: string
   /** By which way it came: the key, the link, after an error, or while nothing answered. */

@@ -7,7 +7,7 @@ import { type Draw, Replay, type Watched } from '../src/browser/page/faultplay.t
 import type { States } from '../src/browser/page/faultstate.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
 import {
-  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, type XferLoad,
+  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad,
 } from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
 import { IdleCard, idleFonts } from './idlecard.ts'
@@ -23,6 +23,8 @@ export interface Played {
   round: number | null
   draws: Draw[]
   states: States
+  /** What Recorder.cpp has written of it: a skirmish, and in the first game also a mission. */
+  recording: Uint8Array | null
 }
 
 /**
@@ -113,15 +115,31 @@ function watchForHanging(): Int32Array {
   return round
 }
 
-/** Plays up to where the file ends, to where it parts, or to what stops it. Says what came of it. */
-export function playHere(file: FaultFile, log: Log, folder: string, hasClient: boolean, watched: Watched): Played {
+function endRecording(): Uint8Array | null {
+  const recorder = G.TheRecorder!
+  if (recorder.m_file === null) return null
+  const path = `${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`
+  recorder.stopRecording()
+  return XferDisk.files.get(path) ?? null
+}
+
+/** Plays up to where the file ends, to where it parts, or to what stops it. Says what came of it. With `hasPast` the games before it in the same page come first, in the same engine. */
+export function playHere(file: FaultFile, log: Log, folder: string, hasClient: boolean, hasPast: boolean, watched: Watched): Played {
   const playRound = startEngine(folder, file.isGenerals, hasClient)
+  if (hasPast) {
+    for (const [i, past] of file.games.slice(0, file.games.indexOf(log)).entries()) {
+      const replay = new Replay(past)
+      while (replay.rounds < past.end.rounds) playRound()
+      replay.end()
+      console.log(`game ${i} ${replay.parting ? `parts from the page in round ${replay.parting.round}` : 'is the same as in the page'}`)
+    }
+  }
   const replay = new Replay(log, watched)
   const isLast = log === file.games.at(-1)
   const hasStopped = isLast && (file.reason === 'error' || file.reason === 'silence')
   const last = log.end.rounds + (hasStopped ? BEHIND : 0)
   const hanging = watchForHanging()
-  const played = (isSame: boolean): Played => ({ isSame, round: replay.parting?.round ?? null, draws: replay.parting ? replay.draws() : [], states: replay.states })
+  const played = (isSame: boolean): Played => ({ isSame, round: replay.parting?.round ?? null, draws: replay.parting ? replay.draws() : [], states: replay.states, recording: endRecording() })
   try {
     while (replay.rounds < last && !replay.parting) {
       hanging[0] = replay.rounds
