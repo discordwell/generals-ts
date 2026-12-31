@@ -314,6 +314,7 @@ export class GameLogic_Dispatch {
       }
 
       case GameMessage_Type.MSG_ENABLE_RETALIATION_MODE: {
+        if (RTS.GENERALS) break // It knows no such order.
         // Logically turns on or off retaliation mode for a specified player.
         const playerIndex = msg.getArgument(0)!.integer
         const enableRetaliation = msg.getArgument(1)!.boolean
