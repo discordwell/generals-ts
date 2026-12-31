@@ -16,12 +16,402 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Diplomacy.cpp and Diplomacy.h, and what GUICallbacks.h declares of Diplomacy.cpp.
 
-import { untranslated } from './all.ts'
+import {
+  AnimTypes, AnimateWindowManager, BuddyControlSystem, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetNumEntries, GadgetListBoxReset, GadgetRadioSetSelection,
+  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, InitBuddyControls, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, PopulateOldBuddyMessages,
+  type Ref, StaticNameKey, type WindowLayout, WindowMsgHandledType, updateBuddyInfo,
+} from './all.ts'
 
-export function PopulateInGameDiplomacyPopup(): void { return untranslated('PopulateInGameDiplomacyPopup') }
+const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
-export function UpdateDiplomacyBriefingText(newText: string, clear: boolean): void { return untranslated('UpdateDiplomacyBriefingText') }
+const keys = (): NameKeyType[] => new Array<NameKeyType>(MAX_SLOTS).fill(NameKeyType.NAMEKEY_INVALID)
+const windows = (): (GameWindow | null)[] => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
 
-export function GetBriefingTextList(): (string)[] | null { return untranslated('GetBriefingTextList') }
+export const DiplomacyFile = {
+  staticTextPlayerID: keys(),
+  staticTextSideID: keys(),
+  staticTextTeamID: keys(),
+  staticTextStatusID: keys(),
+  buttonMuteID: keys(),
+  buttonUnMuteID: keys(),
+  radioButtonInGameID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  radioButtonBuddiesID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  radioButtonInGame: null as GameWindow | null,
+  radioButtonBuddies: null as GameWindow | null,
+  winInGameID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  winBuddiesID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  winSoloID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  winInGame: null as GameWindow | null,
+  winBuddies: null as GameWindow | null,
+  winSolo: null as GameWindow | null,
+  staticTextPlayer: windows(),
+  staticTextSide: windows(),
+  staticTextTeam: windows(),
+  staticTextStatus: windows(),
+  buttonMute: windows(),
+  buttonUnMute: windows(),
+  slotNumInRow: new Array<number>(MAX_SLOTS).fill(0),
+
+  theLayout: null as WindowLayout | null,
+  theWindow: null as GameWindow | null,
+  theAnimateWindowManager: null as AnimateWindowManager | null,
+  theBriefingList: [] as string[],
+
+  buttonHideID: new StaticNameKey('Diplomacy.wnd:ButtonHide'),
+}
+const file = DiplomacyFile
+
+function grabWindowPointers(): void {
+  const TheWindowManager = G.TheWindowManager!
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    file.staticTextPlayerID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextPlayer${i}`)
+    file.staticTextSideID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextSide${i}`)
+    file.staticTextTeamID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextTeam${i}`)
+    file.staticTextStatusID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextStatus${i}`)
+    file.buttonMuteID[i] = NAMEKEY(`Diplomacy.wnd:ButtonMute${i}`)
+    file.buttonUnMuteID[i] = NAMEKEY(`Diplomacy.wnd:ButtonUnMute${i}`)
+
+    file.staticTextPlayer[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.staticTextPlayerID[i]!)
+    file.staticTextSide[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.staticTextSideID[i]!)
+    file.staticTextTeam[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.staticTextTeamID[i]!)
+    file.staticTextStatus[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.staticTextStatusID[i]!)
+    file.buttonMute[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.buttonMuteID[i]!)
+    file.buttonUnMute[i] = TheWindowManager.winGetWindowFromId(file.theWindow, file.buttonUnMuteID[i]!)
+
+    file.slotNumInRow[i] = -1
+  }
+}
+
+function releaseWindowPointers(): void {
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    file.staticTextPlayer[i] = null
+    file.staticTextSide[i] = null
+    file.staticTextTeam[i] = null
+    file.staticTextStatus[i] = null
+    file.buttonMute[i] = null
+    file.buttonUnMute[i] = null
+
+    file.slotNumInRow[i] = -1
+  }
+}
+
+function updateFunc(layout: WindowLayout, param: unknown): void {
+  const theAnimateWindowManager = file.theAnimateWindowManager
+  if (theAnimateWindowManager && G.TheWritableGlobalData!.m_animateWindows) {
+    const wasFinished = theAnimateWindowManager.isFinished()
+    theAnimateWindowManager.update()
+    if (theAnimateWindowManager.isFinished() && !wasFinished && theAnimateWindowManager.isReversed()) file.theWindow!.winHide(true)
+  }
+}
+
+/** The list itself. */
+export function GetBriefingTextList(): string[] {
+  return file.theBriefingList
+}
+
+export function UpdateDiplomacyBriefingText(newText: string, clear: boolean): void {
+  const listboxSolo = G.TheWindowManager!.winGetWindowFromId(file.theWindow, NAMEKEY('Diplomacy.wnd:ListboxSolo'))
+
+  if (clear) {
+    file.theBriefingList.length = 0
+    if (listboxSolo) GadgetListBoxReset(listboxSolo)
+  }
+
+  if (newText === '') return
+
+  if (file.theBriefingList.includes(newText)) return
+
+  file.theBriefingList.push(newText)
+  if (!listboxSolo) return
+
+  const translated = G.TheGameText!.fetch(newText)
+
+  const numEntries = GadgetListBoxGetNumEntries(listboxSolo)
+  GadgetListBoxAddEntryText(listboxSolo, translated, G.TheInGameUI!.getMessageColor(numEntries % 2 !== 0), -1)
+}
+
+export function ShowDiplomacy(immediate = true): void {
+  if (!G.TheInGameUI!.getInputEnabled() || G.TheGameLogic!.isIntroMoviePlaying() || G.TheGameLogic!.isLoadingMap()) return
+
+  if (G.TheInGameUI!.isQuitMenuVisible()) return
+
+  if (G.TheDisconnectMenu && G.TheDisconnectMenu.isScreenVisible()) return
+
+  if (file.theWindow) {
+    file.theWindow.winHide(false)
+    file.theWindow.winEnable(true)
+  } else {
+    const TheWindowManager = G.TheWindowManager!
+    file.theLayout = TheWindowManager.winCreateLayout('Diplomacy.wnd')
+    file.theWindow = file.theLayout!.getFirstWindow()
+    file.theLayout!.setUpdate(updateFunc)
+    file.theAnimateWindowManager = new AnimateWindowManager()
+    file.radioButtonInGameID = NAMEKEY('Diplomacy.wnd:RadioButtonInGame')
+    file.radioButtonBuddiesID = NAMEKEY('Diplomacy.wnd:RadioButtonBuddies')
+    file.radioButtonInGame = TheWindowManager.winGetWindowFromId(null, file.radioButtonInGameID)
+    file.radioButtonBuddies = TheWindowManager.winGetWindowFromId(null, file.radioButtonBuddiesID)
+    file.winInGameID = NAMEKEY('Diplomacy.wnd:InGameParent')
+    file.winBuddiesID = NAMEKEY('Diplomacy.wnd:BuddiesParent')
+    file.winSoloID = NAMEKEY('Diplomacy.wnd:SoloParent')
+    file.winInGame = TheWindowManager.winGetWindowFromId(null, file.winInGameID)
+    file.winBuddies = TheWindowManager.winGetWindowFromId(null, file.winBuddiesID)
+    file.winSolo = TheWindowManager.winGetWindowFromId(null, file.winSoloID)
+
+    if (!G.TheRecorder!.isMultiplayer()) {
+      const listboxSolo = TheWindowManager.winGetWindowFromId(file.theWindow, NAMEKEY('Diplomacy.wnd:ListboxSolo'))
+      if (listboxSolo) {
+        for (const it of file.theBriefingList) {
+          const translated = G.TheGameText!.fetch(it)
+          const numEntries = GadgetListBoxGetNumEntries(listboxSolo)
+          GadgetListBoxAddEntryText(listboxSolo, translated, G.TheInGameUI!.getMessageColor(numEntries % 2 !== 0), -1)
+        }
+      }
+    }
+  }
+  file.theLayout!.hide(false)
+
+  file.radioButtonInGame!.winHide(true)
+  file.radioButtonBuddies!.winHide(true)
+  GadgetRadioSetSelection(file.radioButtonInGame, false)
+  if (G.TheRecorder!.isMultiplayer()) {
+    file.winInGame!.winHide(false)
+    file.winBuddies!.winHide(true)
+    file.winSolo!.winHide(true)
+  } else {
+    file.winInGame!.winHide(true)
+    file.winBuddies!.winHide(true)
+    file.winSolo!.winHide(false)
+  }
+
+  file.theAnimateWindowManager!.reset()
+  if (!immediate && G.TheWritableGlobalData!.m_animateWindows) {
+    file.theAnimateWindowManager!.registerGameWindow(file.theWindow, AnimTypes.WIN_ANIMATION_SLIDE_TOP, true, 200)
+  }
+
+  G.TheInGameUI!.registerWindowLayout(file.theLayout!)
+  grabWindowPointers()
+  PopulateInGameDiplomacyPopup()
+
+  if (G.TheGameSpyInfo && G.TheGameSpyInfo.getLocalProfileID() !== 0) {
+    file.radioButtonInGame!.winHide(false)
+    file.radioButtonBuddies!.winHide(false)
+    InitBuddyControls(1)
+    PopulateOldBuddyMessages()
+    updateBuddyInfo()
+  }
+}
+
+export function ResetDiplomacy(): void {
+  if (file.theLayout) {
+    G.TheInGameUI!.unregisterWindowLayout(file.theLayout)
+    file.theLayout.destroyWindows()
+    file.theLayout.destroy()
+    InitBuddyControls(-1)
+  }
+  file.theLayout = null
+  file.theWindow = null
+  if (file.theAnimateWindowManager) file.theAnimateWindowManager.destroy()
+  file.theAnimateWindowManager = null
+}
+
+export function HideDiplomacy(immediate = true): void {
+  releaseWindowPointers()
+  if (file.theWindow) {
+    if (immediate || !G.TheWritableGlobalData!.m_animateWindows) {
+      file.theWindow.winHide(true)
+      file.theWindow.winEnable(false)
+    } else {
+      if (file.theAnimateWindowManager!.isFinished()) file.theAnimateWindowManager!.reverseAnimateWindow()
+    }
+  }
+}
+
+export function ToggleDiplomacy(immediate = true): void {
+  // If we bring this up, let's hide the quit menu
+  HideQuitMenu()
+
+  if (file.theWindow) {
+    const show = file.theWindow.winIsHidden()
+    if (show) ShowDiplomacy(immediate)
+    else HideDiplomacy(immediate)
+  } else {
+    ShowDiplomacy(immediate)
+  }
+}
+
+export function DiplomacyInput(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
+  switch (msg) {
+    case GameWindowMessage.GWM_CHAR: {
+      const key = (mData1 as number) & 0xff
+
+      switch (key) {
+        case KeyDefType.KEY_ESC: {
+          HideDiplomacy()
+          return MSG_HANDLED
+        }
+      }
+
+      return MSG_HANDLED
+    }
+  }
+
+  return MSG_IGNORED
+}
+
+export function DiplomacySystem(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
+  if (BuddyControlSystem(window, msg, mData1, mData2) === MSG_HANDLED) {
+    return MSG_HANDLED
+  }
+  switch (msg) {
+    case GadgetGameMessage.GGM_FOCUS_CHANGE:
+      break
+
+    case GameWindowMessage.GWM_INPUT_FOCUS: {
+      // if we're given the opportunity to take the keyboard focus we must say we don't want it
+      if (mData1 === true) (mData2 as Ref<boolean>).value = false
+
+      return MSG_HANDLED
+    }
+
+    case GadgetGameMessage.GBM_SELECTED: {
+      const control = mData1 as GameWindow
+      const controlID = control.winGetWindowId()
+      const buttonHideID = file.buttonHideID.key()
+      if (controlID === buttonHideID) {
+        HideDiplomacy(false)
+      } else if (controlID === file.radioButtonInGameID) {
+        file.winInGame!.winHide(false)
+        file.winBuddies!.winHide(true)
+      } else if (controlID === file.radioButtonBuddiesID) {
+        file.winInGame!.winHide(true)
+        file.winBuddies!.winHide(false)
+      }
+
+      for (let i = 0; i < MAX_SLOTS; ++i) {
+        if (controlID === file.buttonMuteID[i] && file.slotNumInRow[i]! >= 0) {
+          G.TheGameInfo!.getSlot(file.slotNumInRow[i]!)!.mute(true)
+          PopulateInGameDiplomacyPopup()
+          break
+        }
+        if (controlID === file.buttonUnMuteID[i] && file.slotNumInRow[i]! >= 0) {
+          G.TheGameInfo!.getSlot(file.slotNumInRow[i]!)!.mute(false)
+          PopulateInGameDiplomacyPopup()
+          break
+        }
+      }
+      break
+    }
+
+    default:
+      return MSG_IGNORED
+  }
+
+  return MSG_HANDLED
+}
+
+export function PopulateInGameDiplomacyPopup(): void {
+  const TheGameInfo = G.TheGameInfo
+  if (!TheGameInfo) return
+
+  const { staticTextPlayer, staticTextSide, staticTextTeam, staticTextStatus, buttonMute, buttonUnMute } = file
+  const TheNetwork = G.TheNetwork
+  const TheGameText = G.TheGameText!
+
+  let rowNum = 0
+  for (let slotNum = 0; slotNum < MAX_SLOTS; ++slotNum) {
+    const slot = TheGameInfo.getConstSlot(slotNum)
+    if (slot && slot.isOccupied()) {
+      let isInGame = false
+      // Note - for skirmish, TheNetwork == NULL.  jba.
+      if (TheNetwork && TheNetwork.isPlayerConnected(slotNum)) {
+        isInGame = true
+      } else if (TheNetwork === null && slot.isHuman()) {
+        // this is a skirmish game and it is the human player.
+        isInGame = true
+      }
+      if (slot.isAI()) isInGame = true
+      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
+      const isAlive = !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)
+      const isObserver = player.isPlayerObserver()
+
+      if (slot.isHuman() && TheGameInfo.getLocalSlotNum() !== slotNum && isInGame) {
+        // show mute button
+        buttonMute[rowNum]?.winHide(slot.isMuted())
+        buttonUnMute[rowNum]?.winHide(!slot.isMuted())
+      } else {
+        // can't mute self, AI players, or MIA humans
+        buttonMute[rowNum]?.winHide(true)
+        buttonUnMute[rowNum]?.winHide(true)
+      }
+
+      const playerColor = G.TheMultiplayerSettings!.getColor(slot.getApparentColor())!.getColor()
+      const backColor = GameMakeColor(0, 0, 0, 255)
+      const aliveColor = GameMakeColor(0, 255, 0, 255)
+      const deadColor = GameMakeColor(255, 0, 0, 255)
+      const observerInGameColor = GameMakeColor(255, 255, 255, 255)
+      const goneColor = GameMakeColor(196, 0, 0, 255)
+      const observerGoneColor = GameMakeColor(196, 196, 196, 255)
+
+      const textPlayer = staticTextPlayer[rowNum]
+      if (textPlayer) {
+        textPlayer.winSetEnabledTextColors(playerColor, backColor)
+        GadgetStaticTextSetText(textPlayer, slot.getName())
+      }
+      const textSide = staticTextSide[rowNum]
+      if (textSide) {
+        textSide.winSetEnabledTextColors(playerColor, backColor)
+        GadgetStaticTextSetText(textSide, slot.getApparentPlayerTemplateDisplayName())
+      }
+      const textTeam = staticTextTeam[rowNum]
+      if (textTeam) {
+        textTeam.winSetEnabledTextColors(playerColor, backColor)
+        let teamStr = `Team:${slot.getTeamNumber() + 1}`
+        if (slot.isAI() && slot.getTeamNumber() === -1) teamStr = 'Team:AI'
+        GadgetStaticTextSetText(textTeam, TheGameText.fetch(teamStr))
+      }
+      const textStatus = staticTextStatus[rowNum]
+      if (textStatus) {
+        textStatus.winHide(false)
+        if (isInGame) {
+          if (isAlive) {
+            textStatus.winSetEnabledTextColors(aliveColor, backColor)
+            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerAlive'))
+          } else {
+            if (isObserver) {
+              textStatus.winSetEnabledTextColors(observerInGameColor, backColor)
+              GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerObserver'))
+            } else {
+              textStatus.winSetEnabledTextColors(deadColor, backColor)
+              GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerDead'))
+            }
+          }
+        } else {
+          // not in game
+          if (isObserver) {
+            textStatus.winSetEnabledTextColors(observerGoneColor, backColor)
+            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerObserverGone'))
+          } else {
+            textStatus.winSetEnabledTextColors(goneColor, backColor)
+            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerGone'))
+          }
+        }
+      }
+
+      file.slotNumInRow[rowNum++] = slotNum
+    }
+  }
+
+  while (rowNum < MAX_SLOTS) {
+    file.slotNumInRow[rowNum] = -1
+    staticTextPlayer[rowNum]?.winHide(true)
+    staticTextSide[rowNum]?.winHide(true)
+    staticTextTeam[rowNum]?.winHide(true)
+    staticTextStatus[rowNum]?.winHide(true)
+    buttonMute[rowNum]?.winHide(true)
+    buttonUnMute[rowNum]?.winHide(true)
+
+    ++rowNum
+  }
+}

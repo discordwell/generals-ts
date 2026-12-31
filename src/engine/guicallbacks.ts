@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
 
-import { GameWindow, InGameChatType, WinInstanceData, WindowLayout, WindowMsgHandledType, untranslated } from './all.ts'
+import { GameWindow, WinInstanceData, WindowLayout, WindowMsgHandledType, untranslated } from './all.ts'
 
 export function MainMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('MainMenuInit') }
 
@@ -384,49 +384,11 @@ export function IMECandidateMainDraw(window: GameWindow | null, instData: WinIns
 
 export function IMECandidateTextAreaDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('IMECandidateTextAreaDraw') }
 
-export function ControlBarSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ControlBarSystem') }
-
 export function ControlBarObserverSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ControlBarObserverSystem') }
-
-export function ControlBarInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ControlBarInput') }
-
-export function LeftHUDInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('LeftHUDInput') }
-
-export function ToggleControlBar(immediate?: boolean): void { return untranslated('ToggleControlBar') }
-
-export function HideControlBar(immediate?: boolean): void { return untranslated('HideControlBar') }
-
-export function ShowControlBar(immediate?: boolean): void { return untranslated('ShowControlBar') }
 
 export function ReplayControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlSystem') }
 
 export function ReplayControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlInput') }
-
-export function InGameChatSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGameChatSystem') }
-
-export function InGameChatInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('InGameChatInput') }
-
-export function ToggleInGameChat(immediate?: boolean): void { return untranslated('ToggleInGameChat') }
-
-export function HideInGameChat(immediate?: boolean): void { return untranslated('HideInGameChat') }
-
-export function ShowInGameChat(immediate?: boolean): void { return untranslated('ShowInGameChat') }
-
-export function ResetInGameChat(): void { return untranslated('ResetInGameChat') }
-
-export function SetInGameChatType(chatType: InGameChatType): void { return untranslated('SetInGameChatType') }
-
-export function IsInGameChatActive(): boolean { return untranslated('IsInGameChatActive') }
-
-export function DiplomacySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DiplomacySystem') }
-
-export function DiplomacyInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('DiplomacyInput') }
-
-export function ToggleDiplomacy(immediate?: boolean): void { return untranslated('ToggleDiplomacy') }
-
-export function HideDiplomacy(immediate?: boolean): void { return untranslated('HideDiplomacy') }
-
-export function ResetDiplomacy(): void { return untranslated('ResetDiplomacy') }
 
 export function GeneralsExpPointsSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GeneralsExpPointsSystem') }
 
