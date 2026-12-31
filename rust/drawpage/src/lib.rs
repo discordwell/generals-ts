@@ -5,6 +5,7 @@ mod larger;
 use std::cell::RefCell;
 
 use draw::enhance::Enhance;
+use draw::enhance_light::FINE;
 use draw::format::{Light, Plain, rows};
 use draw::ground::{self, Turn};
 use draw::model::{ModelParts, Words};
@@ -178,6 +179,7 @@ pub extern "C" fn draw_ground(part: usize) {
         match (part, &mut scene.ground, &mut scene.trees) {
             (0..=2, Some(ground), _) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
+                ground.is_fine = scene.enhance.light >= FINE;
                 ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, lights);
             }
             (3, _, Some(trees)) => {

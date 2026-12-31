@@ -315,7 +315,7 @@ PIXELS
 void main() {
   vec4 c = texture(skin, vec3(coordinate.xy, layer));
 #ifdef FINE
-  vec3 mirrored, light = litAt(turnedAt(normalize(turned), coordinate.xy, layer, skin), mirrored);
+  vec3 mirrored, even = normalize(turned), light = litAt(even, turnedAt(even, coordinate.xy, layer, skin), mirrored);
   mirrored *= glossOf(c.rgb);
   c *= vec4(light, colour.a);
 #else

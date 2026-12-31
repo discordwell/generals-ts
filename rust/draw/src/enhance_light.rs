@@ -464,7 +464,7 @@ void main() {
     float square = dot(way, way), fade = max(0., 1. - square / (numbers.z * numbers.z));
     sum += fade * max(0., dot(way, normal) - .002 * distance) / sqrt(square + .3);
   }
-  pixel.g = max(0., 1. - sum / 12. * 2.2);
+  pixel.g = max(0., 1. - sum / 12. * 3.2);
 }";
 
 const SMOOTH: &str = "void main() {
@@ -561,23 +561,26 @@ fn passes() -> Passes {
 }
 
 /// How deep the darkest place of a picture lies below the brightest one, in the world, and how strong the shine is.
-const DEEP: &str = ".6";
-const SHINE: &str = ".35";
+const DEEP: &str = "1.";
+const DEEP_GROUND: &str = "1.6";
+const SHINE: &str = ".6";
 
 /// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.
 pub const LIT: &str = "
 vec3 turnedAt(vec3 n, vec2 at, float layer, sampler2DArray skin) {
-  const vec3 BRIGHT = vec3(.3, .59, .11);
-  vec2 besideAt = dFdx(at), aboveAt = dFdy(at);
-  float here = dot(texture(skin, vec3(at, layer)).rgb, BRIGHT), beside = dot(texture(skin, vec3(at + besideAt, layer)).rgb, BRIGHT) - here, above = dot(texture(skin, vec3(at + aboveAt, layer)).rgb, BRIGHT) - here;
-  vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
-  float size = dot(across, one);
-  return normalize(abs(size) * n - sign(size) * (beside * one + above * other) * DEEP);
+  vec2 size = vec2(textureSize(skin, 0).xy), across = dFdx(at), up = dFdy(at);
+  float level = softLevel(across * size, up * size);
+  vec2 half2 = exp2(level - 1.) / size;
+  vec4 around;
+  for (int i = 0; i < 4; i++) around[i] = brightOf(textureLod(skin, vec3(at + half2 * vec2[4](vec2(1., 0.), vec2(-1., 0.), vec2(0., 1.), vec2(0., -1.))[i], layer), level).rgb);
+  vec2 slope = (around.xz - around.yw) / (2. * half2);
+  return bent(n, world, dot(slope, across), dot(slope, up), DEEP);
 }
-/// The light, and in `mirrored` what of it is thrown towards the eye
-vec3 litAt(vec3 n, out vec3 mirrored) {
-  vec3 shine = vec3(0.), light = vec3(0.), sight = normalize(eye.xyz - world);
+/// The light on a surface that is `uneven` and looks towards `n` as a whole, and in `mirrored` what of it is thrown towards the eye
+vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
+  vec3 light = vec3(0.), there = vec3(0.), sight = normalize(eye.xyz - world), bright = normalize(uneven);
   mirrored = vec3(0.);
+  vec3 all = under * (.85 + .15 * n.z) + own;
   for (uint near = lamps.y; near != 0u; near >>= 8) {
     int which = int(near & 255u) - 1, sun = int(lamps.x) + which;
     vec3 way, hue;
@@ -594,12 +597,15 @@ vec3 litAt(vec3 n, out vec3 mirrored) {
       float strength = 1. / (1. + distance * (lights[which + 1].w + distance * 8. / (source.w * source.w)));
       way /= distance;
       hue *= strength;
-      shine += lights[which + 2].rgb * strength;
+      all += colour.rgb * lights[which + 2].rgb * strength;
     }
     light += hue * max(dot(n, way), 0.);
-    mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 24.);
+    there += hue * max(dot(uneven, way), 0.);
+    mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
   }
-  return clamp(colour.rgb * (light + shine) + under * (.85 + .15 * n.z) + own, 0., 1.);
+  // As bright as the original on average, also where that is as bright as it can get
+  light = colour.rgb * light + all;
+  return clamp(light, 0., 1.) * (colour.rgb * there + all) / max(light, .004);
 }
 /// What is painted bright and grey is metal or glass, what has a colour or is dark is cloth, paint or dirt.
 float glossOf(vec3 c) {
@@ -608,7 +614,53 @@ float glossOf(vec3 c) {
 }
 ";
 
-/// The text of a program with the numbers in it
+/// Where an uneven surface looks, from its picture: `n` is where it looks as a whole, and the picture gets so much brighter within a point to the side and a point up. What comes out is not of length 1: so it gets as much light on
+/// average as an even one.
+const BENT: &str = "
+float brightOf(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+/// The level of a picture that is half as fine as what one sees, for coordinates in its points: without it each point of a packed picture would be a hill.
+float softLevel(vec2 across, vec2 up) { return .5 * log2(max(max(dot(across, across), dot(up, up)), 1.)) + 1.; }
+vec3 bent(vec3 n, vec3 world, float beside, float above, float deep) {
+  vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
+  float size = dot(across, one);
+  vec3 tilt = deep / size * (beside * one + above * other);
+  return n - tilt * min(1., .8 / max(length(tilt), .001));
+}
+";
+
+/// The light on a point of the ground, out of the one that its corners have and that was made for `usual`. Those of explosions come to it here.
+const ON_GROUND: &str = "
+uniform vec4 suns[7];
+uniform vec4 lights[3 * LIGHTS];
+vec3 onGround(vec3 light, float beside, float above) {
+  vec3 n = normalize(upward), uneven = bent(n, world, beside, above, DEEP), all = suns[0].rgb, there = all;
+  for (int i = 0; i < 3; i++) {
+    all += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, n), 0., 1.);
+    there += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, uneven), 0., 1.5);
+  }
+  light *= all / max(shone, .02);
+  for (int i = 0; i < near; i++) {
+    vec4 source = lights[3 * i], hue = lights[3 * i + 1];
+    vec3 way = source.xyz - world;
+    float distance = length(way);
+    if (distance >= source.w) continue;
+    float strength = clamp(1. - (distance - hue.w) / (source.w - hue.w), 0., 1.);
+    way /= max(distance, .0001);
+    vec3 even = strength * (hue.rgb * clamp(dot(way, n), 0., 1.) + lights[3 * i + 2].rgb);
+    light += even;
+    all += even;
+    there += strength * (hue.rgb * clamp(dot(way, uneven), 0., 1.5) + lights[3 * i + 2].rgb);
+  }
+  return min(light, 1.) * there / max(all, .004);
+}
+";
+
+/// What `UNIT` in shader.rs needs of this file
 pub fn lit() -> String {
-    LIT.replace("DEEP", DEEP).replace("SHINE", SHINE)
+    format!("{BENT}{}", LIT.replace("DEEP", DEEP).replace("SHINE", SHINE))
+}
+
+/// The same for ground.rs, which has room for so many lights
+pub fn on_ground(lights: usize) -> String {
+    format!("{BENT}{}", ON_GROUND.replace("LIGHTS", &lights.to_string()).replace("DEEP", DEEP_GROUND))
 }

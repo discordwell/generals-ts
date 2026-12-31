@@ -25,6 +25,7 @@
 
 use std::ops::Range;
 
+use crate::enhance_light;
 use crate::format::{Light, Plain, words};
 use crate::gl;
 use crate::model::Words;
@@ -125,8 +126,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said` and of the lights
-    places: [i32; 2],
+    /// Of `Said`, of the lights and of the suns in enhance_light.rs
+    places: [i32; 3],
 }
 
 /// What a program is told: `said` in the shader
@@ -176,7 +177,10 @@ pub struct Ground {
     list: Vec<[u16; 2]>,
     rows_seen: Range<u32>,
     seen_by: Option<[[f32; 4]; 4]>,
-    programs: [[Option<Program>; 3]; 3],
+    /// By `Part`, how many are thrown and `is_fine`
+    programs: [[[Option<Program>; 2]; 3]; 3],
+    /// Light for each point: enhance_light.rs
+    pub is_fine: bool,
 }
 
 impl Ground {
@@ -254,6 +258,7 @@ impl Ground {
             rows_seen: 0..0,
             seen_by: None,
             programs,
+            is_fine: false,
         })
     }
 
@@ -449,7 +454,8 @@ impl Ground {
         }
         self.bind_tables();
         let thrown = turn.count.min(2);
-        let program = self.programs[part as usize][thrown as usize].get_or_insert_with(|| build(part, thrown));
+        let is_fine = self.is_fine && part != Part::Bare;
+        let program = self.programs[part as usize][thrown as usize][is_fine as usize].get_or_insert_with(|| build(part, thrown, is_fine));
         let lights = &lights[..lights.len().min(LIGHTS)];
         let Head { border, cell, step, texel, .. } = self.head;
         let said = Said {
@@ -462,6 +468,11 @@ impl Ground {
         gl::use_program(program.number);
         // SAFETY: a `Said` is nothing but rows of four numbers.
         gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
+        if is_fine {
+            let four = |[x, y, z]: Vector| [x, y, z, 0.0];
+            let [a, b, c] = self.sun.suns.map(|sun| sun.map(four));
+            gl::uniform4fv(program.places[2], &[four(self.sun.ambient), a[0], a[1], b[0], b[1], c[0], c[1]]);
+        }
         if !lights.is_empty() && program.places[1] >= 0 {
             let lights: Vec<[f32; 4]> = lights
                 .iter()
@@ -569,20 +580,21 @@ pub(crate) const CORNERS: u32 = 4;
 pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 
-fn build(part: Part, thrown: u32) -> Program {
+fn build(part: Part, thrown: u32, is_fine: bool) -> Program {
     let pictures = match part {
         Part::Cells => 2,
         Part::Thirds => 1,
         Part::Bare => 0,
     };
     let head = format!(
-        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}",
-        if part == Part::Thirds { "#define THIRDS\n" } else { "" }
+        "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}",
+        if part == Part::Thirds { "#define THIRDS\n" } else { "" },
+        if is_fine { "#define FINE\n" } else { "" }
     );
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     let vertex =
         format!("{head}invariant gl_Position;\n{}{}", between("out"), VERTEX.replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string()));
-    let number = gl::program(&vertex, &format!("{head}{}{PIXEL}", between("in")));
+    let number = gl::program(&vertex, &format!("{head}{}{}{PIXEL}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
     gl::use_program(number);
     for (name, unit) in
         [("first", 0), ("second", 1), ("clouds", pictures), ("noise", pictures + 1), ("corners", CORNERS), ("cells", CELLS_UNIT), ("stretched", STRETCHED_UNIT)]
@@ -592,13 +604,19 @@ fn build(part: Part, thrown: u32) -> Program {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, places: [gl::uniform(number, "said"), gl::uniform(number, "lights")] }
+    Program { number, places: [gl::uniform(number, "said"), gl::uniform(number, "lights"), gl::uniform(number, "suns")] }
 }
 
 const BETWEEN: &str = "
 VARYING vec4 pictures;
 VARYING vec4 colour;
 VARYING vec4 thrown;
+#ifdef FINE
+VARYING vec3 world;
+VARYING vec3 upward;
+VARYING vec3 shone;
+flat VARYING int near;
+#endif
 ";
 
 const VERTEX: &str = "
@@ -607,6 +625,9 @@ uniform vec4 lights[3 * LIGHTS];
 uniform sampler2D corners;
 uniform usampler2D cells;
 uniform sampler2D stretched;
+#ifdef FINE
+uniform vec4 suns[7]; // from everywhere; then the way to each and its colour
+#endif
 #ifdef THIRDS
 layout(location=0) in uvec4 third;
 #else
@@ -636,7 +657,10 @@ void main() {
   bvec2 above = bvec2(corner == 1 || corner == 2, corner >= 2);
   ivec2 at = cell + ivec2(above);
   vec4 land = said[9], known = texelFetch(corners, at, 0);
-  vec3 world = vec3((vec2(at) - land.x) * land.y, floor(known.a * 255. + .5) * land.z);
+#ifndef FINE
+  vec3 world;
+#endif
+  world = vec3((vec2(at) - land.x) * land.y, floor(known.a * 255. + .5) * land.z);
   vec4 o = vec4(world, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
   P.xy = vec2(P.x, P.y * V.w) + V.xy * P.w;
   P.z = 2. * P.z - P.w - V.z * P.w;
@@ -645,6 +669,19 @@ void main() {
 #if PICTURES > 0
   pictures = vec4(pictureAt(look.x, corner, above), pictureAt(look.y, corner, above));
   colour = vec4(known.rgb, float((look.z >> (8 * corner)) & 255u) / 255.);
+#ifdef FINE
+  near = int(land.w);
+  shone = suns[0].rgb;
+  vec3 usual = normalize(vec3(land.z * vec2(heightAt(at - ivec2(1, 0)) - heightAt(at + ivec2(1, 0)), heightAt(at - ivec2(0, 1)) - heightAt(at + ivec2(0, 1))), 2. * land.y));
+  for (int i = 0; i < 3; i++) shone += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, usual), 0., 1.);
+  // The slope of a smooth surface through the heights, a B-spline
+  vec2 slope = vec2(0.);
+  for (int i = -1; i <= 1; i++) {
+    float weight = i == 0 ? .6666667 : .1666667;
+    slope += weight * vec2(heightAt(at + ivec2(1, i)) - heightAt(at + ivec2(-1, i)), heightAt(at + ivec2(i, 1)) - heightAt(at + ivec2(i, -1)));
+  }
+  upward = vec3(-slope * land.z, 2. * land.y);
+#else
   if (land.w > 0.) {
     // HeightMapRenderObjClass::doTheDynamicLight
     vec2 slope = land.z * vec2(heightAt(at + ivec2(1, 0)) - heightAt(at - ivec2(1, 0)), heightAt(at + ivec2(0, 1)) - heightAt(at - ivec2(0, 1)));
@@ -660,6 +697,7 @@ void main() {
     colour.rgb = floor(min(colour.rgb + more, 1.) * 255. + .001) / 255.;
   }
 #endif
+#endif
 }
 ";
 
@@ -669,8 +707,23 @@ uniform sampler2D second;
 uniform sampler2D clouds;
 uniform sampler2D noise;
 out vec4 pixel;
-void main() {
+#ifdef FINE
 #if PICTURES == 2
+vec3 pictureAt() { return mix(texture(first, pictures.xy).rgb, texture(second, pictures.zw).rgb, colour.a); }
+float brightAt(vec2 beside, float level) { return brightOf(mix(textureLod(first, pictures.xy + beside, level).rgb, textureLod(second, pictures.zw + beside, level).rgb, colour.a)); }
+#else
+vec3 pictureAt() { return texture(first, pictures.xy).rgb; }
+float brightAt(vec2 beside, float level) { return brightOf(textureLod(first, pictures.xy + beside, level).rgb); }
+#endif
+#endif
+void main() {
+#if PICTURES > 0 && defined(FINE)
+  vec2 size = vec2(textureSize(first, 0)), across = dFdx(pictures.xy), up = dFdy(pictures.xy);
+  float level = softLevel(across * size, up * size);
+  vec2 half2 = exp2(level - 1.) / size, x = vec2(half2.x, 0.), y = vec2(0., half2.y);
+  vec2 slope = vec2(brightAt(x, level) - brightAt(-x, level), brightAt(y, level) - brightAt(-y, level)) / (2. * half2);
+  vec4 c = vec4(pictureAt() * onGround(colour.rgb, dot(slope, across), dot(slope, up)), PICTURES == 2 ? 1. : colour.a);
+#elif PICTURES == 2
   vec4 c = vec4(mix(texture(first, pictures.xy).rgb, texture(second, pictures.zw).rgb, colour.a) * colour.rgb, 1.);
 #elif PICTURES == 1
   vec4 c = texture(first, pictures.xy) * colour;
