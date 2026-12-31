@@ -35,7 +35,8 @@
 //! - `since 2`: only files of that version and later have it. `until 2`: only those before it. `snapshot`: by its own `xfer`, or `crc` for the light checksum. `with f`: by `fn(&mut T, &mut dyn Xfer) -> xfer::Result<()>`.
 //! - Without a version nothing is saved, or the class writes `impl Snapshot` by hand, for what an old version had or for a loop.
 //!
-//! `X::TOKENS` lists the tokens with their fields and functions, for judge/rules.ts to hold against the tables of the TypeScript engine.
+//! `Debug` comes with it: `{:?}` writes all fields with their names, and judge/rustrules.ts holds them against the same fields in the TypeScript engine, and `X::TOKENS`, the tokens with their fields and
+//! functions, against its table.
 
 pub use ini;
 pub use xfer;
@@ -78,6 +79,14 @@ macro_rules! declaration {
                     $(base: <$base>::default(),)?
                     $( $field: $crate::value!($($value)?), )*
                 }
+            }
+        }
+        impl std::fmt::Debug for $class {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_struct(stringify!($class))
+                    $(.field("base", &self.base as &$base))?
+                    $(.field(stringify!($field), &self.$field))*
+                    .finish()
             }
         }
         $(

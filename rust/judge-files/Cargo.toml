@@ -13,4 +13,5 @@ files = { path = "../files" }
 formats = { path = "../formats" }
 ini = { path = "../ini" }
 math = { path = "../math" }
+rules = { path = "../rules" }
 text = { path = "../text" }

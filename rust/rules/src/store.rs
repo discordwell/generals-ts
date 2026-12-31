@@ -58,7 +58,8 @@ impl<T> PartialEq for Ref<T> {
 }
 impl<T> fmt::Debug for Ref<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.is_some() { write!(f, "#{}", self.0) } else { f.write_str("none") }
+        let kind = std::any::type_name::<T>().rsplit("::").next().unwrap_or("");
+        if self.is_some() { write!(f, "{kind}#{}", self.0) } else { f.write_str("None") }
     }
 }
 

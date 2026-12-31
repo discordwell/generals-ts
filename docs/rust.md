@@ -97,3 +97,4 @@ The first is what a block of an INI file is read into, the second what a saved g
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
 
 `node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
+`node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, and its table of tokens. A new kind of template gets a line there and one in `rust/judge-files/src/templates.rs`.

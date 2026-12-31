@@ -1,0 +1,153 @@
+//! The rules of the game as the crate `rules` reads them, with all fields and their names. Of what it does not have yet only the names are taken, since others refer to them.
+
+use files::FileSystem;
+use formats::gametext::GameText;
+use rules::*;
+use std::fmt::Debug;
+use std::time::Instant;
+use text::shown;
+
+/// Rules, and what this program alone wants of them: the name of the object that is being read, and its physics.
+#[derive(Default)]
+struct All {
+    rules: Rules,
+    object: String,
+    physics: Vec<(String, PhysicsBehaviorModuleData)>,
+}
+
+fn load(files: &FileSystem, all: &mut All, name: &[u8], block: fn(&[u8]) -> Option<INIBlockParse<All>>) {
+    let mut bytes = files.readFile(name).unwrap_or_else(|| panic!("{} is missing", shown(name)));
+    INI::ready(&mut bytes);
+    INI::new(&bytes, name, INILoadType::INI_LOAD_OVERWRITE, None).load(all, block).unwrap_or_else(|e| panic!("{e}"));
+}
+
+const NOTHING: INIBlockParse<All> = |_, _| Ok(());
+
+fn templates(token: &[u8]) -> Option<INIBlockParse<All>> {
+    // A function for a block knows only the store that it is for.
+    Some(match token {
+        b"Armor" => |ini, all| ArmorStore::parseArmorDefinition(ini, &mut all.rules),
+        b"Locomotor" => |ini, all| LocomotorStore::parseLocomotorTemplateDefinition(ini, &mut all.rules),
+        b"Science" => |ini, all| ScienceStore::friend_parseScienceDefinition(ini, &mut all.rules),
+        b"Weapon" => |ini, all| WeaponStore::parseWeaponTemplateDefinition(ini, &mut all.rules),
+        _ => return None,
+    })
+}
+fn gameData(token: &[u8]) -> Option<INIBlockParse<All>> {
+    Some(match token {
+        b"Gravity" => |ini, All { rules, .. }| {
+            rules.m_gravity = INI::parseAccelerationReal(ini)?;
+            Ok(())
+        },
+        _ => NOTHING,
+    })
+}
+fn names(token: &[u8]) -> Option<INIBlockParse<All>> {
+    Some(match token {
+        b"FXList" => |ini, All { rules, .. }| {
+            rules.TheFXListStore.add(rules.TheNameKeyGenerator.nameToKey(ini.getNextToken()?));
+            Ok(())
+        },
+        b"ParticleSystem" => |ini, All { rules, .. }| {
+            // In a list of effects the word stands alone.
+            if let Some(name) = ini.getNextTokenOrNull() {
+                rules.TheParticleSystemManager.add(rules.TheNameKeyGenerator.nameToKey(name))
+            }
+            Ok(())
+        },
+        _ => NOTHING,
+    })
+}
+fn objects(token: &[u8]) -> Option<INIBlockParse<All>> {
+    Some(match token {
+        b"Object" | b"ObjectReskin" | b"ChildObject" => |ini, all| {
+            // With a = it is what an object needs to be built.
+            if !ini.getLine().contains(&b'=') {
+                all.object = ini.getNextTokenOrNull().map(shown).unwrap_or_default();
+            }
+            Ok(())
+        },
+        b"Behavior" => |ini, all| {
+            if ini.getNextTokenOrNull() == Some(b"PhysicsBehavior") {
+                let tag = ini.getNextToken()?;
+                let mut data = PhysicsBehaviorModuleData::new(&mut all.rules);
+                data.m_moduleTagNameKey = all.rules.TheNameKeyGenerator.nameToKey(tag);
+                ini.initFromINI(&mut data, &mut all.rules)?;
+                all.physics.push((format!("{} {}", all.object, shown(tag)), data));
+            }
+            Ok(())
+        },
+        _ => NOTHING,
+    })
+}
+
+pub fn rules(files: &FileSystem) {
+    let mut all = All::default();
+    let file = |name: &str| files.readFile(name.as_bytes());
+    all.rules.TheGameText =
+        GameText::new(file("data\\Generals.str").as_deref(), file("data\\english\\Generals.csf").as_deref(), file("data\\patch.str").as_deref());
+
+    let start = Instant::now();
+    for (name, block) in [
+        ("Data\\INI\\Default\\GameData.ini", gameData as fn(&[u8]) -> _),
+        ("Data\\INI\\GameData.ini", gameData),
+        ("Data\\INI\\Default\\Science.ini", templates),
+        ("Data\\INI\\Science.ini", templates),
+        ("Data\\INI\\ParticleSystem.ini", names),
+        ("Data\\INI\\Default\\FXList.ini", names),
+        ("Data\\INI\\FXList.ini", names),
+        ("Data\\INI\\Weapon.ini", templates),
+        ("Data\\INI\\Locomotor.ini", templates),
+        ("Data\\INI\\Armor.ini", templates),
+        ("Data\\INI\\Default\\Object.ini", objects),
+    ] {
+        load(files, &mut all, name.as_bytes(), block);
+    }
+    for name in files.getFileListInDirectory(b"Data\\INI\\Object\\", b"*.ini", true) {
+        load(files, &mut all, &name, objects);
+    }
+    load(files, &mut all, b"Data\\INI\\Crate.ini", objects);
+    eprintln!("Rust: these files with their templates in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
+
+    let All { rules, physics, .. } = &all;
+    // References and keys as names, which are the same in both engines.
+    let show = |kind: &str, name: &str, it: &dyn Debug| {
+        let mut text = format!("{it:?}");
+        for (what, name) in [
+            ("WeaponTemplate#", &(|at| rules.TheWeaponStore[Ref::new(at)].m_name.clone()) as &dyn Fn(usize) -> text::AsciiString),
+            ("NameKeyType(", &|key| rules.TheNameKeyGenerator.keyToName(text::NameKeyType(key as i32)).clone()),
+            ("ScienceType(", &|key| rules.TheNameKeyGenerator.keyToName(text::NameKeyType(key as i32)).clone()),
+        ] {
+            let mut parts = text.split(what);
+            let mut whole = parts.next().unwrap().to_string();
+            for part in parts {
+                let digits = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
+                whole += &format!("{:?}", name(part[..digits].parse().unwrap_or(0)));
+                whole += part[digits..].strip_prefix(if what.ends_with('(') { ")" } else { "" }).unwrap_or(&part[digits..]);
+            }
+            text = whole;
+        }
+        println!("{kind}\t{name}\t{text}");
+    };
+    let key = |at: &dyn Fn(text::NameKeyType) -> bool| {
+        (1..1 << 20).map(text::NameKeyType).find(|&key| at(key)).map(|key| rules.TheNameKeyGenerator.keyToName(key).to_string()).unwrap_or_default()
+    };
+    rules
+        .TheScienceStore
+        .iter()
+        .for_each(|(_, it)| show("ScienceInfo", &rules.TheNameKeyGenerator.keyToName(text::NameKeyType(it.m_science.0)).to_string(), it));
+    rules.TheWeaponStore.iter().for_each(|(_, it)| show("WeaponTemplate", &it.m_name.to_string(), it));
+    rules.TheLocomotorStore.iter().for_each(|(_, it)| show("LocomotorTemplate", &it.m_name.to_string(), it));
+    rules.TheArmorStore.iter().for_each(|(at, it)| show("ArmorTemplate", &key(&|key| rules.TheArmorStore.find(key) == at), it));
+    physics.iter().for_each(|(name, it)| show("PhysicsBehaviorModuleData", name, it));
+
+    for (class, tokens) in [
+        ("ScienceInfo", ScienceInfo::TOKENS),
+        ("WeaponTemplate", WeaponTemplate::TOKENS),
+        ("LocomotorTemplate", LocomotorTemplate::TOKENS),
+        ("ArmorTemplate", ArmorTemplate::TOKENS),
+        ("PhysicsBehaviorModuleData", PhysicsBehaviorModuleData::TOKENS),
+    ] {
+        tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
+    }
+}

@@ -37,7 +37,7 @@ pub use ini::{INI, INIBlockParse, INILoadType, Result, error};
 pub type Real = f32;
 
 use enums::ScienceType;
-use std::collections::BTreeMap;
+use formats::gametext::GameText;
 use text::{AsciiString, NameKeyGenerator, NameKeyType, UnicodeString, equalNoCase, isNone};
 
 /// All stores of templates.
@@ -53,8 +53,7 @@ pub struct Rules {
     pub TheParticleSystemManager: Known,
     /// GlobalData's
     pub m_gravity: Real,
-    /// What a label stands for, by labels in lower case.
-    pub TheGameText: BTreeMap<AsciiString, UnicodeString>,
+    pub TheGameText: GameText,
 }
 
 /// The names of a store that is not here yet.
@@ -98,7 +97,7 @@ pub fn parseScienceVector(ini: &mut INI, rules: &mut Rules) -> Result<Vec<Scienc
 }
 /// The text of the label, in the language of the player.
 pub fn parseAndTranslateLabel(ini: &mut INI, rules: &mut Rules) -> Result<UnicodeString> {
-    let translated = rules.fetch(ini.getNextToken()?);
+    let translated = rules.TheGameText.fetch(ini.getNextToken()?);
     if translated.is_empty() { error("INI_INVALID_DATA", "") } else { Ok(translated) }
 }
 pub fn parseWeaponTemplate(ini: &mut INI, rules: &mut Rules) -> Result<WeaponTemplateRef> {
@@ -128,13 +127,4 @@ pub fn parseAudioEventRTS(ini: &mut INI, name: &mut AsciiString) -> Result<()> {
 /// For an Int whose table has a function for an UnsignedInt.
 pub fn signed(parse: fn(&mut INI) -> Result<u32>) -> impl Fn(&mut INI) -> Result<i32> {
     move |ini| parse(ini).map(|n| n as i32)
-}
-
-impl Rules {
-    fn fetch(&self, label: &[u8]) -> UnicodeString {
-        match self.TheGameText.get(&label.to_ascii_lowercase()[..]) {
-            Some(text) => text.clone(),
-            None => format!("MISSING: '{}'", text::shown(label)).as_str().into(),
-        }
-    }
 }
