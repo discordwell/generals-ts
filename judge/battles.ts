@@ -2,7 +2,8 @@
  * Plays skirmishes of computer players in the reference and in the port, frame beside frame, and writes a table of where the two part.
  *
  *   node judge/battles.ts <folder of results> --game <folder of Zero Hour, with Generals in ZH_Generals> --program <the reference's program> --libraries <its build folder>
- *        [--battles 0-153] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--trust] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *        [--battles 0-185] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--trust] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *   --recordings <folder> only writes the recordings of these battles there, for judge/port.ts and tools/original/play.sh
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
  *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch
@@ -87,8 +88,8 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-153' }, slice: { type: 'string', default: '1/1' },
-  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, trust: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
+  game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-185' }, slice: { type: 'string', default: '1/1' },
+  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, trust: { type: 'boolean' }, coverage: { type: 'string' }, recordings: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
   generals: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
 const root = resolve(import.meta.dirname, '..')
@@ -119,6 +120,11 @@ async function playAll(): Promise<void> {
   const [slice, slices] = values.slice.split('/').map(Number) as [number, number]
   const battles = Array.from({ length: to! - from + 1 }, (_, i) => battleOf(from + i, rules, Number(values.last))).filter((_, i) => i % slices === slice - 1)
   if (values.list) return console.log(battles.map(b => `${b.number}: map ${b.mapNumber} (${b.map}), ${b.slots.join(' ')}, seed ${b.seed}, to ${b.last}`).join('\n'))
+
+  if (values.recordings) {
+    mkdirSync(values.recordings, { recursive: true })
+    return battles.forEach(b => writeFileSync(join(values.recordings!, `${b.number}.rep`), recordingOf(b)))
+  }
 
   /** Starts a program that writes a dump to where `command` is told to. A named pipe takes it, so nothing of it lies on the disk. */
   function run(folder: string, name: string, command: (dump: string) => [string, string[], NodeJS.ProcessEnv]): { frames: AsyncGenerator<string>; ended: Promise<number>; log: string } {
