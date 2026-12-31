@@ -242,7 +242,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   })
   const file = join(reference, 'game.rep')
   const recording = words!.includes('game.rep') && existsSync(file) ? readFileSync(file).toString('base64') : null
-  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], draw: true, held: true })
+  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], held: true })
   const lines: string[] = []
   try {
     await game.until(0)
