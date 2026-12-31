@@ -128,6 +128,18 @@ export class Recorder {
   }
 }
 
+/** FNV-1a of 64 bits, the lower half first. */
+export function checksum(bytes: Uint8Array): [number, number] {
+  let low = 0x84222325, high = 0xcbf29ce4
+  for (let i = 0; i < bytes.length; i++) {
+    low = (low ^ bytes[i]!) >>> 0
+    const product = low * 0x1b3
+    high = (high * 0x1b3 + Math.floor(product / 0x100000000) + low * 0x100) >>> 0
+    low = product >>> 0
+  }
+  return [low, high]
+}
+
 let lastNumber = 0
 
 abstract class Resource {
@@ -322,6 +334,8 @@ export class Texture extends Resource {
   declare readonly kind: 1 | 2 | 3
   declare readonly levels: number
   readonly surfaces: Surface[] = []
+  /** Of the file that it is from: D3D8.Shows. */
+  sum: [number, number] | null = null
   private lod = 0
   constructor(device: RecordingDevice, kind: 1 | 2 | 3, width: number, height: number, depth: number, levels: number, usage: number, format: D3DFORMAT, pool: number) {
     super(device)
@@ -463,6 +477,16 @@ export class RecordingDevice implements IDirect3DDevice8 {
     this.time = time
     this.hand = hand
     this.setUp(parameters)
+    D3D8.Shows = (texture, from, colour = 0) => {
+      const own = texture as unknown as Texture
+      own.sum = from instanceof Uint8Array ? checksum(from) : (from as unknown as Texture).sum
+      if (!own.sum) return
+      const at = this.tape.op(OP.SHOWS, 5), { w } = this.tape
+      w[at] = own.number
+      w[at + 1] = own.sum[0]
+      w[at + 2] = own.sum[1]
+      w[at + 3] = colour
+    }
     D3D8.Moves = (who, place, stride) => {
       this.who = D3D8.Who = who
       this.stride = stride ?? 0

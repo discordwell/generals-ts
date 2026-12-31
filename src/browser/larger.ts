@@ -1,0 +1,308 @@
+// Larger pictures in the place of the game's own, in the worker that draws. This is the one place that decides which picture is bound. Each texture that is seen in the world and stems from a file is asked for once, of
+// workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
+
+import type { Card, Texture } from './d3d8resources.ts'
+
+/** Of the pictures on: src/rust/enhance.ts. */
+export const picturesOf = (enhance: number): number => enhance >> 8 & 15
+
+/** A picture and all its smaller ones, packed for the card. */
+export interface Packed {
+  width: number
+  height: number
+  /** WebGL's number: BC7, ASTC of 4 by 4 points, or RGBA8 */
+  format: number
+  /** From the largest down to a single point */
+  levels: Uint8Array[]
+}
+/** Letters to one of the workers. */
+export interface ToLarger {
+  /** The checksum of the file (FNV-1a of 64 bits, the lower half first), the colour of a player that was put in or 0, and how many times as large it shall be. */
+  ask: { id: number; sum: [number, number]; colour: number; scale: number; format: number }
+  /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
+  make: { id: number; width: number; height: number; points: ArrayBuffer }
+}
+export interface FromLarger {
+  /** The larger picture. */
+  there: { id: number; picture: Packed }
+  /** There is none yet: send the game's own. */
+  missing: number
+  /** None can be made. */
+  failed: number
+}
+export interface LargerWorkers {
+  send<K extends keyof ToLarger>(worker: number, kind: K, data: ToLarger[K], transfer?: Transferable[]): void
+  readonly count: number
+}
+
+/** What stands beside a texture of a file. */
+export interface Source {
+  sum: [number, number]
+  colour: number
+  /** Null until it was seen. */
+  wanted: Wanted | null
+  larger: WebGLTexture | null
+}
+
+/** One picture on its way. */
+interface Wanted {
+  id: number
+  worker: number
+  width: number
+  height: number
+  /** Where the game's own is, and where the larger one goes: a texture of its own, or a layer of one. */
+  from: WebGLTexture
+  target: Target
+  layer: number
+}
+interface Target {
+  layers: number
+  isFlat: boolean
+  filters: number[]
+  name: WebGLTexture | null
+  /** So many layers are whole. */
+  whole: number
+  done(name: WebGLTexture): void
+  isGone(): boolean
+}
+/** A picture of the crate's, with a layer for each colour of a player. */
+interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done. */ ask: (() => void) | null }
+
+/** Bytes that go to the card between two pictures: so none of them is late. */
+const PIECE = 1 << 20
+/** Pictures that are read back at once. */
+const READING = 2
+const LEAST = 16, MOST = 1024, LARGEST = 2048
+
+export class Larger {
+  /** The step of the pictures. */
+  step = 0
+  private readonly card: Card
+  private readonly workers: LargerWorkers
+  private readonly format: number
+  /** Puts another texture in the place of one of the crate's. */
+  private readonly swap: (from: WebGLTexture, to: WebGLTexture) => void
+  private readonly wanted = new Map<number, Wanted>()
+  private readonly toRead: Wanted[] = []
+  private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
+  private readonly toSend: { wanted: Wanted; picture: Packed; level: number; row: number }[] = []
+  private readonly skins = new Map<number, Skin>()
+  private last = 0
+  private programs: { flat: WebGLProgram; layers: WebGLProgram } | null = null
+  private frame: WebGLFramebuffer | null = null
+
+  /** Null where the card has no format for larger pictures. */
+  static on(card: Card, workers: LargerWorkers, swap: (from: WebGLTexture, to: WebGLTexture) => void): Larger | null {
+    const { gl } = card
+    const format = gl.getExtension('EXT_texture_compression_bptc')?.COMPRESSED_RGBA_BPTC_UNORM_EXT
+    if (!format) return null
+    card.larger = new Larger(card, workers, format, swap)
+    card.live.add(card.larger)
+    return card.larger
+  }
+  private constructor(card: Card, workers: LargerWorkers, format: number, swap: (from: WebGLTexture, to: WebGLTexture) => void) {
+    this.card = card
+    this.workers = workers
+    this.format = format
+    this.swap = swap
+  }
+
+  /** How many are still to come. */
+  get waiting(): number { return this.wanted.size }
+
+  /** What is bound for this texture, which the world shows now. */
+  of(texture: Texture, source: Source): WebGLTexture {
+    if (source.larger) return source.larger
+    if (!source.wanted && texture.width >= LEAST && texture.height >= LEAST) {
+      const target: Target = { layers: 1, isFlat: true, filters: [], name: null, whole: 0, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
+      source.wanted = this.ask(source, texture, texture.name!, target, 0)
+    }
+    return texture.name!
+  }
+
+  /** The crate has got a picture: `own` with a layer for each of these textures. */
+  addSkin(number: number, textures: readonly Texture[], own: WebGLTexture, filters: Iterable<number>): void {
+    this.dropSkin(number)
+    const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
+    if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
+    const { width, height } = first
+    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { width, height }, own, target, layer)) }
+    this.skins.set(number, skin)
+    const target: Target = {
+      layers: textures.length, isFlat: false, filters: [...filters], name: null, whole: 0, isGone: () => skin.isGone,
+      done: name => {
+        skin.larger = name
+        if (this.step > 0) this.swap(own, name)
+      },
+    }
+    this.askSkins()
+  }
+  private askSkins(): void {
+    if (this.step > 0) for (const skin of this.skins.values()) {
+      skin.ask?.()
+      skin.ask = null
+    }
+  }
+  /** The crate begins anew. */
+  dropSkins(): void { for (const number of this.skins.keys()) this.dropSkin(number) }
+  /** The crate forgets this one: what it knows has to be the one that it made. */
+  dropSkin(number: number): void {
+    const skin = this.skins.get(number)
+    if (!skin) return
+    skin.isGone = true
+    this.skins.delete(number)
+    if (!skin.larger) return
+    if (this.step > 0) this.swap(skin.larger, skin.own)
+    this.card.gl.deleteTexture(skin.larger)
+  }
+  /** A texture of the tape is freed. */
+  free(source: Source): void {
+    if (source.larger) this.card.gl.deleteTexture(source.larger)
+    source.larger = source.wanted = null
+  }
+  /** The card has lost everything. */
+  forget(): void {
+    this.wanted.clear()
+    this.toRead.length = this.reading.length = this.toSend.length = 0
+    this.skins.clear()
+    this.programs = this.frame = null
+  }
+
+  setStep(step: number): void {
+    if ((step > 0) !== (this.step > 0)) for (const { own, larger } of this.skins.values()) if (larger) this.swap(step > 0 ? own : larger, step > 0 ? larger : own)
+    this.step = step
+    this.askSkins()
+  }
+
+  private ask({ sum, colour }: Source, { width, height }: { width: number; height: number }, from: WebGLTexture, target: Target, layer: number): Wanted | null {
+    const id = ++this.last, scale = 2
+    if (Math.max(width, height) * scale > LARGEST) return null
+    const wanted: Wanted = { id, worker: id % this.workers.count, width, height, from, target, layer }
+    this.wanted.set(id, wanted)
+    this.workers.send(wanted.worker, 'ask', { id, sum, colour, scale, format: this.format })
+    return wanted
+  }
+
+  // ---- What the workers say
+
+  missing(id: number): void {
+    const wanted = this.wanted.get(id)
+    if (wanted) this.toRead.push(wanted)
+  }
+  failed(id: number): void { this.wanted.delete(id) }
+  there({ id, picture }: FromLarger['there']): void {
+    const wanted = this.wanted.get(id)
+    if (wanted) this.toSend.push({ wanted, picture, level: 0, row: 0 })
+  }
+
+  // ---- Between two pictures
+
+  get hasWork(): boolean { return this.step > 0 && this.toRead.length + this.reading.length + this.toSend.length > 0 }
+  /** A little of what is to be done on the card. Whoever draws has to look at all its states again. */
+  work(): void {
+    if (this.card.gl.isContextLost()) return
+    this.takeRead()
+    if (this.reading.length < READING) this.read()
+    for (let left = PIECE; left > 0 && this.toSend.length > 0;) left -= this.send()
+  }
+
+  /** The game's own picture as the card has unpacked it. The card is not waited for. */
+  private read(): void {
+    const wanted = this.toRead.shift()
+    if (!wanted) return
+    if (wanted.target.isGone()) return void this.wanted.delete(wanted.id)
+    const { gl } = this.card, { width, height, target } = wanted
+    this.programs ??= { flat: program(gl, false), layers: program(gl, true) }
+    if (!this.frame) {
+      const store = gl.createRenderbuffer()
+      gl.bindRenderbuffer(gl.RENDERBUFFER, store)
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, MOST, MOST)
+      this.frame = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store)
+    }
+    const used = target.isFlat ? this.programs.flat : this.programs.layers
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
+    gl.viewport(0, 0, width, height)
+    gl.disable(gl.CULL_FACE)
+    gl.useProgram(used)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindSampler(0, null)
+    gl.bindTexture(target.isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY, wanted.from)
+    gl.uniform1i(gl.getUniformLocation(used, 'layer'), wanted.layer)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    const buffer = gl.createBuffer()
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * width * height, gl.STREAM_READ)
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    this.reading.push({ wanted, buffer, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)! })
+    gl.flush()
+  }
+  private takeRead(): void {
+    const { gl } = this.card
+    while (this.reading.length > 0 && gl.getSyncParameter(this.reading[0]!.sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+      const { wanted: { id, worker, width, height }, buffer, sync } = this.reading.shift()!, points = new Uint8Array(4 * width * height)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, points)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      gl.deleteBuffer(buffer)
+      gl.deleteSync(sync)
+      this.workers.send(worker, 'make', { id, width, height, points: points.buffer }, [points.buffer])
+    }
+  }
+
+  /** A piece of the next larger picture, and how many bytes it had. */
+  private send(): number {
+    const now = this.toSend[0]!, { wanted: { id, target, layer }, picture } = now, { gl } = this.card
+    if (target.isGone()) {
+      this.toSend.shift()
+      this.wanted.delete(id)
+      if (target.name) gl.deleteTexture(target.name)
+      target.name = null
+      return 0
+    }
+    const kind = target.isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY
+    const isNew = target.name === null
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(kind, target.name ??= gl.createTexture())
+    if (isNew) {
+      if (target.isFlat) gl.texStorage2D(kind, picture.levels.length, picture.format, picture.width, picture.height)
+      else gl.texStorage3D(kind, picture.levels.length, picture.format, picture.width, picture.height, target.layers)
+      ;[gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((name, i) => { if (target.filters[i]) gl.texParameteri(kind, name, target.filters[i]) })
+    }
+    const width = Math.max(1, picture.width >> now.level), height = Math.max(1, picture.height >> now.level), pitch = 16 * Math.ceil(width / 4)
+    const rows = Math.min(Math.ceil(height / 4) - now.row, Math.max(1, Math.floor(PIECE / pitch)))
+    const piece = picture.levels[now.level]!.subarray(now.row * pitch, (now.row + rows) * pitch), top = 4 * now.row, high = Math.min(4 * rows, height - top)
+    if (target.isFlat) gl.compressedTexSubImage2D(kind, now.level, 0, top, width, high, picture.format, piece)
+    else gl.compressedTexSubImage3D(kind, now.level, 0, top, layer, width, high, 1, picture.format, piece)
+    now.row += rows
+    if (top + high < height) return piece.length
+    now.row = 0
+    if (++now.level < picture.levels.length) return piece.length
+    this.toSend.shift()
+    this.wanted.delete(id)
+    if (++target.whole === target.layers) target.done(target.name)
+    return piece.length
+  }
+}
+
+/** Lays a texture onto the picture, point for point. */
+function program(gl: WebGL2RenderingContext, hasLayers: boolean): WebGLProgram {
+  const made = gl.createProgram()
+  const add = (type: number, source: string): void => {
+    const shader = gl.createShader(type)!
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    gl.attachShader(made, shader)
+  }
+  add(gl.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }')
+  add(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;
+uniform highp ${hasLayers ? 'sampler2DArray' : 'sampler2D'} own;
+uniform int layer;
+out vec4 colour;
+void main() { colour = texelFetch(own, ${hasLayers ? 'ivec3(gl_FragCoord.xy, layer)' : 'ivec2(gl_FragCoord.xy)'}, 0); }`)
+  gl.linkProgram(made)
+  return made
+}

@@ -13,3 +13,4 @@ workspace = true
 
 [dependencies]
 draw = { path = "../draw" }
+enlarge = { path = "../enlarge" }

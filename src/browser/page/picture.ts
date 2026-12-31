@@ -9,6 +9,7 @@ import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
 import { type Chosen, Graphics } from './graphics.ts'
+import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
 
 export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean }
@@ -53,7 +54,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     player = new Player({ canvas, present, lost: isLost => {
       if (isLost) graphics.lost()
       engine.send('lost', isLost)
-    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]))
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player))
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)
@@ -96,7 +97,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(chosen, now)
-    if (what && (!isSettled || player.enhance !== enhance || player.strength !== strength) && ++ticks % every === 0) {
+    if (what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork) && ++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       graphics.draw(() => player.draw(turns.phase, sight), every * step)

@@ -57,14 +57,16 @@ const html = (script = 'page.js', { source } = origin()): string => {
     .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('src="page.js"', `src="${script}"`)
 }
 
-const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts') }
+const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts') }
+/** What a small net has learned that makes pictures larger: NOTICES.md. */
+const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string }
+interface Names { worker?: string; picture?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string; larger?: string; net?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), CRATE: JSON.stringify(names.crate ?? null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
@@ -111,7 +113,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm' }), ...(drawing && { crate: 'drawing.wasm' }) }
       const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
-      if (drawing) made.set(names.crate!, drawing[0]!)
+      if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html())
     }
@@ -135,13 +137,13 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     const { metafile } = await build({ ...settings(false, hasRelay, names, from), entryPoints: { [name]: file }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
     return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
   }
-  const writeProgram = (name: string, content: Uint8Array): string => {
-    const file = `${name}-${createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()}.wasm`
+  const writeProgram = (name: string, content: Uint8Array, ending = 'wasm'): string => {
+    const file = `${name}-${createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()}.${ending}`
     writeFileSync(join(dist, file), content)
     return file
   }
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
-  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate } : {}) }
+  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}) }
   const rust = built('web')
   if (rust) {
     Object.assign(names, { one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })

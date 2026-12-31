@@ -27,6 +27,7 @@ import {
   SurfaceClass, SurfaceClass_SurfaceDescription, TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, startsWithNoCase, toLower,
   type RenderObjClass, type VertexMaterialClass,
 } from './all.ts'
+import { D3D8 } from './d3d8.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -204,6 +205,7 @@ export class W3DAssetManager extends WW3DAssetManager {
     newtex.Get_Filter().Set_U_Addr_Mode(texture.Get_Filter().Get_U_Addr_Mode())
     newtex.Get_Filter().Set_V_Addr_Mode(texture.Get_Filter().Get_V_Addr_Mode())
     newtex.Set_Texture_Name(Munge_Texture_Name(name, color))
+    D3D8.Shows?.(newtex.Peek_D3D_Texture()!, texture.Peek_D3D_Texture()!, color)
     this.TextureHash.set(newtex.Get_Texture_Name(), newtex)
     newtex.Add_Ref()
     oldsurf.Release_Ref()

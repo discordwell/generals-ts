@@ -21,7 +21,7 @@
 // Everything is loaded at once, as in the original without thumbnails: its thread and the queues for it would have nothing to do. Left out with them: thumbnails, and textures of cubes and
 // volumes, and Load_Surface_Immediate, which only Font3D asks for. A file is read once and not twice.
 
-import { D3DLOCKED_RECT, D3DPOOL_MANAGED, type IDirect3DTexture8 } from './d3d8.ts'
+import { D3D8, D3DLOCKED_RECT, D3DPOOL_MANAGED, type IDirect3DTexture8 } from './d3d8.ts'
 import {
   BitmapHandlerClass, DX8Wrapper, DX8_ErrorCode, FileFactoryFile, Get_Bytes_Per_Pixel, Get_Valid_Texture_Format, Get_WW3D_Format, MissingTexture, WW3D, type TextureClass,
 } from './all.ts'
@@ -160,6 +160,7 @@ class TextureLoadTaskClass {
   }
   private End_Load(): void {
     this.Unlock_Surfaces()
+    D3D8.Shows?.(this.D3DTexture!, this.File!)
     // The pixels are let go. Textures that take the colour of a player are read once more.
     if (this.Texture.Is_Reducible()) this.D3DTexture!.PreLoad()
     this.Apply()

@@ -112,6 +112,11 @@ export class Drawing {
     gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrapV!)
     this.crate.add_texture(number, this.numberOf(texture), isFlat ? 1 : 0)
   }
+  /** The crate goes on with the number that it has. */
+  swapTexture(from: WebGLTexture, to: WebGLTexture): void {
+    const number = this.objects.indexOf(from)
+    if (number > 0) this.objects[number] = to
+  }
   /** `Weather` of scene.rs */
   setWeather(weather: Float32Array): void {
     this.put(weather)

@@ -12,6 +12,8 @@ import {
 import { type FormatInfo, formatInfo, formatPitch, formatRows, packRow, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 
+import type { Larger, Source } from './larger.ts'
+
 export type GL = WebGL2RenderingContext
 
 /** What all of them share: the context, and scratch memory on the way to it. */
@@ -25,6 +27,8 @@ export class Card {
   private bytes = new D3DPOINTER().alloc(1 << 16)
   private floats = new Float32Array(1 << 14)
   private reader: WebGLFramebuffer | null = null
+  /** Has larger pictures in the place of the game's own, when the better graphics are on. */
+  larger: Larger | null = null
 
   constructor(gl: GL) {
     this.gl = gl
@@ -592,6 +596,8 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
   /** a level has something that the card lacks */
   stale = false
   name: WebGLTexture | null = null
+  /** If it is a picture from a file of the game: larger.ts. */
+  source: Source | null = null
   private how: CardFormat | null = null
   private lod = 0
   /** 1 a plane, 2 a cube, 3 a volume, as in the key of a program */
@@ -662,11 +668,13 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
     for (const surface of this.surfaces) surface.letGo()
   }
   free(): void {
+    if (this.source) this.card.larger?.free(this.source)
     for (const surface of this.surfaces) surface.free()
     if (this.name) this.card.gl.deleteTexture(this.name)
     this.name = null
   }
   forget(): void {
+    if (this.source) this.source.wanted = this.source.larger = null
     this.name = null
     for (const surface of this.surfaces) surface.forget()
   }

@@ -9,7 +9,8 @@ import { formatInfo } from '../engine/d3dformat.ts'
 import { ref } from '../engine/ref.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
-import { OP, type Tape, type ToEngine } from './d3d8tape.ts'
+import { Larger, type LargerWorkers, picturesOf } from './larger.ts'
+import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
 
 /** `View` of rust/draw/src/scene.rs */
 export const VIEW_WORDS = 36
@@ -19,6 +20,8 @@ export interface CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
+  /** Puts one texture in the place of another that it has. */
+  swapTexture(from: WebGLTexture, to: WebGLTexture): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
   /** A part of the ground: `Turn` of ground.rs and the lights behind it. The rest is set. */
@@ -120,6 +123,9 @@ export class Player {
   readonly counts = { draws: 0, moved: 0, movedVertices: 0, written: 0 }
   /** Null: nobody asks it for anything. */
   crate: CrateHere | null = null
+  /** The game's pictures, larger. Null where there are none: larger.ts. */
+  larger: Larger | null = null
+  private readonly largerWorkers: LargerWorkers | null
   /** What of the better graphics is on in the next picture: src/rust/enhance.ts */
   enhance = 0
   /** How much of the highest step of its light is there, from 0 to 1 */
@@ -127,7 +133,8 @@ export class Player {
   /** Textures of the tape that the crate draws with too, by their numbers there. */
   private readonly flat = new Map<number, Texture>()
 
-  constructor(screen: Screen, give: (used: ToEngine['returned']) => void) {
+  constructor(screen: Screen, give: (used: ToEngine['returned']) => void, largerWorkers: LargerWorkers | null = null) {
+    this.largerWorkers = largerWorkers
     this.d3d = new Direct3D8(screen)
     this.give = give
   }
@@ -201,6 +208,11 @@ export class Player {
           break
         }
         case OP.PIXELS: this.pixels(w, at, pieces); break
+        case OP.SHOWS: {
+          const texture = this.pictures[w[at]!]!.texture as unknown as Texture
+          texture.source = { sum: [w[at + 1]! >>> 0, w[at + 2]! >>> 0], colour: w[at + 3]!, wanted: null, larger: null }
+          break
+        }
         case OP.PRELOAD: this.pictures[w[at]!]!.texture.PreLoad(); break
         case OP.SETLOD: this.pictures[w[at]!]!.texture.SetLOD(w[at + 1]!); break
         case OP.SHADER: {
@@ -225,13 +237,17 @@ export class Player {
         }
         case OP.CRATE: {
           const from = w[at + 4]!
+          if (w[at] === TELL.RESTART) this.larger?.dropSkins()
           this.crate?.take(w[at]!, w[at + 1]!, pieces[w[at + 3]!]!.u8.subarray(from, from + w[at + 2]!))
           ;(this.device as Device | null)?.forgetBindings()
           break
         }
         case OP.SKIN: {
           const isFlat = w[at + 5] !== 0, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
-          this.crate?.addTexture(w[at]!, isFlat ? textures[0]!.ready() : makeLayers(textures), isFlat, w.subarray(at + 1, at + 5))
+          const { larger } = this, own = isFlat ? textures[0]!.ready() : makeLayers(textures), filters = w.subarray(at + 1, at + 5)
+          larger?.dropSkin(w[at]!)
+          this.crate?.addTexture(w[at]!, own, isFlat, filters)
+          if (!isFlat) larger?.addSkin(w[at]!, textures, own, filters)
           if (isFlat) this.flat.set(w[at]!, textures[0]!)
           ;(this.device as Device).forgetBindings()
           break
@@ -284,6 +300,7 @@ export class Player {
       const made = ref<IDirect3DDevice8 | null>(null)
       this.d3d.CreateDevice(0, D3DDEVTYPE_HAL, null, 0, parameters, made)
       this.device = made.value
+      if (this.largerWorkers) this.larger = Larger.on((made.value as Device).card, this.largerWorkers, (from, to) => this.crate?.swapTexture(from, to))
       this.isCreated = true
     }
     const surface = ref<IDirect3DSurface8 | null>(null)
@@ -400,8 +417,11 @@ export class Player {
 
   /** Draws the newest tape, `phase` of the way from the one before. Above 1 what moves goes on beyond the newest one. The camera goes the same way, but not beyond, if it is not said where it stands. */
   draw(phase: number, camera: Float32Array | null = null): void {
+    const { larger } = this
+    larger?.setStep(picturesOf(this.enhance))
     this.play(phase, false, camera)
     this.device!.Present(null, null, null, null)
+    if (larger?.hasWork) (this.device as Device).lendCard(() => larger.work())
   }
 
   private play(phase: number, isUnseen: boolean, told: Float32Array | null = null): void {

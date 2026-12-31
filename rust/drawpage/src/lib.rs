@@ -1,5 +1,7 @@
 //! The crate `draw` alone in a page, for whoever tries it, measures it or compares its pictures (tools/draw): the functions that src/rust/drawing.ts calls. The page puts what it hands over into a block that `room` gives, and then says what it is.
 
+mod larger;
+
 use std::cell::RefCell;
 
 use draw::enhance::Enhance;

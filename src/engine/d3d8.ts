@@ -480,6 +480,8 @@ export const D3D8 = {
   Moves: null as ((who: number, place: ArrayLike<number> | null, stride?: number) => void) | null,
   /** For the same: where the camera looks from now, at this time of Clock.QueryPerformanceCounter, also when nothing is drawn (the rows of the Matrix3D that is D3DTS_VIEW). */
   Looks: null as ((view: Float32Array, at: number) => void) | null,
+  /** From which file of the game the picture in this texture is, or from which other texture with the colour of a player in it. For whoever has a better one. */
+  Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number) => void) | null,
   /** The number that Moves has heard last. */
   Who: 0,
 }

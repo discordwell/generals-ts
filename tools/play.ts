@@ -460,7 +460,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
       return (await download).saveAs(join(out, `${rest}.fault`))
     }
     case 'resize': return void (await game.page.setViewportSize({ width: x / game.ratio, height: y / game.ratio }))
-    case 'there': return console.log(await screen!.evaluate<string>(`String(${rest})`))
+    case 'there': return console.log(await screen!.evaluate<string>(`Promise.resolve(${rest}).then(String)`))
     case 'screen': return console.log(await screen!.evaluate(`String(${rest})`))
     case 'eval': return console.log(await game.evaluate<string>(`((G) => String(${rest}))(Engine.G)`))
   }
