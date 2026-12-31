@@ -24,10 +24,11 @@
 // The C++ writes the bytes of a number, whatever the field's type is, and has tables with parseInt for a field that is an UnsignedInt, and the other way round.
 // Such a line gets the function for the type of its field here. Both read the same text to the same 32 bits.
 //
-// Left out: isValidINIFilename and FieldParse::set, which nobody calls, and isDeclarationOfType and isEndOfBlock, which only the editor of particle systems calls.
+// Left out: isValidINIFilename and FieldParse::set, which nobody calls.
 // The reference differs in the rules at three places, and the original's rule is kept: an unknown field in a block is an error (the reference goes on),
 // a whole number that needs more than 32 bits loses the upper ones (the reference takes the largest), and `load` reads one file (the reference also reads a folder of the same name).
 
+import { compareNoCase } from './asciistring.ts'
 import {
   clearVeterancyLevelFlag, ConvertAccelerationInSecsToFrames, ConvertAngularVelocityInDegreesPerSecToRadsPerFrame, ConvertDurationFromMsecsToFrames, ConvertVelocityInSecsToFrames,
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
@@ -271,6 +272,8 @@ function fieldAt(what: any, offset: Offset, extraOffset: Offset): Ref<any> {
 const INI_MAX_CHARS_PER_LINE = 1028
 
 
+
+const isspace = (c: string | undefined): boolean => c !== undefined && ' \t\n\v\f\r'.includes(c)
 
 /** INI Reader interface */
 export class INI {
@@ -1023,5 +1026,69 @@ export class INI {
       else throw error('INI_UNKNOWN_TOKEN', token)
     }
     store.value = flags
+  }
+
+  /** Whether the line is `[whitespace] blockType [whitespace] blockName [EOL]`. */
+  static isDeclarationOfType(blockType: string, blockName: string, bufferToCheck: string | null): boolean {
+    let retVal = true
+    if (bufferToCheck === null || blockType === '' || blockName === '') {
+      return false
+    }
+
+    let tempBuff = 0
+    while (isspace(bufferToCheck[tempBuff])) ++tempBuff
+
+    if (bufferToCheck.length - tempBuff > blockType.length) {
+      if (compareNoCase(blockType, bufferToCheck.slice(tempBuff, tempBuff + blockType.length)) !== 0) {
+        retVal = false
+      }
+      tempBuff += blockType.length
+    } else {
+      retVal = false
+    }
+
+    while (isspace(bufferToCheck[tempBuff])) ++tempBuff
+
+    if (bufferToCheck.length - tempBuff > blockName.length) {
+      if (compareNoCase(blockName, bufferToCheck.slice(tempBuff, tempBuff + blockName.length)) !== 0) {
+        retVal = false
+      }
+      tempBuff += blockName.length
+    } else {
+      retVal = false
+    }
+
+    for (; tempBuff < bufferToCheck.length; ++tempBuff) {
+      retVal = retVal && isspace(bufferToCheck[tempBuff])
+    }
+
+    return retVal
+  }
+
+  /** Whether the line is `[whitespace] end [EOL]`. */
+  static isEndOfBlock(bufferToCheck: string | null): boolean {
+    let retVal = true
+    if (bufferToCheck === null) {
+      return false
+    }
+
+    const endString = 'End'
+    let tempBuff = 0
+    while (isspace(bufferToCheck[tempBuff])) ++tempBuff
+
+    if (bufferToCheck.length - tempBuff > endString.length) {
+      if (compareNoCase(endString, bufferToCheck.slice(tempBuff, tempBuff + endString.length)) !== 0) {
+        retVal = false
+      }
+      tempBuff += endString.length
+    } else {
+      retVal = false
+    }
+
+    for (; tempBuff < bufferToCheck.length; ++tempBuff) {
+      retVal = retVal && isspace(bufferToCheck[tempBuff])
+    }
+
+    return retVal
   }
 }

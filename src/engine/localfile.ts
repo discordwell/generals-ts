@@ -29,7 +29,7 @@ export class LocalFile extends File {
   override read(buffer: Uint8Array | null, bytes: number): number { return untranslated('LocalFile::read') }
   override write(buffer: Uint8Array | null, bytes: number): number { return untranslated('LocalFile::write') }
   override seek(new_pos: number, mode?: File_seekMode): number { return untranslated('LocalFile::seek') }
-  override nextLine(buf?: string | null, bufSize?: number): void { return untranslated('LocalFile::nextLine') }
+  override nextLine(buf?: Ref<string> | null, bufSize?: number): void { return untranslated('LocalFile::nextLine') }
   override scanInt(newInt: Ref<number>): boolean { return untranslated('LocalFile::scanInt') }
   override scanReal(newReal: Ref<number>): boolean { return untranslated('LocalFile::scanReal') }
   override scanString(newString: Ref<string>): boolean { return untranslated('LocalFile::scanString') }

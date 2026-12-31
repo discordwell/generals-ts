@@ -33,7 +33,7 @@ export class File {
   read(buffer: Uint8Array | null, bytes: number): number { return untranslated('File::read = 0') }
   write(buffer: Uint8Array | null, bytes: number): number { return untranslated('File::write = 0') }
   seek(bytes: number, mode?: File_seekMode): number { return untranslated('File::seek = 0') }
-  nextLine(buf?: string | null, bufSize?: number): void { return untranslated('File::nextLine = 0') }
+  nextLine(buf?: Ref<string> | null, bufSize?: number): void { return untranslated('File::nextLine = 0') }
   scanInt(newInt: Ref<number>): boolean { return untranslated('File::scanInt = 0') }
   scanReal(newReal: Ref<number>): boolean { return untranslated('File::scanReal = 0') }
   scanString(newString: Ref<string>): boolean { return untranslated('File::scanString = 0') }

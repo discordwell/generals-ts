@@ -128,9 +128,9 @@ export class ParticleSystemInfo extends Snapshot {
   m_attachedSystemName: string = ''
   m_emissionVelocityType: ParticleSystemInfo_EmissionVelocityType = 0 as ParticleSystemInfo_EmissionVelocityType
   m_priority: ParticlePriorityType = 0 as ParticlePriorityType
-  m_emissionVelocity: ((...args: any[]) => any) | null = null
+  m_emissionVelocity: ParticleSystemInfo_emissionVelocityUnion = new ParticleSystemInfo_emissionVelocityUnion()
   m_emissionVolumeType: ParticleSystemInfo_EmissionVolumeType = 0 as ParticleSystemInfo_EmissionVolumeType
-  m_emissionVolume: unknown = null
+  m_emissionVolume: ParticleSystemInfo_emissionVolumeUnion = new ParticleSystemInfo_emissionVolumeUnion()
   m_isEmissionVolumeHollow: boolean = false
   m_isGroundAligned: boolean = false
   m_isEmitAboveGroundOnly: boolean = false
@@ -160,10 +160,19 @@ export class ParticleSystemInfo_RandomKeyframe {
 }
 
 export class ParticleSystemInfo_emissionVolumeUnion {
-  line: ((...args: any[]) => any) | null = null
-  box: ((...args: any[]) => any) | null = null
-  sphere: ((...args: any[]) => any) | null = null
-  cylinder: ((...args: any[]) => any) | null = null
+  line = { start: new Coord3D(), end: new Coord3D() }
+  box = { halfSize: new Coord3D() }
+  sphere = { radius: 0 }
+  cylinder = { radius: 0, length: 0 }
+}
+
+/** The union has no name in the C++. */
+export class ParticleSystemInfo_emissionVelocityUnion {
+  ortho = { x: new GameClientRandomVariable(), y: new GameClientRandomVariable(), z: new GameClientRandomVariable() }
+  spherical = { speed: new GameClientRandomVariable() }
+  hemispherical = { speed: new GameClientRandomVariable() }
+  cylindrical = { radial: new GameClientRandomVariable(), normal: new GameClientRandomVariable() }
+  outward = { speed: new GameClientRandomVariable(), otherSpeed: new GameClientRandomVariable() }
 }
 
 export class ParticleSystemTemplate extends ParticleSystemInfo {
@@ -315,7 +324,7 @@ export class ParticleSystemManager extends SubsystemInterface implements Snapsho
   createAttachedParticleSystemID(sysTemplate: ParticleSystemTemplate | null, attachTo: Object | null, createSlaves?: boolean): ParticleSystemID { return untranslated('ParticleSystemManager::createAttachedParticleSystemID') }
   findParticleSystem(id: ParticleSystemID): ParticleSystem | null { return untranslated('ParticleSystemManager::findParticleSystem') }
   destroyParticleSystemByID(id: ParticleSystemID): void { return untranslated('ParticleSystemManager::destroyParticleSystemByID') }
-  beginParticleSystemTemplate(): unknown { return untranslated('ParticleSystemManager::beginParticleSystemTemplate') }
+  beginParticleSystemTemplate(): IterableIterator<[string, ParticleSystemTemplate | null]> { return untranslated('ParticleSystemManager::beginParticleSystemTemplate') }
   endParticleSystemTemplate(): unknown { return untranslated('ParticleSystemManager::endParticleSystemTemplate') }
   destroyAttachedSystems(obj: Object | null): void { return untranslated('ParticleSystemManager::destroyAttachedSystems') }
   setLocalPlayerIndex(index: number): void { return untranslated('ParticleSystemManager::setLocalPlayerIndex') }
