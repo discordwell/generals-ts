@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: SkirmishPreferences.h, with the bodies from SkirmishGameOptionsMenu.cpp. The menu itself is in skirmishgameoptionsmenu.ts.
 
 import {
-  G, GadgetSliderGetPosition, GameInfoToAsciiString, IPEnumeration, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString,
-  QuotedPrintableToUnicodeString, SkirmishGameOptionsMenuFile, UnicodeStringToQuotedPrintable, UserPreferences, atoi, compareNoCase, format, getDefaultMap, isValidMap, strtoul, translate_AsciiString, trim,
+  G, GadgetSliderGetPosition, GameInfoToAsciiString, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString,
+  QuotedPrintableToUnicodeString, SkirmishGameOptionsMenuFile, UnicodeStringToQuotedPrintable, UserPreferences, atoi, compareNoCase, format, getDefaultMap, isValidMap, strtoul, trim,
 } from './all.ts'
 
 const superweaponRestrictionKey = 'SuperweaponRestrict'
@@ -48,12 +48,9 @@ export class SkirmishPreferences extends UserPreferences {
 
   getUserName(): string {
     const it = this.get('UserName')
-    if (it === undefined) return translate_AsciiString(new IPEnumeration().getMachineName())
-
-    const ret = trim(QuotedPrintableToUnicodeString(it))
-    if (ret === '') return translate_AsciiString(new IPEnumeration().getMachineName())
-
-    return ret
+    const ret = it === undefined ? '' : trim(QuotedPrintableToUnicodeString(it))
+    // The C++ gives the name of the computer, which a page cannot learn: the menu's own text for a player without a name stands for it.
+    return ret || G.TheGameText!.fetch('GUI:Player')
   }
 
   getPreferredColor(): number {
