@@ -31,7 +31,7 @@ import {
   type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
-  isPowerForbidden,
+  isPowerForbidden, isNoEnemy,
   truceLeft,
 } from './all.ts'
 
@@ -89,7 +89,7 @@ function sayThatSuperweaponIsReady(type: SpecialPowerType, owningObject: Object)
   // Note: counting relationship NEUTRAL as ally. Not sure if this makes a difference???
   const say = (own: EvaMessage, ally: EvaMessage, enemy: EvaMessage): void => {
     if (localPlayer === owningObject.getControllingPlayer()) G.TheEva!.setShouldPlay(own)
-    else if (localPlayer.getRelationship(owningObject.getTeam()) !== Relationship.ENEMIES) G.TheEva!.setShouldPlay(ally)
+    else if (isNoEnemy(localPlayer, owningObject)) G.TheEva!.setShouldPlay(ally)
     else G.TheEva!.setShouldPlay(enemy)
   }
   if (

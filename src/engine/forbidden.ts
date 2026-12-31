@@ -2,8 +2,8 @@
 // What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name.
 
 import {
-  type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, Relationship, type ScienceType,
-  SpecialPowerModuleData, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
+  type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, ObjectID, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, RebuildHoleBehavior, Relationship,
+  ReplaceObjectUpgrade, type ScienceType, SpecialPowerModuleData, thingOf, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
 } from './all.ts'
 
 const T = SpecialPowerType
@@ -84,18 +84,33 @@ export function isForbidden(player: Player | null, thing: ThingTemplate | null):
   return (Pro.noAuroras !== 0 && (kinds & AURORA) !== 0) || (Pro.noAircraft !== 0 && (kinds & AIRCRAFT) !== 0)
 }
 
+/** What an upgrade makes of a building: of a fake one the real one */
+export function replacementOf(object: Object, upgrade: UpgradeTemplate | null): ThingTemplate | null {
+  if (!upgrade) return null
+  for (const module of object.getBehaviorModules()) {
+    if (module instanceof ReplaceObjectUpgrade && module.isTriggeredBy(upgrade.getUpgradeName())) return G.TheThingFactory!.findTemplate(module.getReplaceObjectUpgradeModuleData().m_replaceObjectName)
+  }
+  return null
+}
+
+/** Whether a building rises again beside its hole. Then it counts, and the hole does not. */
+function isBeingRebuilt(hole: Object): boolean {
+  const building = G.TheGameLogic!.findObjectByID(RebuildHoleBehavior.getRebuildHoleBehaviorInterfaceFromObject(hole)?.getReconstructedBuildingID() ?? ObjectID.INVALID_ID)
+  return building !== null && !building.isEffectivelyDead()
+}
+
 const counted = { kind: 0, count: 0 }
+const countThing = (thing: ThingTemplate | null): void => { if (thing && (kindsOf(thing) & counted.kind) !== 0) ++counted.count }
 function countKind(object: Object): void {
   if (object.isEffectivelyDead()) return
-  if ((kindsOf(object.getTemplate()!) & counted.kind) !== 0) ++counted.count
+  if (!object.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) || !isBeingRebuilt(object)) countThing(thingOf(object))
   const factory = object.getProductionUpdateInterface()
   if (!factory) return
   for (let entry = factory.firstProduction(); entry; entry = factory.nextProduction(entry)) {
-    const thing = entry.getProductionType() === ProductionType.PRODUCTION_UNIT ? entry.getProductionObject() : null
-    if (thing && (kindsOf(thing) & counted.kind) !== 0) ++counted.count
+    countThing(entry.getProductionType() === ProductionType.PRODUCTION_UNIT ? entry.getProductionObject() : replacementOf(object, entry.getProductionUpgrade()))
   }
 }
-/** What the player has of a kind, also under construction and ordered in a factory */
+/** What the player has of a kind, also under construction, ordered in a factory, or about to rise from a hole */
 function countOf(player: Player, kind: number): number {
   counted.kind = kind
   counted.count = 0
@@ -111,8 +126,10 @@ export function hasEnough(player: Player | null, thing: ThingTemplate | null): b
   return COUNTED.some(([kind, rule]) => (kinds & kind) !== 0 && Pro[rule] !== 0 && countOf(player, kind) >= Pro[rule])
 }
 
-/** For computer players, who leave out what they cannot get */
+/** For computer players, who leave out what they cannot get, and for whatever comes without being built */
 export const isOutOfReach = (player: Player | null, thing: ThingTemplate | null): boolean => isForbidden(player, thing) || hasEnough(player, thing)
+/** An upgrade that would give a real building where no more may be had */
+export const isReplacementOutOfReach = (object: Object, upgrade: UpgradeTemplate | null): boolean => Pro.on && isOutOfReach(object.getControllingPlayer(), replacementOf(object, upgrade))
 
 export function isUpgradeForbidden(upgrade: UpgradeTemplate | null): boolean {
   if (!Pro.on || !upgrade) return false
@@ -162,6 +179,9 @@ export function isTruce(one: Player | null, other: Player | null): boolean {
 /** During the truce enemies are neutral to each other, so nobody aims at another by himself. */
 export const orTruce = (relationship: Relationship, one: Player | null, other: Player | null): Relationship =>
   relationship === Relationship.ENEMIES && truceLeft() > 0 && one !== other && one?.isPlayableSide() && other?.isPlayableSide() ? Relationship.NEUTRAL : relationship
+
+/** For the voice that warns of superweapons: during the truce an enemy is one all the same. */
+export const isNoEnemy = (player: Player, object: Object): boolean => player.getRelationship(object.getTeam()) !== Relationship.ENEMIES && !isTruce(player, object.getControllingPlayer())
 
 export function isHarmForbidden(victim: Object, { in: { m_sourceID, m_sourcePlayerMask } }: DamageInfo): boolean {
   const source = G.TheGameLogic!.findObjectByID(m_sourceID)

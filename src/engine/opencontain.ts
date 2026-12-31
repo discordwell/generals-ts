@@ -23,7 +23,7 @@ import {
   type DieModuleInterface, DieMuxData, DistanceCalculationType, type EvacDisposition, ExitDoorType, ExitInterface, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND,
   Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes,
   OpenContain_MAX_FIRE_POINTS, PI, type Player, type Ref, Relationship, Sin, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon, WhichTurretType, type Xfer,
-  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS,
+  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS, isTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -640,6 +640,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
         return false
     }
     if (relationshipRestricted === true) return false
+    if (isTruce(obj!.getControllingPlayer(), us!.getControllingPlayer())) return false
 
     // all is well
     return true

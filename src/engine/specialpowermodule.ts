@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BehaviorModule, BehaviorModuleData, type Coord3D, type DeletionUpdate, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, Relationship, type ScienceType, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, type Thing, type ThingTemplate,
   type Waypoint, type Xfer, ref, refTo, RTS, Pro,
-  isPowerForbidden,
+  isPowerForbidden, isNoEnemy,
 } from './all.ts'
 
 const fround = Math.fround
@@ -384,7 +384,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     const warnings = LAUNCH_WARNINGS.find(w => w.types.includes(type))
     if (warnings) {
       if (RTS.GENERALS || localPlayer === this.getObject()!.getControllingPlayer()) G.TheEva!.setShouldPlay(warnings.own)
-      else if (localPlayer.getRelationship(this.getObject()!.getTeam()) !== Relationship.ENEMIES) G.TheEva!.setShouldPlay(warnings.ally) // Note: counting relationship NEUTRAL as ally.
+      else if (isNoEnemy(localPlayer, this.getObject()!)) G.TheEva!.setShouldPlay(warnings.ally) // Note: counting relationship NEUTRAL as ally.
       else G.TheEva!.setShouldPlay(warnings.enemy)
     }
 

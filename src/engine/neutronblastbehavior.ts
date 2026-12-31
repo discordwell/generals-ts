@@ -21,7 +21,7 @@
 import {
   CommandSourceType, type DamageInfo, type DieModuleInterface, DisabledType, DistanceCalculationType, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
   type MultiIniFieldParse, type NameKeyType, type Object, PLAYERMASK_ALL, PartitionFilterAlive, PartitionFilterSameMapStatus, Relationship, StaticNameKey, TerrainDecalType, type Thing, UpdateModule, UpdateModuleData,
-  UpdateSleepTime, type Xfer, ref,
+  UpdateSleepTime, type Xfer, ref, isTruce,
 } from './all.ts'
 
 const nk = new StaticNameKey('NeutronBlastBehavior')
@@ -98,6 +98,7 @@ export class NeutronBlastBehavior extends UpdateModule implements DieModuleInter
     // Check for allies and quick exit if we are not suppose to hurt our own.
     const data = this.getNeutronBlastBehaviorModuleData()
     if (!data.m_affectAllies && this.getObject()!.getRelationship(obj) === Relationship.ALLIES) return
+    if (isTruce(this.getObject()!.getControllingPlayer(), obj.getControllingPlayer())) return
 
     // Kill if object is infantry
     if (obj.isKindOf(KindOfType.KINDOF_INFANTRY)) obj.kill()

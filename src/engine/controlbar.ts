@@ -32,7 +32,7 @@ import {
   type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
   type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
   WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
-  type WinInstanceData, RTS,
+  type WinInstanceData, RTS, isTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1482,7 +1482,7 @@ export class ControlBar extends SubsystemInterface {
 
       //The only case we can actually see a non-controlled controlbar is a neutral garrisonable structure.
       //Can't peek inside enemy/allied containers period!
-      if (!contain.isGarrisonable() || relation !== Relationship.NEUTRAL) return
+      if (!contain.isGarrisonable() || relation !== Relationship.NEUTRAL || isTruce(player, otherPlayer)) return
     }
 
     //

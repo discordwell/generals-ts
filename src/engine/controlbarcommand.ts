@@ -23,7 +23,7 @@ import {
   GadgetButtonDrawInverseClock, GadgetButtonDrawOverlayImage, GadgetButtonGetData, GadgetButtonSetEnabledImage, GadgetButtonSetText, GadgetCheckLikeButtonSetVisualCheck, type GameWindow, GUICommandType,
   KindOfType, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, type Object, ObjectID, ObjectScriptStatusBit, PlayerType, ProductionID, ProductionType, REAL_TO_INT, ScienceType, SpecialPowerType,
   StaticNameKey, UpgradeType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_NOT_READY, WIN_STATUS_USE_OVERLAY_STATES, WeaponSetType, WeaponStatus, buildQueueIDs, mixin, setCommandAvailability, RTS,
-  isCommandForbidden,
+  isCommandForbidden, isReplacementOutOfReach,
 } from './all.ts'
 
 const fround = Math.fround
@@ -600,6 +600,7 @@ export class ControlBar_Command {
           // we will disable the button so you can't build another one
           //
           if (obj.hasUpgrade(upgradeT) || pu.isUpgradeInQueue(upgradeT) || !obj.affectedByUpgrade(upgradeT)) return COMMAND_CANT_AFFORD
+          if (isReplacementOutOfReach(obj, upgradeT)) return COMMAND_RESTRICTED
         }
 
         // if this is an upgrade create we must be able to build it.

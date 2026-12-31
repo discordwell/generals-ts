@@ -21,7 +21,7 @@
 import {
   BezierSegment, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D,
   type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PI, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing,
-  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt, RTS, realRef } from './all.ts'
+  UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, Weapon, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr, toInt, RTS, realRef, isTruce } from './all.ts'
 
 const fround = Math.fround
 
@@ -239,7 +239,7 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
       // What a payload drops has no weapon here. The original crashes then, the reference goes on.
       if (this.m_detonationWeaponTmpl !== null && !this.m_detonationWeaponTmpl.shouldProjectileCollideWith(projectileLauncher, this.getObject(), other, this.m_victimID)) return true
 
-      if (d.m_garrisonHitKillCount > 0) {
+      if (d.m_garrisonHitKillCount > 0 && !isTruce(this.getObject()!.getControllingPlayer(), other.getControllingPlayer())) {
         const contain = other.getContain()
         if (contain && contain.getContainCount() > 0 && contain.isGarrisonable() && !contain.isImmuneToClearBuildingAttacks()) {
           let numKilled = 0

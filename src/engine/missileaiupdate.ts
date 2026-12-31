@@ -22,7 +22,7 @@ import {
   AIUpdateInterface, AIUpdateModuleData, BodyDamageType, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, MissileAIUpdate_MissileStateType, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes,
   PATHFIND_CELL_SIZE_F, ParticleSystemID, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing, UpdateSleepTime, Vector3, Weapon,
-  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS,
+  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS, isTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -302,7 +302,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
       // Without a weapon the original crashes here, the reference goes on.
       if (this.m_detonationWeaponTmpl !== null && !this.m_detonationWeaponTmpl.shouldProjectileCollideWith(projectileLauncher, obj, other, this.m_victimID)) return true
 
-      if (d.m_garrisonHitKillCount > 0) {
+      if (d.m_garrisonHitKillCount > 0 && !isTruce(obj.getControllingPlayer(), other.getControllingPlayer())) {
         const contain = other.getContain()
         if (contain && contain.getContainCount() > 0 && contain.isGarrisonable() && !contain.isImmuneToClearBuildingAttacks()) {
           let numKilled = 0

@@ -67,8 +67,10 @@ A general is the side of the player, not of the builder: `AmericaSuperWeaponGene
 or a captured factory builds what its new owner may have. `BuildAssistant.buildObjectNow` asks too, for a building that a script puts there. A crate with a unit that its finder may not have, or has enough of, stays where it is.
 A plane that would bring nothing else does not come (`DeliverPayloadNugget`), as from a Reinforcement Pad, which waits for its next time then.
 
-**Counting.** Everything of the kind that the player has and that is not dead counts, also what is under construction, sits in a transport, or was captured, and each order in one of his factories counts as one. It is asked when
-something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits. The one silo and the one cannon are counted in the same way, whichever general's they are.
+**Counting.** Everything of the kind that the player has and that is not dead counts, also what is under construction, sits in a transport, or was captured, and each order in one of his factories counts as one.
+A hole counts as the building that rises from it again, until that one has been begun: from then on the building counts and the hole does not. So nobody has one more by building beside his hole. A fake building does not count, but one that is being
+made real does, from the order on (`replacementOf`, an upgrade with `ReplaceObjectUpgrade`), and when he has enough that upgrade cannot be ordered (`Object.canProduceUpgrade`).
+It is asked when something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits, and a hole gives back what stood there. The one silo and the one cannon are counted in the same way, whichever general's they are.
 
 **Firing a superweapon** (`isPowerForbidden`). A power of a superweapon that its owner may not fire is never ready: `isReady` is false, `getPercentReady` 0 and `getReadyFrame` 0xffffffff. All else follows from it: orders, scripts and computer
 players find it not ready, the silo keeps its door shut. The functions that carry out a power refuse as well. This asks for the owner of the moment, so it is the same for a building that was captured, that the map has put there, or
@@ -84,12 +86,15 @@ Worker and the others ride as before. With the Demolitions upgrade a cycle explo
 **The truce** holds in each frame below 1800 times its number, between two players of playable sides who are not allied. Who belongs to the map may be fought, and neutral buildings may be taken.
 Who would be an enemy is neutral (`Player.getRelationship`, `Team.getRelationship`), so nobody aims at another by himself, hijacks, hacks or sabotages. An attack on something of the other is not possible, also when it is forced
 (`WeaponSet.getAbleToAttackSpecificObject`), damage from the other does nothing and pushes nothing (`Object.attemptDamage`), whatever dealt it: a shot, a mine, a fire, or a tank that drives over somebody. His buildings cannot be captured, and an EMP pulse passes over them.
+What kills without damage asks as well: a neutron shell (`NeutronBlastBehavior.neutronBlastToObject`) leaves his soldiers and his crews alone, and a grenade or a stream of fire that hits a house he holds (`GarrisonHitKillCount`, in
+`DumbProjectileBehavior` and `MissileAIUpdate`) bursts as at any wall. Nobody gets into something of the other (`OpenContain.isValidContainerFor`): soldiers who drop onto a house he holds stand beside it. Nobody sees who is in there either.
+What belongs to the map harms everybody as before: a bridge that falls, a barrel that bursts.
 Who is on the way to capture a neutral building, or at it, gives up when somebody else has taken it.
 
 ## What a player sees
 
-A button for something that is forbidden is not there (`ControlBar.getCommandAvailability`), and its place stays empty. A button for something of which he has enough is grey, as in the original. A superweapon that cannot be fired has no countdown on
-anybody's screen, no place among the shortcuts, and is not announced. The truce has a clock where the timers of a mission stand.
+A button for something that is forbidden is not there (`ControlBar.getCommandAvailability`), and its place stays empty. A button for something of which he has enough is grey, as in the original, also the one that makes a fake building real. A superweapon that cannot be fired has no countdown on
+anybody's screen, no place among the shortcuts, and is not announced. The voice speaks of an enemy's superweapon as an enemy's during the truce too. The truce has a clock where the timers of a mission stand.
 
 In the menu of a skirmish and in a room the page has a choice of ready sets under "More" beside the game's window, and behind it a dialog with each rule (`src/browser/page/rules.ts`). A set that is chosen stands beside "More". Who is not the host sees the same and cannot change it.
 
@@ -108,12 +113,12 @@ They keep the rules by the same functions. So that none of them waits for what n
 - An order for a unit that has come out of reach since then counts as done (`AIPlayer.queueUnits`), so the team sets out with those who are there.
 
 600 games of three hard computer players, 16,000 frames each, with one of the sets or with nearly all rules at once, by the original's rules and by those for large battles, some of them of the first game: the two ways around a rule
-that they found are closed. With the ready sets they build as much as without, and nobody stands still.
+that they found are closed. With the ready sets they build as much as without, and nobody stands still. With 10,000 to begin with they live on supplies as they do without rules: the Air Force General has a plain Chinook for them, which no rule counts.
 
 ## Tried
 
 `node judge/netplay.ts <folder> <map> --pro <text> --cheat 0.3` plays with somebody who tries to get around them (`judge/cheater.ts`). For each slot he sends orders that no client would let him send: for whatever the rules forbid, from anything that has a
-button for it, and fires each superweapon in every way there is. The map gives each player a cannon more than he may have, a silo, a SCUD Storm, a Terrorist, a cycle and a Reinforcement Pad, and later they change hands. After each frame a warden looks whether anybody has something
+button for it, and fires each superweapon in every way there is. The map gives each player a cannon more than he may have, a silo, a SCUD Storm, a Terrorist, a cycle, a Reinforcement Pad, a Black Market and a fake one, and later they change hands, and the market falls and leaves its hole. After each frame a warden looks whether anybody has something
 that he may not have. The game is played by an engine for each player and out of a recording, and all have to be the same. `node judge/world.ts <folder> <world> <map> --ruled` makes a world for it, in which the
 builders and factories of all sides offer such things for little money.
 

@@ -600,7 +600,7 @@ function learnBase(ai: StandInPlayer): void {
 }
 
 /** Of a hole the building that rises from it again */
-function thingOf(obj: Object): ThingTemplate | null {
+export function thingOf(obj: Object): ThingTemplate | null {
   return obj.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) ? (RebuildHoleBehavior.getRebuildHoleBehaviorInterfaceFromObject(obj) as RebuildHoleBehavior | null)?.m_rebuildTemplate ?? null : obj.getTemplate()
 }
 

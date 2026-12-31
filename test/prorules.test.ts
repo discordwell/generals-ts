@@ -1,0 +1,97 @@
+// Ways around the rules of src/engine/prorules.ts that games of invented players did not find. No comparison with the original sees them, since it has no such rules.
+
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+import {
+  DumbProjectileBehavior, enforceProRules, G, hasEnough, isReplacementOutOfReach, KindOfType, MissileAIUpdate, NeutronBlastBehavior, type Object as GameObject, OpenContain, type Player, Pro, ProductionType, RebuildHoleBehavior,
+  Relationship, ReplaceObjectUpgrade, type ThingTemplate, type UpgradeTemplate,
+} from '../src/engine/all.ts'
+
+afterEach(() => enforceProRules('', 0))
+
+/** A thing that says 0, false and nothing to every question but these. */
+const quiet = <T>(part: object = {}): T => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as T
+const template = (part: object): ThingTemplate => {
+  const thing: ThingTemplate = quiet({ getName: () => '', getBehaviorModuleInfo: () => ({ getCount: () => 1, getNthName: () => 'AutoDepositUpdate', getNthData: () => null }), getFinalOverride: () => thing, ...part })
+  return thing
+}
+const market = template({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_FS_TECHNOLOGY }), hut = template({ isKindOf: () => false })
+const upgrade = quiet<UpgradeTemplate>({ getUpgradeName: () => 'real' })
+
+function playerWith(...objects: GameObject[]): Player { return quiet({ iterateObjects: (look: (object: GameObject) => void) => objects.forEach(look) }) }
+
+test('a fake building does not become a real one of which its owner has enough, and one that is becoming real counts', () => {
+  enforceProRules('blackMarkets1', 0)
+  G.TheThingFactory = quiet({ findTemplate: () => market })
+  const module: ReplaceObjectUpgrade = Object.create(ReplaceObjectUpgrade.prototype)
+  Object.assign(module, { isTriggeredBy: (name: string) => name === 'real', getReplaceObjectUpgradeModuleData: () => ({ m_replaceObjectName: 'market' }) })
+  const fakeOf = (owner: () => Player, orders: object[] = []): GameObject => quiet({
+    getTemplate: () => hut, getBehaviorModules: () => [module], getControllingPlayer: owner,
+    getProductionUpdateInterface: () => ({ firstProduction: () => orders[0] ?? null, nextProduction: () => null }),
+  })
+  const order = { getProductionType: () => ProductionType.PRODUCTION_UPGRADE, getProductionUpgrade: () => upgrade }
+  const alone: Player = playerWith(), first = fakeOf(() => alone)
+  assert.equal(isReplacementOutOfReach(first, upgrade), false)
+  const busy: Player = playerWith(fakeOf(() => busy, [order])), second = fakeOf(() => busy)
+  assert.equal(isReplacementOutOfReach(second, upgrade), true)
+})
+
+test('a hole counts as the building that rises from it again, and only once while it rises', () => {
+  enforceProRules('blackMarkets2', 0)
+  let rising: GameObject | null = null
+  G.TheGameLogic = quiet({ findObjectByID: () => rising })
+  const behavior: RebuildHoleBehavior = Object.create(RebuildHoleBehavior.prototype)
+  Object.assign(behavior, { m_rebuildTemplate: market, m_reconstructingID: 7 })
+  const hole = quiet<GameObject>({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_REBUILD_HOLE, getTemplate: () => hut, getBehaviorModules: () => [behavior] })
+  const building = quiet<GameObject>({ getTemplate: () => market })
+  assert.equal(hasEnough(playerWith(hole), market), false)
+  assert.equal(hasEnough(playerWith(hole, building), market), true)
+  rising = building
+  assert.equal(hasEnough(playerWith(hole, building), market), false)
+})
+
+const [one, other] = [0, 1].map(() => quiet<Player>({ isPlayableSide: () => true, getRelationship: () => Relationship.NEUTRAL }))
+/** What happens without a truce and during one */
+function both<T>(play: () => T): [without: T, during: T] {
+  G.TheGameLogic = quiet({ getFrame: () => 100 })
+  enforceProRules('', 0)
+  const without = play()
+  enforceProRules('truce1', 0)
+  assert.equal(Pro.truce, 1)
+  return [without, play()]
+}
+
+test('a neutron shell does nothing to others during a truce', () => {
+  const blast: NeutronBlastBehavior = Object.create(NeutronBlastBehavior.prototype)
+  Object.assign(blast, { getObject: () => quiet({ getControllingPlayer: () => one }), getNeutronBlastBehaviorModuleData: () => ({ m_affectAllies: true }) })
+  assert.deepEqual(both(() => {
+    let dead = 0
+    blast.neutronBlastToObject(quiet({ getControllingPlayer: () => other, isKindOf: (kind: number) => kind === KindOfType.KINDOF_INFANTRY, kill: () => void ++dead }))
+    return dead
+  }), [1, 0])
+})
+
+test('a grenade that flies into the house of another kills nobody in it during a truce', () => {
+  const data = { m_garrisonHitKillCount: 1 }
+  const shots = [Object.create(DumbProjectileBehavior.prototype) as DumbProjectileBehavior, Object.create(MissileAIUpdate.prototype) as MissileAIUpdate]
+  for (const shot of shots) {
+    Object.assign(shot, {
+      m_detonationWeaponTmpl: null, getObject: () => quiet({ getControllingPlayer: () => one }), projectileIsArmed: () => true, projectileGetLauncherID: () => 0, detonate() {},
+      getDumbProjectileBehaviorModuleData: () => data, getMissileAIUpdateModuleData: () => data,
+    })
+    assert.deepEqual(both(() => {
+      let dead = 0
+      const man = quiet({ isKindOfMulti: () => true, kill: () => void ++dead }), house = { getContainCount: () => 1, isGarrisonable: () => true, isImmuneToClearBuildingAttacks: () => false, getContainedItemsList: () => [man] }
+      G.TheGameLogic = quiet({ getFrame: () => 100 })
+      try { shot.projectileHandleCollision(quiet({ getControllingPlayer: () => other, getContain: () => house })) } catch { /* what comes behind it asks for more than is here */ }
+      return dead
+    }), [1, 0])
+  }
+})
+
+test('nobody gets into the house of another during a truce', () => {
+  const house: OpenContain = Object.create(OpenContain.prototype)
+  const man = quiet<GameObject>({ getControllingPlayer: () => one, isAnyKindOf: (mask: unknown) => mask === undefined, getRelationship: () => Relationship.NEUTRAL })
+  Object.assign(house, { getObject: () => quiet({ getControllingPlayer: () => other }), getOpenContainModuleData: () => ({ m_allowNeutralInside: true, m_forbidInsideKindOf: null }) })
+  assert.deepEqual(both(() => house.isValidContainerFor(man, true)), [true, false])
+})
