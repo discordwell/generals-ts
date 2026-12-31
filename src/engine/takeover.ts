@@ -12,7 +12,7 @@ const { INVALID_ID } = ObjectID
 const T = GameMessage_Type
 
 /** Goes up with each change after which a computer plays on otherwise in somebody's place: programs with different ones come to different games, so rooms compare it (ownProgram). */
-export const STAND_IN = 1
+export const STAND_IN = 2
 
 /** Two orders that no player can give: patternOf does not know them. One integer: the GameDifficulty. */
 export const MSG_TAKE_OVER = 1800 as GameMessage_Type
@@ -554,14 +554,15 @@ function learnBase(ai: StandInPlayer): void {
     && (obj.isFactionStructure() || obj.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) || obj.getProductionUpdateInterface() !== null))
   let list: BuildListInfo | null = null
   for (let build = G.TheAI!.getAiData()!.m_sideBuildLists; build; build = build.m_next) if (build.m_side === player.getSide()) list = build.m_buildList!.duplicate()
-  ai.layOut(list, homeOf(player, structures))
+  const home = homeOf(player, structures)
+  ai.layOut(list, home)
   player.setBuildList(list)
 
   const others: Object[] = []
   for (const obj of structures) {
     const thing = thingOf(obj)
     let best: BuildListInfo | null = null, bestDistance = 0
-    for (let info = list; info; info = info.getNext()) {
+    for (let info = near(obj.getPosition()!, home) < BASE * BASE ? list : null; info; info = info.getNext()) { // What stands far away is none of the base, whose size follows from the list.
       if (info.getObjectID() !== INVALID_ID || !thing || !G.TheThingFactory!.findTemplate(info.getTemplateName())?.isEquivalentTo(thing)) continue
       const distance = near(info.getLocation(), obj.getPosition()!)
       if (best && distance >= bestDistance) continue
