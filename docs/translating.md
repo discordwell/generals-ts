@@ -33,6 +33,9 @@ Folders: `src/engine` the simulation and what it needs, `src/formats` the file f
 
 `src/engine/gamemath.ts` is written by `tools/gamemath.ts` from the C. `node judge/numbers.ts <folder of GameMath> 128` compares all of it with the compiled C, bit by bit.
 
+`node tools/rounding.ts <folder of the reference> <translated .ts files>` compares the type of each operation with what clang says of the C++, and names forgotten and superfluous roundings with file and line.
+Run it on each file of the game that you translate. It judges one operation at a time, so it can report what a later step makes right again; read each line. Its head says what it does not see.
+
 ## Names
 
 - A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. The skeletons have settled these names: keep them.
