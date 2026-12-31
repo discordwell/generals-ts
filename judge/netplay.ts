@@ -1,9 +1,9 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--out folder] [--at-once 4]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
  *
- * --large plays by the rules for large battles, --generals the first game out of its own folder. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
+ * --large plays by the rules for large battles, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
@@ -11,13 +11,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
+  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
   type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, RandomValue, setStringInRegistry, SkirmishGameInfo, startNetworkGame, StaticGameLODLevel, Version,
 } from '../src/engine/all.ts'
+import { Client } from '../src/net/client.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
+import { SLOTS } from '../src/net/protocol.ts'
+import { Relay } from '../src/net/relay.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import type { XferJudge } from './dump.ts'
+import { line as connection, runRelay, World } from './lines.ts'
 import { XferNetwork } from './netdump.ts'
 import { buttonsOf, messageOf, Person, worldNow } from './people.ts'
 
@@ -41,7 +45,7 @@ const { values, positionals } = parseArgs({
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
     wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
-    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
+    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
 const [game, map] = positionals
@@ -105,14 +109,19 @@ function settings(): string {
   return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''};`
 }
 
-/** Plays until the last frame. `speak` comes behind each frame. */
-function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => void, hands: Hands | null): void {
+function gameOf(settings: string): SkirmishGameInfo {
   const info = new SkirmishGameInfo()
   info.init()
   info.clearSlotList()
   info.reset()
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
+  return info
+}
+
+/** Plays until the last frame. `speak` comes behind each frame. */
+function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => void, hands: Hands | null): void {
+  const info = gameOf(settings)
   startNetworkGame(info, line.slot, line)
   const logic = G.TheGameLogic!
   while (logic.getFrame() < last || !logic.isInGame()) {
@@ -128,6 +137,113 @@ function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => voi
     if (logic.getFrame() === 0 || !G.TheNetwork.isInGame()) continue
     dump.frame()
     speak()
+  }
+}
+
+/**
+ * The maker plays over the real relay (src/net) in invented time, as the page does it: rounds of the engine for 60 pictures a second, frames when they are due. The other players only send what their people say.
+ * A line loses packets, and the maker's breaks off for a while.
+ */
+class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
+  readonly frames: FrameEntry[][] = []
+  readonly sums = new Map<number, number>()
+  private readonly world = new World(seed)
+  private readonly clients = new Map<number, Client>()
+  private readonly delays: number[] = []
+  private mostDue = 0
+  private windows = 0
+
+  constructor(over: string) {
+    const [roundTrip = 50, loss = 0, broken = 0] = over.split('/').map(Number)
+    const { world } = this
+    const relay = new Relay(world.bytes)
+    runRelay(world, relay)
+    const middle = (last * 1000) / 60
+    let code = ''
+    for (const [slot, [kind]] of slots.entries()) {
+      if (!kind!.startsWith('H')) continue
+      const breaks: [number, number][] = slot === 0 && broken ? [[middle, middle + broken * 1000]] : []
+      const client = new Client({ connect: connection(world, relay, { roundTrip, loss: loss / 100, jitter: 10, sockets: 3, breaks }, `${slot}`), code, token: world.bytes(16), name: `${slot}`, now: () => world.now, life: slot + 1 })
+      this.clients.set(slot, client)
+      this.wait(() => client.room !== null)
+      if (slot === 0) {
+        code = client.room!.code
+        for (let i = 1; i < SLOTS; i++) if (!slots[i]?.[0]!.startsWith('H')) client.tell({ kind: 'slot', slot: i, becomes: slots[i] ? 'computer' : 'closed' })
+        this.wait(() => client.room!.seats.filter(seat => seat.kind === 'open').length === this.others)
+      }
+      if (client.slot !== slot) throw new Error(`the player of slot ${slot} sits in ${client.slot}`)
+    }
+    const host = this.clients.get(0)!
+    this.wait(() => host.room!.seats.every(({ kind }) => kind !== 'open'))
+    for (const [slot, client] of this.clients) if (slot > 0) client.tell({ kind: 'ready', is: true }) // Whoever comes takes it back from the others.
+    this.wait(() => host.room!.seats.every(({ kind, isReady, place }) => kind !== 'player' || isReady || place === 0))
+    host.tell({ kind: 'start' })
+    this.wait(() => [...this.clients.values()].every(({ setup }) => setup !== null))
+  }
+  private get others(): number { return slots.filter(([kind], slot) => slot > 0 && kind!.startsWith('H')).length }
+  private step(): void {
+    this.world.runTo(this.world.now + 1000 / 60)
+    for (const [slot, client] of this.clients) if (slot > 0) this.idle(client)
+  }
+  private wait(until: () => boolean): void {
+    for (let rounds = 0; !until(); rounds++) {
+      if (rounds > 3000) throw new Error(`the room does not come: ${JSON.stringify([...this.clients.values()].map(({ closed, room }) => [closed, room?.phase, room?.seats.map(({ kind, place, isReady }) => `${place} ${kind} ${isReady}`)]))}`)
+      for (const client of this.clients.values()) client.step()
+      this.world.runTo(this.world.now + 1000 / 60)
+    }
+  }
+  /** Of the other players the engine is not here. */
+  private idle(client: Client): void {
+    if (client.progress.ran === 0) client.loaded(100)
+    for (let left = client.due(this.world.now, 100); left > 0; left--) {
+      const frame = client.progress.ran + 1
+      if (client.take(frame)) client.ran(frame, this.sums.get(frame) ?? null)
+    }
+  }
+  say(entry: FrameEntry): void {
+    const client = this.clients.get(entry.slot)!
+    if ('change' in entry) client.leave()
+    else client.send(entry.bytes)
+  }
+
+  play(info: SkirmishGameInfo, dump: XferJudge, speak: () => void): void {
+    const { world } = this, client = this.clients.get(0)!, logic = G.TheGameLogic!
+    Clock.timeGetTime = () => world.now >>> 0
+    Clock.QueryPerformanceCounter = () => world.now
+    const take = client.take.bind(client), ran = client.ran.bind(client)
+    client.take = frame => {
+      const entries = take(frame)
+      if (entries) this.frames[frame - 1] = [...entries]
+      return entries
+    }
+    client.ran = (frame, sum) => {
+      if (sum !== null) this.sums.set(frame, sum)
+      ran(frame, sum)
+    }
+    startNetworkGame(info, 0, client)
+    G.TheFramePacer!.m_between = true
+    const update = logic.update.bind(logic)
+    logic.update = () => {
+      update()
+      if (logic.getFrame() === 0 || !G.TheNetwork?.isInGame() || logic.getFrame() > last) return
+      dump.frame()
+      speak()
+    }
+    while (logic.getFrame() < last || !logic.isInGame()) {
+      this.step()
+      G.TheFramePacer!.update(1 / 60, 30)
+      const before = logic.getFrame()
+      G.TheGameEngine!.update()
+      if (!G.TheNetwork) break
+      const count = logic.getFrame() - before
+      if (count > this.mostDue && before > 0) this.mostDue = count
+      if (count > 0 && before > 0) this.delays.push(client.delay)
+      if (G.TheNetwork.getHeld()) this.windows++
+    }
+  }
+  toString(): string {
+    const sorted = this.delays.toSorted((a, b) => a - b), at = (part: number): number => Math.round(sorted[Math.floor(sorted.length * part)] ?? 0)
+    return `ms from order to frame: middle ${at(0.5)}, 95 of 100 ${at(0.95)}; at most ${this.mostDue} frames in a round, the clock stood still for ${Math.round(this.windows / 60)} s`
   }
 }
 
@@ -207,7 +323,8 @@ function sit(seat: Seat): void {
   }
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
-  const line = new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
+  const relayed = isMaker && values.over ? new RelayedGame(values.over) : null
+  const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
   const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
   const spoil = new Dice(seed + 77), garbage = Number(values.garbage), [leaver, leaves] = values.leave.split(':').map(Number)
   let people: Person[] | null = null
@@ -230,7 +347,8 @@ function sit(seat: Seat): void {
     for (const person of people) person.frame(world)
   }
   try {
-    play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
+    if (line instanceof OwnLine) play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
+    else line.play(gameOf(stream.settings), dump, speak)
   } finally {
     dump.finish()
     G.TheRecorder!.stopRecording()
@@ -239,6 +357,7 @@ function sit(seat: Seat): void {
   }
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
   console.log(`${seat.name}: frame ${G.TheGameLogic!.getFrame()}, ${isMaker ? `${said} orders, ` : ''}${sums.length} checksums, the last ${sums.at(-1)}`)
+  if (relayed) console.log(`  ${relayed}`)
   for (const person of people ?? [] as Person[]) console.log(`  ${String(person).slice(0, 300)}`)
 }
 
@@ -249,8 +368,10 @@ else {
   const sitDown = async (seat: Seat): Promise<void> => {
     const { stdout } = await run(process.execPath, [import.meta.filename, ...process.argv.slice(2), '--seat', JSON.stringify(seat)], { maxBuffer: 1 << 28 }).catch((error: { stdout: string; stderr: string }) => ({ stdout: `${seat.name} FAILED: ${error.stdout}${error.stderr.slice(0, 3000)}` }))
     process.stdout.write(stdout)
+    if (/FAILED|DIFFERS/.test(stdout)) process.exitCode = 1
   }
   await sitDown({ name: 'maker', slot: 0 })
+  if (process.exitCode) process.exit()
   const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 },
     { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }]
   const waiting = seats.slice()
@@ -260,5 +381,6 @@ else {
   for (const { name } of seats) {
     const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(values.out, 'maker.txt'), join(values.out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))
     console.log(`${name}: ${stdout.trim()}`)
+    if (!stdout.includes('the same in all')) process.exitCode = 1
   }
 }
