@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { DisplayStringDummy, G, GameFont, InGameUI_MilitarySubtitleData, NameKeyGenerator, ref } from '../src/engine/all.ts'
 import { changeSize } from '../src/browser/page/size.ts'
 
+const LAYOUT = { text: 'original', windows: 'original' } as const
+
 const fontOf = (nameString: string, pointSize: number, bold: boolean): GameFont => Object.assign(new GameFont(), { nameString, pointSize, bold, height: pointSize })
 
 /** A letter is as wide as its font is high. */
@@ -25,7 +27,7 @@ function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; 
   Object.assign(G, {
     TheNameKeyGenerator,
     TheWritableGlobalData: {},
-    TheDisplay: { getWidth: () => size[0], getHeight: () => size[1], isMoviePlaying: () => false, getBitDepth: () => 32, getWindowed: () => true, setDisplayMode: (x: number, y: number) => ((size = [x, y]), true) },
+    TheDisplay: { getWidth: () => size[0], getHeight: () => size[1], getUILayoutWidth: () => size[0], getUILayoutOriginX: () => 0, isMoviePlaying: () => false, getBitDepth: () => 32, getWindowed: () => true, setDisplayMode: (x: number, y: number) => ((size = [x, y]), true) },
     TheGameLogic: { isLoadingMap: () => false, isInGame: () => true, isInShellGame: () => false, isInReplayGame: () => false },
     TheGameEngine: { isWaiting: () => false },
     TheGlobalLanguageData: { adjustFontSize: (points: number) => (points * size[0]!) / 800 },
@@ -54,14 +56,14 @@ function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; 
 test('a window of another size leaves the control bar out of a scene that has none', () => {
   for (const isHidden of [true, false]) {
     const { bar } = start(isHidden)
-    assert.equal(changeSize(1600, 900), true)
+    assert.equal(changeSize(1600, 900, LAYOUT), true)
     assert.equal(bar.isHidden, isHidden)
   }
 })
 
 test('a caption keeps its place and its share of the picture, with the block behind its last letter', () => {
   const { caption } = start(true)
-  changeSize(1600, 900)
+  changeSize(1600, 900, LAYOUT)
   assert.deepEqual([caption.position.x, caption.position.y], [20, 450])
   assert.deepEqual(caption.displayStrings.slice(0, 2).map(line => line!.getFont()!.pointSize), [24, 24])
   assert.deepEqual([caption.blockPos.x, caption.blockPos.y], [20 + 3 * 24, 450 + 24])

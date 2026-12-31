@@ -189,7 +189,7 @@ export function makeEyes() {
   audio.addAudioEvent = event => {
     const handle = add.call(audio, event)
     const owner = event && event.getObjectID() !== 0 ? G.TheGameLogic!.findObjectByID(event.getObjectID()) : null
-    if (event && handle >= Engine.AudioHandleSpecialValues.AHSV_FirstHandle && event.getDrawableID() === 0 && (!owner || owner.getControllingPlayer() === me()) && sounds.length < 1000) sounds.push(event.getEventName())
+    if (event && handle >= Engine.AudioHandleSpecialValues.AHSV_FirstHandle && event.m_ownerType !== Engine.OwnerType.OT_Drawable && (!owner || owner.getControllingPlayer() === me()) && sounds.length < 1000) sounds.push(event.getEventName())
     return handle
   }
 
