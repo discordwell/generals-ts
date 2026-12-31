@@ -112,3 +112,17 @@ The first is what a block of an INI file is read into, the second what a saved g
 
 `node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
 `node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, and its table of tokens. A new kind of template gets a line there and one in `rust/judge-files/src/templates.rs`.
+
+## Asking the engine that is there
+
+What is written anew can be asked of the engine in TypeScript, by its text and in running games:
+
+- `node tools/touches.ts read facts.json` reads it in half a minute; then `node tools/touches.ts who facts.json Object.m_team Weapon.fireWeapon weapon.ts` says who reads and who changes a field, what a function asks others, what it does to them, and where it looks again at what it has just changed.
+- `node tools/touches/trace.ts build <folder>` writes the engine once more with a note at each access to a field of a unit, a player or the world. A game played with it says what the units do to each other within a frame, and whose change each of them sees.
+- **Frames with holes** compare a part before the others are there. The engine in TypeScript plays a battle and saves it (`node judge/port.ts <Zero Hour> --start "skirmish ..." --save 6000 --to <folder>`). Then both load that file and run the same frames with the same parts missing:
+
+```
+node judge/port.ts <Zero Hour> --start "load 6000.sav" --last 6030 --dump a.txt --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make --deeds a.deeds
+```
+
+Here only `PhysicsBehavior` has turns, and what it would do to others is written into `a.deeds` and not done. `judge/holes.ts` has the words, `judge/deeds.ts` the list of what units do to each other. `judge/compare.ts` holds the dumps against each other.

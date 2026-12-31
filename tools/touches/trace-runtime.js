@@ -71,7 +71,7 @@ function read(o, site) {
   if (w !== null && w.frame === frame) {
     if (w === turn) {
       if (!own) add(again, r.at * sites.length + site)
-      if (deep === 0 && r.inDeed) add(after, r.at * sites.length + site)
+      if (!own && deep === 0 && r.inDeed) add(after, r.at * sites.length + site)
     }
     else if (r.old !== mark(o[nameOf[field]])) add(flow, ((w.kind * 4096 + turn.kind) * N + field) * 2 + (w.owner === turn.owner ? 1 : 0))
   }
