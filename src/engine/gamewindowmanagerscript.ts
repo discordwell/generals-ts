@@ -703,6 +703,10 @@ function getDataTemplate(type: string): unknown {
   }
 }
 
+// parseData does not clear these two before it uses them again.
+const tData = new _TextData()
+const rData = new _RadioButtonData()
+
 /**
  * Parse the data for gadgets.
  *
@@ -739,11 +743,9 @@ function parseData(data: Ref<unknown>, type: string, buffer: string): void {
     }
     data.value = eData
   } else if (type === 'STATICTEXT') {
-    const tData = new _TextData()
     tData.centered = scanBool(strtok(buffer, seps)!)
     data.value = tData
   } else if (type === 'RADIOBUTTON') {
-    const rData = new _RadioButtonData()
     rData.group = atoi(strtok(buffer, seps)!)
     data.value = rData
   } else {
@@ -1186,7 +1188,8 @@ function parseLayoutBlock(inFile: File, version: number, info: WindowLayoutInfo)
   if (!inFile.scanString(asciitoken)) return false
 
   // better be the layout block
-  if (asciitoken.value !== 'STARTLAYOUTBLOCK') return false
+  const block: string = asciitoken.value
+  if (block !== 'STARTLAYOUTBLOCK') return false
 
   while (true) {
     // get next token
