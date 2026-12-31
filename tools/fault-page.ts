@@ -26,10 +26,15 @@ const SEEN = 100
 
 /** Runs in the worker. The page stands still from here on, and playOn() makes the rounds. */
 function beginInWorker({ log, watched }: { log: Log; watched: Watched }): void {
+  const { G } = Engine
   Engine.WinMainFile.IsIconic = true
+  // The menu comes first, without the maker's film, and goes when the game begins.
+  G.TheWritableGlobalData!.m_playIntro = false
+  G.TheWritableGlobalData!.m_afterIntro = true
+  while (G.TheShell!.top() === null) G.TheGameEngine!.update()
   Object.assign(self, { replay: new Replay(log, watched) })
   // Nobody sees the way there, but windows come and go by the picture.
-  const display = Engine.G.TheDisplay!
+  const display = G.TheDisplay!
   const draw = display.draw.bind(display)
   let count = 0
   display.draw = () => {
@@ -51,9 +56,6 @@ function playOn(last: number): boolean {
 function select(selected: Details['selected']): void {
   const { G } = Engine
   delete (G.TheDisplay as { draw?: () => void }).draw
-  // The logo of the menu was still coming when the game began.
-  G.TheTransitionHandler!.reset()
-  G.TheShell!.top()?.hide(true)
   G.TheInGameUI!.deselectAllDrawables()
   for (const { id } of selected) {
     const drawable = G.TheGameLogic!.findObjectByID(id)?.getDrawable()
