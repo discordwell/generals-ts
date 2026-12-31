@@ -16,51 +16,107 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Shadow.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Shadow.h. TheProjectedShadowManager is in G, MAX_SHADOW_LIGHTS in constants.ts, TheShadowNames in enums.ts.
 
-import { ShadowType, untranslated } from './all.ts'
+import { type Int, REAL_TO_INT, type Real, type RenderObjClass, ShadowType, type UnsignedInt } from './all.ts'
 
-export class Shadow {
-  m_isEnabled: boolean = false
-  m_isInvisibleEnabled: boolean = false
-  m_opacity: number = 0
-  m_color: number = 0
-  m_type: ShadowType = 0 as ShadowType
-  m_diffuse: number = 0
-  m_x: number = 0
-  m_y: number = 0
-  m_z: number = 0
-  m_oowDecalSizeX: number = 0
-  m_oowDecalSizeY: number = 0
-  m_decalSizeX: number = 0
-  m_decalSizeY: number = 0
-  m_localAngle: number = 0
-  constructor() {  }
-  enableShadowInvisible(isEnabled: boolean): void { return untranslated('Shadow::enableShadowInvisible') }
-  enableShadowRender(isEnabled: boolean): void { return untranslated('Shadow::enableShadowRender') }
-  isRenderEnabled(): boolean { return untranslated('Shadow::isRenderEnabled') }
-  isInvisibleEnabled(): boolean { return untranslated('Shadow::isInvisibleEnabled') }
-  release(): void { return untranslated('Shadow::release = 0') }
-  setOpacity(value: number): void { return untranslated('Shadow::setOpacity') }
-  setColor(value: number): void { return untranslated('Shadow::setColor') }
-  setAngle(angle: number): void { return untranslated('Shadow::setAngle') }
-  setPosition(x: number, y: number, z: number): void { return untranslated('Shadow::setPosition') }
-  setSize(sizeX: number, sizeY: number): void { return untranslated('Shadow::setSize') }
+const fround = Math.fround
+
+/** Interface to all shadow objects. */
+export abstract class Shadow {
+  /** toggle to turn rendering of this shadow on/off. */
+  m_isEnabled = false
+  /** if set, overrides and causes no rendering. */
+  m_isInvisibleEnabled = false
+  /** value between 0 (transparent) and 255 (opaque) */
+  m_opacity: UnsignedInt = 0x000000ff
+  /** color in ARGB format. (Alpha is ignored). */
+  m_color: UnsignedInt = 0xffffffff
+  /** type of projection */
+  m_type: number = ShadowType.SHADOW_NONE
+  /** diffuse color used to tint/fade shadow. */
+  m_diffuse: Int = 0xffffffff | 0
+  /** world position of shadow center when not bound to robj/drawable. */
+  m_x: Real = 0
+  m_y: Real = 0
+  m_z: Real = 0
+  /** 1/(world space extent of texture in x direction) */
+  m_oowDecalSizeX: Real = 0
+  m_oowDecalSizeY: Real = 0
+  /** world space extent of texture in x direction */
+  m_decalSizeX: Real = 0
+  m_decalSizeY: Real = 0
+  /** yaw or rotation around z-axis of shadow image when not bound to robj/drawable. */
+  m_localAngle: Real = 0
+
+  /** if this is set, then no render will occur, even if enableShadowRender() is enabled. Used by Shroud. */
+  enableShadowInvisible(isEnabled: boolean): void { this.m_isInvisibleEnabled = isEnabled }
+  enableShadowRender(isEnabled: boolean): void { this.m_isEnabled = isEnabled }
+  isRenderEnabled(): boolean { return this.m_isEnabled }
+  isInvisibleEnabled(): boolean { return this.m_isInvisibleEnabled }
+  /** release this shadow from suitable manager. */
+  abstract release(): void
+
+  /** adjust opacity of decal/shadow */
+  setOpacity(value: Int): void {
+    this.m_opacity = value >>> 0
+
+    if (this.m_type & ShadowType.SHADOW_ALPHA_DECAL) this.m_diffuse = ((this.m_color & 0x00ffffff) + (value << 24)) | 0
+    else if (this.m_type & ShadowType.SHADOW_ADDITIVE_DECAL) this.m_diffuse = this.additiveDiffuse()
+  }
+
+  /** adjust ARGB color of decal/shadow */
+  setColor(value: Int): void {
+    this.m_color = value & 0x00ffffff // filter out alpha
+
+    if (this.m_type & ShadowType.SHADOW_ALPHA_DECAL) this.m_diffuse = this.m_color | (this.m_opacity << 24)
+    else if (this.m_type & ShadowType.SHADOW_ADDITIVE_DECAL) this.m_diffuse = this.additiveDiffuse()
+  }
+
+  /** The three parts of the color fall on one another, in the original too. */
+  private additiveDiffuse(): Int {
+    const fvalue = fround(fround(this.m_opacity) / 255)
+    return REAL_TO_INT(fround((this.m_color & 0xff) * fvalue)) | REAL_TO_INT(fround(((this.m_color >> 8) & 0xff) * fvalue)) | REAL_TO_INT(fround(((this.m_color >> 16) & 0xff) * fvalue))
+  }
+
+  /** adjust orientation around z-axis */
+  setAngle(angle: Real): void { this.m_localAngle = angle }
+
+  setPosition(x: Real, y: Real, z: Real): void {
+    this.m_x = x
+    this.m_y = y
+    this.m_z = z
+  }
+
+  setSize(sizeX: Real, sizeY: Real): void {
+    this.m_decalSizeX = sizeX
+    this.m_decalSizeY = sizeY
+    this.m_oowDecalSizeX = sizeX === 0 ? 0 : fround(1 / sizeX)
+    this.m_oowDecalSizeY = sizeY === 0 ? 0 : fround(1 / sizeY)
+  }
 }
 
 export class Shadow_ShadowTypeInfo {
-  m_ShadowName: string = ''
-  m_type: ShadowType = 0 as ShadowType
-  allowUpdates: boolean = false
-  allowWorldAlign: boolean = false
-  m_sizeX: number = 0
-  m_sizeY: number = 0
-  m_offsetX: number = 0
-  m_offsetY: number = 0
+  /** when set, overrides the default model shadow (used mostly for Decals). */
+  m_ShadowName = ''
+  /** type of shadow */
+  m_type: ShadowType = ShadowType.SHADOW_NONE
+  /** whether to update the shadow image when object/light moves. */
+  allowUpdates = false
+  /** whether to align shadow to world geometry or draw as horizontal decal. */
+  allowWorldAlign = false
+  /** world size of decal projection */
+  m_sizeX: Real = 0
+  m_sizeY: Real = 0
+  /** world shift along x axis */
+  m_offsetX: Real = 0
+  m_offsetY: Real = 0
 }
 
-export class ProjectedShadowManager {
-  destroy(): void { return untranslated('ProjectedShadowManager::~ProjectedShadowManager') }
-  addDecal(arg0: unknown, shadowInfo: Shadow_ShadowTypeInfo | null): Shadow | null { return untranslated('ProjectedShadowManager::addDecal = 0') }
-  addDecal_Shadow_ShadowTypeInfo(shadowInfo: Shadow_ShadowTypeInfo | null): Shadow | null { return untranslated('ProjectedShadowManager::addDecal(Shadow::ShadowTypeInfo *) = 0') }
+export abstract class ProjectedShadowManager {
+  destroy(): void {}
+  /** add a non-shadow decal */
+  abstract addDecal(robj: RenderObjClass | null, shadowInfo: Shadow_ShadowTypeInfo | null): Shadow | null
+  /** add a non-shadow decal which does not follow an object. */
+  abstract addDecal_Shadow_ShadowTypeInfo(shadowInfo: Shadow_ShadowTypeInfo | null): Shadow | null
 }

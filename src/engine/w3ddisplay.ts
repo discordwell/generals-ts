@@ -28,10 +28,10 @@
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3.
 
 import {
-  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3DSURFACE_DESC, D3D_OK, DX8Wrapper, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor, type HoldsResources,
+  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3DSURFACE_DESC, D3D_OK, DX8Wrapper, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
   ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, type LightClass_StandIn, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
-  RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, type Shadow, type Shadow_ShadowTypeInfo, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
-  type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, type W3DProjectedShadowManager, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
+  RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
+  type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
   WW3D, WW3DErrorType, WW3D_PrelitModeEnum, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
@@ -55,17 +55,6 @@ export interface RTS3DScene_StandIn extends SceneClass {
   /** All lights but the dynamic ones: the C++ has createLightsIterator. */
   getLightList(): readonly LightClass_StandIn[]
   getDynamicLights(): readonly LightClass_StandIn[]
-}
-
-export interface W3DShadowManager_StandIn extends HoldsResources {
-  init(): void
-  Reset(): void
-  setTimeOfDay(tod: TimeOfDay): void
-  destroy(): void
-  /** sets the shadow color and alpha, value in ARGB format. */
-  setShadowColor(color: number): void
-  addShadow(robj: RenderObjClass | null, shadowInfo?: Shadow_ShadowTypeInfo | null, draw?: Drawable | null): Shadow | null
-  removeShadow(shadow: Shadow): void
 }
 
 /** A straight beam (line3d.h). It keeps no Vector3 that it is given. */
@@ -531,7 +520,7 @@ export class W3DDisplay extends Display {
         if (G.TheWaterRenderObj && TheGlobalData.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!) // do a render into each texture
 
         // Can't render into textures while rendering to screen so these textures need to be updated before we enter main rendering loop.
-        if (G.TheProjectedShadowManager) (G.TheProjectedShadowManager as W3DProjectedShadowManager).updateRenderTargetTextures()
+        if (G.TheW3DProjectedShadowManager) G.TheW3DProjectedShadowManager.updateRenderTargetTextures()
       }
 
       // start render block

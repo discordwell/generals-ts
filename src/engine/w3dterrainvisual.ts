@@ -25,7 +25,7 @@ import {
   CachedFileInputStream, CastResultStruct, G, GeometryType, HeightMapRenderObjClass, LightClass_LightType, LineSegClass, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PI,
   PickType, RGBColor, RayCollisionTestClass, REAL_TO_INT, SeismicSimulationFilterBase, SeismicSimulationFilterBase_SeismicSimStatusCode, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures,
   TheKey_lightAmbientColor, TheKey_lightDiffuseColor, TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay,
-  Vector3, W3DDisplay, W3DGround, WWMath, Weather, WorldHeightMap, XferMode, ref,
+  Vector3, W3DDisplay, W3DGround, W3DShadowManager, WWMath, Weather, WorldHeightMap, XferMode, ref,
   type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D, type Object, type Ref, type Scorches, type SeismicSimulationNode, type TerrainType,
   type ThingTemplate, type WaterHandle, type WaterRenderObjClass, type WorldHeightMapInterfaceClass, type Xfer,
 } from './all.ts'
@@ -154,7 +154,7 @@ export class W3DTerrainVisual extends TerrainVisual {
       G.TheTerrainTracksRenderObjClassSystem.init(m_3DScene)
 
       // initialize object shadow drawing system
-      G.TheW3DShadowManager = parts.newW3DShadowManager()
+      G.TheW3DShadowManager = new W3DShadowManager()
       G.TheW3DShadowManager.init()
 
       // create a water plane render object

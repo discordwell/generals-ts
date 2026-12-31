@@ -24,7 +24,7 @@
 
 import type {
   BaseHeightMapRenderObjClass, CameraClass, Coord3D, DrawableID, GeometryInfo, Matrix3D, Object, ObjectID, Ref, Region2D, RenderInfoClass, RenderObjClass, SmudgeManager, Snapshot,
-  TextureClass, Vector3, W3DShaderManager_ShaderTypes, W3DShadowManager_StandIn, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
+  TextureClass, Vector3, W3DShaderManager_ShaderTypes, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { SHADE_CNST } from './shader.ts'
@@ -188,7 +188,6 @@ export interface W3DGroundParts {
   newW3DBibBuffer(): W3DBibBuffer_StandIn
   newW3DWaypointBuffer(): W3DWaypointBuffer_StandIn
   newWaterRenderObjClass(): WaterRenderObjClass
-  newW3DShadowManager(): W3DShadowManager_StandIn
   newW3DSmudgeManager(): SmudgeManager
   newLightClass(type: number): LightClass_StandIn
   /** The ground at a lower level of detail. */
