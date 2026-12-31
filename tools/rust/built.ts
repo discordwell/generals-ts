@@ -32,7 +32,7 @@ export function builtEngine(): Built | null {
   return null
 }
 
-/** Puts build/rust onto the branch in place of what was there, without a parent, so that the repository does not grow. FAST=1 rust/x wasm CRATE comes first, with the rust/ of main. */
+/** Puts build/rust onto the branch in place of what was there, without a parent, so that the repository does not grow. FAST=1 rust/x wasm CRATE comes first, with the rust/ of one of the last commits of main. */
 export function publish(crate: 'web' | 'drawpage' = 'web'): string {
   const must = (words: string[], input?: Uint8Array | string): string => {
     const said = git(words, input)
@@ -40,17 +40,18 @@ export function publish(crate: 'web' | 'drawpage' = 'web'): string {
     return said.toString().trim()
   }
   must(['fetch', '--quiet', 'origin', 'main'])
-  if (readFileSync(join(root, `build/rust/${crate}.source`), 'utf8').trim() !== must(['rev-parse', 'FETCH_HEAD:rust'])) throw new Error('build/rust is not built from the rust/ of main')
+  const source = readFileSync(join(root, `build/rust/${crate}.source`), 'utf8').trim()
+  const commit = must(['rev-list', '--max-count=50', 'FETCH_HEAD']).split('\n').find(commit => must(['rev-parse', `${commit}:rust`]) === source)
+  if (!commit) throw new Error('build/rust is not built from the rust/ of a commit of main, or of an old one')
   const files = (crate === 'web' ? Object.values(FILES) : ['drawpage.wasm']).map(name => {
     const content = readFileSync(join(root, 'build/rust', name))
     if (/\/(home|Users)\/|\.debug_info/.test(content.toString('latin1'))) throw new Error(`${name} knows a folder of the machine on which it was built. Was it built with FAST=1?`)
     return `100644 blob ${must(['hash-object', '-w', '--stdin'], content)}\t${name}`
   })
-  const commit = must(['rev-parse', 'FETCH_HEAD'])
   const about = `The crate ${crate} of rust/ as WebAssembly, for whoever has no Rust (tools/rust/built.ts). Built from ${commit}, whose LICENSE.md and NOTICES.md hold for it.\n`
   files.push(`100644 blob ${must(['hash-object', '-w', '--stdin'], about)}\tREADME.md`)
   for (const name of ['LICENSE.md', 'NOTICES.md']) files.push(`100644 blob ${must(['rev-parse', `${commit}:${name}`])}\t${name}`)
   const made = must(['commit-tree', must(['mktree'], `${files.join('\n')}\n`), '-m', `Built from ${commit}`])
-  must(['push', '--quiet', '--force', 'origin', `${made}:refs/heads/${crate}-built`])
+  must(['push', '--quiet', '--force', 'origin', `${made}:refs/heads/${crate === 'web' ? BRANCH : `${crate}-built`}`])
   return commit
 }
