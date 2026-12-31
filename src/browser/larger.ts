@@ -1,6 +1,7 @@
 // Larger pictures in the place of the game's own, in the worker that draws. This is the one place that decides which picture is bound. Each texture that is seen in the world and stems from a file is asked for once, of
 // workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
 
+import { Large } from './artform.ts'
 import type { Card, Texture } from './d3d8resources.ts'
 
 /** Of the pictures on: src/rust/enhance.ts. */
@@ -17,10 +18,10 @@ export interface Packed {
 }
 /** Letters to one of the workers. */
 export interface ToLarger {
-  /** The checksum of the file (FNV-1a of 64 bits, the lower half first), the colour of a player that was put in or 0, and how many times as large it shall be. */
-  ask: { id: number; sum: [number, number]; colour: number; scale: number; format: number }
+  /** The checksum of the file (FNV-1a of 64 bits, the lower half first), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as large when it is made here. */
+  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
-  make: { id: number; width: number; height: number; points: ArrayBuffer }
+  make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
 }
 export interface FromLarger {
   /** The larger picture. */
@@ -31,8 +32,9 @@ export interface FromLarger {
   failed: number
 }
 export interface LargerWorkers {
-  send<K extends keyof ToLarger>(worker: number, kind: K, data: ToLarger[K], transfer?: Transferable[]): void
-  readonly count: number
+  send<K extends keyof ToLarger>(kind: K, data: ToLarger[K], transfer?: Transferable[]): void
+  /** The game has this picture now, and will show it before long. */
+  expect(sum: [number, number], large: Large): void
 }
 
 /** What stands beside a texture of a file. */
@@ -46,8 +48,7 @@ export interface Source {
 
 /** One picture on its way. */
 interface Wanted {
-  id: number
-  worker: number
+  order: ToLarger['ask']
   width: number
   height: number
   /** Where the game's own is, and where the larger one goes: a texture of its own, or a layer of one. */
@@ -60,6 +61,8 @@ interface Target {
   isFlat: boolean
   filters: number[]
   name: WebGLTexture | null
+  /** Of the first layer that has come */
+  width?: number
   /** So many layers are whole. */
   whole: number
   done(name: WebGLTexture): void
@@ -73,6 +76,8 @@ const PIECE = 1 << 20
 /** Pictures that are read back at once. */
 const READING = 2
 const LEAST = 16, MOST = 1024, LARGEST = 2048
+/** From this step of the pictures on those of the set are as large as they come, on a screen that has so many points from top to bottom. */
+const FULL = 3, FINE = 1200
 
 export class Larger {
   /** The step of the pictures. */
@@ -118,7 +123,7 @@ export class Larger {
     if (!source.wanted && texture.width >= LEAST && texture.height >= LEAST) {
       const target: Target = { layers: 1, isFlat: true, filters: [], name: null, whole: 0, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       // Windows were drawn for a screen 600 points high.
-      source.wanted = this.ask(source, texture, texture.name!, target, 0, isScreen && this.card.gl.drawingBufferHeight > 1200 ? 4 : 2)
+      source.wanted = this.ask(source, texture, texture.name!, target, 0, isScreen && this.isFine ? 4 : 2)
     }
     return texture.name!
   }
@@ -179,12 +184,17 @@ export class Larger {
     this.step = step
   }
 
+  private get isFine(): boolean { return this.card.gl.drawingBufferHeight > FINE }
+  private get large(): Large { return this.step >= FULL && this.isFine ? Large.FULL : Large.HALF }
+  expect({ sum }: Source, { width, height }: Texture): void {
+    if (this.step > 0 && Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
+  }
   private ask({ sum, colour }: Source, { width, height }: { width: number; height: number }, from: WebGLTexture, target: Target, layer: number, wish = 2): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(width, height))
     if (scale < 2) return null
-    const wanted: Wanted = { id, worker: id % this.workers.count, width, height, from, target, layer }
+    const order = { id, sum, colour, large: wish > 2 ? Large.FULL : this.large, scale, format: this.format }, wanted: Wanted = { order, width, height, from, target, layer }
     this.wanted.set(id, wanted)
-    this.workers.send(wanted.worker, 'ask', { id, sum, colour, scale, format: this.format })
+    this.workers.send('ask', order)
     return wanted
   }
 
@@ -197,7 +207,10 @@ export class Larger {
   failed(id: number): void { this.wanted.delete(id) }
   there({ id, picture }: FromLarger['there']): void {
     const wanted = this.wanted.get(id)
-    if (wanted) this.toSend.push({ wanted, picture, level: 0, row: 0 })
+    if (!wanted) return
+    // All layers of one are as large as each other, or it stays as it is.
+    if ((wanted.target.width ??= picture.width) !== picture.width) this.wanted.delete(id)
+    else this.toSend.push({ wanted, picture, level: 0, row: 0 })
   }
 
   // ---- Between two pictures
@@ -215,7 +228,7 @@ export class Larger {
   private read(): void {
     const wanted = this.toRead.shift()
     if (!wanted) return
-    if (wanted.target.isGone()) return void this.wanted.delete(wanted.id)
+    if (wanted.target.isGone()) return void this.wanted.delete(wanted.order.id)
     const { gl } = this.card, { width, height, target } = wanted
     this.programs ??= { flat: program(gl, false), layers: program(gl, true) }
     if (!this.frame) {
@@ -247,19 +260,19 @@ export class Larger {
   private takeRead(): void {
     const { gl } = this.card
     while (this.reading.length > 0 && gl.getSyncParameter(this.reading[0]!.sync, gl.SYNC_STATUS) === gl.SIGNALED) {
-      const { wanted: { id, worker, width, height }, buffer, sync } = this.reading.shift()!, points = new Uint8Array(4 * width * height)
+      const { wanted: { order, width, height }, buffer, sync } = this.reading.shift()!, points = new Uint8Array(4 * width * height)
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, points)
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
       gl.deleteBuffer(buffer)
       gl.deleteSync(sync)
-      this.workers.send(worker, 'make', { id, width, height, points: points.buffer }, [points.buffer])
+      this.workers.send('make', { order, width, height, points: points.buffer }, [points.buffer])
     }
   }
 
   /** A piece of the next larger picture, and how many bytes it had. */
   private send(): number {
-    const now = this.toSend[0]!, { wanted: { id, target, layer }, picture } = now, { gl } = this.card
+    const now = this.toSend[0]!, { wanted: { order: { id }, target, layer }, picture } = now, { gl } = this.card
     if (target.isGone()) {
       this.toSend.shift()
       this.wanted.delete(id)

@@ -6,6 +6,7 @@
 //   --generals        plays Generals, the first game
 //   --map NAME        the folder of a map. Without it the game begins with its menu
 //   --maps FOLDER     instead of the maps of this repository those in that folder (tools/maps.ts --to FOLDER)
+//   --art FOLDER      with the set of enlarged pictures in that folder (tools/art/pack.ts), or at that address. Without it there is none, and the page makes them itself
 //   --seed 1 --cash 10000 --speed 30
 //   --large           by the rules for large battles
 //   --pro NAME,NAME2  with rules of src/engine/prorules.ts
@@ -85,6 +86,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   line?: string
   /** A folder with maps of our own instead of those of the repository. */
   maps?: string
+  /** A folder with a set of enlarged pictures, or its address. */
+  art?: string | undefined
   /** Who draws, a word of the page's address: 'new' is src/browser/page/picture.ts. */
   draw?: string | undefined
   /** The logic is the engine in Rust, on so many threads. */
@@ -287,8 +290,8 @@ export async function drawBeside(numbers: number[]): Promise<string> {
   return btoa(text)
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, link, draw, rust, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, link, draw, rust, enhance, maps, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
@@ -516,7 +519,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      map: { type: 'string' }, maps: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
+      map: { type: 'string' }, maps: { type: 'string' }, art: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
       large: { type: 'boolean', default: false },
@@ -540,7 +543,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const said = new Map<string, number>()
   const game = await openGame(games, {
     browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle: values['idle-card'], draw: values.draw, rust: values.rust, enhance: values.enhance, pictures: Number(values.pictures),
-    ...(values.maps && { maps: values.maps }), settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    ...(values.maps && { maps: values.maps }), art: values.art, settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

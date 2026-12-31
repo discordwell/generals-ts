@@ -32,6 +32,8 @@ export function pictureWorker(isEnhanced: boolean): Worker | null {
 }
 
 const BORNE = 'generals-ts graphics'
+/** Where the set of enlarged pictures lies (artset.ts), and where else when it does not answer. Whoever hands out the page writes it into its head: tools/page.ts. */
+const art = (document.querySelector<HTMLMetaElement>('meta[name=art]')?.content ?? '').split(' ').filter(address => address !== '').map(address => new URL(address, document.baseURI).href)
 /** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
 export function graphicsOf({ graphics }: Settings): Chosen {
   const tried = new URLSearchParams(location.search).get('enhance')
@@ -39,7 +41,7 @@ export function graphicsOf({ graphics }: Settings): Chosen {
   try {
     borne = JSON.parse(localStorage.getItem(BORNE) ?? 'null') as Borne | null
   } catch {} // Then the card is tried anew.
-  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne, art }
 }
 export function rememberBorne(borne: Borne): void {
   try {

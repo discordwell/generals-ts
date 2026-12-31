@@ -57,6 +57,15 @@ pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u
     })
 }
 
+/// The same for a picture that is large already
+#[unsafe(no_mangle)]
+pub extern "C" fn pack_picture(width: usize, height: usize, form: u32) -> usize {
+    PAGE.with_borrow_mut(|Page { block, .. }| {
+        *block = packed(picture(block, width, height), form);
+        block.len()
+    })
+}
+
 fn packed(large: Picture, form: u32) -> Vec<u32> {
     let pack = match form {
         0 => enlarge::bc7::pack,

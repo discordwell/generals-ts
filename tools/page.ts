@@ -51,23 +51,26 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
    GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
    puff, Copyright (C) 2002-2013 Mark Adler. */`
 
+/** Where the set of enlarged pictures lies (src/browser/artform.ts), and where else when it does not answer. Whoever hands out one of his own puts his address into package.json, with a / at its end, or none. */
+const { art: ART } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { art: string[] }
+
 /** The page with the logo in it, as it moves, and the icon of the tab. */
-const html = (script = 'page.js', { source } = origin()): string => {
+const html = (art: readonly string[], script = 'page.js', { source } = origin()): string => {
   const picture = (name: string): string => readFileSync(join(root, 'docs/pictures', name), 'utf8').trim()
   return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => `data:image/svg+xml,${encodeURIComponent(picture('icon.svg'))}`)
-    .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('src="page.js"', `src="${script}"`)
+    .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
-const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), search: join(page, 'searchworker.ts') }
+const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
 const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; search?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string; larger?: string; net?: string }
+interface Names { worker?: string; picture?: string; search?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string; larger?: string; net?: string; art?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
@@ -93,9 +96,10 @@ export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { rec
 
 /**
  * Hands out the page on this machine alone, with rooms for games against each other. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository.
+ * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one.
  * With `ticket` behind the # of an address, as its end, the page has the games that lie in the folder `games`, as if the player had chosen that.
  */
-export async function serve(port: number, games: string | null = null, maps?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
+export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = []): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
@@ -107,10 +111,14 @@ export async function serve(port: number, games: string | null = null, maps?: st
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
-      return send('text/html', html())
+      return send('text/html', html(typeof art === 'string' ? ['art/'] : art))
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
+    if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {
+      const file = join(art, path.slice(4)), isThere = existsSync(file)
+      return void response.writeHead(isThere ? 200 : 404, { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' }).end(isThere ? readFileSync(file) : undefined)
+    }
     response.writeHead(404).end()
   }
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
@@ -136,7 +144,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     return file
   }
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
-  const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}
+  const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net'), art: await write('art', ENTRIES.art, {}) } : {}
   const names: Names = { ...own, search: await write('search', ENTRIES.search, {}), picture: await write('picture', ENTRIES.picture, own) }
   const rust = built('web')
   if (rust) {
@@ -144,7 +152,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     names.rust = await write('rust', RUST_ENTRIES.rust, names)
   }
   names.worker = await write('worker', ENTRIES.worker, names)
-  writeFileSync(join(dist, 'index.html'), html(await write('page', ENTRIES.page, names), from))
+  writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
   for (const [name, content] of mapFiles()) writeFileSync(join(dist, name), content)
 }
@@ -153,7 +161,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, port = '8000', games] = process.argv.slice(2)
   if (command === 'build') await writeDist()
   else if (command === 'serve') {
-    await serve(Number(port), games).then(({ address, ticket }) => console.log(ticket ? `${address}#${ticket}` : address), (error: NodeJS.ErrnoException) => {
+    await serve(Number(port), games, undefined, ART).then(({ address, ticket }) => console.log(ticket ? `${address}#${ticket}` : address), (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EADDRINUSE') throw error
       console.error(`Another program has port ${port} already. Choose another one: pnpm start 8001`)
       process.exitCode = 1

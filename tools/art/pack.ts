@@ -15,7 +15,8 @@ import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
-import { type ArtPicture, checksum, INDEX, type IndexEntry, nameOf, type PackEntry, pathOf, type Sum, writeIndex, writePack } from '../../src/browser/artform.ts'
+import { type ArtPicture, INDEX, type IndexEntry, nameOf, type PackEntry, pathOf, type Sum, writeIndex, writePack } from '../../src/browser/artform.ts'
+import { checksum } from '../../src/browser/checksum.ts'
 
 /** A pack is full with so many bytes. What is larger has one of its own. */
 const PACK = 400_000

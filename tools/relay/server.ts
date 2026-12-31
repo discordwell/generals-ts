@@ -35,9 +35,11 @@ export class Page {
   sent: number = 0
   /** Another server that the page of a browser on this very machine may ask. */
   beside = ''
+  /** The addresses of the set of enlarged pictures. */
+  readonly art: string[]
 
-  /** `head` comes into the head of the page. */
-  constructor(dist: string, sign: string, head = '') {
+  /** `head` comes into the head of the page. `art` is one more address of enlarged pictures, before the others. */
+  constructor(dist: string, sign: string, head = '', art = '') {
     const names = new Set(readdirSync(dist))
     const read = (name: string): Buffer | undefined => (names.has(name) ? readFileSync(join(dist, name)) : undefined)
     for (const name of names) {
@@ -45,12 +47,15 @@ export class Page {
       if (type) this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
     }
     // Whoever follows the link of a room has its code for an address. The files lie below the sign.
-    const html = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
+    const written = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
+    this.art = /<meta name="art" content="([^"]+)"/.exec(written)?.[1]!.split(' ') ?? []
+    const html = art && this.art.length > 0 ? written.replace('<meta name="art" content="', `$&${art} `) : written
     this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: Buffer.from(html) }
     for (const content of [this.start, ...this.contents.values()]) if (!content.br && content.type !== TYPES.woff2) void this.compress(content)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
-      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts).
+      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin)])].join(' ')}; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
       ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',
@@ -93,7 +98,7 @@ export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
 /** For the head of a page whose server has no list of rooms (src/browser/page/room.ts). */
 export const NO_LIST = '<meta name="no-list">'
 /** Somebody in the same house, whose packets do not go over its line to the outside. */
-const isNear = ({ headers, socket }: IncomingMessage): boolean =>
+export const isNear = ({ headers, socket }: IncomingMessage): boolean =>
   headers['x-forwarded-for'] === undefined && /^((::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|::1$|f[c-e])/i.test(socket.remoteAddress ?? '')
 
 export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {

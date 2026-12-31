@@ -35,7 +35,7 @@ const keep = (list: number[], value: number): void => { if (list.push(value) > K
 let pictures = 60
 link.on<number>('pictures', wanted => void (pictures = wanted))
 
-let chosen: Chosen = { most: 0, isFixed: false, borne: null }
+let chosen: Chosen = { most: 0, isFixed: false, borne: null, art: [] }
 link.on<Chosen>('graphics', wanted => void (chosen = wanted))
 
 link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
@@ -54,7 +54,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     player = new Player({ canvas, present, lost: isLost => {
       if (isLost) graphics.lost()
       engine.send('lost', isLost)
-    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player))
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, () => chosen.art))
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)

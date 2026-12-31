@@ -28,14 +28,17 @@ const hidden = (still: number): string => `onmessage = async ({ data: { id, addr
     const answer = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'accept-language': '*' }, priority, cache, signal: stop.signal })
     if (!answer.ok) return postMessage({ id, status: answer.status, rest: answer.status === 429 || answer.status === 503 ? Number(answer.headers.get('retry-after')) || 0 : null })
     const parts = []
+    let size = 0
     for (const reader = answer.body.getReader(); ;) {
       const { done, value } = await reader.read()
       if (done) break
       parts.push(value)
+      size += value.length
       wait()
     }
-    const bytes = await new Blob(parts).arrayBuffer()
-    postMessage({ id, bytes }, [bytes])
+    const all = new Uint8Array(size) // Safari reads no Blob without an address.
+    for (let i = 0, at = 0; i < parts.length; at += parts[i++].length) all.set(parts[i], at)
+    postMessage({ id, bytes: all.buffer }, [all.buffer])
   } catch { postMessage({ id, status: 0, rest: null }) } finally { clearTimeout(timer) }
 }`
 

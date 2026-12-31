@@ -4,6 +4,10 @@
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.md",
   "repository": "https://github.com/discordwell/generals-ts",
+  "art": [
+    "https://discordwell.github.io/generals-ts-art/",
+    "https://raw.githubusercontent.com/discordwell/generals-ts-art/main/"
+  ],
   "engines": {
     "node": ">=24"
   },

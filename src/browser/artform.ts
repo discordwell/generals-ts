@@ -4,19 +4,9 @@
 // A picture goes by the checksum of the player's own file, so it fits each edition of the game, and what a mod has changed is not in the set. In a pack it is as small as the browser can unpack by itself (AVIF): the same
 // pictures as blocks for a graphics card would be five times as large. How much hides what is behind is a grey picture of its own, since browsers lose the colour of what nobody sees.
 
-/** FNV-1a of 64 bits. */
+/** As checksum.ts gives it */
 export type Sum = readonly [low: number, high: number]
 
-export function checksum(bytes: Uint8Array): [number, number] {
-  let low = 0x84222325, high = 0xcbf29ce4
-  for (let i = 0; i < bytes.length; i++) {
-    low = (low ^ bytes[i]!) >>> 0
-    const product = low * 0x1b3
-    high = (high * 0x1b3 + Math.floor(product / 0x100000000) + low * 0x100) >>> 0
-    low = product >>> 0
-  }
-  return [low, high]
-}
 const hex = (word: number): string => word.toString(16).padStart(8, '0')
 export const nameOf = ([low, high]: Sum): string => hex(high) + hex(low)
 

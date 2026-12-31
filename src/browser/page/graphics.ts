@@ -10,6 +10,8 @@ export interface Chosen {
   /** Whoever tries something gets just that, however long it takes. */
   isFixed: boolean
   borne: Borne | null
+  /** Addresses of the set of enlarged pictures. */
+  art: string[]
 }
 
 const PICTURES = 0x100

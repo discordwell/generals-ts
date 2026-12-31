@@ -211,8 +211,9 @@ export class Player {
         }
         case OP.PIXELS: this.pixels(w, at, pieces); break
         case OP.SHOWS: {
-          const texture = this.pictures[w[at]!]!.texture as unknown as Texture
-          texture.source = { sum: [w[at + 1]! >>> 0, w[at + 2]! >>> 0], colour: w[at + 3]!, wanted: null, larger: null }
+          const texture = this.pictures[w[at]!]!.texture as unknown as Texture, sum: [number, number] = [w[at + 1]! >>> 0, w[at + 2]! >>> 0]
+          texture.source = { sum, colour: w[at + 3]!, wanted: null, larger: null }
+          this.larger?.expect(texture.source, texture)
           break
         }
         case OP.PRELOAD: this.pictures[w[at]!]!.texture.PreLoad(); break

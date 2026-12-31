@@ -1,7 +1,8 @@
 // Gets the enlarged pictures of the game that a battle needs, one pack after the other: from what is kept on this machine, else from the net. Nothing here ever stops the game: a picture that is missing, broken or late is null,
 // or comes later, and until then the game plays with the player's own.
 
-import { ArtIndex, type ArtPicture, checksum, INDEX, Large, nameOf, pathOf, pictureIn, type Sum } from './artform.ts'
+import { ArtIndex, type ArtPicture, INDEX, Large, nameOf, pathOf, pictureIn, type Sum } from './artform.ts'
+import { checksum } from './checksum.ts'
 
 /** Why a file did not come. */
 export class LineError extends Error {
@@ -57,6 +58,8 @@ export class ArtSet {
   private readonly jobs = new Map<string, Job>()
   private readonly running = new Set<Job>()
   private readonly near = new Map<string, ArrayBuffer>()
+  /** What was chosen for a picture holds: who asks for it with another colour gets one of the same size. */
+  private readonly chosen = new Map<string, { name: string; size: number } | null>()
   /** Lie in the store, as far as anybody knows. */
   private readonly there = new Set<string>()
   private failed = 0
@@ -89,6 +92,7 @@ export class ArtSet {
       job.waiting.push(resolve)
       this.next()
     })
+    if (!bytes) this.chosen.set(nameOf(sum) + large, null)
     return bytes && pictureIn(bytes, sum)
   }
 
@@ -103,10 +107,12 @@ export class ArtSet {
   private async packOf(sum: Sum, large: Large): Promise<{ name: string; size: number } | null> {
     if (!this.index && performance.now() > this.opensAgain) this.opening = null
     await (this.opening ??= this.open())
-    const { index, speed } = this, number = index?.find(sum, speed !== null && speed < SLOW ? Large.HALF : large) ?? null
-    if (!index || number === null) return null
-    const { sum: name, bytes } = index.pack(number)
-    return { name: nameOf(name), size: bytes }
+    const { index, speed } = this, key = nameOf(sum) + large, chosen = this.chosen.get(key)
+    if (!index || chosen !== undefined) return chosen ?? null
+    const number = index.find(sum, speed !== null && speed < SLOW ? Large.HALF : large), pack = number === null ? null : index.pack(number)
+    const found = pack && { name: nameOf(pack.sum), size: pack.bytes }
+    this.chosen.set(key, found)
+    return found
   }
 
   /** With the index of the last visit it begins at once. */

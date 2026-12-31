@@ -5,8 +5,9 @@ import { parentPort } from 'node:worker_threads'
 import type { AddressInfo } from 'node:net'
 import type { Relay } from '../../src/net/relay.ts'
 import type { RoomNow } from '../../src/net/room.ts'
+import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
-import { isFromHere, NO_LIST, Page, relayServer } from '../relay/server.ts'
+import { isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
 
 export type FromServer =
   /** `code` is that of the room for this evening. */
@@ -40,13 +41,18 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   let link = ''
   let isVisited = false
   const RECORDING = `/${SIGN}/recording/`
-  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`)
+  const PICTURES = `/${SIGN}/art/`
+  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
   const { server, rooms: { relay } } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere
     if (request.url!.startsWith(RECORDING)) {
       recordings.answer(request.url!.slice(RECORDING.length), request, response).catch(() => response.destroy())
+      return true
+    }
+    if (request.url!.startsWith(PICTURES)) {
+      pictures.answer(request.url!.slice(PICTURES.length), isNear(request), response).catch(() => response.destroy())
       return true
     }
     // The host's own page stands at an address that is good for nobody else, and asks for the one behind "Copy link".

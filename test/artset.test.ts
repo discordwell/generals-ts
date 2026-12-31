@@ -2,8 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checksum, INDEX, Large, nameOf, type PackEntry, pathOf, type Sum, writeIndex, writePack } from '../src/browser/artform.ts'
+import { INDEX, Large, nameOf, type PackEntry, pathOf, type Sum, writeIndex, writePack } from '../src/browser/artform.ts'
 import { ArtSet, type Line, LineError, type Store } from '../src/browser/artset.ts'
+import { checksum } from '../src/browser/checksum.ts'
 
 const bytes = (...numbers: number[]): Uint8Array<ArrayBuffer> => new Uint8Array(numbers)
 /** Pack `n` has the pictures 10n and 10n + 1; the last one has only a half one. */

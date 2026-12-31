@@ -1,11 +1,15 @@
-// One of the workers that make the game's pictures larger, on the player's machine and for him alone. What it has made it keeps in the browser's storage, so it is made once. src/browser/larger.ts asks.
+// One of the workers that have larger pictures in the place of the game's: from the set of enlarged pictures on the net (art.ts), and what is not in it or does not come it makes itself, on the player's machine and for him alone.
+// What it has made it keeps in the browser's storage, so it is made once. src/browser/larger.ts asks.
 
+import type { ArtPicture } from '../artform.ts'
+import { pointsOf, withColour } from '../artpoints.ts'
 import type { FromLarger, Packed, ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
+import type { FromArt, ToArt } from './art.ts'
 import { GpuNet } from './net.ts'
 
-/** The crates as WebAssembly, and what the net has learned. */
-export interface Tools { crate: string; net: string }
+/** The crates as WebAssembly, what the net has learned, and the way to the set, or null when there is none for this page. */
+export interface Tools { crate: string; net: string; art: MessagePort | null }
 
 /** The functions of rust/drawpage/src/larger.rs */
 interface Exports {
@@ -16,6 +20,7 @@ interface Exports {
   net_sees(width: number, height: number): number
   finish_larger(width: number, height: number, scale: number, by: number, form: number): number
   make_larger(width: number, height: number, scale: number, form: number): number
+  pack_picture(width: number, height: number, form: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
@@ -31,31 +36,59 @@ const link = linkTo(self as unknown as Worker)
 const send = <K extends keyof FromLarger>(kind: K, data: FromLarger[K], transfer?: Transferable[]): void => link.send(kind, data, transfer)
 let started: ReturnType<typeof start> | null = null
 let folder: Promise<FileSystemDirectoryHandle | null> | null = null
-const asked = new Map<number, ToLarger['ask']>()
 const failed = (id: number) => (error: unknown): void => {
   console.warn('No larger picture:', error)
-  asked.delete(id)
   send('failed', id)
 }
 /** They are made one after the other. */
 let last: Promise<void> = Promise.resolve()
 
 let tools: Tools
-link.on<Tools>('tools', given => void (tools = given))
+link.on<Tools>('tools', given => {
+  tools = given
+  if (tools.art) askSet = waysTo(tools.art)
+})
 link.on<ToLarger['ask']>('ask', order => void answer(order).catch(failed(order.id)))
-link.on<ToLarger['make']>('make', order => void (last = last.then(() => make(order)).catch(failed(order.id))))
+link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {
-  asked.set(order.id, order)
-  const kept = await read(order)
-  if (!kept) return send('missing', order.id)
-  asked.delete(order.id)
-  hand(order.id, kept)
+  const picture = await askSet(order), kept = picture && await unpack(picture, order) || await read(order)
+  if (kept) hand(order.id, kept)
+  else send('missing', order.id)
 }
 
-async function make({ id, width, height, points }: ToLarger['make']): Promise<void> {
-  const order = asked.get(id)!
-  asked.delete(id)
+let askSet = async (_: ToLarger['ask']): Promise<ArtPicture | null> => null
+function waysTo(port: MessagePort): typeof askSet {
+  const set = linkTo(port), waiting = new Map<number, (picture: ArtPicture | null) => void>()
+  set.on<FromArt['picture']>('picture', ({ id, picture }) => {
+    waiting.get(id)?.(picture)
+    waiting.delete(id)
+  })
+  port.start()
+  return ({ id, sum, large }) => new Promise(resolve => {
+    waiting.set(id, resolve)
+    set.send('ask', { id, sum, large } satisfies ToArt['ask'])
+  })
+}
+/** They are unpacked one after the other too: a large one has 16 MB of points. */
+let lastUnpacked: Promise<unknown> = Promise.resolve()
+function unpack(picture: ArtPicture, { colour, format }: ToLarger['ask']): Promise<Kept | null> {
+  const next = lastUnpacked.then(async () => {
+    const { crate } = await (started ??= start()), { width, height } = picture, points = await pointsOf(picture)
+    if (colour) withColour(points, colour)
+    put(crate, new Uint8Array(points.buffer))
+    return { width, height, format, bytes: taken(crate, crate.pack_picture(width, height, formOf(format))) }
+  }).catch(error => (console.warn('A picture of the set cannot be read:', error), null))
+  lastUnpacked = next
+  return next
+}
+/** What the crate has left in its block, so many words. */
+const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer> => {
+  const at = room(words)
+  return new Uint8Array(memory.buffer, at, 4 * words).slice()
+}
+
+async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
   const { crate, card } = await (started ??= start()), form = formOf(order.format)
   put(crate, new Uint8Array(points))
   let words = 0
@@ -68,10 +101,9 @@ async function make({ id, width, height, points }: ToLarger['make']): Promise<vo
     words = crate.finish_larger(width, height, order.scale, card.scale, form)
   } else words = crate.make_larger(width, height, order.scale, form)
   if (words === 0) throw new Error(`${width} by ${height}`)
-  const at = crate.room(words), bytes = new Uint8Array(crate.memory.buffer, at, 4 * words).slice()
-  const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes }
+  const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes: taken(crate, words) }
   await write(order, picture)
-  hand(id, picture)
+  hand(order.id, picture)
 }
 
 /** All levels behind each other */
