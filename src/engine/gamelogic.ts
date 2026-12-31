@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules } from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -1508,7 +1508,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   /** Process the command list passed to the logic from the network */
   processCommandList(list: CommandList | null): void {
-    const isNetwork = isNetworkGame()
+    // The rule faultsClosed keeps out in every game what a game over a network does.
+    const isNetwork = isNetworkGame() || Pro.faultsClosed !== 0
     for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) {
       if (!isNetwork || msg.getType() < GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES) this.logicMessageDispatcher(msg, null)
       else if (isOrderHarmless(msg)) {

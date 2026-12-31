@@ -23,7 +23,7 @@ import {
   AbleToAttackType, CanAttackResult, CLEAR_KINDOFMASK, CommandSourceType, Coord3D, DamageType, DamageTypeFlags, type FieldParse, G, INI, isForcedAttack, KINDOFMASK_ANY_SET, KINDOFMASK_NONE,
   KindOfMaskType, KindOfType, ModelConditionFlags, ModelConditionFlagType, Object, ObjectScriptStatusBit, ObjectStatusTypes, ref, refTo, Relationship, Snapshot, TheCommandSourceMaskNames,
   TheWeaponSlotTypeNames, ThingTemplate, Weapon, WeaponAntiMaskType, WeaponChoiceCriteria, WeaponLockType, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus,
-  WeaponTemplate, Xfer, XferMode, XferType, RTS,
+  WeaponTemplate, Xfer, XferMode, XferType, RTS, Pro,
 } from './all.ts'
 
 const { PRIMARY_WEAPON, WEAPONSLOT_COUNT } = WeaponSlotType
@@ -290,6 +290,13 @@ export class WeaponSet extends Snapshot {
 
   weaponSetOnWeaponBonusChange(source: Object | null): void {
     if (RTS.GENERALS) return
+    if (Pro.faultsClosed && source!.isReloadTimeShared()) {
+      // A closed fault: the weapons share the reload of the one that has fired, and each of the others puts its own in the place of that.
+      let last: Weapon | null = null
+      for (const weapon of this.m_weapons) if (weapon && (!last || weapon.getLastReloadStartedFrame() > last.getLastReloadStartedFrame())) last = weapon
+      last?.onWeaponBonusChange(source)
+      return
+    }
     for (let i = 0; i < WEAPONSLOT_COUNT; i++) {
       const weapon = this.m_weapons[i]
       if (weapon) weapon.onWeaponBonusChange(source)

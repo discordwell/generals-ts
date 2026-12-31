@@ -22,7 +22,7 @@ import {
   CanMakeType, type CommandButton, type DamageInfo, type DieModuleInterface, DisabledMaskType, DisabledType, EvaMessage, ExitDoorType, type FieldParse, G, INI, KindOfType, MAKE_DISABLED_MASK, MAX_UPGRADE_CAMEO_UPGRADES,
   ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, ProductionID, ProductionType,
   RadarEventType, type Ref, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeStatusType, type UpgradeTemplate, UpgradeType, type Xfer, XferMode, XferType,
-  format, ref, refTo,
+  format, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -442,7 +442,9 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
         // give the player the cost of the object back
         const player = this.getObject()!.getControllingPlayer()!
         const money = player.getMoney()!
-        money.deposit(production.m_objectToProduce!.calcCostToBuild(player))
+        const cost = production.m_objectToProduce!.calcCostToBuild(player), quantity = production.m_productionQuantityTotal
+        // A closed fault: for those that have come out already nothing is given back.
+        money.deposit(Pro.faultsClosed ? Math.floor(cost * (quantity - production.m_productionQuantityProduced) / quantity) : cost)
 
         // remove from queue list
         this.removeFromProductionQueue(production)

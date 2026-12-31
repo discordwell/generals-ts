@@ -29,7 +29,7 @@ import {
   Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
   TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
   VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
-  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS,
+  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1340,15 +1340,19 @@ export class Weapon extends Snapshot {
     }
 
     if (needUpdate) {
-      this.m_whenLastReloadStarted = G.TheGameLogic!.getFrame()
-      this.m_whenWeCanFireAgain = (this.m_whenLastReloadStarted + newDelay) >>> 0
+      const now = G.TheGameLogic!.getFrame()
+      // A closed fault: the reload begins anew with each change. Now the part of it that is left stays the same part of the new one.
+      const left = Pro.faultsClosed ? Math.ceil(newDelay * (this.m_whenWeCanFireAgain - now) / (this.m_whenWeCanFireAgain - this.m_whenLastReloadStarted)) : newDelay
+      this.m_whenLastReloadStarted = (now + left - newDelay) >>> 0
+      this.m_whenWeCanFireAgain = (now + left) >>> 0
 
       if (source!.isReloadTimeShared()) {
         for (let wt = 0; wt < WeaponSlotType.WEAPONSLOT_COUNT; wt++) {
           const weapon = source!.getWeaponInWeaponSlot(wt as WeaponSlotType)
           if (weapon) {
             weapon.setPossibleNextShotFrame(this.m_whenWeCanFireAgain)
-            weapon.setStatus(WeaponStatus.RELOADING_CLIP)
+            // A closed fault: the reload of a clip takes no time for a weapon without one, so at the next change it is over at once.
+            weapon.setStatus(Pro.faultsClosed ? this.m_status : WeaponStatus.RELOADING_CLIP)
           }
         }
       }

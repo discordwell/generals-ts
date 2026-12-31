@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Energy.h, Energy.cpp.
 
-import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, isNetworkGame, ref, refTo } from './all.ts'
+import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, isNetworkGame, ref, refTo, Pro } from './all.ts'
 
 const fround = Math.fround
 
@@ -85,13 +85,15 @@ export class Energy extends Snapshot {
     else if (energy > 0) this.addProduction(-energy)
   }
 
+  // A closed fault of these two: what a disabled building gives has been taken away as a whole and comes back as a whole (Object::onDisabledEdge), also when its bonus came or went in between.
+
   addPowerBonus(obj: Object | null): void {
-    if (obj === null) return
+    if (obj === null || (Pro.faultsClosed && obj.isDisabled())) return
     this.addProduction(obj.getTemplate()!.getEnergyBonus())
   }
 
   removePowerBonus(obj: Object | null): void {
-    if (obj === null) return
+    if (obj === null || (Pro.faultsClosed && obj.isDisabled())) return
     this.addProduction(-obj.getTemplate()!.getEnergyBonus())
   }
 

@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData,
-  type MultiIniFieldParse, type Object, PlayerType, ScienceType, WorldAnimationOptions, type Xfer, ref, RTS,
+  type MultiIniFieldParse, type Object, PlayerType, ScienceType, WorldAnimationOptions, type Xfer, ref, RTS, Pro,
 } from './all.ts'
 
 const dataFieldParse: readonly FieldParse<CrateCollideModuleData>[] = [
@@ -120,6 +120,9 @@ export abstract class CrateCollide extends CollideModule {
   isValidToExecute(other: Object | null): boolean {
     // The ground never picks up a crate
     if (other === null) return false
+
+    // A closed fault: whoever touches it in the same frame gets it too.
+    if (Pro.faultsClosed && this.getObject()!.isDestroyed()) return false
 
     // Nothing Neutral can pick up any type of crate
     if (other.isNeutralControlled()) return false

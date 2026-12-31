@@ -41,7 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, Pro } from './all.ts'
 
 const fround = Math.fround
 
@@ -3148,7 +3148,8 @@ export class Object extends Thing implements Snapshot {
     // We will need to adjust power ... somehow ...
     let powerToAdjust = this.getTemplate()!.getEnergyProduction()
 
-    if (powerToAdjust > 0) {
+    // A closed fault: an unfinished power plant has given nothing that could be taken away.
+    if (powerToAdjust > 0 && !(Pro.faultsClosed && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) {
       // We can't affect something that consumes, or else we go low power which removes the consumption
       // which makes us not low power so we add the consumption so we go low power...
       // This check also guaards the IsDisabled in friend_adjustPower above

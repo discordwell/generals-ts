@@ -5,7 +5,7 @@
 The name of the rule is `faultsClosed`. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. Without the rule the faults stay as they are in the original, since every result is held against it.
 
 The rule is asked in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state. `Pro.faultsClosed` is the question in the code,
-`src/engine/knownfaults.ts` has what several places need, `test/knownfaults.test.ts` has a test for each. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`, and a building that is being sold has that status too.
+`src/engine/knownfaults.ts` has what several places need, `test/knownfaults.test.ts` has a test for each. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
 
 ### Superweapons before their time
 
@@ -71,6 +71,41 @@ The rule is asked in the logic, at the place where the fault begins, and never o
 - **Why:** a way is found once. Whoever is under way when a building is begun on it walks through the building.
 - **The rule:** when `classifyObjectFootprint` has put in a structure, every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
   the radius of its bounding circle and 10. It asks for the same way again (`m_waitingForPath`, `queueForPath`) and goes on by the old one until then. Whoever already waits for a way, needs no search, or only makes room for another unit, is left out.
+
+### Power for nothing, and power lost for ever
+
+- **What players do:** they switch the overcharge of a reactor on while it is disabled. When it works again it gives the bonus twice, and one of the two stays when they switch it off. This can be repeated. An upgrade that is finished while its plant is disabled counts twice in
+  the same way. Against others: they disable an unfinished power plant and then destroy it, and its owner lacks its power for the rest of the game.
+- **Why:** `Object::onDisabledEdge` takes away and gives back what the building yields *with* its bonus, and does so for an unfinished one too, which has given nothing. The bonus itself is added and taken away without a question whether the building is disabled.
+- **The rule:** `Energy::addPowerBonus` and `removePowerBonus` do nothing for an object that is disabled. `onDisabledEdge` changes nothing in the power of an unfinished building.
+
+### Units for nothing
+
+- **What players do:** two soldiers come for one price, one after the other. Between the two they cancel and have all of the money back.
+- **The rule:** `ProductionUpdate::cancelUnitCreate` gives back `floor(cost * (total - produced) / total)`, with the two numbers of the `ProductionEntry`. The same holds when the building is sold.
+
+### One crate for several
+
+- **Why:** a crate that is taken goes at the end of the frame, and until then everybody who touches it takes it.
+- **The rule:** `CrateCollide::isValidToExecute` is false when its own object is destroyed. This also holds for whoever takes a vehicle or a building by touching it: he takes one.
+
+### Shots without a reload
+
+- **What players do:** they drive in and out of the reach of a speaker tower. A nuke cannon then fires many times as often as it should. All others stop firing altogether when the bonus changes often enough.
+- **Why:** `Weapon::onWeaponBonusChange` begins the reload anew. When the weapons of a unit share their reload it also gives all of them the status `RELOADING_CLIP`, and at the next change the time for a clip counts, which is 0 for a weapon that has no clips.
+- **The rule:** let `now` be the frame, `whole` what the reload takes until now (`m_whenWeCanFireAgain - m_whenLastReloadStarted`) and `delay` the new time that the original computes. Then `left` is `ceil(delay * (m_whenWeCanFireAgain - now) / whole)`, `m_whenWeCanFireAgain` becomes `now + left`
+  and `m_whenLastReloadStarted` becomes `now + left - delay`. The other weapons that share the reload get this weapon's status. When they share it, `WeaponSet::weaponSetOnWeaponBonusChange` asks only the weapon with the greatest `m_whenLastReloadStarted`, the first of them if several have it.
+
+### Supplies carried by nobody
+
+- **What players do:** they shut a truck in beside a supply dock, with unfinished buildings for example. It takes supplies and is paid for them without going to its centre.
+- **Why:** whoever finds no way goes as near as he can. The state machine for docks takes the end of the way for the arrival.
+- **The rule:** `AIDockProcessDockState::onEnter` cancels the dock and fails when the distance from the unit to the dock (`FROM_BOUNDINGSPHERE_2D`) is more than 100. In crowds of trucks and workers it is 40 at most.
+
+### Selling what has no button for it
+
+- **What players do:** as with unfinished buildings above, they sell an oil derrick, or a house in which their soldiers sit.
+- **The rule:** the orders that a game over a network leaves out (`isOrderHarmless`) are left out in every game that has this rule. One of them is `MSG_SELL` when anything that is chosen has no button to sell it.
 
 ### The place beside a building
 

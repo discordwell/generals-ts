@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AIGroup, AIUpdateInterface, AttackNugget, CommandSourceType, Coord3D, DisabledType, DozerPrimaryStateMachine, DozerTask, G, GeometryInfo, GeometryType, ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, SpecialPowerModule,
-  TunnelContain, wayOutOfSite, type Object as GameObject,
+  AIDockProcessDockState, AIGroup, AIUpdateInterface, AttackNugget, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, Object as GameObject,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.faultsClosed = 0))
@@ -141,4 +141,86 @@ test('a new order of the player ends the right to walk through a building, and o
   }
   const { CMD_FROM_AI, CMD_FROM_PLAYER } = CommandSourceType
   assert.deepEqual(both(() => [ignoredAfter(CMD_FROM_PLAYER), ignoredAfter(CMD_FROM_AI)]), [[77, 77], [0, 77]])
+})
+
+test('the bonus of a power plant that comes, goes or ends while the plant is disabled counts once', () => {
+  const plant = (isDisabled: boolean): GameObject => quiet({ isDisabled: () => isDisabled, getTemplate: () => ({ getEnergyBonus: () => 5, getEnergyProduction: () => 10 }) })
+  const energy: Energy = Object.create(Energy.prototype)
+  const change = (what: 'addPowerBonus' | 'removePowerBonus', isDisabled: boolean): number => {
+    Object.assign(energy, { m_owner: null, m_energyProduction: 20 })
+    energy[what](plant(isDisabled))
+    return energy.m_energyProduction
+  }
+  assert.deepEqual(both(() => [change('addPowerBonus', true), change('removePowerBonus', true), change('addPowerBonus', false), change('removePowerBonus', false)]), [[25, 15, 25, 15], [20, 20, 25, 15]])
+})
+
+test('an unfinished power plant that is disabled takes no power away', () => {
+  let power = 10
+  const plant: GameObject = Object.create(GameObject.prototype)
+  Object.assign(plant, {
+    m_behaviors: [], getAI: () => null, findModule: () => null, testStatus: (status: number) => status === UNFINISHED, getTemplate: () => ({ getEnergyProduction: () => 5, getEnergyBonus: () => 5 }),
+    getControllingPlayer: () => ({ getEnergy: () => ({ adjustPower: (by: number, comes: boolean) => void (power += comes ? by : -by) }) }),
+  })
+  assert.deepEqual(both(() => {
+    power = 10
+    plant.onDisabledEdge(true)
+    return power
+  }), [5, 10])
+})
+
+test('who takes a pair back when one of the two is out gets the money for the other one', () => {
+  let money = 0
+  const factory: ProductionUpdate = Object.create(ProductionUpdate.prototype)
+  Object.assign(factory, { getObject: () => ({ getControllingPlayer: () => ({ getMoney: () => ({ deposit: (sum: number) => void (money += sum) }) }) }), removeFromProductionQueue() {} })
+  const takenBack = (produced: number): number => {
+    money = 0
+    const entry = new ProductionEntry()
+    Object.assign(entry, { m_productionID: 7, m_objectToProduce: { calcCostToBuild: () => 300 }, m_productionQuantityTotal: 2, m_productionQuantityProduced: produced, destroy() {} })
+    factory.m_productionQueue = entry
+    factory.cancelUnitCreate(7)
+    return money
+  }
+  assert.deepEqual(both(() => [takenBack(0), takenBack(1)]), [[300, 300], [300, 150]])
+})
+
+test('a crate that somebody has taken in this frame is there for nobody else', () => {
+  const crate: CrateCollide = Object.create(CrateCollide.prototype)
+  Object.assign(crate, { getCrateCollideModuleData: () => ({ m_pickupScience: -1 }), getObject: () => quiet({ isDestroyed: () => true, isAboveTerrain: () => false }) })
+  const tank = quiet<GameObject>({ isKindOfMulti: () => true, getAIUpdateInterface: () => quiet(), isNeutralControlled: () => false })
+  assert.deepEqual(both(() => crate.isValidToExecute(tank)), [true, false])
+})
+
+test('a bonus that comes and goes neither ends a reload nor begins it anew', () => {
+  let now = 100, isFaster = false
+  G.TheGameLogic = quiet({ getFrame: () => now, isInGameLogicUpdate: () => true })
+  const make = (): Weapon => Object.assign(Object.create(Weapon.prototype) as Weapon, {
+    m_template: { getDelayBetweenShots: () => (isFaster ? 240 : 300), getClipReloadTime: () => 0 }, m_ammoInClip: 9, m_whenPreAttackFinished: 0, m_whenLastReloadStarted: 100, m_whenWeCanFireAgain: 400, m_status: WeaponStatus.BETWEEN_FIRING_SHOTS, computeBonus() {},
+  })
+  assert.deepEqual(both(() => {
+    // Both weapons share one reload, and the first one has fired in frame 100. A bonus is there for ten frames of each twenty.
+    const weapons = [make(), Object.assign(make(), { m_whenLastReloadStarted: 0 })]
+    const set: WeaponSet = Object.create(WeaponSet.prototype)
+    Object.assign(set, { m_weapons: [...weapons, null] })
+    const source = quiet<GameObject>({ isReloadTimeShared: () => true, getWeaponInWeaponSlot: (slot: number) => weapons[slot] ?? null })
+    for (now = 100; now < 1000 && weapons[0]!.getStatus() !== WeaponStatus.READY_TO_FIRE; now++) {
+      if (now % 10 !== 9) continue
+      isFaster = !isFaster
+      set.weaponSetOnWeaponBonusChange(source)
+    }
+    return now - 100
+  }).map((frames, isClosed) => (isClosed ? frames > 240 && frames < 300 : frames < 60)), [true, true])
+})
+
+test('a truck that has not come near the dock does not dock', () => {
+  let distance = 90, isAway = false
+  G.ThePartitionManager = quiet({ getDistanceSquared: () => distance ** 2 })
+  G.TheGameLogic = quiet({ getFrame: () => 1 })
+  const state: AIDockProcessDockState = Object.create(AIDockProcessDockState.prototype)
+  Object.assign(state, { getMachineOwner: () => quiet({ getAI: () => quiet() }), getMachineGoalObject: () => ({ getDockUpdateInterface: () => ({ cancelDock: () => void (isAway = true) }) }) })
+  const { STATE_CONTINUE, STATE_FAILURE } = StateReturnType
+  assert.deepEqual(both(() => [90, 1200].map(far => {
+    distance = far
+    return state.onEnter()
+  })), [[STATE_CONTINUE, STATE_CONTINUE], [STATE_CONTINUE, STATE_FAILURE]])
+  assert.ok(isAway, 'its place is free again')
 })

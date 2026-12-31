@@ -21,7 +21,7 @@
 import {
   AIInternalMoveToState, AI_DOCK_ADVANCE_POSITION, AI_DOCK_APPROACH, AI_DOCK_MOVE_TO_DOCK, AI_DOCK_MOVE_TO_ENTRY, AI_DOCK_MOVE_TO_EXIT, AI_DOCK_MOVE_TO_RALLY,
   AI_DOCK_PROCESS_DOCK, AI_DOCK_WAIT_FOR_CLEARANCE, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, G, KindOfType, LOGICFRAMES_PER_SECOND, type Object, ObjectID, State,
-  StateConditionInfo, StateExitType, StateMachine, StateReturnType, type Xfer, ref, refTo,
+  StateConditionInfo, StateExitType, StateMachine, StateReturnType, type Xfer, ref, refTo, Pro, DistanceCalculationType,
 } from './all.ts'
 
 const { STATE_CONTINUE, STATE_SUCCESS, STATE_FAILURE } = StateReturnType
@@ -392,6 +392,9 @@ export class AIDockMoveToDockState extends AIInternalMoveToState {
   }
 }
 
+/** Not in the C++: so far from the dock, from edge to edge, somebody may stand who has reached it. In crowds of trucks and workers it is up to 40. */
+const FARTHEST_DOCKER = 100
+
 /** We are now docked. Invoke the dock's action() method until it returns false. */
 export class AIDockProcessDockState extends State {
   /** Not saved: after loading an action may come a few frames sooner. */
@@ -420,6 +423,12 @@ export class AIDockProcessDockState extends State {
 
     // if we have nothing to dock with, fail
     if (dock === null) return STATE_FAILURE
+
+    // A closed fault: whoever finds no way goes as far as he can and counts as arrived, so a truck that is shut in is paid from afar.
+    if (Pro.faultsClosed && G.ThePartitionManager!.getDistanceSquared(this.getMachineOwner(), goalObject, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D) > FARTHEST_DOCKER ** 2) {
+      dock.cancelDock(this.getMachineOwner())
+      return STATE_FAILURE
+    }
 
     this.setNextDockActionFrame()
 
