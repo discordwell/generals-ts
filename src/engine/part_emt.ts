@@ -70,6 +70,8 @@ export class ParticleEmitterClass extends RenderObjClass {
   /** Completed Emissions */
   private IsComplete = false
   private IsInScene = false
+  /** All that Scale got, for copies */
+  private Scaling = 1
   private readonly Buffer: ParticleBufferClass
 
   constructor(src: ParticleEmitterDefClass | ParticleEmitterClass) {
@@ -97,6 +99,7 @@ export class ParticleEmitterClass extends RenderObjClass {
     if (src instanceof ParticleEmitterClass) {
       this.NameString = src.NameString
       this.Active = true // default to on
+      this.Scale(src.Scaling)
     }
   }
 
@@ -129,6 +132,7 @@ export class ParticleEmitterClass extends RenderObjClass {
 
   /** Scales the size of all particles and effects positions/velocities of particles emitted after the Scale() call (but not before) */
   override Scale(scale: number): void {
+    this.Scaling *= scale
     this.PosRand.Scale(scale)
     this.BaseVel.timesEquals(scale)
     this.VelRand.Scale(scale)

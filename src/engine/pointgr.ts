@@ -100,8 +100,11 @@ export class PointGroupClass {
   DefaultPointAlpha = 1
   DefaultPointOrientation = 0
   DefaultPointFrame = 0
-  /** Turn to the camera, or lie on the ground */
-  Billboard = true
+  /**
+   * Turn to the camera, or lie on the ground. The C++ forgets it in the constructor, and its memory is filled with zeros. So the points of an emitter do not turn to the camera, and if they
+   * have no sizes or no orientations of their own they stand somewhere behind it: the original does not show them, nor does the reference.
+   */
+  Billboard = false
 
   destroy(): void {
     this.Set_Texture(null)
@@ -214,7 +217,8 @@ export class PointGroupClass {
     const v00 = v[0]!, v01 = v[1]!, v02 = v[2]!, v03 = v[3]!, v10 = v[4]!, v11 = v[5]!, v12 = v[6]!, v13 = v[7]!, v20 = v[8]!, v21 = v[9]!, v22 = v[10]!, v23 = v[11]!
     const to_camera = this.Get_Flag(PointGroupClass_FlagsType.TRANSFORM) && Billboard
     const { X: camera_x, Y: camera_y, Z: camera_z } = camera_position
-    const offsets = Billboard ? _QuadVertexLocationOrientationTable : _GroundVertexLocationOrientationTable
+    const is_flat = !Billboard && PointSize !== null && PointOrientation !== null
+    const offsets = is_flat ? _GroundVertexLocationOrientationTable : _QuadVertexLocationOrientationTable
     const uvs = _QuadVertexUVFrameTable[this.FrameRowColumnCountLog2]!
     const frame_mask = uvs.length / 8 - 1 // To ensure frames in range
     color.Set(this.DefaultPointColor.X, this.DefaultPointColor.Y, this.DefaultPointColor.Z, this.DefaultPointAlpha)
@@ -253,7 +257,7 @@ export class PointGroupClass {
       for (let corner = 0; corner < 8; corner += 2, at += SIZE) {
         const cx = x + offsets[corners + corner]! * size
         const cy = y + offsets[corners + corner + 1]! * size
-        if (Billboard) {
+        if (!is_flat) {
           f32[at] = cx
           f32[at + 1] = cy
           f32[at + 2] = z

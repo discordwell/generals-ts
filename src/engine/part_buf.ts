@@ -184,6 +184,7 @@ export class ParticleBufferClass extends RenderObjClass {
     PointGroup.Set_Texture(tex)
     tex?.Release_Ref()
     PointGroup.Set_Shader(def.Shader)
+    PointGroup.Get_Shader().Enable_Fog('ParticleBufferClass')
     PointGroup.Set_Frame_Row_Column_Count_Log2(def.FrameMode)
     const [r, g, b] = this.Color.Values
     PointGroup.Set_Point_Color(new Vector3(r, g, b))
@@ -325,10 +326,9 @@ export class ParticleBufferClass extends RenderObjClass {
       const part = this.APT[n]!
       const age = (now - this.TimeStamp[part]!) >>> 0
       if (DiffuseArray) {
-        DiffuseArray[part * 4] = clamp(Color.Get(part, age, 0))
-        DiffuseArray[part * 4 + 1] = clamp(Color.Get(part, age, 1))
-        DiffuseArray[part * 4 + 2] = clamp(Color.Get(part, age, 2))
-        DiffuseArray[part * 4 + 3] = clamp(Alpha.Get(part, age))
+        // When only one of the two changes, the C++ takes white or full opacity for the other, whatever its value.
+        for (let c = 0; c < 3; c++) DiffuseArray[part * 4 + c] = Color.IsConstant ? 1 : clamp(Color.Get(part, age, c))
+        DiffuseArray[part * 4 + 3] = Alpha.IsConstant ? 1 : clamp(Alpha.Get(part, age))
       }
       if (SizeArray) SizeArray[part] = Math.max(this.SizeKeys.Get(part, age), 0)
       if (OrientationArray) {
