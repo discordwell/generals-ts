@@ -274,6 +274,17 @@ All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and 
 
 `node tools/rustfields.ts <GeneralsMD/Code> <class>...` writes the declaration from the class in `src/engine`, its table and the header of the C++, as a beginning to go on from by hand.
 
+### Written by a tool, then by hand
+
+`node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`.
+Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes from `tools/rustfields.ts`. What is left to do by hand:
+
+- **`todo_ts!("why", r#"the text"#)`** is what it could not write. There is no such macro, so it does not compile as long as one stands there.
+- **Is it a turn or a deed?** What stands in `rust/` already says it, for the others `judge/deeds.ts` and what a function writes. Where it is wrong: `--deed onCollide,topple` or `--turn applyForce`.
+- **What a deed answers.** In a turn it writes `w.then(rank::.., whom, move |w| ..)`; the lines behind it that look at the victim again have to go into `w.again`. Ranks are a proposal, from the kinds in `judge/deeds.ts`.
+- **`// ALIAS`** stands where the TypeScript keeps the thing itself and Rust a copy, and something is called in between.
+- **What is not there yet** is listed on stderr, with how often it is called. Calls to it stand as they would if it were: `Object::getCarrierDeckHeight(w, obj)`. What lies in an area above goes into `calls!`.
+
 | crate | |
 |---|---|
 | `math` | Sines, vectors, matrices, coordinates, float to int, random numbers, checksum |
