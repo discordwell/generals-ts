@@ -105,7 +105,7 @@ export const OPERATORS: Record<string, string[]> = {
 
 /** Does a TypeScript name stand for this C++ name? It may carry the types of the parameters behind it, but not a macro: REAL_TO_INT_FLOOR is another one than REAL_TO_INT. */
 export const sameName = (cpp: string, here: string): boolean =>
-  cpp === here || (here.startsWith(`${cpp}_`) && /[a-z]/.test(here)) || (cpp.startsWith('operator') && (OPERATORS[here.split('_')[0]!]?.includes(cpp) ?? false))
+  cpp === here || (here.startsWith(`${cpp}_`) && /[a-z]/.test(here)) || (cpp.startsWith('operator') && Object.hasOwn(OPERATORS, here.split('_')[0]!) && OPERATORS[here.split('_')[0]!]!.includes(cpp))
 
 /** A function is only looked into when it is no longer than so many characters, and so many deep. */
 export const LONGEST = 4000
