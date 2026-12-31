@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: HeightDieUpdate.cpp and HeightDieUpdate.h.
 
 import {
-  Coord3D, DistanceCalculationType, type FieldParse, G, INI, KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type PartitionFilter,
-  PartitionFilterAcceptByKindOf, PathfindLayerEnum, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo,
+  Coord3D, DistanceCalculationType, type FieldParse, G, INI, KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, PartitionFilterAcceptByKindOf,
+  PathfindLayerEnum, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -30,7 +30,7 @@ const nk = new StaticNameKey('HeightDieUpdate')
 
 /** Of update, which only GameLogic calls. */
 const ground = new Coord3D()
-let filters: PartitionFilter[] | null = null
+const filters = [new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)]
 
 const dataFieldParse: readonly FieldParse<HeightDieUpdateModuleData>[] = [
   ['TargetHeight', INI.parseReal, null, 'm_targetHeightAboveTerrain'],
@@ -134,7 +134,6 @@ export class HeightDieUpdate extends UpdateModule {
       // if we consider objects under us ... we will die when we are the specified distance above those objects
       if (modData.m_targetHeightIncludesStructures === true) {
         // scan all objects in the radius of our extent and find the tallest height among them
-        filters ??= [new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)]
         const range = this.getObject()!.getGeometryInfo().getBoundingCircleRadius()
         const iter = G.ThePartitionManager!.iterateObjectsInRange(this.getObject(), range, DistanceCalculationType.FROM_BOUNDINGSPHERE_3D, filters)!
 
