@@ -311,18 +311,21 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): () => void {
 
   const { keyboard } = navigator as { keyboard?: { lock?(codes: string[]): Promise<void>; unlock?(): void; getLayoutMap?(): Promise<Map<string, string>> } }
   let wasFull = document.fullscreenElement !== null
+  /** Whether the browser hands over Escape. */
+  let isLocked = false
   const full = (): void => {
     const isFull = document.fullscreenElement !== null
-    if (isFull) keyboard?.lock?.(lockable).catch(() => {})
+    if (isFull) keyboard?.lock?.(lockable).then(() => void (isLocked = true), () => {})
     else {
       keyboard?.unlock?.()
       // A browser that cannot hand over Escape has taken it to leave full screen. The game gets it all the same, and opens its menu.
-      if (wasFull && !keyboard?.lock && document.hasFocus()) {
+      if (wasFull && !isLocked && document.hasFocus()) {
         press('Escape', true)
         press('Escape', false)
       }
     }
     wasFull = isFull
+    if (!isFull) isLocked = false
   }
   full()
 
