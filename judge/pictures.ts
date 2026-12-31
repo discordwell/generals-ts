@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openGame, type GameOptions } from '../tools/play.ts'
 import type { IDirect3DDevice8, IDirect3DSurface8 } from '../src/engine/d3d8.ts'
+import { type ObjectOrders, prepareObjectOrders } from './pictures-objects.ts'
 import { type Picture, readPng, writePng } from './png.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -25,6 +26,8 @@ interface Order { moment: string, when: number, what: string, rest: string }
 interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
 interface Player { settings: string, step(milliseconds: number): { shots: Shot[], where: string, isDone: boolean } }
 declare let picturePlayer: Player
+/** Of judge/pictures-objects.ts */
+declare const objectOrders: ObjectOrders
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
 function preparePlayer({ orders, recording, named, settings }: { orders: Order[], recording: string | null, named: boolean, settings: string[] }): void {
@@ -163,7 +166,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     else if (what === 'mission') startMission(rest)
     else if (what === 'reveal') G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
     else if (what === 'objects') return // The reference writes a list of them, for whoever looks for a place.
-    else throw new Error(`no such order here: ${what}`)
+    else if (!objectOrders.carryOut(what, rest)) throw new Error(`no such order here: ${what}`)
   }
 
   // Who asks for the client's random numbers: each request reads this field once.
@@ -237,6 +240,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
             return present.apply(this, more)
           }
         }
+        objectOrders.beginFrame()
         frame++
         time = 100000 + Math.floor((frame * 1000) / 30)
         data.m_enableDynamicLOD = false // It goes by the time that a picture takes, and leaves particles out.
@@ -244,7 +248,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         const { moment, when } = orders[next]!
         if (!isDrawing) drawnAt = frame
         const logic = G.TheGameLogic!
-        isDrawing = moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + 30 >= when
+        isDrawing = moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + objectOrders.ahead >= when
         WinMainFile.IsIconic = false
         G.TheGameEngine!.update()
         WinMainFile.IsIconic = true
@@ -280,6 +284,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   const drawers: string[] = []
   try {
     await game.until(0)
+    await game.worker.evaluate(prepareObjectOrders)
     await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false, settings: [...settingsOf(reference).keys()] })
     let said = Date.now()
     for (;;) {

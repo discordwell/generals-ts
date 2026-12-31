@@ -397,10 +397,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..c2efcb333
+index 000000000..515e5525f
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,330 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -418,7 +418,7 @@ index 000000000..c2efcb333
 +//   mission SEED MAP                           starts a map as a mission, by the name of its folder
 +//   reveal                                     shows the whole map to the player at this computer
 +//   objects                                    writes the frame and the place of every object into objects.txt
-+// When the last order is carried out the program ends. Nothing is drawn while the next order is due in more than 30 frames of the game that runs.
++// When the last order is carried out the program ends. Nothing is drawn while the next order is due in more than 30 frames of the game that runs. PicturesObjects.inl has more orders.
 +#include "Common/FramePacer.h"
 +#include "Common/RandomValue.h"
 +#include "Common/Recorder.h"
@@ -454,7 +454,7 @@ index 000000000..c2efcb333
 +struct PictureOrder { std::string moment, what, rest; unsigned int when; };
 +std::vector<PictureOrder> s_orders;
 +size_t s_next = 0;
-+unsigned int s_frame = 0, s_draws = 0, s_loadDraws = 0;
++unsigned int s_ahead = 30, s_frame = 0, s_draws = 0, s_loadDraws = 0;
 +bool s_cameraOn = false;
 +double s_camera[ 5 ];
 +Vector3 s_target;
@@ -630,6 +630,10 @@ index 000000000..c2efcb333
 +	fflush( out );
 +}
 +
++}
++#include "PicturesObjects.inl"
++namespace {
++
 +void carryOut( const PictureOrder &order )
 +{
 +	std::istringstream in( order.rest );
@@ -659,7 +663,7 @@ index 000000000..c2efcb333
 +	else if( order.what == "mission" ) startMission( order.rest );
 +	else if( order.what == "reveal" ) ThePartitionManager->revealMapForPlayerPermanently( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
 +	else if( order.what == "objects" ) writeObjects();
-+	else fprintf( stderr, "pictures: unknown order %s\n", order.what.c_str() );
++	else if( !carryOutForObjects( order.what, order.rest ) ) fprintf( stderr, "pictures: unknown order %s\n", order.what.c_str() );
 +}
 +
 +// Before a finished picture is shown: everything that is due now. What the mouse does shows in the next picture.
@@ -706,7 +710,8 @@ index 000000000..c2efcb333
 +	TheWritableGlobalData->m_enableDynamicLOD = FALSE;		// it goes by the time that a picture takes, and leaves particles out
 +	const PictureOrder &next = s_orders[ s_next ];
 +	TheGameClient->setDrawingEnabled( next.moment == "draw" || next.moment == "load" || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() != ( next.moment == "shell" ) ||
-+		TheGameLogic->getFrame() + 30 >= next.when );
++		TheGameLogic->getFrame() + s_ahead >= next.when );
++	objectsBeginFrame();
 +	++s_frame;
 +	ThePictureClock = 100000 + static_cast<unsigned int>( s_frame * 1000ull / 30 );
 +}
@@ -725,6 +730,233 @@ index 000000000..c2efcb333
 +	transform->Make_Identity();
 +	transform->Look_At( source, *target, 0 );
 +	return true;
++}
+diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
+new file mode 100644
+index 000000000..d16161ef4
+--- /dev/null
++++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
+@@ -0,0 +1,221 @@
++// Part of the judge of generals-ts: orders for Pictures.inl that place objects, to see every one of the game in each of its states. GPL v3, like the engine it is built into.
++//   templates                                  writes templates.txt: every template with its draw modules, their states, and which flags lead to which states by day, at night, and with snow
++//   bare                                       takes the control bar away and gives the whole picture to the view
++//   ahead N                                    from now on nothing is drawn while the next order is due in more than N frames, not 30
++//   quiet                                      from now on the client's random numbers begin anew with each picture, by the frame of the game, and there are no particles: so what each object
++//                                              shows hangs on nothing but itself
++//   sky TIME WEATHER                           the time of day, 1 to 4 as in TimeOfDay, and 1 for snow
++//   thing X Y ANGLE COLOUR NAME WORDS...       an object of the player at this computer on the ground; COLOUR is one of the players' colours by its number, -1 for none. It stands still and keeps the flags of its
++//                                              model. Words: +FLAG a flag of the model, percent=N so far built, damage=N its BodyDamageType, up=N above the ground, free lives as in the game
++//   clear                                      takes everything away that these orders made
++#include "Common/ModuleFactory.h"
++#include "Common/MultiplayerSettings.h"
++#include "Common/ThingFactory.h"
++#include "GameClient/Drawable.h"
++#include "GameClient/ParticleSys.h"
++#include "GameClient/TerrainVisual.h"
++#include "GameLogic/Module/BodyModule.h"
++#include "W3DDevice/GameClient/BaseHeightMap.h"
++#include "W3DDevice/GameClient/Module/W3DModelDraw.h"
++#include <set>
++
++void HideControlBar( Bool immediate );
++
++namespace {
++
++struct HeldThing { DrawableID draw; ModelConditionFlags flags; };
++std::vector<HeldThing> s_held;
++ObjectID s_firstThing = INVALID_ID;
++bool s_quiet = false;
++
++ModelConditionFlags skyFlags( bool night, bool snow )
++{
++	ModelConditionFlags flags;
++	flags.set( MODELCONDITION_NIGHT, night );
++	flags.set( MODELCONDITION_SNOW, snow );
++	return flags;
++}
++
++std::string flagNames( const ModelConditionFlags &flags )
++{
++	std::string text;
++	for( Int bit = 0; bit < MODELCONDITION_COUNT; ++bit )
++		if( flags.test( bit ) )
++			text += std::string( text.empty() ? "" : "+" ) + ModelConditionFlags::getNameFromSingleBit( bit );
++	return text.empty() ? "-" : text;
++}
++
++// Lines: T NAME SCALE SHADOW GEOMETRY MAJOR MINOR HEIGHT KINDS MODULES, then of each module I MODULE STATE MODEL ANIMATIONS SUBOBJECTS, then S NIGHT SNOW FLAGS STATES: the state of each module
++void writeTemplates()
++{
++	FILE *out = fopen( ( std::string( pictureOut() ) + "/templates.txt" ).c_str(), "w" );
++	for( const ThingTemplate *first = TheThingFactory->firstTemplate(); first; first = first->friend_getNextTemplate() )
++	{
++		const ThingTemplate *thing = static_cast<const ThingTemplate *>( first->getFinalOverride() );
++		const GeometryInfo &geometry = thing->getTemplateGeometryInfo();
++		const ModuleInfo &modules = thing->getDrawModuleInfo();
++		std::string kinds, names;
++		for( Int kind = 0; kind < KINDOF_COUNT; ++kind )
++			if( thing->isKindOf( static_cast<KindOfType>( kind ) ) )
++				kinds += std::string( kinds.empty() ? "" : "," ) + KindOfMaskType::getNameFromSingleBit( kind );
++		for( Int i = 0; i < modules.getCount(); ++i )
++			names += std::string( names.empty() ? "" : "," ) + modules.getNthName( i ).str();
++		fprintf( out, "T %s %g %d %d %g %g %g %s %s\n", thing->getName().str(), thing->getAssetScale(), static_cast<int>( thing->getShadowType() ), static_cast<int>( geometry.getGeomType() ), geometry.getMajorRadius(),
++			geometry.getMinorRadius(), geometry.getMaxHeightAbovePosition(), kinds.empty() ? "-" : kinds.c_str(), names.empty() ? "-" : names.c_str() );
++
++		std::vector<const W3DModelDrawModuleData *> drawn;
++		std::vector<ModelConditionFlags> wanted( 1 );
++		for( Int i = 0; i < modules.getCount(); ++i )
++		{
++			const W3DModelDrawModuleData *data = modules.getNthData( i )->getAsW3DModelDrawModuleData();
++			drawn.push_back( data );
++			if( data == nullptr )
++				continue;
++			for( size_t j = 0; j < data->m_conditionStates.size(); ++j )
++			{
++				const ModelConditionInfo &info = data->m_conditionStates[ j ];
++				std::string animations, parts;
++				for( const W3DAnimationInfo &animation : info.m_animations )
++					animations += std::string( animations.empty() ? "" : "," ) + animation.getName().str();
++				for( const auto &part : info.m_hideShowVec )
++					parts += std::string( parts.empty() ? "" : "," ) + ( part.hide ? "-" : "+" ) + part.subObjName.str();
++				fprintf( out, "I %d %d %s %s %s\n", static_cast<int>( i ), static_cast<int>( j ), info.m_modelName.isEmpty() ? "-" : info.m_modelName.str(), animations.empty() ? "-" : animations.c_str(), parts.empty() ? "-" : parts.c_str() );
++				wanted.insert( wanted.end(), info.m_conditionsYesVec.begin(), info.m_conditionsYesVec.end() );
++			}
++		}
++		for( int sky = 0; sky < 4; ++sky )
++		{
++			std::set<std::string> seen;
++			for( ModelConditionFlags flags : wanted )
++			{
++				flags.clearAndSet( skyFlags( true, true ), skyFlags( sky & 1, sky & 2 ) );
++				std::string states;
++				for( const W3DModelDrawModuleData *data : drawn )
++				{
++					const ModelConditionInfo *info = data ? data->findBestInfo( flags ) : nullptr;
++					states += ( states.empty() ? "" : "," ) + std::to_string( info ? static_cast<int>( info - &data->m_conditionStates[ 0 ] ) : -1 );
++				}
++				if( !seen.insert( states ).second )
++					continue;
++				flags.clear( skyFlags( true, true ) );
++				fprintf( out, "S %d %d %s %s\n", sky & 1, sky >> 1, flagNames( flags ).c_str(), states.empty() ? "-" : states.c_str() );
++			}
++		}
++	}
++	fclose( out );
++}
++
++void setSky( std::istringstream &in )
++{
++	int time = TIME_OF_DAY_AFTERNOON, weather = WEATHER_NORMAL;
++	in >> time >> weather;
++	TheWritableGlobalData->m_weather = static_cast<Weather>( weather );
++	TheWritableGlobalData->setTimeOfDay( static_cast<TimeOfDay>( time ) );
++	TheGameClient->setTimeOfDay( static_cast<TimeOfDay>( time ) );
++}
++
++void placeThing( std::istringstream &in )
++{
++	Coord3D place;
++	Real angle = 0, percent = -1, up = 0;
++	int colour = -1, damage = -1;
++	bool isFree = false;
++	std::string name, word;
++	in >> place.x >> place.y >> angle >> colour >> name;
++	ModelConditionFlags flags = skyFlags( TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT, TheGlobalData->m_weather == WEATHER_SNOWY );
++	while( in >> word )
++	{
++		const size_t equals = word.find( '=' );
++		const Real value = equals == std::string::npos ? 0 : static_cast<Real>( atof( word.c_str() + equals + 1 ) );
++		if( word[ 0 ] == '+' ) flags.setBitByName( word.c_str() + 1 );
++		else if( word == "free" ) isFree = true;
++		else if( word.compare( 0, equals, "percent" ) == 0 ) percent = value;
++		else if( word.compare( 0, equals, "damage" ) == 0 ) damage = static_cast<int>( value );
++		else if( word.compare( 0, equals, "up" ) == 0 ) up = value;
++		else fprintf( stderr, "pictures: unknown word %s\n", word.c_str() );
++	}
++	const ThingTemplate *found = TheThingFactory->findTemplate( name.c_str(), FALSE );
++	if( found == nullptr )
++	{
++		fprintf( stderr, "pictures: no template %s\n", name.c_str() );
++		return;
++	}
++	fprintf( stderr, "pictures: thing %s\n", name.c_str() );
++	place.z = TheTerrainLogic->getGroundHeight( place.x, place.y ) + up;
++	angle = normalizeAngle( angle * PI / 180.0f );
++	if( s_firstThing == INVALID_ID )
++		s_firstThing = TheGameLogic->getObjectIDCounter();
++	if( s_quiet )
++		InitRandom( static_cast<UnsignedInt>( place.x + place.y * 1000.0f ) );
++
++	// As GameLogic::startNewGame does with the objects of a map.
++	if( found->isKindOf( KINDOF_OPTIMIZED_TREE ) )
++	{
++		Drawable *draw = TheThingFactory->newDrawable( found, DRAWABLE_STATUS_NONE );
++		draw->setOrientation( angle );
++		draw->setPosition( &place );
++		TheGameClient->destroyDrawable( draw );
++		return;
++	}
++	if( found->isKindOf( KINDOF_PROP ) )
++	{
++		TheTerrainVisual->addProp( found, &place, angle );
++		return;
++	}
++	Object *obj = TheThingFactory->newObject( found, ThePlayerList->getLocalPlayer()->getDefaultTeam() );
++	if( obj == nullptr )
++		return;
++	obj->setOrientation( angle );
++	obj->setPosition( &place );
++	const MultiplayerColorDefinition *def = colour < 0 ? nullptr : TheMultiplayerSettings->getColor( colour );
++	if( def != nullptr )
++		obj->setCustomIndicatorColor( def->getColor() );
++	if( percent >= 0 )
++		obj->setConstructionPercent( percent );
++	if( damage >= 0 && obj->getBodyModule() != nullptr )
++		obj->getBodyModule()->setDamageState( static_cast<BodyDamageType>( damage ) );
++	if( isFree )
++		return;
++	obj->setDisabled( DISABLED_HELD );
++	if( obj->getDrawable() != nullptr )
++		s_held.push_back( { obj->getDrawable()->getID(), flags } );
++}
++
++void clearThings()
++{
++	s_held.clear();
++	if( s_firstThing != INVALID_ID )
++		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
++			if( obj->getID() >= s_firstThing )
++				TheGameLogic->destroyObject( obj );
++	TheTerrainRenderObject->removeAllTrees();
++	TheTerrainRenderObject->removeAllProps();
++	TheTerrainRenderObject->clearAllScorches();
++}
++
++bool carryOutForObjects( const std::string &what, const std::string &rest )
++{
++	std::istringstream in( rest );
++	if( what == "templates" ) writeTemplates();
++	else if( what == "bare" ) HideControlBar( TRUE );
++	else if( what == "ahead" ) in >> s_ahead;
++	else if( what == "quiet" ) s_quiet = true;
++	else if( what == "sky" ) setSky( in );
++	else if( what == "thing" ) placeThing( in );
++	else if( what == "clear" ) clearThings();
++	else return false;
++	return true;
++}
++
++void objectsBeginFrame()
++{
++	for( const HeldThing &held : s_held )
++		if( Drawable *draw = TheGameClient->findDrawableByID( held.draw ) )
++			draw->replaceModelConditionFlags( held.flags );
++	if( !s_quiet || !TheGameLogic->isInGame() )
++		return;
++	InitRandom( TheGameLogic->getFrame() );
++	TheParticleSystemManager->reset();
++}
++
 +}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp b/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
 index cde3c81ac..dbfd3b1ce 100644
@@ -747,6 +979,22 @@ index cde3c81ac..dbfd3b1ce 100644
  	pollSDL3Events();
  	GameEngine::update();
  
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp b/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp
+index 66eee199c..a291ea704 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp
++++ b/Core/Libraries/Source/WWVegas/WW3D2/textureloader.cpp
+@@ -1594,7 +1594,10 @@ static void Apply_Mip_Reduction(unsigned& mip_level_count, unsigned reduction, u
+ 
+ 	// Once more, verify that the mip level count is correct (in case it was changed here it might not
+ 	// match the size...well actually it doesn't have to match but it can't be bigger than the size)
+-	unsigned int max_mip_level_count=Get_Full_Mip_Level_Count(width,height);
++	// generals-ts: Electronic Arts ends at 4 by 4. GeneralsX goes on to 1 by 1, and what lies there in the files of the game is black.
++	unsigned int max_mip_level_count = 1;
++	for (unsigned int w = 4, h = 4; w < width && h < height; w += w, h += h)
++		max_mip_level_count++;
+ 
+ 	if (mip_level_count > max_mip_level_count)
+ 		mip_level_count = max_mip_level_count;
 diff --git a/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp b/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp
 index d71814bf5..fbee8183e 100644
 --- a/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp
