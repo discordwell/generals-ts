@@ -39,7 +39,10 @@ export class UnpauseSpecialPowerUpgradeModuleData extends UpgradeModuleData {
   }
 }
 
-/** An upgrade that starts the timer on a Special Power module, so you can have them dependent on upgrades on the logic side, like NEED_UPGRADE does on the client side by disabling the button. */
+/**
+ * An upgrade that starts the timer on a Special Power module, so you can have them dependent on upgrades on the logic side,
+ * like NEED_UPGRADE does on the client side by disabling the button.
+ */
 export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
