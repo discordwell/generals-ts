@@ -16,18 +16,47 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/WeaponSetUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: WeaponSetUpgrade.cpp and WeaponSetUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import { type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, WeaponSetType, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('WeaponSetUpgrade')
+
+/** UpgradeModule that sets a weapon set bit for the Best Fit weapon set chooser to discover */
 export class WeaponSetUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('WeaponSetUpgrade::WeaponSetUpgrade') }
-  override destroy(): void { return untranslated('WeaponSetUpgrade::~WeaponSetUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('WeaponSetUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('WeaponSetUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('WeaponSetUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('WeaponSetUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('WeaponSetUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('WeaponSetUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('WeaponSetUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new WeaponSetUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override upgradeImplementation(): void {
+    // Very simple; just need to flag the Object as having the player upgrade, and the WeaponSet chooser
+    // will do the work of picking the right one from ini.  This comment is as long as the code.
+    const obj = this.getObject()!
+    obj.setWeaponSetFlag(WeaponSetType.WEAPONSET_PLAYER_UPGRADE)
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,18 +16,47 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/WeaponBonusUpgrade.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: WeaponBonusUpgrade.cpp and WeaponBonusUpgrade.h.
 
-import { Module, ModuleData, NameKeyType, Thing, UpgradeModule, Xfer, untranslated } from './all.ts'
+import { type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpgradeModule, WeaponBonusConditionType, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('WeaponBonusUpgrade')
+
+/** UpgradeModule that gives its object the weapon bonus of a player upgrade */
 export class WeaponBonusUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpgradeModule>)); untranslated('WeaponBonusUpgrade::WeaponBonusUpgrade') }
-  override destroy(): void { return untranslated('WeaponBonusUpgrade::~WeaponBonusUpgrade') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('WeaponBonusUpgrade::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('WeaponBonusUpgrade::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('WeaponBonusUpgrade::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('WeaponBonusUpgrade::xfer') }
-  override loadPostProcess(): void { return untranslated('WeaponBonusUpgrade::loadPostProcess') }
-  override upgradeImplementation(): void { return untranslated('WeaponBonusUpgrade::upgradeImplementation') }
-  override isSubObjectsUpgrade(): boolean { return untranslated('WeaponBonusUpgrade::isSubObjectsUpgrade') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new WeaponBonusUpgrade(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override upgradeImplementation(): void {
+    // Very simple; just need to flag the Object as having the player upgrade, and the WeaponSet chooser
+    // will do the work of picking the right one from ini.  This comment is as long as the code.
+    const obj = this.getObject()!
+    obj.setWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_PLAYER_UPGRADE)
+  }
+
+  override isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
