@@ -1,0 +1,256 @@
+// What a player and the relay say to each other. docs/multiplayer.md says how a game over the relay works.
+//
+// Three streams of bytes run between them: letters from the player, letters from the relay, and the frames of the game. A stream is a row of blocks, each with its length in front: a block is one letter, or one
+// frame with its entries (an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
+// twice or late, and after a new connection both go on where they were.
+
+import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, short, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import type { FrameEntry } from './line.ts'
+
+/** Both sides have to have the same. It goes up with each change of anything in this file. */
+export const PROTOCOL = 1
+
+export const FRAMES_PER_SECOND = 30
+export const SLOTS = 8
+/** The places 0 to 7 are the slots of the game. From 8 on sit those who watch. */
+export const PLACES = 32
+/** The mask of `chat`: slot 0 is 1, slot 1 is 2, and so on. */
+export const TO_WATCHERS = 1 << SLOTS
+export const TO_ALL = TO_WATCHERS * 2 - 1
+
+export const MOST = {
+  /** Orders name each unit that was selected, so in a large battle they are long. */
+  order: 0x8000,
+  chat: 1000,
+  name: 60,
+  value: 500,
+  values: 40,
+  file: 8 << 20,
+  piece: 0x4000,
+  /** One block of a stream of letters. */
+  letter: 0xFFFF,
+  /** One piece of a stream in a packet. */
+  packet: 0x10000,
+} as const
+
+/** What the players have chosen, or what their machines say of themselves. The relay does not understand it. */
+export type Values = Map<string, string>
+
+/** How long the others wait. The relay does understand these. */
+export interface Rules {
+  /** Seconds that a player may be behind before the clock stands still for him. */
+  wait: number
+  /** Seconds that those who watch are behind the game. */
+  watch: number
+  /** Seconds after which a player who is gone, and without whom the others went on, is out for good. 0: never. */
+  out: number
+}
+export const RULES: Rules = { wait: 4, watch: 0, out: 600 }
+
+export interface Seat {
+  place: number
+  kind: 'open' | 'closed' | 'player' | 'computer'
+  name: string
+  /** Has a connection now. */
+  isHere: boolean
+  isReady: boolean
+  /** The map, in percent. */
+  loaded: number
+  /** Has left the running game for good. */
+  isOut: boolean
+  /** Nobody waits for him: the others went on without him, and he has not caught up yet. */
+  isLetGo: boolean
+  asksPause: boolean
+  /** A mask of the slots without whom he wants to go on. */
+  without: number
+  /** Milliseconds from an order to its frame, as he measures it. */
+  delay: number
+  values: Values
+}
+export interface Held {
+  reason: 'behind' | 'gone' | 'pause'
+  /** A mask of the slots for whom the clock stands still. With a pause those who have not asked to go on. */
+  slots: number
+}
+/** Everything about a room that everybody in it knows. */
+export interface Room {
+  code: string
+  /** The place of the reader of this. */
+  me: number
+  /** The place of whoever may change the game's values, the computer players and the slots, and start. */
+  host: number
+  phase: 'room' | 'loading' | 'playing'
+  /** The games of a room are counted from 1. 0: none has begun yet. */
+  game: number
+  seed: number
+  held: Held | null
+  rules: Rules
+  /** The game's. */
+  values: Values
+  /** The eight slots, and behind them those who watch. */
+  seats: Seat[]
+}
+
+const name = text(MOST.name * 4)
+const value = text(MOST.value * 4)
+const values: Field<Values> = (() => {
+  const pairs = list(record({ name, value }), MOST.values)
+  return {
+    write: (to, map) => pairs.write(to, [...map].map(([name, value]) => ({ name, value }))),
+    read: from => new Map(pairs.read(from).map(({ name, value }) => [name, value])),
+  }
+})()
+const place = upTo(PLACES - 1)
+const slot = upTo(SLOTS - 1)
+const percent = upTo(100)
+const seconds = upTo(3600)
+const rules: Field<Rules> = record({ wait: seconds, watch: seconds, out: seconds })
+const seat: Field<Seat> = record({
+  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, asksPause: flag, without: uint, delay: uint, values,
+})
+const orNull = <T>(of: Field<T>): Field<T | null> => ({
+  write(to, value) {
+    flag.write(to, value !== null)
+    if (value !== null) of.write(to, value)
+  },
+  read: from => flag.read(from) ? of.read(from) : null,
+})
+const room: Field<Room> = record({
+  code: name, me: place, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), rules, values, seats: list(seat, PLACES),
+})
+
+/** From a player to the relay. What he may not do, or what comes too late, changes nothing. */
+export const upLetter = message({
+  /** Goes into the frame that is open. */
+  order: { bytes: blob(MOST.order) },
+  /** The map, in percent. The clock begins when all players have said 100. */
+  loaded: { game: uint, percent },
+  /** The checksum of the state after a frame. */
+  sum: { game: uint, frame: uint, sum: word },
+  /** `to` is a mask of slots, TO_WATCHERS and TO_ALL. */
+  chat: { to: upTo(TO_ALL), text: text(MOST.chat * 4) },
+  rename: { name },
+  /**
+   * A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host.
+   * A choice takes the ready marks back. So does a sole one, and it is refused when another slot has the same (a colour, a place on the map). A fact is what a player's machine says of itself, and leaves the marks.
+   */
+  set: { place: upTo(PLACES), name, value, as: oneOf('choice', 'sole', 'fact') },
+  /** By the host. */
+  rules: { rules },
+  /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
+  move: { from: place, to: place },
+  /** What an empty slot is, or a computer's, by the host. */
+  slot: { slot, kind: oneOf('open', 'closed', 'computer') },
+  /** Sends somebody away, by the host. */
+  remove: { place },
+  ready: { is: flag },
+  /** By the host, when all players are ready. */
+  start: {},
+  /** Out of the running game for good. He stays in the room. */
+  leave: { game: uint },
+  /** The clock stands still when all players ask for it, and goes on when all have taken it back. */
+  pause: { is: flag },
+  /** Go on without this slot. It happens when more than half of the others want it. */
+  without: { slot, is: flag },
+  /** Asks for a file that somebody in the room has. */
+  want: { name },
+  /** A file, as an answer to 'wanted'. Its pieces follow. */
+  file: { name, size: upTo(MOST.file) },
+  piece: { bytes: blob(MOST.piece) },
+  /** Out of the room. The place is free. */
+  bye: {},
+})
+/** The place in `set` for the game's own values. */
+export const GAME = PLACES
+
+/** From the relay to a player. */
+export const downLetter = message({
+  /** Comes first, and again after each change. */
+  room: { room },
+  chat: { place, name, text: text(MOST.chat * 4) },
+  /** In this frame the states are no longer the same. */
+  differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
+  /** Somebody lacks this file: whoever has it sends it. */
+  wanted: { name },
+  file: { name, size: upTo(MOST.file) },
+  piece: { bytes: blob(MOST.piece) },
+})
+export type UpLetter = ValueOf<typeof upLetter>
+export type DownLetter = ValueOf<typeof downLetter>
+
+/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy'. */
+export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed'] as const
+export type Closed = (typeof CLOSED)[number]
+
+export class OtherProtocol extends Error {}
+const protocol: Field<number> = {
+  write: uint.write,
+  read(from) {
+    if (uint.read(from) !== PROTOCOL) throw new OtherProtocol()
+    return PROTOCOL
+  },
+}
+/** `at` is the place of the first byte in the stream. */
+const piece = record({ at: uint, bytes: blob(MOST.packet) })
+
+/** Who I am. Stands in each packet until the relay has answered on this connection. */
+export const hello = record({
+  protocol,
+  /** Empty: make a room. */
+  code: name,
+  /** 16 random bytes that the player makes and keeps. Whoever comes with them is this player, also from another page. */
+  token: exactly(16),
+  /** Another number each time the page is loaded. With the same one the streams go on, with another one they begin anew. */
+  life: word,
+  name,
+})
+
+/** From a player to the relay. */
+export const upPacket = parts({
+  hello,
+  /** Comes back at once as `pong`. */
+  ping: uint,
+  /** So many bytes of the relay's letters are here. */
+  confirmed: uint,
+  /** So many bytes of this game's frames are here, so many frames have run, and so many are due that have not run. */
+  frames: record({ game: uint, confirmed: uint, ran: uint, behind: uint }),
+  letters: piece,
+})
+/** From the relay to a player. */
+export const downPacket = parts({
+  closed: oneOf(...CLOSED),
+  pong: uint,
+  confirmed: uint,
+  letters: piece,
+  frames: record({
+    game: uint,
+    /** So many frames are closed for the reader, */
+    closed: uint,
+    /** at this moment: milliseconds of the relay's clock, the last sixteen bits. */
+    stamp: short,
+    /** The clock's speed in percent. */
+    speed: upTo(100),
+    piece,
+  }),
+})
+export type UpPacket = ValueOf<typeof upPacket>
+export type DownPacket = ValueOf<typeof downPacket>
+
+const order = blob(MOST.order)
+/** The entries of one frame, without the length in front. */
+export const frameEntries: Field<readonly FrameEntry[]> = {
+  write(to, entries) {
+    for (const entry of entries) {
+      to.byte('bytes' in entry ? entry.slot : entry.slot | 0x80)
+      if ('bytes' in entry) order.write(to, entry.bytes)
+    }
+  },
+  read(from) {
+    const entries: FrameEntry[] = []
+    while (!from.isAtEnd) {
+      const head = from.byte()
+      entries.push(head & 0x80 ? { slot: head & 0x7F, change: 'left' } : { slot: head, bytes: order.read(from) })
+    }
+    return entries
+  },
+}
