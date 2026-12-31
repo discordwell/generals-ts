@@ -34,15 +34,14 @@ for (const name of names) {
   isGood = check(made) && isGood
   if (values.picture) {
     mkdirSync(values.picture, { recursive: true })
-    const { size, pixels } = draw(made, 1200)
-    writeFileSync(join(values.picture, `${name}.png`), writePng({ width: size, height: size, rgb: pixels }))
+    writeFileSync(join(values.picture, `${name}.png`), writePng(draw(made, 1200)))
   }
   if (!values.check) {
-    const folder = join(values.to, plan.name), file = writeMap(made.file)
+    const folder = join(values.to, plan.name), file = writeMap(made)
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, `${plan.name}.map`), file)
     writeFileSync(join(folder, `${plan.name}.tga`), writeTga(draw(made, 128)))
-    writeFileSync(join(folder, 'MapCache.ini'), writeCache(made, file))
+    writeFileSync(join(folder, 'MapCache.ini'), writeCache(plan.name, made, file))
     console.log(`${file.length} bytes`)
   }
   console.log(`${((performance.now() - start) / 1000).toFixed(1)} s`)

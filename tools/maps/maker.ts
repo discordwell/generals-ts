@@ -27,7 +27,7 @@ export interface MapPlan {
   build(map: Maker): void
 }
 
-export interface Start { number: number; at: Point; front: Point; turn: number }
+interface Start { number: number; at: Point; front: Point }
 
 /** What a corner is needed for, so that no tree grows there. */
 const Taken = { Way: 1, House: 2, Base: 4, Wet: 8 } as const
@@ -203,7 +203,7 @@ export class Maker {
       if (d < radius * 0.85) this.taken[k]! |= Taken.Base
       if (d < 13 * (1 + 0.5 * warp[k]!)) this.painted.set(k, 'worn')
     })
-    this.turns.forEach((turn, n) => this.starts.push({ number: numbers[n]!, at: turned(turn, at), front: turned(turn, front), turn: n }))
+    this.turns.forEach((turn, n) => this.starts.push({ number: numbers[n]!, at: turned(turn, at), front: turned(turn, front) }))
     const way = angleTo(at, front)
     this.supply(ahead(at, way + 2.5, 32))
     this.supply(ahead(at, way - 1.9, 50))
@@ -366,7 +366,4 @@ export class Maker {
   area(name: string, points: readonly Point[]): void {
     this.areas.push({ name, isWater: false, points: points.map(p => [...this.units(p), 0] as const) })
   }
-
-  /** A place that lies between two others. */
-  static between = between
 }

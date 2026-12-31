@@ -16,7 +16,7 @@ export const plan: MapPlan = {
     map.hill([80, 175], 34, 12)
     map.hill([175, 80], 34, 12)
 
-    map.range([[232, 232], [300, 300], [440, 440]], { width: 24 })
+    map.range([[220, 220], [300, 300], [440, 440]], { width: 24 })
     map.range([[252, 122], [310, 131], [460, 142]], { width: 17, height: 90 })
     map.range([[122, 252], [131, 310], [142, 460]], { width: 17, height: 90 })
     map.plateau([[150, 176], [178, 146], [212, 172], [172, 214]])
@@ -42,9 +42,9 @@ export const plan: MapPlan = {
     map.road([[66, 290], [66, 250], [60, 222]])
 
     map.tech('TechOilRefinery', [0, 0], 0)
-    map.tech('TechArtilleryPlatform', [180, 182])
-    map.tech('TechHospital', [60, 128])
-    map.oil([128, 60])
+    map.tech('TechHospital', [180, 182])
+    map.tech('TechArtilleryPlatform', [60, 128])
+    map.tech('TechArtilleryPlatform', [128, 60])
     map.supply([205, 24])
     map.supply([24, 205])
     map.piles([172, 160], 6)

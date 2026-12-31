@@ -4,8 +4,8 @@
 /** Of TileData.h. */
 const INVERTED_MASK = 1, FLIPPED_MASK = 2
 
-/** The name of a texture as Terrain.ini of the game has it, and how many tiles of 64 pixels its picture is wide: 2, 4, 6 or 10. */
-export interface Texture { name: string; tiles: number }
+/** The name of a texture as Terrain.ini of the game has it, how many tiles of 64 pixels its picture is wide (1, 2, 4, 6 or 10), and a colour for the small picture of the map. */
+export interface Texture { name: string; tiles: number; colour?: readonly [number, number, number] }
 
 export interface Blend { tile: number; shape: Shape }
 interface Shape { horiz: number; vert: number; right: number; left: number; inverted: number; long: number }

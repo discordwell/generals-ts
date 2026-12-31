@@ -5,12 +5,13 @@ import { Dict } from '../../src/engine/dict.ts'
 import { G } from '../../src/engine/globals.ts'
 import { NAMEKEY, NameKeyGenerator } from '../../src/engine/namekeygenerator.ts'
 import { CompressionManager, CompressionType } from '../../src/formats/compression.ts'
+import type { Point } from './shape.ts'
 import { type Texture, layTiles } from './tiles.ts'
 
 /** A whole number, a text of single bytes, yes or no, a text of Unicode, or a number with a fraction. */
 export type Value = string | number | boolean | { text: string } | { real: number }
 
-/** Something on the map: a thing by its name in the game's files, the end of a road, or a way point. The place is in the game's own units. */
+/** Something on the map: a thing by its name in the game's files, the end of a road, or a way point. Its place is in the game's units, ten for a cell, from the lower left corner of what is played on. */
 export interface MapThing { name: string; x: number; y: number; angle: number; flags: number; properties: Record<string, Value> }
 
 export interface MapArea { name: string; points: readonly (readonly [x: number, y: number, z: number])[]; isWater: boolean }
@@ -18,6 +19,9 @@ export interface MapArea { name: string; points: readonly (readonly [x: number, 
 /** Colours from 0 to 1, and the way the light goes. */
 export interface Light { ambient: readonly [number, number, number]; diffuse: readonly [number, number, number]; towards: readonly [number, number, number] }
 export interface Lights { ground: readonly [Light, Light, Light]; things: readonly [Light, Light, Light] }
+
+/** Where a player begins. `front` is what the base looks at: the way there is the one that enemies come along. Both in the game's units. */
+export interface MapStart { number: number; at: Point; front: Point }
 
 export interface MapFile {
   /** Corners in a row and in a column, and cells of the border. */
@@ -30,6 +34,7 @@ export interface MapFile {
   textures: readonly Texture[]
   things: readonly MapThing[]
   areas: readonly MapArea[]
+  starts: readonly MapStart[]
   /** Pairs of way points, from the first to the second. */
   links: readonly (readonly [from: number, to: number])[]
   world: Record<string, Value>
