@@ -5,9 +5,9 @@
 
 import { build } from 'esbuild'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { origin, type Origin, writeDist } from './page.ts'
@@ -15,8 +15,9 @@ import { tryPage } from './relay/trial.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const folder = join(root, 'build/host')
-/** The commit from which the folder was built, when it has passed. */
-const CHECKED = join(root, 'build/host-checked')
+/** Which commit has passed, and the files that were made of it: where the folder was built on another machine those of an earlier one may still lie here. */
+interface Checked { commit: string; files: string[] }
+const CHECKED = join(root, 'build/host.json')
 const BRANCH = 'download'
 
 function run(program: string, words: string[], more: { env?: NodeJS.ProcessEnv; isShown?: boolean } = {}): string {
@@ -60,13 +61,13 @@ async function tryOut(): Promise<void> {
 }
 
 function publish(): void {
-  const commit = existsSync(CHECKED) ? readFileSync(CHECKED, 'utf8') : ''
-  if (commit === '' || !existsSync(folder)) throw new Error('node tools/host.ts build comes first')
+  const { commit, files } = existsSync(CHECKED) ? JSON.parse(readFileSync(CHECKED, 'utf8')) as Checked : { commit: '', files: [] }
+  if (commit === '') throw new Error('node tools/host.ts build comes first')
   git('fetch', '--quiet', 'origin', 'main')
   git('merge-base', '--is-ancestor', commit, 'FETCH_HEAD')
   const index = join(tmpdir(), `host-${process.pid}`)
   const into = (...words: string[]): string => run('git', [`--work-tree=${folder}`, ...words], { env: { GIT_INDEX_FILE: index } })
-  into('add', '--all', '--force', '.')
+  into('add', '--force', '--', ...files)
   const tree = into('write-tree')
   rmSync(index)
   // Without a parent, so that the repository does not grow.
@@ -86,8 +87,9 @@ if (command === 'build') {
     run('pnpm', ['test'], { isShown: true })
   }
   await write(from)
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => relative(folder, join(parentPath, name)))
   await tryOut()
-  if (isChecked) writeFileSync(CHECKED, from.commit)
+  if (isChecked) writeFileSync(CHECKED, JSON.stringify({ commit: from.commit, files } satisfies Checked))
   process.exit()
 } else if (command === 'publish') publish()
 else throw new Error('usage: node tools/host.ts build [--unchecked] | publish')
