@@ -1,6 +1,7 @@
 // The file with which a player hands over a fault: all that is needed to play the game again up to where it stood. One JSON, compressed with gzip.
 // A round is one call of GameLogic::update. While a script holds the time, rounds pass and the frame stays.
 
+import { GAME_SHELL } from '../../engine/enums.ts'
 import { RandomValue } from '../../engine/randomvalue.ts'
 import type { Settings } from './settings.ts'
 
@@ -97,21 +98,35 @@ export interface Log {
 /** Goes up when what is in the file changes. */
 export const FORM = 2
 
-export interface FaultFile {
-  form: typeof FORM
+/** What the page gets every few seconds. */
+export interface Piece {
+  orders: Order[]
+  answers: Answer[]
+  sums: Sum[]
+  thefts: Theft[]
+  seeds: Uint32Array
+  end: Standing
+}
+
+/** What does not change while the game runs. */
+export interface About {
   /** The commit of the program. */
   program: string
-  /** By which way it came: the key, the link, after an error, or while nothing answered. */
-  reason: 'key' | 'link' | 'error' | 'silence'
-  time: string
   isGenerals: boolean
-  error: { message: string; details: string } | null
-  /** Errors and warnings of the page and the worker. */
-  said: string[]
   /** `memory` is what the computer has, in GB, and `heap` what the page's own thread takes, in bytes: no browser says it of a worker. */
   browser: { name: string; language: string; processors: number; memory: number | null; heap: number | null; ratio: number; settings: Settings }
   /** They say which version the player has. */
   archives: { name: string; size: number; time: string }[]
+}
+
+export interface FaultFile extends About {
+  form: typeof FORM
+  /** By which way it came: the key, the link, after an error, while nothing answered, or at the next visit after the whole page had gone. */
+  reason: 'key' | 'link' | 'error' | 'silence' | 'lost'
+  time: string
+  error: { message: string; details: string } | null
+  /** Errors and warnings of the page and the worker. */
+  said: string[]
   details: Details | null
   /** All games since the page began, also the battle behind the menu. The last is the one that ran. */
   games: Log[]
@@ -133,8 +148,66 @@ export function toBase64(bytes: Uint8Array): string {
 }
 export const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), c => c.charCodeAt(0))
 
-/** Errors and warnings of this thread. */
-export function listen(say: (text: string) => void): void {
+/** All that the worker tells while the game runs, by the kinds of its messages. */
+export class Told {
+  readonly said: string[] = []
+  readonly games: (Omit<Log, 'seeds'> & { seeds: Uint8Array<ArrayBuffer>[] })[] = []
+  details: Details | null = null
+  about: About | null = null
+  /** By which the page knows this game again. */
+  visit = ''
+
+  readonly take = {
+    'fault about': (about: About) => void (this.about = about),
+    'fault visit': (visit: string) => void (this.visit = visit),
+    /** The last hundred. */
+    'fault said': (text: string) => {
+      const last = this.said.at(-1)
+      if (last?.slice(last.indexOf(' ')) !== text.slice(text.indexOf(' ')) && this.said.push(text) > 100) this.said.shift()
+    },
+    'fault begin': (begin: Beginning) => void this.games.push({ begin, orders: [], answers: [], sums: [], thefts: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }),
+    'fault seeds': (seeds: Seeds) => void (this.games.at(-1)!.begin.seeds = seeds),
+    'fault piece': ({ orders, answers, sums, thefts, seeds, end }: Piece) => {
+      const game = this.games.at(-1)
+      if (game === undefined) return
+      game.orders.push(...orders)
+      game.answers.push(...answers)
+      game.sums.push(...sums)
+      game.thefts.push(...thefts)
+      if (seeds.length > 0) game.seeds.push(new Uint8Array(seeds.buffer as ArrayBuffer))
+      game.end = end
+    },
+    'fault details': (details: Details) => void (this.details = details),
+  }
+
+  async file(reason: FaultFile['reason'], time: Date, error: FaultFile['error'], picture: Blob | null): Promise<Blob> {
+    const file: FaultFile = {
+      form: FORM, ...this.about!, reason, time: time.toISOString(), error, said: this.said, details: this.details,
+      games: await Promise.all(this.games.map(async game => ({ ...game, seeds: toBase64(new Uint8Array(await new Blob(game.seeds).arrayBuffer())) }))),
+      picture: picture === null ? '' : toBase64(new Uint8Array(await picture.arrayBuffer())),
+    }
+    return new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+  }
+}
+
+/** A line of the journal: a message to the page. */
+export const toLine = (kind: string, data: unknown): string =>
+  `${JSON.stringify([kind, data], (_, value: unknown) => (value instanceof Uint32Array ? { base64: toBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) } : value))}\n`
+
+/** Null when no game was running. The last line may be cut off. */
+export function readJournal(text: string): Told | null {
+  const told = new Told()
+  for (const line of text.split('\n').slice(0, -1)) {
+    const [kind, data] = JSON.parse(line, (_, value: { base64?: string } | null) => (value?.base64 === undefined ? value : new Uint32Array(fromBase64(value.base64).buffer))) as [keyof Told['take'], never]
+    told.take[kind]?.(data)
+  }
+  const last = told.games.at(-1)
+  return told.about === null || last === undefined || last.begin.mode === GAME_SHELL ? null : told
+}
+
+/** Errors and warnings of this thread, each behind its time. */
+export function listen(tell: (text: string) => void): void {
+  const say = (text: string): void => tell(`${new Date().toISOString().slice(11, 19)} ${text}`)
   const textOf = (value: unknown): string => (value instanceof Error ? (value.stack ?? String(value)) : typeof value === 'object' ? JSON.stringify(value) : String(value))
   for (const kind of ['error', 'warn'] as const) {
     const usual = console[kind]

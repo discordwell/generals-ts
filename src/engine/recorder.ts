@@ -34,7 +34,7 @@ const framesOffset = endTimeOffset + 4
 /** The -1 of m_nextFrame, which is unsigned. */
 const NO_FRAME = 0xffffffff
 
-// The C++ opens its files with fopen(). Here they come from TheFileSystem, as in the reference. File writes through, so the C++'s fflush() is left out.
+// The C++ opens its files with fopen(). Here they come from TheFileSystem, as in the reference.
 const bytes = new Uint8Array(4)
 const view = new DataView(bytes.buffer)
 
@@ -281,6 +281,7 @@ export class RecorderClass extends SubsystemInterface {
 
   /** Update function for recording a game. Basically all the pertinent logic commands for this frame are written out to a file. */
   updateRecord(): void {
+    let needFlush = false
     let msg = G.TheCommandList!.getFirstMessage()
     while (msg !== null) {
       if (
@@ -309,11 +310,13 @@ export class RecorderClass extends SubsystemInterface {
           if (msg.getType() > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && msg.getType() < GameMessage_Type.MSG_END_NETWORK_MESSAGES) {
             // Only write the important messages to the file.
             this.writeToFile(msg)
+            needFlush = true
           }
         }
       }
       msg = msg.next()
     }
+    if (needFlush) this.m_file?.flush()
   }
 
   /**

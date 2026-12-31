@@ -5,13 +5,14 @@ import { attachDesktop, saveFile } from '../desktop-page.ts'
 import { attachInput, type Input } from '../input-page.ts'
 import { linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
+import { openStorage, takeOver } from '../storage.ts'
 import { watchClock } from './clock.ts'
-import { watchFaults } from './fault.ts'
+import { button, offerLost, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { findMaps, keepMaps, ownMaps, removeMaps } from './maps.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
-import type { Start } from './worker.ts'
+import type { Lost, Start } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -198,6 +199,17 @@ function play(more: Partial<Start> = {}): void {
     screen.transferFromImageBitmap(picture)
     clock.count()
   })
+  link.on<Lost>('lost', ({ name, hasStorage, reason }) => {
+    const leaf = name.slice(name.lastIndexOf('\\') + 1)
+    const isSaved = /\.sav$/i.test(leaf)
+    if (!isSaved && !/\.rep$/i.test(leaf)) return
+    const why = !hasStorage ? 'This browser keeps no files for this page' : reason.startsWith('QuotaExceededError') ? 'The browser has no more room' : 'The browser could not write it'
+    const act = button(`Save ${leaf} to your disk`, () => {
+      link.send('take out', name)
+      faults.show('')
+    })
+    faults.show(`${why}: the ${isSaved ? 'saved game' : 'recording'} is gone when you close this page.`, act)
+  })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
   link.on<string>('unable', message => end(message, ''))
   link.on('quit', () => end('Until next time.', ''))
@@ -296,4 +308,10 @@ async function playFromServer(): Promise<boolean> {
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
+void (async () => {
+  const storage = await openStorage()
+  if (storage === null) return void (element('nothingKept').hidden = false)
+  const journal = await takeOver(storage)
+  if (journal) await offerLost(storage, journal, note)
+})().catch(console.warn)
 if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()

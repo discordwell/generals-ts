@@ -39,6 +39,7 @@ export interface LocalFileHandle {
   _read(buffer: Uint8Array, bytes: number): number
   _write(buffer: Uint8Array, bytes: number): number
   _lseek(pos: number, origin: number): number
+  _flush(): void
   _close(): void
 }
 
@@ -50,6 +51,8 @@ class StoredFile implements LocalFileHandle {
   declare length: number
   position = 0
   written = false
+  /** From here on it has changed since the last _flush(). */
+  changed = Infinity
 
   constructor(name: string, flags: number, data: Uint8Array) {
     this.name = name
@@ -77,6 +80,7 @@ class StoredFile implements LocalFileHandle {
       this.written = true
     }
     for (let i = 0; i < bytes; ++i) this.data[this.position + i] = buffer[i]!
+    this.changed = Math.min(this.changed, this.position)
     this.position = end
     this.length = Math.max(this.length, end)
     return bytes
@@ -87,6 +91,11 @@ class StoredFile implements LocalFileHandle {
     if (position < 0) return -1
     this.position = position
     return position
+  }
+
+  _flush(): void {
+    if (this.changed < this.length) XferDisk.files.grow(this.name, this.data.subarray(0, this.length), this.changed)
+    this.changed = Infinity
   }
 
   _close(): void {
@@ -204,6 +213,11 @@ export class LocalFile extends File {
     }
 
     return this.m_handle === null ? -1 : this.m_handle._lseek(pos, lmode)
+  }
+
+  override flush(): boolean {
+    this.m_handle?._flush()
+    return this.m_handle !== null
   }
 
   // The loops below end at the end of the file (0). An error (-1) ends them too, as in the reference; Electronic Arts' code would go round for ever.

@@ -88,7 +88,7 @@ export function _access(path: string, _mode: 0): 0 | -1 {
 /** What the C++ asks _stat() for. */
 export function isDirectory(path: string): boolean {
   const stored = XferDisk.files.entries.get(pathKey(path))
-  return stored ? stored.content === null : (findNode(pathKey(path))?.entry.isDirectory ?? false)
+  return stored ? stored.size === null : (findNode(pathKey(path))?.entry.isDirectory ?? false)
 }
 
 export function CreateDirectory(path: string): boolean {
@@ -103,7 +103,7 @@ export const lastErrorText = (): string => lastError
 
 /** What lies in the player's folders stays: only a file that the game has written can go. */
 export function DeleteFile(path: string): boolean {
-  if (XferDisk.files.get(path)) return XferDisk.files.delete(path)
+  if (XferDisk.files.has(path)) return XferDisk.files.delete(path)
   lastError = findNode(pathKey(path)) ? 'Access is denied.' : 'The system cannot find the file specified.'
   return false
 }
@@ -161,10 +161,10 @@ export function findFiles(search: string): DiskEntry[] {
   const found = new Map<string, DiskEntry>()
 
   for (const [key, node] of findNode(directory)?.children() ?? []) found.set(key, node.entry)
-  for (const [path, { name, content, time }] of XferDisk.files.entries) {
+  for (const [path, { name, size, time }] of XferDisk.files.entries) {
     const key = leafName(path)
     // A name that is there already keeps its upper and lower case.
-    if (parentPath(path) === directory) found.set(key, { name: found.get(key)?.name ?? leafName(name), isDirectory: content === null, size: content?.length ?? 0, time })
+    if (parentPath(path) === directory) found.set(key, { name: found.get(key)?.name ?? leafName(name), isDirectory: size === null, size: size ?? 0, time })
   }
 
   const matches = matcher(pattern)
@@ -199,6 +199,8 @@ class DiskFile implements LocalFileHandle {
     return position
   }
 
+  _flush(): void {}
+
   _close(): void {}
 }
 
@@ -206,7 +208,7 @@ const openStored = LocalDisk._open
 
 LocalDisk._open = (filename, flags) => {
   if (isDirectory(filename)) return null
-  const node = XferDisk.files.get(filename) ? null : findNode(pathKey(filename))
+  const node = XferDisk.files.has(filename) ? null : findNode(pathKey(filename))
   if (node && !(flags & (_O_WRONLY | _O_RDWR))) return new DiskFile(node)
   // The game writes into its own copy.
   if (node) XferDisk.files.set(filename, readWholeFile(filename)!)

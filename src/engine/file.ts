@@ -70,6 +70,8 @@ export abstract class File {
   abstract write(buffer: Uint8Array | null, bytes: number): number
   /** Returns the new position from the start of the file, -1 if an error occured. */
   abstract seek(bytes: number, mode?: File_seekMode): number
+  /** flush data to disk */
+  abstract flush(): boolean
   /** reads until it reaches a new-line character */
   abstract nextLine(buf?: Ref<string> | null, bufSize?: number): void
   abstract scanInt(newInt: Ref<number>): boolean

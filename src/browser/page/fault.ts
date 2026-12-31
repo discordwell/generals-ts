@@ -1,9 +1,11 @@
 // A fault that the player hands over without a word: one key or a link saves everything that is needed to play the game again, as one file on the player's own disk. tools/fault.ts plays it.
-// Nothing is sent anywhere. The worker tells what happens (faultlog.ts), and this thread keeps it, since it can still answer when the worker has stopped.
+// Nothing is sent anywhere. The worker tells what happens (faultlog.ts), and this thread keeps it, since it can still answer when the worker has stopped. For the case that the whole page goes the
+// worker writes it into the browser's storage as well, and the next visit offers it.
 
 import type { Link } from '../link.ts'
-import { type Beginning, type Details, ENDING, type FaultFile, FORM, listen, type Log, type Seeds, toBase64 } from './faultfile.ts'
-import type { Piece } from './faultlog.ts'
+import { saveFile } from '../desktop-page.ts'
+import type { Storage } from '../storage.ts'
+import { type About, ENDING, type FaultFile, listen, readJournal, Told } from './faultfile.ts'
 import { ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
 
@@ -15,27 +17,25 @@ const KEY = 'F10'
 /** So long nothing has come from the worker when the page says so. A map loads in less, and draws meanwhile. */
 const SILENCE = 15_000
 
-type Game = Omit<Log, 'seeds'> & { seeds: Uint32Array[] }
+/** In localStorage, with the name of a game that the player has left by closing the page. */
+const LEFT = 'generals-ts left '
 
 export interface Faults {
+  /** Says something in the corner, with a button behind it or not. */
+  show(message: string, act?: HTMLElement): void
   /** The game is over. With an error the button stands beside its message. */
   end(error: FaultFile['error'], beside: HTMLElement): void
 }
 
-const said: string[] = []
-/** The last hundred, each with the seconds since the page began. */
-function say(text: string): void {
-  if (said.at(-1)?.endsWith(text)) return
-  if (said.push(`${(performance.now() / 1000).toFixed(1)} ${text}`) > 100) said.shift()
-}
-listen(say)
+let told = new Told()
+listen(text => told.take['fault said'](text))
 
 const timeOf = (frame: number): string => {
   const seconds = Math.floor(frame / 30)
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(part => String(part).padStart(2, '0')).join(':')
 }
 
-function button(text: string, act: () => void): HTMLButtonElement {
+export function button(text: string, act: () => void): HTMLButtonElement {
   const element = document.createElement('button')
   element.type = 'button'
   element.textContent = text
@@ -43,34 +43,63 @@ function button(text: string, act: () => void): HTMLButtonElement {
   return element
 }
 
+const nameOf = (told: Told, time: Date): string =>
+  `generals-${time.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-frame-${told.games.at(-1)?.end.frame ?? 0}${ENDING}`
+
+/** Of the game before, when the whole page went away without a word: the browser or the computer has stopped, or the player has closed a page that did not answer. */
+export async function offerLost({ running }: Storage, journal: FileSystemFileHandle, beside: HTMLElement): Promise<void> {
+  const file = await journal.getFile()
+  const time = new Date(file.lastModified)
+  const lost = readJournal(await file.text())
+  const isLeft = lost !== null && localStorage.getItem(LEFT + lost.visit) !== null
+  for (const key of Object.keys(localStorage)) if (key.startsWith(LEFT)) localStorage.removeItem(key)
+  if (lost === null || isLeft) return running.removeEntry(journal.name)
+  const line = document.createElement('p')
+  line.id = 'offer'
+  const forget = (words: string): void => {
+    line.textContent = words
+    void running.removeEntry(journal.name).catch(console.warn)
+  }
+  const { frame } = lost.games.at(-1)!.end
+  line.append(
+    `Your game of ${time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} broke off after ${timeOf(frame)}. Was it a fault? `,
+    button('Save what is needed to repeat it', async () => {
+      const name = nameOf(lost, time)
+      saveFile(name, await lost.file('lost', time, null, null))
+      forget(`The file ${name} is on your disk now. Nothing was sent anywhere.`)
+    }),
+    ' ', button('Forget it', () => forget('')),
+  )
+  beside.after(line)
+}
+
 /** `more` stands in the corner beside the link. `onMenu` hears when the game's Escape menu opens and closes. */
 export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElement, start: Start, more: HTMLElement, onMenu: (isOpen: boolean) => void): Faults {
   document.querySelector('#offer')?.remove() // of the game before
-  const games: Game[] = []
-  let details: Details | null = null
+  const { said } = told // of the page
+  told = new Told()
+  told.said.push(...said)
   let error: FaultFile['error'] = null
   let hasEnded = false
   let hear: (() => void) | null = null
   let heard = performance.now()
 
-  worker.addEventListener('message', () => void (heard = performance.now()))
-  link.on('fault said', say)
-  link.on<Beginning>('fault begin', begin => void games.push({ begin, orders: [], answers: [], sums: [], thefts: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }))
-  link.on<Seeds>('fault seeds', seeds => void (games.at(-1)!.begin.seeds = seeds))
-  link.on<Piece>('fault piece', ({ orders, answers, sums, thefts, seeds, end }) => {
-    const game = games.at(-1)
-    if (game === undefined) return
-    game.orders.push(...orders)
-    game.answers.push(...answers)
-    game.sums.push(...sums)
-    game.thefts.push(...thefts)
-    if (seeds.length > 0) game.seeds.push(seeds)
-    game.end = end
-  })
-  link.on<Details>('fault details', now => {
-    details = now
+  const about: About = {
+    program: COMMIT, isGenerals: start.isGenerals ?? false,
+    browser: {
+      name: navigator.userAgent, language: navigator.language, processors: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null,
+      heap: (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null, ratio: devicePixelRatio, settings: { ...ORIGINAL, ...start.settings },
+    },
+    archives: [...start.zeroHour, ...start.generals].filter(({ path }) => /\.big$/i.test(path)).map(({ path, size, time }) => ({ name: path.split('/').at(-1)!, size, time: new Date(time).toISOString() })),
+  }
+  told.take['fault about'](about)
+  link.send('fault about', about)
+  for (const [kind, take] of Object.entries(told.take)) link.on(kind, take as (data: never) => void)
+  link.on<NonNullable<Told['details']>>('fault details', details => {
+    told.take['fault details'](details)
     hear?.()
   })
+  worker.addEventListener('message', () => void (heard = performance.now()))
 
   // The corner -------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -87,13 +116,13 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   let isMenuOpen = false
   let frame = 0
   let isSilent = false
-  let told: ReturnType<typeof setTimeout> | undefined
-  const show = (message = ''): void => {
-    clearTimeout(told)
-    words.textContent = message !== '' ? message : isSilent ? 'The game does not answer any more.' : `frame ${frame} · ${timeOf(frame)}`
+  let shown: ReturnType<typeof setTimeout> | undefined
+  const show = (message = '', act: HTMLElement | '' = ''): void => {
+    clearTimeout(shown)
+    words.replaceChildren(message !== '' ? message : isSilent ? 'The game does not answer any more.' : `frame ${frame} · ${timeOf(frame)}`, ' ', act)
     save.hidden = more.hidden = message !== ''
     corner.hidden = message === '' && !isMenuOpen && !isSilent
-    if (message !== '') told = setTimeout(show, 8000)
+    if (message !== '') shown = setTimeout(show, act === '' ? 8000 : 60_000)
   }
   link.on<number | null>('fault menu', now => {
     isMenuOpen = now !== null
@@ -106,7 +135,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     const is = !document.hidden && performance.now() - heard > SILENCE
     if (is === isSilent) return
     isSilent = is
-    if (is) say(`error: the worker has not answered for ${SILENCE / 1000} seconds`)
+    if (is) console.error(`The worker has not answered for ${SILENCE / 1000} seconds.`)
     show()
   }, 1000)
   document.addEventListener('visibilitychange', () => void (heard = performance.now()))
@@ -121,29 +150,15 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
       hear = null
     }
     const picture = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve))
-    const file: FaultFile = {
-      form: FORM, program: COMMIT, reason, time: new Date().toISOString(), isGenerals: start.isGenerals ?? false, error, said,
-      browser: {
-        name: navigator.userAgent, language: navigator.language, processors: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null,
-        heap: (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null, ratio: devicePixelRatio, settings: { ...ORIGINAL, ...start.settings },
-      },
-      archives: [...start.zeroHour, ...start.generals].filter(({ path }) => /\.big$/i.test(path)).map(({ path, size, time }) => ({ name: path.split('/').at(-1)!, size, time: new Date(time).toISOString() })),
-      details, games: await Promise.all(games.map(async game => ({ ...game, seeds: toBase64(new Uint8Array(await new Blob(game.seeds as BlobPart[]).arrayBuffer())) }))),
-      picture: picture === null ? '' : toBase64(new Uint8Array(await picture.arrayBuffer())),
-    }
-    return new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+    return told.file(reason, new Date(), error, picture)
   }
 
   /** Says the name of the file, or why there is none. */
   async function write(reason: FaultFile['reason']): Promise<string> {
     try {
-      const url = URL.createObjectURL(await collect(reason))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `generals-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-frame-${games.at(-1)?.end.frame ?? 0}${ENDING}`
-      anchor.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      return `The file ${anchor.download} is on your disk now. Nothing was sent anywhere.`
+      const name = nameOf(told, new Date())
+      saveFile(name, await collect(reason))
+      return `The file ${name} is on your disk now. Nothing was sent anywhere.`
     } catch (reason) {
       return `The file could not be written: ${reason instanceof Error ? reason.message : reason}`
     }
@@ -162,12 +177,20 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   }
   for (const kind of ['keydown', 'keyup'] as const) addEventListener(kind, keyDown, { capture: true })
 
+  // The journal in the browser's storage is for a page that went away without this. One that the player closes because nothing answers is meant too.
+  const visit = crypto.randomUUID?.() ?? ''
+  link.send('fault visit', visit)
+  const leave = (): void => void (isSilent || localStorage.setItem(LEFT + visit, ''))
+  addEventListener('pagehide', leave)
+
   return {
+    show,
     end(what, beside) {
       error = what
       hasEnded = true
       clearInterval(watch)
-      clearTimeout(told)
+      removeEventListener('pagehide', leave)
+      clearTimeout(shown)
       corner.remove()
       for (const kind of ['keydown', 'keyup'] as const) removeEventListener(kind, keyDown, { capture: true })
       if (error === null) return

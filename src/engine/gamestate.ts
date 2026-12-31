@@ -379,7 +379,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         const fullPath = this.getFilePathInSaveDirectory(filename)
 
         // if file does not exist we're all good
-        if (XferDisk.files.get(fullPath) === undefined) return filename
+        if (!XferDisk.files.has(fullPath)) return filename
 
         // test the text filename
         i++

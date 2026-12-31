@@ -25,11 +25,13 @@ export const parentPath = (path: string): string => path.slice(0, Math.max(0, pa
 export const isPathInDirectory = (testPath: string, basePath: string): boolean => startsWithNoCase(normalizePath(testPath), `${normalizePath(basePath)}\\`)
 
 export interface StoredEntry {
-  name: string
+  readonly name: string
+  /** `null` for a folder. It may be read only when it is asked for: `size` says as much for nothing. */
+  readonly content: Uint8Array | null
   /** `null` for a folder */
-  content: Uint8Array | null
+  readonly size: number | null
   /** When it was written, in milliseconds since 1970. */
-  time: number
+  readonly time: number
 }
 
 /** The files that the game writes: saved games, recordings, options. They are gone at the end. Whoever keeps them takes an heir of this class whose set() and delete() write them elsewhere too. */
@@ -41,16 +43,24 @@ export class StoredFiles {
     return this.entries.get(pathKey(name))?.content ?? undefined
   }
 
+  /** Is there such a file? A folder is none. */
+  has(name: string): boolean {
+    return (this.entries.get(pathKey(name))?.size ?? null) !== null
+  }
+
   set(name: string, content: Uint8Array): void {
     const key = pathKey(name)
     this.createDirectory(parentPath(normalizePath(name)))
-    this.entries.set(key, { name: this.entries.get(key)?.name ?? name, content, time: Clock.now().getTime() })
+    this.entries.set(key, { name: this.entries.get(key)?.name ?? name, content, size: content.length, time: Clock.now().getTime() })
   }
 
   /** The names of the files, each as it was written first. */
   keys(): string[] {
-    return [...this.entries.values()].filter(entry => entry.content).map(entry => entry.name)
+    return [...this.entries.values()].filter(entry => entry.size !== null).map(entry => entry.name)
   }
+
+  /** A file that is still written has changed from `from` on, and an fflush() of the C++ sends it to the disk. For whoever keeps the files; here it is there when it is closed. */
+  grow(_name: string, _content: Uint8Array, _from: number): void {}
 
   delete(name: string): boolean {
     return this.entries.delete(pathKey(name))
@@ -59,7 +69,7 @@ export class StoredFiles {
   /** Makes the folders above it too when they are missing. */
   createDirectory(path: string): void {
     for (let name = normalizePath(path); name !== '' && !this.entries.has(toLower(name)); name = parentPath(name)) {
-      this.entries.set(toLower(name), { name, content: null, time: Clock.now().getTime() })
+      this.entries.set(toLower(name), { name, content: null, size: null, time: Clock.now().getTime() })
     }
   }
 }

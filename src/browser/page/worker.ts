@@ -7,13 +7,14 @@ import {
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
-import { startDesktop } from '../desktop.ts'
+import { saveOut, startDesktop } from '../desktop.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
+import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { applyComfort } from './comfort.ts'
@@ -46,6 +47,13 @@ export interface Start {
   pictures?: number
 }
 
+/** A file that the browser does not keep. */
+export interface Lost {
+  name: string
+  hasStorage: boolean
+  reason: string
+}
+
 export interface Times {
   /** The whole start of the engine, and since the start of the page. */
   ready: number
@@ -67,6 +75,17 @@ let engine: Win32GameEngine | null = null
 let canvas: OffscreenCanvas
 const kept = new KeptFiles()
 const faults = keepFaultLog(link, times.frames, () => canvas)
+let journal: RunningFile | null = null
+
+kept.onLost = (name, reason) => link.send('lost', { name, hasStorage: kept.storage !== null, reason: String(reason) } satisfies Lost)
+/** What could not be kept is still in memory. */
+link.on<string>('take out', name => saveOut(link, name, kept.get(name)!))
+
+/** The page takes the worker away when it hears that the game has ended, and with it what is not in the storage yet. */
+async function settled(): Promise<void> {
+  await kept.settled()
+  if (journal && kept.storage) await journal.discard(kept.storage).catch(console.warn)
+}
 
 const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
 
@@ -93,6 +112,8 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   const began = performance.now()
   await kept.open()
   XferDisk.files = kept
+  journal = kept.storage && await RunningFile.open(kept.storage, kept.tab, JOURNAL).catch(() => null)
+  faults.journal(journal)
   ;({ width, height } = chosenResolution(kept, isGenerals) ?? { width, height })
   startDesktop(link)
   startBink(link)
@@ -221,7 +242,7 @@ function frame(): boolean {
   faults.round()
   if (running.getQuitting()) {
     engine = null
-    void kept.settled().then(() => link.send('quit'))
+    void settled().then(() => link.send('quit'))
   }
   return true
 }
@@ -250,8 +271,7 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   faults.failed()
-  // The page takes the worker away when it hears of it, and with it what is not in the storage yet.
-  void kept.settled().then(() => link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' }))
+  void settled().then(() => link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' }))
 }
 
 startInput(link)
@@ -268,9 +288,13 @@ if (DEVELOPMENT) {
 /** Before a game: what the player adds to the storage. */
 link.on<OwnFile[]>('keep', async files => {
   try {
-    if (!(await kept.open())) throw new Error('this browser keeps no files for this page')
+    await kept.open()
+    if (kept.storage === null) throw new Error('this browser keeps no files for this page')
+    const lost: unknown[] = []
+    kept.onLost = (_, reason) => void lost.push(reason)
     for (const { path, source } of files) kept.set(path, new Uint8Array(await source.arrayBuffer()))
     await kept.settled()
+    if (lost.length > 0) throw lost[0]
     link.send('kept', null)
   } catch (error) {
     link.send('kept', error instanceof Error ? error.message : String(error))

@@ -2,18 +2,9 @@
 
 import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
-import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64 } from './faultfile.ts'
+import type { RunningFile } from '../storage.ts'
+import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
 import { behindReset, Trail } from './faulttrail.ts'
-
-/** What the page gets every few seconds. */
-export interface Piece {
-  orders: Order[]
-  answers: Answer[]
-  sums: Sum[]
-  thefts: Theft[]
-  seeds: Uint32Array
-  end: Standing
-}
 
 /** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
 const AT_ONCE = 90
@@ -28,6 +19,8 @@ function graphicsOf(canvas: OffscreenCanvas | undefined): string {
 }
 
 export interface FaultLog {
+  /** Whatever the page is told goes into this file too, for the case that the page is gone as well. Null where there can be none. */
+  journal(file: RunningFile | null): void
   /** When the engine is ready. */
   watch(): void
   /** After each frame of the engine. */
@@ -55,7 +48,23 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
   let isBroken = false
   let isMenuOpen = false
 
-  listen(text => link.send('fault said', text))
+  /** What is said before there is a journal. */
+  let lines: string[] | null = []
+  let journal: RunningFile | null = null
+  const write = (line: string): void => {
+    if (journal === null) return void lines?.push(line)
+    try {
+      journal.write(new TextEncoder().encode(line))
+    } catch {
+      journal = lines = null // There is no room for it. It would be of no use with a hole in it.
+    }
+  }
+  for (const kind of ['fault about', 'fault visit']) link.on(kind, data => write(toLine(kind, data)))
+  const say = (kind: string, data: unknown): void => {
+    link.send(kind, data)
+    if (journal !== null || lines !== null) write(toLine(kind, data))
+  }
+  listen(text => say('fault said', text))
 
   function standing(): Standing {
     let camera: Place | null = null
@@ -69,7 +78,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
 
   function send(): void {
     if (rounds < 0) return
-    link.send('fault piece', { orders, answers, sums, thefts, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
+    say('fault piece', { orders, answers, sums, thefts, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
     orders = []
     answers = []
     sums = []
@@ -83,7 +92,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     asked.clear()
     const campaigns = G.TheCampaignManager!
     const content = file && XferDisk.files.get(file.path)
-    link.send('fault begin', {
+    say('fault begin', {
       kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile,
       skirmish: G.TheSkirmishGameInfo && GameInfoToAsciiString(G.TheSkirmishGameInfo), challenge: G.TheChallengeGameInfo && GameInfoToAsciiString(G.TheChallengeGameInfo),
       settings: Object.fromEntries(GlobalSettings.map(name => [name, G.TheWritableGlobalData![name]])),
@@ -149,7 +158,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     const loadGame = state.loadGame.bind(state)
     state.loadGame = info => {
       begin('load', GAME_NONE, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
-      behindReset(() => link.send('fault seeds', seedsNow()))
+      behindReset(() => say('fault seeds', seedsNow()))
       const code = loadGame(info)
       frame = logic.getFrame()
       return code
@@ -213,15 +222,21 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
   /** Something of it may be what has broken. */
   function tell(): void {
     send()
-    link.send('fault details', details())
+    say('fault details', details())
   }
   link.on('fault', tell)
 
   return {
+    journal(file) {
+      const before = lines!.join('')
+      journal = file
+      lines = null
+      write(before)
+    },
     watch() {
       watchRounds()
       watchQuestions()
-      link.send('fault details', details()) // Without a game yet, for the case that it never answers.
+      say('fault details', details()) // Without a game yet, for the case that it never answers.
     },
     round() {
       const isOpen = G.TheInGameUI!.isQuitMenuVisible()

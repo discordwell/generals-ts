@@ -8,7 +8,10 @@ export interface SavedFile {
   content: Uint8Array<ArrayBuffer>
 }
 
+export const saveOut = (link: Link, path: string, content: Uint8Array): void =>
+  link.send('save file', { name: path.slice(path.lastIndexOf('\\') + 1), content: Uint8Array.from(content) } satisfies SavedFile)
+
 /** For the worker, before the engine starts. */
 export function startDesktop(link: Link): void {
-  Desktop.copy = (name, content) => link.send('save file', { name, content: Uint8Array.from(content) } satisfies SavedFile)
+  Desktop.copy = (name, content) => saveOut(link, name, content)
 }

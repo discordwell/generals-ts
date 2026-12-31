@@ -205,6 +205,10 @@ export class RAMFile extends File {
     return true
   }
 
+  override flush(): boolean {
+    return false
+  }
+
   /** moves current position to after the next new-line */
   override nextLine(buf: Ref<string> | null = null, bufSize = 0): void {
     const m_data = this.m_data!
