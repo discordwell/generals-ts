@@ -16,14 +16,18 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/DrawableInfo.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DrawableInfo.h.
 
-import { Drawable, GhostObject, ObjectID } from './all.ts'
+import { type Drawable, DrawableInfo_ExtraRenderFlags, type GhostObject, ObjectID } from './all.ts'
 
+/** Binds the render objects of W3D to our own drawables. */
 export class DrawableInfo {
-  m_shroudStatusObjectID: ObjectID = 0 as ObjectID
+  /** since we sometimes have drawables without objects, this points to a parent object from which we pull shroud status. */
+  m_shroudStatusObjectID: ObjectID = ObjectID.INVALID_ID
+  /** back to the drawable containing this DrawableInfo */
   m_drawable: Drawable | null = null
+  /** ghostObject for this drawable used for fogged versions. */
   m_ghostObject: GhostObject | null = null
-  m_flags: number = 0
-  constructor() {  }
+  /** extra render settings flags that are tied to render objects with drawables. */
+  m_flags: number = DrawableInfo_ExtraRenderFlags.ERF_IS_NORMAL
 }
