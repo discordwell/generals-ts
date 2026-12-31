@@ -4,7 +4,7 @@
  *
  *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1]
  *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
- *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
+ *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   ("map <level> <path>" without a campaign) the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
@@ -593,7 +593,7 @@ const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
 const recorder = G.TheRecorder!
-if (values.mission) begin(`mission ${map}`)
+if (values.mission) begin(map.startsWith('map ') ? map : `mission ${map}`)
 else {
   mountFolder(recorder.getReplayDir(), nodeFolder(folder))
   if (!recorder.playbackFile('orders.rep')) throw new Error('the recording cannot be opened')

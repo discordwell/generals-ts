@@ -4,6 +4,7 @@
  *   replay FILE.rep                      plays the recording
  *   skirmish SETTINGS                    a skirmish with the settings as they stand in the head of a recording: US=1;M=07maps/...;S=...
  *   mission CAMPAIGN MISSION LEVEL RANK  a mission of a campaign or of the Generals Challenge, by the names in Campaign.ini. LEVEL is 0, 1 or 2
+ *   map LEVEL PATH                       a map for one player that belongs to no campaign, by its path among the game's files
  *   load FILE.sav                        a saved game
  */
 import { readFileSync } from 'node:fs'
@@ -20,6 +21,7 @@ export function start(what: string): void {
   if (kind === 'replay') replay(argument)
   else if (kind === 'skirmish') skirmish(argument)
   else if (kind === 'mission') mission(rest[0]!, rest[1]!, Number(rest[2] ?? 1), Number(rest[3] ?? 0))
+  else if (kind === 'map') singlePlayer(rest.slice(1).join(' '), Number(rest[0]), 0)
   else if (kind === 'load') load(argument)
   else throw new Error(`cannot start "${what}"`)
 }
@@ -71,6 +73,10 @@ function mission(campaign: string, name: string, level: number, rankPoints: numb
     slot.setPlayerTemplate(templateNum)
     G.TheChallengeGameInfo.setSlot(0, slot)
   }
+  singlePlayer(map, level, rankPoints)
+}
+
+function singlePlayer(map: string, level: number, rankPoints: number): void {
   G.TheWritableGlobalData!.m_pendingFile = map
   const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)!
   for (const argument of [GAME_SINGLE_PLAYER, level, rankPoints]) msg.appendIntegerArgument(argument)
