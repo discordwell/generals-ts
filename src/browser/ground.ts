@@ -10,6 +10,8 @@ const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
 const SQUARE = 32
+/** From here on it is the number of a stretched one. */
+const STRETCHED_PICTURE = 0x80000000
 
 /** A list of words that grows. */
 class Words {
@@ -86,6 +88,12 @@ export class GroundTeller {
   private sun = new Uint32Array(0)
   /** The numbers of stretched pictures, by cell and which of its three it is */
   private readonly stretched = new Map<number, number>()
+  /** Of cells that are nearly flat: the picture of a tile, and of each blend its picture, its edge and its cut. They are the same wherever they lie. */
+  private readonly tiles = new Map<number, number>()
+  private readonly blends = new Map<number, readonly [picture: number, alpha: number, isFlipped: number]>()
+  /** The cells with a third picture, and what the crate knows of them */
+  private thirds: number[] = []
+  private thirdWords = new Uint32Array(0)
   private readonly send: (block: Uint32Array) => void
 
   constructor(send: (block: Uint32Array) => void) { this.send = send }
@@ -109,36 +117,43 @@ export class GroundTeller {
     this.heights = map.getDataPtr()!.slice(0, columns * rows)
     this.sun = new Uint32Array(0)
     this.stretched.clear()
+    this.tiles.clear()
+    this.blends.clear()
+    this.thirds = []
+    const { m_extraBlendTileNdxes } = map
+    if (m_extraBlendTileNdxes && G.TheWritableGlobalData!.m_use3WayTerrainBlends) for (let at = 0; at < columns * (rows - 1); at++) if (m_extraBlendTileNdxes[at] !== 0 && at % columns < columns - 1) this.thirds.push(at)
+    this.thirdWords = new Uint32Array(2 + 4 * this.thirds.length)
+    this.thirdWords.set([THIRDS, this.thirds.length])
     const head = new Words()
     head.words([NEW, columns, rows, map.getBorderSizeInline()])
     head.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE, 1 / TEXTURE_WIDTH, 1 / map.m_terrainTexHeight])
     this.send(head.take())
     for (let y = 0; y < rows - 1; y += STRIP) this.tellCells(map, 0, y, columns - 1, Math.min(rows - 1, y + STRIP))
-    this.tellThirds(map)
+    this.tellThirds(map, 0, 0, columns, rows)
   }
 
   /** What is lower than it was, and the cells around it: how steep they are says how their pictures lie. */
   private tellHeights(map: WorldHeightMap): void {
     const { heights } = this, now = map.getDataPtr()!, columns = map.getXExtent(), rows = map.getYExtent()
     let left = columns, below = rows, right = -1, above = -1
-    for (let y = 0, at = 0; y < rows; y++, at += columns) {
-      for (let x = 0; x < columns; x++) {
-        if (heights[at + x] === now[at + x]) continue
-        heights[at + x] = now[at + x]!
-        left = Math.min(left, x)
-        right = Math.max(right, x)
-        below = Math.min(below, y)
-        above = y
-      }
+    for (let at = 0; at < heights.length; at++) {
+      if (heights[at] === now[at]) continue
+      heights[at] = now[at]!
+      const x = at % columns, y = (at - x) / columns
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      below = Math.min(below, y)
+      above = y
     }
     if (right < 0) return
-    this.tellCells(map, Math.max(0, left - 1), Math.max(0, below - 1), Math.min(columns - 1, right + 1), Math.min(rows - 1, above + 1))
-    this.tellThirds(map)
+    const around = [Math.max(0, left - 1), Math.max(0, below - 1), Math.min(columns - 1, right + 1), Math.min(rows - 1, above + 1)] as const
+    this.tellCells(map, ...around)
+    this.tellThirds(map, ...around)
   }
 
   /** The cells from the first column and row up to the last ones, which do not belong to them any more. */
   private tellCells(map: WorldHeightMap, x0: number, y0: number, x1: number, y1: number): void {
-    const { m_tileNdxes } = map
+    const { m_tileNdxes, m_blendTileNdxes } = map
     if (!m_tileNdxes || x0 >= x1 || y0 >= y1) return
     const columns = map.getXExtent(), data = map.getDataPtr()!, orgX = map.getDrawOrgX(), orgY = map.getDrawOrgY()
     const words = new Words(), more = new Words(), first = this.stretched.size
@@ -151,13 +166,23 @@ export class GroundTeller {
     const { u32 } = words
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++, to += 4) {
-        const cell = 3 * (y * columns + x)
-        map.getUVData(x - orgX, y - orgY, U, V, false)
-        map.getAlphaUVData(x - orgX, y - orgY, UA, VA, alpha, flip, false)
-        u32[to] = this.picture(U, V, cell, more)
-        u32[to + 1] = this.picture(UA, VA, cell + 1, more)
-        u32[to + 2] = four()
-        u32[to + 3] = flip.value ? 1 : 0
+        const at = y * columns + x, blendNdx = m_blendTileNdxes![at]!, isFlat = map.isFlatCell(at)
+        let base = isFlat ? this.tiles.get(m_tileNdxes[at]!) : undefined
+        if (base === undefined) {
+          map.getUVData(x - orgX, y - orgY, U, V, false)
+          base = this.picture(U, V, 3 * at, more)
+          if (isFlat && base < STRETCHED_PICTURE) this.tiles.set(m_tileNdxes[at]!, base)
+        }
+        let blend: readonly [number, number, number] | undefined = isFlat ? (blendNdx === 0 ? [base, 0, 0] : this.blends.get(blendNdx)) : undefined
+        if (!blend) {
+          map.getAlphaUVData(x - orgX, y - orgY, UA, VA, alpha, flip, false)
+          blend = [this.picture(UA, VA, 3 * at + 1, more), four(), flip.value ? 1 : 0]
+          if (isFlat && blend[0] < STRETCHED_PICTURE) this.blends.set(blendNdx, blend)
+        }
+        u32[to] = base
+        u32[to + 1] = blend[0]
+        u32[to + 2] = blend[1]
+        u32[to + 3] = blend[2]
       }
     }
     this.sendStretched(more, first)
@@ -174,7 +199,7 @@ export class GroundTeller {
     if (number === undefined) this.stretched.set(whose, (number = this.stretched.size))
     more.words([number])
     more.numbers([u[0]!, v[0]!, u[1]!, v[1]!, u[2]!, v[2]!, u[3]!, v[3]!])
-    return (0x80000000 | number) >>> 0
+    return STRETCHED_PICTURE + number
   }
   /** `first`: from this number on they are new and follow each other. */
   private sendStretched(more: Words, first: number): void {
@@ -194,21 +219,24 @@ export class GroundTeller {
     this.send(words.take())
   }
 
-  private tellThirds(map: WorldHeightMap): void {
-    const { m_extraBlendTileNdxes } = map, words = new Words(), more = new Words(), first = this.stretched.size
-    const columns = map.getXExtent(), rows = map.getYExtent(), heights = this.heights
-    words.words([THIRDS, 0])
-    if (m_extraBlendTileNdxes && G.TheWritableGlobalData!.m_use3WayTerrainBlends) {
-      for (let y = 0; y < rows - 1; y++) for (let x = 0; x < columns - 1; x++) {
-        const at = y * columns + x
-        if (m_extraBlendTileNdxes[at] === 0 || !map.getExtraAlphaUVData(x, y, U, V, alpha, flip, cliff)) continue
-        const isSteeper = Math.abs(heights[at]! - heights[at + columns + 1]!) > Math.abs(heights[at + 1]! - heights[at + columns]!)
-        words.words([x | (y << 16), this.picture(U, V, 3 * at + 2, more), four(), flip.value || (cliff.value && isSteeper) ? 1 : 0])
-      }
+  /** Of those in these cells what has changed, and then all of them. */
+  private tellThirds(map: WorldHeightMap, x0: number, y0: number, x1: number, y1: number): void {
+    const more = new Words(), first = this.stretched.size, columns = map.getXExtent(), { heights, thirds, thirdWords } = this
+    let isOther = false
+    for (let i = 0; i < thirds.length; i++) {
+      const at = thirds[i]!, x = at % columns, y = (at - x) / columns
+      if (x < x0 || x >= x1 || y < y0 || y >= y1) continue
+      isOther = true
+      map.getExtraAlphaUVData(x, y, U, V, alpha, flip, cliff)
+      const isSteeper = Math.abs(heights[at]! - heights[at + columns + 1]!) > Math.abs(heights[at + 1]! - heights[at + columns]!), to = 2 + 4 * i
+      thirdWords[to] = x | (y << 16)
+      thirdWords[to + 1] = this.picture(U, V, 3 * at + 2, more)
+      thirdWords[to + 2] = four()
+      thirdWords[to + 3] = flip.value || (cliff.value && isSteeper) ? 1 : 0
     }
-    words.u32[1] = (words.length - 2) / 4
+    if (!isOther) return
     this.sendStretched(more, first)
-    this.send(words.take())
+    this.send(thirdWords)
   }
 
   private tellSun(terrain: BaseHeightMapRenderObjClass): void {

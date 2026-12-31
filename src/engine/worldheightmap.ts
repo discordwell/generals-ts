@@ -1108,6 +1108,13 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     return false
   }
 
+  /** Not in the C++: whether getUVForTileIndex gives this cell its tiles as they are, without a look at its heights. */
+  isFlatCell(ndx: number): boolean {
+    if (this.m_cliffInfoNdxes![ndx] !== 0) return false
+    const data = this.m_data!, a = data[ndx]!, b = data[ndx + 1]!, c = data[ndx + this.m_width]!, d = data[ndx + this.m_width + 1]!
+    return fround((Math.max(a, b, c, d) - Math.min(a, b, c, d)) * HEIGHT_SCALE) < STRETCH_LIMIT
+  }
+
   /**
    * Gets the texture coordinates to use.  See getTerrainTexture.
    * xIndex and yIndex are the integer coorddinates into the height map.
