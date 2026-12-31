@@ -394,7 +394,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     },
   })
   try {
-    await game.until(skirmish ? 1 : 0)
+    await game.until(skirmish ? 2 : 0) // The menu's logic has one frame.
     for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
       await runStep(game, step, values.out)
       await game.check()
