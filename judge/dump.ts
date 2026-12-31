@@ -11,14 +11,19 @@ export class XferJudge extends Xfer {
   private text = ''
   private readonly first: number
   private readonly last: number
+  private readonly every: number
+  private readonly from: number
 
-  constructor(path: string, detail: string | undefined) {
+  /** With `every` above 1 the blocks and objects come only in each frame that it divides, in those of `detail`, and in all beginning with `from`. */
+  constructor(path: string, detail: string | undefined, every = 1, from = Infinity) {
     super()
     this.m_xferMode = XferMode.XFER_SAVE
     this.file = openSync(path, 'w')
     const range = /^(\d+)-(\d+)$/.exec(detail ?? '')
     this.first = range ? Number(range[1]) : 1
     this.last = range ? Number(range[2]) : 0
+    this.every = every
+    this.from = from
   }
 
   override close(): void {}
@@ -83,6 +88,7 @@ export class XferJudge extends Xfer {
     const now = G.TheGameLogic!.getFrame()
     this.detail = now >= this.first && now <= this.last
     this.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
+    if (now % this.every !== 0 && now < this.from && !this.detail) return
     for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
       ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager]] as [string, Snapshot | null][]) {
       this.sum = BASIS

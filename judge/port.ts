@@ -1,7 +1,7 @@
 /**
  * Plays a recording in the port, without a screen, and writes a dump as the judge does.
  *
- *   node judge/port.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> [--dump file] [--detail 77-79] [--last 100]
+ *   node judge/port.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]
  *   node judge/port.ts --generals <folder of Generals> <recording.rep> ...
  */
 import { basename, dirname, resolve } from 'node:path'
@@ -10,9 +10,9 @@ import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, set
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, last: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' } } })
 const [game, recording] = positionals
-if (!game || !recording) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> [--dump file] [--detail 77-79] [--last 100]')
+if (!game || !recording) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
 
 mountFolder('', nodeFolder(resolve(game)))
 if (values.generals) playGenerals()
@@ -32,7 +32,7 @@ mountFolder(G.TheRecorder!.getReplayDir(), nodeFolder(dirname(resolve(recording)
 if (!G.TheRecorder!.playbackFile(basename(recording))) throw new Error('the recording cannot be opened')
 // The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
 G.TheMessageStream!.propagateMessages()
-const dump = values.dump ? new XferJudge(values.dump, values.detail) : null
+const dump = values.dump ? new XferJudge(values.dump, values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity)) : null
 const last = Number(values.last ?? Infinity)
 let frames = 0
 const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1
