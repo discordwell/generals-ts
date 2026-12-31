@@ -1,0 +1,80 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: Xfer.h, Xfer.cpp, XferSave.cpp, XferLoad.cpp, XferCRC.cpp and Snapshot.h; [`XferJudge`] is judge/dump.ts.
+//!
+//! One function says what of a thing is saved, in the order of the file: saving, loading, the checksum of a frame and the dump that the judge compares all go through it. What is saved are the bytes that a
+//! value has in the memory of the C++, low byte first. The type of a field in Rust says which ([`Saved`]); the macro `fields!` writes the function.
+
+mod kinds;
+mod saved;
+pub use kinds::*;
+pub use saved::*;
+
+use text::{AsciiString, UnicodeString};
+
+pub use enums::XferMode;
+
+/// The XferStatus that the C++ throws, such as XFER_READ_ERROR.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Error(pub &'static str);
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub trait Xfer {
+    fn getXferMode(&self) -> XferMode;
+
+    /// What each kind does with the bytes. Loading writes into them.
+    fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()>;
+
+    /// The size of the block that follows when loading, and otherwise nothing.
+    fn beginBlock(&mut self) -> Result<i32> {
+        Ok(0)
+    }
+    fn endBlock(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn skip(&mut self, _dataSize: i32) -> Result<()> {
+        Ok(())
+    }
+
+    fn xferSnapshot(&mut self, snapshot: &mut dyn Snapshot) -> Result<()>;
+    fn xferAsciiString(&mut self, text: &mut AsciiString) -> Result<()>;
+    fn xferUnicodeString(&mut self, text: &mut UnicodeString) -> Result<()>;
+    /// The judge leaves it out.
+    fn xferDrawableID(&mut self, id: &mut i32) -> Result<()>;
+
+    /// Which field comes next, for a dump that names them.
+    fn at(&mut self, _class: &'static str, _field: &'static str) {}
+}
+
+/// A thing that is saved, loaded and summed as a whole.
+pub trait Snapshot {
+    /// The "light" checksum: XferCRC comes here.
+    fn crc(&mut self, _xfer: &mut dyn Xfer) -> Result<()> {
+        Ok(())
+    }
+    /// Saving, loading and the deep checksum: which of them, the xfer knows.
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()>;
+}
+
+/// The version that the file has. A higher one than the class knows is an error.
+pub fn xferVersion(xfer: &mut dyn Xfer, currentVersion: u8) -> Result<u8> {
+    let mut version = [currentVersion];
+    xfer.xferImplementation(&mut version)?;
+    if version[0] > currentVersion { Err(Error("XFER_INVALID_VERSION")) } else { Ok(version[0]) }
+}

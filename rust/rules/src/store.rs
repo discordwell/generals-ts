@@ -1,0 +1,138 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Of Overridable.h what a map's own rules do to those of the files, for all kinds of templates at once.
+
+use std::fmt;
+use std::marker::PhantomData;
+use std::ops::{Index, IndexMut};
+use text::NameKeyType;
+
+/// A template, or none: what is a pointer in the C++. It stays the same whatever is added to its store.
+pub struct Ref<T>(u32, PhantomData<fn() -> T>);
+impl<T> Ref<T> {
+    pub const NONE: Self = Ref(u32::MAX, PhantomData);
+    pub fn new(index: usize) -> Self {
+        Ref(index as u32, PhantomData)
+    }
+    pub fn is_some(self) -> bool {
+        self.0 != u32::MAX
+    }
+    pub fn is_none(self) -> bool {
+        self.0 == u32::MAX
+    }
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+impl<T> Default for Ref<T> {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+impl<T> Clone for Ref<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Ref<T> {}
+impl<T> PartialEq for Ref<T> {
+    fn eq(&self, that: &Self) -> bool {
+        self.0 == that.0
+    }
+}
+impl<T> fmt::Debug for Ref<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_some() { write!(f, "#{}", self.0) } else { f.write_str("none") }
+    }
+}
+
+struct Entry<T> {
+    template: T,
+    m_nextOverride: Ref<T>,
+    m_isOverride: bool,
+}
+
+/// Templates by the keys of their names, with overrides. As in the C++ a reference to a template goes on to its last override only where one asks for that.
+pub struct Overridables<T> {
+    all: Vec<Entry<T>>,
+    byKey: Vec<Ref<T>>,
+}
+impl<T> Default for Overridables<T> {
+    fn default() -> Self {
+        Overridables { all: Vec::new(), byKey: Vec::new() }
+    }
+}
+impl<T> Overridables<T> {
+    /// The template of this name as the files have it, without its overrides.
+    pub fn find(&self, key: NameKeyType) -> Ref<T> {
+        self.byKey.get(key.0 as usize).copied().unwrap_or_default()
+    }
+    pub fn getFinalOverride(&self, mut at: Ref<T>) -> Ref<T> {
+        while self.all[at.index()].m_nextOverride.is_some() {
+            at = self.all[at.index()].m_nextOverride
+        }
+        at
+    }
+    /// All, in the order in which they were made, overrides too.
+    pub fn iter(&self) -> impl Iterator<Item = (Ref<T>, &T)> {
+        self.all.iter().enumerate().map(|(i, entry)| (Ref::new(i), &entry.template))
+    }
+
+    /// Under its name, in the place of the one that is there, or as its override.
+    pub fn put(&mut self, key: NameKeyType, template: T, isOverride: bool) -> Ref<T> {
+        let known = self.find(key);
+        if known.is_some() && !isOverride {
+            self.all[known.index()].template = template;
+            return known;
+        }
+        let new = Ref::new(self.all.len());
+        if known.is_some() {
+            let last = self.getFinalOverride(known);
+            self.all[last.index()].m_nextOverride = new;
+        } else {
+            if self.byKey.len() <= key.0 as usize {
+                self.byKey.resize(key.0 as usize + 1, Ref::NONE)
+            }
+            self.byKey[key.0 as usize] = new;
+        }
+        self.all.push(Entry { template, m_nextOverride: Ref::NONE, m_isOverride: isOverride });
+        new
+    }
+
+    /// Takes the overrides away, and what only a map has. They all came after the files.
+    pub fn reset(&mut self) {
+        let Some(first) = self.all.iter().position(|entry| entry.m_isOverride) else { return };
+        assert!(self.all[first..].iter().all(|entry| entry.m_isOverride), "a template of the files behind an override");
+        self.all.truncate(first);
+        let gone = |at: &Ref<T>| at.is_some() && at.index() >= first;
+        self.byKey.iter_mut().filter(|at| gone(at)).for_each(|at| *at = Ref::NONE);
+        self.all.iter_mut().map(|entry| &mut entry.m_nextOverride).filter(|at| gone(at)).for_each(|at| *at = Ref::NONE);
+    }
+}
+impl<T> Index<Ref<T>> for Overridables<T> {
+    type Output = T;
+    fn index(&self, at: Ref<T>) -> &T {
+        &self.all[at.index()].template
+    }
+}
+impl<T> IndexMut<Ref<T>> for Overridables<T> {
+    fn index_mut(&mut self, at: Ref<T>) -> &mut T {
+        &mut self.all[at.index()].template
+    }
+}

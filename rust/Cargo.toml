@@ -12,6 +12,10 @@ publish = false
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
+# What is the original's keeps the original's name.
+non_snake_case = "allow"
+non_camel_case_types = "allow"
+non_upper_case_globals = "allow"
 
 [workspace.lints.clippy]
 # What gives other bits on another machine: clippy.toml says what and what stands there instead.

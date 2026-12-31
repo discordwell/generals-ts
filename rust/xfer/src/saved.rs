@@ -1,0 +1,140 @@
+use crate::*;
+
+/// A value of a field, as it goes into a saved game.
+pub trait Saved {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()>;
+}
+
+/// A number whose bytes are saved as they lie in memory.
+pub trait Plain: Copy {
+    const SIZE: usize;
+    fn put(self, bytes: &mut [u8]);
+    fn take(bytes: &[u8]) -> Self;
+}
+macro_rules! plain {
+    ($($t:ty),*) => {$(
+        impl Plain for $t {
+            const SIZE: usize = size_of::<$t>();
+            fn put(self, bytes: &mut [u8]) {
+                bytes.copy_from_slice(&self.to_le_bytes())
+            }
+            fn take(bytes: &[u8]) -> Self {
+                Self::from_le_bytes(bytes.try_into().unwrap())
+            }
+        }
+        impl Saved for $t {
+            fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+                piece(std::slice::from_mut(self), xfer)
+            }
+        }
+    )*};
+}
+plain!(u8, i8, u16, i16, u32, i32);
+
+/// All NaN are the one that an x86 makes, as in the TypeScript engine.
+impl Plain for f32 {
+    const SIZE: usize = 4;
+    fn put(self, bytes: &mut [u8]) {
+        let bits = if self.is_nan() { 0xffc00000 } else { self.to_bits() };
+        bytes.copy_from_slice(&bits.to_le_bytes())
+    }
+    fn take(bytes: &[u8]) -> Self {
+        f32::from_bits(u32::take(bytes))
+    }
+}
+impl Saved for f32 {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        piece(std::slice::from_mut(self), xfer)
+    }
+}
+impl Plain for bool {
+    const SIZE: usize = 1;
+    fn put(self, bytes: &mut [u8]) {
+        bytes[0] = self as u8
+    }
+    fn take(bytes: &[u8]) -> Self {
+        bytes[0] != 0
+    }
+}
+impl Saved for bool {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        piece(std::slice::from_mut(self), xfer)
+    }
+}
+
+/// xferUser: several numbers in one piece, which the checksum tells from several pieces.
+pub fn piece<T: Plain>(values: &mut [T], xfer: &mut dyn Xfer) -> Result<()> {
+    let mut short = [0; 64];
+    let mut long;
+    let size = values.len() * T::SIZE;
+    let bytes = if size <= short.len() {
+        &mut short[..size]
+    } else {
+        long = vec![0; size];
+        &mut long[..]
+    };
+    for (value, bytes) in values.iter().zip(bytes.chunks_mut(T::SIZE)) {
+        value.put(bytes)
+    }
+    xfer.xferImplementation(bytes)?;
+    if xfer.getXferMode() == XferMode::XFER_LOAD {
+        for (value, bytes) in values.iter_mut().zip(bytes.chunks(T::SIZE)) {
+            *value = T::take(bytes)
+        }
+    }
+    Ok(())
+}
+impl<T: Plain, const N: usize> Saved for [T; N] {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        piece(self, xfer)
+    }
+}
+
+impl Saved for AsciiString {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        xfer.xferAsciiString(self)
+    }
+}
+impl Saved for UnicodeString {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        xfer.xferUnicodeString(self)
+    }
+}
+
+/// xferSTLObjectIDVector and its like: a version, a count and the elements.
+impl<T: Saved + Default> Saved for Vec<T> {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        xferVersion(xfer, 1)?;
+        let mut listCount = self.len() as u16;
+        listCount.xfer(xfer)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            // the list should be empty before we transfer more data into it
+            if !self.is_empty() {
+                return Err(Error("XFER_LIST_NOT_EMPTY"));
+            }
+            self.resize_with(listCount as usize, T::default)
+        }
+        self.iter_mut().try_for_each(|element| element.xfer(xfer))
+    }
+}
+
+/// A type that is a number with a name of its own, such as an ID or an enum, is saved as the number.
+#[macro_export]
+macro_rules! saved_as_number {
+    ($($t:ty),* $(,)?) => {$(
+        impl $crate::Plain for $t {
+            const SIZE: usize = 4;
+            fn put(self, bytes: &mut [u8]) {
+                self.0.put(bytes)
+            }
+            fn take(bytes: &[u8]) -> Self {
+                Self($crate::Plain::take(bytes))
+            }
+        }
+        impl $crate::Saved for $t {
+            fn xfer(&mut self, xfer: &mut dyn $crate::Xfer) -> $crate::Result<()> {
+                $crate::piece(std::slice::from_mut(self), xfer)
+            }
+        }
+    )*};
+}

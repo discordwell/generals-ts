@@ -1,0 +1,15 @@
+[package]
+name = "fields"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ini = { path = "../ini" }
+xfer = { path = "../xfer" }
+
+[dev-dependencies]
+text = { path = "../text" }
