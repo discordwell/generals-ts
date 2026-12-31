@@ -2098,7 +2098,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   /** For each radius the cells, x and y in turn. */
   m_radiusVec: Int32Array[] = []
 
-  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. No filter may start another search. */
+  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. */
   getClosestObjects(
     obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null,
     iterArg: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null,
@@ -2132,7 +2132,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     let foundAny = false
 
     const statics = getClosestObjects_statics
-    const theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
+    let theIterFlag = (statics.theIterFlag = (statics.theIterFlag + 1) | 0)
     const { m_cells, m_isTouched, m_cellCountX, m_cellCountY } = this
     let notYetMet = this.m_touchingModules
 
@@ -2166,7 +2166,14 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
           if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
           const thisDistSqr = distSqr.value
 
-          if (!filtersAllow(filters, thisObj)) continue
+          const isAllowed = filtersAllow(filters, thisObj)
+          if (statics.theIterFlag !== theIterFlag) {
+            // The filter has made a search of its own: whether a weapon that has to touch its victim reaches it. All searches of the C++ share one flag,
+            // so from here on this one passes by what the other has met, and meets again what it has met itself.
+            theIterFlag = statics.theIterFlag
+            notYetMet = Infinity
+          }
+          if (!isAllowed) continue
 
           // ok, this is within the range, and the filters allow it.
           // add it to the iter, if we have one....
