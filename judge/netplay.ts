@@ -1,9 +1,9 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--out folder] [--at-once 4]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--out folder] [--at-once 4]
  *
- * --large plays by the rules for large battles. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
+ * --large plays by the rules for large battles, --generals the first game out of its own folder. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, NAMEKEY,
+  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
   type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, RandomValue, setStringInRegistry, SkirmishGameInfo, startNetworkGame, StaticGameLODLevel, Version,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
@@ -29,6 +29,8 @@ interface Seat {
   client?: number
   /** The least detail, a slow machine and no sound. */
   isPoor?: boolean
+  /** Plays the recording of this seat, and no stream. */
+  recording?: string
 }
 /** A frame of the stream in the file: slot and bytes, or slot and null for somebody who has gone. */
 type Written = [slot: number, bytes: string | null][]
@@ -38,7 +40,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
@@ -81,10 +83,13 @@ class OwnLine implements Line {
 
 function startEngine(): void {
   mountFolder('', nodeFolder(resolve(game!)))
-  mountFolder('ZH_Generals', nodeFolder(resolve(game!, 'ZH_Generals')))
-  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+  if (values.generals) playGenerals()
+  else {
+    mountFolder('ZH_Generals', nodeFolder(resolve(game!, 'ZH_Generals')))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+  }
   G.TheVersion = new Version()
-  G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+  G.TheVersion.setVersion(1, values.generals ? 8 : 4, 0, 0, '', '', '', '')
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
   engine.init_int_char(2, ['port', '-headless'])
@@ -96,7 +101,8 @@ function settings(): string {
   const list = slots.map(([kind = 'H', template = '-1', start = '-1', team = '-1'], i) =>
     kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
   while (list.length < 8) list.push('X')
-  return `US=1;M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;SR=0;SC=${values.money};O=N;S=${list.join(':')}:${values.large ? 'R1:' : ''};`
+  // The first game knows neither a limit of superweapons nor another cash than that of its rules.
+  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''};`
 }
 
 /** Plays until the last frame. `speak` comes behind each frame. */
@@ -164,6 +170,23 @@ class Hands {
   }
 }
 
+const recordingOf = (name: string): string => `${G.TheRecorder!.getReplayDir()}${name}${G.TheRecorder!.getReplayExtention()}`
+
+/** The recording that this player has at the end. */
+function playRecording(name: string, dump: XferJudge): void {
+  const recorder = G.TheRecorder!, logic = G.TheGameLogic!
+  XferDisk.files.set(recordingOf(name), new Uint8Array(readFileSync(join(values.out, `${name}.rep`))))
+  if (!recorder.playbackFile(`${name}${recorder.getReplayExtention()}`)) throw new Error('the recording cannot be opened')
+  G.TheMessageStream!.propagateMessages()
+  while (recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && logic.getFrame() < last) {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    logic.UPDATE()
+    if (logic.isInGame() && logic.getFrame() > 1) dump.frame()
+  }
+  if (recorder.m_crcInfo!.sawCRCMismatch()) console.log(`${name}: a checksum in the recording DIFFERS`)
+}
+
 /** A child of this program: one engine. The first one makes the stream. */
 function sit(seat: Seat): void {
   startEngine()
@@ -172,6 +195,15 @@ function sit(seat: Seat): void {
     G.TheGameLODManager!.m_currentStaticLOD = StaticGameLODLevel.STATIC_GAME_LOD_LOW
     Object.assign(G.TheGameLODManager!, { m_slowDeathScale: 0.5, m_dynamicDebrisSkipMask: 1 })
     G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
+  }
+  if (seat.recording) {
+    const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
+    try {
+      playRecording(seat.recording, dump)
+    } finally {
+      dump.finish()
+    }
+    return console.log(`${seat.name} of ${seat.recording}: frame ${G.TheGameLogic!.getFrame()}`)
   }
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
@@ -201,6 +233,8 @@ function sit(seat: Seat): void {
     play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
   } finally {
     dump.finish()
+    G.TheRecorder!.stopRecording()
+    writeFileSync(join(values.out, `${seat.name}.rep`), XferDisk.files.get(recordingOf(G.TheRecorder!.getLastReplayFileName()))!)
     if (isMaker) writeFileSync(file, JSON.stringify({ settings: stream.settings, frames: line.frames.map(entries => entries.map(e => [e.slot, 'change' in e ? null : Buffer.from(e.bytes).toString('base64')])) } satisfies Stream))
   }
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
@@ -221,6 +255,8 @@ else {
     { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }]
   const waiting = seats.slice()
   await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let seat; (seat = waiting.shift());) await sitDown(seat) }))
+  seats.push({ name: 'recording', slot: -1, recording: seats[0]!.name })
+  await sitDown(seats.at(-1)!)
   for (const { name } of seats) {
     const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(values.out, 'maker.txt'), join(values.out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))
     console.log(`${name}: ${stdout.trim()}`)
