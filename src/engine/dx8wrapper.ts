@@ -17,32 +17,27 @@
 */
 
 // Translated to TypeScript and changed: dx8wrapper.cpp and dx8wrapper.h, reduced to what a page has: one graphics card, whose picture is as large as it is told. Left out, since the game does
-// not use them: the settings of the render device in the registry, further windows (swap chains), the search for display modes, the names of states, and the counters
-// of calls. DX8CALL(f(x)) is DX8Wrapper._Get_D3D_Device8().f(x): whether it worked was only looked at in a debug build.
+// not use them: the settings of the render device in the registry, further windows (swap chains), the search for display modes, the names of states, the counters of calls, and what
+// nobody asks for. DX8CALL(f(x)) is DX8Wrapper._Get_D3D_Device8().f(x): whether it worked was only looked at in a debug build.
 
 import {
-  D3D8, D3DADAPTER_DEFAULT, D3DADAPTER_IDENTIFIER8, D3DBACKBUFFER_TYPE_MONO, D3DBLENDOP_ADD, D3DBLEND_ONE, D3DBLEND_ZERO, D3DCAPS8, D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER,
-  D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, D3DCREATE_MIXED_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING, D3DCULL_CW, D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVTYPE_HAL, D3DDISPLAYMODE,
-  D3DENUM_NO_WHQL_LEVEL, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_NOTAVAILABLE, D3DERR_OUTOFVIDEOMEMORY, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_D15S1, D3DFMT_D16,
-  D3DFMT_D24S8, D3DFMT_D24X4S4, D3DFMT_D24X8, D3DFMT_D32, D3DFMT_P8, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UNKNOWN, D3DFMT_X1R5G5B5, D3DFMT_X8R8G8B8, D3DFOG_LINEAR, D3DFOG_NONE,
-  D3DFormat_To_WW3DFormat, D3DGAMMARAMP, D3DLIGHT8, D3DLIGHT_DIRECTIONAL, D3DLIGHT_POINT, D3DLIGHT_SPOT, D3DMCS_MATERIAL, D3DMULTISAMPLE_NONE, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DPRASTERCAPS_FOGRANGE,
-  D3DPRESENT_INTERVAL_DEFAULT, D3DPRESENT_PARAMETERS, D3DPRESENT_RATE_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHAFUNC, D3DRS_ALPHAREF,
-  D3DRS_ALPHATESTENABLE, D3DRS_AMBIENT, D3DRS_BLENDOP, D3DRS_CLIPPING, D3DRS_COLORVERTEX, D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE, D3DRS_DESTBLEND, D3DRS_DITHERENABLE, D3DRS_FOGENABLE,
-  D3DRS_FOGEND, D3DRS_FOGSTART, D3DRS_FOGTABLEMODE, D3DRS_FOGVERTEXMODE, D3DRS_LIGHTING, D3DRS_RANGEFOGENABLE, D3DRS_SHADEMODE, D3DRS_SOFTWAREVERTEXPROCESSING, D3DRS_SPECULARENABLE,
-  D3DRS_SPECULARMATERIALSOURCE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE, D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK,
-  D3DRS_STENCILZFAIL, D3DRS_TEXTUREFACTOR, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DRTYPE_SURFACE, D3DSGR_CALIBRATE, D3DSGR_NO_CALIBRATION, D3DSHADE_GOURAUD,
-  D3DSTENCILOP_KEEP, D3DSURFACE_DESC, D3DSWAPEFFECT_DISCARD, D3DTADDRESS_WRAP, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2,
-  D3DTSS_ALPHAOP, D3DTSS_BORDERCOLOR, D3DTSS_BUMPENVLOFFSET, D3DTSS_BUMPENVLSCALE, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01, D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11, D3DTSS_COLORARG1,
-  D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_DISABLE, D3DUSAGE_DEPTHSTENCIL,
-  D3DUSAGE_RENDERTARGET, D3DXCreateCubeTexture, D3DXCreateTexture, D3DXCreateVolumeTexture, D3DXFilterTexture, D3DXLoadSurfaceFromSurface, D3DX_FILTER_BOX, D3D_OK, D3D_SDK_VERSION, DX8Caps,
-  DX8IndexBufferClass, DX8TextureManagerClass, DX8VertexBufferClass, Debug_Statistics, DX8_FVF_XYZNDUV2, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass,
-  DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type D3DBOX, type D3DCOLOR, type D3DFORMAT, type D3DMATERIAL8, type D3DPOOL, type D3DPRIMITIVETYPE,
-  type D3DRENDERSTATETYPE, type D3DTEXTURESTAGESTATETYPE, type D3DTRANSFORMSTATETYPE, type D3DVIEWPORT8, type HRESULT, type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8,
-  type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVolumeTexture8, type IndexBufferClass, type LightClass, LightClass_LightType, type LightEnvironmentClass,
-  MIP_LEVELS_1, type Matrix3D, Matrix4x4, MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass,
-  SortingIndexBufferClass, SortingRendererClass, SortingVertexBufferClass, SurfaceClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer,
-  To_D3DMATRIX, To_D3DMATRIX_Matrix4x4, Vector3, Vector4, type VertexBufferClass, VertexMaterialClass, WW3D, WW3DFormat, WW3DFormat_To_D3DFormat, WW3DZFormat_To_D3DFormat, type WW3DZFormat,
-  ZTextureClass, dynamic_fvf_type, gm_powf, ref, untranslated,
+  D3D8, D3DADAPTER_DEFAULT, D3DBACKBUFFER_TYPE_MONO, D3DCAPS8, D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, type D3DCOLOR,
+  D3DCREATE_MIXED_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING, D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DENUM_NO_WHQL_LEVEL, D3DERR_DEVICELOST,
+  D3DERR_DEVICENOTRESET, D3DERR_OUTOFVIDEOMEMORY, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_D15S1, D3DFMT_D16, D3DFMT_D24S8, D3DFMT_D24X4S4, D3DFMT_D24X8,
+  D3DFMT_D32, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UNKNOWN, D3DFMT_X1R5G5B5, D3DFMT_X8R8G8B8, D3DFOG_LINEAR, D3DFOG_NONE, type D3DFORMAT, D3DFormat_To_WW3DFormat, D3DGAMMARAMP,
+  D3DLIGHT8, D3DLIGHT_DIRECTIONAL, D3DLIGHT_POINT, D3DLIGHT_SPOT, type D3DMATERIAL8, D3DMCS_MATERIAL, D3DMULTISAMPLE_NONE, type D3DPOOL, D3DPOOL_DEFAULT, D3DPOOL_MANAGED,
+  D3DPRASTERCAPS_FOGRANGE, D3DPRESENT_INTERVAL_DEFAULT, D3DPRESENT_PARAMETERS, D3DPRESENT_RATE_DEFAULT, type D3DPRIMITIVETYPE, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP,
+  type D3DRENDERSTATETYPE, D3DRS_AMBIENT, D3DRS_COLORVERTEX, D3DRS_FOGEND, D3DRS_FOGSTART, D3DRS_FOGTABLEMODE, D3DRS_FOGVERTEXMODE, D3DRS_RANGEFOGENABLE,
+  D3DRS_SPECULARMATERIALSOURCE, D3DRS_ZBIAS, D3DRTYPE_SURFACE, D3DSGR_CALIBRATE, D3DSGR_NO_CALIBRATION, D3DSURFACE_DESC, D3DSWAPEFFECT_DISCARD, type D3DTEXTURESTAGESTATETYPE,
+  type D3DTRANSFORMSTATETYPE, D3DTSS_BUMPENVLOFFSET, D3DTSS_BUMPENVLSCALE, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01, D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11, D3DTS_PROJECTION,
+  D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET, type D3DVIEWPORT8, D3DXCreateTexture, D3DXFilterTexture, D3DXLoadSurfaceFromSurface, D3DX_FILTER_BOX,
+  D3D_OK, D3D_SDK_VERSION, DX8Caps, DX8IndexBufferClass, DX8TextureManagerClass, DX8VertexBufferClass, Debug_Statistics, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
+  DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type HRESULT, type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DDevice8,
+  type IDirect3DSurface8, type IDirect3DTexture8, type IndexBufferClass, type LightClass, LightClass_LightType, type LightEnvironmentClass, MIP_LEVELS_1, type Matrix3D, Matrix4x4,
+  MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass, SortingIndexBufferClass,
+  SortingRendererClass, SortingVertexBufferClass, SurfaceClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer, To_D3DMATRIX,
+  To_D3DMATRIX_Matrix4x4, Vector3, Vector4, type VertexBufferClass, VertexMaterialClass, WW3D, WW3DFormat, WW3DFormat_To_D3DFormat, type WW3DZFormat, WW3DZFormat_To_D3DFormat,
+  ZTextureClass, dynamic_fvf_type, gm_powf, ref,
 } from './all.ts'
 
 export const BUFFER_TYPE_DX8 = 0
@@ -55,7 +50,6 @@ export const MAX_TEXTURE_STAGES = 8
 export const MAX_VERTEX_STREAMS = 2
 export const MAX_VERTEX_SHADER_CONSTANTS = 96
 export const MAX_PIXEL_SHADER_CONSTANTS = 8
-export const MAX_SHADOW_MAPS = 1
 
 // DX8Wrapper::ChangedStates
 const WORLD_CHANGED = 1 << 0
@@ -198,7 +192,6 @@ function Retry_If_Out_Of_Memory(create: () => HRESULT): HRESULT {
 export class DX8Wrapper {
   private static m_pCleanupHook: DX8_CleanupHook | null = null
   private static IsInitted = false
-  private static IsDeviceLost = false
   private static _EnableTriangleDraw = true
   private static CurRenderDevice = -1
   private static ResolutionWidth = DEFAULT_RESOLUTION_WIDTH
@@ -207,24 +200,16 @@ export class DX8Wrapper {
   private static TextureBitDepth = DEFAULT_TEXTURE_BIT_DEPTH
   private static IsWindowed = false
   private static DisplayFormat: D3DFORMAT = D3DFMT_UNKNOWN
-  private static Vertex_Shader = 0
   private static Pixel_Shader = 0
-  private static Light_Environment: LightEnvironmentClass | null = null
-  private static Vertex_Processing_Behavior = 0
-  private static readonly Shadow_Map: (ZTextureClass | null)[] = [null]
-  private static readonly Ambient_Color = new Vector3()
   private static FogEnable = false
   private static FogColor: D3DCOLOR = 0
-  private static FrameCount = 0
   private static CurrentCaps: DX8Caps | null = null
-  private static readonly CurrentAdapterIdentifier = new D3DADAPTER_IDENTIFIER8()
   private static D3DInterface: IDirect3D8 | null = null
   static D3DDevice: IDirect3DDevice8 | null = null
   private static CurrentRenderTarget: IDirect3DSurface8 | null = null
   private static CurrentDepthBuffer: IDirect3DSurface8 | null = null
   private static DefaultRenderTarget: IDirect3DSurface8 | null = null
   private static DefaultDepthBuffer: IDirect3DSurface8 | null = null
-  private static IsRenderToTexture = false
   private static ZBias = 0
   private static ZNear = 0
   private static ZFar = 0
@@ -238,7 +223,6 @@ export class DX8Wrapper {
     Textures.fill(null)
     Vertex_Shader_Constants.fill(0)
     Pixel_Shader_Constants.fill(0)
-    DX8Wrapper.Shadow_Map.fill(null)
 
     _Hwnd = hwnd
     DX8Wrapper.CurRenderDevice = -1
@@ -313,7 +297,6 @@ export class DX8Wrapper {
     DX8Wrapper.CurrentCaps = null
   }
 
-  static Is_Device_Lost(): boolean { return DX8Wrapper.IsDeviceLost }
   static Is_Initted(): boolean { return DX8Wrapper.IsInitted }
 
   static Has_Stencil(): boolean {
@@ -336,9 +319,6 @@ export class DX8Wrapper {
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_BUMPENVMAT10, FtoDW(0))
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_BUMPENVMAT11, FtoDW(1))
   }
-
-  //MW: I added this for 'Generals'.
-  static Validate_Device(): boolean { return DX8Wrapper._Get_D3D_Device8().ValidateDevice(ref(0)) === D3D_OK }
 
   /** For whoever sets states without the wrapper: it knows none of them any more. */
   static Invalidate_Cached_Render_States(): void {
@@ -364,12 +344,11 @@ export class DX8Wrapper {
     const D3DInterface = DX8Wrapper.D3DInterface!
     const caps = new D3DCAPS8()
     if (FAILED(D3DInterface.GetDeviceCaps(DX8Wrapper.CurRenderDevice, D3DDEVTYPE_HAL, caps))) return false
-    if (FAILED(D3DInterface.GetAdapterIdentifier(DX8Wrapper.CurRenderDevice, D3DENUM_NO_WHQL_LEVEL, DX8Wrapper.CurrentAdapterIdentifier))) return false
 
-    DX8Wrapper.Vertex_Processing_Behavior = caps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT ? D3DCREATE_MIXED_VERTEXPROCESSING : D3DCREATE_SOFTWARE_VERTEXPROCESSING
+    const behavior = caps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT ? D3DCREATE_MIXED_VERTEXPROCESSING : D3DCREATE_SOFTWARE_VERTEXPROCESSING
 
     const device = ref<IDirect3DDevice8 | null>(null)
-    if (FAILED(D3DInterface.CreateDevice(DX8Wrapper.CurRenderDevice, D3DDEVTYPE_HAL, _Hwnd, DX8Wrapper.Vertex_Processing_Behavior, _PresentParameters, device))) return false
+    if (FAILED(D3DInterface.CreateDevice(DX8Wrapper.CurRenderDevice, D3DDEVTYPE_HAL, _Hwnd, behavior, _PresentParameters, device))) return false
     DX8Wrapper.D3DDevice = device.value
 
     // Initialize all subsystems
@@ -392,9 +371,6 @@ export class DX8Wrapper {
     DynamicVBAccessClass._Deinit()
     DynamicIBAccessClass._Deinit()
     DX8TextureManagerClass.Release_Textures()
-
-    // Reset frame count to reflect the flipping chain being reset by Reset()
-    DX8Wrapper.FrameCount = 0
 
     Vertex_Shader_Constants.fill(0)
     Pixel_Shader_Constants.fill(0)
@@ -555,8 +531,6 @@ export class DX8Wrapper {
     set_w.value = surface_desc.Width
     set_h.value = surface_desc.Height
   }
-  static Get_Device_Resolution_Width(): number { return DX8Wrapper.ResolutionWidth }
-  static Get_Device_Resolution_Height(): number { return DX8Wrapper.ResolutionHeight }
   static Is_Windowed(): boolean { return DX8Wrapper.IsWindowed }
 
   static Set_Texture_Bitdepth(depth: number): void { DX8Wrapper.TextureBitDepth = depth }
@@ -584,8 +558,6 @@ export class DX8Wrapper {
   static _Get_D3D_Device8(): IDirect3DDevice8 { return DX8Wrapper.D3DDevice! }
   static _Get_D3D8(): IDirect3D8 { return DX8Wrapper.D3DInterface! }
   static Get_Current_Caps(): DX8Caps { return DX8Wrapper.CurrentCaps! }
-  static Get_Current_Adapter_Identifier(): D3DADAPTER_IDENTIFIER8 { return DX8Wrapper.CurrentAdapterIdentifier }
-  static Get_Vertex_Processing_Behavior(): number { return DX8Wrapper.Vertex_Processing_Behavior }
 
   /** Returns the display format - added by TR for video playback - not part of W3D */
   static getBackBufferFormat(): WW3DFormat { return D3DFormat_To_WW3DFormat(_PresentParameters.BackBufferFormat) }
@@ -600,9 +572,6 @@ export class DX8Wrapper {
 
     if (flip_frames) {
       const hr = device.Present(null, null, null, null)
-      DX8Wrapper.IsDeviceLost = !SUCCEEDED(hr)
-      if (SUCCEEDED(hr)) DX8Wrapper.FrameCount++
-
       // If the device was lost we need to check for cooperative level and possibly reset the device
       if (hr === D3DERR_DEVICELOST && device.TestCooperativeLevel() === D3DERR_DEVICENOTRESET) DX8Wrapper.Reset_Device()
     }
@@ -613,7 +582,6 @@ export class DX8Wrapper {
     for (let i = 0; i < DX8Wrapper.Get_Current_Caps().Get_Max_Textures_Per_Pass(); ++i) DX8Wrapper.Set_Texture(i, null)
     DX8Wrapper.Set_Material(null)
   }
-  static Get_FrameCount(): number { return DX8Wrapper.FrameCount }
 
   static Clear(clear_color: boolean, clear_z_stencil: boolean, color: Vector3, dest_alpha = 0, z = 1, stencil = 0): void {
     const device = DX8Wrapper._Get_D3D_Device8()
@@ -712,7 +680,6 @@ export class DX8Wrapper {
     render_state.shader.ShaderBits = shader.ShaderBits
     render_state_changed |= SHADER_CHANGED
   }
-  static Get_Shader(shader: ShaderClass): void { shader.ShaderBits = render_state.shader.ShaderBits }
 
   static Set_Texture(stage: number, texture: TextureBaseClass | null): void {
     const old = render_state.Textures[stage]
@@ -772,12 +739,8 @@ export class DX8Wrapper {
     DX8Wrapper.Set_Light(index, dlight)
   }
 
-  static Peek_Light(index: number): D3DLIGHT8 { return render_state.Lights[index]! }
-  static Is_Light_Enabled(index: number): boolean { return render_state.LightEnable[index]! }
-
   /** This is a lighting model which used up to four directional lights to produce the lighting. */
   static Set_Light_Environment(light_env: LightEnvironmentClass | null): void {
-    DX8Wrapper.Light_Environment = light_env
     if (!light_env) return
 
     const light_count = light_env.Get_Light_Count()
@@ -827,7 +790,6 @@ export class DX8Wrapper {
     }
     for (let l = light_count; l < 4; ++l) DX8Wrapper.Set_Light(l, null)
   }
-  static Get_Light_Environment(): LightEnvironmentClass | null { return DX8Wrapper.Light_Environment }
 
   // ---- matrices. Set_ and Get_Transform() take them as WW3D has them, for column vectors.
 
@@ -891,8 +853,6 @@ export class DX8Wrapper {
     render_state.view.Make_Identity()
     render_state_changed |= VIEW_CHANGED | VIEW_IDENTITY
   }
-  static Is_World_Identity(): boolean { return (render_state_changed & WORLD_IDENTITY) !== 0 }
-  static Is_View_Identity(): boolean { return (render_state_changed & VIEW_IDENTITY) !== 0 }
 
   static Set_Projection_Transform_With_Z_Bias(m: Matrix4x4, znear: number, zfar: number): void {
     DX8Wrapper.ZFar = zfar
@@ -991,14 +951,10 @@ export class DX8Wrapper {
   static Get_Fog_Color(): D3DCOLOR { return DX8Wrapper.FogColor }
 
   static Set_Ambient(color: Vector3): void {
-    DX8Wrapper.Ambient_Color.set(color)
     DX8Wrapper.Set_DX8_Render_State(D3DRS_AMBIENT, DX8Wrapper.Convert_Color_Vector3_float(color, 0))
   }
-  static Get_Ambient(): Vector3 { return DX8Wrapper.Ambient_Color }
 
   static Set_Vertex_Shader(vertex_shader: number): void {
-    //(gth) some code is bypassing this acessor function so we can't count on this variable...
-    DX8Wrapper.Vertex_Shader = vertex_shader
     DX8Wrapper._Get_D3D_Device8().SetVertexShader(vertex_shader)
   }
   static Set_Pixel_Shader(pixel_shader: number): void {
@@ -1015,9 +971,6 @@ export class DX8Wrapper {
   static Set_Pixel_Shader_Constant(reg: number, data: Float32Array, count: number): void {
     if (Remember(Pixel_Shader_Constants, reg, data, count)) DX8Wrapper._Get_D3D_Device8().SetPixelShaderConstant(reg, data, count)
   }
-
-  static Set_Shadow_Map(idx: number, ztex: ZTextureClass | null): void { DX8Wrapper.Shadow_Map[idx] = ztex }
-  static Get_Shadow_Map(idx: number): ZTextureClass | null { return DX8Wrapper.Shadow_Map[idx]! }
 
   // Converts a linear gamma ramp to one that is controlled by:
   // Gamma - controls the curvature of the middle of the curve
@@ -1039,42 +992,6 @@ export class DX8Wrapper {
       ramp.red[i] = ramp.green[i] = ramp.blue[i] = bound(contrast * x + bright, 0, 1) * 65535
     }
     DX8Wrapper._Get_D3D_Device8().SetGammaRamp(calibrate ? D3DSGR_CALIBRATE : D3DSGR_NO_CALIBRATION, ramp)
-  }
-
-  /** Resets render device to default state */
-  static Apply_Default_State(): void {
-    // only set states used in game
-    const states: [D3DRENDERSTATETYPE, number][] = [
-      [D3DRS_ZENABLE, 1], [D3DRS_SHADEMODE, D3DSHADE_GOURAUD], [D3DRS_ZWRITEENABLE, 1], [D3DRS_ALPHATESTENABLE, 0], [D3DRS_SRCBLEND, D3DBLEND_ONE], [D3DRS_DESTBLEND, D3DBLEND_ZERO],
-      [D3DRS_CULLMODE, D3DCULL_CW], [D3DRS_ZFUNC, D3DCMP_LESSEQUAL], [D3DRS_ALPHAREF, 0], [D3DRS_ALPHAFUNC, D3DCMP_LESSEQUAL], [D3DRS_DITHERENABLE, 0], [D3DRS_ALPHABLENDENABLE, 0],
-      [D3DRS_FOGENABLE, 0], [D3DRS_SPECULARENABLE, 0], [D3DRS_ZBIAS, 0], [D3DRS_STENCILENABLE, 0], [D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP], [D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP],
-      [D3DRS_STENCILPASS, D3DSTENCILOP_KEEP], [D3DRS_STENCILFUNC, D3DCMP_ALWAYS], [D3DRS_STENCILREF, 0], [D3DRS_STENCILMASK, 0xffffffff], [D3DRS_STENCILWRITEMASK, 0xffffffff],
-      [D3DRS_TEXTUREFACTOR, 0], [D3DRS_CLIPPING, 1], [D3DRS_LIGHTING, 0], [D3DRS_COLORVERTEX, 1], [D3DRS_SOFTWAREVERTEXPROCESSING, 0], [D3DRS_COLORWRITEENABLE, 0xf],
-      [D3DRS_BLENDOP, D3DBLENDOP_ADD],
-    ]
-    for (const [state, value] of states) DX8Wrapper.Set_DX8_Render_State(state, value)
-
-    // disable TSS stages
-    for (let i = 0; i < DX8Wrapper.Get_Current_Caps().Get_Max_Textures_Per_Pass(); i++) {
-      const stage: [D3DTEXTURESTAGESTATETYPE, number][] = [
-        [D3DTSS_COLOROP, D3DTOP_DISABLE], [D3DTSS_COLORARG1, D3DTA_TEXTURE], [D3DTSS_COLORARG2, D3DTA_DIFFUSE], [D3DTSS_ALPHAOP, D3DTOP_DISABLE], [D3DTSS_ALPHAARG1, D3DTA_TEXTURE],
-        [D3DTSS_ALPHAARG2, D3DTA_DIFFUSE], [D3DTSS_TEXCOORDINDEX, i], [D3DTSS_ADDRESSU, D3DTADDRESS_WRAP], [D3DTSS_ADDRESSV, D3DTADDRESS_WRAP], [D3DTSS_BORDERCOLOR, 0],
-        [D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE],
-      ]
-      for (const [state, value] of stage) DX8Wrapper.Set_DX8_Texture_Stage_State(i, state, value)
-      DX8Wrapper.Set_Texture(i, null)
-    }
-
-    VertexMaterialClass.Apply_Null()
-    for (let index = 0; index < 4; ++index) DX8Wrapper.Set_DX8_Light(index, null)
-
-    // set up simple default TSS
-    DX8Wrapper.Set_Vertex_Shader_Constant(0, new Float32Array(4 * MAX_VERTEX_SHADER_CONSTANTS), MAX_VERTEX_SHADER_CONSTANTS)
-    DX8Wrapper.Set_Pixel_Shader_Constant(0, new Float32Array(4 * MAX_PIXEL_SHADER_CONSTANTS), MAX_PIXEL_SHADER_CONSTANTS)
-    DX8Wrapper.Set_Vertex_Shader(DX8_FVF_XYZNDUV2)
-    DX8Wrapper.Set_Pixel_Shader(0)
-
-    ShaderClass.Invalidate()
   }
 
   // ---- drawing
@@ -1246,20 +1163,6 @@ export class DX8Wrapper {
     return texture.value
   }
 
-  static _Create_DX8_Cube_Texture(width: number, _height: number, format: WW3DFormat, mip_level_count: number, pool: D3DPOOL = D3DPOOL_MANAGED, rendertarget = false): IDirect3DCubeTexture8 | null {
-    const texture = ref<IDirect3DCubeTexture8 | null>(null)
-    Retry_If_Out_Of_Memory(() =>
-      D3DXCreateCubeTexture(DX8Wrapper._Get_D3D_Device8(), width, mip_level_count, rendertarget ? D3DUSAGE_RENDERTARGET : 0, WW3DFormat_To_D3DFormat(format), pool, texture))
-    return texture.value
-  }
-
-  static _Create_DX8_Volume_Texture(width: number, height: number, depth: number, format: WW3DFormat, mip_level_count: number, pool: D3DPOOL = D3DPOOL_MANAGED): IDirect3DVolumeTexture8 | null {
-    const texture = ref<IDirect3DVolumeTexture8 | null>(null)
-    Retry_If_Out_Of_Memory(() =>
-      D3DXCreateVolumeTexture(DX8Wrapper._Get_D3D_Device8(), width, height, depth, mip_level_count, 0, WW3DFormat_To_D3DFormat(format), pool, texture))
-    return texture.value
-  }
-
   static _Create_DX8_Surface(width: number, height: number, format: WW3DFormat): IDirect3DSurface8 {
     const surface = ref<IDirect3DSurface8 | null>(null)
     DX8Wrapper._Get_D3D_Device8().CreateImageSurface(width, height, WW3DFormat_To_D3DFormat(format), surface)
@@ -1280,16 +1183,13 @@ export class DX8Wrapper {
     const bb = ref<IDirect3DSurface8 | null>(null)
     DX8Wrapper._Get_D3D_Device8().GetBackBuffer(num, D3DBACKBUFFER_TYPE_MONO, bb)
     if (!bb.value) return null
-    return untranslated('SurfaceClass::SurfaceClass(IDirect3DSurface8 *)')
+    const surf = new SurfaceClass(bb.value)
+    bb.value.Release()
+    return surf
   }
 
   static _Copy_DX8_Rects(pSourceSurface: IDirect3DSurface8, pSourceRectsArray: readonly RECT[] | null, cRects: number, pDestinationSurface: IDirect3DSurface8, pDestPointsArray: readonly POINT[] | null): void {
     DX8Wrapper._Get_D3D_Device8().CopyRects(pSourceSurface, pSourceRectsArray, cRects, pDestinationSurface, pDestPointsArray)
-  }
-
-  /** Copies a texture from system memory to video memory */
-  static _Update_Texture(system: TextureClass, video: TextureClass): void {
-    return untranslated('TextureClass::Peek_D3D_Base_Texture')
   }
 
   // ---- pictures that are drawn into a texture
@@ -1313,24 +1213,20 @@ export class DX8Wrapper {
     if (!DX8Wrapper.Get_Current_Caps().Support_Render_To_Texture_Format(format)) return null
 
     const size = DX8Wrapper.Render_Target_Size(width, height)
-    return untranslated('TextureClass::TextureClass(unsigned int, unsigned int, WW3DFormat, MipCountType, PoolType, bool, bool)')
-  }
-
-  /** Create render target with associated depth stencil buffer */
-  static Create_Render_Target_int_int_WW3DFormat_WW3DZFormat_TextureClass_ZTextureClass(
-    width: number, height: number, format: WW3DFormat, zformat: WW3DZFormat, target: Ref<TextureClass | null>, depth_buffer: Ref<ZTextureClass | null>,
-  ): void {
-    target.value = null
-    depth_buffer.value = null
-    const caps = DX8Wrapper.Get_Current_Caps()
-    if (format === WW3DFormat.WW3D_FORMAT_UNKNOWN || !caps.Support_Render_To_Texture_Format(format) || !caps.Support_Depth_Stencil_Format(zformat)) return
-    target.value = DX8Wrapper.Create_Render_Target(width, height, format)
-    const size = DX8Wrapper.Render_Target_Size(width, height)
-    depth_buffer.value = new ZTextureClass(size, size, zformat, MIP_LEVELS_1, D3DPOOL_DEFAULT)
+    const tex = new TextureClass(size, size, format, MIP_LEVELS_1, D3DPOOL_DEFAULT, true)
+    if (tex.Peek_D3D_Base_Texture()) return tex
+    tex.Release_Ref()
+    return null
   }
 
   static Set_Render_Target_With_Z(texture: TextureClass, ztexture: ZTextureClass | null = null): void {
-    return untranslated('TextureClass::Get_D3D_Surface_Level')
+    const d3d_surf = texture.Get_D3D_Surface_Level()!
+    if (ztexture) {
+      const d3d_zbuf = ztexture.Get_D3D_Surface_Level()!
+      DX8Wrapper.Set_Render_Target_IDirect3DSurface8_IDirect3DSurface8(d3d_surf, d3d_zbuf)
+      d3d_zbuf.Release()
+    } else DX8Wrapper.Set_Render_Target(d3d_surf, true)
+    d3d_surf.Release()
   }
 
   /** null is the screen. */
@@ -1340,7 +1236,6 @@ export class DX8Wrapper {
       render_target.AddRef()
       DX8Wrapper._Get_D3D_Device8().SetRenderTarget(render_target, use_default_depth_buffer ? DX8Wrapper.DefaultDepthBuffer : null)
     }
-    DX8Wrapper.IsRenderToTexture = false
   }
 
   static Set_Render_Target_IDirect3DSurface8_IDirect3DSurface8(render_target: IDirect3DSurface8 | null, depth_buffer: IDirect3DSurface8): void {
@@ -1351,7 +1246,6 @@ export class DX8Wrapper {
       depth_buffer.AddRef()
       DX8Wrapper._Get_D3D_Device8().SetRenderTarget(render_target, depth_buffer)
     }
-    DX8Wrapper.IsRenderToTexture = true
   }
 
   /** The common part of both: goes back to the screen if it is meant, and otherwise says whether the target changes, and remembers the screen. */
@@ -1389,7 +1283,6 @@ export class DX8Wrapper {
     DX8Wrapper.CurrentDepthBuffer = null
     return !back
   }
-  static Is_Render_To_Texture(): boolean { return DX8Wrapper.IsRenderToTexture }
 
   // ---- colours
 
@@ -1404,19 +1297,11 @@ export class DX8Wrapper {
     return (((color.W * 255) << 24) | ((color.X * 255) << 16) | ((color.Y * 255) << 8) | (color.Z * 255)) >>> 0
   }
 
-  /** Clamp color vertor to [0...1] range */
-  static Clamp_Color(color: Vector4): void {
-    color.X = Math.max(0, Math.min(1, color.X))
-    color.Y = Math.max(0, Math.min(1, color.Y))
-    color.Z = Math.max(0, Math.min(1, color.Z))
-    color.W = Math.max(0, Math.min(1, color.W))
-  }
   static Convert_Color_Clamp(color: Vector4): D3DCOLOR {
     const clamp = (x: number): number => Math.max(0, Math.min(1, x)) * 255
     return ((clamp(color.W) << 24) | (clamp(color.X) << 16) | (clamp(color.Y) << 8) | clamp(color.Z)) >>> 0
   }
 
-  static Set_Alpha(alpha: number, color: Ref<D3DCOLOR>): void { color.value = ((color.value & 0xffffff) | ((255 * alpha) << 24)) >>> 0 }
 }
 
 /** 0 for a format that no screen has. */
