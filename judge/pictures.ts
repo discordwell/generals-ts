@@ -393,7 +393,7 @@ function describeOther(ours: string[], theirs: string[]): string {
 function comparePictures(reference: string, out: string): void {
   const [ours, theirs] = [linesOf(out), linesOf(reference)]
   const settings = settingsOf(out)
-  const others = [...settingsOf(reference)].filter(([name, value]) => settings.has(name) && settings.get(name) !== value)
+  const others = [...settingsOf(reference)].filter(([name, value]) => name !== 'm_terrainLOD' && settings.has(name) && settings.get(name) !== value) // GeneralsX counts the kinds of detail otherwise.
   if (others.length > 0) console.log(`settings: ${others.map(([name, value]) => `${name} ${settings.get(name)} for ${value}`).join(', ')}`)
   const names = readdirSync(reference).filter(name => name.endsWith('.png') && existsSync(join(out, name))).map(name => name.slice(0, -4))
   names.sort((a, b) => [...theirs.keys()].indexOf(a) - [...theirs.keys()].indexOf(b))
