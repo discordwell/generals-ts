@@ -140,7 +140,7 @@ export class PointDefenseLaserUpdate extends UpdateModule {
             this.m_nextScanFrames = data.m_scanFrames | 0
             target = null // so we don't shoot at it (might be out of range)
           }
-          // With any other number the shot below still goes to the target that has left the range.
+          // With any other number the code below still shoots at the target that has left the range.
         } else {
           // Not in range
           this.m_inRange = false
