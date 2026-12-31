@@ -1048,14 +1048,14 @@ export class Team extends Snapshot {
   }
 
   /** Try to recruit a unit from other teams of this player. */
-  tryToRecruit(tTemplate: ThingTemplate, teamHome: Coord3D, maxDist: number): Object | null {
+  tryToRecruit(tTemplate: ThingTemplate | null, teamHome: Coord3D, maxDist: number): Object | null {
     const myPlayer = this.getControllingPlayer()!
     let distSqr = fround(maxDist * maxDist)
     let recruit: Object | null = null
     for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
       if (!obj.getTemplate()!.isEquivalentTo(tTemplate)) {
         // it might be ok, if tTemplate is really just a "build-variations" template...
-        if (!isInBuildVariations(tTemplate, obj.getTemplate()!)) continue
+        if (!isInBuildVariations(tTemplate!, obj.getTemplate()!)) continue
       }
       if (obj.getControllingPlayer() !== myPlayer) continue
       const team = obj.getTeam()!
