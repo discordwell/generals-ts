@@ -23,7 +23,7 @@ declare const Engine: typeof import('../src/engine/all.ts')
 
 interface Order { moment: string, when: number, what: string, rest: string }
 interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
-interface Player { step(milliseconds: number): { shots: Shot[], frame: number, isDone: boolean } }
+interface Player { step(milliseconds: number): { shots: Shot[], where: string, isDone: boolean } }
 declare let picturePlayer: Player
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
@@ -38,11 +38,13 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
   let mouse: [number, number] = [0, 0]
   let buttons = 0
 
+  let isCounting = false
   /** How many random numbers the client has taken since the game began: from the state that its seed gives, on to the state of now. */
   const countClientDraws = (): number => {
     const { RandomValue } = Engine
     const seeds = ['theGameClientSeed', 'theGameAudioSeed', 'theGameLogicSeed'] as const
     const kept = seeds.map(name => RandomValue[name].slice())
+    isCounting = true
     Engine.InitRandom(RandomValue.theGameLogicBaseSeed)
     const now = kept[0]!
     let count = 0
@@ -50,6 +52,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
       Engine.GetGameClientRandomValue(0, 1)
       count++
     }
+    isCounting = false
     seeds.forEach((name, at) => RandomValue[name].set(kept[at]!))
     return count
   }
@@ -139,6 +142,11 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
     message.appendIntegerArgument(0)
   }
 
+  const startReplay = (file: string): void => {
+    if (!G.TheRecorder!.playbackFile(file)) throw new Error('the recording cannot be opened')
+    Engine.InitRandom(Engine.GetGameLogicRandomSeed())
+  }
+
   const carryOut = ({ what, rest }: Order): void => {
     const numbers = rest.split(/\s+/).map(Number)
     if (what === 'picture') takePicture(rest)
@@ -149,6 +157,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
       buttons = what === 'down' ? buttons | bit : buttons & ~bit
       post(what === 'down' ? down : up, buttons, mouse)
     } else if (what === 'wheel') post(Engine.WM_MOUSEWHEEL, (numbers[0]! * 120) << 16, mouse)
+    else if (what === 'replay') startReplay(rest)
     else if (what === 'skirmish') startSkirmish(rest)
     else if (what === 'mission') startMission(rest)
     else if (what === 'reveal') G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
@@ -162,6 +171,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
   if (named) {
     Object.defineProperty(Engine.RandomValue, 'theGameClientSeed', {
       get() {
+        if (isCounting) return seed
         const callers = new Error().stack!.split('\n').slice(2, 5).map(line => /at (?:new )?(\S+)/.exec(line)?.[1] ?? '')
         const caller = callers.filter(name => !/Random/.test(name)).slice(0, 2).join(' < ')
         if (caller) drawers.set(caller, (drawers.get(caller) ?? 0) + 1)
@@ -184,7 +194,10 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
   data.m_playIntro = data.m_playSizzle = false
   data.m_afterIntro = true
   post(Engine.WM_MOUSEMOVE, 0, (mouse = [400, 10])) // Out of the way, and not at an edge, where the view would move.
-  Clock.timeGetTime = () => 100000 + Math.floor((frame * 1000) / 30)
+  // Whoever waits for the clock long enough gets it to move all the same.
+  let time = 100000
+  let asked = 0
+  Clock.timeGetTime = () => (++asked % 100000 === 0 ? ++time : time)
   if (recording !== null) {
     const bytes = Uint8Array.from(atob(recording), letter => letter.charCodeAt(0))
     Engine.mountFolder(G.TheRecorder!.getReplayDir(), {
@@ -204,16 +217,6 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
   display.renderFrame = function (now) {
     if (isDrawing) renderFrame.call(this, now)
   }
-  // A recording begins at the end of the client's first turn, as with the reference's -loadreplay.
-  const client = G.TheGameClient!
-  const update = client.UPDATE
-  client.UPDATE = function () {
-    update.call(this)
-    client.UPDATE = update
-    if (recording === null) return
-    if (!G.TheRecorder!.playbackFile('game.rep')) throw new Error('the recording cannot be opened')
-    Engine.InitRandom(Engine.GetGameLogicRandomSeed())
-  }
 
   let hooked: IDirect3DDevice8 | null = null
   picturePlayer = {
@@ -230,6 +233,8 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
           }
         }
         frame++
+        time = 100000 + Math.floor((frame * 1000) / 30)
+        asked = 0
         const { moment, when } = orders[next]!
         if (!isDrawing) drawnAt = frame
         const logic = G.TheGameLogic!
@@ -239,7 +244,8 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
         WinMainFile.IsIconic = true
         if (frame - drawnAt > 3000) throw new Error(`no picture for 3000 frames: ${DX8Wrapper._Get_D3D_Device8() ? 'the order is never due' : 'there is no Direct3D'}: ${JSON.stringify(orders[next])}`)
       }
-      return { shots: shots.splice(0), frame: G.TheGameLogic!.getFrame(), isDone: next >= orders.length }
+      const order = orders[next]
+      return { shots: shots.splice(0), where: `round ${frame}, picture ${draws}, frame ${G.TheGameLogic!.getFrame()} of the logic, next: ${order ? `${order.moment} ${order.when} ${order.what} ${order.rest}` : 'nothing'}`, isDone: !order }
     },
   }
 }
@@ -261,15 +267,16 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
     return found ? [{ moment: found[1]!, when: Number(found[2]), what: found[3]!, rest: found[4]! }] : []
   })
   const file = join(reference, 'game.rep')
-  const recording = words!.includes('game.rep') && existsSync(file) ? readFileSync(file).toString('base64') : null
-  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], held: true })
+  const recording = existsSync(file) ? readFileSync(file).toString('base64') : null
+  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
   const lines: string[] = []
   const drawers: string[] = []
   try {
     await game.until(0)
     await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false })
+    let said = Date.now()
     for (;;) {
-      const { shots, isDone } = await game.ask(() => picturePlayer.step(1000))
+      const { shots, where, isDone } = await game.ask(() => picturePlayer.step(1000))
       for (const { name, line, drawers: of, width, height, bgra } of shots) {
         drawers.push(name, ...of.toSorted((a, b) => b[1] - a[1]).map(([who, count]) => `  ${count} ${who}`))
         const bytes = Buffer.from(bgra, 'base64')
@@ -283,6 +290,9 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
         lines.push(line)
       }
       if (isDone) break
+      if (shots.length > 0 || Date.now() - said < 30000) continue
+      said = Date.now()
+      console.log(where)
     }
     if (options.pass) console.log('not translated yet:', (await game.missing()).join(', '))
   } finally {

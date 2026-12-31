@@ -390,10 +390,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..0b89cc786
+index 000000000..71ec3a585
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,300 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -406,6 +406,7 @@ index 000000000..0b89cc786
 +//   camera X Y ANGLE PITCH DISTANCE            looks from now on at the ground at X Y, angles in degrees; "camera off" gives the camera back
 +//   move X Y, down BUTTON, up BUTTON, wheel N  the mouse; buttons 1 left, 2 middle, 3 right
 +//   key NAME, release NAME                     the keyboard, with SDL's names of keys
++//   replay FILE                                plays a recording from the folder of recordings
 +//   skirmish SEED OPTIONS                      starts a skirmish with the options of a recording's head ("M=..;S=..;")
 +//   mission SEED MAP                           starts a map as a mission, by the name of its folder
 +//   reveal                                     shows the whole map to the player at this computer
@@ -413,6 +414,7 @@ index 000000000..0b89cc786
 +// When the last order is carried out the program ends. Nothing is drawn while the next order is due in more than 30 frames of the game that runs.
 +#include "Common/FramePacer.h"
 +#include "Common/RandomValue.h"
++#include "Common/Recorder.h"
 +#include "GameClient/Display.h"
 +#include "GameClient/GameClient.h"
 +#include "W3DDevice/GameClient/W3DView.h"
@@ -622,6 +624,7 @@ index 000000000..0b89cc786
 +	}
 +	else if( order.what == "key" || order.what == "release" ) pushKey( order.rest, order.what == "key" );
 +	else if( order.what == "skirmish" ) startSkirmish( order.rest );
++	else if( order.what == "replay" ) TheRecorder->playbackFile( order.rest.c_str() );
 +	else if( order.what == "mission" ) startMission( order.rest );
 +	else if( order.what == "reveal" ) ThePartitionManager->revealMapForPlayerPermanently( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
 +	else if( order.what == "objects" ) writeObjects();

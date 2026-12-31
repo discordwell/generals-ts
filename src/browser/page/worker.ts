@@ -99,7 +99,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
   Clock.timeGetTime = held ? () => 100000 : () => performance.now() >>> 0
   Clock.QueryPerformanceCounter = () => performance.now()
-  Clock.now = () => new Date()
+  Clock.now = () => (held ? new Date(1000) : new Date())
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
   if (isGenerals) {
     playGenerals()
