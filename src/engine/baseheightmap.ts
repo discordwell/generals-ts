@@ -1329,9 +1329,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     const TheGlobalData = G.TheWritableGlobalData!
     const ambient = TheGlobalData.m_terrainAmbient[0]!
     const sun = TheGlobalData.m_terrainDiffuse[0]!
-    const shadeR = fround(fround(ambient.red + fround(sun.red / 2)) * 255)
-    const shadeG = fround(fround(ambient.green + fround(sun.green / 2)) * 255)
-    const shadeB = fround(fround(ambient.blue + fround(sun.blue / 2)) * 255)
+    // Not above 255: in the original the rest gets into the next colour where the sun is very bright. The reference has repaired it.
+    const shadeR = Math.min(fround(fround(ambient.red + fround(sun.red / 2)) * 255), 255)
+    const shadeG = Math.min(fround(fround(ambient.green + fround(sun.green / 2)) * 255), 255)
+    const shadeB = Math.min(fround(fround(ambient.blue + fround(sun.blue / 2)) * 255), 255)
     const diffuse = packColor(shadeR, shadeG, shadeB, 255)
     const m_map = this.m_map!
     const border = m_map.getBorderSizeInline()

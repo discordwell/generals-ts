@@ -1,0 +1,123 @@
+/**
+ * Gives the pictures of the reference Electronic Arts' own particles. GeneralsX has rewritten them: a particle there reaches the colours and sizes of its key frames at another time, moves
+ * between two frames, and is drawn in another order, so no picture of an explosion could be held against ours. What the reference itself has otherwise around them goes back too: light pulses,
+ * the time of the first picture, which way each tree sways, hot air, what is seen under the shroud at the beginning. And Pictures.inl gets the orders of PicturesEffects.inl.
+ *
+ *   node tools/original/effects.ts <GeneralsMD/Code of Electronic Arts> <clone of GeneralsX with the four patches and pictures.patch applied>
+ */
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [original, reference] = process.argv.slice(2)
+if (!original || !reference) throw new Error('usage: node tools/original/effects.ts <GeneralsMD/Code> <clone of GeneralsX>')
+
+const read = (folder: string, path: string): string => readFileSync(join(folder, path), 'latin1').replaceAll('\r', '')
+const write = (path: string, text: string): void => writeFileSync(join(reference, path), text, 'latin1')
+
+/** Replaces what has to be there, everywhere. */
+function put(text: string, ...changes: [what: string | RegExp, by: string][]): string {
+  for (const [what, by] of changes) {
+    const changed = text.replaceAll(what, by)
+    if (changed === text) throw new Error(`not found: ${what}`)
+    text = changed
+  }
+  return text
+}
+const change = (path: string, ...changes: [what: string | RegExp, by: string][]): void => write(path, put(read(reference, path), ...changes))
+
+/** Names that GeneralsX has changed. */
+const modern = (text: string): string => text
+  .replace(/\bNULL\b/g, 'nullptr')
+  .replaceAll('(*begin).second->deleteInstance()', 'deleteInstance((*begin).second)')
+  .replaceAll('m_allParticleSystemList.front()->deleteInstance()', 'deleteInstance(m_allParticleSystemList.front())')
+  .replaceAll('m_allParticlesHead[ i ]->deleteInstance()', 'deleteInstance(m_allParticlesHead[ i ])')
+  .replace(/\b(\w+)->deleteInstance\(\)/g, 'deleteInstance($1)')
+
+// The particles themselves
+const HEADER = 'Core/GameEngine/Include/GameClient/ParticleSys.h'
+const dummy = /\/\/ TheSuperHackers @feature bobtista 31\/01\/2026\n[^]*?\n};\n/.exec(read(reference, HEADER))
+if (!dummy) throw new Error('not found: ParticleSystemManagerDummy. Has this clone been changed already?')
+write(HEADER, put(modern(read(original, 'GameEngine/Include/GameClient/ParticleSys.h')),
+  ['WWMath/Matrix3D.h', 'WWMath/matrix3d.h'],
+  ['inline Bool update( void )', 'Bool update( void )'],
+  ['inline Bool isInvisible( void )', 'Bool isInvisible( void )'],
+  [/^enum (ParticleSystemID|ParticlePriorityType)$/gm, 'enum $1 : Int'],
+  ['static char *', 'static const char *const '],
+  ['rts::equal_to<AsciiString> > TemplateMap', 'rts::equal_to<AsciiString>/**/> TemplateMap'],
+  ['\tvirtual Int getOnScreenParticleCount( void ) = 0;', '\tvirtual Bool isDummy() const { return false; }\n\tvirtual Int getOnScreenParticleCount( void ) = 0;'],
+  ['\tParticleSystem *createParticleSystem( const ParticleSystemTemplate *sysTemplate,', '\tvirtual ParticleSystem *createParticleSystem( const ParticleSystemTemplate *sysTemplate,'],
+  ['extern void ParticleSystemDebugDisplay', `${dummy[0].replace('\tvirtual void draw() override {}\n', '')}\nextern void ParticleSystemDebugDisplay`]))
+write('Core/GameEngine/Source/GameClient/System/ParticleSys.cpp', put(modern(read(original, 'GameEngine/Source/GameClient/System/ParticleSys.cpp')),
+  ['\tfor( int i=0; i<MAX_KEYFRAMES; i++ )', '\tint i;\n\tfor( i=0; i<MAX_KEYFRAMES; i++ )'],
+  ['crossProduct( &up, &along, &perp )', 'crossProduct( up, along, perp )'],
+  ['crossProduct( &along, &perp, &up )', 'crossProduct( along, perp, up )'],
+  ['min( m_accumulatedSizeBonus, (float)MAX_SIZE_BONUS )', 'std::min( m_accumulatedSizeBonus, (float)MAX_SIZE_BONUS )'],
+  ['if( m_systemUnderControlID == nullptr )', 'if( m_systemUnderControl == nullptr )']))
+change('Core/GameEngine/Source/Common/INI/INIParticleSys.cpp', ['\tsysTemplate->validate();\n', ''])
+change('GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp', ['templ->m_particleAlignment != ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD', 'templ->m_isGroundAligned'])
+change('GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp', [`	if( !freezeTime && TheGameLogic->hasUpdated() )
+	{
+		TheParticleSystemManager->setLocalPlayerIndex(localPlayerIndex);
+		TheParticleSystemManager->UPDATE();
+	}
+`, `	if( !freezeTime )
+		TheParticleSystemManager->setLocalPlayerIndex(localPlayerIndex);
+	TheParticleSystemManager->UPDATE();		// generals-ts: it looks itself whether the logic has gone on
+`])
+
+// How they are drawn
+write('Core/GameEngineDevice/Include/W3DDevice/GameClient/W3DParticleSys.h', put(modern(read(original, 'GameEngineDevice/Include/W3DDevice/GameClient/W3DParticleSys.h')),
+  ['WW3D2/PointGr.h', 'WW3D2/pointgr.h'], ['WW3D2/RInfo.h', 'WW3D2/rinfo.h'], ['WWLib/BitType.h', 'WWLib/bittype.h']))
+write('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp', put(modern(read(original, 'GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp')),
+  ['common/GlobalData.h', 'Common/GlobalData.h'], ['GameClient/heightmap.h', 'GameClient/HeightMap.h'], ['WW3D2/Camera.h', 'WW3D2/camera.h'], ['#include "Common/QuickTrig.h"\n', ''],
+  ['set->addSmudgeToSet();', 'set->addSmudgeToSet( p );\n\t\t\t\t\tsmudge->m_draw = true;'],
+  [/^\t*(?:if \(TheSmudgeManager\)\n\t*)?TheSmudgeManager->setSmudgeCountLastFrame\(.*\n/gm, '']))
+change('Core/Libraries/Source/WWVegas/WW3D2/pointgr.cpp', ['const bool sort = Billboard &&', 'const bool sort =		// generals-ts: also what lies on the ground'])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DSmudge.cpp', ['verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.Y);', 'verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.X);		// generals-ts: X twice, as in the original'])
+
+// What stands around them
+change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp', ['\tReal delta = info.m_randomness * 0.5f;\n\n',
+  '\tReal delta = info.m_randomness * 0.5f;\n\tfor (i=0; i<m_numTrees; i++)\t\t// generals-ts: as in the original\n\t\tm_trees[i].swayType = 1+GameClientRandomValue(0, MAX_SWAY_TYPES-1);\n'])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp',
+  ['\nvoid W3DDisplay::update()\n', '\nstatic UnsignedInt s_lastClientFrame = ~0u;		// generals-ts\nvoid W3DDisplay::update()\n'],
+  ['\tWW3D::Sync(TheGameLogic->hasUpdated());\n', `	// generals-ts: whenever the client's frame has gone on since the last picture, so also with the first picture of a game
+	WW3D::Sync(!freezeTime && !TheFramePacer->isGameHalted() && s_lastClientFrame != TheGameClient->getFrame());
+	s_lastClientFrame = TheGameClient->getFrame();
+`],
+  ['\tupdatePerformanceMetrics();\n\tif (TheGlobalData->m_enableDynamicLOD', '\ts_lastClientFrame = TheGameClient->getFrame();\n\tupdatePerformanceMetrics();\n\tif (TheGlobalData->m_enableDynamicLOD'],
+  ['\t\t\tTheParticleSystemManager->DRAW();\n', ''])
+
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp', ['\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n',
+  '\tif (WW3D::Get_Sync_Frame_Time())\t\t// generals-ts: make sure some time actually elapsed, as in the original\n\t\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n'])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DScorch.cpp', [/\(TheGlobalData->m_terrainAmbient\[0\]\.(\w+) \+ TheGlobalData->m_terrainDiffuse\[0\]\.\w+\) \/ 2\.0f/g,
+  'TheGlobalData->m_terrainAmbient[0].$1 + TheGlobalData->m_terrainDiffuse[0].$1 / 2.0f'])
+change('GeneralsMD/Code/GameEngine/Include/GameClient/Drawable.h', ['InvalidShroudClearFrame = ~0u;', 'InvalidShroudClearFrame = 0;		// generals-ts: as in the original'])
+
+change('Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp', ['\tFractionalSyncMs += milliseconds;\n',
+  '\tif (ThePictureClock == 0)\t\t// time that Sync does not take would set animations back that begin meanwhile\n\t\tFractionalSyncMs += milliseconds;\n'])
+
+// The orders
+const INL = 'Core/GeneralsX/Platform/SDL3/Source/'
+copyFileSync(new URL('PicturesEffects.inl', import.meta.url), join(reference, INL, 'PicturesEffects.inl'))
+change(`${INL}Pictures.inl`,
+  ['extern "C" int stbi_write_png', '#include "PicturesEffects.inl"\nextern "C" int stbi_write_png'],
+  ['std::vector<unsigned char> rgb( desc.Width * desc.Height * 3 );', 'const UINT width = s_crop[ 2 ] ? s_crop[ 2 ] : desc.Width, height = s_crop[ 3 ] ? s_crop[ 3 ] : desc.Height;\n\t\tstd::vector<unsigned char> rgb( width * height * 3 );'],
+  ['y < desc.Height;', 'y < height;'], ['x < desc.Width;', 'x < width;'],
+  ['+ y * rect.Pitch + x * 4', '+ ( s_crop[ 1 ] + y ) * rect.Pitch + ( s_crop[ 0 ] + x ) * 4'],
+  ['&rgb[ ( y * desc.Width + x ) * 3 ]', '&rgb[ ( y * width + x ) * 3 ]'],
+  ['desc.Width, desc.Height, 3, rgb.data(), desc.Width * 3', 'width, height, 3, rgb.data(), width * 3'],
+  ['!carryOutWindows( order ) )', '!carryOutWindows( order ) && !effectOrder( order.what, order.rest ) )'],
+  ['	++s_frame;\n', '	writeWatched();\n	++s_frame;\n'])
+change('Core/GameEngine/Source/Common/RandomValue.cpp', ['void InitRandom( UnsignedInt seed )\n', `void JudgeSeedClient( UnsignedInt seed )
+{
+	seedRandom( seed, theGameClientSeed );
+	TheJudgeClientDraws = 0;
+}
+UnsignedInt JudgeClientState()
+{
+	return theGameClientSeed[0] ^ theGameClientSeed[1] ^ theGameClientSeed[2] ^ theGameClientSeed[3] ^ theGameClientSeed[4] ^ theGameClientSeed[5];
+}
+
+void InitRandom( UnsignedInt seed )
+`])

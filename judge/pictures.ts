@@ -10,11 +10,12 @@
 // than 32. The line below, if there is one, says what the engines themselves have otherwise: the frame, the clocks, the number of random numbers that the picture took, the camera.
 // --draws writes client-draws.txt as the reference does: who asked for random numbers of the client between two pictures.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openGame, type GameOptions } from '../tools/play.ts'
 import type { IDirect3DDevice8, IDirect3DSurface8 } from '../src/engine/d3d8.ts'
+import { type EffectOrders, prepareEffectOrders } from './pictures-effects.ts'
 import { type ObjectOrders, prepareObjectOrders } from './pictures-objects.ts'
 import { compareLists, prepareWindowOrders, type WindowOrders } from './pictures-windows.ts'
 import { type Picture, readPng, writePng } from './png.ts'
@@ -25,8 +26,10 @@ declare const Engine: typeof import('../src/engine/all.ts')
 
 interface Order { moment: string, when: number, what: string, rest: string }
 interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
-interface Player { settings: string, step(milliseconds: number): { shots: Shot[], lists: ReturnType<WindowOrders['take']>, where: string, isDone: boolean } }
+interface Player { settings: string, step(milliseconds: number): { shots: Shot[], lists: ReturnType<WindowOrders['take']>, effects: string, where: string, isDone: boolean } }
 declare let picturePlayer: Player
+/** Of judge/pictures-effects.ts */
+declare const effectOrders: EffectOrders
 /** Of judge/pictures-objects.ts */
 declare const objectOrders: ObjectOrders
 /** Of judge/pictures-windows.ts */
@@ -101,8 +104,11 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     device.CopyRects(target.value!, null, 0, copy.value!, null)
     const rect = new Engine.D3DLOCKED_RECT()
     copy.value!.LockRect(rect, null, Engine.D3DLOCK_READONLY)
-    const bytes = new Uint8Array(desc.Width * desc.Height * 4)
-    for (let y = 0; y < desc.Height; y++) bytes.set(rect.u8.subarray(rect.offset + y * rect.Pitch, rect.offset + y * rect.Pitch + desc.Width * 4), y * desc.Width * 4)
+    const [left, top] = effectOrders.crop as [number, number]
+    const [width, height] = [effectOrders.crop[2] || desc.Width, effectOrders.crop[3] || desc.Height]
+    const from = rect.offset + top * rect.Pitch + left * 4
+    const bytes = new Uint8Array(width * height * 4)
+    for (let y = 0; y < height; y++) bytes.set(rect.u8.subarray(from + y * rect.Pitch, from + y * rect.Pitch + width * 4), y * width * 4)
     copy.value!.UnlockRect()
     copy.value!.Release()
     target.value!.Release()
@@ -111,7 +117,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     const particles = G.TheParticleSystemManager!
     const place = [...(G.TheTacticalView as InstanceType<typeof W3DView>).m_3DCamera!.Get_Transform().Row]
     shots.push({
-      name, drawers: [...drawers], width: desc.Width, height: desc.Height, bgra: btoa(text),
+      name, drawers: [...drawers], width, height, bgra: btoa(text),
       line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} systems ${particles.getParticleSystemCount()} particles ${particles.getParticleCount()} on-screen ${particles.getOnScreenParticleCount()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
     })
     drawers.clear()
@@ -177,7 +183,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     else if (what === 'mission') startMission(rest)
     else if (what === 'reveal') G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
     else if (what === 'objects') return // The reference writes a list of them, for whoever looks for a place.
-    else if (!objectOrders.carryOut(what, rest) && !windowOrders.carryOut(what, rest)) throw new Error(`no such order here: ${what}`)
+    else if (!objectOrders.carryOut(what, rest) && !windowOrders.carryOut(what, rest) && !effectOrders.carryOut(what, rest)) throw new Error(`no such order here: ${what}`)
   }
 
   // Who asks for the client's random numbers: each request reads this field once.
@@ -256,6 +262,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
           }
         }
         objectOrders.beginFrame()
+        effectOrders.beginFrame()
         frame++
         time = 100000 + Math.floor((frame * 1000) / 30)
         data.m_enableDynamicLOD = false // It goes by the time that a picture takes, and leaves particles out.
@@ -270,7 +277,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         if (frame - drawnAt > 3000) throw new Error(`no picture for 3000 frames: ${DX8Wrapper._Get_D3D_Device8() ? 'the order is never due' : 'there is no Direct3D'}: ${JSON.stringify(orders[next])}`)
       }
       const order = orders[next]
-      return { shots: shots.splice(0), lists: windowOrders.take(), where: `round ${frame}, picture ${draws}, frame ${G.TheGameLogic!.getFrame()} of the logic, next: ${order ? `${order.moment} ${order.when} ${order.what} ${order.rest}` : 'nothing'}`, isDone: !order }
+      return { shots: shots.splice(0), lists: windowOrders.take(), effects: effectOrders.take(), where: `round ${frame}, picture ${draws}, frame ${G.TheGameLogic!.getFrame()} of the logic, next: ${order ? `${order.moment} ${order.when} ${order.what} ${order.rest}` : 'nothing'}`, isDone: !order }
     },
   }
 }
@@ -296,15 +303,18 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
   const lines: string[] = []
   let settings = ''
+  rmSync(join(out, 'effects.txt'), { force: true })
   const drawers: string[] = []
   try {
     await game.until(0)
     await game.worker.evaluate(prepareObjectOrders)
+    await game.worker.evaluate(prepareEffectOrders)
     await game.worker.evaluate(prepareWindowOrders)
     await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false, settings: [...settingsOf(reference).keys()] })
     let said = Date.now()
     for (;;) {
-      const { shots, lists, where, isDone } = await game.ask(() => picturePlayer.step(1000))
+      const { shots, lists, effects, where, isDone } = await game.ask(() => picturePlayer.step(1000))
+      if (effects !== '') appendFileSync(join(out, 'effects.txt'), effects)
       for (const { name, text } of lists) writeFileSync(join(out, `${name}.drawn.txt`), text)
       if (settings === '' && shots.length > 0) settings = await game.ask(() => picturePlayer.settings)
       for (const { name, line, drawers: of, width, height, bgra } of shots) {
