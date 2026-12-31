@@ -16,28 +16,93 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/TempWeaponBonusHelper.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: TempWeaponBonusHelper.cpp and TempWeaponBonusHelper.h.
 
-import { DisabledMaskType, INI, Module, ModuleData, NameKeyType, ObjectHelper, Thing, UpdateSleepTime, WeaponBonusConditionType, Xfer, untranslated } from './all.ts'
+import {
+  DISABLEDMASK_ALL, type DisabledMaskType, G, type INI, type Module, ModuleData, type NameKeyType, ObjectHelper, StaticNameKey, type Thing, TintStatus, UPDATE_SLEEP, UpdateSleepTime,
+  WeaponBonusConditionType, type Xfer, XferType, ref, refTo,
+} from './all.ts'
 
-export class TempWeaponBonusHelperModuleData extends ModuleData {
+const nk = new StaticNameKey('TempWeaponBonusHelper')
 
-}
+export class TempWeaponBonusHelperModuleData extends ModuleData {}
 
 export class TempWeaponBonusHelper extends ObjectHelper {
-  m_currentBonus: WeaponBonusConditionType = 0 as WeaponBonusConditionType
+  m_currentBonus: WeaponBonusConditionType = WeaponBonusConditionType.WEAPONBONUSCONDITION_INVALID
   m_frameToRemove: number = 0
-  constructor(thing: Thing | null, modData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ObjectHelper>)); untranslated('TempWeaponBonusHelper::TempWeaponBonusHelper') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('TempWeaponBonusHelper::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('TempWeaponBonusHelper::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('TempWeaponBonusHelper::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('TempWeaponBonusHelper::xfer') }
-  override loadPostProcess(): void { return untranslated('TempWeaponBonusHelper::loadPostProcess') }
-  getTempWeaponBonusHelperModuleData(): TempWeaponBonusHelperModuleData | null { return untranslated('TempWeaponBonusHelper::getTempWeaponBonusHelperModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('TempWeaponBonusHelper::friend_newModuleData') }
-  override destroy(): void { return untranslated('TempWeaponBonusHelper::~TempWeaponBonusHelper') }
-  override getDisabledTypesToProcess(): DisabledMaskType { return untranslated('TempWeaponBonusHelper::getDisabledTypesToProcess') }
-  override update(): UpdateSleepTime { return untranslated('TempWeaponBonusHelper::update') }
-  doTempWeaponBonus(status: WeaponBonusConditionType, duration: number): void { return untranslated('TempWeaponBonusHelper::doTempWeaponBonus') }
-  clearTempWeaponBonus(): void { return untranslated('TempWeaponBonusHelper::clearTempWeaponBonus') }
+
+  constructor(thing: Thing | null, modData: ModuleData | null) {
+    super(thing, modData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new TempWeaponBonusHelper(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getTempWeaponBonusHelperModuleData(): TempWeaponBonusHelperModuleData {
+    return this.getModuleData() as TempWeaponBonusHelperModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new TempWeaponBonusHelperModuleData()
+    if (ini) ini.initFromINIMultiProc(data, TempWeaponBonusHelperModuleData.buildFieldParse)
+    return data
+  }
+
+  override getDisabledTypesToProcess(): DisabledMaskType {
+    return DISABLEDMASK_ALL
+  }
+
+  override update(): UpdateSleepTime {
+    this.clearTempWeaponBonus() // We are sleep driven, so seeing an update means our timer is ready implicitly
+    return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  clearTempWeaponBonus(): void {
+    if (this.m_currentBonus !== WeaponBonusConditionType.WEAPONBONUSCONDITION_INVALID) {
+      this.getObject()!.clearWeaponBonusCondition(this.m_currentBonus)
+      this.m_currentBonus = WeaponBonusConditionType.WEAPONBONUSCONDITION_INVALID
+      this.m_frameToRemove = 0
+
+      if (this.getObject()!.getDrawable()) this.getObject()!.getDrawable()!.clearTintStatus(TintStatus.TINT_STATUS_FRENZY)
+    }
+  }
+
+  doTempWeaponBonus(status: WeaponBonusConditionType, duration: number): void {
+    // Clear any different status we may have.  Re-getting the same status will just reset the timer
+    if (this.m_currentBonus !== status) this.clearTempWeaponBonus()
+
+    this.getObject()!.setWeaponBonusCondition(status)
+    this.m_currentBonus = status
+    this.m_frameToRemove = (G.TheGameLogic!.getFrame() + duration) >>> 0
+
+    if (this.getObject()!.getDrawable()) this.getObject()!.getDrawable()!.setTintStatus(TintStatus.TINT_STATUS_FRENZY)
+
+    this.setWakeFrame(this.getObject(), UPDATE_SLEEP(duration | 0))
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferUser_Ref(refTo(this, 'm_currentBonus'), XferType.Enum)
+    xfer!.xferUnsignedInt(refTo(this, 'm_frameToRemove'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

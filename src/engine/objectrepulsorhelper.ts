@@ -16,23 +16,61 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ObjectRepulsorHelper.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ObjectRepulsorHelper.cpp and ObjectRepulsorHelper.h.
 
-import { INI, Module, ModuleData, NameKeyType, ObjectHelper, Thing, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type INI, MAKE_OBJECT_STATUS_MASK, type Module, ModuleData, type NameKeyType, ObjectHelper, ObjectStatusTypes, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
 
-export class ObjectRepulsorHelperModuleData extends ModuleData {
+const nk = new StaticNameKey('ObjectRepulsorHelper')
 
-}
+export class ObjectRepulsorHelperModuleData extends ModuleData {}
 
 export class ObjectRepulsorHelper extends ObjectHelper {
-  constructor(thing: Thing | null, modData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ObjectHelper>)); untranslated('ObjectRepulsorHelper::ObjectRepulsorHelper') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ObjectRepulsorHelper::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ObjectRepulsorHelper::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ObjectRepulsorHelper::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ObjectRepulsorHelper::xfer') }
-  override loadPostProcess(): void { return untranslated('ObjectRepulsorHelper::loadPostProcess') }
-  getObjectRepulsorHelperModuleData(): ObjectRepulsorHelperModuleData | null { return untranslated('ObjectRepulsorHelper::getObjectRepulsorHelperModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('ObjectRepulsorHelper::friend_newModuleData') }
-  override destroy(): void { return untranslated('ObjectRepulsorHelper::~ObjectRepulsorHelper') }
-  override update(): UpdateSleepTime { return untranslated('ObjectRepulsorHelper::update') }
+  constructor(thing: Thing | null, modData: ModuleData | null) {
+    super(thing, modData)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new ObjectRepulsorHelper(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getObjectRepulsorHelperModuleData(): ObjectRepulsorHelperModuleData {
+    return this.getModuleData() as ObjectRepulsorHelperModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new ObjectRepulsorHelperModuleData()
+    if (ini) ini.initFromINIMultiProc(data, ObjectRepulsorHelperModuleData.buildFieldParse)
+    return data
+  }
+
+  override update(): UpdateSleepTime {
+    // if we ever get here, clear this.
+    this.getObject()!.clearStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_REPULSOR))
+
+    // then go back to sleep until we are forcibly awakened.
+    return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

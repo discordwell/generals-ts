@@ -16,26 +16,86 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SubdualDamageHelper.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SubdualDamageHelper.cpp and SubdualDamageHelper.h.
 
-import { DisabledMaskType, INI, Module, ModuleData, NameKeyType, ObjectHelper, Thing, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  DISABLEDMASK_ALL, DamageInfo, DamageType, type DisabledMaskType, type INI, type Module, ModuleData, type NameKeyType, ObjectHelper, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, refTo,
+} from './all.ts'
 
-export class SubdualDamageHelperModuleData extends ModuleData {
+const nk = new StaticNameKey('SubdualDamageHelper')
 
-}
+export class SubdualDamageHelperModuleData extends ModuleData {}
 
 export class SubdualDamageHelper extends ObjectHelper {
   m_healingStepCountdown: number = 0
-  constructor(thing: Thing | null, modData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ObjectHelper>)); untranslated('SubdualDamageHelper::SubdualDamageHelper') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SubdualDamageHelper::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SubdualDamageHelper::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SubdualDamageHelper::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SubdualDamageHelper::xfer') }
-  override loadPostProcess(): void { return untranslated('SubdualDamageHelper::loadPostProcess') }
-  getSubdualDamageHelperModuleData(): SubdualDamageHelperModuleData | null { return untranslated('SubdualDamageHelper::getSubdualDamageHelperModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SubdualDamageHelper::friend_newModuleData') }
-  override destroy(): void { return untranslated('SubdualDamageHelper::~SubdualDamageHelper') }
-  override getDisabledTypesToProcess(): DisabledMaskType { return untranslated('SubdualDamageHelper::getDisabledTypesToProcess') }
-  override update(): UpdateSleepTime { return untranslated('SubdualDamageHelper::update') }
-  notifySubdualDamage(amount: number): void { return untranslated('SubdualDamageHelper::notifySubdualDamage') }
+
+  constructor(thing: Thing | null, modData: ModuleData | null) {
+    super(thing, modData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new SubdualDamageHelper(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getSubdualDamageHelperModuleData(): SubdualDamageHelperModuleData {
+    return this.getModuleData() as SubdualDamageHelperModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SubdualDamageHelperModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SubdualDamageHelperModuleData.buildFieldParse)
+    return data
+  }
+
+  override getDisabledTypesToProcess(): DisabledMaskType {
+    return DISABLEDMASK_ALL
+  }
+
+  override update(): UpdateSleepTime {
+    const body = this.getObject()!.getBodyModule()!
+
+    this.m_healingStepCountdown = (this.m_healingStepCountdown - 1) >>> 0 // 0 becomes the largest number
+    if (this.m_healingStepCountdown > 0) return UpdateSleepTime.UPDATE_SLEEP_NONE
+
+    this.m_healingStepCountdown = body.getSubdualDamageHealRate()
+
+    const removeSubdueDamage = new DamageInfo()
+    removeSubdueDamage.in.m_damageType = DamageType.DAMAGE_SUBDUAL_UNRESISTABLE
+    removeSubdueDamage.in.m_amount = -body.getSubdualDamageHealAmount()
+    body.attemptDamage(removeSubdueDamage)
+
+    if (body.hasAnySubdualDamage()) return UpdateSleepTime.UPDATE_SLEEP_NONE
+    else return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  notifySubdualDamage(amount: number): void {
+    if (amount > 0) {
+      this.m_healingStepCountdown = this.getObject()!.getBodyModule()!.getSubdualDamageHealRate()
+      this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferUnsignedInt(refTo(this, 'm_healingStepCountdown'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

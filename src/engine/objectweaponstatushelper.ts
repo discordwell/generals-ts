@@ -16,24 +16,66 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ObjectWeaponStatusHelper.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ObjectWeaponStatusHelper.cpp and ObjectWeaponStatusHelper.h.
 
-import { INI, Module, ModuleData, NameKeyType, ObjectHelper, SleepyUpdatePhase, Thing, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type INI, type Module, ModuleData, type NameKeyType, ObjectHelper, SleepyUpdatePhase, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
 
-export class ObjectWeaponStatusHelperModuleData extends ModuleData {
+const nk = new StaticNameKey('ObjectWeaponStatusHelper')
 
-}
+export class ObjectWeaponStatusHelperModuleData extends ModuleData {}
 
 export class ObjectWeaponStatusHelper extends ObjectHelper {
-  constructor(thing: Thing | null, modData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ObjectHelper>)); untranslated('ObjectWeaponStatusHelper::ObjectWeaponStatusHelper') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ObjectWeaponStatusHelper::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ObjectWeaponStatusHelper::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ObjectWeaponStatusHelper::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ObjectWeaponStatusHelper::xfer') }
-  override loadPostProcess(): void { return untranslated('ObjectWeaponStatusHelper::loadPostProcess') }
-  getObjectWeaponStatusHelperModuleData(): ObjectWeaponStatusHelperModuleData | null { return untranslated('ObjectWeaponStatusHelper::getObjectWeaponStatusHelperModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('ObjectWeaponStatusHelper::friend_newModuleData') }
-  override destroy(): void { return untranslated('ObjectWeaponStatusHelper::~ObjectWeaponStatusHelper') }
-  override getUpdatePhase(): SleepyUpdatePhase { return untranslated('ObjectWeaponStatusHelper::getUpdatePhase') }
-  override update(): UpdateSleepTime { return untranslated('ObjectWeaponStatusHelper::update') }
+  constructor(thing: Thing | null, modData: ModuleData | null) {
+    super(thing, modData)
+    // unlike other helpers, this one needs to start active.
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new ObjectWeaponStatusHelper(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getObjectWeaponStatusHelperModuleData(): ObjectWeaponStatusHelperModuleData {
+    return this.getModuleData() as ObjectWeaponStatusHelperModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new ObjectWeaponStatusHelperModuleData()
+    if (ini) ini.initFromINIMultiProc(data, ObjectWeaponStatusHelperModuleData.buildFieldParse)
+    return data
+  }
+
+  /** Its update has to run after all "normal" update modules of the user. */
+  override getUpdatePhase(): SleepyUpdatePhase {
+    return SleepyUpdatePhase.PHASE_FINAL
+  }
+
+  override update(): UpdateSleepTime {
+    this.getObject()!.adjustModelConditionForWeaponStatus()
+    // unlike other helpers, this one must run every frame.
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,16 +16,45 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ObjectHelper.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ObjectHelper.cpp and ObjectHelper.h.
 
-import { ModuleData, Thing, UpdateModule, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import { FOREVER, G, type ModuleData, NEVER, ObjectStatusTypes, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime, type Xfer, ref } from './all.ts'
 
-export class ObjectHelper extends UpdateModule {
-  constructor(thing: Thing | null, modData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('ObjectHelper::ObjectHelper') }
-  override destroy(): void { return untranslated('ObjectHelper::~ObjectHelper') }
-  override crc(xfer: Xfer | null): void { return untranslated('ObjectHelper::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ObjectHelper::xfer') }
-  override loadPostProcess(): void { return untranslated('ObjectHelper::loadPostProcess') }
-  override update(): UpdateSleepTime { return untranslated('ObjectHelper::update = 0') }
-  sleepUntil(when: number): void { return untranslated('ObjectHelper::sleepUntil') }
+export abstract class ObjectHelper extends UpdateModule {
+  constructor(thing: Thing | null, modData: ModuleData | null) {
+    super(thing, modData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  abstract override update(): UpdateSleepTime
+
+  sleepUntil(when: number): void {
+    if (this.getObject()!.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)) return
+
+    // note the setWakeFrame(NEVER) actually awakens immediately, since NEVER==0.
+    // when we get NEVER in this case, we really want to sleep forever.
+    // so just special case it.
+    const wakeDelay = when === NEVER || when === FOREVER ? UpdateSleepTime.UPDATE_SLEEP_FOREVER : UPDATE_SLEEP((when - G.TheGameLogic!.getFrame()) | 0)
+    this.setWakeFrame(this.getObject(), wakeDelay)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: the initial version. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
