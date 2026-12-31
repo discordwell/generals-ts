@@ -1,6 +1,6 @@
 /** Random numbers of the judge's own (mulberry32), so that the engine's stay untouched. */
 export class Dice {
-  private state: number
+  private declare state: number
   constructor(state: number) { this.state = state | 0 }
   real(): number {
     this.state = (this.state + 0x6d2b79f5) | 0
