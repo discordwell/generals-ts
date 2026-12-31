@@ -18,7 +18,7 @@ const write = (path: string, text: string): void => writeFileSync(join(reference
 
 /** Replaces what has to be there. */
 function put(text: string, what: string | RegExp, by: string): string {
-  const changed = text.replace(what, typeof what === 'string' ? () => by : by)
+  const changed = typeof what === 'string' ? text.replace(what, () => by) : text.replace(what, by)
   if (changed === text) throw new Error(`not found: ${what}`)
   return changed
 }
@@ -106,6 +106,8 @@ for (const name of ['next', 'prev']) {
   const track = cut(manager, `void MilesAudioManager::${name}MusicTrack`)
   manager = exchange(manager, `void MilesAudioManager::${name}MusicTrack`, `${put(track, 'void MilesAudioManager', 'AsciiString MilesAudioManager').slice(0, -2)}\treturn trackName;\n}\n`)
 }
+// GeneralsX has a video player also without a screen, and it takes one of the samples.
+manager = put(manager, /(void \*MilesAudioManager::getHandleForBink\( void \)\s*\{)/, '$1\n\treturn nullptr;')
 manager = put(manager, /success = AIL_open_3D_provider\( (m_provider3D\[providerNdx\]\.id) \) == 0;/g, 'success = providerNdx < m_providerCount && AIL_open_3D_provider( $1 ) == 0;')
 manager = put(manager, /\tLPDIRECTSOUND lpDirectSoundInfo;[^]*?(?=\tBool success = FALSE;)/, `	AILLPDIRECTSOUND lpDirectSoundInfo;
 	AIL_get_DirectSound_info( nullptr, &lpDirectSoundInfo, nullptr );
@@ -129,6 +131,11 @@ const [before, after] = readFileSync(new URL('miles.cpp', import.meta.url), 'utf
 // These switches stand for debug builds.
 const release = (header + manager).replaceAll('#if defined(_DEBUG) || defined(_INTERNAL)', '#if 0').replaceAll('#ifdef _INTERNAL', '#if 0')
 write('Core/GeneralsX/Drivers/Audio/Source/JudgeMiles.cpp', before + release + after)
+
+// The original's random numbers for sounds draw also when there is only one number to choose from.
+const RANDOM = 'Core/GameEngine/Source/Common/RandomValue.cpp'
+const random = read(reference, RANDOM)
+write(RANDOM, exchange(random, 'Int GetGameAudioRandomValue(', put(cut(random, 'Int GetGameAudioRandomValue('), 'if (lo >= hi)', 'if (hi - lo + 1 == 0)')))
 
 const DRIVERS = 'Core/GeneralsX/Drivers/Audio/Source/AudioDriverFactory.cpp'
 let drivers = put(read(reference, DRIVERS), 'namespace GeneralsX', 'AudioManager *createJudgeAudioManager();\nnamespace GeneralsX')
