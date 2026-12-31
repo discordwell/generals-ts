@@ -158,7 +158,7 @@ export class Eva extends SubsystemInterface {
   }
 
   static messageToName(message: EvaMessage): string {
-    if (message >= EVA_FIRST && message < EVA_COUNT) return TheEvaMessageNames[message]!
+    if (message >= EVA_FIRST && message < EVA_COUNT) return TheEvaMessageNames[message as number]!
 
     return ''
   }
