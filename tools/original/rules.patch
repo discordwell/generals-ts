@@ -217,7 +217,7 @@ index 8ce051089..c5593b6a1 100644
  	{ NAMEKEY_INVALID, "W3DMainMenuButtonDropShadowDraw",     (void*)W3DMainMenuButtonDropShadowDraw },
  	{ NAMEKEY_INVALID, "W3DMainMenuRandomTextDraw",           (void*)W3DMainMenuRandomTextDraw },
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 64ad12629..fbd204b49 100644
+index 64ad12629..668f1b89f 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 @@ -162,7 +162,13 @@ static HorPlusLayout calcHorPlusLayout(Real aspectRatio, Real baseHorizontalFOV)
@@ -235,7 +235,13 @@ index 64ad12629..fbd204b49 100644
  }
  
  
-@@ -1665,6 +1671,7 @@ void W3DView::update()
+@@ -1660,11 +1666,12 @@ void W3DView::update()
+ 					if (cameraLockObj->isUsingAirborneLocomotor() && cameraLockObj->isAboveTerrainOrWater())
+ 					{
+ 						Matrix3D camXForm;
+-						Real idealZRot = cameraLockObj->getOrientation() - WWMATH_HALF_PI;
++						Real idealZRot = cameraLockObj->getOrientation() - M_PI_2;	// generals-ts: a double, as in Electronic Arts' code
+ 
  						if (m_snapImmediate)
  						{
  							View::setAngle(idealZRot);
