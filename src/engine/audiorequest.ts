@@ -16,16 +16,16 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/AudioRequest.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: AudioRequest.cpp and AudioRequest.h.
 
-import { type AudioEventRTS, RequestType, untranslated } from './all.ts'
+import { type AudioEventRTS, RequestType } from './all.ts'
 
 export class AudioRequest {
-  m_request: RequestType = 0 as RequestType
+  m_request: RequestType = RequestType.AR_Play
   /** One place for both in the C++. m_usePendingEvent says which of the two counts. */
   m_pendingEvent: AudioEventRTS | null = null
   m_handleToInteractOn: number = 0
   m_usePendingEvent: boolean = false
   m_requiresCheckForSample: boolean = false
-  destroy(): void { return untranslated('AudioRequest::~AudioRequest') }
+  destroy(): void {}
 }
