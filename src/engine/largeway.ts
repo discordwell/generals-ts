@@ -2,7 +2,7 @@
 
 import { type LargeGround, STEP_STRAIGHT, largeMap } from './largeground.ts'
 import { makePath } from './largepath.ts'
-import { EXTRA_UNIT, GOAL_SHIFT, GROUP_SHIFT, NEAR, ENDLESS, apart, findTrace, forgetUnits, nearestOpen, nearestWhere, noteUnits, partOf, trace, traceNear, traceTo, wayCost } from './largetrace.ts'
+import { EXTRA_UNIT, GOAL_SHIFT, GROUP_SHIFT, NEAR, ENDLESS, apart, findTrace, forgetUnits, nearestOfAll, nearestOpen, nearestWhere, noteUnits, partOf, trace, traceNear, traceTo, wayCost } from './largetrace.ts'
 import {
   Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellType, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, type LargeOrder, ref, type Weapon,
 } from './all.ts'
@@ -45,8 +45,21 @@ export function placeOfCell(ground: LargeGround, cell: number, isCenter: boolean
 export function largeCellOf(ground: LargeGround, layer: PathfindLayerEnum, pos: Coord3D, isCenter: boolean, part: number): number {
   const cell = cellAt(ground, layer, pos, isCenter)
   if (ground.cells[cell] && (part < 0 || partOf(ground, cell) === part)) return cell
-  const { width, height } = ground.map.sheetOf(cell)
-  return nearestOpen(ground, cell, part, Math.max(width, height))
+  return nearestOfAll(ground, cell, part)
+}
+/** The cell where a way from `start` to this place ends: there, or as near to it as one can get */
+function goalFrom(ground: LargeGround, start: number, layer: PathfindLayerEnum, pos: Coord3D, isCenter: boolean): number {
+  const part = partOf(ground, start)
+  if (part >= 0) return largeCellOf(ground, layer, pos, isCenter, part)
+  // No way leads out of the tile.
+  const place = cellAt(ground, layer, pos, isCenter)
+  let best = start
+  traceTo(ground, start, cell => {
+    if (cell < 0) return best
+    if (apart(ground, cell, place) < apart(ground, best, place)) best = cell
+    return -1
+  })
+  return best
 }
 
 /** Is this a way for largeFindPath? The original's search has those into a building that is no obstacle to the unit, and on walls. */
@@ -69,7 +82,7 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
   const layer = G.TheTerrainLogic!.getLayerForDestination(to)
   const start = startCell(ground, obj, from, isCenter, cellAt(ground, layer, to, isCenter))
   if (start < 0) return null
-  const goal = largeCellOf(ground, layer, to, isCenter, partOf(ground, start))
+  const goal = goalFrom(ground, start, layer, to, isCenter)
   const ai = obj.getAIUpdateInterface()
   const order = ai && ai.m_largeOrder && ai.m_largeOrder.x === to.x && ai.m_largeOrder.y === to.y ? ai.m_largeOrder : null
   if (goal < 0) return null
@@ -194,7 +207,7 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const targetCell = cellAt(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter)
   const start = startCell(ground, obj, from, isCenter, targetCell)
   if (start < 0) return null
-  const goal = largeCellOf(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter, partOf(ground, start))
+  const goal = goalFrom(ground, start, PathfindLayerEnum.LAYER_GROUND, target, isCenter)
   if (goal < 0 || !findTrace(ground, start, goal)) return null
 
   // Far off there is nothing to ask.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Coord3D, G, LargeMap, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, largeFindPath } from '../src/engine/all.ts'
+import { AICommandType, AIUpdateInterface, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, largeFindPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -9,7 +9,7 @@ let seed = 5
 const random = (below: number): number => (seed = seed * 48271 % 2147483647) % below
 
 /** A flat map with walls of any length, and a unit that is three cells wide */
-function walled(): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
+function walled(order: LargeOrder | null = null): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
   const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = SIZE * 10 } }
   G.TheTerrainLogic = { ...flat, isCliffCell: () => false, isUnderwater: () => false } as unknown as typeof G.TheTerrainLogic
   G.TheGameLogic = { getFirstObject: () => null, getFrame: () => 1 } as unknown as typeof G.TheGameLogic
@@ -19,7 +19,7 @@ function walled(): { pathfinder: Pathfinder; unit: Object; locomotors: Locomotor
   pathfinder.newMap()
   pathfinder.m_logicalExtent.set(pathfinder.m_extent)
   const unit = {
-    getGeometryInfo: () => ({ getBoundingCircleRadius: () => 14 }), getCrusherLevel: () => 0, getControllingPlayer: () => null, getLayer: () => PathfindLayerEnum.LAYER_GROUND, getAIUpdateInterface: () => null, getID: () => 1,
+    getGeometryInfo: () => ({ getBoundingCircleRadius: () => 14 }), getCrusherLevel: () => 0, getControllingPlayer: () => null, getLayer: () => PathfindLayerEnum.LAYER_GROUND, getAIUpdateInterface: () => ({ m_largeOrder: order, isBlockedAndStuck: () => false }), getID: () => 1,
   } as unknown as Object
   const wall = (): void => {
     const x = random(SIZE), y = random(SIZE), length = 5 + random(30), isAlong = random(2) === 0, type = random(4) === 0 ? PathfindCell_CellType.CELL_CLEAR : PathfindCell_CellType.CELL_IMPASSABLE
@@ -76,6 +76,34 @@ test('a way in a large battle leads through no wall, is there when there is one,
   assert.ok(count > 100 && longer / count < 1.08, `${longer / count} times the shortest`)
 })
 
+test('a unit that is walled in goes as near to its goal as it can get', () => {
+  const { pathfinder, unit, locomotors } = walled()
+  // All of it inside of one tile, so that not even a gate can be reached
+  for (let i = 0; i < 12; i++) for (const j of [0, 1, 10, 11]) for (const [x, y] of [[34 + i, 34 + j], [34 + j, 34 + i]]) pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, x!, y!)!.setType(PathfindCell_CellType.CELL_IMPASSABLE)
+  const end = largeFindPath(pathfinder, unit, locomotors, new Coord3D(385, 385, 0), new Coord3D(805, 385, 0))?.getLastNode()!.getPosition()
+  assert.deepEqual([end?.x, end?.y], [435, 385])
+})
+
+test('the lanes of a group end at the edge of the map', () => {
+  const order = new LargeOrder()
+  order.width = 60
+  const { pathfinder, unit, locomotors, wall } = walled(order)
+  for (let i = 0; i < 60; i++) wall()
+  let corners = 0
+  for (let i = 0; i < 600; i++) {
+    const [x, y, toX, toY] = [random(SIZE), random(SIZE), random(SIZE), random(SIZE)]
+    if (!isOpen(pathfinder, x, y) || !isOpen(pathfinder, toX, toY)) continue
+    order.x = order.groupX = toX * 10 + 5
+    order.y = order.groupY = toY * 10 + 5
+    const path = largeFindPath(pathfinder, unit, locomotors, new Coord3D(x * 10 + 5, y * 10 + 5, 0), new Coord3D(order.x, order.y, 0))
+    for (let node = path?.getFirstNode(); node; node = node.getNextOptimized(), corners++) {
+      const { x, y } = node.getPosition()
+      assert.ok(isOpen(pathfinder, Math.floor(x / 10), Math.floor(y / 10)), `a corner at ${x},${y}`)
+    }
+  }
+  assert.ok(corners > 500)
+})
+
 test('the ground of a large battle that is renewed in parts is the same as a new one', () => {
   const { pathfinder, wall } = walled()
   const ground = (map: LargeMap): unknown => {
@@ -108,4 +136,25 @@ test('those of one order who go through gates of their own, as one kind swims an
     count++
   }
   assert.ok(count > 50)
+})
+
+test('a player who clicks twice in a row does not make his units wait', () => {
+  walled()
+  let frame = 100
+  const queued: number[] = []
+  G.TheGameLogic = { getFrame: () => frame } as unknown as typeof G.TheGameLogic
+  G.TheAI = { pathfinder: () => ({ queueForPath: (id: number) => queued.push(id) }) } as unknown as typeof G.TheAI
+  const ai: AIUpdateInterface = globalThis.Object.assign(globalThis.Object.create(AIUpdateInterface.prototype), {
+    m_requestedDestination: new Coord3D(), m_pathTimestamp: 99, m_queueForPathFrame: 0, isAllowedToRespondToAiCommands: () => true, canComputeQuickPath: () => false,
+    getObject: () => ({ getID: () => 7 }), getWakeFrame: () => 0, privateMoveToPosition(pos: Coord3D) { ai.requestPath(pos, true) },
+  })
+  Large.on = true
+  try {
+    ai.requestPath(new Coord3D(1, 1, 0), true)
+    assert.deepEqual([queued, ai.m_queueForPathFrame], [[], 130], 'who asks again by itself waits')
+    frame++
+    ai.aiDoCommand({ m_cmd: AICommandType.AICMD_MOVE_TO_POSITION, m_cmdSource: CommandSourceType.CMD_FROM_PLAYER, m_pos: new Coord3D(2, 2, 0) } as unknown as Parameters<typeof ai.aiDoCommand>[0])
+    assert.equal(queued.at(-1), 7)
+    assert.equal(ai.m_queueForPathFrame, 0)
+  } finally { Large.on = false }
 })

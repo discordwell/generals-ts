@@ -83,7 +83,14 @@ class GateCounts {
 }
 const AGAIN = 300
 
-const kept = new WeakMap<LargeGround, { version: number; ways: Map<number, GateWays> }>()
+/** What is remembered of a ground until it changes: the ways to goals, and the answers of nearestOfAll */
+interface Kept { version: number; readonly ways: Map<number, GateWays>; readonly nearest: Map<number, number> }
+const kept = new WeakMap<LargeGround, Kept>()
+function keptOf(ground: LargeGround): Kept {
+  let mine = kept.get(ground)
+  if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map(), nearest: new Map() })
+  return mine
+}
 
 /** The cells of the way that was found last, and what it costs up to each of them */
 class Trace {
@@ -168,8 +175,7 @@ export function partOf(ground: LargeGround, cell: number): number {
 
 /** The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from` */
 export function gateWays(ground: LargeGround, goal: number, from: number, shift: number, counts: GateCounts | null = null): GateWays {
-  let mine = kept.get(ground)
-  if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map() })
+  const mine = keptOf(ground)
   const tile = tileOf(ground, goal)
   const place = placeOf(ground, goal)
   const slot = slotFrom(ground, tile, place)
@@ -183,6 +189,7 @@ export function gateWays(ground: LargeGround, goal: number, from: number, shift:
   return ways
 }
 function isFinal(ground: LargeGround, cost: Int32Array, tile: number, final: number): boolean {
+  if (final === ENDLESS) return true
   for (let i = ground.tileFirst[tile]!; i < ground.tileFirst[tile + 1]!; i++) if (cost[ground.tileGates[i]!]! >= final) return false
   return true
 }
@@ -603,15 +610,30 @@ export function nearestWhere(ground: LargeGround, cell: number, most: number, is
 export const nearestOpen = (ground: LargeGround, cell: number, part: number, most: number): number =>
   nearestWhere(ground, cell, most, at => ground.cells[at]! > 0 && (part < 0 || partOf(ground, at) === part))
 
-/** How far two cells of a sheet are from each other, in cells */
+/** The same on the whole sheet, for a cell that is closed or lies in another part. Many units ask for the same one. */
+export function nearestOfAll(ground: LargeGround, cell: number, part: number): number {
+  const { nearest } = keptOf(ground)
+  const key = cell * (ground.gateCount + 1) + part + 1
+  let found = nearest.get(key)
+  if (found === undefined) {
+    if (nearest.size >= NEAREST_KEPT) nearest.clear()
+    const { width, height } = ground.map.sheetOf(cell)
+    nearest.set(key, found = nearestOpen(ground, cell, part, Math.max(width, height)))
+  }
+  return found
+}
+const NEAREST_KEPT = 4096
+
+/** How far two cells are from each other, in cells */
 export function apart(ground: LargeGround, a: number, b: number): number {
-  const { height, firstCell } = ground.map.sheetOf(a)
-  const x = (((a - firstCell) / height) | 0) - (((b - firstCell) / height) | 0)
-  const y = (a - firstCell) % height - (b - firstCell) % height
+  const from = ground.map.sheetOf(a)
+  const to = ground.map.sheetOf(b)
+  const x = (((a - from.firstCell) / from.height) | 0) + from.x - (((b - to.firstCell) / to.height) | 0) - to.x
+  const y = (a - from.firstCell) % from.height + from.y - (b - to.firstCell) % to.height - to.y
   return Math.sqrt(x * x + y * y)
 }
 
-/** About what the way between two cells of a sheet costs */
+/** About what the way between two cells costs */
 export function wayCost(ground: LargeGround, cell: number, goal: number): number {
   const straight = Math.round(STEP_STRAIGHT * apart(ground, cell, goal))
   if (straight <= STEP_STRAIGHT * NEAR || partOf(ground, goal) < 0) return straight

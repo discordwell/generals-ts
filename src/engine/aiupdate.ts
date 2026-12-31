@@ -1155,6 +1155,15 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const p = parms!
     if (!this.isAllowedToRespondToAiCommands(p)) return
 
+    if (Large.on && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
+      // Whoever asks for a way again within three frames has to wait for a second or two, so that he does not ask forever. A new order of the player is no such case.
+      this.m_pathTimestamp = 0
+      if (this.m_queueForPathFrame !== 0) {
+        this.m_queueForPathFrame = 0
+        G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+      }
+    }
+
     switch (p.m_cmd) {
       case AICommandType.AICMD_MOVE_TO_POSITION:
       case AICommandType.AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING:

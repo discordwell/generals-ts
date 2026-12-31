@@ -10,7 +10,7 @@ import { Coord3D, type Object, Path, PathfindLayerEnum, type LargeOrder } from '
  * In a crowd (`rank` -1) who turns sharply comes from the inner side and passes close to the corner, and who turns little passes further out, so the ways lie side by side and do not cross.
  * A small group forms columns: rank is the unit's from right (0) to left (255).
  */
-function takeLane(ground: LargeGround, height: number, firstCell: number, width: number, rank: number): void {
+function takeLane(ground: LargeGround, { height, width: sheetWidth, firstCell }: LargeSheet, width: number, rank: number): void {
   for (let i = 1; i < cornerX.length - 1; i++) {
     const inX = cornerX[i]! - cornerX[i - 1]!
     const inY = cornerY[i]! - cornerY[i - 1]!
@@ -28,7 +28,10 @@ function takeLane(ground: LargeGround, height: number, firstCell: number, width:
     let room = 0
     for (let step = 1 << 31 - Math.clz32(most); step >= 1; step >>= 1) {
       const to = room + step
-      if (to <= most && isClear(ground, height, cell, Math.round(awayX * to / turn), Math.round(awayY * to / turn))) room = to
+      const x = Math.round(awayX * to / turn)
+      const y = Math.round(awayY * to / turn)
+      const isInside = cornerX[i]! + x >= 0 && cornerX[i]! + x < sheetWidth && cornerY[i]! + y >= 0 && cornerY[i]! + y < height
+      if (to <= most && isInside && isClear(ground, height, cell, x, y)) room = to
     }
     const isLeft = inX * outY - inY * outX > 0
     const share = rank < 0 ? Math.max(0, 1 - turn / SHARP) : (isLeft ? 255 - rank : rank) / 255
@@ -171,7 +174,7 @@ export function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCent
     let last = first
     while (last + 1 < trace.count && ground.map.sheetOf(trace.cells[last + 1]!) === sheet) ++last
     pullTaut(ground, first, last)
-    if (order && order.width > 0) takeLane(ground, sheet.height, sheet.firstCell, Math.min(order.width, WIDEST), order.rank)
+    if (order && order.width > 0) takeLane(ground, sheet, Math.min(order.width, WIDEST), order.rank)
     stretches.push({ sheet, x: cornerX.slice(), y: cornerY.slice() })
     first = last + 1
   }
