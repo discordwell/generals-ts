@@ -67,7 +67,7 @@ export class CleanupAreaPower extends SpecialPowerModule {
     const data = this.getCleanupAreaPowerModuleData()
 
     const update = obj.findUpdateModule(key_CleanupHazardUpdate.key()) as CleanupHazardUpdate | null
-    if (update) update.setCleanupAreaParameters(loc, data.m_cleanupMoveRange)
+    if (update) update.setCleanupAreaParameters(loc!, data.m_cleanupMoveRange)
   }
 
   override crc(xfer: Xfer | null): void {
