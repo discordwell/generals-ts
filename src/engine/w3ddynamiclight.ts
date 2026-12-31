@@ -16,42 +16,80 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DDynamicLight.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: W3DDynamicLight.h and W3DDynamicLight.cpp.
 
-import type { RenderInfoClass } from './all.ts'
-import type { RenderObjClass } from './all.ts'
-import { LightClass, Vector3, blank, untranslated } from './all.ts'
+import { LightClass, LightClass_LightType, Vector3 } from './all.ts'
 
+const fround = Math.fround
+
+/** A light that is there for some frames, grows and fades: explosions, the lamps of a police car. */
 export class W3DDynamicLight extends LightClass {
-  m_priorEnable: boolean = false
-  m_processMe: boolean = false
-  m_prevMinX: number = 0
-  m_prevMinY: number = 0
-  m_prevMaxX: number = 0
-  m_prevMaxY: number = 0
-  m_minX: number = 0
-  m_minY: number = 0
-  m_maxX: number = 0
-  m_maxY: number = 0
-  m_enabled: boolean = false
-  m_decayRange: boolean = false
-  m_decayColor: boolean = false
-  m_curDecayFrameCount: number = 0
-  m_curIncreaseFrameCount: number = 0
-  m_decayFrameCount: number = 0
-  m_increaseFrameCount: number = 0
-  m_targetRange: number = 0
-  m_targetAmbient: Vector3 = blank(() => new Vector3())
-  m_targetDiffuse: Vector3 = blank(() => new Vector3())
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof LightClass>));  }
-  override destroy(): void { return untranslated('W3DDynamicLight::~W3DDynamicLight') }
-  override On_Frame_Update(): void { return untranslated('W3DDynamicLight::On_Frame_Update') }
-  setEnabled(enabled: boolean): void { return untranslated('W3DDynamicLight::setEnabled') }
-  isEnabled(): boolean { return untranslated('W3DDynamicLight::isEnabled') }
-  setFrameFade(frameIncreaseTime: number, decayFrameTime: number): void { return untranslated('W3DDynamicLight::setFrameFade') }
-  setDecayRange(): void { return untranslated('W3DDynamicLight::setDecayRange') }
-  setDecayColor(): void { return untranslated('W3DDynamicLight::setDecayColor') }
-  cull(x: number, y: number): boolean { return untranslated('W3DDynamicLight::cull') }
-  override Clone(): RenderObjClass { return untranslated('W3DDynamicLight::Clone') }
-  override Render(_rinfo: RenderInfoClass): void { return untranslated('W3DDynamicLight::Render') }
+  // Values used by HeightMapRenderObjClass to update the height map.
+  m_priorEnable = false
+  m_processMe = false
+  m_prevMinX = 0
+  m_prevMinY = 0
+  m_prevMaxX = 0
+  m_prevMaxY = 0
+  m_minX = 0
+  m_minY = 0
+  m_maxX = 0
+  m_maxY = 0
+  protected m_enabled = true
+  protected m_decayRange = false
+  protected m_decayColor = false
+  protected m_curDecayFrameCount = 0
+  protected m_curIncreaseFrameCount = 0
+  protected m_decayFrameCount = 0
+  protected m_increaseFrameCount = 0
+  protected m_targetRange = 0
+  protected readonly m_targetAmbient = new Vector3()
+  protected readonly m_targetDiffuse = new Vector3()
+
+  constructor() { super(LightClass_LightType.POINT) }
+
+  override On_Frame_Update(): void {
+    if (!this.m_enabled) return
+    let factor = 1
+    if (this.m_curIncreaseFrameCount > 0 && this.m_increaseFrameCount > 0) {
+      // increasing
+      this.m_curIncreaseFrameCount--
+      factor = fround((this.m_increaseFrameCount - this.m_curIncreaseFrameCount) / this.m_increaseFrameCount)
+    } else if (this.m_decayFrameCount !== 0) {
+      this.m_curDecayFrameCount--
+      if (this.m_curDecayFrameCount === 0) {
+        this.m_enabled = false
+        return
+      }
+      factor = fround(this.m_curDecayFrameCount / this.m_decayFrameCount)
+    }
+    if (this.m_decayRange) this.FarAttenEnd = Math.max(fround(factor * this.m_targetRange), this.FarAttenStart)
+    if (this.m_decayColor) {
+      this.Ambient.set(this.m_targetAmbient).timesEquals(factor)
+      this.Diffuse.set(this.m_targetDiffuse).timesEquals(factor)
+    }
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.m_enabled = enabled
+    this.m_decayRange = false
+    this.m_decayFrameCount = 0
+    this.m_decayColor = false
+    this.m_increaseFrameCount = 0
+  }
+  isEnabled(): boolean { return this.m_enabled }
+  /** 0 frameIncreaseTime means it starts out full size/intensity, 0 decay time means it lasts forever. */
+  setFrameFade(frameIncreaseTime: number, decayFrameTime: number): void {
+    this.m_decayFrameCount = decayFrameTime
+    this.m_curDecayFrameCount = decayFrameTime
+    this.m_curIncreaseFrameCount = frameIncreaseTime
+    this.m_increaseFrameCount = frameIncreaseTime
+    this.m_targetAmbient.set(this.Ambient)
+    this.m_targetDiffuse.set(this.Diffuse)
+    this.m_targetRange = this.FarAttenEnd
+  }
+  setDecayRange(): void { this.m_decayRange = true }
+  setDecayColor(): void { this.m_decayColor = true }
+  /** True if the terrain vertex at x,y is outside of the light's influence. */
+  cull(x: number, y: number): boolean { return x < this.m_minX || y < this.m_minY || x > this.m_maxX || y > this.m_maxY }
 }

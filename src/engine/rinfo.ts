@@ -16,42 +16,75 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/RInfo.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: rinfo.h and rinfo.cpp. SpecialRenderInfoClass, for a renderer of visibility in the makers' own tools, has only its fields.
 
-import { CameraClass, LightEnvironmentClass, MaterialPassClass, TexProjectClass, blank, untranslated } from './all.ts'
+import { type CameraClass, type LightEnvironmentClass, type MaterialPassClass, type TexProjectClass } from './all.ts'
 
+const MAX_ADDITIONAL_MATERIAL_PASSES = 32
+const MAX_OVERRIDE_FLAG_LEVEL = 32
+
+export const RenderInfoClass_RINFO_OVERRIDE_FLAGS = {
+  /** No overrides */
+  RINFO_OVERRIDE_DEFAULT: 0,
+  /** Override mesh settings to force no backface culling */
+  RINFO_OVERRIDE_FORCE_TWO_SIDED: 1,
+  /** Override mesh settings to force sorting */
+  RINFO_OVERRIDE_FORCE_SORTING: 2,
+  /** Do not render base passes (only additional passes) */
+  RINFO_OVERRIDE_ADDITIONAL_PASSES_ONLY: 4,
+  /** Hint: we are rendering a shadow */
+  RINFO_OVERRIDE_SHADOW_RENDERING: 8,
+} as const
+/** Any number of them. */
+export type RenderInfoClass_RINFO_OVERRIDE_FLAGS = number
+
+/** What an object needs to know when it is drawn: the camera, the lights, and what is changed for it alone. */
 export class RenderInfoClass {
-  Camera: CameraClass = blank(() => new CameraClass())
-  fog_scale: number = 0
-  fog_start: number = 0
-  fog_end: number = 0
-  alphaOverride: number = 0
-  materialPassAlphaOverride: number = 0
-  materialPassEmissiveOverride: number = 0
+  readonly Camera: CameraClass
+  fog_scale = 0
+  fog_start = 0
+  fog_end = 0
+  /** added for 'Generals' to allow variable alpha -MW */
+  alphaOverride = 1
+  /** added for 'Generals' to allow variable alpha on additional render passes. -MW */
+  materialPassAlphaOverride = 1
+  /** added for 'Generals' to allow variable emissive on additional render passes. -MW */
+  materialPassEmissiveOverride = 1
   light_environment: LightEnvironmentClass | null = null
   Texture_Projector: TexProjectClass | null = null
-  AdditionalMaterialPassArray: (MaterialPassClass | null)[] = Array.from({ length: 32 }, () => null)
-  AdditionalMaterialPassCount: number = 0
-  RejectedMaterialPasses: number = 0
-  OverrideFlag: (unknown)[] = Array.from({ length: 32 }, () => null)
-  OverrideFlagLevel: number = 0
-  constructor(cam: CameraClass) { untranslated('RenderInfoClass::RenderInfoClass') }
-  destroy(): void { return untranslated('RenderInfoClass::~RenderInfoClass') }
-  Push_Material_Pass(matpass: MaterialPassClass | null): void { return untranslated('RenderInfoClass::Push_Material_Pass') }
-  Pop_Material_Pass(): void { return untranslated('RenderInfoClass::Pop_Material_Pass') }
-  Additional_Pass_Count(): number { return untranslated('RenderInfoClass::Additional_Pass_Count') }
-  Peek_Additional_Pass(i: number): MaterialPassClass | null { return untranslated('RenderInfoClass::Peek_Additional_Pass') }
-  Push_Override_Flags(flg: unknown): void { return untranslated('RenderInfoClass::Push_Override_Flags') }
-  Pop_Override_Flags(): void { return untranslated('RenderInfoClass::Pop_Override_Flags') }
-  Current_Override_Flags(): unknown { return untranslated('RenderInfoClass::Current_Override_Flags') }
+  protected readonly AdditionalMaterialPassArray: (MaterialPassClass | null)[] = []
+  protected AdditionalMaterialPassCount = 0
+  protected RejectedMaterialPasses = 0
+  protected readonly OverrideFlag = new Uint32Array(MAX_OVERRIDE_FLAG_LEVEL)
+  protected OverrideFlagLevel = 0
+
+  constructor(cam: CameraClass) { this.Camera = cam }
+  destroy(): void {}
+
+  Push_Material_Pass(matpass: MaterialPassClass | null): void {
+    if (this.AdditionalMaterialPassCount < MAX_ADDITIONAL_MATERIAL_PASSES - 1) {
+      matpass?.Add_Ref()
+      this.AdditionalMaterialPassArray[this.AdditionalMaterialPassCount++] = matpass
+    } else this.RejectedMaterialPasses++
+  }
+  Pop_Material_Pass(): void {
+    if (this.RejectedMaterialPasses === 0) this.AdditionalMaterialPassArray[--this.AdditionalMaterialPassCount]?.Release_Ref()
+    else this.RejectedMaterialPasses--
+  }
+  Additional_Pass_Count(): number { return this.AdditionalMaterialPassCount }
+  Peek_Additional_Pass(i: number): MaterialPassClass | null { return this.AdditionalMaterialPassArray[i]! }
+
+  /** Saves current override flags on stack and installs a new one */
+  Push_Override_Flags(flg: RenderInfoClass_RINFO_OVERRIDE_FLAGS): void { this.OverrideFlag[++this.OverrideFlagLevel] = flg }
+  Pop_Override_Flags(): void { this.OverrideFlagLevel-- }
+  Current_Override_Flags(): RenderInfoClass_RINFO_OVERRIDE_FLAGS { return this.OverrideFlag[this.OverrideFlagLevel]! }
 }
 
 export class SpecialRenderInfoClass extends RenderInfoClass {
-  RenderType: number = 0
-  VisRasterizer: unknown = null
-  BWRenderer: unknown = null
-  /** The C++ has others: (const RenderInfoClass &) */
-  constructor(cam: CameraClass, render_type: number) { super(...([] as unknown as ConstructorParameters<typeof RenderInfoClass>)); untranslated('SpecialRenderInfoClass::SpecialRenderInfoClass') }
-  override destroy(): void { return untranslated('SpecialRenderInfoClass::~SpecialRenderInfoClass') }
-  set(arg0: RenderInfoClass): SpecialRenderInfoClass { return untranslated('SpecialRenderInfoClass::operator=') }
+  RenderType: number
+
+  constructor(cam: CameraClass, render_type: number) {
+    super(cam)
+    this.RenderType = render_type
+  }
 }

@@ -38,6 +38,12 @@ export class PlaneClass {
     if (point1 && point2 && point3) this.Set_Vector3_Vector3_Vector3(point1, point2, point3)
   }
 
+  set(that: PlaneClass): this {
+    this.N.set(that.N)
+    this.D = that.D
+    return this
+  }
+
   Set_Vector3_Vector3_Vector3(point1: Vector3, point2: Vector3, point3: Vector3): void {
     Vector3.Subtract(point2, point1, edge1)
     Vector3.Subtract(point3, point1, edge2)

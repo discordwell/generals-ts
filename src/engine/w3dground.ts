@@ -17,7 +17,7 @@
 */
 
 // Translated to TypeScript and changed: what the ground, its roads and its bridges need of dx8wrapper.h, dx8vertexbuffer.h, dx8indexbuffer.h, dx8fvf.h, shader.h, vertmaterial.h, light.h,
-// frustum.h, W3DShaderManager.h, W3DTreeBuffer.h, W3DPropBuffer.h, W3DBibBuffer.h, W3DWaypointBuffer.h, W3DShroud.h, W3DSnow.h and TerrainTex.cpp.
+// W3DShaderManager.h, W3DTreeBuffer.h, W3DPropBuffer.h, W3DBibBuffer.h, W3DWaypointBuffer.h, W3DShroud.h, W3DSnow.h and TerrainTex.cpp.
 //
 // Vertices and indices lie in typed arrays, which need no graphics card. What only draws is an interface here, and whoever draws puts it into W3DGround. A run without a screen leaves
 // all of W3DGround null, as the reference does with -headless.
@@ -138,9 +138,6 @@ export interface W3DShaderManager_StandIn {
   setTexture(stage: number, texture: TextureClass | null): void
 }
 
-/** LightClass::LightType */
-export const LightClass_LightType = { POINT: 0, DIRECTIONAL: 1, SPOT: 2 } as const
-export type LightClass_LightType = (typeof LightClass_LightType)[keyof typeof LightClass_LightType]
 export interface LightClass_StandIn extends RenderObjClass {
   Get_Type(): number
   Set_Ambient(color: Vector3): void
@@ -151,11 +148,6 @@ export interface LightClass_StandIn extends RenderObjClass {
   Set_Far_Attenuation_Range(fStart: number, fEnd: number): void
   Get_Far_Attenuation_Range(fStart: Ref<number>, fEnd: Ref<number>): void
   Get_Attenuation_Range(): number
-}
-
-export interface FrustumClass {
-  /** Eight: the four of the near plane, then those of the far one behind them. */
-  readonly Corners: readonly Vector3[]
 }
 
 export interface W3DTreeBuffer_StandIn extends Snapshot {

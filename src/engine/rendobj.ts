@@ -21,7 +21,7 @@
 // References are not counted, as in hanim.ts: Get_Scene, Get_Sub_Object and the others only give the object. Not here is what the game calls nowhere: saving and loading of objects, lists
 // of the files that one needs, Intersect with its spheres, and render hooks.
 
-import { IntersectionClass, IntersectionResultClass, RenderHookClass, untranslated } from './all.ts'
+import { IntersectionClass, IntersectionResultClass, untranslated } from './all.ts'
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
@@ -36,6 +36,7 @@ import type { HAnimClass, HAnimComboClass } from './hanim.ts'
 import type { HTreeClass } from './htree.ts'
 import type { MaterialInfoClass } from './matinfo.ts'
 import { Matrix3D } from './matrix3d.ts'
+import { type MultiListNodeClass, type MultiListObject, Remove_From_All_Lists } from './multilist.ts'
 import { PredictiveLODOptimizerClass } from './predlod.ts'
 import type { Ref } from './ref.ts'
 import { SphereClass } from './sphere.ts'
@@ -55,7 +56,8 @@ function Check_Is_Transform_Identity(m: Matrix3D): boolean {
 }
 
 /** An object of the 3D scene. The flags are numbers in the C++ and true or false here. */
-export abstract class RenderObjClass {
+export abstract class RenderObjClass implements MultiListObject {
+  ListNode: MultiListNodeClass | null = null
   // Two constants for Value queries, which are returned instead of the current Value in certain cases.
   static readonly AT_MIN_LOD = WWMATH_FLOAT_MAX
   static readonly AT_MAX_LOD = -1
@@ -97,7 +99,7 @@ export abstract class RenderObjClass {
     }
     return this
   }
-  destroy(): void {}
+  destroy(): void { Remove_From_All_Lists(this) }
 
   // Cloning and Identification
   abstract Clone(): RenderObjClass
@@ -402,7 +404,6 @@ export abstract class RenderObjClass {
   protected Validate_Cached_Bounding_Volumes(): void { this.flag(RenderObjClass_BOUNDING_VOLUMES_VALID, true) }
 
   // Not translated yet.
-  RenderHook: RenderHookClass | null = null
   Intersect(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect') }
   Intersect_Sphere(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect_Sphere') }
   Intersect_Sphere_Quick(Intersection: IntersectionClass | null, Final_Result: IntersectionResultClass | null): boolean { return untranslated('RenderObjClass::Intersect_Sphere_Quick') }
@@ -411,8 +412,6 @@ export abstract class RenderObjClass {
   Get_Factory(): unknown { return untranslated('RenderObjClass::Get_Factory') }
   Save(csave: Ref<unknown>): boolean { return untranslated('RenderObjClass::Save') }
   Load(cload: Ref<unknown>): boolean { return untranslated('RenderObjClass::Load') }
-  Get_Render_Hook(): RenderHookClass | null { return untranslated('RenderObjClass::Get_Render_Hook') }
-  Set_Render_Hook(hook: RenderHookClass | null): void { return untranslated('RenderObjClass::Set_Render_Hook') }
   Add_Dependencies_To_List(file_list: Ref<unknown>, textures_only?: boolean): void { return untranslated('RenderObjClass::Add_Dependencies_To_List') }
 }
 

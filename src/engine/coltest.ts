@@ -16,15 +16,23 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: castres.h, coltest.h and colmathline.cpp. Only what a ray needs that is cast at the ground: lines against triangles and against boxes along the axes.
+// Translated to TypeScript and changed: castres.h, coltest.h, colmathline.cpp, colmathplane.cpp and colmathfrustum.cpp. Only what a ray needs that is cast at the ground (lines against triangles
+// and against boxes along the axes), and what a camera sees.
 
 import { untranslated } from './all.ts'
 import type { AABoxClass } from './aabox.ts'
-import { COLL_TYPE_0 } from './enums.ts'
+import { COLL_TYPE_0, CollisionMath_OverlapType } from './enums.ts'
+import type { FrustumClass } from './frustum.ts'
 import type { LineSegClass } from './lineseg.ts'
+import { Matrix3x3 } from './matrix3.ts'
+import type { OBBoxClass } from './obbox.ts'
+import type { PlaneClass } from './plane.ts'
+import type { Ref } from './ref.ts'
 import type { RenderObjClass } from './rendobj.ts'
+import type { SphereClass } from './sphere.ts'
 import type { TriClass } from './tri.ts'
 import { Vector3 } from './vector3.ts'
+import { WWMath } from './wwmath.ts'
 
 const fround = Math.fround
 
@@ -146,7 +154,29 @@ function Test_Aligned_Box(P0: Vector3, DP: Vector3): boolean {
   return true
 }
 
-/** Each function changes the result only if it finds something nearer than what stands there. */
+const COINCIDENCE_EPSILON = fround(0.000001)
+const { POS, NEG, ON, BOTH, OUTSIDE, INSIDE, OVERLAPPED } = CollisionMath_OverlapType
+const local_normal = new Vector3()
+const posfarpt = new Vector3()
+const negfarpt = new Vector3()
+
+/** gets extents of a box projected onto an axis. */
+function get_far_extent(normal: Vector3, extent: Vector3, posfarpt: Vector3): void {
+  posfarpt.X = WWMath.Fast_Is_Float_Positive(normal.X) ? extent.X : -extent.X
+  posfarpt.Y = WWMath.Fast_Is_Float_Positive(normal.Y) ? extent.Y : -extent.Y
+  posfarpt.Z = WWMath.Fast_Is_Float_Positive(normal.Z) ? extent.Z : -extent.Z
+}
+
+/** Of a box with the center that reaches to posfarpt and -posfarpt. */
+function overlapFarPoints(plane: PlaneClass, center: Vector3): CollisionMath_OverlapType {
+  Vector3.Subtract(center, posfarpt, negfarpt)
+  posfarpt.plusEquals(center)
+  if (CollisionMath.Overlap_Test_PlaneClass_Vector3(plane, negfarpt) === POS) return POS
+  if (CollisionMath.Overlap_Test_PlaneClass_Vector3(plane, posfarpt) === NEG) return NEG
+  return BOTH
+}
+
+/** Each function that collides changes the result only if it finds something nearer than what stands there. */
 export const CollisionMath = {
   Collide_LineSegClass_TriClass(line: LineSegClass, tri: TriClass, res: CastResultStruct): boolean {
     // Compute intersection of the line with the plane of the polygon
@@ -197,5 +227,78 @@ export const CollisionMath = {
       return true
     }
     return false
+  },
+
+  // Where is the second operand with respect to the plane?
+  Overlap_Test_PlaneClass_Vector3(plane: PlaneClass, point: Vector3): CollisionMath_OverlapType {
+    const delta = fround(Vector3.Dot_Product(point, plane.N) - plane.D)
+    return delta > COINCIDENCE_EPSILON ? POS : delta < -COINCIDENCE_EPSILON ? NEG : ON
+  },
+  Overlap_Test_PlaneClass_SphereClass(plane: PlaneClass, sphere: SphereClass): CollisionMath_OverlapType {
+    const dist = fround(Vector3.Dot_Product(sphere.Center, plane.N) - plane.D)
+    return dist > sphere.Radius ? POS : dist < -sphere.Radius ? NEG : BOTH
+  },
+  Overlap_Test_PlaneClass_AABoxClass(plane: PlaneClass, box: AABoxClass): CollisionMath_OverlapType {
+    get_far_extent(plane.N, box.Extent, posfarpt)
+    return overlapFarPoints(plane, box.Center)
+  },
+  Overlap_Test_PlaneClass_OBBoxClass(plane: PlaneClass, box: OBBoxClass): CollisionMath_OverlapType {
+    // rotate the plane normal into box coordinates
+    Matrix3x3.Transpose_Rotate_Vector(box.Basis, plane.N, local_normal)
+    get_far_extent(local_normal, box.Extent, posfarpt)
+    Matrix3x3.Rotate_Vector(box.Basis, posfarpt, posfarpt)
+    return overlapFarPoints(plane, box.Center)
+  },
+
+  // Where is the second operand with respect to the frustum? They do not catch all that is outside.
+  Overlap_Test_FrustumClass_Vector3(frustum: FrustumClass, point: Vector3): CollisionMath_OverlapType {
+    let mask = 0
+    for (let i = 0; i < 6; i++) {
+      const result = CollisionMath.Overlap_Test_PlaneClass_Vector3(frustum.Planes[i]!, point)
+      if (result === OUTSIDE) return OUTSIDE
+      mask |= result
+    }
+    return mask === INSIDE ? INSIDE : OVERLAPPED
+  },
+  Overlap_Test_FrustumClass_SphereClass(frustum: FrustumClass, sphere: SphereClass): CollisionMath_OverlapType {
+    let mask = 0
+    for (let i = 0; i < 6; i++) {
+      const result = CollisionMath.Overlap_Test_PlaneClass_SphereClass(frustum.Planes[i]!, sphere)
+      if (result === OUTSIDE) return OUTSIDE
+      mask |= result
+    }
+    return mask === INSIDE ? INSIDE : OVERLAPPED
+  },
+  Overlap_Test_FrustumClass_AABoxClass(frustum: FrustumClass, box: AABoxClass): CollisionMath_OverlapType {
+    let mask = 0
+    for (let i = 0; i < 6; i++) {
+      const result = CollisionMath.Overlap_Test_PlaneClass_AABoxClass(frustum.Planes[i]!, box)
+      if (result === OUTSIDE) return OUTSIDE
+      mask |= result
+    }
+    return mask === INSIDE ? INSIDE : OVERLAPPED
+  },
+  Overlap_Test_FrustumClass_OBBoxClass(frustum: FrustumClass, box: OBBoxClass): CollisionMath_OverlapType {
+    let mask = 0
+    for (let i = 0; i < 6; i++) {
+      const result = CollisionMath.Overlap_Test_PlaneClass_OBBoxClass(frustum.Planes[i]!, box)
+      if (result === OUTSIDE) return OUTSIDE
+      mask |= result
+    }
+    return mask === INSIDE ? INSIDE : OVERLAPPED
+  },
+  /** planes_passed has a bit for each plane that the box is known to be inside of, so that what is in the box need not ask again. */
+  Overlap_Test_FrustumClass_AABoxClass_int(frustum: FrustumClass, box: AABoxClass, planes_passed: Ref<number>): CollisionMath_OverlapType {
+    let mask = 0
+    for (let i = 0; i < 6; i++) {
+      const plane_bit = 1 << i
+      if ((planes_passed.value & plane_bit) === 0) {
+        const result = CollisionMath.Overlap_Test_PlaneClass_AABoxClass(frustum.Planes[i]!, box)
+        if (result === OUTSIDE) return OUTSIDE
+        if (result === INSIDE) planes_passed.value |= plane_bit
+        mask |= result
+      } else mask |= INSIDE
+    }
+    return mask === INSIDE ? INSIDE : OVERLAPPED
   },
 }
