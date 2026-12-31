@@ -386,6 +386,7 @@ export function GadgetListBoxInput(window: GameWindow, msg: number, mData1: Wind
           break
 
         case KeyDefType.KEY_DOWN:
+          if (list.endPos === 0) break // repair: the original chooses row 0 of an empty list, and the next button that reads it ends the game
           if (state & KEY_STATE_DOWN) {
             if (list.selectPos === -1) {
               list.selectPos = 0
@@ -416,6 +417,7 @@ export function GadgetListBoxInput(window: GameWindow, msg: number, mData1: Wind
           break
 
         case KeyDefType.KEY_UP:
+          if (list.endPos === 0) break
           if (state & KEY_STATE_DOWN) {
             if (list.selectPos === -1) {
               list.selectPos = 0
