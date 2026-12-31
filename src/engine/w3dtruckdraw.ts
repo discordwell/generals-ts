@@ -23,7 +23,7 @@
 
 import {
   AudioEventRTS, Coord3D, type Drawable, type FieldParse, G, INI, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
-  type RenderObjClass, StaticNameKey, type Thing, W3DModelDraw, W3DModelDrawModuleData, type Xfer, ref, sum2,
+  type RenderObjClass, StaticNameKey, type Thing, W3DModelDraw, W3DModelDrawModuleData, type Xfer, ref, RTS, sum2,
 } from './all.ts'
 
 const fround = Math.fround
@@ -264,11 +264,13 @@ export class W3DTruckDraw extends W3DModelDraw {
     if (data.m_frontLeftTireBoneName !== '') this.m_frontLeftTireBone = robj.Get_Bone_Index(data.m_frontLeftTireBoneName)
 
     if (data.m_frontRightTireBoneName !== '') this.m_frontRightTireBone = robj.Get_Bone_Index(data.m_frontRightTireBoneName)
+    if (RTS.GENERALS && !this.m_frontRightTireBone) this.m_frontLeftTireBone = 0
 
     // Rear tires
     if (data.m_rearLeftTireBoneName !== '') this.m_rearLeftTireBone = robj.Get_Bone_Index(data.m_rearLeftTireBoneName)
 
     if (data.m_rearRightTireBoneName !== '') this.m_rearRightTireBone = robj.Get_Bone_Index(data.m_rearRightTireBoneName)
+    if (RTS.GENERALS && !this.m_rearRightTireBone) this.m_rearLeftTireBone = 0
 
     // midFront tires
     if (data.m_midFrontLeftTireBoneName !== '') {
