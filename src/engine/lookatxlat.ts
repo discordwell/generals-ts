@@ -16,11 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated in part to TypeScript and changed: LookAtXlat.h and LookAtXlat.cpp. What the mouse and the keys do is not translated yet.
+// Translated to TypeScript and changed: LookAtXlat.h and LookAtXlat.cpp.
 
 import {
-  Coord2D, DrawableID, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, LOGICFRAMES_PER_SECOND, LookAtTranslator_SCROLL_NONE,
-  LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE, Mouse_MouseCursor, ViewLocation, untranslated,
+  Coord2D, DrawableID, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
+  LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE, Mouse_MouseCursor,
+  ViewLocation, format,
 } from './all.ts'
 
 const fround = Math.fround
@@ -34,6 +35,8 @@ const SCROLL_AMT = 100
 
 const edgeScrollSize = 3
 
+const FACTOR = fround(0.01)
+
 export const LookAtXlatFile = {
   scrollDir: [false, false, false, false],
   prevCursor: Mouse_MouseCursor.ARROW as Mouse_MouseCursor,
@@ -41,16 +44,7 @@ export const LookAtXlatFile = {
 
 const frameTick_offset = new Coord2D()
 const frameTick_vec = new Coord2D()
-
-/** The other cases of the C++'s switch. */
-const untranslatedMessages: ReadonlySet<GameMessage_Type> = new Set([
-  GameMessage_Type.MSG_RAW_KEY_DOWN, GameMessage_Type.MSG_RAW_KEY_UP, GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN, GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_UP,
-  GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_UP, GameMessage_Type.MSG_RAW_MOUSE_POSITION, GameMessage_Type.MSG_RAW_MOUSE_WHEEL,
-  GameMessage_Type.MSG_META_OPTIONS, GameMessage_Type.MSG_META_SAVE_VIEW1, GameMessage_Type.MSG_META_SAVE_VIEW2, GameMessage_Type.MSG_META_SAVE_VIEW3, GameMessage_Type.MSG_META_SAVE_VIEW4,
-  GameMessage_Type.MSG_META_SAVE_VIEW5, GameMessage_Type.MSG_META_SAVE_VIEW6, GameMessage_Type.MSG_META_SAVE_VIEW7, GameMessage_Type.MSG_META_SAVE_VIEW8,
-  GameMessage_Type.MSG_META_VIEW_VIEW1, GameMessage_Type.MSG_META_VIEW_VIEW2, GameMessage_Type.MSG_META_VIEW_VIEW3, GameMessage_Type.MSG_META_VIEW_VIEW4,
-  GameMessage_Type.MSG_META_VIEW_VIEW5, GameMessage_Type.MSG_META_VIEW_VIEW6, GameMessage_Type.MSG_META_VIEW_VIEW7, GameMessage_Type.MSG_META_VIEW_VIEW8,
-])
+const frameTick_currentView = new ViewLocation()
 
 export class LookAtTranslator extends GameMessageTranslator {
   m_anchor: ICoord2D = new ICoord2D()
@@ -62,7 +56,7 @@ export class LookAtTranslator extends GameMessageTranslator {
   m_isChangingFOV: boolean = false
   m_timestamp: number = 0
   m_lastPlaneID: DrawableID = 0 as DrawableID
-  m_viewLocation: ViewLocation[] = Array.from({ length: 8 }, () => new ViewLocation())
+  m_viewLocation: ViewLocation[] = Array.from({ length: MAX_VIEW_LOCS }, () => new ViewLocation())
   m_scrollType: number = 0
   m_lastMouseMoveFrame: number = 0
   constructor() {
@@ -82,12 +76,200 @@ export class LookAtTranslator extends GameMessageTranslator {
    * LOOKAT message on the message stream.
    */
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
-    const t = msg.getType()
-    if (t === GameMessage_Type.MSG_FRAME_TICK) {
-      this.frameTick()
-    } else if (untranslatedMessages.has(t)) return untranslated('LookAtTranslator::translateGameMessage, mouse and keys')
+    let disp: GameMessageDisposition = GameMessageDisposition.KEEP_MESSAGE
 
-    return GameMessageDisposition.KEEP_MESSAGE
+    const t = msg.getType()
+    switch (t) {
+      case GameMessage_Type.MSG_RAW_KEY_DOWN:
+      case GameMessage_Type.MSG_RAW_KEY_UP: {
+        // get key and state from args
+        const key = msg.getArgument(0).integer & 0xff
+        const state = msg.getArgument(1).integer & 0xff
+        const isPressed = !(state & KEY_STATE_UP)
+
+        if (G.TheShell && G.TheShell.isShellActive()) break
+
+        const scrollDir = LookAtXlatFile.scrollDir
+        switch (key) {
+          case KeyDefType.KEY_UP:
+            scrollDir[DIR_UP] = isPressed
+            break
+          case KeyDefType.KEY_DOWN:
+            scrollDir[DIR_DOWN] = isPressed
+            break
+          case KeyDefType.KEY_LEFT:
+            scrollDir[DIR_LEFT] = isPressed
+            break
+          case KeyDefType.KEY_RIGHT:
+            scrollDir[DIR_RIGHT] = isPressed
+            break
+        }
+
+        if (G.TheInGameUI!.isSelecting() || (this.m_isScrolling && this.m_scrollType !== LookAtTranslator_SCROLL_KEY)) break
+
+        // see if we need to start/stop scrolling
+        let numDirs = 0
+        for (let i = 0; i < 4; ++i) if (scrollDir[i]) numDirs++
+
+        if (numDirs && !this.m_isScrolling) this.setScrolling(LookAtTranslator_SCROLL_KEY)
+        else if (!numDirs && this.m_isScrolling) this.stopScrolling()
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN: {
+        this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        this.m_anchor.set(msg.getArgument(0).pixel)
+        this.m_currentPos.set(msg.getArgument(0).pixel)
+
+        if (!G.TheInGameUI!.isSelecting() && !this.m_isScrolling) this.setScrolling(LookAtTranslator_SCROLL_RMB)
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_UP: {
+        this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        if (this.m_scrollType === LookAtTranslator_SCROLL_RMB) this.stopScrolling()
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN: {
+        this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        this.m_isRotating = true
+        this.m_anchor.set(msg.getArgument(0).pixel)
+        this.m_originalAnchor.set(msg.getArgument(0).pixel)
+        this.m_currentPos.set(msg.getArgument(0).pixel)
+        this.m_timestamp = G.TheGameClient!.getFrame()
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_UP: {
+        this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        const CLICK_DURATION = 5
+        const PIXEL_OFFSET = 5
+
+        this.m_isRotating = false
+        let dx = (this.m_currentPos.x - this.m_originalAnchor.x) | 0
+        if (dx < 0) dx = -dx
+        // Only dx gets its sign taken away: against the unsigned PIXEL_OFFSET each step upwards counts as a long way.
+        const dy = (this.m_currentPos.y - this.m_originalAnchor.y) | 0
+        const didMove = dx >>> 0 > PIXEL_OFFSET || dy >>> 0 > PIXEL_OFFSET
+        // if middle button is "clicked", reset to "home" orientation
+        if (!didMove && (G.TheGameClient!.getFrame() - this.m_timestamp) >>> 0 < CLICK_DURATION) {
+          G.TheTacticalView!.setAngleAndPitchToDefault()
+          G.TheTacticalView!.setZoomToDefault()
+        }
+
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_POSITION: {
+        const pixel = msg.getArgument(0).pixel
+        if (this.m_currentPos.x !== pixel.x || this.m_currentPos.y !== pixel.y) this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        this.m_currentPos.set(pixel)
+
+        const height = G.TheDisplay!.getHeight()
+        const width = G.TheDisplay!.getWidth()
+
+        if (!G.TheInGameUI!.getInputEnabled()) {
+          // We don't care how we're scrolling, just stop.
+          if (this.m_isScrolling) this.stopScrolling()
+          break
+        }
+
+        if (!G.TheWritableGlobalData!.m_windowed) {
+          const x = this.m_currentPos.x
+          const y = this.m_currentPos.y
+          if (this.m_isScrolling) {
+            if (
+              this.m_scrollType === LookAtTranslator_SCROLL_SCREENEDGE &&
+              x >= edgeScrollSize && y >= edgeScrollSize && y >>> 0 < (height - edgeScrollSize) >>> 0 && x >>> 0 < (width - edgeScrollSize) >>> 0
+            ) {
+              this.stopScrolling()
+            }
+          } else {
+            if (x < edgeScrollSize || y < edgeScrollSize || y >>> 0 >= (height - edgeScrollSize) >>> 0 || x >>> 0 >= (width - edgeScrollSize) >>> 0) {
+              this.setScrolling(LookAtTranslator_SCROLL_SCREENEDGE)
+            }
+          }
+        }
+
+        // rotate the view
+        if (this.m_isRotating) {
+          const angle = fround(FACTOR * fround((this.m_currentPos.x - this.m_anchor.x) | 0))
+
+          G.TheTacticalView!.setAngle(fround(G.TheTacticalView!.getAngle() + angle))
+          this.m_anchor.set(pixel)
+        }
+
+        // rotate the view up/down
+        if (this.m_isPitching) {
+          const angle = fround(FACTOR * fround((this.m_currentPos.y - this.m_anchor.y) | 0))
+
+          G.TheTacticalView!.setPitch(fround(G.TheTacticalView!.getPitch() + angle))
+          this.m_anchor.set(pixel)
+        }
+
+        break
+      }
+
+      case GameMessage_Type.MSG_RAW_MOUSE_WHEEL: {
+        this.m_lastMouseMoveFrame = G.TheGameLogic!.getFrame()
+
+        let spin = msg.getArgument(1).integer
+
+        if (spin > 0) for (; spin > 0; spin--) G.TheTacticalView!.zoomIn()
+        else for (; spin < 0; spin++) G.TheTacticalView!.zoomOut()
+      }
+      // The C++ has no break here: the wheel ends the scrolling too.
+      case GameMessage_Type.MSG_META_OPTIONS: {
+        // stop the scrolling
+        this.stopScrolling()
+        // let the message drop through, cause we need to process this message for
+        // selection as well.
+        break
+      }
+
+      case GameMessage_Type.MSG_FRAME_TICK:
+        this.frameTick()
+        break
+
+      case GameMessage_Type.MSG_META_SAVE_VIEW1:
+      case GameMessage_Type.MSG_META_SAVE_VIEW2:
+      case GameMessage_Type.MSG_META_SAVE_VIEW3:
+      case GameMessage_Type.MSG_META_SAVE_VIEW4:
+      case GameMessage_Type.MSG_META_SAVE_VIEW5:
+      case GameMessage_Type.MSG_META_SAVE_VIEW6:
+      case GameMessage_Type.MSG_META_SAVE_VIEW7:
+      case GameMessage_Type.MSG_META_SAVE_VIEW8: {
+        const slot = t - GameMessage_Type.MSG_META_SAVE_VIEW1 + 1
+        if (slot > 0 && slot <= MAX_VIEW_LOCS) {
+          G.TheTacticalView!.getLocation(this.m_viewLocation[slot - 1]!)
+          G.TheInGameUI!.message(format(G.TheGameText!.fetch('GUI:BookmarkXSet'), slot))
+        }
+        disp = GameMessageDisposition.DESTROY_MESSAGE
+        break
+      }
+
+      case GameMessage_Type.MSG_META_VIEW_VIEW1:
+      case GameMessage_Type.MSG_META_VIEW_VIEW2:
+      case GameMessage_Type.MSG_META_VIEW_VIEW3:
+      case GameMessage_Type.MSG_META_VIEW_VIEW4:
+      case GameMessage_Type.MSG_META_VIEW_VIEW5:
+      case GameMessage_Type.MSG_META_VIEW_VIEW6:
+      case GameMessage_Type.MSG_META_VIEW_VIEW7:
+      case GameMessage_Type.MSG_META_VIEW_VIEW8: {
+        const slot = t - GameMessage_Type.MSG_META_VIEW_VIEW1 + 1
+        if (slot > 0 && slot <= MAX_VIEW_LOCS) G.TheTacticalView!.setLocation(this.m_viewLocation[slot - 1]!)
+        disp = GameMessageDisposition.DESTROY_MESSAGE
+        break
+      }
+    }
+
+    return disp
   }
   getRMBScrollAnchor(): ICoord2D | null {
     if (this.m_isScrolling && this.m_scrollType === LookAtTranslator_SCROLL_RMB) return this.m_anchor
@@ -191,7 +373,7 @@ export class LookAtTranslator extends GameMessageTranslator {
     else G.TheInGameUI!.setScrollAmount(offset)
 
     if (TheGlobalData.m_saveCameraInReplay && (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInSkirmishGame())) {
-      const currentView = new ViewLocation()
+      const currentView = frameTick_currentView
       G.TheTacticalView!.getLocation(currentView)
       const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_SET_REPLAY_CAMERA)
       msg.appendLocationArgument(currentView.m_pos)

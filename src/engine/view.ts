@@ -20,7 +20,7 @@
 
 import {
   Coord2D, Coord3D, DEFAULT_VIEW_HEIGHT, DEFAULT_VIEW_ORIGIN_X, DEFAULT_VIEW_ORIGIN_Y, DEFAULT_VIEW_WIDTH, type Drawable, type FilterModes, type FilterTypes, G, ICoord2D, type IRegion2D, ObjectID, PI,
-  type PickType, type Ref, Snapshot, View_CameraLockType, type View_CameraShakeType, View_WorldToScreenReturn, type Waypoint, type Xfer, ref, refTo,
+  type Ref, Snapshot, View_CameraLockType, type View_CameraShakeType, View_WorldToScreenReturn, type Waypoint, type Xfer, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -99,8 +99,8 @@ export abstract class View extends Snapshot {
   getID(): number { return this.m_id }
   setZoomLimited(limit: boolean): void { this.m_zoomLimited = limit }
   isZoomLimited(): boolean { return this.m_zoomLimited }
-  abstract pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null
-  abstract iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((...args: any[]) => any) | null, userData: void | null): number
+  abstract pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: number): Drawable | null
+  abstract iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((draw: Drawable, userData: any) => boolean) | null, userData: unknown): number
   getScreenCornerWorldPointsAtZ(topLeft: Coord3D | null, topRight: Coord3D | null, bottomLeft: Coord3D | null, bottomRight: Coord3D | null, z: number): void {
     const viewWidth = this.getWidth()
     const viewHeight = this.getHeight()
@@ -309,7 +309,7 @@ export class ViewLocation {
 
 /** Of the reference: a View that does nothing, for a run without a screen. xfer() stays that of View, so that a saved game holds a view. */
 export class ViewDummy extends View {
-  override pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null { return null }
+  override pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: number): Drawable | null { return null }
   override iterateDrawablesInRegion(): number { return 0 }
   override forceRedraw(): void {}
   override get3DCameraPosition(): Coord3D { return ViewDummy_cameraPosition }
