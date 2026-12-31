@@ -51,4 +51,11 @@ test('a data folder has another name in each language, and what lies in it says 
   assert.equal(all[`${GENERALS}\\SkirmishStats.ini`], 'Wins = 4\n')
   assert.equal(all[`${GENERALS}\\Maps\\Insel\\Insel.map`], 'map')
   assert.equal(all[`${GENERALS}\\Options.ini`], 'Gamma = 40\nUseAlternateMouse = no\n')
+
+  // Options that no word of Zero Hour stands in, beside medals or a recording of Zero Hour.
+  await takeIn([file('Stunde Null/Options.ini', 'Gamma = 60\nUseAlternateMouse = no\n'), file('Stunde Null/SkirmishStats.ini', 'ChallengeCampaign1_0 = 1\n')], async () => true)
+  assert.equal((await contents())[`${ZERO_HOUR}\\Options.ini`], 'Gamma = 60\nUseAlternateMouse = no\n')
+  view.setUint32(50, 0x10004, true)
+  await takeIn([file('Heure H/Options.ini', 'Gamma = 70\nUseAlternateMouse = no\n'), { ...replay, path: 'Heure H/Replays/Un.rep', source: new File([recording], 'Un.rep') }], async () => true)
+  assert.equal((await contents())[`${ZERO_HOUR}\\Options.ini`], 'Gamma = 70\nUseAlternateMouse = no\n')
 })

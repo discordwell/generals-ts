@@ -163,22 +163,18 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
 const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
 /**
- * Which game's a data folder is, whose name is another one in each language: by the lines that Zero Hour alone writes into these files and by those that both games write, then by the saved games and recordings in it.
+ * Which game's a data folder is, whose name is another one in each language: by the lines that Zero Hour alone writes into these files, by the saved games and recordings in it, and else by lines that both games write.
  * Null when nothing there says it.
  */
 async function isOfGenerals(folder: string, files: readonly { path: string; source: Blob }[]): Promise<boolean | null> {
   const inside = files.filter(({ path }) => path.startsWith(folder)).map(({ path, source }) => ({ path: path.slice(folder.length), source }))
-  for (const { path, source } of inside) {
-    if (!recordName(path)) continue
-    const text = await source.text()
-    if (/^(StartingCash|Retaliation|(USA|CHINA|GLA)Campaign_\d|ChallengeCampaign\d+_\d) *=/m.test(text)) return false
-    if (/^(SlotList|UseAlternateMouse) *=/m.test(text)) return true
-  }
+  const texts = (await Promise.all(inside.filter(({ path }) => recordName(path)).map(({ source }) => source.text()))).join('\n')
+  if (/^(StartingCash|Retaliation|(USA|CHINA|GLA)Campaign_\d|ChallengeCampaign\d+_\d) *=/m.test(texts)) return false
   for (const { path, source } of inside) {
     const about = /^(Save|Replays)\/[^/]+\.(sav|rep)$/i.test(path) && (await describe(source, endingOf(path)))
     if (about) return about.isGenerals
   }
-  return null
+  return /^(SlotList|UseAlternateMouse) *=/m.test(texts) || null
 }
 
 /**
