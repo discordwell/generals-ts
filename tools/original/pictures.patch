@@ -912,10 +912,10 @@ index 000000000..4b1fbb023
 +}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
 new file mode 100644
-index 000000000..b5612a4de
+index 000000000..b2ffff724
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,309 @@
 +// Part of the judge of generals-ts: orders for Pictures.inl that place objects, to see every one of the game in each of its states. GPL v3, like the engine it is built into.
 +//   templates                                  writes templates.txt: every template with its draw modules, their states, and which flags lead to which states by day, at night, and with snow
 +//   bare                                       takes the control bar and the marks over the objects away, and gives the whole picture to the view
@@ -925,6 +925,8 @@ index 000000000..b5612a4de
 +//   sky TIME WEATHER                           the time of day, 1 to 4 as in TimeOfDay, and 1 for snow
 +//   thing X Y ANGLE COLOUR NAME WORDS...       an object of the player at this computer on the ground; COLOUR is one of the players' colours by its number, -1 for none. It stands still and keeps the flags of its
 +//                                              model. Words: +FLAG a flag of the model, percent=N so far built, damage=N its BodyDamageType, up=N above the ground, and a hair above it without that, or what lies flat in it would be seen by chance, free lives as in the game
++//   all WHAT N                                 to each of them: move N (that far ahead), attack N (the ground that far ahead), kill, upgrade (every one that it can have, and all of its player),
++//                                              level N (its VeterancyLevel), look N (its StealthLookType), disable N (its DisabledType)
 +//   clear                                      takes everything away that these orders made
 +#include "Common/ModuleFactory.h"
 +#include "Common/MultiplayerSettings.h"
@@ -932,8 +934,12 @@ index 000000000..b5612a4de
 +#include "GameClient/Drawable.h"
 +#include "GameClient/ParticleSys.h"
 +#include "GameClient/TerrainVisual.h"
++#include "Common/Upgrade.h"
++#include "GameLogic/ExperienceTracker.h"
++#include "GameLogic/Module/AIUpdate.h"
 +#include "GameLogic/Module/BodyModule.h"
 +#include "GameLogic/ScriptEngine.h"
++#include "GameLogic/Weapon.h"
 +#include "W3DDevice/GameClient/BaseHeightMap.h"
 +#include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 +#include "W3DDevice/GameClient/Module/W3DTreeDraw.h"
@@ -947,6 +953,7 @@ index 000000000..b5612a4de
 +
 +struct HeldThing { DrawableID draw; ModelConditionFlags flags; };
 +std::vector<HeldThing> s_held;
++std::vector<ObjectID> s_things;
 +ObjectID s_firstThing = INVALID_ID;
 +bool s_quiet = false;
 +
@@ -1109,6 +1116,7 @@ index 000000000..b5612a4de
 +	Object *obj = TheThingFactory->newObject( found, ThePlayerList->getLocalPlayer()->getDefaultTeam() );
 +	if( obj == nullptr )
 +		return;
++	s_things.push_back( obj->getID() );
 +	obj->setOrientation( angle );
 +	obj->setPosition( &place );
 +	const MultiplayerColorDefinition *def = colour < 0 ? nullptr : TheMultiplayerSettings->getColor( colour );
@@ -1129,6 +1137,7 @@ index 000000000..b5612a4de
 +void clearThings()
 +{
 +	s_held.clear();
++	s_things.clear();
 +	if( s_firstThing != INVALID_ID )
 +		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 +			if( obj->getID() >= s_firstThing )
@@ -1137,6 +1146,42 @@ index 000000000..b5612a4de
 +	TheTerrainRenderObject->removeAllProps();
 +	TheTerrainRenderObject->clearAllScorches();
 +	++const_cast<BreezeInfo &>( TheScriptEngine->getBreezeInfo() ).m_breezeVersion;	// the trees choose anew how they sway
++}
++
++void forAllThings( std::istringstream &in )
++{
++	std::string what;
++	Real number = 0;
++	in >> what >> number;
++	if( what == "upgrade" )
++		for( const UpgradeTemplate *upgrade = TheUpgradeCenter->firstUpgradeTemplate(); upgrade; upgrade = upgrade->friend_getNext() )
++			if( upgrade->getUpgradeType() == UPGRADE_TYPE_PLAYER )
++				ThePlayerList->getLocalPlayer()->addUpgrade( upgrade, UPGRADE_STATUS_COMPLETE );
++	for( size_t i = 0; i < s_things.size(); ++i )
++	{
++		Object *obj = TheGameLogic->findObjectByID( s_things[ i ] );
++		if( obj == nullptr )
++			continue;
++		if( s_quiet )
++			InitRandom( static_cast<UnsignedInt>( i ) );
++		AIUpdateInterface *ai = obj->getAI();
++		Coord3D place = *obj->getPosition();
++		place.x += number * obj->getUnitDirectionVector2D()->x;
++		place.y += number * obj->getUnitDirectionVector2D()->y;
++		place.z = TheTerrainLogic->getGroundHeight( place.x, place.y );
++		if( what == "move" ) { if( ai ) ai->aiMoveToPosition( &place, CMD_FROM_PLAYER ); }
++		else if( what == "attack" ) { if( ai ) ai->aiAttackPosition( &place, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER ); }
++		else if( what == "kill" ) obj->kill();
++		else if( what == "upgrade" )
++		{
++			for( const UpgradeTemplate *upgrade = TheUpgradeCenter->firstUpgradeTemplate(); upgrade; upgrade = upgrade->friend_getNext() )
++				if( upgrade->getUpgradeType() == UPGRADE_TYPE_OBJECT && obj->affectedByUpgrade( upgrade ) )
++					obj->giveUpgrade( upgrade );
++		}
++		else if( what == "level" ) { if( obj->getExperienceTracker() ) obj->getExperienceTracker()->setVeterancyLevel( static_cast<VeterancyLevel>( static_cast<int>( number ) ) ); }
++		else if( what == "look" ) { if( obj->getDrawable() ) obj->getDrawable()->setStealthLook( static_cast<StealthLookType>( static_cast<int>( number ) ) ); }
++		else if( what == "disable" ) obj->setDisabled( static_cast<DisabledType>( static_cast<int>( number ) ) );
++	}
 +}
 +
 +bool carryOutForObjects( const std::string &what, const std::string &rest )
@@ -1156,6 +1201,7 @@ index 000000000..b5612a4de
 +	}
 +	else if( what == "sky" ) setSky( in );
 +	else if( what == "thing" ) placeThing( in );
++	else if( what == "all" ) forAllThings( in );
 +	else if( what == "clear" ) clearThings();
 +	else return false;
 +	return true;
