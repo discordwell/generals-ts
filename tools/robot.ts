@@ -248,7 +248,7 @@ class Robot {
     for (let i = 1; i <= foes; i++) if (Number(options.foe) >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, Number(options.foe) >= 0 ? Number(options.foe) : 2))
     if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
     if (options.large) {
-      await game.page.locator('.rules input').check()
+      await game.page.getByLabel('Large battles').check()
       chosen.push('large battles')
     }
     this.say(`chosen: ${chosen.join(', ')}`)

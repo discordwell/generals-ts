@@ -51,10 +51,10 @@ What stands in the way of thousands, what happens when it is reached, and what a
 |---|---|---|---|
 | Units that wait for a path | 511 (`PATHFIND_QUEUE_LEN`) | The unit is forgotten, in silence: `queueForPath` says no, and nobody looks at that. It stands until it gets another order. GeneralsX does the same | Grows |
 | Cells that the path finder looks at in a frame | 5,000 | The others wait | Does not count: ways are read off |
-| Infos of cells, for all that stands and for the search that runs | 30,000 (`CELL_INFOS_TO_ALLOCATE`); some 2,000 tanks hold them all | Searches break off without a path, and new units stand on no cell | Ways take none |
+| Infos of cells, for all that stands and for the search that runs | 30,000 (`CELL_INFOS_TO_ALLOCATE`); some 2,000 tanks hold them all | Searches break off without a path, and new units stand on no cell | None: ways are read off, and who stands where lies in arrays |
 | Things in one order | 255: a byte counts them (`GameMessage`) | It begins at 0 again. Of 300 units that are chosen at once the logic hears of 44, of 255 of none | As many as are chosen |
 | Things of one kind in an order of a recording | 255: a byte | As above | Written as several rows, which the original's reader knows |
-| Taking units out of what is chosen, making a squad | For each unit once through all | The game stands still for seconds | All at once |
+| Taking units out of what is chosen | For each one a new group of all others | 2,000 out of 4,000 take most of a second | All at once |
 | Memory for sounds that are not packed | As the game's files say | The oldest goes, and the next shot reads it from the disk | 16 times as much |
 
 These are far enough away, or change only what is seen, and stay in a large battle too:
