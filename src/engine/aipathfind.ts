@@ -6987,10 +6987,12 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       }
       const to = x * height + y
       const known = onLine[to]! - base
+      // Asked first: a cost goes up to 65535, and then LINE_BLOCKED is less than the next one.
+      if (known >= LINE_BLOCKED) return
       if (known >= 0 && known <= cost + COST_ORTHOGONAL / 2) {
         cost = known
       } else {
-        if (known >= LINE_BLOCKED || Pathfinder.examineCellsCallback(this, cells[from]!, cells[to]!, x, y, d) !== 0) return
+        if (Pathfinder.examineCellsCallback(this, cells[from]!, cells[to]!, x, y, d) !== 0) return
         cost = cells[to]!.getCostSoFar()
       }
       from = to
