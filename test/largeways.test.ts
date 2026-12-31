@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Coord3D, G, LargeMap, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, largeFindPath } from '../src/engine/all.ts'
+import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
 const GROUND = LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND
@@ -89,4 +90,22 @@ test('the ground of a large battle that is renewed in parts is the same as a new
   }
   const renewed = ground(map)
   assert.deepEqual(renewed, ground(new LargeMap(pathfinder)))
+})
+
+test('those of one order who go through gates of their own, as one kind swims and another does not, all get a way', () => {
+  const { pathfinder, wall } = walled()
+  for (let i = 0; i < 60; i++) wall()
+  for (let x = 10; x < SIZE - 10; x++) for (let y = 40; y < 50; y++) pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, x, y)!.setType(PathfindCell_CellType.CELL_WATER)
+  const map = new LargeMap(pathfinder)
+  const grounds = [map.ground(GROUND, false, 1, true).forCrowd(), map.ground(GROUND | LocomotorSurfaceType.LOCOMOTORSURFACE_WATER, false, 1, true).forCrowd()]
+  assert.notEqual(grounds[0]!.gateCount, grounds[1]!.gateCount)
+  const flow = new Flow()
+  let count = 0
+  for (let i = 0; i < 200; i++) {
+    const start = random(SIZE * SIZE), goal = random(SIZE * SIZE), ground = grounds[i % 2]!
+    if (!ground.cells[start] || !ground.cells[goal] || !findTrace(ground, start, goal, 4, flow)) continue
+    assert.deepEqual([trace.cells[0], trace.cells[trace.count - 1]], [start, goal])
+    count++
+  }
+  assert.ok(count > 50)
 })

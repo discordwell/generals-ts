@@ -33,8 +33,17 @@ const THROUGH = 120
 /** Longer than this no wait counts: more than GATE_RING holds. */
 const LONGEST = 20000
 
-/** How many units of one order are on their way through each gate. Who asks later takes another way when the shortest one is full. It lives with the order and is not saved. */
+/** What one order counts for each kind of mover, since each has gates of its own. It lives with the order and is not saved. */
 export class Flow {
+  private readonly counts = new Map<LargeGround, GateCounts>()
+  of(ground: LargeGround): GateCounts {
+    let counts = this.counts.get(ground)
+    if (!counts) this.counts.set(ground, counts = new GateCounts())
+    return counts
+  }
+}
+/** How many units of one order are on their way through each gate of a ground. Who asks later takes another way when the shortest one is full. */
+class GateCounts {
   private version = 0
   private loads: Int32Array = new Int32Array(0)
   /** What a gate costs more, as it was at the beginning of this frame */
@@ -152,14 +161,14 @@ export function partOf(ground: LargeGround, cell: number): number {
 }
 
 /** The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from` */
-export function gateWays(ground: LargeGround, goal: number, from: number, shift: number, flow: Flow | null = null): GateWays {
+export function gateWays(ground: LargeGround, goal: number, from: number, shift: number, counts: GateCounts | null = null): GateWays {
   let mine = kept.get(ground)
   if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map() })
   const tile = tileOf(ground, goal)
   const place = placeOf(ground, goal)
   const slot = slotFrom(ground, tile, place)
   const key = ((tile * 4 + (place >> 4 + shift) * 2 + ((place & 15) >> shift)) * 2 + shift - GOAL_SHIFT) * 64 + slot
-  if (flow) return flow.find(ground, key, tile, middleOf(ground, tile, place, slot, shift))
+  if (counts) return counts.find(ground, key, tile, middleOf(ground, tile, place, slot, shift))
   const old = mine.ways.get(key)
   if (old && isFinal(ground, old.cost, from, old.final)) return old
   if (!old && mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
@@ -304,12 +313,12 @@ export function firstGate(ground: LargeGround, ways: GateWays, tile: number, pla
 }
 
 /** Writes the way over the gates into the trace. */
-function traceGates(ground: LargeGround, start: number, goal: number, shift: number, flow: Flow | null): boolean {
+function traceGates(ground: LargeGround, start: number, goal: number, shift: number, counts: GateCounts | null): boolean {
   const goalTile = tileOf(ground, goal)
   const goalPlace = placeOf(ground, goal)
   if (slotFrom(ground, goalTile, goalPlace) < 0) return false
   let tile = tileOf(ground, start)
-  const ways = gateWays(ground, goal, tile, shift, flow)
+  const ways = gateWays(ground, goal, tile, shift, counts)
   let place = placeOf(ground, start)
   let slot = firstGate(ground, ways, tile, place)
   if (slot < 0) return false
@@ -319,7 +328,7 @@ function traceGates(ground: LargeGround, start: number, goal: number, shift: num
   for (;;) {
     all = follow(ground, tile, slot, place, all)
     const gate = ground.tileGates[ground.tileFirst[tile]! + slot]!
-    flow?.add(gate)
+    counts?.add(gate)
     if (ways.tile[gate] !== tile) {
       // To the other side
       const side = ground.gateTile[gate << 1] === tile ? 1 : 0
@@ -558,7 +567,7 @@ export function findTrace(ground: LargeGround, start: number, goal: number, shif
     }
     if (Math.abs(dx) <= NEAR && Math.abs(dy) <= NEAR && traceNear(ground, start, goal)) return true
   }
-  return traceGates(ground, start, goal, shift, flow)
+  return traceGates(ground, start, goal, shift, flow?.of(ground) ?? null)
 }
 
 /** The cell nearest to this one for which `is` says yes, at most `most` away in both directions, or -1 */

@@ -148,7 +148,7 @@ function renewPath(ground: LargeGround, path: Path, obj: Object, locomotorSet: L
 }
 
 /** The way to a unit's goal from any place, by the ground alone: a place two cells further on that way. False if there is none. */
-export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean {
+function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean {
   const ai = obj.getAIUpdateInterface()
   const end = ai?.getPath()?.getLastNode()
   if (!end) return false
