@@ -398,9 +398,10 @@ class Robot {
   private plans(now: Look): Role[] {
     const count = (role: Role): number => now.mine.filter(thing => thing.role === role).length
     const wanted: [Role, number][] = [
-      ['power', 1], ['supply', 1], ['barracks', 1], ['factory', 1], ['defense', 1], ['supply', 2], ['tech', 1], ['factory', 2], ['airfield', 1], ['money', 1], ['superweapon', 1], ['defense', 3], ['money', 2], ['power', 4], ['building', 2],
+      ['power', 1], ['supply', 1], ['barracks', 1], ['factory', 1], ['defense', 1], ['supply', 2], ['tech', 1], ['factory', 2], ['money', 1], ['airfield', 1], ['superweapon', 1], ['defense', 3], ['money', 3], ['power', 4], ['building', 2],
     ]
-    const plans = wanted.filter(([role, number]) => count(role) < number).map(([role]) => role)
+    // Without supplies nothing else makes sense.
+    const plans = wanted.slice(0, count('supply') === 0 ? 3 : wanted.length).filter(([role, number]) => count(role) < number).map(([role]) => role)
     return now.power < 0 ? ['power', ...plans] : plans
   }
 
@@ -539,7 +540,7 @@ class Robot {
     return near(now.enemies.filter(({ isBuilding }) => isBuilding)) ?? near(now.enemies)
   }
 
-  private async fight(now: Look, atLeast = 12): Promise<boolean> {
+  private async fight(now: Look, atLeast = now.frame < 9000 ? 12 : 8): Promise<boolean> {
     const army = now.mine.filter(({ role, isInside, isReady }) => role === 'fighter' && !isInside && isReady)
     const idle = army.filter(({ isIdle }) => isIdle)
     const isUnderway = this.lastAttack > 0 && now.frame - this.lastAttack < 900
@@ -625,7 +626,7 @@ class Robot {
     this.tried.set(thing.name, (this.tried.get(thing.name) ?? 0) + 1)
     if (!(await this.select(thing, !thing.isBuilding && dice() < 0.2))) return false
     const seen = await this.look()
-    const buttons = seen.buttons.filter(({ row, isEnabled, command }) => row === 'bar' && isEnabled && !['DOZER_CONSTRUCT', 'UNIT_BUILD', 'SELL', 'EXIT_CONTAINER', 'DOZER_CONSTRUCT_CANCEL', 'SET_RALLY_POINT', ...(thing.role === 'dozer' ? ['STOP'] : [])].includes(command))
+    const buttons = seen.buttons.filter(({ row, isEnabled, command }) => row === 'bar' && isEnabled && !['DOZER_CONSTRUCT', 'UNIT_BUILD', 'SELL', 'EXIT_CONTAINER', 'DOZER_CONSTRUCT_CANCEL', 'SET_RALLY_POINT', ...(thing.role === 'dozer' ? ['STOP'] : []), ...(seen.money < 4000 ? ['PLAYER_UPGRADE', 'OBJECT_UPGRADE'] : [])].includes(command))
     const button = buttons.map(button => ({ button, tries: (this.tried.get(button.window + button.command + button.upgrade + button.power) ?? 0) + dice() })).toSorted((a, b) => a.tries - b.tries)[0]?.button
     if (!button) return false
     const key = button.window + button.command + button.upgrade + button.power
