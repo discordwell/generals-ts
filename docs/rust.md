@@ -73,4 +73,5 @@ The first is what a block of an INI file is read into, the second what a saved g
 | `ini` | Lines, tokens and numbers of an INI file, and the parse functions of `INI.cpp` |
 | `xfer` | Saving, loading, the checksum and the judge's dump |
 | `fields` | The macro |
+| `files` | The player's folders, the archives in them and what the game writes; RefPack and zlib. `Disk` is what asks the operating system or the page |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |

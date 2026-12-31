@@ -1,0 +1,174 @@
+//! Folders and archives made up here.
+use files::{Disk, DiskEntry, FileSystem};
+use std::sync::Arc;
+
+/// Files in memory, by their paths.
+struct Shelf(Vec<(&'static str, Vec<u8>)>);
+impl Disk for Shelf {
+    fn list(&self, path: &str) -> Vec<DiskEntry> {
+        let start = if path.is_empty() { String::new() } else { format!("{path}/") };
+        let mut found: Vec<DiskEntry> = Vec::new();
+        for (name, bytes) in &self.0 {
+            let Some(rest) = name.strip_prefix(&start) else { continue };
+            let (name, isDirectory) = rest.split_once('/').map_or((rest, false), |(folder, _)| (folder, true));
+            if !found.iter().any(|entry| entry.name == name) {
+                found.push(DiskEntry { name: name.into(), isDirectory, size: if isDirectory { 0 } else { bytes.len() as u64 }, time: 1000.0 });
+            }
+        }
+        found
+    }
+    fn read(&self, path: &str, offset: u64, buffer: &mut [u8]) -> usize {
+        let bytes = &self.0.iter().find(|(name, _)| *name == path).unwrap().1[offset as usize..];
+        let count = bytes.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&bytes[..count]);
+        count
+    }
+}
+
+fn big(files: &[(&str, &str)]) -> Vec<u8> {
+    let table = 16 + files.iter().map(|(name, _)| 9 + name.len()).sum::<usize>();
+    let mut bytes = b"BIGF".to_vec();
+    bytes.extend(0u32.to_le_bytes());
+    bytes.extend((files.len() as u32).to_be_bytes());
+    bytes.extend((table as u32).to_be_bytes());
+    let mut offset = table;
+    for (name, text) in files {
+        bytes.extend((offset as u32).to_be_bytes());
+        bytes.extend((text.len() as u32).to_be_bytes());
+        bytes.extend(name.bytes().chain([0]));
+        offset += text.len();
+    }
+    files.iter().for_each(|(_, text)| bytes.extend(text.bytes()));
+    bytes
+}
+
+fn game() -> FileSystem {
+    let mut broken = big(&[("a.ini", "broken")]);
+    broken.truncate(20);
+    let mut files = FileSystem::default();
+    files.mount(
+        b"",
+        Arc::new(Shelf(vec![
+            (
+                "Second.big",
+                big(&[
+                    ("Data\\INI\\One.ini", "one of Second"),
+                    ("Data\\INI\\Two.ini", "two"),
+                    ("Data/INI/Sub/Three.ini", "three"),
+                    ("Data\\None", "nobody finds it"),
+                ]),
+            ),
+            ("_first.big", big(&[("data\\ini\\ONE.INI", "one of _first"), ("data\\ini\\one.ini", "the last of two")])),
+            ("Broken.big", broken),
+            ("Mods/Other.big", big(&[("Data\\INI\\Two.ini", "two of the mod"), ("New.ini", "new")])),
+            ("With.Point/Never.big", big(&[("Never.ini", "")])),
+            ("Data/INI/Four.ini", b"four".to_vec()),
+            ("Data/INI/Deep/Five.INI", b"five".to_vec()),
+        ])),
+    );
+    files.mount(b"D:\\Old\\", Arc::new(Shelf(vec![("Old.big", big(&[("Data\\INI\\Two.ini", "old two"), ("Old.ini", "old")]))])));
+    files.init(b"D:\\Old\\");
+    files
+}
+
+fn text(files: &FileSystem, name: &str) -> Option<String> {
+    files.readFile(name.as_bytes()).map(|bytes| String::from_utf8(bytes).unwrap())
+}
+
+#[test]
+fn the_first_archive_that_has_a_file_gives_it() {
+    let files = game();
+    // _ stands before the letters, and Mods before Second.
+    assert_eq!(text(&files, "DATA/ini\\One.ini").unwrap(), "the last of two");
+    assert_eq!(text(&files, "Data\\INI\\Two.ini").unwrap(), "two of the mod");
+    assert_eq!(text(&files, "Old.ini").unwrap(), "old");
+    assert_eq!(text(&files, "data\\ini\\four.ini").unwrap(), "four");
+    assert_eq!([text(&files, "Data\\None"), text(&files, "Never.ini"), text(&files, "a.ini"), text(&files, "")], [None, None, None, None]);
+    // What stands behind the name with the last point is forgotten.
+    assert_eq!(text(&files, "Old.ini\\more").unwrap(), "old");
+    assert_eq!(files.getFileInfo(b"old.ini").unwrap().size, 3);
+}
+
+#[test]
+fn a_modification_stands_before_all() {
+    let mut files = game();
+    files.mount(b"E:\\", Arc::new(Shelf(vec![("My.big", big(&[("Data\\INI\\Two.ini", "mine")]))])));
+    files.loadMods(b"E:\\My.big", b"");
+    assert_eq!(text(&files, "Data\\INI\\Two.ini").unwrap(), "mine");
+}
+
+#[test]
+fn a_folder_is_listed_with_what_lies_on_the_disk_and_in_the_archives() {
+    let files = game();
+    let list = |subdirectories| files.getFileListInDirectory(b"Data\\INI\\", b"*.ini", subdirectories).iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(list(true), ["Data\\INI\\Deep\\Five.INI", "Data\\INI\\Four.ini", "Data\\INI\\one.ini", "Data\\INI\\sub\\three.ini", "Data\\INI\\two.ini"]);
+    // The archives go below the folder all the same.
+    assert_eq!(list(false), ["Data\\INI\\Four.ini", "Data\\INI\\one.ini", "Data\\INI\\sub\\three.ini", "Data\\INI\\two.ini"]);
+}
+
+#[test]
+fn what_the_game_writes_hides_the_file_and_can_go_again() {
+    let mut files = game();
+    assert!(!files.doesFileExist(b"Save\\1.sav"));
+    files.writeFile(b"Save\\1.sav", b"saved".to_vec(), 0.0);
+    files.writeFile(b"Data\\INI\\Four.ini", b"other".to_vec(), 0.0);
+    assert_eq!((text(&files, "save/1.SAV").unwrap(), text(&files, "Data\\INI\\Four.ini").unwrap()), ("saved".into(), "other".into()));
+    assert!(files.isDirectory(b"Save") && files.isLocal(b"Save\\1.sav"));
+    // The first answer stays.
+    assert!(!files.doesFileExist(b"Save\\1.sav") && files.doesFileExist(b"Old.ini"));
+    assert_eq!(files.getFileListInDirectory(b"Save\\", b"*.*", false), [text::AsciiString::from("Save\\1.sav")]);
+    assert!(files.deleteFile(b"Data\\INI\\Four.ini") && !files.deleteFile(b"Data\\INI\\Four.ini"));
+    assert_eq!(text(&files, "Data\\INI\\Four.ini").unwrap(), "four");
+}
+
+#[test]
+fn a_piece_of_a_file_in_an_archive() {
+    let files = game();
+    let file = files.openFile(b"Data\\INI\\One.ini").unwrap();
+    let mut piece = [0; 8];
+    assert_eq!((file.size, file.read(12, &mut piece), &piece[..3]), (15, 3, &b"two"[..]));
+}
+
+#[test]
+fn what_is_packed_comes_back() {
+    let mut data = Vec::new();
+    let mut state = 1u32;
+    for i in 0..200_000u32 {
+        state = state.wrapping_mul(1103515245).wrapping_add(12345);
+        // Runs, repeats from near and far, and noise.
+        let byte = match i / 5000 % 4 {
+            0 => 7,
+            1 => (state >> 16) as u8,
+            2 => data[(i - 4000 - (state >> 20) % 3) as usize],
+            _ => data[(i as usize).saturating_sub(100_000)],
+        };
+        data.push(byte);
+    }
+    for length in [0, 1, 3, 4, 5, 8, 115, 5000, 200_000] {
+        let packed = files::compressData(&data[..length]);
+        assert_eq!(files::decompressData(packed).unwrap(), data[..length], "{length} bytes");
+    }
+    let packed = files::compressData(&data);
+    assert!(packed.len() < 100_000, "{}", packed.len());
+    assert!(files::decompressData(packed[..packed.len() - 9].to_vec()).is_none());
+}
+
+#[test]
+fn zlib() {
+    let unpack = |size: u32, packed: &str| {
+        let mut file = b"ZL5\0".to_vec();
+        file.extend(size.to_le_bytes());
+        file.extend((0..packed.len()).step_by(2).map(|i| u8::from_str_radix(&packed[i..i + 2], 16).unwrap()));
+        files::decompressData(file).map(|bytes| String::from_utf8(bytes).unwrap())
+    };
+    // What Python's zlib makes of these: with the fixed codes, stored, and with codes of its own.
+    let tanks = "78da2b49cccb562881113a0826917c00e3ce1659";
+    assert_eq!(unpack(64, tanks).unwrap(), "tank tank tank, ".repeat(4));
+    assert_eq!(unpack(6, "7801010600f9ff73746f726564093c0292").unwrap(), "stored");
+    let mixed = "78da4d8f8111043108026b05b5ff169ed5dccc67923b425041f248e39c29491c396455754078b95cd9d0305e7150b479a0080aed07f349792ad87b3b75070f034074cbaa1bf8fa59cdb5fd7c2c8f1c0feb0e9bfd371087e03adf8fe6376bb936ddae4b0ab7a6fc0576d3da63326b9dd4a568f82d0cf10381d572c3";
+    assert_eq!(
+        unpack(300, mixed).unwrap(),
+        "aabeaaebaaeecaaacaaaababecccdabaaaeabcbccbcabababaabbaaeeabacaabccaaacbbaabaaaaacbbaabbbaccdcabcabcbbbacbacaabdbbbeaaabbdbbababbbbcaaabababacaabbadaabadbaaaababbabacbbdbcbccacaaaecaadbbaabaaaaacaaeaabaacaababeabaaaaaabaaecababcaebaaaaaaaeaaebababccbbbabcaaacaaabdcacabebccdaaabacacaabbbadacabaaeaacaa"
+    );
+    assert!(unpack(299, mixed).is_none() && unpack(300, &mixed[..60]).is_none());
+}

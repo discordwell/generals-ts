@@ -44,6 +44,9 @@ impl AsciiString {
     pub fn append(&mut self, s: &[u8]) {
         self.0.extend_from_slice(s)
     }
+    pub fn truncate(&mut self, length: usize) {
+        self.0.truncate(length)
+    }
     pub fn clear(&mut self) {
         self.0.clear()
     }
