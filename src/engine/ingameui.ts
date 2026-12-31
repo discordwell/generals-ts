@@ -984,8 +984,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     this.disableTooltipsUntil(messageTimeout >>> 0)
 
     // calculate where this screen position should be since the position being passed in is based off 8x6
-    const multiplierX = fround(fround(G.TheDisplay!.getWidth()) / 800)
-    const multiplierY = fround(fround(G.TheDisplay!.getHeight()) / 600)
+    const multiplierX = RTS.GENERALS ? Math.trunc(G.TheDisplay!.getWidth() / 800) : fround(fround(G.TheDisplay!.getWidth()) / 800)
+    const multiplierY = RTS.GENERALS ? Math.trunc(G.TheDisplay!.getHeight() / 600) : fround(fround(G.TheDisplay!.getHeight()) / 600)
 
     // lets bring out the data structure!
     const subtitle = new InGameUI_MilitarySubtitleData()

@@ -3795,6 +3795,8 @@ export class ScriptActions extends ScriptActionsInterface {
 
       bestObj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(obj.getPosition(), REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
       if (!bestObj) return
+    } else if (RTS.GENERALS) {
+      return // It knows no lists of types here.
     } else {
       const objectTypes = G.TheScriptEngine!.getObjectTypes(objectType)
       if (objectTypes) {
@@ -4214,6 +4216,8 @@ export class ScriptActions extends ScriptActionsInterface {
 
       bestObj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
       if (!bestObj) return
+    } else if (RTS.GENERALS) {
+      return // It knows no lists of types here.
     } else {
       const objectTypes = G.TheScriptEngine!.getObjectTypes(objectType)
       if (objectTypes) {

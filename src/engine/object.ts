@@ -1374,8 +1374,7 @@ export class Object extends Thing implements Snapshot {
     if (
       !this.isLocallyControlled() &&
       this.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) &&
-      !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) &&
-      !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+      (RTS.GENERALS || !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED))
     ) {
       hideAnimationForStealth = true
     }
