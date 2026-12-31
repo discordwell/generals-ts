@@ -44,10 +44,10 @@ It reads names and sizes, follows no link, and writes down where the games are i
 
 - It listens at 127.0.0.1 alone, on a port that the system chooses anew at each start. It stands in no link, and no key opens it in the router or leads the tunnel to it. The address of the socket counts, and nothing that stands in the head of a request.
 - `Host` is that address, so a foreign name that leads to 127.0.0.1 gets nothing. `Origin` is the page of this program, so no other page in the same browser gets anything.
-- The path has a key of 256 bits, new at each start. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
+- The path has a key of 256 bits, new at each start. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. A browser's history may still have the used ticket, which opens nothing. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
 - A file goes by its number in the list of what was found. No name and no path comes from whoever asks, a link that has taken the place of a file is refused, and there is nothing but reading.
 
-`test/gamefiles.test.ts` has a test for each of these. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser; the page then stands there without the games.
+`test/gamefiles.test.ts` has a test for each of these. With the right key in hand the running program was asked from the network, through Cloudflare's tunnel and from foreign pages in the same browser, also by a name that leads to 127.0.0.1, and nothing came out. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser; the page then stands there without the games.
 
 Tried: on Linux with the real games in Chromium and Firefox, and invented folders for every place above (`test/findgames.test.ts`). For Windows the program ran under Wine, with its `reg`. **Nobody has tried it on a real Windows or a Mac:** the registry as the EA app and The First Decade write it, Spotlight, the question of macOS whether Terminal may look into a folder, CrossOver, Whisky and Parallels, and Safari.
 
