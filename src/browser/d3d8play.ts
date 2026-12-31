@@ -1,7 +1,7 @@
 // Plays the tapes of d3d8record.ts on the real device, each as often as the screen wants. What moves is drawn on its way from the tape before to the newest one: the camera, and all that has a number.
 
 import {
-  D3DDEVTYPE_HAL, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
+  D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DFMT_A8R8G8B8, D3DLOCK_READONLY, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
   D3DRS_STENCILMASK, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
   type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
 } from '../engine/d3d8.ts'
@@ -11,6 +11,7 @@ import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
 import { Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
+import { Places } from './places.ts'
 
 /** `View` of rust/draw/src/scene.rs */
 export const VIEW_WORDS = 36
@@ -117,10 +118,9 @@ export class Player {
   private now: Reel | null = null
   private before: Reel | null = null
   private readonly give: (used: ToEngine['returned']) => void
-  /** Where the place of a thing stands in the newest tape and in the one before, and in which tape that was. */
-  private places = { at: new Int32Array(1 << 16), when: new Int32Array(1 << 16) }
-  private placesBefore = { at: new Int32Array(1 << 16), when: new Int32Array(1 << 16) }
-  private serial = 0
+  /** In the newest tape and in the one before. */
+  private places = new Places()
+  private placesBefore = new Places()
   readonly counts = { draws: 0, moved: 0, movedVertices: 0, written: 0 }
   /** Null: nobody asks it for anything. */
   crate: CrateHere | null = null
@@ -146,10 +146,10 @@ export class Player {
   take(tape: Tape): void {
     const reel = new Reel(tape)
     if (this.now && !this.now.isPlayed) this.play(1, true) // Nobody has seen it, but what it drew into textures stays.
-    this.serial++
     const { places } = this
     this.places = this.placesBefore
     this.placesBefore = places
+    this.places.clear()
     if (this.before) this.leave(this.before)
     this.before = this.now
     this.now = reel
@@ -158,7 +158,8 @@ export class Player {
       this.now = this.before
       this.before = null
       this.leave(reel)
-      this.serial++ // Its places are no picture's.
+      this.places.clear() // They are no picture's.
+      this.placesBefore.clear()
     }
   }
   private leave(reel: Reel): void {
@@ -257,7 +258,7 @@ export class Player {
           break
         }
         case OP.DONE: reel.hasWorld = true; break
-        case OP.PLACE: this.remember(w[at]!, at + 1); break
+        case OP.PLACE: this.places.add(w[at]!, at + 1); break
         case OP.TRANSFORM:
           if (w[at] === D3DTS_PROJECTION) projection = at + 1
           if (w[at] !== D3DTS_VIEW) break
@@ -274,22 +275,6 @@ export class Player {
     }
     isMost()
   }
-  private remember(who: number, at: number): void {
-    let { places } = this
-    if (who >= places.at.length) {
-      const grown = ({ at, when }: typeof places): typeof places => {
-        const more = { at: new Int32Array(2 * who), when: new Int32Array(2 * who) }
-        more.at.set(at)
-        more.when.set(when)
-        return more
-      }
-      this.places = places = grown(places)
-      this.placesBefore = grown(this.placesBefore)
-    }
-    places.at[who] = at
-    places.when[who] = this.serial
-  }
-
   private reset(w: Int32Array, at: number): void {
     const parameters = new D3DPRESENT_PARAMETERS()
     parameters.BackBufferWidth = w[at]!
@@ -356,9 +341,9 @@ export class Player {
 
   /** The way of a thing in this picture, for column vectors in the world: twelve numbers in `m3`. False when it stands. */
   private way(who: number, phase: number): boolean {
-    const { places, placesBefore, serial } = this
-    if (phase === 1 || who === 0 || places.when[who] !== serial || placesBefore.when[who] !== serial - 1 || !this.before) return false
-    const to = places.at[who]!, from = placesBefore.at[who]!, a = this.before.f, b = this.now!.f, { m, m2, m3 } = this
+    if (phase === 1 || who === 0 || !this.before) return false
+    const to = this.places.get(who), from = this.placesBefore.get(who), a = this.before.f, b = this.now!.f, { m, m2, m3 } = this
+    if (to === 0 || from === 0) return false
     let isMoving = false
     for (let i = 0; i < 12; i++) if (a[from + i] !== b[to + i]) isMoving = true
     if (!isMoving) return false
@@ -380,9 +365,9 @@ export class Player {
   private readonly product = new Float32Array(16)
   /** What goes beside a thing on the screen: how far in this picture, as a matrix for it. False when it stays. */
   private beside(who: number, phase: number, isCameraMoving: boolean): boolean {
-    const { places, placesBefore, serial, before, now, m3 } = this
-    if (!now!.view || !now!.projection || places.when[who] !== serial) return false
-    const { f } = now!, to = places.at[who]!, from = before && placesBefore.when[who] === serial - 1 ? placesBefore.at[who]! : -1
+    const { before, now, m3 } = this, to = this.places.get(who), from = before ? this.placesBefore.get(who) : 0
+    if (!now!.view || !now!.projection || to === 0) return false
+    const { f } = now!
     let x = f[to + 3]!, y = f[to + 7]!, z = f[to + 11]!
     const at = (camera: Float32Array, first: number, k: number): number => {
       const { projection } = now!, v = (c: number): number => x * camera[first + c]! + y * camera[first + 4 + c]! + z * camera[first + 8 + c]! + camera[first + 12 + c]!
@@ -390,7 +375,7 @@ export class Player {
       return p(k) / p(3)
     }
     const right = at(f, now!.view, 0), up = at(f, now!.view, 1)
-    if (from >= 0) {
+    if (from > 0) {
       const a = before!.f, dx = a[from + 3]! - x, dy = a[from + 7]! - y, dz = a[from + 11]! - z
       if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= LEAP) {
         x += dx * (1 - phase)
@@ -408,12 +393,23 @@ export class Player {
 
   /** For whoever measures: where one of these things stands in a picture, the rows of its Matrix3D. */
   placeOf(numbers: readonly number[], phase: number): Float32Array | null {
-    const { places, placesBefore, serial, before, now } = this
-    const who = numbers.find(who => places.when[who] === serial)
+    const { before, now } = this, who = numbers.find(who => this.places.get(who) > 0)
     if (who === undefined) return null
-    const row = now!.f.slice(places.at[who]!, places.at[who]! + 12)
-    if (before && placesBefore.when[who] === serial - 1) for (let i = 0, from = placesBefore.at[who]!; i < 12; i++) row[i] = before.f[from + i]! + (row[i]! - before.f[from + i]!) * phase
+    const to = this.places.get(who), from = this.placesBefore.get(who), row = now!.f.slice(to, to + 12)
+    if (before && from > 0) for (let i = 0; i < 12; i++) row[i] = before.f[from + i]! + (row[i]! - before.f[from + i]!) * phase
     return row
+  }
+
+  /** The picture that was shown last. */
+  read(): ToEngine['screen'] {
+    const mode = new D3DDISPLAYMODE(), surface = ref<IDirect3DSurface8 | null>(null)
+    this.device!.GetDisplayMode(mode)
+    this.device!.CreateImageSurface(mode.Width, mode.Height, D3DFMT_A8R8G8B8, surface)
+    this.device!.GetFrontBuffer(surface.value!)
+    surface.value!.LockRect(rect, null, D3DLOCK_READONLY)
+    const pixels = rect.u8.slice(rect.offset, rect.offset + 4 * mode.Width * mode.Height)
+    surface.value!.Release()
+    return { width: mode.Width, height: mode.Height, pixels }
   }
 
   /** The matrix of the camera in the newest tape that sees most, if there is one. */

@@ -66,6 +66,8 @@ export class FramePacer {
   m_isElsewhere = false
   /** The other worker has pictures enough that nobody has seen yet: only the frames go on. */
   m_drawsNothing = false
+  /** So many pictures a second the other worker shows. */
+  m_shownFPS = 60
   /** Is the picture that is drawn now one of them? What a picture uses up is left for the next whole one then. */
   m_drawsBetween = false
   /** Seconds since the picture before, for what moves by the picture. */

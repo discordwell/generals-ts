@@ -15,6 +15,7 @@ import { type FormatInfo, formatInfo, formatPitch, formatRows } from '../engine/
 import type { Ref } from '../engine/ref.ts'
 import { defaultStates, Direct3D8, type Screen, usable } from './d3d8.ts'
 import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } from './d3d8tape.ts'
+import { Places } from './places.ts'
 
 const PIECE = 1 << 20
 /** More than this waits for no Present: a map loads. */
@@ -449,8 +450,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
   who = 0
   stride = 0
   private toldWho = 0
-  private readonly placed: number[] = []
-  private picture = 1
+  private readonly placed = new Places()
   private readonly rs = new Uint32Array(256)
   private readonly tss = new Uint32Array(32 * STAGES)
   private readonly textures: (Texture | null)[] = Array.from({ length: STAGES }, () => null)
@@ -490,8 +490,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
     D3D8.Moves = (who, place, stride) => {
       this.who = D3D8.Who = who
       this.stride = stride ?? 0
-      if (place === null || this.placed[who] === this.picture) return
-      this.placed[who] = this.picture
+      if (place === null || !this.placed.add(who, 1)) return
       const at = this.tape.op(OP.PLACE, 14), { f } = this.tape
       this.tape.w[at] = who
       for (let i = 0; i < 12; i++) f[at + 1 + i] = place[i]!
@@ -537,7 +536,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
   /** All states at the start of a tape. */
   private begin(): void {
     const { tape } = this
-    this.picture++
+    this.placed.clear()
     this.toldWho = 0
     this.tellTarget()
     this.tellViewport()

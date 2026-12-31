@@ -482,6 +482,8 @@ export const D3D8 = {
   Looks: null as ((view: Float32Array, at: number) => void) | null,
   /** From which file of the game the picture in this texture is, or from which other texture with the colour of a player in it. For whoever has a better one. */
   Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number) => void) | null,
+  /** The picture on the screen, for whoever has no card to read it from: it comes later. As a locked surface of D3DFMT_A8R8G8B8. */
+  ReadScreen: null as ((hear: (picture: D3DLOCKED_RECT, width: number, height: number) => void) => void) | null,
   /** The number that Moves has heard last. */
   Who: 0,
 }

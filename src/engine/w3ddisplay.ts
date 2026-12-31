@@ -28,7 +28,7 @@
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3, with films that keep their proportions there.
 
 import {
-  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
+  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3D8, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
   DynamicGameLODLevel, File_access, G, GameMakeColor, ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D,
   PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
   SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
@@ -294,6 +294,11 @@ export class W3DDisplay extends Display {
    * This code is designed to be used by the GameLOD sytems to determine the correct dynamic LOD setting.
    */
   updateAverageFPS(): void {
+    // Another worker draws: the pictures that are seen count, not those that are made here.
+    if (G.TheFramePacer?.m_isElsewhere) {
+      this.m_averageFPS = G.TheFramePacer.m_shownFPS
+      return
+    }
     const F = W3DDisplayFile
     const time = Clock.QueryPerformanceCounter()
 
@@ -1023,6 +1028,16 @@ export class W3DDisplay extends Display {
       pathname = G.TheWritableGlobalData!.getPath_UserData() + leafname
     } while (G.TheFileSystem!.doesFileExist(pathname))
 
+    const save = (file: Uint8Array): void => {
+      const f = G.TheFileSystem!.openFile(pathname, File_access.WRITE | File_access.CREATE | File_access.BINARY)
+      if (!f) return
+      f.write(file, file.length)
+      f.close()
+
+      G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:ScreenCapture'), leafname)
+    }
+    if (D3D8.ReadScreen) return D3D8.ReadScreen((picture, width, height) => save(createBMPFile(picture, width, height)))
+
     // Lock front buffer and copy. The picture is all of the screen.
     const fb = DX8Wrapper._Get_DX8_Front_Buffer()
     const lrect = new D3DLOCKED_RECT()
@@ -1032,13 +1047,7 @@ export class W3DDisplay extends Display {
     const file = createBMPFile(lrect, width, height)
     fb.UnlockRect()
     fb.Release()
-
-    const f = G.TheFileSystem!.openFile(pathname, File_access.WRITE | File_access.CREATE | File_access.BINARY)
-    if (!f) return
-    f.write(file, file.length)
-    f.close()
-
-    G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:ScreenCapture'), leafname)
+    save(file)
   }
 
   /** Preload using the W3D asset manager the model referenced by the string parameter */

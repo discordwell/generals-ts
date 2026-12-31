@@ -64,7 +64,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */
   let engineBehind = Infinity, pageBehind = Infinity
   const turns = new Turns(), camera = new Camera()
-  let isSettled = true, isNew = false, taken = 0, ticks = 0, shownAt = 0, between = 1000 / 60
+  let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
   engine.on<Tape>('tape', tape => {
     engineBehind = Math.min(engineBehind, performance.now() - tape.sent)
     turns.add(tape)
@@ -74,6 +74,10 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     engineBehind = Math.min(engineBehind, performance.now() - look.sent)
     camera.hear(look)
     isSettled = false
+  })
+  engine.on('read screen', () => {
+    const screen = player.read()
+    engine.send('screen', screen satisfies ToEngine['screen'], [screen.pixels.buffer])
   })
   const takeTapes = (): void => {
     for (let tape = turns.next(); tape; tape = turns.next()) {
@@ -89,6 +93,9 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   link.on<Tick>('tick', ({ time, step }) => {
     const now = performance.now()
     pageBehind = Math.min(pageBehind, now - time)
+    // A tick comes when the one before is answered, so this is how soon pictures can follow each other.
+    between += (Math.min(now - tickedAt, 250) - between) / 30
+    tickedAt = now
     if (engineBehind < Infinity) {
       turns.tick(time + pageBehind - engineBehind)
       camera.tick(time + pageBehind - engineBehind)
@@ -104,9 +111,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
       isSettled = turns.isSettled && camera.isSettled
       keep(times.pictures, performance.now() - now)
       keep(times.draws, player.counts.draws)
-      between += (now - shownAt - between) / 30
-      shownAt = now
-      if (isNew) engine.send('shown', { pictures: taken, every: between } satisfies ToEngine['shown'])
+      if (isNew) engine.send('shown', { pictures: taken, every: between * every } satisfies ToEngine['shown'])
       isNew = false
     }
     link.send('ticked')

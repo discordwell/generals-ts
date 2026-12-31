@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, Comfort, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
@@ -211,10 +211,22 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]), look => way.send('look', look))
     if (card.hasCrate) installRows(recorder)
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
-    way.on<ToEngine['shown']>('shown', ({ pictures }) => {
+    way.on<ToEngine['shown']>('shown', ({ pictures, every }) => {
       shown = pictures
+      if (G.TheFramePacer) G.TheFramePacer.m_shownFPS = 1000 / every
     })
     isPainterBehind = () => drawn - shown > WAITING
+    const readers: Parameters<NonNullable<typeof D3D8.ReadScreen>>[0][] = []
+    D3D8.ReadScreen = hear => {
+      readers.push(hear)
+      way.send('read screen')
+    }
+    way.on<ToEngine['screen']>('screen', ({ width, height, pixels }) => run(() => {
+      const picture = new D3DLOCKED_RECT()
+      picture.u8 = pixels
+      picture.Pitch = 4 * width
+      readers.shift()!(picture, width, height)
+    }))
     way.on<ToEngine['lost']>('lost', isLost => {
       recorder.cooperative = isLost ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET
       if (!isLost && card.hasCrate) installRows(recorder)
