@@ -18,13 +18,13 @@
 
 // Translated to TypeScript and changed: LoadScreen.h and LoadScreen.cpp.
 //
-// The loops that show a film or wait for a time do not give back control before they are done: whatever draws, plays and tells the time has to go on by itself. Sleep() is left out.
+// Where the C++ shows a film or waits for a time, init() comes back at once and the engine goes round in that loop until it is over (GameEngine.waitWhile). Sleep() is left out.
 
 import {
   AudioEventRTS, AudioHandleSpecialValues, Clock, G, GadgetProgressBarSetEnabledBarColor, GadgetProgressBarSetProgress, GadgetStaticTextGetText, GadgetStaticTextSetText,
-  CalculateRank, type GameInfo, type GameSpyGameSlot, type GameWindow, type GeneralPersona, GetAdditionalDisconnectsFromUserFile, GetFavoriteSide, type Image, LookupSmallRankImage,
+  CalculateRank, GameClient, type GameInfo, type GameSpyGameSlot, type GameWindow, type GeneralPersona, GetAdditionalDisconnectsFromUserFile, GetFavoriteSide, type Image, LookupSmallRankImage,
   MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, type PerGeneralMap, type PlayerTemplate, type VideoBuffer, type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager,
-  WindowVideoPlayType, compareNoCase, format, getMapPreviewImage, positionStartSpots, setFPMode, translate_AsciiString, updateMapStartSpots,
+  WindowVideoPlayType, compareNoCase, format, getMapPreviewImage, playMovieAndWait, positionStartSpots, setFPMode, translate_AsciiString, updateMapStartSpots,
 } from './all.ts'
 
 const fround = Math.fround
@@ -96,20 +96,23 @@ export abstract class LoadScreen {
 /** What stands on the progress bar when `percent` of the map are loaded: the film before it has the first part. */
 const percentAfterFilm = (percent: number): number => Math.trunc((percent + FRAME_FUDGE_ADD) / 1.3)
 
-/** If we're min spec'ed don't play a movie: the voice alone, with a progress bar that goes to 30. */
-function waitForVoice(progressBar: GameWindow | null, voiceLength: number): void {
+/** If we're min spec'ed don't play a movie: the voice alone, with a progress bar that goes to 30. `behind` is what follows the loop. */
+function waitForVoice(progressBar: GameWindow | null, voiceLength: number, behind: () => void): void {
   const delay = Math.imul(voiceLength, 1000)
   const begin = Clock.timeGetTime() | 0
-  let currTime = begin
-  let fudgeFactor = 0
-  while (((begin + delay) | 0) > currTime) {
-    fudgeFactor = Math.trunc(fround(30 * fround(fround((currTime - begin) | 0) / fround(delay))))
+  G.TheGameEngine!.waitWhile(() => {
+    const currTime = Clock.timeGetTime() | 0
+    if (((begin + delay) | 0) <= currTime || GameClient.isMovieAbortRequested()) {
+      behind()
+      return false
+    }
+    const fudgeFactor = Math.trunc(fround(30 * fround(fround((currTime - begin) | 0) / fround(delay))))
     GadgetProgressBarSetProgress(progressBar, fudgeFactor)
 
     G.TheWindowManager!.update()
     G.TheDisplay!.draw()
-    currTime = Clock.timeGetTime() | 0
-  }
+    return true
+  })
 }
 
 /** To be used only when we're loading a single player mission. */
@@ -297,27 +300,19 @@ export class SinglePlayerLoadScreen extends LoadScreen {
     }
     // else leave the default background screen
 
+    const behind = (): void => {
+      G.TheDisplay!.draw()
+      setFPMode()
+      this.m_percent!.winHide(true)
+      this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
+    }
+
     if (G.TheGameLODManager && G.TheGameLODManager.didMemPass()) {
       const videoStream = this.m_videoStream
       const progressUpdateCount = Math.trunc(videoStream.frameCount() / FRAME_FUDGE_ADD)
       let shiftedPercent = -FRAME_FUDGE_ADD + 1
-      while (videoStream.frameIndex() < videoStream.frameCount() - 1) {
-        G.TheGameEngine!.serviceWindowsOS()
-
-        if (!videoStream.isFrameReady()) continue
-
-        if (!G.TheGameEngine!.isActive()) {
-          //Changing for MissionDisk, just skip to end.
-          break
-        }
-
-        videoStream.frameDecompress()
-        videoStream.frameRender(this.m_videoBuffer)
-
-        videoStream.frameNext()
-
-        if (this.m_videoBuffer) loadScreen.winGetInstanceData().setVideoBuffer(this.m_videoBuffer)
-        if (videoStream.frameIndex() % progressUpdateCount === 0) {
+      playMovieAndWait(videoStream, this.m_videoBuffer, loadScreen, frame => {
+        if (frame % progressUpdateCount === 0) {
           shiftedPercent++
           if (shiftedPercent > 0) shiftedPercent = 0
           const percent = percentAfterFilm(shiftedPercent)
@@ -327,25 +322,19 @@ export class SinglePlayerLoadScreen extends LoadScreen {
           GadgetStaticTextSetText(this.m_percent, per)
         }
         G.TheWindowManager!.update()
-
-        // redraw all views, update the GUI
-        G.TheDisplay!.draw()
-      }
-
-      // let the background image show through
-      videoStream.close()
-      this.m_videoStream = null
-      loadScreen.winGetInstanceData().setVideoBuffer(null)
-      G.TheDisplay!.draw()
+      }, () => {
+        // let the background image show through
+        videoStream.close()
+        this.m_videoStream = null
+        loadScreen.winGetInstanceData().setVideoBuffer(null)
+        behind()
+      })
     } else {
-      waitForVoice(this.m_progressBar, mission.m_voiceLength)
-
-      G.TheWindowManager!.update()
-      G.TheDisplay!.draw()
+      waitForVoice(this.m_progressBar, mission.m_voiceLength, () => {
+        G.TheWindowManager!.update()
+        behind()
+      })
     }
-    setFPMode()
-    this.m_percent!.winHide(true)
-    this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
   }
 
   override reset(): void {
@@ -647,29 +636,22 @@ export class ChallengeLoadScreen extends LoadScreen {
     this.m_wndVideoManager = new WindowVideoManager()
     this.m_wndVideoManager.init()
 
+    const wndVideoManager = this.m_wndVideoManager
+    const behind = (): void => {
+      setFPMode()
+
+      const event = new AudioEventRTS(generalOpponent.getRandomTauntSound())
+      G.TheAudio!.addAudioEvent(event)
+
+      this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
+      G.TheAudio!.update()
+    }
+
     const videoStream = this.m_videoStream
     if (G.TheGameLODManager && G.TheGameLODManager.didMemPass()) {
       const progressUpdateCount = Math.trunc(videoStream.frameCount() / FRAME_FUDGE_ADD)
       let shiftedPercent = -FRAME_FUDGE_ADD + 1
-      while (videoStream.frameIndex() < videoStream.frameCount() - 1) {
-        G.TheGameEngine!.serviceWindowsOS()
-
-        if (!videoStream.isFrameReady()) continue
-
-        if (!G.TheGameEngine!.isActive()) {
-          //we are alt-tabbed out, so just increment the frame
-          videoStream.frameNext()
-          videoStream.frameDecompress()
-          continue
-        }
-
-        videoStream.frameDecompress()
-        videoStream.frameRender(this.m_videoBuffer)
-        videoStream.frameNext()
-
-        if (this.m_videoBuffer) loadScreen.winGetInstanceData().setVideoBuffer(this.m_videoBuffer)
-
-        const frame = videoStream.frameIndex()
+      playMovieAndWait(videoStream, this.m_videoBuffer, loadScreen, frame => {
         if (frame % progressUpdateCount === 0) {
           shiftedPercent++
           if (shiftedPercent > 0) shiftedPercent = 0
@@ -680,36 +662,25 @@ export class ChallengeLoadScreen extends LoadScreen {
         G.TheWindowManager!.update()
 
         this.activatePieces(frame, generalPlayer, generalOpponent)
-        this.m_wndVideoManager.update()
-
-        // redraw all views, update the GUI
-        G.TheDisplay!.draw()
-
+        wndVideoManager.update()
         G.TheAudio!.update()
-      }
+      }, behind)
     } else {
       // if we're min speced
       videoStream.frameGoto(videoStream.frameCount()) // zero based
-      while (!videoStream.isFrameReady());
       videoStream.frameDecompress()
       videoStream.frameRender(this.m_videoBuffer)
       if (this.m_videoBuffer) loadScreen.winGetInstanceData().setVideoBuffer(this.m_videoBuffer)
 
       this.activatePiecesMinSpec(generalPlayer, generalOpponent)
 
-      waitForVoice(this.m_progressBar, mission.m_voiceLength)
-
-      this.m_wndVideoManager.update()
-      G.TheWindowManager!.update()
-      G.TheDisplay!.draw()
+      waitForVoice(this.m_progressBar, mission.m_voiceLength, () => {
+        wndVideoManager.update()
+        G.TheWindowManager!.update()
+        G.TheDisplay!.draw()
+        behind()
+      })
     }
-    setFPMode()
-
-    const event = new AudioEventRTS(generalOpponent.getRandomTauntSound())
-    G.TheAudio!.addAudioEvent(event)
-
-    this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
-    G.TheAudio!.update()
   }
 
   override reset(): void {

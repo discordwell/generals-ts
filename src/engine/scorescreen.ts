@@ -26,7 +26,7 @@ import {
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText, GameMakeColor,
   GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom, KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND,
   MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player, PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship,
-  SkirmishBattleHonors, SlotState, StaticGameLODLevel, type VideoBuffer, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, setFPMode,
+  SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, setFPMode,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -227,6 +227,8 @@ export function ScoreScreenUpdate(layout: WindowLayout, userData: unknown): void
   if (file.s_needToFinishSinglePlayerInit) {
     finishSinglePlayerInit()
     file.s_needToFinishSinglePlayerInit = false
+    // The music comes behind the film.
+    if (G.TheGameEngine!.isWaiting()) return
   }
 
   // TheGameLogic->clearGameData() gets called after ScoreScreenInit and before the
@@ -309,41 +311,34 @@ function initSkirmish(): void {
   hide(file.buttonContinue, file.staticTextGameSaved)
 }
 
-/** As LoadScreen's films, it does not give back control before it is done. */
-function PlayMovieAndBlock(movieTitle: string): void {
+/** The C++ comes back when the film is over. This comes back at once, and `behind` is what follows the call. */
+function PlayMovieAndBlock(movieTitle: string, behind: () => void): void {
   const videoStream = G.TheVideoPlayer!.open(movieTitle)
-  if (videoStream === null) return
+  if (videoStream === null) {
+    behind()
+    return
+  }
 
   // Create the new buffer
-  const videoBuffer: VideoBuffer | null = G.TheDisplay!.createVideoBuffer()
+  const videoBuffer = G.TheDisplay!.createVideoBuffer()
   if (videoBuffer === null || !videoBuffer.allocate(videoStream.width(), videoStream.height())) {
     videoBuffer?.destroy()
     videoStream.close()
+    behind()
     return
   }
 
   const movieWindow = file.s_blankLayout!.getFirstWindow()!
   G.TheWritableGlobalData!.m_loadScreenRender = true
-  // The C++ skips frames while the player is in another program, which spoils the picture. The reference plays on.
-  while (videoStream.frameIndex() < videoStream.frameCount() - 1) {
-    G.TheGameEngine!.serviceWindowsOS()
+  playMovieAndWait(videoStream, videoBuffer, movieWindow, () => {}, () => {
+    G.TheWritableGlobalData!.m_loadScreenRender = false
+    movieWindow.winGetInstanceData().setVideoBuffer(null)
+    videoBuffer.destroy()
+    videoStream.close()
 
-    if (!videoStream.isFrameReady()) continue
-
-    videoStream.frameDecompress()
-    videoStream.frameRender(videoBuffer)
-    videoStream.frameNext()
-
-    movieWindow.winGetInstanceData().setVideoBuffer(videoBuffer)
-
-    G.TheDisplay!.draw()
-  }
-  G.TheWritableGlobalData!.m_loadScreenRender = false
-  movieWindow.winGetInstanceData().setVideoBuffer(null)
-  videoBuffer.destroy()
-  videoStream.close()
-
-  setFPMode()
+    setFPMode()
+    behind()
+  })
 }
 
 function initSinglePlayer(): void {
@@ -383,9 +378,12 @@ function showGeneral(header: string, image: (general: GeneralPersona) => Image |
 }
 
 /** mark us as having completed the campaign */
-function finishCampaign(): void {
+function finishCampaign(behind: () => void): void {
   const campaign = G.TheCampaignManager!.getCurrentCampaign()
-  if (!campaign) return
+  if (!campaign) {
+    behind()
+    return
+  }
 
   const difficulty = G.TheCampaignManager!.getGameDifficulty()
   const isCampaign = (name: string): boolean => compareNoCase(campaign.m_name, name) === 0
@@ -417,39 +415,15 @@ function finishCampaign(): void {
   hide(file.buttonOk, file.buttonContinue)
   hideChat()
   hideAcademy()
-  if (campaign.getFinalVictoryMovie() !== '') {
-    const lod = G.TheGameLODManager
-    const useLowRes = lod !== null &&
-      (!lod.didMemPass() || lod.findStaticLODLevel() === StaticGameLODLevel.STATIC_GAME_LOD_LOW || lod.getStaticLODLevel() === StaticGameLODLevel.STATIC_GAME_LOD_LOW)
-    if (!useLowRes) PlayMovieAndBlock(campaign.getFinalVictoryMovie())
-  }
+  const lod = G.TheGameLODManager
+  const useLowRes = lod !== null &&
+    (!lod.didMemPass() || lod.findStaticLODLevel() === StaticGameLODLevel.STATIC_GAME_LOD_LOW || lod.getStaticLODLevel() === StaticGameLODLevel.STATIC_GAME_LOD_LOW)
+  if (campaign.getFinalVictoryMovie() !== '' && !useLowRes) PlayMovieAndBlock(campaign.getFinalVictoryMovie(), behind)
+  else behind()
 }
 
-function finishSinglePlayerInit(): void {
-  const TheCampaignManager = G.TheCampaignManager!
-  const TheGameText = G.TheGameText!
-  if (TheCampaignManager.isVictorious()) {
-    if (isChallengeCampaign()) showGeneral('GUI:ChallengeWinText', general => general.getImageDefeated(), general => general.getStringDefeated(), general => general.getWinSound())
-
-    TheCampaignManager.gotoNextMission()
-
-    if (TheCampaignManager.getCurrentMap() === '') {
-      GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:EndCampaign'))
-      file.buttonIsFinishCampaign = true
-      finishCampaign()
-    } else {
-      GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:SaveAndContinue'))
-
-      // auto save game
-      G.TheGameState!.missionSave()
-      file.staticTextGameSaved?.winHide(false)
-    }
-  } else {
-    if (isChallengeCampaign()) showGeneral('GUI:ChallengeLossText', general => general.getImageVictorious(), general => general.getStringVictorious(), general => general.getLossSound())
-
-    GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:Retry'))
-  }
-
+/** The end of finishSinglePlayerInit in the C++. */
+function showSinglePlayer(): void {
   // Fix for the black screen text that appears after loading sequence
   G.TheInGameUI!.freeMessageResources()
 
@@ -466,7 +440,36 @@ function finishSinglePlayerInit(): void {
   hideAcademy()
 
   // need to do this here
-  if (TheCampaignManager.getCurrentCampaign() && !isChallengeCampaign()) G.TheTransitionHandler!.setGroup('ScoreScreenShow')
+  if (G.TheCampaignManager!.getCurrentCampaign() && !isChallengeCampaign()) G.TheTransitionHandler!.setGroup('ScoreScreenShow')
+}
+
+function finishSinglePlayerInit(): void {
+  const TheCampaignManager = G.TheCampaignManager!
+  const TheGameText = G.TheGameText!
+  if (TheCampaignManager.isVictorious()) {
+    if (isChallengeCampaign()) showGeneral('GUI:ChallengeWinText', general => general.getImageDefeated(), general => general.getStringDefeated(), general => general.getWinSound())
+
+    TheCampaignManager.gotoNextMission()
+
+    if (TheCampaignManager.getCurrentMap() === '') {
+      GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:EndCampaign'))
+      file.buttonIsFinishCampaign = true
+      finishCampaign(showSinglePlayer)
+      return
+    } else {
+      GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:SaveAndContinue'))
+
+      // auto save game
+      G.TheGameState!.missionSave()
+      file.staticTextGameSaved?.winHide(false)
+    }
+  } else {
+    if (isChallengeCampaign()) showGeneral('GUI:ChallengeLossText', general => general.getImageVictorious(), general => general.getStringVictorious(), general => general.getLossSound())
+
+    GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:Retry'))
+  }
+
+  showSinglePlayer()
 }
 
 /** Special Init path for making this a single player replay Score Screen */

@@ -296,8 +296,27 @@ export abstract class GameEngine extends SubsystemInterface {
     background.destroy()
   }
 
+  /** What update() does in place of everything else, until it answers false. */
+  private m_wait: (() => boolean) | null = null
+
+  /**
+   * For the loops of the C++ in which nothing goes on until a film is over: a page's messages come between two updates only, so such a loop goes round once in each. What stands behind it in the C++
+   * belongs into the last round.
+   */
+  waitWhile(round: () => boolean): void {
+    this.m_wait = round
+  }
+
+  isWaiting(): boolean { return this.m_wait !== null }
+
   /** Update the game engine by updating the GameClient and GameLogic singletons. */
   override update(): void {
+    const wait = this.m_wait
+    if (wait) {
+      if (!wait() && this.m_wait === wait) this.m_wait = null
+      return
+    }
+
     G.TheRadar!.UPDATE()
 
     G.TheAudio!.UPDATE()

@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DVideobuffer.h. Take this line away when the file is translated.
 
-import { SurfaceClass, TextureClass, VideoBuffer, VideoBuffer_Type, format, untranslated } from './all.ts'
+import { type D3DPOINTER, SurfaceClass, TextureClass, VideoBuffer, VideoBuffer_Type, format, untranslated } from './all.ts'
 
 export class W3DVideoBuffer extends VideoBuffer {
   m_texture: TextureClass | null = null
@@ -27,7 +27,7 @@ export class W3DVideoBuffer extends VideoBuffer {
   override destroy(): void { return untranslated('W3DVideoBuffer::~W3DVideoBuffer') }
   override allocate(width: number, height: number): boolean { return untranslated('W3DVideoBuffer::allocate') }
   override free(): void { return untranslated('W3DVideoBuffer::free') }
-  override lock(): void | null { return untranslated('W3DVideoBuffer::lock') }
+  override lock(): D3DPOINTER | null { return untranslated('W3DVideoBuffer::lock') }
   override unlock(): void { return untranslated('W3DVideoBuffer::unlock') }
   override valid(): boolean { return untranslated('W3DVideoBuffer::valid') }
   texture(): TextureClass | null { return untranslated('W3DVideoBuffer::texture') }

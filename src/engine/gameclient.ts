@@ -25,7 +25,7 @@
 import {
   Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display, type DisplayStringManager, DisplayStringManagerDummy,
   DrawGroupInfo, type Drawable, DrawableID, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
-  type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager, HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, type Keyboard,
+  type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager, HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType,
   KindOfType, LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID, ObjectShroudStatus, PlaceEventTranslator,
   type RayEffectData, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager, SubsystemInterface, TRANSLATOR_ID_INVALID, TerrainDecalType,
   type TerrainVisual, type ThingTemplate, type TimeOfDay, UpdateDiplomacyBriefingText, type VideoPlayerInterface, WindowTranslator, type Xfer, XferMode, createChallengeGenerals, createLanguageFilter, ref, refTo,
@@ -1055,6 +1055,23 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   setDrawableIDCounter(nextDrawableID: DrawableID): void { this.m_nextDrawableID = nextDrawableID }
   getDrawableIDCounter(): DrawableID { return this.m_nextDrawableID }
+
+  /** The reference's: Escape ends a film for which everything waits. */
+  static isMovieAbortRequested(): boolean {
+    const keyboard = G.TheKeyboard
+    if (keyboard) {
+      keyboard.UPDATE()
+      for (const io of keyboard.m_keys) {
+        if (io.key === KeyDefType.KEY_NONE) break
+        if (io.key === KeyDefType.KEY_ESC && io.status === KeyboardIO_StatusType.STATUS_UNUSED && io.state & KEY_STATE_UP) {
+          io.status = KeyboardIO_StatusType.STATUS_USED
+          return true
+        }
+      }
+    }
+
+    return G.TheGameEngine!.getQuitting()
+  }
 
   firstDrawable(): Drawable | null { return this.m_drawableList }
   getDrawableList(): Drawable | null { return this.m_drawableList }

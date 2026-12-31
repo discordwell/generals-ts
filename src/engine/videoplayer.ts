@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: VideoPlayer.h and VideoPlayer.cpp. A VideoPlayer that is not a heir has no films: open and load give null.
 
-import { type FieldParse, G, INI, INILoadType, SubsystemInterface, VideoBuffer_Type } from './all.ts'
+import { type D3DPOINTER, type FieldParse, G, GameClient, type GameWindow, INI, INILoadType, RectClass, SubsystemInterface, VideoBuffer_Type } from './all.ts'
 
 const fround = Math.fround
 
@@ -60,7 +60,8 @@ export abstract class VideoBuffer {
     this.m_textureWidth = 0
     this.m_textureHeight = 0
   }
-  abstract lock(): void | null
+  /** Where the pixels are written to, one row each `pitch()` bytes. */
+  abstract lock(): D3DPOINTER | null
   abstract unlock(): void
   abstract valid(): boolean
   xPos(): number { return this.m_xPos }
@@ -75,13 +76,12 @@ export abstract class VideoBuffer {
   textureHeight(): number { return this.m_textureHeight }
   pitch(): number { return this.m_pitch }
   format(): VideoBuffer_Type { return this.m_format }
-  /** The C++ gives a RectClass: left, top, right and bottom. */
-  Rect(x1: number, y1: number, x2: number, y2: number): { Left: number; Top: number; Right: number; Bottom: number } {
-    if (!this.valid()) return { Left: 0, Top: 0, Right: 0, Bottom: 0 }
+  Rect(x1: number, y1: number, x2: number, y2: number): RectClass {
+    if (!this.valid()) return new RectClass(0, 0, 0, 0)
 
     const x = fround(fround(this.m_width) / fround(this.m_textureWidth))
     const y = fround(fround(this.m_height) / fround(this.m_textureHeight))
-    return { Left: fround(x * x1), Top: fround(y * y1), Right: fround(x * x2), Bottom: fround(y * y2) }
+    return new RectClass(fround(x * x1), fround(y * y1), fround(x * x2), fround(y * y2))
   }
 }
 
@@ -232,4 +232,29 @@ export class VideoPlayer extends VideoPlayerInterface {
       }
     }
   }
+}
+
+/**
+ * The loop of LoadScreen.cpp and ScoreScreen.cpp that shows a film in a window while nothing else goes on. As in the reference the film goes on while the game has not the focus, and Escape ends it.
+ * `eachFrame` gets the number of each frame that comes next, `behind` is what follows the loop.
+ */
+export function playMovieAndWait(videoStream: VideoStreamInterface, videoBuffer: VideoBuffer, window: GameWindow, eachFrame: (frame: number) => void, behind: () => void): void {
+  G.TheGameEngine!.waitWhile(() => {
+    const isAborted = GameClient.isMovieAbortRequested()
+    if (!isAborted && videoStream.isFrameReady()) {
+      const frame = videoStream.frameIndex()
+      videoStream.frameDecompress()
+      videoStream.frameRender(videoBuffer)
+      videoStream.frameNext()
+      window.winGetInstanceData().setVideoBuffer(videoBuffer)
+
+      // A film that has fallen behind leaves out pictures.
+      for (let i = frame + 1; i <= videoStream.frameIndex(); i++) eachFrame(i)
+
+      G.TheDisplay!.draw()
+    }
+    if (!isAborted && videoStream.frameIndex() < videoStream.frameCount() - 1) return true
+    behind()
+    return false
+  })
 }
