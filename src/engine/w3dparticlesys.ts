@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DParticleSys.h and W3DParticleSys.cpp.
 
 import {
-  AABoxClass, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, type ParticleSystem, ParticleSystemInfo_ParticleShaderType, ParticleSystemManager, PointGroupClass,
+  AABoxClass, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, ParticleRows, type ParticleSystem, ParticleSystemInfo_ParticleShaderType, ParticleSystemManager, PointGroupClass,
   PointGroupClass_FlagsType, PointGroupClass_PointModeEnum, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager, WW3D,
 } from './all.ts'
 
@@ -41,9 +41,11 @@ function getParticleShader(type: ParticleSystemInfo_ParticleShaderType): ShaderC
 
 /** Cull particle to edges of screen and terrain. */
 function isInBox(p: Particle): boolean {
-  const { x, y, z } = p.getPosition()
-  const psize = p.getSize()
-  return Math.abs(x - bbox.Center.X) <= bbox.Extent.X + psize && Math.abs(y - bbox.Center.Y) <= bbox.Extent.Y + psize && Math.abs(z - bbox.Center.Z) <= bbox.Extent.Z + psize
+  const { f32, POS, SIZE } = ParticleRows
+  const row = p.m_row
+  const psize = f32[row + SIZE]!
+  const { Center, Extent } = bbox
+  return Math.abs(f32[row + POS]! - Center.X) <= Extent.X + psize && Math.abs(f32[row + POS + 1]! - Center.Y) <= Extent.Y + psize && Math.abs(f32[row + POS + 2]! - Center.Z) <= Extent.Z + psize
 }
 
 /** W3D implementation of the game particle system manager. */
@@ -87,8 +89,8 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
 
     let visibleSmudgeCount = 0
     for (const sys of this.getAllParticleSystems()) {
-      // only look at particle/point style systems
-      if (!sys || sys.isUsingDrawables()) continue
+      // only look at particle/point style systems, and at those that have any: most wait for their next burst or are where nobody looks
+      if (!sys || !sys.getFirstParticle() || sys.isUsingDrawables()) continue
 
       // temporary hack that checks if texture name starts with "SMUD" - if so, we can assume it's a smudge type
       if (sys.getParticleTypeName().startsWith('SMUD')) visibleSmudgeCount += this.addSmudges(sys)
@@ -118,8 +120,8 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
       if (WW3D.Get_Frame_Time()) {
         smudge.m_offset.Set(GameClientRandomValueReal(fround(-0.06), fround(0.06)), GameClientRandomValueReal(fround(-0.03), fround(0.03)))
       }
-      smudge.m_size = p.getSize()
-      smudge.m_opacity = p.getAlpha()
+      smudge.m_size = ParticleRows.f32[p.m_row + ParticleRows.SIZE]!
+      smudge.m_opacity = ParticleRows.f32[p.m_row + ParticleRows.ALPHA]!
     }
     return set.getUsedSmudgeCount()
   }
@@ -129,21 +131,21 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     const isField = sys.getPriority() === ParticlePriorityType.AREA_EFFECT && sys.m_isGroundAligned
 
     // build W3D particle buffer
+    const { f32, ALPHA, ANGLE_Z, COLOR, POS, SIZE } = ParticleRows
     let count = 0
     for (let p = sys.getFirstParticle(); p && count < MAX_POINTS_PER_GROUP; p = p.m_systemNext) {
       if (!isInBox(p)) continue
-      const pos = p.getPosition()
-      const color = p.getColor()
+      const row = p.m_row
       m_personalities[count] = p.getPersonality()
-      m_posBuffer[count * 3] = pos.x
-      m_posBuffer[count * 3 + 1] = pos.y
-      m_posBuffer[count * 3 + 2] = pos.z
-      m_sizeBuffer[count] = p.getSize()
-      m_RGBABuffer[count * 4] = color.red
-      m_RGBABuffer[count * 4 + 1] = color.green
-      m_RGBABuffer[count * 4 + 2] = color.blue
-      m_RGBABuffer[count * 4 + 3] = p.getAlpha()
-      m_angleBuffer[count] = (p.getAngle() * 255) / (2 * PI)
+      m_posBuffer[count * 3] = f32[row + POS]!
+      m_posBuffer[count * 3 + 1] = f32[row + POS + 1]!
+      m_posBuffer[count * 3 + 2] = f32[row + POS + 2]!
+      m_sizeBuffer[count] = f32[row + SIZE]!
+      m_RGBABuffer[count * 4] = f32[row + COLOR]!
+      m_RGBABuffer[count * 4 + 1] = f32[row + COLOR + 1]!
+      m_RGBABuffer[count * 4 + 2] = f32[row + COLOR + 2]!
+      m_RGBABuffer[count * 4 + 3] = f32[row + ALPHA]!
+      m_angleBuffer[count] = (f32[row + ANGLE_Z]! * 255) / (2 * PI)
       count++
     }
     if (count === 0) return // this system has no particles to render

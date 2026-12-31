@@ -49,7 +49,10 @@ export class Matrix4x4 {
   }
   clone(): Matrix4x4 { return new Matrix4x4().set(this) }
 
-  set(m: Matrix4x4): this { this.Row.set(m.Row); return this }
+  set(m: Matrix4x4): this {
+    for (let i = 0; i < 16; i++) this.Row[i] = m.Row[i]!
+    return this
+  }
 
   at(i: number, j: number): number { return this.Row[4 * i + j]! }
   setAt(i: number, j: number, value: number): void { this.Row[4 * i + j] = value }

@@ -24,7 +24,7 @@
 import { WW3DFormat } from '../formats/dds.ts'
 import {
   Convert_Pixel, Filename_Of, HSV_To_RGB, MIP_LEVELS_ALL, MeshClass, PixelSize, PrimitivePrototypeClass, RGB_To_HSV, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH,
-  SurfaceClass, SurfaceClass_SurfaceDescription, TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, toLower,
+  SurfaceClass, SurfaceClass_SurfaceDescription, TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, startsWithNoCase, toLower,
   type RenderObjClass, type VertexMaterialClass,
 } from './all.ts'
 import { G } from './globals.ts'
@@ -37,8 +37,6 @@ const rgb = new Vector3()
 const hsv = new Vector3()
 const hsv_color = new Vector3()
 const sd = new SurfaceClass_SurfaceDescription()
-
-const startsWithNoCase = (s: string, start: string): boolean => toLower(s.slice(0, start.length)) === toLower(start)
 
 /** An object that was scaled or coloured, under a name that says how. */
 class W3DPrototypeClass extends PrimitivePrototypeClass {

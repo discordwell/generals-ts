@@ -175,35 +175,33 @@ export class W3DSmudgeManager extends SmudgeManager {
     // Disable reading texture alpha since it's undefined.
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2)
 
+    // keep drawing smudges until we run out. The C++ fills a buffer and draws for each set.
     const { SIZE, diffuse, u1, v1 } = VertexFormatXYZNDUV2
-    for (const set of this.m_usedSmudgeSetList) {
-      const smudges = set.getUsedSmudgeList()
-      // keep drawing smudges until we run out.
-      for (let first = 0; first < set.getUsedSmudgeCount(); first += SMUDGE_DRAW_SIZE) {
-        const batch = Math.min(set.getUsedSmudgeCount() - first, SMUDGE_DRAW_SIZE)
-        const vb_access = new DynamicVBAccessClass(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, batch * 5) // allocate 5 verts per smudge.
-        const lock = new DynamicVBAccessClass_WriteLockClass(vb_access)
-        const { f32, u32, offset } = lock.Get_Formatted_Vertex_Array()
-        let v = offset >> 2
-        for (let n = first; n < first + batch; n++) {
-          const smudge = smudges[n]!
-          for (let i = 0; i < 5; i++, v += SIZE) {
-            const { pos, uv } = smudge.m_verts[i]!
-            f32[v] = pos.X
-            f32[v + 1] = pos.Y
-            f32[v + 2] = pos.Z
-            // Only the center is seen.
-            u32[v + diffuse] = i === 4 ? (Math.trunc(smudge.m_opacity * 255) << 24) | THE_COLOR : THE_COLOR
-            f32[v + u1] = uv.X
-            f32[v + v1] = uv.Y
-          }
+    const smudges = this.m_usedSmudgeSetList.flatMap(set => set.getUsedSmudgeList().slice(0, set.getUsedSmudgeCount()))
+    for (let first = 0; first < count; first += SMUDGE_DRAW_SIZE) {
+      const batch = Math.min(count - first, SMUDGE_DRAW_SIZE)
+      const vb_access = new DynamicVBAccessClass(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, batch * 5) // allocate 5 verts per smudge.
+      const lock = new DynamicVBAccessClass_WriteLockClass(vb_access)
+      const { f32, u32, offset } = lock.Get_Formatted_Vertex_Array()
+      let v = offset >> 2
+      for (let n = first; n < first + batch; n++) {
+        const smudge = smudges[n]!
+        for (let i = 0; i < 5; i++, v += SIZE) {
+          const { pos, uv } = smudge.m_verts[i]!
+          f32[v] = pos.X
+          f32[v + 1] = pos.Y
+          f32[v + 2] = pos.Z
+          // Only the center is seen.
+          u32[v + diffuse] = i === 4 ? (Math.trunc(smudge.m_opacity * 255) << 24) | THE_COLOR : THE_COLOR
+          f32[v + u1] = uv.X
+          f32[v + v1] = uv.Y
         }
-        lock.destroy()
-
-        DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(vb_access)
-        DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, batch * 4, 0, batch * 5)
-        vb_access.destroy()
       }
+      lock.destroy()
+
+      DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(vb_access)
+      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, batch * 4, 0, batch * 5)
+      vb_access.destroy()
     }
 
     DX8Wrapper.Set_DX8_Texture_Stage_State(0, D3DTSS_COLOROP, D3DTOP_MODULATE)

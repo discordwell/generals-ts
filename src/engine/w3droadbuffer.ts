@@ -542,6 +542,7 @@ export class W3DRoadBuffer {
   m_updateBuffers = false
   /** If true, the pieces need their light anew before they go into the vertex buffers. */
   m_updateLight = false
+  private m_visibleRoads: RoadSegment[] = []
 
   constructor() {
     this.allocateRoadBuffers()
@@ -860,13 +861,7 @@ export class W3DRoadBuffer {
       const ib = lockIdxBuffer.Get_Index_Array()
       const vb = lockVtxBuffer.Get_Vertex_Array()
       // Add to the index buffer & vertex buffer.
-      for (let corner = SEGMENT; corner < NUM_JOINS; corner++) {
-        for (let curRoad = 0; curRoad < this.m_numRoads; curRoad++) {
-          if (this.m_roads![curRoad]!.m_type === corner) {
-            load(ib, vb, this.m_roads![curRoad]!)
-          }
-        }
-      }
+      for (const road of this.m_visibleRoads) load(ib, vb, road)
       lockVtxBuffer.destroy()
       lockIdxBuffer.destroy()
     }
@@ -1972,6 +1967,8 @@ export class W3DRoadBuffer {
     if (this.m_updateBuffers) {
       if (this.visibilityChanged(bounds)) {
         loadBuffers = true
+        // Segments come before the joins, and those of one kind in their order. The C++ walks through all roads for each kind of each type.
+        this.m_visibleRoads = this.m_roads!.slice(0, this.m_numRoads).filter(road => road.m_visible && road.m_type >= SEGMENT && road.m_type < NUM_JOINS).sort((a, b) => a.m_type - b.m_type)
       }
     }
     this.m_updateBuffers = false

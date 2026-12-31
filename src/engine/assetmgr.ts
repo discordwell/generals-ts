@@ -58,6 +58,8 @@ export class WW3DAssetManager {
   /** Should .W3D be loaded if not in memory */
   protected WW3D_Load_On_Demand = false
   protected readonly TextureHash = new Map<string, TextureClass>()
+  /** The names that Get_Texture was asked for, in lower case: particles ask in each picture. */
+  private readonly Lower_Names = new Map<string, string>()
 
   constructor() {
     WW3DAssetManager.TheInstance = this
@@ -199,7 +201,8 @@ export class WW3DAssetManager {
     if (texture_format === WW3DFormat.WW3D_FORMAT_U8V8) mip_level_count = MIP_LEVELS_1
     // Bail if the user isn't really asking for anything
     if (!filename) return null
-    const lower_case_name = toLower(filename)
+    let lower_case_name = this.Lower_Names.get(filename)
+    if (lower_case_name === undefined) this.Lower_Names.set(filename, (lower_case_name = toLower(filename)))
     // See if the texture has already been loaded.
     let tex = this.TextureHash.get(lower_case_name)
     if (!tex) {

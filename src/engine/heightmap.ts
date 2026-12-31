@@ -25,9 +25,9 @@ import {
   BUFFER_TYPE_DYNAMIC_DX8, BaseHeightMapRenderObjClass, CollisionMath, CollisionMath_OverlapType, CustomScenePassModes, D3DPOINTER, D3DRS_TEXTUREFACTOR, D3DTA_TFACTOR, D3DTSS_COLORARG2,
   D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV2, DX8_FVF_XYZNDUV2, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
   DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, Matrix3D, REAL_TO_INT,
-  SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType, ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_WriteLockClass,
+  SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType, ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_AppendLockClass,
   VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WorldHeightMap_NORMAL_DRAW_HEIGHT,
-  WorldHeightMap_NORMAL_DRAW_WIDTH, ref,
+  WorldHeightMap_NORMAL_DRAW_WIDTH, WWMath, ref,
   type CameraClass, type FrustumClass, type IRegion2D, type LightClass, type RTS3DScene, type RenderInfoClass, type W3DDynamicLight,
 } from './all.ts'
 
@@ -56,8 +56,6 @@ const alpha = new Uint8Array(4)
 const flipState = ref(false)
 const cliffState = ref(false)
 const lightRay = Array.from({ length: MAX_GLOBAL_LIGHTS }, () => new Vector3())
-const l2r = new Vector3(2 * MAP_XY_FACTOR, 0, 0)
-const n2f = new Vector3(0, 2 * MAP_XY_FACTOR, 0)
 const normalAtTexel = new Vector3()
 const vertex = new VERTEX_FORMAT()
 const lightLoc = new Vector3()
@@ -65,6 +63,9 @@ const lightColor = new Vector3()
 const range = ref(0)
 const midRange = ref(0)
 const enabledLights: W3DDynamicLight[] = []
+/** The enabled lights for doTheDynamicLight, which reads them for each corner of each cell: 1 for a direction, place or direction, both ranges, diffuse and ambient colour. */
+const LIGHT_ROW = 12
+const lightRows = new Float64Array(MAX_ENABLED_DYNAMIC_LIGHTS * LIGHT_ROW)
 
 /** The corners of a cell: below left, below right, above right, above left. */
 const cornerX = [0, 1, 1, 0]
@@ -123,80 +124,92 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     return 0
   }
 
+  /** Puts the lights that are on into lightRows, and returns the end of their rows. */
+  private setLightRows(pLights: readonly W3DDynamicLight[], numLights: number): number {
+    let row = 0
+    for (let k = 0; k < numLights; k++) {
+      const pLight = pLights[k]!
+      if (!pLight.isEnabled()) continue // he is turned off.
+      const isDirection = pLight.Get_Type() === LightClass_LightType.DIRECTIONAL
+      if (isDirection) pLight.Get_Spot_Direction(lightLoc)
+      else pLight.Get_Position(lightLoc)
+      pLight.Get_Far_Attenuation_Range(midRange, range)
+      if (!isDirection && midRange.value < 0.1) continue
+      lightRows[row] = isDirection ? 1 : 0
+      lightRows[row + 1] = lightLoc.X
+      lightRows[row + 2] = lightLoc.Y
+      lightRows[row + 3] = lightLoc.Z
+      lightRows[row + 4] = midRange.value
+      lightRows[row + 5] = range.value
+      pLight.Get_Diffuse(lightColor)
+      lightRows[row + 6] = lightColor.X
+      lightRows[row + 7] = lightColor.Y
+      lightRows[row + 8] = lightColor.Z
+      pLight.Get_Ambient(lightColor)
+      lightRows[row + 9] = lightColor.X
+      lightRows[row + 10] = lightColor.Y
+      lightRows[row + 11] = lightColor.Z
+      row += LIGHT_ROW
+    }
+    return row
+  }
+
   /**
-   * Calculates the diffuse lighting as affected by dynamic lighting. The vertex begins at the word `at` of vb and at `mirror` of the copy in memory.
+   * Calculates the diffuse lighting as affected by dynamic lighting: the lights are those of lightRows up to `end`, the slope is normalAtTexel. The vertex begins at the word `mirror` of the copy in
+   * memory, f32 and u32, and its colour goes to the word `at` of vb.
    */
-  doTheDynamicLight(vb: D3DPOINTER, at: number, mirror: number, normal: Vector3, pLights: readonly W3DDynamicLight[], numLights: number): number {
-    const { f32, u32 } = this.m_vertexBufferBackup!
+  private doTheDynamicLight(vb: Uint32Array, at: number, f32: Float32Array, u32: Uint32Array, mirror: number, end: number): void {
     const diffuse = u32[mirror + DIFFUSE]!
+    const { X: normalX, Y: normalY, Z: normalZ } = normalAtTexel
+    const vx = f32[mirror]!
+    const vy = f32[mirror + 1]!
+    const vz = f32[mirror + 2]!
 
     const oo255 = fround(1 / 255)
     let shadeR = fround(((diffuse >> 16) & 0xff) * oo255)
     let shadeG = fround(((diffuse >> 8) & 0xff) * oo255)
     let shadeB = fround((diffuse & 0xff) * oo255)
 
-    for (let k = 0; k < numLights; k++) {
-      const pLight = pLights[k]!
-      if (!pLight.isEnabled()) {
-        continue // he is turned off.
-      }
-      let X = 0
-      let Y = 0
-      let Z = 1
+    for (let row = 0; row < end; row += LIGHT_ROW) {
+      let X = lightRows[row + 1]!
+      let Y = lightRows[row + 2]!
+      let Z = lightRows[row + 3]!
       let factor = 1
-      switch (pLight.Get_Type()) {
-        case LightClass_LightType.POINT:
-        case LightClass_LightType.SPOT: {
-          pLight.Get_Position(lightLoc)
-          X = fround(f32[mirror]! - lightLoc.X)
-          Y = fround(f32[mirror + 1]! - lightLoc.Y)
-          Z = fround(f32[mirror + 2]! - lightLoc.Z)
-          pLight.Get_Far_Attenuation_Range(midRange, range)
-          const dist = fround(Math.sqrt(fround(fround(fround(X * X) + fround(Y * Y)) + fround(Z * Z))))
-          if (dist >= range.value) continue
-          if (midRange.value < 0.1) continue
-          factor = fround(1 - (dist - midRange.value) / (range.value - midRange.value))
-          if (factor > 1) factor = 1
-          if (factor < 0) factor = 0
+      if (lightRows[row] === 0) {
+        X = fround(vx - X)
+        Y = fround(vy - Y)
+        Z = fround(vz - Z)
+        const midRange = lightRows[row + 4]!
+        const range = lightRows[row + 5]!
+        const dist = fround(Math.sqrt(fround(fround(fround(X * X) + fround(Y * Y)) + fround(Z * Z))))
+        if (dist >= range) continue
+        factor = fround(1 - (dist - midRange) / (range - midRange))
+        if (factor > 1) factor = 1
+        if (factor < 0) factor = 0
 
-          // (gth) normalize here since we have the length
-          if (dist > fround(0.0001)) {
-            const ooDist = fround(1 / dist)
-            X = fround(X * ooDist)
-            Y = fround(Y * ooDist)
-            Z = fround(Z * ooDist)
-          } else {
-            // a repair of the reference
-            X = 0
-            Y = 0
-            Z = 1
-          }
-          break
+        // (gth) normalize here since we have the length
+        if (dist > fround(0.0001)) {
+          const ooDist = fround(1 / dist)
+          X = fround(X * ooDist)
+          Y = fround(Y * ooDist)
+          Z = fround(Z * ooDist)
+        } else {
+          // a repair of the reference
+          X = 0
+          Y = 0
+          Z = 1
         }
-        case LightClass_LightType.DIRECTIONAL:
-          pLight.Get_Spot_Direction(lightLoc)
-          X = lightLoc.X
-          Y = lightLoc.Y
-          Z = lightLoc.Z
-          break
       }
 
-      let shade = fround(fround(fround(-X * normal.X) + fround(-Y * normal.Y)) + fround(-Z * normal.Z))
+      let shade = fround(fround(fround(-X * normalX) + fround(-Y * normalY)) + fround(-Z * normalZ))
       shade = fround(shade * factor)
       if (shade > 1) shade = 1
       if (shade < 0) shade = 0
-      pLight.Get_Diffuse(lightColor)
-      shadeR = fround(shadeR + fround(shade * lightColor.X))
-      shadeG = fround(shadeG + fround(shade * lightColor.Y))
-      shadeB = fround(shadeB + fround(shade * lightColor.Z))
-      pLight.Get_Ambient(lightColor)
-      shadeR = fround(shadeR + fround(factor * lightColor.X))
-      shadeG = fround(shadeG + fround(factor * lightColor.Y))
-      shadeB = fround(shadeB + fround(factor * lightColor.Z))
+      shadeR = fround(fround(shadeR + fround(shade * lightRows[row + 6]!)) + fround(factor * lightRows[row + 9]!))
+      shadeG = fround(fround(shadeG + fround(shade * lightRows[row + 7]!)) + fround(factor * lightRows[row + 10]!))
+      shadeB = fround(fround(shadeB + fround(shade * lightRows[row + 8]!)) + fround(factor * lightRows[row + 11]!))
     }
-    const light_val = (chop(shadeB) | (chop(shadeG) << 8) | (chop(shadeR) << 16) | (diffuse & 0xff000000)) >>> 0
-    vb.u32[at + DIFFUSE] = light_val
-    return light_val
+    vb[at] = chop(shadeB) | (chop(shadeG) << 8) | (chop(shadeR) << 16) | (diffuse & 0xff000000)
   }
 
   /**
@@ -232,9 +245,18 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     const right = corner === 1 || corner === 2
     const x = right ? mapX + 1 : mapX
     const y = corner >= 2 ? mapY + 1 : mapY
-    l2r.Z = MAP_HEIGHT_SCALE * (right ? pMap.getDisplayHeight(up1, y) - pMap.getDisplayHeight(mapX, y) : pMap.getDisplayHeight(mapX + 1, y) - pMap.getDisplayHeight(un0, y))
-    n2f.Z = MAP_HEIGHT_SCALE * (corner >= 2 ? pMap.getDisplayHeight(x, vp1) - pMap.getDisplayHeight(x, mapY) : pMap.getDisplayHeight(x, mapY + 1) - pMap.getDisplayHeight(x, vn0))
-    Vector3.Normalized_Cross_Product(l2r, n2f, normalAtTexel)
+    // the slope from left to right and from near to far, over two cells
+    const across = MAP_HEIGHT_SCALE * (right ? pMap.getDisplayHeight(up1, y) - pMap.getDisplayHeight(mapX, y) : pMap.getDisplayHeight(mapX + 1, y) - pMap.getDisplayHeight(un0, y))
+    const along = MAP_HEIGHT_SCALE * (corner >= 2 ? pMap.getDisplayHeight(x, vp1) - pMap.getDisplayHeight(x, mapY) : pMap.getDisplayHeight(x, mapY + 1) - pMap.getDisplayHeight(x, vn0))
+    // Vector3.Normalized_Cross_Product of (width, 0, across) and (0, width, along)
+    const width = 2 * MAP_XY_FACTOR
+    const X = -across * width
+    const Y = -along * width
+    const Z = width * width
+    const oolen = WWMath.Inv_Sqrt(fround(fround(fround(X * X) + fround(Y * Y)) + fround(Z * Z)))
+    normalAtTexel.X = fround(X * oolen)
+    normalAtTexel.Y = fround(Y * oolen)
+    normalAtTexel.Z = fround(Z * oolen)
   }
 
   /**
@@ -246,6 +268,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   ): number {
     this.setMap(pMap) // update our heightmap pointer in case it changed since last call.
     if (!this.m_vertexBufferTiles || !pMap) return -1
+    if (y0 >= y1) return 0
 
     const TheGlobalData = G.TheWritableGlobalData!
     for (let lightIndex = 0; lightIndex < TheGlobalData.m_numGlobalLights; lightIndex++) {
@@ -253,9 +276,10 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       lightRay[lightIndex]!.Set(-lightPos.x, -lightPos.y, -lightPos.z)
     }
 
-    const lockVtxBuffer = new VertexBufferClass_WriteLockClass(pVB)
+    // Only the rows that change. The C++ locks all of it.
+    const lockVtxBuffer = new VertexBufferClass_AppendLockClass(pVB, (y0 - originY) * vertsPerRow, (y1 - y0) * vertsPerRow)
     const vbHardware = lockVtxBuffer.Get_Vertex_Array()!
-    const hardware = vbHardware.offset >> 2
+    const hardware = (vbHardware.offset >> 2) - (y0 - originY) * vertsPerRow * VERTEX
     // Note that we are building the vertex buffer data in the memory buffer.
     // At the bottom, we will copy the final vertex data for one cell into the
     // hardware vertex buffer.
@@ -354,31 +378,39 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     const m_map = this.m_map
     if (!this.m_vertexBufferTiles || !m_map) return -1
 
-    const lockVtxBuffer = new VertexBufferClass_WriteLockClass(pVB)
-    const vb = lockVtxBuffer.Get_Vertex_Array()!
+    const { f32, u32 } = this.m_vertexBufferBackup!
+    const endOfLights = this.setLightRows(pLights, numLights)
     const drawOrgX = m_map.getDrawOrgX()
     const drawOrgY = m_map.getDrawOrgY()
     const border = m_map.getBorderSizeInline()
-
-    for (let j = y0; j < y1; j++) {
-      const mapY = this.getYWithOrigin(j)
-      const yCoord = mapY + drawOrgY - border
-      let intersect = false
+    const isLit = (j: number): boolean => {
+      const yCoord = this.getYWithOrigin(j) + drawOrgY - border
       for (let k = 0; k < numLights; k++) {
         const pLight = pLights[k]!
-        if (pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) intersect = true
-        if (pLight.m_prevMinY <= yCoord + 1 && pLight.m_prevMaxY >= yCoord) intersect = true
+        if (pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) return true
+        if (pLight.m_prevMinY <= yCoord + 1 && pLight.m_prevMaxY >= yCoord) return true
       }
-      if (!intersect) {
-        continue
-      }
+      return false
+    }
+    // Only the rows from the first to the last that a light reaches. The C++ locks all of it.
+    while (y0 < y1 && !isLit(y0)) y0++
+    while (y0 < y1 && !isLit(y1 - 1)) y1--
+    if (y0 === y1) return 0
+    const lockVtxBuffer = new VertexBufferClass_AppendLockClass(pVB, (y0 - originY) * vertsPerRow, (y1 - y0) * vertsPerRow)
+    const vb = lockVtxBuffer.Get_Vertex_Array()!
+    const hardware = (vb.offset >> 2) - (y0 - originY) * vertsPerRow * VERTEX + DIFFUSE
+
+    for (let j = y0; j < y1; j++) {
+      if (!isLit(j)) continue
+      const mapY = this.getYWithOrigin(j)
+      const yCoord = mapY + drawOrgY - border
       const vn0 = Math.max(mapY - 1, -drawOrgY)
       const vp1 = Math.min(this.getYWithOrigin(j + 1) + 1, m_map.getYExtent() - drawOrgY - 1)
 
       for (let i = x0; i < x1; i++) {
         const mapX = this.getXWithOrigin(i)
         const xCoord = mapX + drawOrgX - border
-        intersect = false
+        let intersect = false
         for (let k = 0; k < numLights; k++) {
           const pLight = pLights[k]!
           if (pLight.m_minX <= xCoord + 1 && pLight.m_maxX >= xCoord && pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) intersect = true
@@ -394,7 +426,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
 
         for (let corner = 0; corner < 4; corner++) {
           this.setNormalAtCorner(m_map, corner, mapX, mapY, un0, vn0, up1, vp1)
-          this.doTheDynamicLight(vb, (vb.offset >> 2) + offset + corner * VERTEX, data * VERTEX + offset + corner * VERTEX, normalAtTexel, pLights, numLights)
+          this.doTheDynamicLight(vb.u32, hardware + offset + corner * VERTEX, f32, u32, data * VERTEX + offset + corner * VERTEX, endOfLights)
         }
       }
     }

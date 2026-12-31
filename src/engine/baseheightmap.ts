@@ -128,6 +128,29 @@ const color = new Vector3()
 const range = ref(0)
 const midRange = ref(0)
 
+/** What getStaticDiffuse gave for each slope under this sun. */
+const slopeDiffuse = new Map<number, number>()
+const sun = new Float64Array(4 + 6 * MAX_GLOBAL_LIGHTS)
+/** Whether the light of the ground is another than at the last call. */
+function sunChanged(): boolean {
+  const { m_numGlobalLights, m_terrainAmbient, m_terrainDiffuse, m_terrainLightPos } = G.TheWritableGlobalData!
+  const ambient = m_terrainAmbient[0]!
+  let isChanged = sun[0] !== m_numGlobalLights || sun[1] !== ambient.red || sun[2] !== ambient.green || sun[3] !== ambient.blue
+  for (let i = 0, at = 4; i < m_numGlobalLights && !isChanged; i++, at += 6) {
+    const diffuse = m_terrainDiffuse[i]!
+    const pos = m_terrainLightPos[i]!
+    isChanged = sun[at] !== diffuse.red || sun[at + 1] !== diffuse.green || sun[at + 2] !== diffuse.blue || sun[at + 3] !== pos.x || sun[at + 4] !== pos.y || sun[at + 5] !== pos.z
+  }
+  if (!isChanged) return false
+  sun.set([m_numGlobalLights, ambient.red, ambient.green, ambient.blue])
+  for (let i = 0; i < m_numGlobalLights; i++) {
+    const diffuse = m_terrainDiffuse[i]!
+    const pos = m_terrainLightPos[i]!
+    sun.set([diffuse.red, diffuse.green, diffuse.blue, pos.x, pos.y, pos.z], 4 + 6 * i)
+  }
+  return true
+}
+
 /** This one never changes, so don't bother recomputing it. */
 const distance = [0, MAP_XY_FACTOR, fround(Math.sqrt(2) * MAP_XY_FACTOR), MAP_XY_FACTOR]
 
@@ -1510,14 +1533,27 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     if (up1 >= m_map.getXExtent()) up1 = m_map.getXExtent() - 1
 
     const TheGlobalData = G.TheWritableGlobalData!
+    const across = m_map.getHeight(up1, y) - m_map.getHeight(un0, y)
+    const along = m_map.getHeight(x, vp1) - m_map.getHeight(x, vn0)
+
+    // Without lamps and water only the slope and the sun count. Roads and tiles with three textures ask for the same corners in each picture.
+    const lights = (this.Scene as RTS3DScene | null)?.createLightsIterator() ?? null
+    const isSunOnly = (lights === null || lights.length === 0) && !this.m_useDepthFade
+    const slope = across * 1024 + along
+    if (isSunOnly) {
+      if (sunChanged()) slopeDiffuse.clear()
+      const known = slopeDiffuse.get(slope)
+      if (known !== undefined) return known
+    }
+
     for (let lightIndex = 0; lightIndex < TheGlobalData.m_numGlobalLights; lightIndex++) {
       const lightPos = TheGlobalData.m_terrainLightPos[lightIndex]!
       lightRay[lightIndex]!.Set(-lightPos.x, -lightPos.y, -lightPos.z)
     }
 
     // top-left sample
-    l2r.Set(2 * MAP_XY_FACTOR, 0, MAP_HEIGHT_SCALE * (m_map.getHeight(up1, y) - m_map.getHeight(un0, y)))
-    n2f.Set(0, 2 * MAP_XY_FACTOR, MAP_HEIGHT_SCALE * (m_map.getHeight(x, vp1) - m_map.getHeight(x, vn0)))
+    l2r.Set(2 * MAP_XY_FACTOR, 0, MAP_HEIGHT_SCALE * across)
+    n2f.Set(0, 2 * MAP_XY_FACTOR, MAP_HEIGHT_SCALE * along)
 
     Vector3.Normalized_Cross_Product(l2r, n2f, normalAtTexel)
 
@@ -1527,9 +1563,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
 
     vertex.z = m_map.getHeight(x, y) * MAP_HEIGHT_SCALE
 
-    const pMyScene = this.Scene as RTS3DScene | null
-    this.doTheLight(vertex, lightRay, normalAtTexel, pMyScene ? pMyScene.createLightsIterator() : null, 1)
-    return vertex.diffuse | 0
+    this.doTheLight(vertex, lightRay, normalAtTexel, lights, 1)
+    const diffuse = vertex.diffuse | 0
+    if (isSunOnly) slopeDiffuse.set(slope, diffuse)
+    return diffuse
   }
 
   /** Updates the diffuse color values in the vertices as affected by the dynamic lights. */

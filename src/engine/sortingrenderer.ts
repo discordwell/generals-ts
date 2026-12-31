@@ -22,10 +22,11 @@
 // of such objects in ordinary memory, and here too. As in the reference, nodes that are drawn in the same way share their draws.
 //
 // Changed: the triangles are sorted by the bits of their depth, in three rounds, and not by comparing them, and those at the same depth stay in the order in which they came. The objects
-// themselves are not sorted before, since the triangles are.
+// themselves are not sorted before, since the triangles are. The original then draws triangles together that follow each other and come from one object. Here a triangle also joins an earlier
+// draw with the same state if nothing that was drawn since touches its part of the screen, which gives the same picture with far fewer draws.
 
 import {
-  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, BUFFER_TYPE_SORTING, D3DTS_VIEW, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
+  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, BUFFER_TYPE_SORTING, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
   DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, Matrix4x4, RenderStateStruct, SortingIndexBufferClass, SortingVertexBufferClass, VertexFormatXYZNDUV2, WW3D, dynamic_fvf_type,
   type SphereClass,
 } from './all.ts'
@@ -41,6 +42,8 @@ class SortingNodeStruct {
   polygon_count = 0
   min_vertex_index = 0
   vertex_count = 0
+  /** Of the first node of a kind: the number of the last draw of this kind, -1 before there is one. */
+  last_draw = -1
 }
 
 const Same_Matrix = (a: Float32Array, b: Float32Array): boolean => {
@@ -67,7 +70,11 @@ function Drawn_As(node_id: number): number {
 const clean_list: SortingNodeStruct[] = []
 
 /** Three numbers of vertices for each triangle, the node it comes from, its depth, and the triangles in the order in which they are to be drawn. */
-const tis = { size: 0, tri: new Uint16Array(0), idx: new Uint16Array(0), z: new Float32Array(0), z_bits: new Uint32Array(0), order: new Uint32Array(0), temp: new Uint32Array(0) }
+const tis = {
+  size: 0, tri: new Uint16Array(0), idx: new Uint16Array(0), z: new Float32Array(0), z_bits: new Uint32Array(0), order: new Uint32Array(0), temp: new Uint32Array(0),
+  /** The draw that each belongs to. */
+  draw: new Uint32Array(0),
+}
 function Reserve(count: number): void {
   if (count <= tis.size) return
   tis.size = Math.max(count, 2 * tis.size)
@@ -77,6 +84,7 @@ function Reserve(count: number): void {
   tis.z_bits = new Uint32Array(tis.z.buffer)
   tis.order = new Uint32Array(tis.size)
   tis.temp = new Uint32Array(tis.size)
+  tis.draw = new Uint32Array(tis.size)
 }
 
 const RADIX = 11
@@ -111,6 +119,48 @@ function Sort(count: number): void {
   }
   tis.order = from
   tis.temp = to
+}
+
+/** The screen in squares, each with the number of the last draw that touches it. */
+const ACROSS = 64
+const DOWN = 36
+/** How far a triangle may reach over its corners: more than a pixel. */
+const MARGIN = 0.1
+const touched = new Int32Array(ACROSS * DOWN)
+/** Where the vertices are on the screen, in squares. NaN = behind the camera or too near to say. */
+const places = { x: new Float32Array(MAX_VERTICES), y: new Float32Array(MAX_VERTICES) }
+/** For each draw a node with its state, the number of its triangles, and where the next one goes. */
+const draws = { nodes: [] as SortingNodeStruct[], counts: [] as number[], next: [] as number[] }
+
+const projection = new Matrix4x4()
+const world_view = new Matrix4x4()
+const on_screen = new Matrix4x4()
+/** out = a * b as Direct3D has them, for vertices that are rows. */
+function multiply(out: Matrix4x4, { Row: a }: Matrix4x4, { Row: b }: Matrix4x4): void {
+  for (let i = 0; i < 16; i += 4) for (let k = 0; k < 4; k++) out.Row[i + k] = a[i]! * b[k]! + a[i + 1]! * b[4 + k]! + a[i + 2]! * b[8 + k]! + a[i + 3]! * b[12 + k]!
+}
+
+/** Gives the triangle with these corners to the last draw of its kind, or to a new one where something else has been drawn over that. Returns the number of the draw. */
+function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number): number {
+  const { x, y } = places
+  // Where a corner is NaN all of this is NaN, and the triangle can be everywhere.
+  let left = Math.floor(Math.min(x[v1]!, x[v2]!, x[v3]!) - MARGIN), right = Math.floor(Math.max(x[v1]!, x[v2]!, x[v3]!) + MARGIN)
+  let top = Math.floor(Math.min(y[v1]!, y[v2]!, y[v3]!) - MARGIN), bottom = Math.floor(Math.max(y[v1]!, y[v2]!, y[v3]!) + MARGIN)
+  if (!(left > 0)) left = 0
+  if (!(top > 0)) top = 0
+  if (!(right < ACROSS)) right = ACROSS - 1
+  if (!(bottom < DOWN)) bottom = DOWN - 1
+
+  let last = -1
+  for (let row = top * ACROSS; row <= bottom * ACROSS; row += ACROSS) for (let at = row + left; at <= row + right; at++) if (touched[at]! > last) last = touched[at]!
+  let draw = node.last_draw
+  if (draw < last || draw < 0) {
+    draw = node.last_draw = draws.nodes.push(node) - 1
+    draws.counts.push(0)
+  }
+  for (let row = top * ACROSS; row <= bottom * ACROSS; row += ACROSS) for (let at = row + left; at <= row + right; at++) touched[at] = draw
+  draws.counts[draw]!++
+  return draw
 }
 
 const old_view = new Matrix4x4()
@@ -200,10 +250,12 @@ export class SortingRendererClass {
     let polygon_array_offset = 0
     let vertex_array_offset = 0
     kinds.length = 0
+    DX8Wrapper._Get_DX8_Transform(D3DTS_PROJECTION, projection)
     for (let node_id = first; node_id < last; node_id++) {
       const state = nodes[node_id]!
       const { vertex_buffers, index_buffer } = state.sorting_state
       if (!(vertex_buffers[0] instanceof SortingVertexBufferClass && index_buffer instanceof SortingIndexBufferClass)) continue
+      state.last_draw = -1
       SortingRendererClass.Copy_Node(state, Drawn_As(node_id) - first, vertex_buffers[0], index_buffer, u32, (offset >> 2) + vertex_array_offset * SIZE, vertex_array_offset, polygon_array_offset)
       polygon_array_offset += state.polygon_count
       vertex_array_offset += state.vertex_count
@@ -212,17 +264,28 @@ export class SortingRendererClass {
 
     Sort(polygons)
 
-    const { idx, order, tri } = tis
+    const { draw, idx, order, tri } = tis
+    draws.nodes.length = draws.counts.length = 0
+    touched.fill(-1)
+    for (let a = 0; a < polygons; a++) {
+      const triangle = order[a]!
+      draw[triangle] = Find_Draw(nodes[first + idx[triangle]!]!, tri[3 * triangle]!, tri[3 * triangle + 1]!, tri[3 * triangle + 2]!)
+    }
+
     const dyn_ib_access = new DynamicIBAccessClass(
       BUFFER_TYPE_DYNAMIC_DX8, 3 * Math.max(polygons, DynamicIBAccessClass.Get_Default_Index_Count() / 3 < DEFAULT_SORTING_POLY_COUNT ? DEFAULT_SORTING_POLY_COUNT : 0),
     )
     const index_lock = new DynamicIBAccessClass_WriteLockClass(dyn_ib_access)
-    const indices = index_lock.Get_Index_Array()
-    for (let a = 0, to = indices.offset >> 1; a < polygons; a++, to += 3) {
+    const { u16, offset: index_offset } = index_lock.Get_Index_Array()
+    // Where the next triangle of each draw goes
+    const { counts, next } = draws
+    for (let i = 0, start = 0; i < counts.length; start += counts[i++]!) next[i] = start
+    for (let a = 0; a < polygons; a++) {
       const from = 3 * order[a]!
-      indices.u16[to] = tri[from]!
-      indices.u16[to + 1] = tri[from + 1]!
-      indices.u16[to + 2] = tri[from + 2]!
+      const to = (index_offset >> 1) + 3 * next[draw[order[a]!]!]!++
+      u16[to] = tri[from]!
+      u16[to + 1] = tri[from + 1]!
+      u16[to + 2] = tri[from + 2]!
     }
     index_lock.destroy()
 
@@ -231,14 +294,9 @@ export class SortingRendererClass {
     DX8Wrapper.Set_Vertex_Buffer_DynamicVBAccessClass(dyn_vb_access)
     DX8Wrapper.Apply_Render_State_Changes()
 
-    // Triangles that follow each other and are drawn in the same way are one draw, also those of several nodes: particle systems of one kind mix a lot.
-    for (let start = 0; start < polygons;) {
-      const node_id = idx[order[start]!]!
-      let end = start + 1
-      while (end < polygons && idx[order[end]!] === node_id) end++
-      SortingRendererClass.Apply_Render_State(nodes[first + node_id]!.sorting_state)
-      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start * 3, end - start, 0, vertices)
-      start = end
+    for (let i = 0, start = 0; i < counts.length; start += counts[i++]!) {
+      SortingRendererClass.Apply_Render_State(draws.nodes[i]!.sorting_state)
+      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start * 3, counts[i]!, 0, vertices)
     }
     dyn_ib_access.destroy()
     dyn_vb_access.destroy()
@@ -254,6 +312,18 @@ export class SortingRendererClass {
     const { u32, f32 } = vertex_buffer.VertexBuffer
     const src_verts = (sorting_state.vba_offset + sorting_state.index_base_offset + min_vertex_index) * SIZE
     for (let i = 0; i < vertex_count * SIZE; i++) dest[dest_first + i] = u32[src_verts + i]!
+
+    multiply(world_view, sorting_state.world, sorting_state.view)
+    multiply(on_screen, world_view, projection)
+    const m = on_screen.Row
+    const m0 = m[0]!, m1 = m[1]!, m3 = m[3]!, m4 = m[4]!, m5 = m[5]!, m7 = m[7]!, m8 = m[8]!, m9 = m[9]!, m11 = m[11]!, m12 = m[12]!, m13 = m[13]!, m15 = m[15]!
+    for (let i = 0, from = src_verts; i < vertex_count; i++, from += SIZE) {
+      const vx = f32[from]!, vy = f32[from + 1]!, vz = f32[from + 2]!
+      const w = vx * m3 + vy * m7 + vz * m11 + m15
+      const k = w > 0.01 ? 0.5 / w : NaN
+      places.x[vertex_array_offset + i] = ACROSS * (0.5 + k * (vx * m0 + vy * m4 + vz * m8 + m12))
+      places.y[vertex_array_offset + i] = DOWN * (0.5 + k * (vx * m1 + vy * m5 + vz * m9 + m13))
+    }
 
     // The third column of world * view, which gives the depth. The rows of these matrices are Direct3D's.
     const world = sorting_state.world.Row

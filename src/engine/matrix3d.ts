@@ -54,7 +54,15 @@ export class Matrix3D {
   }
   clone(): Matrix3D { return new Matrix3D().set(this) }
 
-  set(m: Matrix3D): this { this.Row.set(m.Row); return this }
+  /** Number by number: for so few of them that is much faster than Float32Array.set. */
+  set(m: Matrix3D): this {
+    const { Row } = this
+    const from = m.Row
+    Row[0] = from[0]!; Row[1] = from[1]!; Row[2] = from[2]!; Row[3] = from[3]!
+    Row[4] = from[4]!; Row[5] = from[5]!; Row[6] = from[6]!; Row[7] = from[7]!
+    Row[8] = from[8]!; Row[9] = from[9]!; Row[10] = from[10]!; Row[11] = from[11]!
+    return this
+  }
 
   at(i: number, j: number): number { return this.Row[4 * i + j]! }
   setAt(i: number, j: number, value: number): void { this.Row[4 * i + j] = value }
@@ -474,12 +482,7 @@ export class Matrix3D {
 
   /** Matrix multiplication without temporaries. The result may go into A or B. */
   static Multiply(A: Matrix3D, B: Matrix3D, set_res: Matrix3D): void {
-    if (set_res === A) {
-      tmp.set(A)
-      set_res.mul(tmp, B)
-    } else {
-      set_res.mul(A, B)
-    }
+    set_res.mul(A, B)
   }
 
   Transform_Min_Max_AABox(min: Vector3, max: Vector3, set_min: Vector3, set_max: Vector3): void {
@@ -505,17 +508,16 @@ export class Matrix3D {
   }
 
   Transform_Center_Extent_AABox(center: Vector3, extent: Vector3, set_center: Vector3, set_extent: Vector3): void {
-    // push each extent out to the projections of the original extents
-    for (let i = 0; i < 3; i++) {
-      // start the center out at the translation portion of the matrix and the extent at zero
-      set_center.setAt(i, this.Row[4 * i + 3]!)
-      set_extent.setAt(i, 0)
-
-      for (let j = 0; j < 3; j++) {
-        set_center.setAt(i, fround(set_center.at(i) + fround(this.Row[4 * i + j]! * center.at(j))))
-        set_extent.setAt(i, fround(set_extent.at(i) + Math.abs(fround(this.Row[4 * i + j]! * extent.at(j)))))
-      }
-    }
+    const { Row } = this
+    const { X: cx, Y: cy, Z: cz } = center
+    const { X: ex, Y: ey, Z: ez } = extent
+    // start the center out at the translation portion of the matrix and the extent at zero, and push each extent out to the projections of the original extents
+    set_center.X = fround(fround(fround(Row[3]! + fround(Row[0]! * cx)) + fround(Row[1]! * cy)) + fround(Row[2]! * cz))
+    set_center.Y = fround(fround(fround(Row[7]! + fround(Row[4]! * cx)) + fround(Row[5]! * cy)) + fround(Row[6]! * cz))
+    set_center.Z = fround(fround(fround(Row[11]! + fround(Row[8]! * cx)) + fround(Row[9]! * cy)) + fround(Row[10]! * cz))
+    set_extent.X = fround(fround(Math.abs(fround(Row[0]! * ex)) + Math.abs(fround(Row[1]! * ey))) + Math.abs(fround(Row[2]! * ez)))
+    set_extent.Y = fround(fround(Math.abs(fround(Row[4]! * ex)) + Math.abs(fround(Row[5]! * ey))) + Math.abs(fround(Row[6]! * ez)))
+    set_extent.Z = fround(fround(Math.abs(fround(Row[8]! * ex)) + Math.abs(fround(Row[9]! * ey))) + Math.abs(fround(Row[10]! * ez)))
   }
 
   static Transform_Vector(A: Matrix3D, v: Vector3, out: Vector3): void {
@@ -635,28 +637,21 @@ export class Matrix3D {
     }
   }
 
-  /** does "this = A * B". B may be this, A may not. */
+  /** does "this = A * B". Both may be this. */
   mul(A: Matrix3D, B: Matrix3D): void {
-    const Row = this.Row
+    const { Row } = this
     const a = A.Row
     const b = B.Row
-    for (let j = 0; j < 3; j++) {
-      const tmp1 = b[j]!
-      const tmp2 = b[4 + j]!
-      const tmp3 = b[8 + j]!
-
-      Row[j] = submul(a, 0, tmp1, tmp2, tmp3)
-      Row[4 + j] = submul(a, 4, tmp1, tmp2, tmp3)
-      Row[8 + j] = submul(a, 8, tmp1, tmp2, tmp3)
+    const b0 = b[0]!, b1 = b[1]!, b2 = b[2]!, b3 = b[3]!
+    const b4 = b[4]!, b5 = b[5]!, b6 = b[6]!, b7 = b[7]!
+    const b8 = b[8]!, b9 = b[9]!, b10 = b[10]!, b11 = b[11]!
+    for (let i = 0; i < 12; i += 4) {
+      const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!
+      Row[i + 3] = fround(fround(fround(x * b3) + fround(y * b7)) + fround(z * b11)) + a[i + 3]!
+      Row[i] = fround(fround(x * b0) + fround(y * b4)) + fround(z * b8)
+      Row[i + 1] = fround(fround(x * b1) + fround(y * b5)) + fround(z * b9)
+      Row[i + 2] = fround(fround(x * b2) + fround(y * b6)) + fround(z * b10)
     }
-
-    const tmp1 = b[3]!
-    const tmp2 = b[7]!
-    const tmp3 = b[11]!
-
-    Row[3] = submul_W(a, 0, tmp1, tmp2, tmp3)
-    Row[7] = submul_W(a, 4, tmp1, tmp2, tmp3)
-    Row[11] = submul_W(a, 8, tmp1, tmp2, tmp3)
   }
 
   /** With one vector it changes that one. */
@@ -692,9 +687,6 @@ export class Matrix3D {
   static readonly RotateZ180 = Matrix3D.of(-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0)
   static readonly RotateZ270 = Matrix3D.of(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0)
 }
-
-/** For Multiply */
-const tmp = new Matrix3D()
 
 export class DynamicMatrix3D {
   readonly Mat = new Matrix3D()

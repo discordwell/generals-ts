@@ -31,16 +31,17 @@ const tolower = (c: number): number => (c >= 65 && c <= 90 ? c + 32 : c)
 export const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** _stricmp and _wcsicmp: only the letters A to Z have two cases. */
-export function compareNoCase(a: string, b: string): number {
-  const length = Math.min(a.length, b.length)
+export function compareNoCase(a: string, b: string): number { return compareStart(a, b, Math.min(a.length, b.length)) || a.length - b.length }
+/** _strnicmp, where both are as long as `length`. */
+function compareStart(a: string, b: string, length: number): number {
   for (let i = 0; i < length; i++) {
     const difference = tolower(a.charCodeAt(i)) - tolower(b.charCodeAt(i))
     if (difference) return difference
   }
-  return a.length - b.length
+  return 0
 }
 
-export const startsWithNoCase = (s: string, p: string): boolean => s.length >= p.length && compareNoCase(s.slice(0, p.length), p) === 0
+export const startsWithNoCase = (s: string, p: string): boolean => s.length >= p.length && compareStart(s, p, p.length) === 0
 export const endsWithNoCase = (s: string, p: string): boolean => s.length >= p.length && compareNoCase(s.slice(s.length - p.length), p) === 0
 export const isNone = (s: string): boolean => compareNoCase(s, 'None') === 0
 export const toLower = (s: string): string => s.replace(/[A-Z]+/g, letters => letters.toLowerCase())

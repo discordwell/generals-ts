@@ -130,8 +130,11 @@ export class RenderStateStruct {
       this.Textures[i] = src.Textures[i]!
     }
 
-    for (let i = 0; i < 4; ++i) this.LightEnable[i] = src.LightEnable[i]!
-    for (let i = 0; i < 4 && this.LightEnable[i]; ++i) this.Lights[i]!.set(src.Lights[i]!)
+    // Without lighting nobody asks for the lights: particles come here a thousand times in a picture.
+    if (src.material?.Get_Lighting()) {
+      for (let i = 0; i < 4; ++i) this.LightEnable[i] = src.LightEnable[i]!
+      for (let i = 0; i < 4 && this.LightEnable[i]; ++i) this.Lights[i]!.set(src.Lights[i]!)
+    }
 
     this.shader.ShaderBits = src.shader.ShaderBits
     this.world.set(src.world)
@@ -662,17 +665,6 @@ export class DX8Wrapper {
   }
 
   static Get_Render_State(state: RenderStateStruct): void { state.set(render_state) }
-
-  static Set_Render_State(state: RenderStateStruct): void {
-    render_state.index_buffer?.Release_Engine_Ref()
-    for (let i = 0; i < MAX_VERTEX_STREAMS; ++i) render_state.vertex_buffers[i]?.Release_Engine_Ref()
-
-    render_state.set(state)
-    render_state_changed = 0xffffffff | 0
-
-    render_state.index_buffer?.Add_Engine_Ref()
-    for (let i = 0; i < MAX_VERTEX_STREAMS; ++i) render_state.vertex_buffers[i]?.Add_Engine_Ref()
-  }
 
   static Release_Render_State(): void {
     render_state.index_buffer?.Release_Engine_Ref()

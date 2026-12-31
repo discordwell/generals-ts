@@ -256,9 +256,9 @@ export class HLodClass extends Animatable3DObjClass {
 
   override Get_Obj_Space_Bounding_Box(box: AABoxClass): void {
     // Do we have a bounding box mesh?
-    const high_lod = this.Lod.at(-1)!.Nodes
-    if (this.BoundingBoxIndex >= 0 && this.BoundingBoxIndex < high_lod.length) {
-      const { Model: mesh, BoneIndex } = high_lod[this.BoundingBoxIndex]!
+    const node = this.BoundingBoxIndex >= 0 ? this.Lod[this.Lod.length - 1]!.Nodes[this.BoundingBoxIndex] : undefined
+    if (node) {
+      const { Model: mesh, BoneIndex } = node
       if (mesh instanceof OBBoxRenderObjClass) {
         // Determine what the box's transform 'should' be this frame.
         // Note: We do this because some animation types don't update unless they are visible.

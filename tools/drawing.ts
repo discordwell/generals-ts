@@ -93,15 +93,16 @@ const display = G.TheDisplay!
 const client = G.TheGameClient!
 const logic = G.TheGameLogic!
 let isDrawing = false
-/** Milliseconds of each round: the client's whole turn (what moves on the screen, the picture, the windows), the picture in it, and the logic. */
+/** Milliseconds of the processor in each round, so that others who use this machine do not count: the client's whole turn (what moves on the screen, the picture, the windows), the picture in it, and the logic. */
 const times = { turn: [] as number[], picture: [] as number[], logic: [] as number[] }
 function measure<K extends string>(object: Record<K, () => void>, name: K, list: number[], isWanted = (): boolean => true): void {
   const run = object[name]
   object[name] = function () {
     if (!isWanted()) return
-    const begun = performance.now()
+    const begun = process.threadCpuUsage()
     run.call(this)
-    list.push(performance.now() - begun)
+    const { user, system } = process.threadCpuUsage(begun)
+    list.push((user + system) / 1000)
   }
 }
 measure(display, 'DRAW', times.picture, () => isDrawing)
@@ -109,6 +110,20 @@ measure(display, 'drawBetween', times.picture, () => isDrawing)
 measure(client, 'UPDATE', times.turn)
 measure(client, 'updateBetween', times.turn)
 measure(logic, 'UPDATE', times.logic)
+/** A piece of work that is always the same, to say how fast this machine is at the moment: it walks through a list of numbers in memory. */
+interface Link { value: number; next: Link | null }
+const links: Link[] = Array.from({ length: 4096 }, (_, value) => ({ value: value + 0.5, next: null }))
+for (let i = 0; i < links.length; i++) links[i]!.next = links[(i * 1597 + 1) % links.length]!
+const ruler: number[] = []
+let rulerSum = 0
+function layRuler(): void {
+  const begun = process.threadCpuUsage()
+  for (let i = 0, link = links[0]!; i < 100000; i++, link = link.next!) rulerSum = Math.fround(rulerSum * 0.5 + link.value)
+  const { user, system } = process.threadCpuUsage(begun)
+  ruler.push((user + system) / 1000)
+}
+const RULER = 0.4
+
 const round = (seconds = 1 / 30): void => {
   clock += seconds * 1000
   G.TheFramePacer!.update(seconds, 30)
@@ -238,11 +253,12 @@ if (values.sums) {
   G.TheFramePacer!.m_between = values.between
   const pictures = Number(values.pictures)
   const draw = (count: number): void => {
-    for (const list of Object.values(times)) list.length = 0
+    for (const list of [...Object.values(times), ruler]) list.length = 0
     card.pictures.length = 0
     for (let i = 0; i < count; i++) {
       if (i % 30 === 0) look()
       round(values.between ? 1 / 60 : 1 / 30)
+      layRuler()
     }
   }
   draw(60) // The first pictures load textures and make shaders.
@@ -252,8 +268,10 @@ if (values.sums) {
     return [0, 0.25, 0.5, 0.95, 1].map(part => sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]!.toFixed(digits).padStart(8)).join('')
   }
   console.log(`frame ${logic.getFrame()}, ${logic.getObjectCount()} objects, ${client.getRenderedObjectCount()} in the picture, ${G.TheParticleSystemManager!.getParticleCount()} particles`)
+  const speed = (RULER * ruler.length) / ruler.reduce((a, b) => a + b)
+  console.log(`This machine is ${speed.toFixed(2)} times as fast as the one that the milliseconds are given for.`)
   console.log(`milliseconds         least quarter  middle      95    most`)
-  for (const [name, list] of [['the client\'s turn', times.turn], ['the picture in it', times.picture], ['the logic', times.logic]] as const) console.log(`  ${name.padEnd(17)}${say(list, 1)}`)
+  for (const [name, list] of [['the client\'s turn', times.turn], ['the picture in it', times.picture], ['the logic', times.logic]] as const) console.log(`  ${name.padEnd(17)}${say(list.map(time => time * speed), 1)}`)
   console.log('a picture has')
   for (const name of Object.keys(card.now) as (keyof PictureCounts)[]) console.log(`  ${name.padEnd(17)}${say(card.pictures.map(counts => counts[name]), 0)}`)
 

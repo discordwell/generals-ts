@@ -169,8 +169,63 @@ const emitterDir = new Coord2D()
 const systemPos = new Coord3D()
 const systemToParticle = new Coord3D()
 
+// A picture reads and writes the numbers of thousands of particles. So they do not lie in the particles but in one array, a row for each particle; these are the places in a row.
+const VEL = 0
+const POS = 3
+const ANGLE_Z = 6
+const ANGULAR_RATE_Z = 7
+const SIZE = 8
+const SIZE_RATE = 9
+const ALPHA = 10
+const ALPHA_RATE = 11
+const COLOR = 12
+const COLOR_RATE = 15
+const VEL_DAMPING = 18
+const ANGULAR_DAMPING = 19
+const SIZE_RATE_DAMPING = 20
+const COLOR_SCALE = 21
+const WIND_RANDOMNESS = 22
+const EMITTER_POS = 23
+/** The frame of the next key, 0 behind the last. So a picture seldom needs the keys, which lie farther away in memory. */
+const ALPHA_FRAME = 26
+const COLOR_FRAME = 27
+/** value and frame */
+const ALPHA_KEY = 32
+/** red, green, blue and frame */
+const COLOR_KEY = ALPHA_KEY + 2 * MAX_KEYFRAMES
+const ROW = COLOR_KEY + 4 * MAX_KEYFRAMES
+
+/** The rows of all particles. Particle.m_row says where one begins. */
+export const ParticleRows = { f32: new Float32Array(1024 * ROW), POS, ANGLE_Z, SIZE, ALPHA, COLOR }
+const freeRows: number[] = []
+let usedRows = 0
+function takeRow(): number {
+  const row = freeRows.pop() ?? usedRows++ * ROW
+  if (row === ParticleRows.f32.length) {
+    const more = new Float32Array(2 * row)
+    more.set(ParticleRows.f32)
+    ParticleRows.f32 = more
+  }
+  return row
+}
+function putCoord3D(at: number, { x, y, z }: Coord3D): void {
+  const { f32 } = ParticleRows
+  f32[at] = x
+  f32[at + 1] = y
+  f32[at + 2] = z
+}
+function getCoord3D(at: number, to: Coord3D): Coord3D {
+  const { f32 } = ParticleRows
+  to.x = f32[at]!
+  to.y = f32[at + 1]!
+  to.z = f32[at + 2]!
+  return to
+}
+const particlePos = new Coord3D()
+
 /** An individual particle created by a ParticleSystem. NOTE: Particles cannot exist without a parent particle system. */
-export class Particle extends ParticleInfo {
+export class Particle extends Snapshot {
+  readonly m_row = takeRow()
   m_systemNext: Particle | null = null
   m_systemPrev: Particle | null = null
   m_overallNext: Particle | null = null
@@ -179,28 +234,18 @@ export class Particle extends ParticleInfo {
   m_system: ParticleSystem
   /** each new particle assigned a number one higher than the previous */
   m_personality: number = 0
-  /** current acceleration */
-  m_accel: Coord3D = new Coord3D()
-  /** previous position. Nobody sets it. */
-  m_lastPos: Coord3D = new Coord3D()
+  /** lifetime of this particle */
+  m_lifetime: number
   /** lifetime remaining, if zero -> destroy */
   m_lifetimeLeft: number
   /** frame this particle was created */
   m_createTimestamp: number
-  /** current alpha of this particle */
-  m_alpha: number
-  /** current rate of alpha change */
-  m_alphaRate: number = 0
   /** next index into key array */
   m_alphaTargetKey: number = 1
-  /** current color of this particle */
-  m_color: RGBColor = new RGBColor()
-  /** current rate of color change */
-  m_colorRate: RGBColor = new RGBColor()
   /** next index into key array */
   m_colorTargetKey: number = 1
-  /** status of particle relative to screen bounds */
-  m_isCulled: boolean = false
+  /** if this is true, then the 0.0 Z rotation should actually correspond to the direction of the emitter. */
+  m_particleUpTowardsEmitter: boolean = false
   m_inSystemList: boolean = false
   m_inOverallList: boolean = false
   /** the particle system attached to this particle (not the system that created us) */
@@ -208,88 +253,106 @@ export class Particle extends ParticleInfo {
 
   /** Compute alpha rate to get to next key on given frame */
   computeAlphaRate(): void {
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    const key = row + ALPHA_KEY + 2 * this.m_alphaTargetKey
     // Behind the last key the C++ reads the fields that follow, which gives a rate next to nothing.
-    if (this.m_alphaTargetKey >= MAX_KEYFRAMES || this.m_alphaKey[this.m_alphaTargetKey]!.frame === 0) {
-      this.m_alphaRate = 0
-      return
-    }
-
-    const key = this.m_alphaKey[this.m_alphaTargetKey]!
-    const last = this.m_alphaKey[this.m_alphaTargetKey - 1]!
-    const delta = fround(key.value - last.value)
-    const time = (key.frame - last.frame) >>> 0
-
-    this.m_alphaRate = fround(delta / fround(time))
+    const frame = this.m_alphaTargetKey < MAX_KEYFRAMES ? f32[key + 1]! : 0
+    f32[row + ALPHA_FRAME] = frame
+    f32[row + ALPHA_RATE] = frame === 0 ? 0 : fround(f32[key]! - f32[key - 2]!) / ((frame - f32[key - 1]!) >>> 0)
   }
 
   /** Compute color rate to get to next key on given frame */
   computeColorRate(): void {
-    if (this.m_colorTargetKey >= MAX_KEYFRAMES || this.m_colorKey[this.m_colorTargetKey]!.frame === 0) {
-      this.m_colorRate.red = 0
-      this.m_colorRate.green = 0
-      this.m_colorRate.blue = 0
-      return
-    }
-
-    const key = this.m_colorKey[this.m_colorTargetKey]!
-    const last = this.m_colorKey[this.m_colorTargetKey - 1]!
-    const time = (key.frame - last.frame) >>> 0
-    let delta = fround(key.color.red - last.color.red)
-    this.m_colorRate.red = fround(delta / fround(time))
-
-    delta = fround(key.color.green - last.color.green)
-    this.m_colorRate.green = fround(delta / fround(time))
-
-    delta = fround(key.color.blue - last.color.blue)
-    this.m_colorRate.blue = fround(delta / fround(time))
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    const key = row + COLOR_KEY + 4 * this.m_colorTargetKey
+    const frame = this.m_colorTargetKey < MAX_KEYFRAMES ? f32[key + 3]! : 0
+    f32[row + COLOR_FRAME] = frame
+    const time = frame === 0 ? 0 : (frame - f32[key - 1]!) >>> 0
+    for (let i = 0; i < 3; i++) f32[row + COLOR_RATE + i] = frame === 0 ? 0 : fround(f32[key + i]! - f32[key - 4 + i]!) / time
   }
 
   /** Construct a particle from a particle template */
   constructor(system: ParticleSystem, info: ParticleInfo) {
     super()
     this.m_system = system
-
-    this.m_vel.set(info.m_vel)
-    this.m_pos.set(info.m_pos)
-
-    this.m_angleZ = info.m_angleZ
-
-    this.m_windRandomness = info.m_windRandomness
-    this.m_particleUpTowardsEmitter = info.m_particleUpTowardsEmitter
-    this.m_emitterPos.set(info.m_emitterPos)
-
-    this.m_angularRateZ = info.m_angularRateZ
-    this.m_angularDamping = info.m_angularDamping
-
-    this.m_velDamping = info.m_velDamping
-
     this.m_lifetime = info.m_lifetime
+    this.setInfo(info)
     this.m_lifetimeLeft = info.m_lifetime
     this.m_createTimestamp = G.TheGameClient!.getFrame()
 
-    this.m_size = info.m_size
-    this.m_sizeRate = info.m_sizeRate
-    this.m_sizeRateDamping = info.m_sizeRateDamping
-
+    const { f32 } = ParticleRows
+    const row = this.m_row
     // set up alpha
-    setKeyframes(this.m_alphaKey, info.m_alphaKey)
-
-    this.m_alpha = this.m_alphaKey[0]!.value
+    f32[row + ALPHA] = f32[row + ALPHA_KEY]!
     this.computeAlphaRate()
 
     // set up colors
-    setKeyframes(this.m_colorKey, info.m_colorKey)
-
-    this.m_color.set(this.m_colorKey[0]!.color)
+    for (let i = 0; i < 3; i++) f32[row + COLOR + i] = f32[row + COLOR_KEY + i]!
     this.computeColorRate()
-
-    this.m_colorScale = info.m_colorScale
 
     // add this particle to the global list, retaining particle creation order
     G.TheParticleSystemManager!.addParticle(this, system.getPriority())
 
     // add this particle to the Particle System list, retaining local creation order
     this.m_system.addParticle(this)
+  }
+  /** The part of the C++'s base class, ParticleInfo */
+  private setInfo(info: ParticleInfo): void {
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    putCoord3D(row + VEL, info.m_vel)
+    putCoord3D(row + POS, info.m_pos)
+    putCoord3D(row + EMITTER_POS, info.m_emitterPos)
+    f32[row + VEL_DAMPING] = info.m_velDamping
+    f32[row + ANGLE_Z] = info.m_angleZ
+    f32[row + ANGULAR_RATE_Z] = info.m_angularRateZ
+    f32[row + ANGULAR_DAMPING] = info.m_angularDamping
+    f32[row + SIZE] = info.m_size
+    f32[row + SIZE_RATE] = info.m_sizeRate
+    f32[row + SIZE_RATE_DAMPING] = info.m_sizeRateDamping
+    f32[row + COLOR_SCALE] = info.m_colorScale
+    f32[row + WIND_RANDOMNESS] = info.m_windRandomness
+    this.m_lifetime = info.m_lifetime
+    this.m_particleUpTowardsEmitter = info.m_particleUpTowardsEmitter
+    for (let i = 0, alpha = row + ALPHA_KEY, color = row + COLOR_KEY; i < MAX_KEYFRAMES; i++, alpha += 2, color += 4) {
+      const alphaKey = info.m_alphaKey[i]!
+      f32[alpha] = alphaKey.value
+      f32[alpha + 1] = alphaKey.frame
+      const colorKey = info.m_colorKey[i]!
+      f32[color] = colorKey.color.red
+      f32[color + 1] = colorKey.color.green
+      f32[color + 2] = colorKey.color.blue
+      f32[color + 3] = colorKey.frame
+    }
+  }
+  private getInfo(info: ParticleInfo): void {
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    getCoord3D(row + VEL, info.m_vel)
+    getCoord3D(row + POS, info.m_pos)
+    getCoord3D(row + EMITTER_POS, info.m_emitterPos)
+    info.m_velDamping = f32[row + VEL_DAMPING]!
+    info.m_angleZ = f32[row + ANGLE_Z]!
+    info.m_angularRateZ = f32[row + ANGULAR_RATE_Z]!
+    info.m_angularDamping = f32[row + ANGULAR_DAMPING]!
+    info.m_size = f32[row + SIZE]!
+    info.m_sizeRate = f32[row + SIZE_RATE]!
+    info.m_sizeRateDamping = f32[row + SIZE_RATE_DAMPING]!
+    info.m_colorScale = f32[row + COLOR_SCALE]!
+    info.m_windRandomness = f32[row + WIND_RANDOMNESS]!
+    info.m_lifetime = this.m_lifetime
+    info.m_particleUpTowardsEmitter = this.m_particleUpTowardsEmitter
+    for (let i = 0, alpha = row + ALPHA_KEY, color = row + COLOR_KEY; i < MAX_KEYFRAMES; i++, alpha += 2, color += 4) {
+      info.m_alphaKey[i]!.value = f32[alpha]!
+      info.m_alphaKey[i]!.frame = f32[alpha + 1]!
+      const colorKey = info.m_colorKey[i]!
+      colorKey.color.red = f32[color]!
+      colorKey.color.green = f32[color + 1]!
+      colorKey.color.blue = f32[color + 2]!
+      colorKey.frame = f32[color + 3]!
+    }
   }
 
   override destroy(): void {
@@ -305,109 +368,102 @@ export class Particle extends ParticleInfo {
 
     // remove from the global list
     G.TheParticleSystemManager!.removeParticle(this)
+    freeRows.push(this.m_row)
     super.destroy()
   }
 
-  /** Add the given acceleration */
-  applyForce(force: Coord3D): void {
-    this.m_accel.x = fround(this.m_accel.x + force.x)
-    this.m_accel.y = fround(this.m_accel.y + force.y)
-    this.m_accel.z = fround(this.m_accel.z + force.z)
-  }
-
-  /** Update the behavior of an individual particle. Return false if dead. */
-  update(): boolean {
-    const { m_vel, m_accel, m_pos, m_color, m_colorRate } = this
+  /** Update the behavior of an individual particle. Return false if dead. `gravity` is the only force that anybody applies, so there is no acceleration that is kept. */
+  update(gravity: number): boolean {
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    const system = this.m_system
 
     // integrate acceleration into velocity
-    m_vel.x = fround(m_vel.x + m_accel.x)
-    m_vel.y = fround(m_vel.y + m_accel.y)
-    m_vel.z = fround(m_vel.z + m_accel.z)
-
-    m_vel.x = fround(m_vel.x * this.m_velDamping)
-    m_vel.y = fround(m_vel.y * this.m_velDamping)
-    m_vel.z = fround(m_vel.z * this.m_velDamping)
+    const damping = f32[row + VEL_DAMPING]!
+    const velX = fround(f32[row + VEL]! * damping)
+    const velY = fround(f32[row + VEL + 1]! * damping)
+    const velZ = fround(fround(f32[row + VEL + 2]! + gravity) * damping)
+    f32[row + VEL] = velX
+    f32[row + VEL + 1] = velY
+    f32[row + VEL + 2] = velZ
 
     // integrate velocity into position
-    const driftVel = this.m_system.getDriftVelocity()
-    m_pos.x = fround(m_pos.x + fround(m_vel.x + driftVel.x))
-    m_pos.y = fround(m_pos.y + fround(m_vel.y + driftVel.y))
-    m_pos.z = fround(m_pos.z + fround(m_vel.z + driftVel.z))
+    const driftVel = system.getDriftVelocity()
+    f32[row + POS]! += fround(velX + driftVel.x)
+    f32[row + POS + 1]! += fround(velY + driftVel.y)
+    f32[row + POS + 2]! += fround(velZ + driftVel.z)
 
     // integrate the wind (if specified) into position
-    const windMotion = this.m_system.getWindMotion()
-
-    // see if we should even do anything
-    if (windMotion !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED) this.doWindMotion()
+    if (system.getWindMotion() !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED) this.doWindMotion()
 
     // update orientation
-    this.m_angleZ = fround(this.m_angleZ + this.m_angularRateZ)
-    this.m_angularRateZ = fround(this.m_angularRateZ * this.m_angularDamping)
+    f32[row + ANGLE_Z]! += f32[row + ANGULAR_RATE_Z]!
+    f32[row + ANGULAR_RATE_Z]! *= f32[row + ANGULAR_DAMPING]!
 
     if (this.m_particleUpTowardsEmitter) {
       // adjust the up position back towards the particle
-      emitterDir.x = fround(m_pos.x - this.m_emitterPos.x)
-      emitterDir.y = fround(m_pos.y - this.m_emitterPos.y)
-      this.m_angleZ = fround(angleBetween(upVec, emitterDir) + PI)
+      emitterDir.x = fround(f32[row + POS]! - f32[row + EMITTER_POS]!)
+      emitterDir.y = fround(f32[row + POS + 1]! - f32[row + EMITTER_POS + 1]!)
+      f32[row + ANGLE_Z] = angleBetween(upVec, emitterDir) + PI
     }
 
     // update size
-    this.m_size = fround(this.m_size + this.m_sizeRate)
-    this.m_sizeRate = fround(this.m_sizeRate * this.m_sizeRateDamping)
+    f32[row + SIZE]! += f32[row + SIZE_RATE]!
+    f32[row + SIZE_RATE]! *= f32[row + SIZE_RATE_DAMPING]!
+
+    const age = (G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0
 
     //
     // Update alpha (if used)
     //
-    if (this.m_system.getShaderType() !== ParticleSystemInfo_ParticleShaderType.ADDITIVE) {
-      this.m_alpha = fround(this.m_alpha + this.m_alphaRate)
+    if (system.getShaderType() !== ParticleSystemInfo_ParticleShaderType.ADDITIVE) {
+      let alpha = fround(f32[row + ALPHA]! + f32[row + ALPHA_RATE]!)
 
-      if (this.m_alphaTargetKey < MAX_KEYFRAMES && this.m_alphaKey[this.m_alphaTargetKey]!.frame) {
-        if ((G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0 >= this.m_alphaKey[this.m_alphaTargetKey]!.frame) {
-          this.m_alpha = this.m_alphaKey[this.m_alphaTargetKey]!.value
+      const alphaFrame = f32[row + ALPHA_FRAME]!
+      if (alphaFrame) {
+        if (age >= alphaFrame) {
+          alpha = f32[row + ALPHA_KEY + 2 * this.m_alphaTargetKey]!
           this.m_alphaTargetKey++
           this.computeAlphaRate()
         }
-      } else this.m_alphaRate = 0
+      } else f32[row + ALPHA_RATE] = 0
 
-      if (this.m_alpha < 0) this.m_alpha = 0
-      else if (this.m_alpha > 1) this.m_alpha = 1
+      f32[row + ALPHA] = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha
     }
 
     //
     // Update color
     //
-    m_color.red = fround(m_color.red + m_colorRate.red)
-    m_color.green = fround(m_color.green + m_colorRate.green)
-    m_color.blue = fround(m_color.blue + m_colorRate.blue)
+    let red = fround(f32[row + COLOR]! + f32[row + COLOR_RATE]!)
+    let green = fround(f32[row + COLOR + 1]! + f32[row + COLOR_RATE + 1]!)
+    let blue = fround(f32[row + COLOR + 2]! + f32[row + COLOR_RATE + 2]!)
 
-    if (this.m_colorTargetKey < MAX_KEYFRAMES && this.m_colorKey[this.m_colorTargetKey]!.frame) {
-      if ((G.TheGameClient!.getFrame() - this.m_createTimestamp) >>> 0 >= this.m_colorKey[this.m_colorTargetKey]!.frame) {
+    const colorFrame = f32[row + COLOR_FRAME]!
+    if (colorFrame) {
+      if (age >= colorFrame) {
         // can't set, because of colorscale
         this.m_colorTargetKey++
         this.computeColorRate()
       }
-    } else {
-      m_colorRate.red = 0
-      m_colorRate.green = 0
-      m_colorRate.blue = 0
-    }
+    } else f32[row + COLOR_RATE] = f32[row + COLOR_RATE + 1] = f32[row + COLOR_RATE + 2] = 0
 
-    m_color.red = fround(m_color.red + this.m_colorScale)
-    m_color.green = fround(m_color.green + this.m_colorScale)
-    m_color.blue = fround(m_color.blue + this.m_colorScale)
+    const scale = f32[row + COLOR_SCALE]!
+    red = fround(red + scale)
+    green = fround(green + scale)
+    blue = fround(blue + scale)
 
-    if (m_color.red < 0) m_color.red = 0
-    else if (m_color.red > 1) m_color.red = 1
+    if (red < 0) red = 0
+    else if (red > 1) red = 1
 
     // The C++ asks for red once more, so green can go below 0.
-    if (m_color.red < 0) m_color.green = 0
-    else if (m_color.green > 1) m_color.green = 1
+    if (green > 1) green = 1
 
-    if (m_color.blue < 0) m_color.blue = 0
-    else if (m_color.blue > 1) m_color.blue = 1
+    if (blue < 0) blue = 0
+    else if (blue > 1) blue = 1
 
-    // reset the acceleration for accumulation next frame
-    m_accel.zero()
+    f32[row + COLOR] = red
+    f32[row + COLOR + 1] = green
+    f32[row + COLOR + 2] = blue
 
     // monitor lifetime
     if (this.m_lifetimeLeft && --this.m_lifetimeLeft === 0) return false
@@ -441,9 +497,10 @@ export class Particle extends ParticleInfo {
     // this to compute how much force we apply
     //
     const v = systemToParticle
-    v.x = fround(this.m_pos.x - systemPos.x)
-    v.y = fround(this.m_pos.y - systemPos.y)
-    v.z = fround(this.m_pos.z - systemPos.z)
+    const pos = this.getPosition()
+    v.x = fround(pos.x - systemPos.x)
+    v.y = fround(pos.y - systemPos.y)
+    v.z = fround(pos.z - systemPos.z)
 
     // distance amounts for full force from wind and no force at all
     const fullForceDistance = 75
@@ -456,7 +513,7 @@ export class Particle extends ParticleInfo {
     //
     const distFromWind = v.length()
     if (distFromWind < noForceDistance) {
-      let windForceStrength = fround(2 * this.m_windRandomness)
+      let windForceStrength = fround(2 * ParticleRows.f32[this.m_row + WIND_RANDOMNESS]!)
 
       // only apply force if still within the circle of influence
       if (distFromWind > fullForceDistance) {
@@ -464,22 +521,14 @@ export class Particle extends ParticleInfo {
       }
 
       // integate the wind motion into the position
-      this.m_pos.x = fround(this.m_pos.x + fround(Cos(windAngle) * windForceStrength))
-      this.m_pos.y = fround(this.m_pos.y + fround(Sin(windAngle) * windForceStrength))
+      const { f32 } = ParticleRows
+      f32[this.m_row + POS]! += fround(Cos(windAngle) * windForceStrength)
+      f32[this.m_row + POS + 1]! += fround(Sin(windAngle) * windForceStrength)
     }
   }
 
-  getPosition(): Coord3D { return this.m_pos }
-  getSize(): number { return this.m_size }
-  getAngle(): number { return this.m_angleZ }
-  getAlpha(): number { return this.m_alpha }
-  getColor(): RGBColor { return this.m_color }
-  setColor(color: RGBColor): void { this.m_color.set(color) }
-
-  /** return true if the particle falls off the edge of the screen */
-  isCulled(): boolean { return this.m_isCulled }
-  /** set particle to not visible because it's outside view frustum */
-  setIsCulled(enable: boolean): void { this.m_isCulled = enable }
+  /** The same object each time. */
+  getPosition(): Coord3D { return getCoord3D(this.m_row + POS, particlePos) }
 
   controlParticleSystem(sys: ParticleSystem | null): void { this.m_systemUnderControl = sys }
   detachControlledParticleSystem(): void { this.m_systemUnderControl = null }
@@ -492,17 +541,21 @@ export class Particle extends ParticleInfo {
 
   /** Return true if this particle is invisible */
   isInvisible(): boolean {
-    const { m_color } = this
+    const { f32 } = ParticleRows
+    const row = this.m_row
+    const red = f32[row + COLOR]!
+    const green = f32[row + COLOR + 1]!
+    const blue = f32[row + COLOR + 2]!
     // check that we're not in the process of going to another color. The C++ also looks behind the last key; the reference repairs that.
-    const lastColor = this.m_colorTargetKey >= MAX_KEYFRAMES || this.m_colorKey[this.m_colorTargetKey]!.frame === 0
+    const lastColor = f32[row + COLOR_FRAME] === 0
     switch (this.m_system.getShaderType()) {
       case ParticleSystemInfo_ParticleShaderType.ADDITIVE:
         // if color is black, this particle is invisible
-        return lastColor && fround(fround(m_color.red + m_color.green) + m_color.blue) <= fround(0.06)
+        return lastColor && fround(fround(red + green) + blue) <= fround(0.06)
 
       case ParticleSystemInfo_ParticleShaderType.ALPHA:
         // if alpha is zero, this particle is invisible
-        return this.m_alpha < fround(0.02)
+        return f32[row + ALPHA]! < fround(0.02)
 
       case ParticleSystemInfo_ParticleShaderType.ALPHA_TEST:
         // hmm... assume these particles are never invisible
@@ -510,7 +563,7 @@ export class Particle extends ParticleInfo {
 
       case ParticleSystemInfo_ParticleShaderType.MULTIPLY:
         // if color is white, this particle is invisible
-        return lastColor && fround(fround(m_color.red * m_color.green) * m_color.blue) > fround(0.95)
+        return lastColor && fround(fround(red * green) * blue) > fround(0.95)
     }
 
     // should never get here - if we do, data is incorrect
@@ -526,19 +579,36 @@ export class Particle extends ParticleInfo {
     xfer.xferVersion(version, currentVersion)
 
     // base class particle info
-    super.xfer(xfer)
+    const info = new ParticleInfo()
+    this.getInfo(info)
+    info.xfer(xfer)
+    this.setInfo(info)
 
+    const color = new RGBColor()
+    const xferRGBColor = (at: number): void => {
+      const { f32 } = ParticleRows
+      color.red = f32[this.m_row + at]!
+      color.green = f32[this.m_row + at + 1]!
+      color.blue = f32[this.m_row + at + 2]!
+      xfer.xferRGBColor(color)
+      f32[this.m_row + at] = color.red
+      f32[this.m_row + at + 1] = color.green
+      f32[this.m_row + at + 2] = color.blue
+    }
     xfer.xferUnsignedInt(refTo(this, 'm_personality'))
-    xfer.xferCoord3D(this.m_accel)
-    xfer.xferCoord3D(this.m_lastPos)
+    xfer.xferCoord3D(new Coord3D()) // current acceleration
+    xfer.xferCoord3D(new Coord3D()) // previous position, which nobody sets
     xfer.xferUnsignedInt(refTo(this, 'm_lifetimeLeft'))
     xfer.xferUnsignedInt(refTo(this, 'm_createTimestamp'))
-    xfer.xferReal(refTo(this, 'm_alpha'))
-    xfer.xferReal(refTo(this, 'm_alphaRate'))
+    xfer.xferReal(refTo(ParticleRows.f32, this.m_row + ALPHA))
+    xfer.xferReal(refTo(ParticleRows.f32, this.m_row + ALPHA_RATE))
     xfer.xferInt(refTo(this, 'm_alphaTargetKey'))
-    xfer.xferRGBColor(this.m_color)
-    xfer.xferRGBColor(this.m_colorRate)
+    xferRGBColor(COLOR)
+    xferRGBColor(COLOR_RATE)
     xfer.xferInt(refTo(this, 'm_colorTargetKey'))
+    const row = this.m_row
+    ParticleRows.f32[row + ALPHA_FRAME] = this.m_alphaTargetKey < MAX_KEYFRAMES ? ParticleRows.f32[row + ALPHA_KEY + 2 * this.m_alphaTargetKey + 1]! : 0
+    ParticleRows.f32[row + COLOR_FRAME] = this.m_colorTargetKey < MAX_KEYFRAMES ? ParticleRows.f32[row + COLOR_KEY + 4 * this.m_colorTargetKey + 3]! : 0
 
     // drawable
     const drawableID = ref<DrawableID>(DrawableID.INVALID_DRAWABLE_ID)
@@ -549,9 +619,7 @@ export class Particle extends ParticleInfo {
     xfer.xferUser_Ref(systemUnderControlID, XferType.Enum)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
+  override loadPostProcess(): void {}
 }
 
 /** of ParticleSystemInfo: the range of values at this keyframe */
@@ -992,7 +1060,6 @@ const vr = new Vector3()
 const origin = new Vector3(0, 0, 0)
 const emitter = new Vector3()
 const translation = new Vector3()
-const gravity = new Coord3D()
 const mergeInfo = new ParticleInfo()
 
 /** Whether ParticleSystemManager::xfer writes it. */
@@ -1727,6 +1794,8 @@ export class ParticleSystem extends ParticleSystemInfo {
     let transformSet = false
     let parentXfrm: Matrix3D | null = null
     let isShrouded = false
+    /** Whether this one is shrouded is asked when it counts: most systems emit nothing more. */
+    let shroudedObject: Object | null = null
 
     if (this.m_attachedToDrawableID) {
       const attachedTo = G.TheGameClient!.findDrawableByID(this.m_attachedToDrawableID)
@@ -1749,8 +1818,7 @@ export class ParticleSystem extends ParticleSystemInfo {
       const objectAttachedTo = G.TheGameLogic!.findObjectByID(this.m_attachedToObjectID)
 
       if (objectAttachedTo) {
-        if (!isShrouded) isShrouded = objectAttachedTo.getShroudedStatus(localPlayerIndex) >= ObjectShroudStatus.OBJECTSHROUD_FOGGED
-
+        shroudedObject = objectAttachedTo
         const draw = objectAttachedTo.getDrawable()
         if (draw) parentXfrm = draw.getTransformMatrix()
         else parentXfrm = objectAttachedTo.getTransformMatrix()
@@ -1804,6 +1872,9 @@ export class ParticleSystem extends ParticleSystemInfo {
     //
     if (this.m_isDestroyed === false) {
       if (this.m_isForever || (this.m_isForever === false && this.m_systemLifetimeLeft > 0)) {
+        if (this.m_isStopped === false && this.m_masterSystem === null && shroudedObject) {
+          isShrouded = shroudedObject.getShroudedStatus(localPlayerIndex) >= ObjectShroudStatus.OBJECTSHROUD_FOGGED
+        }
         if (!isShrouded && this.m_isStopped === false && this.m_masterSystem === null) {
           if (this.m_burstDelayLeft === 0) {
             const priority = this.getPriority()
@@ -1853,13 +1924,7 @@ export class ParticleSystem extends ParticleSystemInfo {
     //
     let p = this.m_systemParticlesHead
     while (p) {
-      // apply 'gravity' force
-      if (this.m_gravity !== 0) {
-        gravity.z = this.m_gravity
-        p.applyForce(gravity)
-      }
-
-      if (p.update() === false) {
+      if (p.update(this.m_gravity) === false) {
         const oldParticle: Particle = p
         p = p.m_systemNext
         oldParticle.destroy()

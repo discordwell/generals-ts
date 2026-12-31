@@ -39,6 +39,7 @@ export const Animatable3DObjClass_MULTIPLE_ANIM = 4
 export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
   /** Is the hierarchy tree currently valid */
   protected IsTreeValid = false
+  private IsAnimProgressed = false
   protected HTree: HTreeClass | null = null
   protected CurMotionMode = Animatable3DObjClass_BASE_POSE
   protected readonly ModeAnim = {
@@ -287,6 +288,20 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     this.Set_Hierarchy_Valid(false)
   }
 
+  /**
+   * For an object that nobody sees, in place of an update of its sub-objects: only what that does to the frame of the animation, since whoever moves the object asks whether it has ended. The
+   * sub-objects follow as soon as somebody wants to know where they are, and the animation goes on as if they had now.
+   */
+  Progress_Unseen(): void {
+    if (!this.Are_Sub_Object_Transforms_Dirty() || this.IsAnimProgressed) return
+    if (this.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM && this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
+    this.IsAnimProgressed = true
+  }
+  override Set_Sub_Object_Transforms_Dirty(onoff: boolean): void {
+    super.Set_Sub_Object_Transforms_Dirty(onoff)
+    this.IsAnimProgressed = false
+  }
+
   /** Update the sub-object transforms according to the current anim state and root transform. */
   override Update_Sub_Object_Transforms(): void {
     // The RenderObj impementation will cause our 'container' to update if we are not valid yet
@@ -297,7 +312,7 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
         this.Base_Update(this.Transform)
         break
       case Animatable3DObjClass_SINGLE_ANIM:
-        if (this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
+        if (this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL && !this.IsAnimProgressed) this.Single_Anim_Progress()
         this.Anim_Update(this.Transform, this.ModeAnim.Motion, this.ModeAnim.Frame)
         break
       case Animatable3DObjClass_DOUBLE_ANIM:

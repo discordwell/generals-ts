@@ -667,10 +667,6 @@ export class W3DTreeBuffer extends Snapshot {
     if (!this.m_indexTree[0] || !this.m_vertexTree[0] || !this.m_initialized) return
     for (let bNdx = 0; bNdx < MAX_BUFFERS; bNdx++) {
       if (this.m_curNumTreeIndices[bNdx] === 0) break
-      // Lock what is used of the buffer.
-      const lockVtxBuffer = new VertexBufferClass_AppendLockClass(this.m_vertexTree[bNdx]!, 0, this.m_curNumTreeVertices[bNdx]!)
-      const vb = lockVtxBuffer.Get_Vertex_Array()
-
       for (let curTree = 0; curTree < this.m_numTrees; curTree++) {
         const tree = this.m_trees[curTree]!
         if (tree.bufferNdx !== bNdx) continue
@@ -680,9 +676,13 @@ export class W3DTreeBuffer extends Snapshot {
         tree.pushAsideDirty = false
         if (moving) this.m_anyPushChanged = true
         if (!tree.visible) continue
-        this.loadPositions(tree, this.m_treeTypes[tree.treeType]!, vb.f32, (vb.offset >> 2) + tree.firstIndex * VertexFormatXYZNDUV1.SIZE)
+        // Lock what belongs to this tree. The C++ locks once, and all trees.
+        const type = this.m_treeTypes[tree.treeType]!
+        const lockVtxBuffer = new VertexBufferClass_AppendLockClass(this.m_vertexTree[bNdx]!, tree.firstIndex, type.m_mesh!.Peek_Model().Get_Vertex_Count())
+        const vb = lockVtxBuffer.Get_Vertex_Array()
+        this.loadPositions(tree, type, vb.f32, vb.offset >> 2)
+        lockVtxBuffer.destroy()
       }
-      lockVtxBuffer.destroy()
     }
   }
 

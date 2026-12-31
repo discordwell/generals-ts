@@ -20,7 +20,7 @@
 
 import {
   AABoxClass, Coord3D, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_FVF_XYZDUV1, G, IndexBufferClass_WriteLockClass, MAP_XY_FACTOR,
-  Matrix3D, PathfindLayerEnum, RenderObjClass, RenderObjClass_CLASSID_IMAGE3D, ShaderClass, SphereClass, Vector2, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass,
+  Matrix3D, PathfindLayerEnum, RenderObjClass, RenderObjClass_CLASSID_IMAGE3D, ShaderClass, SphereClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass,
   VertexMaterialClass_PresetType, WW3D, WW3DAssetManager,
   type Drawable, type RenderInfoClass, type SceneClass, type TextureClass,
 } from './all.ts'
@@ -32,16 +32,8 @@ const BRIDGE_OFFSET_FACTOR = 0.25
 const DEFAULT_TRACK_SPACING = MAP_XY_FACTOR * 1.4
 const DEFAULT_TRACK_WIDTH = 4
 
-class edgeInfo {
-  /** the 2 endpoints on the edge */
-  readonly endPointPos = [new Vector3(), new Vector3()] as const
-  /** uv coordinates at each end point */
-  readonly endPointUV = [new Vector2(), new Vector2()] as const
-  /** time when edge was created. */
-  timeAdded = 0
-  /** current alpha value for rendering */
-  alpha = 0
-}
+/** Words of 4 bytes in a vertex: x y z diffuse u v */
+const VERTEX = 6
 
 const vZTmp = new Coord3D()
 const vPos = new Vector3()
@@ -60,8 +52,13 @@ export class TerrainTracksRenderObjClass extends RenderObjClass {
   m_totalEdgesAdded = 0
   /** logical object that's laying down tread marks. */
   m_ownerDrawable: Drawable | null = null
-  /** edges at each segment break */
-  readonly m_edges: readonly edgeInfo[] = Array.from({ length: MAX_TRACK_EDGE_COUNT }, () => new edgeInfo())
+  // The edges at each segment break, number by number since all of them are read and written in each picture.
+  /** The two ends of each edge as they lie in the vertex buffer */
+  readonly m_edgeVertices = new Float32Array(MAX_TRACK_EDGE_COUNT * 2 * VERTEX)
+  /** time each edge was created. */
+  readonly m_edgeTimeAdded = new Float64Array(MAX_TRACK_EDGE_COUNT)
+  /** current alpha value for each edge */
+  readonly m_edgeAlpha = new Float64Array(MAX_TRACK_EDGE_COUNT)
   /** location of last edge center */
   private readonly m_lastAnchor = new Vector3(0, 1, 2.25)
   /** points at oldest edge on track */
@@ -158,16 +155,20 @@ export class TerrainTracksRenderObjClass extends RenderObjClass {
     vDir.Normalize()
     Vector3.Cross_Product(vDir, vZ, vX)
 
-    const topEdge = this.m_edges[this.m_topIndex]!
+    const vertices = this.m_edgeVertices
     const v = this.m_totalEdgesAdded & 1 ? 0 : 1 // every other edge has different set of UV's
     for (let i = 0; i < 2; i++) {
       // calculate left and right end point
       const half = (i ? 0.5 : -0.5) * this.m_width
-      topEdge.endPointPos[i]!.Set(vPos.X + half * vX.X, vPos.Y + half * vX.Y, vPos.Z + half * vX.Z + 0.2 * MAP_XY_FACTOR) // raise above terrain slightly
-      topEdge.endPointUV[i]!.Set(i, v)
+      const o = (this.m_topIndex * 2 + i) * VERTEX
+      vertices[o] = vPos.X + half * vX.X
+      vertices[o + 1] = vPos.Y + half * vX.Y
+      vertices[o + 2] = vPos.Z + half * vX.Z + 0.2 * MAP_XY_FACTOR // raise above terrain slightly
+      vertices[o + 4] = i
+      vertices[o + 5] = v
     }
-    topEdge.timeAdded = WW3D.Get_Sync_Time()
-    topEdge.alpha = alpha
+    this.m_edgeTimeAdded[this.m_topIndex] = WW3D.Get_Sync_Time()
+    this.m_edgeAlpha[this.m_topIndex] = alpha
     this.m_lastAnchor.set(vPos)
     this.m_activeEdgeCount++
     this.m_totalEdgesAdded++
@@ -191,7 +192,7 @@ export class TerrainTracksRenderObjClass extends RenderObjClass {
         // not far enough from anchor to add track
         // since this is a  cap, we'll force the previous segment to transparent
         const lastAddedEdge = this.m_topIndex - 1
-        this.m_edges[lastAddedEdge < 0 ? G.TheTerrainTracksRenderObjClassSystem!.m_maxTankTrackEdges - 1 : lastAddedEdge]!.alpha = 0
+        this.m_edgeAlpha[lastAddedEdge < 0 ? G.TheTerrainTracksRenderObjClassSystem!.m_maxTankTrackEdges - 1 : lastAddedEdge] = 0
       } else this.addEdge(0) // fully transparent at cap.
     }
     this.m_haveCap = true
@@ -241,8 +242,6 @@ function computeTrackSpacing(renderObj: RenderObjClass): number {
   Vector3.Subtract(vPos, vX, vDir)
   return vDir.Length() + DEFAULT_TRACK_WIDTH // add width of each track
 }
-
-const VERTEX = 6
 
 /** System for drawing, updating, and re-using tread mark render objects. */
 export class TerrainTracksRenderObjClassSystem {
@@ -393,9 +392,8 @@ export class TerrainTracksRenderObjClassSystem {
 
       for (let i = 0, index = mod.m_bottomIndex; i < mod.m_activeEdgeCount; i++, index++) {
         if (index >= this.m_maxTankTrackEdges) index = 0
-        const edge = mod.m_edges[index]!
-        const iDiff = Math.max(1 - (iTime - edge.timeAdded) / this.m_maxTankTrackFadeDelay, 0)
-        if (edge.alpha > 0) edge.alpha = iDiff
+        const iDiff = Math.max(1 - (iTime - mod.m_edgeTimeAdded[index]!) / this.m_maxTankTrackFadeDelay, 0)
+        if (mod.m_edgeAlpha[index]! > 0) mod.m_edgeAlpha[index] = iDiff
         if (iDiff === 0) {
           // this edge was invisible, we can remove it
           mod.m_bottomIndex++
@@ -447,24 +445,23 @@ export class TerrainTracksRenderObjClassSystem {
     let o = offset >> 2
     for (let mod = this.m_usedModules; mod; mod = mod.m_nextSystem) {
       if (mod.m_activeEdgeCount < 2 || !mod.Is_Really_Visible()) continue
+      const { m_edgeAlpha, m_edgeVertices } = mod
       for (let i = 0, index = mod.m_bottomIndex; i < mod.m_activeEdgeCount; i++, index++) {
         if (index >= this.m_maxTankTrackEdges) index = 0
-        const edge = mod.m_edges[index]!
 
         // we're getting close to the limit on the number of track pieces allowed so force it to fade out.
         let distanceFade = 1
         if (mod.m_activeEdgeCount - 1 - i >= this.m_maxTankTrackOpaqueEdges) distanceFade = 1 - (mod.m_activeEdgeCount - i - this.m_maxTankTrackOpaqueEdges) / numFadedEdges
-        distanceFade *= edge.alpha // adjust fade with distance from start of track
+        distanceFade *= m_edgeAlpha[index]! // adjust fade with distance from start of track
         const color = diffuseLight | (Math.trunc(distanceFade * 255) << 24)
 
-        for (let k = 0; k < 2; k++, o += VERTEX) {
-          const pos = edge.endPointPos[k]!, uv = edge.endPointUV[k]!
-          f32[o] = pos.X
-          f32[o + 1] = pos.Y
-          f32[o + 2] = pos.Z
+        for (let from = index * 2 * VERTEX, end = o + 2 * VERTEX; o < end; o += VERTEX, from += VERTEX) {
+          f32[o] = m_edgeVertices[from]!
+          f32[o + 1] = m_edgeVertices[from + 1]!
+          f32[o + 2] = m_edgeVertices[from + 2]!
           u32[o + 3] = color
-          f32[o + 4] = uv.X
-          f32[o + 5] = uv.Y
+          f32[o + 4] = m_edgeVertices[from + 4]!
+          f32[o + 5] = m_edgeVertices[from + 5]!
         }
       }
     }

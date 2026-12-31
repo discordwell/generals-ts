@@ -29,7 +29,7 @@
 // Left out: shadows of the terrain (DO_TERRAIN_SHADOW_VOLUMES), of ShdMeshClass, which the game does not load, and what only debug builds draw and count.
 
 import {
-  AABoxClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
+  AABoxClass, Animatable3DObjClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
   D3DCMP_LESSEQUAL, D3DCMP_NOTEQUAL, D3DCULL_CCW, D3DCULL_CW, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE,
   D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE,
   D3DRS_DESTBLEND, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_SHADEMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE, D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK,
@@ -656,35 +656,63 @@ const pvVertices = new D3DPOINTER()
 const pvIndices = new D3DPOINTER()
 const identity = new Matrix4x4(true)
 
-const lightRay = new Vector3()
+/** x, y and z of eight corners */
+const Corners = new Float32Array(24)
 
 /**
- * project each box corner to base of object to determine rough extent of shadow: the first four are the top of the box, the others where their shadows meet the ground.
+ * project each box corner to base of object to determine rough extent of shadow: the first four of Corners are the top of the box, the others where their shadows meet the ground.
  * The result is the maximum required extrusion length.
  */
-function projectBoxCorners(box: AABoxClass, lightPos: Vector3, floorZ: Real, Corners: readonly Vector3[]): Real {
+function projectBoxCorners({ Center, Extent }: AABoxClass, lightPos: Vector3, floorZ: Real): Real {
   // Get vertices of top of bounding box
-  Vector3.Add(box.Center, box.Extent, Corners[0]!) // top right corner
-  Corners[1]!.set(Corners[0]!)
-  Corners[1]!.X = fround(Corners[1]!.X - fround(2 * box.Extent.X)) // top left corner
-  Corners[2]!.set(Corners[1]!)
-  Corners[2]!.Y = fround(Corners[2]!.Y - fround(2 * box.Extent.Y)) // bottom left corner
-  Corners[3]!.set(Corners[2]!)
-  Corners[3]!.X = fround(Corners[3]!.X + fround(2 * box.Extent.X)) // bottom right corner
+  const right = fround(Center.X + Extent.X), left = fround(right - fround(2 * Extent.X))
+  const top = fround(Center.Y + Extent.Y), bottom = fround(top - fround(2 * Extent.Y))
+  Corners[0] = right
+  Corners[3] = Corners[6] = left
+  Corners[9] = left + fround(2 * Extent.X)
+  Corners[1] = Corners[4] = top
+  Corners[7] = Corners[10] = bottom
+  Corners[2] = Corners[5] = Corners[8] = Corners[11] = Center.Z + Extent.Z
 
   // Project top volume corners onto ground plane
+  const { X: lightX, Y: lightY, Z: lightZ } = lightPos
   let vectorScaleMax = 0
-  for (let i = 0; i < 4; i++) {
-    const corner = Corners[i]!
-    Vector3.Subtract(corner, lightPos, lightRay) // vector light to corner
-    const length = fround(1 / lightRay.Length())
-    lightRay.timesEquals(length)
-    const vectorScale = Math.abs(fround(fround(corner.Z - floorZ) / lightRay.Z)) // length of vector from top corner to ground.
-    Corners[i + 4]!.Set(fround(corner.X + fround(lightRay.X * vectorScale)), fround(corner.Y + fround(lightRay.Y * vectorScale)), fround(corner.Z + fround(lightRay.Z * vectorScale)))
+  for (let i = 0; i < 12; i += 3) {
+    const x = Corners[i]!, y = Corners[i + 1]!, z = Corners[i + 2]!
+    // vector light to corner
+    let rayX = fround(x - lightX), rayY = fround(y - lightY), rayZ = fround(z - lightZ)
+    const length = fround(1 / fround(Math.sqrt(fround(fround(fround(rayX * rayX) + fround(rayY * rayY)) + fround(rayZ * rayZ)))))
+    rayX = fround(rayX * length)
+    rayY = fround(rayY * length)
+    rayZ = fround(rayZ * length)
+    const vectorScale = Math.abs(fround(fround(z - floorZ) / rayZ)) // length of vector from top corner to ground.
+    Corners[i + 12] = x + fround(rayX * vectorScale)
+    Corners[i + 13] = y + fround(rayY * vectorScale)
+    Corners[i + 14] = z + fround(rayZ * vectorScale)
     const extrusion = fround(vectorScale * length)
     if (i === 0 || extrusion > vectorScaleMax) vectorScaleMax = extrusion // keep track of maximum required extrusion length.
   }
   return vectorScaleMax
+}
+/** The box around Corners. */
+function boxAroundCorners(box: AABoxClass): void {
+  let minX = Corners[0]!, minY = Corners[1]!, minZ = Corners[2]!, maxX = minX, maxY = minY, maxZ = minZ
+  for (let i = 3; i < 24; i += 3) {
+    const x = Corners[i]!, y = Corners[i + 1]!, z = Corners[i + 2]!
+    if (x < minX) minX = x
+    if (y < minY) minY = y
+    if (z < minZ) minZ = z
+    if (x > maxX) maxX = x
+    if (y > maxY) maxY = y
+    if (z > maxZ) maxZ = z
+  }
+  const { Center, Extent } = box
+  Center.X = fround(fround(maxX + minX) * 0.5)
+  Center.Y = fround(fround(maxY + minY) * 0.5)
+  Center.Z = fround(fround(maxZ + minZ) * 0.5)
+  Extent.X = fround(fround(maxX - minX) * 0.5)
+  Extent.Y = fround(fround(maxY - minY) * 0.5)
+  Extent.Z = fround(fround(maxZ - minZ) * 0.5)
 }
 
 // of Update, updateVolumes and updateMeshVolume
@@ -693,7 +721,6 @@ const meshPos = new Vector3()
 const aaBox = new AABoxClass()
 const sphere = new SphereClass()
 const box = new AABoxClass()
-const Corners = Array.from({ length: 8 }, () => new Vector3())
 const lightPosWorld = new Vector3()
 const lightPosObject = new Vector3()
 const objectCenter = new Vector3()
@@ -802,13 +829,13 @@ export class W3DVolumetricShadow extends Shadow {
     const result = new CastResultStruct()
     const raytest = new RayCollisionTestClass(new LineSegClass(), result)
     // vertices of top of bounding box since they will generate the longest shadow
-    projectBoxCorners(this.m_robj!.Get_Bounding_Box(), light, objPos.Z, Corners)
+    projectBoxCorners(this.m_robj!.Get_Bounding_Box(), light, objPos.Z)
 
     // find the corner that causes the longest shadow projection
     // and clamp light position to make sure it falls on even ground about
     // the same height as the object's base.
     for (let i = 0; i < 4; i++) {
-      const corner = Corners[i]!
+      const corner = new Vector3(Corners[3 * i]!, Corners[3 * i + 1]!, Corners[3 * i + 2]!)
       // Cast ray from top volume corners onto ground plane
       const lightRay = corner.minus(light) // vector light to corner
       lightRay.Normalize()
@@ -935,7 +962,8 @@ export class W3DVolumetricShadow extends Shadow {
 
       // this unit is above ground, extend shadow volume to reach lowest point on the terrain plus extra bit to make
       // sure shadow goes under ground.
-      this.updateVolumes(m_pDev, fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER))
+      const zoffset = fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER)
+      if (this.isInFrustum(zoffset)) this.updateVolumes(m_pDev, zoffset)
     } else {
       // normal object that is not floating above ground so we don't need to extend the shadow lower than the object's
       // base since it should be sitting directly at ground level.
@@ -945,8 +973,31 @@ export class W3DVolumetricShadow extends Shadow {
       // immobile objects because finding an optimal extrusion length is expensive.
       if (!this.m_extraExtrusionPadding) this.updateOptimalExtrusionPadding()
 
-      this.updateVolumes(m_pDev, this.m_extraExtrusionPadding)
+      if (this.isInFrustum(this.m_extraExtrusionPadding)) this.updateVolumes(m_pDev, this.m_extraExtrusionPadding)
     }
+  }
+  /**
+   * Whether the shadow can reach into the camera's view itself, which is much less than the box around it. updateVolumes asks this too, but for each mesh. A box twice as large as the object holds
+   * all of its meshes, however they turn.
+   */
+  private isInFrustum(zoffset: Real): Bool {
+    const robj = this.m_robj!
+    if (robj.Is_Really_Visible()) return true
+    getClampedLightPos(0, this.m_shadowLengthScale, lightPosWorld)
+    const { Center, Radius } = robj.Get_Bounding_Sphere()
+    aaBox.Center.set(Center)
+    aaBox.Extent.Set(2 * Radius, 2 * Radius, 2 * Radius)
+    projectBoxCorners(aaBox, lightPosWorld, fround(pos.Z - zoffset))
+    boxAroundCorners(aaBox)
+    if (CollisionMath.Overlap_Test_FrustumClass_AABoxClass(W3DShadowFile.shadowCameraFrustum!, aaBox) !== CollisionMath_OverlapType.OUTSIDE) return true
+    if (robj instanceof Animatable3DObjClass) {
+      for (let j = 0; j < this.m_geometry!.getMeshCount(); j++) {
+        if (!this.Peek_Mesh(j)?.Is_Not_Hidden_At_All()) continue
+        robj.Progress_Unseen()
+        break
+      }
+    }
+    return false
   }
   /** `pos` is within the reach of what can be seen. */
   private canBeVisible(extent: Real): Bool {
@@ -964,13 +1015,15 @@ export class W3DVolumetricShadow extends Shadow {
     const floorZ = fround(this.m_robj!.Get_Position(pos).Z - zoffset)
 
     for (let i = 0; i < MAX_SHADOW_LIGHTS; i++) {
+      // get the light
+      getClampedLightPos(i, this.m_shadowLengthScale, lightPosWorld)
       for (let j = 0; j < this.m_geometry!.getMeshCount(); j++) {
         const mesh = this.Peek_Mesh(j)
         if (!mesh?.Is_Not_Hidden_At_All()) continue
 
         /** @todo: Getting the transform of the mesh may be forcing a full hierarchy evaluation. Expensive for off-screen models... do we really need this? */
         const meshXform = mesh.Get_Transform()
-        this.updateMeshVolume(j, i, meshXform, mesh.Get_Bounding_Box(), floorZ)
+        this.updateMeshVolume(j, i, meshXform, mesh, floorZ)
         // update visibility if not set yet
         const volume = this.m_shadowVolume[i]![j]
         if (!volume) continue
@@ -1004,22 +1057,17 @@ export class W3DVolumetricShadow extends Shadow {
    * update shadow volume of this mesh.
    * floorZ is the assumed ground height below the model.  The code will try to extrude shadows just long enough to hit this point in order to reduce fill rate usage.
    */
-  private updateMeshVolume(meshIndex: Int, lightIndex: Int, meshXform: Matrix3D, meshBox: AABoxClass, floorZ: Real): void {
+  private updateMeshVolume(meshIndex: Int, lightIndex: Int, meshXform: Matrix3D, mesh: MeshClass, floorZ: Real): void {
     // Figuring out if mesh has rotated is cheaper (no normalization) than figuring out if light angle has changed.
     // So we divide the 2 tests.  Also, our light (sun) almost never moves so no second test needed at all.
     let isLightMoving = false // flag if light has moved since last update.
 
-    objectToWorld.Row.set(meshXform.Row)
-    objectToWorld.Row[15] = 1
     const prevXForm = this.m_objectXformHistory[lightIndex]![meshIndex]!
     const lightPosHistory = this.m_lightPosHistory[lightIndex]![meshIndex]!
 
     // When dealing with infinite light sources, we can assume that the shadow doesn't
     // change much based on object position.  Only the orientation to light matters.
-    const isMeshRotating = rowTurned(prevXForm.Row, objectToWorld.Row, 0) || rowTurned(prevXForm.Row, objectToWorld.Row, 4) || rowTurned(prevXForm.Row, objectToWorld.Row, 8)
-
-    // get the light
-    getClampedLightPos(lightIndex, this.m_shadowLengthScale, lightPosWorld)
+    const isMeshRotating = rowTurned(prevXForm.Row, meshXform.Row, 0) || rowTurned(prevXForm.Row, meshXform.Row, 4) || rowTurned(prevXForm.Row, meshXform.Row, 8)
 
     // get the object
     meshXform.Get_Translation(objectCenter) // current mesh position
@@ -1052,9 +1100,9 @@ export class W3DVolumetricShadow extends Shadow {
     // Updating shadow volumes is expensive, so verify that this volume is even visible.
 
     // Generate bounding box around shadow volume by extruding AABB corners
-    const vectorScaleMax = projectBoxCorners(meshBox, lightPosWorld, floorZ, Corners)
+    const vectorScaleMax = projectBoxCorners(mesh.Get_Bounding_Box(), lightPosWorld, floorZ)
 
-    box.Init_Vector3_int(Corners, 8) // generate a new bounding box
+    boxAroundCorners(box) // generate a new bounding box
     sphere.Init(box.Center, box.Extent.Length()) // generate object space bounding sphere containing box.
 
     const { OUTSIDE, OVERLAPPED } = CollisionMath_OverlapType
@@ -1068,6 +1116,8 @@ export class W3DVolumetricShadow extends Shadow {
       // care only about the rotation of components for the coordinate
       // system change, not the translations
       //
+      for (let k = 0; k < 12; k++) objectToWorld.Row[k] = meshXform.Row[k]!
+      objectToWorld.Row[15] = 1
       Matrix4x4.Inverse(worldToObject, null, objectToWorld)
 
       // find out light position in object space
