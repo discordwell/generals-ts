@@ -119,7 +119,7 @@ export class StatsCollector {
     this.collectUnitCountStats()
 
     if (this.m_isScrolling) {
-      this.m_scrollTime = (this.m_scrollTime + G.TheGameLogic!.getFrame() - this.m_scrollBeginTime) >>> 0
+      this.m_scrollTime = (this.m_scrollTime + (G.TheGameLogic!.getFrame() - this.m_scrollBeginTime)) >>> 0
       this.m_scrollBeginTime = G.TheGameLogic!.getFrame()
     }
 
@@ -142,7 +142,7 @@ export class StatsCollector {
     const f = fopen(this.m_statsFileName, 'a')
     if (!f) return
 
-    this.m_timeCount = (this.m_timeCount + Math.floor(((G.TheGameLogic!.getFrame() - this.m_lastUpdate) >>> 0) / LOGICFRAMES_PER_SECOND)) | 0
+    this.m_timeCount = (this.m_timeCount + Math.trunc(((G.TheGameLogic!.getFrame() - this.m_lastUpdate) >>> 0) / LOGICFRAMES_PER_SECOND)) | 0
     this.writeStatInfo()
     fputs('---------------------------------------------------\n', f)
 
@@ -179,7 +179,7 @@ export class StatsCollector {
 
     this.m_isScrolling = false
 
-    this.m_scrollTime = (this.m_scrollTime + G.TheGameLogic!.getFrame() - this.m_scrollBeginTime) >>> 0
+    this.m_scrollTime = (this.m_scrollTime + (G.TheGameLogic!.getFrame() - this.m_scrollBeginTime)) >>> 0
   }
 
   zeroOutStats(): void {
@@ -241,7 +241,7 @@ export class StatsCollector {
 
     fputs(row(
       this.m_timeCount, this.m_buildCommands, this.m_moveCommands, this.m_attackCommands,
-      this.m_scrollMapCommands, Math.floor(this.m_scrollTime / LOGICFRAMES_PER_SECOND), /*other commands*/ 0, m.countMoney(),
+      this.m_scrollMapCommands, Math.trunc(this.m_scrollTime / LOGICFRAMES_PER_SECOND), /*other commands*/ 0, m.countMoney(),
       this.m_playerUnits, this.m_AIUnits,
     ), f)
 
