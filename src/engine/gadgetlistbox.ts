@@ -26,9 +26,9 @@ import {
   GadgetSliderGetEnabledColor, GadgetSliderGetEnabledSelectedThumbBorderColor, GadgetSliderGetEnabledSelectedThumbColor, GadgetSliderGetHiliteBorderColor, GadgetSliderGetHiliteColor,
   GadgetSliderGetHiliteSelectedThumbBorderColor, GadgetSliderGetHiliteSelectedThumbColor, GadgetSliderSetDisabledBorderColor, GadgetSliderSetDisabledColor, GadgetSliderSetEnabledBorderColor,
   GadgetSliderSetEnabledColor, GadgetSliderSetHiliteBorderColor, GadgetSliderSetHiliteColor, type GameFont, type GameWindow, GameWindowMessage, GP_DONT_UPDATE, GWS_COMBO_BOX, GWS_MOUSE_TRACK, GWS_PUSH_BUTTON,
-  GWS_SCROLL_LISTBOX, GWS_VERT_SLIDER, ICoord2D, type Image, KEY_STATE_DOWN, KEY_STATE_UP, Keyboard_MAX_KEY_STATES, KeyDefType, LISTBOX_IMAGE, LISTBOX_TEXT, type Ref, ref, TEXT_WIDTH_OFFSET, toInt,
-  TOTAL_OUTLINE_HEIGHT, WIN_STATE_HILITED, WIN_STATUS_ACTIVE, WIN_STATUS_BORDER, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE, type WindowMsgData,
-  WindowMsgHandledType, WinInstanceData,
+  GWS_SCROLL_LISTBOX, GWS_VERT_SLIDER, ICoord2D, type Image, KEY_STATE_DOWN, KEY_STATE_UP, Keyboard_MAX_KEY_STATES, KeyDefType, LISTBOX_IMAGE, LISTBOX_TEXT, type Ref, ref, TEXT_WIDTH_OFFSET, TOTAL_OUTLINE_HEIGHT,
+  WIN_STATE_HILITED, WIN_STATUS_ACTIVE, WIN_STATUS_BORDER, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE, type WindowMsgData, WindowMsgHandledType,
+  WinInstanceData,
 } from './all.ts'
 
 const { fround } = Math
@@ -1053,7 +1053,7 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
           list.slider.winGetSize(sliderSizeX, sliderSizeY)
           totalWidth -= sliderSizeX.value
         }
-        for (let i = 0; i < list.columns; i++) list.columnWidth[i] = toInt((list.columnWidthPercentage[i]! * totalWidth) / 100)
+        for (let i = 0; i < list.columns; i++) list.columnWidth[i] = ((list.columnWidthPercentage[i]! * totalWidth) / 100) | 0
       }
       // reset the total height
       computeTotalHeight(window)

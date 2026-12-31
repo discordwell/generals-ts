@@ -1417,7 +1417,7 @@ export abstract class GameWindowManager extends SubsystemInterface {
         listboxData.slider.winGetSize(sliderSizeX, ref(0))
         totalWidth -= sliderSizeX.value + 2
       }
-      for (let i = 0; i < listboxData.columns; i++) listboxData.columnWidth[i] = toInt((listboxData.columnWidthPercentage[i]! * totalWidth) / 100)
+      for (let i = 0; i < listboxData.columns; i++) listboxData.columnWidth[i] = ((listboxData.columnWidthPercentage[i]! * totalWidth) / 100) | 0
     }
     // assign the default images/colors
     this.assignDefaultGadgetLook(listbox, defaultFont, defaultVisual)
