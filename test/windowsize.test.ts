@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DisplayStringDummy, G, GameFont, InGameUI_MilitarySubtitleData, NameKeyGenerator, ref } from '../src/engine/all.ts'
+import { changeSize } from '../src/browser/page/size.ts'
+
+const fontOf = (nameString: string, pointSize: number, bold: boolean): GameFont => Object.assign(new GameFont(), { nameString, pointSize, bold, height: pointSize })
+
+/** A letter is as wide as its font is high. */
+class Line extends DisplayStringDummy {
+  override getSize(width: ReturnType<typeof ref<number>> | null, height: ReturnType<typeof ref<number>> | null): void {
+    if (width) width.value = this.getTextLength() * this.getFont()!.pointSize
+    if (height) height.value = this.getFont()!.pointSize
+  }
+}
+
+/** A game of 800x600 whose control bar can be seen or not, with a caption of two lines. */
+function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; bar: { isHidden: boolean } } {
+  let size = [800, 600]
+  const bar = { isHidden: isBarHidden }
+  const nothing = (): void => {}
+  const window = { winIsHidden: () => bar.isHidden, winHide: (hide: boolean) => void (bar.isHidden = hide) }
+  const TheNameKeyGenerator = new NameKeyGenerator()
+  TheNameKeyGenerator.init()
+  // What a change of the size asks of the engine.
+  Object.assign(G, {
+    TheNameKeyGenerator,
+    TheWritableGlobalData: {},
+    TheDisplay: { getWidth: () => size[0], getHeight: () => size[1], isMoviePlaying: () => false, getBitDepth: () => 32, getWindowed: () => true, setDisplayMode: (x: number, y: number) => ((size = [x, y]), true) },
+    TheGameLogic: { isLoadingMap: () => false, isInGame: () => true, isInShellGame: () => false, isInReplayGame: () => false },
+    TheGameEngine: { isWaiting: () => false },
+    TheGlobalLanguageData: { adjustFontSize: (points: number) => (points * size[0]!) / 800 },
+    TheHeaderTemplateManager: { headerNotifyResolutionChange: nothing },
+    TheMouse: { mouseNotifyResolutionChange: nothing, setMouseLimits: nothing },
+    TheTacticalView: { m_heightAboveGround: 100, m_maxHeightAboveGround: 300, limitHeight: nothing, setHeight: nothing },
+    ThePlayerList: { getLocalPlayer: () => null },
+    TheWindowManager: { winGetWindowFromId: (_window: unknown, id: number) => (id === TheNameKeyGenerator.nameToKey('ControlBar.wnd:ControlBarParent') ? window : null), winGetWindowList: () => null, winFindFont: fontOf },
+    TheControlBar: { setControlBarSchemeByPlayer: () => void (bar.isHidden = false), initSpecialPowershortcutBar: nothing, hideSpecialPowerShortcut: nothing, hidePurchaseScience: nothing, markUIDirty: nothing },
+  })
+
+  const caption = new InGameUI_MilitarySubtitleData()
+  caption.position.x = caption.blockPos.x = 10
+  caption.position.y = 300
+  caption.currentDisplayString = 1
+  for (const [i, text] of ['first', 'two'].entries()) {
+    const line = (caption.displayStrings[i] = new Line())
+    line.setFont(fontOf('Courier', 12, false))
+    line.setText(text)
+  }
+  caption.displayStrings[0]!.m_next = caption.displayStrings[1]!
+  Object.assign(G, { TheDisplayStringManager: { m_stringList: caption.displayStrings[0] }, TheInGameUI: { m_militarySubtitle: caption, recreateControlBar: nothing } })
+  return { caption, bar }
+}
+
+test('a window of another size leaves the control bar out of a scene that has none', () => {
+  for (const isHidden of [true, false]) {
+    const { bar } = start(isHidden)
+    assert.equal(changeSize(1600, 900), true)
+    assert.equal(bar.isHidden, isHidden)
+  }
+})
+
+test('a caption keeps its place and its share of the picture, with the block behind its last letter', () => {
+  const { caption } = start(true)
+  changeSize(1600, 900)
+  assert.deepEqual([caption.position.x, caption.position.y], [20, 450])
+  assert.deepEqual(caption.displayStrings.slice(0, 2).map(line => line!.getFont()!.pointSize), [24, 24])
+  assert.deepEqual([caption.blockPos.x, caption.blockPos.y], [20 + 3 * 24, 450 + 24])
+})

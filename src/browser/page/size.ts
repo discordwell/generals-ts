@@ -1,7 +1,7 @@
 // The window of the browser has another size. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
-import { G, type GameWindow, InGameUIFile, ref } from '../../engine/all.ts'
+import { G, type GameWindow, HideControlBar, InGameUIFile, NAMEKEY, ref } from '../../engine/all.ts'
 import { limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
@@ -11,6 +11,8 @@ export function changeSize(width: number, height: number): boolean {
   if (before.width === width && before.height === height) return true
   if (G.TheGameLogic!.isLoadingMap() || TheDisplay.isMoviePlaying() || G.TheGameEngine!.isWaiting()) return false
 
+  // A scene of a film, for one, has no control bar.
+  const isBarHidden = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ControlBarParent'))?.winIsHidden() ?? false
   const fontScale = G.TheGlobalLanguageData!.adjustFontSize(1000)
   if (!TheDisplay.setDisplayMode(width, height, TheDisplay.getBitDepth(), TheDisplay.getWindowed())) return true
   G.TheWritableGlobalData!.m_xResolution = width
@@ -18,7 +20,9 @@ export function changeSize(width: number, height: number): boolean {
   G.TheHeaderTemplateManager!.headerNotifyResolutionChange()
   G.TheMouse!.mouseNotifyResolutionChange()
   G.TheMouse!.setMouseLimits()
-  scaleWindows(width / before.width, height / before.height, G.TheGlobalLanguageData!.adjustFontSize(1000) / fontScale)
+  const newFontScale = G.TheGlobalLanguageData!.adjustFontSize(1000) / fontScale
+  scaleTexts(width / before.width, height / before.height, newFontScale)
+  scaleWindows(width / before.width, height / before.height, newFontScale)
 
   limitCamera()
   G.TheInGameUI!.recreateControlBar()
@@ -26,10 +30,31 @@ export function changeSize(width: number, height: number): boolean {
     const player = G.ThePlayerList!.getLocalPlayer()
     G.TheControlBar!.setControlBarSchemeByPlayer(player)
     G.TheControlBar!.initSpecialPowershortcutBar(player)
+    if (isBarHidden) HideControlBar()
     G.TheControlBar!.markUIDirty()
     InGameUIFile.lastMoney = -1 // It is only written when it has changed.
   }
   return true
+}
+
+/** Messages, captions, clocks and all else that is written. A text keeps the polygons that it was drawn with, and they were laid out for the pixels of before. */
+function scaleTexts(x: number, y: number, font: number): void {
+  for (let string = G.TheDisplayStringManager!.m_stringList; string; string = string.next()) {
+    const old = string.getFont()
+    if (old) string.setFont(G.TheWindowManager!.winFindFont(old.nameString, Math.round(old.pointSize * font), old.bold))
+    string.notifyTextChanged()
+  }
+  const caption = G.TheInGameUI!.m_militarySubtitle
+  if (!caption) return
+  caption.position.x = Math.round(caption.position.x * x)
+  caption.position.y = Math.round(caption.position.y * y)
+  const [width, height] = [ref(0), ref(0)]
+  caption.blockPos.y = caption.position.y
+  for (let line = 0; line <= caption.currentDisplayString; line++) {
+    caption.blockPos.y += height.value
+    caption.displayStrings[line]?.getSize(width, height)
+  }
+  caption.blockPos.x = caption.position.x + width.value
 }
 
 function scaleWindows(x: number, y: number, font: number): void {
