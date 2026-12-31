@@ -1077,7 +1077,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   }
 
   /** An area selection has occurred, finish graphical "hint". */
-  endAreaSelectHint(msg: GameMessage): void { this.m_isDragSelecting = false }
+  endAreaSelectHint(msg: GameMessage | null): void { this.m_isDragSelecting = false }
 
   /** A move command has occurred, start graphical "hint". */
   createMoveHint(msg: GameMessage): void {

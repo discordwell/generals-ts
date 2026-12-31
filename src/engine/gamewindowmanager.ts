@@ -46,6 +46,8 @@ export class GameWindowManager extends SubsystemInterface {
   m_cursorBitmap: Image | null = null
   m_captureFlags: number = 0
   constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
+  /** Of the reference: true for the one that a run without a screen has. */
+  isDummy(): boolean { return false }
   override destroy(): void { return untranslated('GameWindowManager::~GameWindowManager') }
   override init(): void { return untranslated('GameWindowManager::init') }
   override reset(): void { return untranslated('GameWindowManager::reset') }
@@ -109,7 +111,7 @@ export class GameWindowManager extends SubsystemInterface {
   winPrevTab(window: GameWindow | null): void { return untranslated('GameWindowManager::winPrevTab') }
   registerTabList(tabList: (GameWindow | null)[]): void { return untranslated('GameWindowManager::registerTabList') }
   clearTabList(): void { return untranslated('GameWindowManager::clearTabList') }
-  winProcessMouseEvent(msg: GameWindowMessage, mousePos: ICoord2D | null, data: void | null): WinInputReturnCode { return untranslated('GameWindowManager::winProcessMouseEvent') }
+  winProcessMouseEvent(msg: GameWindowMessage, mousePos: ICoord2D | null, data: unknown): WinInputReturnCode { return untranslated('GameWindowManager::winProcessMouseEvent') }
   winProcessKey(key: number, state: number): WinInputReturnCode { return untranslated('GameWindowManager::winProcessKey') }
   winGetFocus(): GameWindow | null { return untranslated('GameWindowManager::winGetFocus') }
   winSetFocus(window: GameWindow | null): number { return untranslated('GameWindowManager::winSetFocus') }

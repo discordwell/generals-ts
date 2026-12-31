@@ -16,9 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/HeaderTemplate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: HeaderTemplate.h and HeaderTemplate.cpp. Left out: HeaderTemplate9x.ini for Windows 95, 98 and ME.
 
-import { type FieldParse, GameFont, untranslated } from './all.ts'
+import { type FieldParse, G, type GameFont, GetRegistryLanguage, INI, INILoadType, theTypeTable } from './all.ts'
 
 export class HeaderTemplate {
   m_font: GameFont | null = null
@@ -26,22 +26,76 @@ export class HeaderTemplate {
   m_fontName: string = ''
   m_point: number = 0
   m_bold: boolean = false
-  constructor() {  }
-  destroy(): void { return untranslated('HeaderTemplate::~HeaderTemplate') }
+  destroy(): void {}
 }
 
 export class HeaderTemplateManager {
-  static m_headerFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  m_headerTemplateList: (HeaderTemplate | null)[] = []
-  constructor() {  }
-  destroy(): void { return untranslated('HeaderTemplateManager::~HeaderTemplateManager') }
-  init(): void { return untranslated('HeaderTemplateManager::init') }
-  getFieldParse(): FieldParse | null { return untranslated('HeaderTemplateManager::getFieldParse') }
-  findHeaderTemplate(name: string): HeaderTemplate | null { return untranslated('HeaderTemplateManager::findHeaderTemplate') }
-  newHeaderTemplate(name: string): HeaderTemplate | null { return untranslated('HeaderTemplateManager::newHeaderTemplate') }
-  getFontFromTemplate(name: string): GameFont | null { return untranslated('HeaderTemplateManager::getFontFromTemplate') }
-  getFirstHeader(): HeaderTemplate | null { return untranslated('HeaderTemplateManager::getFirstHeader') }
-  getNextHeader(ht: HeaderTemplate | null): HeaderTemplate | null { return untranslated('HeaderTemplateManager::getNextHeader') }
-  headerNotifyResolutionChange(): void { return untranslated('HeaderTemplateManager::headerNotifyResolutionChange') }
-  populateGameFonts(): void { return untranslated('HeaderTemplateManager::populateGameFonts') }
+  static readonly m_headerFieldParseTable: readonly FieldParse<HeaderTemplate>[] = [
+    ['Font', INI.parseQuotedAsciiString, null, 'm_fontName'],
+    ['Point', INI.parseInt, null, 'm_point'],
+    ['Bold', INI.parseBool, null, 'm_bold'],
+    [null, null, null, 0],
+  ]
+  m_headerTemplateList: HeaderTemplate[] = []
+  destroy(): void {
+    for (const hTemplate of this.m_headerTemplateList) {
+      hTemplate.m_font = null
+      hTemplate.destroy()
+    }
+    this.m_headerTemplateList.length = 0
+  }
+  init(): void {
+    const ini = new INI()
+    const fname = `Data\\${GetRegistryLanguage()}\\HeaderTemplate.ini`
+    ini.load(fname, INILoadType.INI_LOAD_OVERWRITE, null)
+    this.populateGameFonts()
+  }
+  getFieldParse(): readonly FieldParse<HeaderTemplate>[] { return HeaderTemplateManager.m_headerFieldParseTable }
+  findHeaderTemplate(name: string): HeaderTemplate | null {
+    for (const hTemplate of this.m_headerTemplateList) if (hTemplate.m_name === name) return hTemplate
+    return null
+  }
+  newHeaderTemplate(name: string): HeaderTemplate {
+    const newHTemplate = new HeaderTemplate()
+
+    newHTemplate.m_name = name
+    this.m_headerTemplateList.unshift(newHTemplate)
+    return newHTemplate
+  }
+  getFontFromTemplate(name: string): GameFont | null {
+    const ht = this.findHeaderTemplate(name)
+    if (!ht) return null
+
+    return ht.m_font
+  }
+  getFirstHeader(): HeaderTemplate | null { return this.m_headerTemplateList[0] ?? null }
+  getNextHeader(ht: HeaderTemplate | null): HeaderTemplate | null {
+    const it = ht === null ? -1 : this.m_headerTemplateList.indexOf(ht)
+    return it === -1 ? null : this.m_headerTemplateList[it + 1] ?? null
+  }
+  headerNotifyResolutionChange(): void { this.populateGameFonts() }
+  populateGameFonts(): void {
+    for (const hTemplate of this.m_headerTemplateList) {
+      const pointSize = G.TheGlobalLanguageData!.adjustFontSize(hTemplate.m_point)
+      const font = G.TheFontLibrary!.getFont(hTemplate.m_fontName, pointSize, hTemplate.m_bold)
+
+      hTemplate.m_font = font
+    }
+  }
 }
+
+/** INI::parseHeaderTemplateDefinition */
+export function parseHeaderTemplateDefinition(ini: INI): void {
+  // read the name
+  const name = ini.getNextToken()
+
+  // find existing item if present
+  let hTemplate = G.TheHeaderTemplateManager!.findHeaderTemplate(name)
+  if (hTemplate === null) {
+    // allocate a new item
+    hTemplate = G.TheHeaderTemplateManager!.newHeaderTemplate(name)
+  }
+  // parse the ini definition
+  ini.initFromINI(hTemplate, G.TheHeaderTemplateManager!.getFieldParse())
+}
+theTypeTable.HeaderTemplate = parseHeaderTemplateDefinition

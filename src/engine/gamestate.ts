@@ -344,6 +344,9 @@ export class GameState extends SubsystemInterface implements Snapshot {
     // sanity
     if (blockName === '' || snapshot === null) return
 
+    // Of the reference: a stand-in has no block, and one from a file is passed over like an unknown one.
+    if (snapshot.isXferEnabled?.() === false) return
+
     // add to the list
     this.m_snapshotBlockList[which]!.push(new GameState_SnapshotBlock(snapshot, blockName))
   }

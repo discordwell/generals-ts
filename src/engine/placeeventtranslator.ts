@@ -16,13 +16,27 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/PlaceEventTranslator.h. Take this line away when the file is translated.
+// Translated in part to TypeScript and changed: PlaceEventTranslator.h and PlaceEventTranslator.cpp. What the mouse does is not translated yet.
 
-import { GameMessage, GameMessageDisposition, GameMessageTranslator, untranslated } from './all.ts'
+import { type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, untranslated } from './all.ts'
 
 export class PlaceEventTranslator extends GameMessageTranslator {
   m_frameOfUpButton: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof GameMessageTranslator>));  }
-  override destroy(): void { return untranslated('PlaceEventTranslator::~PlaceEventTranslator') }
-  override translateGameMessage(msg: GameMessage | null): GameMessageDisposition { return untranslated('PlaceEventTranslator::translateGameMessage') }
+  constructor() {
+    super()
+    this.m_frameOfUpButton = -1
+  }
+  override destroy(): void { super.destroy() }
+  /** Translator to process raw input messages into the "place something" message(s) */
+  override translateGameMessage(msg: GameMessage): GameMessageDisposition {
+    switch (msg.getType()) {
+      case GameMessage_Type.MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+      case GameMessage_Type.MSG_MOUSE_LEFT_DOUBLE_CLICK:
+      case GameMessage_Type.MSG_MOUSE_LEFT_CLICK:
+      case GameMessage_Type.MSG_RAW_MOUSE_POSITION:
+        return untranslated('PlaceEventTranslator::translateGameMessage, mouse')
+    }
+
+    return GameMessageDisposition.KEEP_MESSAGE
+  }
 }

@@ -16,9 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/MetaEvent.h. Take this line away when the file is translated.
+// Translated in part to TypeScript and changed: MetaEvent.h and MetaEvent.cpp. MetaEventTranslator can be made and lets everything through that is no key and no mouse. The rest is for whoever has a keyboard.
 
-import { CommandUsableInType, GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, INI, MappableKeyCategories, MappableKeyModState, MappableKeyTransition, MappableKeyType, SubsystemInterface, blank, untranslated } from './all.ts'
+import {
+  type CommandUsableInType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, type INI, type MappableKeyCategories, type MappableKeyModState,
+  type MappableKeyTransition, MappableKeyType, SubsystemInterface, untranslated,
+} from './all.ts'
 
 export class MetaMapRec {
   m_next: MetaMapRec | null = null
@@ -36,11 +39,23 @@ export class MetaMapRec {
 export class MetaEventTranslator extends GameMessageTranslator {
   m_lastKeyDown: number = 0
   m_lastModState: number = 0
-  m_mouseDownPosition: (ICoord2D)[] = Array.from({ length: 3 }, () => blank(() => new ICoord2D()))
-  m_nextUpShouldCreateDoubleClick: (boolean)[] = Array.from({ length: 3 }, () => false)
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof GameMessageTranslator>));  }
-  override destroy(): void { return untranslated('MetaEventTranslator::~MetaEventTranslator') }
-  override translateGameMessage(msg: GameMessage | null): GameMessageDisposition { return untranslated('MetaEventTranslator::translateGameMessage') }
+  m_mouseDownPosition: (ICoord2D)[] = Array.from({ length: 3 }, () => new ICoord2D())
+  m_nextUpShouldCreateDoubleClick: boolean[] = Array.from({ length: 3 }, () => false)
+  constructor() {
+    super()
+    this.m_lastKeyDown = MappableKeyType.MK_NONE
+    this.m_lastModState = 0
+  }
+  override destroy(): void { super.destroy() }
+  override translateGameMessage(msg: GameMessage): GameMessageDisposition {
+    const t = msg.getType()
+
+    if (t === GameMessage_Type.MSG_RAW_KEY_DOWN || t === GameMessage_Type.MSG_RAW_KEY_UP) return untranslated('MetaEventTranslator::translateGameMessage, keys')
+
+    if (t > GameMessage_Type.MSG_RAW_MOUSE_BEGIN && t < GameMessage_Type.MSG_RAW_MOUSE_END) return untranslated('MetaEventTranslator::translateGameMessage, mouse')
+
+    return GameMessageDisposition.KEEP_MESSAGE
+  }
 }
 
 export class MetaMap extends SubsystemInterface {

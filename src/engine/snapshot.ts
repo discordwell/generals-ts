@@ -28,5 +28,8 @@ export abstract class Snapshot {
   /** Called for each snapshot that was loaded, when all of them are. */
   abstract loadPostProcess(): void
 
+  /** Of the reference: false for a stand-in of a run without a screen. Its block is neither saved nor loaded. */
+  isXferEnabled?(): boolean
+
   destroy(): void {}
 }

@@ -16,33 +16,71 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/DisplayString.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DisplayString.h and DisplayString.cpp, with DisplayStringDummy of the reference.
 
-import { GameFont, IRegion2D, type Int, type Ref, untranslated } from './all.ts'
+import { type GameFont, type IRegion2D, type Ref } from './all.ts'
 
-export class DisplayString {
+export abstract class DisplayString {
   m_textString: string = ''
   m_font: GameFont | null = null
   m_next: DisplayString | null = null
   m_prev: DisplayString | null = null
-  constructor() {  }
-  destroy(): void { return untranslated('DisplayString::~DisplayString') }
-  setText(text: string): void { return untranslated('DisplayString::setText') }
-  getText(): string { return untranslated('DisplayString::getText') }
-  getTextLength(): number { return untranslated('DisplayString::getTextLength') }
-  notifyTextChanged(): void { return untranslated('DisplayString::notifyTextChanged') }
-  reset(): void { return untranslated('DisplayString::reset') }
-  setFont(font: GameFont | null): void { return untranslated('DisplayString::setFont') }
-  getFont(): GameFont | null { return untranslated('DisplayString::getFont') }
-  setWordWrap(wordWrap: number): void { return untranslated('DisplayString::setWordWrap = 0') }
-  setWordWrapCentered(isCentered: boolean): void { return untranslated('DisplayString::setWordWrapCentered = 0') }
-  draw(x: number, y: number, color: number, dropColor: number): void { return untranslated('DisplayString::draw = 0') }
-  draw_Int_Int_Color_Color_Int_Int(x: number, y: number, color: number, dropColor: number, xDrop: number, yDrop: number): void { return untranslated('DisplayString::draw(Int, Int, Color, Color, Int, Int) = 0') }
-  getSize(width: Ref<number> | null, height: Ref<number> | null): void { return untranslated('DisplayString::getSize = 0') }
-  getWidth(charPos?: number): number { return untranslated('DisplayString::getWidth = 0') }
-  setUseHotkey(useHotkey: boolean, hotKeyColor: number): void { return untranslated('DisplayString::setUseHotkey = 0') }
-  setClipRegion(region: IRegion2D | null): void { return untranslated('DisplayString::setClipRegion') }
-  removeLastChar(): void { return untranslated('DisplayString::removeLastChar') }
-  appendChar(c: number): void { return untranslated('DisplayString::appendChar') }
-  next(): DisplayString | null { return untranslated('DisplayString::next') }
+  destroy(): void {
+    // free any data
+    DisplayString.prototype.reset.call(this)
+  }
+  setText(text: string): void {
+    if (text === this.m_textString) return
+
+    this.m_textString = text
+
+    // our text has now changed
+    this.notifyTextChanged()
+  }
+  getText(): string { return this.m_textString }
+  getTextLength(): number { return this.m_textString.length }
+  notifyTextChanged(): void {}
+  reset(): void {
+    this.m_textString = ''
+
+    // no font
+    this.m_font = null
+  }
+  setFont(font: GameFont | null): void { this.m_font = font }
+  getFont(): GameFont | null { return this.m_font }
+  abstract setWordWrap(wordWrap: number): void
+  abstract setWordWrapCentered(isCentered: boolean): void
+  abstract draw(x: number, y: number, color: number, dropColor: number): void
+  abstract draw_Int_Int_Color_Color_Int_Int(x: number, y: number, color: number, dropColor: number, xDrop: number, yDrop: number): void
+  abstract getSize(width: Ref<number> | null, height: Ref<number> | null): void
+  abstract getWidth(charPos?: number): number
+  abstract setUseHotkey(useHotkey: boolean, hotKeyColor: number): void
+  setClipRegion(region: IRegion2D | null): void {}
+  removeLastChar(): void {
+    this.m_textString = this.m_textString.slice(0, -1)
+
+    // our text has now changed
+    this.notifyTextChanged()
+  }
+  appendChar(c: number): void {
+    this.m_textString += String.fromCharCode(c)
+
+    // text has now changed
+    this.notifyTextChanged()
+  }
+  next(): DisplayString | null { return this.m_next }
+}
+
+/** Of the reference: a DisplayString that keeps its text and font but renders nothing, for a run without a screen. */
+export class DisplayStringDummy extends DisplayString {
+  override setWordWrap(wordWrap: number): void {}
+  override setWordWrapCentered(isCentered: boolean): void {}
+  override draw(x: number, y: number, color: number, dropColor: number): void {}
+  override draw_Int_Int_Color_Color_Int_Int(x: number, y: number, color: number, dropColor: number, xDrop: number, yDrop: number): void {}
+  override getSize(width: Ref<number> | null, height: Ref<number> | null): void {
+    if (width) width.value = 0
+    if (height) height.value = 0
+  }
+  override getWidth(charPos: number = -1): number { return 0 }
+  override setUseHotkey(useHotkey: boolean, hotKeyColor: number): void {}
 }

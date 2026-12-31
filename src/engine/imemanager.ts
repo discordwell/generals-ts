@@ -16,9 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/IMEManager.h. Take this line away when the file is translated.
+// Translated in part to TypeScript and changed: IMEManager.h.
+//
+// IMEManager.cpp speaks to Windows. Whoever has a keyboard for other scripts makes a heir of IMEManagerInterface.
 
-import { GameWindow, type Ref, SubsystemInterface, untranslated } from './all.ts'
+import { type GameWindow, type Ref, SubsystemInterface, untranslated } from './all.ts'
 
 export abstract class IMEManagerInterface extends SubsystemInterface {
   override destroy(): void { return untranslated('IMEManagerInterface::~IMEManagerInterface') }
@@ -42,4 +44,7 @@ export abstract class IMEManagerInterface extends SubsystemInterface {
   result(): number { return untranslated('IMEManagerInterface::result = 0') }
 }
 
-export function CreateIMEManagerInterface(): IMEManagerInterface | null { return untranslated('CreateIMEManagerInterface') }
+export function CreateIMEManagerInterface(): IMEManagerInterface | null {
+  // The reference has none outside of Windows either, and everybody asks whether there is one.
+  return null
+}

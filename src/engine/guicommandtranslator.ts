@@ -16,12 +16,17 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/GUICommandTranslator.h. Take this line away when the file is translated.
+// Translated in part to TypeScript and changed: GUICommandTranslator.h and GUICommandTranslator.cpp. What happens while a command waits for its target is not translated yet.
 
-import { GameMessage, GameMessageDisposition, GameMessageTranslator, untranslated } from './all.ts'
+import { G, type GameMessage, GameMessageDisposition, GameMessageTranslator, untranslated } from './all.ts'
 
 export class GUICommandTranslator extends GameMessageTranslator {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof GameMessageTranslator>));  }
-  override destroy(): void { return untranslated('GUICommandTranslator::~GUICommandTranslator') }
-  override translateGameMessage(msg: GameMessage | null): GameMessageDisposition { return untranslated('GUICommandTranslator::translateGameMessage') }
+  override destroy(): void { super.destroy() }
+  override translateGameMessage(msg: GameMessage): GameMessageDisposition {
+    // only pay attention to clicks in this translator if there is a pending GUI command
+    const command = G.TheInGameUI!.getGUICommand()
+    if (command === null) return GameMessageDisposition.KEEP_MESSAGE
+
+    return untranslated('GUICommandTranslator::translateGameMessage, with a pending command')
+  }
 }

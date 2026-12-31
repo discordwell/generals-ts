@@ -16,15 +16,22 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/View.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: View.h and View.cpp, with ViewDummy of the reference.
 
-import { Coord2D, Coord3D, Drawable, FilterModes, FilterTypes, ICoord2D, IRegion2D, ObjectID, PickType, type Ref, Snapshot, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, Waypoint, Xfer, blank, untranslated } from './all.ts'
+import {
+  Coord2D, Coord3D, DEFAULT_VIEW_HEIGHT, DEFAULT_VIEW_ORIGIN_X, DEFAULT_VIEW_ORIGIN_Y, DEFAULT_VIEW_WIDTH, type Drawable, type FilterModes, type FilterTypes, G, ICoord2D, type IRegion2D, ObjectID, PI,
+  type PickType, type Ref, Snapshot, View_CameraLockType, type View_CameraShakeType, View_WorldToScreenReturn, type Waypoint, type Xfer, ref, refTo,
+} from './all.ts'
 
-export class View extends Snapshot {
+const fround = Math.fround
+
+const lookAt_pos = new Coord3D()
+
+export abstract class View extends Snapshot {
   m_next: View | null = null
   m_id: number = 0
-  static m_idNext: number = 0
-  m_pos: Coord3D = blank(() => new Coord3D())
+  static m_idNext: number = 1
+  m_pos: Coord3D = new Coord3D()
   m_width: number = 0
   m_height: number = 0
   m_originX: number = 0
@@ -50,122 +57,268 @@ export class View extends Snapshot {
   m_mouseLocked: boolean = false
   m_okToAdjustHeight: boolean = false
   m_snapImmediate: boolean = false
-  m_guardBandBias: Coord2D = blank(() => new Coord2D())
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('View::~View') }
-  init(): void { return untranslated('View::init') }
-  reset(): void { return untranslated('View::reset') }
-  getID(): number { return untranslated('View::getID') }
-  setZoomLimited(limit: boolean): void { return untranslated('View::setZoomLimited') }
-  isZoomLimited(): boolean { return untranslated('View::isZoomLimited') }
-  pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null { return untranslated('View::pickDrawable = 0') }
-  iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((...args: any[]) => any) | null, userData: void | null): number { return untranslated('View::iterateDrawablesInRegion = 0') }
-  getScreenCornerWorldPointsAtZ(topLeft: Coord3D | null, topRight: Coord3D | null, bottomLeft: Coord3D | null, bottomRight: Coord3D | null, z: number): void { return untranslated('View::getScreenCornerWorldPointsAtZ') }
-  setWidth(width: number): void { return untranslated('View::setWidth') }
-  getWidth(): number { return untranslated('View::getWidth') }
-  setHeight(height: number): void { return untranslated('View::setHeight') }
-  getHeight(): number { return untranslated('View::getHeight') }
-  setOrigin(x: number, y: number): void { return untranslated('View::setOrigin') }
-  getOrigin(x: Ref<number> | null, y: Ref<number> | null): void { return untranslated('View::getOrigin') }
-  forceRedraw(): void { return untranslated('View::forceRedraw = 0') }
-  lookAt(o: Coord3D | null): void { return untranslated('View::lookAt') }
-  initHeightForMap(): void { return untranslated('View::initHeightForMap') }
-  scrollBy(delta: Coord2D | null): void { return untranslated('View::scrollBy') }
-  moveCameraTo(o: Coord3D | null, frames: number, shutter: number, orient: boolean, easeIn: number, easeOut: number): void { return untranslated('View::moveCameraTo') }
-  moveCameraAlongWaypointPath(way: Waypoint | null, frames: number, shutter: number, orient: boolean, easeIn: number, easeOut: number): void { return untranslated('View::moveCameraAlongWaypointPath') }
-  isCameraMovementFinished(): boolean { return untranslated('View::isCameraMovementFinished') }
-  cameraModFinalZoom(finalZoom: number, easeIn: number, easeOut: number): void { return untranslated('View::cameraModFinalZoom') }
-  cameraModRollingAverage(framesToAverage: number): void { return untranslated('View::cameraModRollingAverage') }
-  cameraModFinalTimeMultiplier(finalMultiplier: number): void { return untranslated('View::cameraModFinalTimeMultiplier') }
-  cameraModFinalPitch(finalPitch: number, easeIn: number, easeOut: number): void { return untranslated('View::cameraModFinalPitch') }
-  cameraModFreezeTime(): void { return untranslated('View::cameraModFreezeTime') }
-  cameraModFreezeAngle(): void { return untranslated('View::cameraModFreezeAngle') }
-  cameraModLookToward(pLoc: Coord3D | null): void { return untranslated('View::cameraModLookToward') }
-  cameraModFinalLookToward(pLoc: Coord3D | null): void { return untranslated('View::cameraModFinalLookToward') }
-  cameraModFinalMoveTo(pLoc: Coord3D | null): void { return untranslated('View::cameraModFinalMoveTo') }
-  cameraEnableSlaveMode(thingtemplateName: string, boneName: string): void { return untranslated('View::cameraEnableSlaveMode') }
-  cameraDisableSlaveMode(): void { return untranslated('View::cameraDisableSlaveMode') }
-  Add_Camera_Shake(position: Coord3D, radius: number, duration: number, power: number): void { return untranslated('View::Add_Camera_Shake') }
-  getViewFilterMode(): FilterModes { return untranslated('View::getViewFilterMode') }
-  getViewFilterType(): FilterTypes { return untranslated('View::getViewFilterType') }
-  setViewFilterMode(filterMode: FilterModes): boolean { return untranslated('View::setViewFilterMode') }
-  setViewFilterPos(pos: Coord3D | null): void { return untranslated('View::setViewFilterPos') }
-  setViewFilter(filter: FilterTypes): boolean { return untranslated('View::setViewFilter') }
-  setFadeParameters(fadeFrames: number, direction: number): void { return untranslated('View::setFadeParameters') }
-  set3DWireFrameMode(enable: boolean): void { return untranslated('View::set3DWireFrameMode') }
-  resetCamera(location: Coord3D | null, frames: number, easeIn: number, easeOut: number): void { return untranslated('View::resetCamera') }
-  rotateCamera(rotations: number, frames: number, easeIn: number, easeOut: number): void { return untranslated('View::rotateCamera') }
-  rotateCameraTowardObject(id: ObjectID, milliseconds: number, holdMilliseconds: number, easeIn: number, easeOut: number): void { return untranslated('View::rotateCameraTowardObject') }
-  rotateCameraTowardPosition(pLoc: Coord3D | null, milliseconds: number, easeIn: number, easeOut: number, reverseRotation: boolean): void { return untranslated('View::rotateCameraTowardPosition') }
-  isTimeFrozen(): boolean { return untranslated('View::isTimeFrozen') }
-  getTimeMultiplier(): number { return untranslated('View::getTimeMultiplier') }
-  setTimeMultiplier(multiple: number): void { return untranslated('View::setTimeMultiplier') }
-  setDefaultView(pitch: number, angle: number, maxHeight: number): void { return untranslated('View::setDefaultView') }
-  zoomCamera(finalZoom: number, milliseconds: number, easeIn: number, easeOut: number): void { return untranslated('View::zoomCamera') }
-  pitchCamera(finalPitch: number, milliseconds: number, easeIn: number, easeOut: number): void { return untranslated('View::pitchCamera') }
-  setAngle(angle: number): void { return untranslated('View::setAngle') }
-  getAngle(): number { return untranslated('View::getAngle') }
-  setPitch(angle: number): void { return untranslated('View::setPitch') }
-  getPitch(): number { return untranslated('View::getPitch') }
-  setAngleAndPitchToDefault(): void { return untranslated('View::setAngleAndPitchToDefault') }
-  getPosition(pos: Coord3D | null): void { return untranslated('View::getPosition') }
-  get3DCameraPosition(): Coord3D { return untranslated('View::get3DCameraPosition = 0') }
-  getZoom(): number { return untranslated('View::getZoom') }
-  setZoom(z: number): void { return untranslated('View::setZoom') }
-  getHeightAboveGround(): number { return untranslated('View::getHeightAboveGround') }
-  setHeightAboveGround(z: number): void { return untranslated('View::setHeightAboveGround') }
-  zoomIn(): void { return untranslated('View::zoomIn') }
-  zoomOut(): void { return untranslated('View::zoomOut') }
-  setZoomToDefault(): void { return untranslated('View::setZoomToDefault') }
-  getMaxZoom(): number { return untranslated('View::getMaxZoom') }
-  setOkToAdjustHeight(val: boolean): void { return untranslated('View::setOkToAdjustHeight') }
-  getTerrainHeightUnderCamera(): number { return untranslated('View::getTerrainHeightUnderCamera') }
-  setTerrainHeightUnderCamera(z: number): void { return untranslated('View::setTerrainHeightUnderCamera') }
-  getCurrentHeightAboveGround(): number { return untranslated('View::getCurrentHeightAboveGround') }
-  setCurrentHeightAboveGround(z: number): void { return untranslated('View::setCurrentHeightAboveGround') }
-  setFieldOfView(angle: number): void { return untranslated('View::setFieldOfView') }
-  getFieldOfView(): number { return untranslated('View::getFieldOfView') }
-  worldToScreen(w: Coord3D | null, s: ICoord2D | null): boolean { return untranslated('View::worldToScreen') }
-  worldToScreenTriReturn(w: Coord3D | null, s: ICoord2D | null): View_WorldToScreenReturn { return untranslated('View::worldToScreenTriReturn = 0') }
-  screenToWorld(s: ICoord2D | null, w: Coord3D | null): void { return untranslated('View::screenToWorld = 0') }
-  screenToTerrain(screen: ICoord2D | null, world: Coord3D | null): void { return untranslated('View::screenToTerrain = 0') }
-  screenToWorldAtZ(s: ICoord2D | null, w: Coord3D | null, z: number): void { return untranslated('View::screenToWorldAtZ = 0') }
-  getLocation(location: ViewLocation | null): void { return untranslated('View::getLocation') }
-  setLocation(location: ViewLocation | null): void { return untranslated('View::setLocation') }
-  drawView(): void { return untranslated('View::drawView = 0') }
-  updateView(): void { return untranslated('View::updateView = 0') }
-  getCameraLock(): ObjectID { return untranslated('View::getCameraLock') }
-  setCameraLock(id: ObjectID): void { return untranslated('View::setCameraLock') }
-  snapToCameraLock(): void { return untranslated('View::snapToCameraLock') }
-  setSnapMode(lockType: View_CameraLockType, lockDist: number): void { return untranslated('View::setSnapMode') }
-  getCameraLockDrawable(): Drawable | null { return untranslated('View::getCameraLockDrawable') }
-  setCameraLockDrawable(drawable: Drawable | null): void { return untranslated('View::setCameraLockDrawable') }
-  setMouseLock(mouseLocked: boolean): void { return untranslated('View::setMouseLock') }
-  isMouseLocked(): boolean { return untranslated('View::isMouseLocked') }
-  shake(epicenter: Coord3D | null, shakeType: View_CameraShakeType): void { return untranslated('View::shake') }
-  getFXPitch(): number { return untranslated('View::getFXPitch') }
-  forceCameraConstraintRecalc(): void { return untranslated('View::forceCameraConstraintRecalc') }
-  setGuardBandBias(gb: Coord2D | null): void { return untranslated('View::setGuardBandBias = 0') }
-  override crc(xfer: Xfer | null): void { return untranslated('View::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('View::xfer') }
-  override loadPostProcess(): void { return untranslated('View::loadPostProcess') }
-  setPosition(pos: Coord3D | null): void { return untranslated('View::setPosition') }
-  getPosition_void(): Coord3D | null { return untranslated('View::getPosition()') }
-  prependViewToList(list: View | null): View | null { return untranslated('View::prependViewToList') }
-  getNextView(): View | null { return untranslated('View::getNextView') }
+  m_guardBandBias: Coord2D = new Coord2D()
+  constructor() {
+    super()
+    this.m_okToAdjustHeight = true
+    this.m_zoomLimited = true
+
+    // create unique view ID
+    this.m_id = View.m_idNext++
+
+    // default field of view
+    this.m_FOV = fround(fround(50 * PI) / 180)
+  }
+  override destroy(): void { super.destroy() }
+  init(): void {
+    this.m_width = DEFAULT_VIEW_WIDTH
+    this.m_height = DEFAULT_VIEW_HEIGHT
+    this.m_originX = DEFAULT_VIEW_ORIGIN_X
+    this.m_originY = DEFAULT_VIEW_ORIGIN_Y
+    this.m_pos.x = 0
+    this.m_pos.y = 0
+    this.m_angle = 0
+    this.m_cameraLock = ObjectID.INVALID_ID
+    this.m_cameraLockDrawable = null
+    this.m_zoomLimited = true
+
+    this.m_maxZoom = fround(1.3)
+    this.m_minZoom = fround(0.2)
+    this.m_zoom = this.m_maxZoom
+    this.m_maxHeightAboveGround = G.TheWritableGlobalData!.m_maxCameraHeight
+    this.m_minHeightAboveGround = G.TheWritableGlobalData!.m_minCameraHeight
+    this.m_okToAdjustHeight = false
+
+    this.m_defaultAngle = 0
+    this.m_defaultPitchAngle = 0
+  }
+  reset(): void {
+    // Only fixing the reported bug.  Who knows what side effects resetting the rest could have.
+    this.m_zoomLimited = true
+  }
+  getID(): number { return this.m_id }
+  setZoomLimited(limit: boolean): void { this.m_zoomLimited = limit }
+  isZoomLimited(): boolean { return this.m_zoomLimited }
+  abstract pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null
+  abstract iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((...args: any[]) => any) | null, userData: void | null): number
+  getScreenCornerWorldPointsAtZ(topLeft: Coord3D | null, topRight: Coord3D | null, bottomLeft: Coord3D | null, bottomRight: Coord3D | null, z: number): void {
+    const viewWidth = this.getWidth()
+    const viewHeight = this.getHeight()
+
+    // sanity
+    if (topLeft === null || topRight === null || bottomLeft === null || bottomRight === null) return
+
+    // setup the screen coords for the 4 corners of the viewable display
+    const x = ref(0)
+    const y = ref(0)
+    this.getOrigin(x, y)
+    const screenTopLeft = new ICoord2D(x.value, y.value) // upper left
+    const screenTopRight = new ICoord2D(x.value + viewWidth, y.value) // upper right
+    const screenBottomLeft = new ICoord2D(x.value + viewWidth, y.value + viewHeight) // lower right
+    const screenBottomRight = new ICoord2D(x.value, y.value + viewHeight) // lower left
+
+    // project
+    this.screenToWorldAtZ(screenTopLeft, topLeft, z)
+    this.screenToWorldAtZ(screenTopRight, topRight, z)
+    this.screenToWorldAtZ(screenBottomLeft, bottomLeft, z)
+    this.screenToWorldAtZ(screenBottomRight, bottomRight, z)
+  }
+  setWidth(width: number): void { this.m_width = width }
+  getWidth(): number { return this.m_width }
+  setHeight(height: number): void { this.m_height = height }
+  getHeight(): number { return this.m_height }
+  setOrigin(x: number, y: number): void {
+    this.m_originX = x
+    this.m_originY = y
+  }
+  getOrigin(x: Ref<number> | null, y: Ref<number> | null): void {
+    x!.value = this.m_originX
+    y!.value = this.m_originY
+  }
+  abstract forceRedraw(): void
+  lookAt(o: Coord3D | null): void {
+    /// @todo this needs to be changed to be 3D, this is still old 2D stuff
+    const pos = lookAt_pos.set(this.getPosition_void())
+    pos.x = fround(o!.x - fround(this.m_width * 0.5))
+    pos.y = fround(o!.y - fround(this.m_height * 0.5))
+    this.setPosition(pos)
+  }
+  initHeightForMap(): void {}
+  scrollBy(delta: Coord2D | null): void {
+    // update view's world position
+    this.m_pos.x = fround(this.m_pos.x + delta!.x)
+    this.m_pos.y = fround(this.m_pos.y + delta!.y)
+  }
+  moveCameraTo(o: Coord3D | null, frames: number, shutter: number, orient: boolean, easeIn: number, easeOut: number): void { this.lookAt(o) }
+  moveCameraAlongWaypointPath(way: Waypoint | null, frames: number, shutter: number, orient: boolean, easeIn: number, easeOut: number): void {}
+  isCameraMovementFinished(): boolean { return true }
+  cameraModFinalZoom(finalZoom: number, easeIn: number, easeOut: number): void {}
+  cameraModRollingAverage(framesToAverage: number): void {}
+  cameraModFinalTimeMultiplier(finalMultiplier: number): void {}
+  cameraModFinalPitch(finalPitch: number, easeIn: number, easeOut: number): void {}
+  cameraModFreezeTime(): void {}
+  cameraModFreezeAngle(): void {}
+  cameraModLookToward(pLoc: Coord3D | null): void {}
+  cameraModFinalLookToward(pLoc: Coord3D | null): void {}
+  cameraModFinalMoveTo(pLoc: Coord3D | null): void {}
+  cameraEnableSlaveMode(thingtemplateName: string, boneName: string): void {}
+  cameraDisableSlaveMode(): void {}
+  Add_Camera_Shake(position: Coord3D, radius: number, duration: number, power: number): void {}
+  getViewFilterMode(): FilterModes { return 0 as FilterModes }
+  getViewFilterType(): FilterTypes { return 0 as FilterTypes }
+  setViewFilterMode(filterMode: FilterModes): boolean { return false }
+  setViewFilterPos(pos: Coord3D | null): void {}
+  setViewFilter(filter: FilterTypes): boolean { return false }
+  setFadeParameters(fadeFrames: number, direction: number): void {}
+  set3DWireFrameMode(enable: boolean): void {}
+  resetCamera(location: Coord3D | null, frames: number, easeIn: number, easeOut: number): void {}
+  rotateCamera(rotations: number, frames: number, easeIn: number, easeOut: number): void {}
+  rotateCameraTowardObject(id: ObjectID, milliseconds: number, holdMilliseconds: number, easeIn: number, easeOut: number): void {}
+  rotateCameraTowardPosition(pLoc: Coord3D | null, milliseconds: number, easeIn: number, easeOut: number, reverseRotation: boolean): void {}
+  isTimeFrozen(): boolean { return false }
+  getTimeMultiplier(): number { return 1 }
+  setTimeMultiplier(multiple: number): void {}
+  setDefaultView(pitch: number, angle: number, maxHeight: number): void {}
+  zoomCamera(finalZoom: number, milliseconds: number, easeIn: number, easeOut: number): void {}
+  pitchCamera(finalPitch: number, milliseconds: number, easeIn: number, easeOut: number): void {}
+  setAngle(angle: number): void { this.m_angle = angle }
+  getAngle(): number { return this.m_angle }
+  setPitch(angle: number): void {
+    this.m_pitchAngle = angle
+
+    const limit = fround(PI / 5)
+
+    if (this.m_pitchAngle < -limit) this.m_pitchAngle = -limit
+    else if (this.m_pitchAngle > limit) this.m_pitchAngle = limit
+  }
+  getPitch(): number { return this.m_pitchAngle }
+  setAngleAndPitchToDefault(): void {
+    this.m_angle = this.m_defaultAngle
+    this.m_pitchAngle = this.m_defaultPitchAngle
+  }
+  getPosition(pos: Coord3D | null): void { pos!.set(this.m_pos) }
+  abstract get3DCameraPosition(): Coord3D
+  getZoom(): number { return this.m_zoom }
+  setZoom(z: number): void {}
+  getHeightAboveGround(): number { return this.m_heightAboveGround }
+  setHeightAboveGround(z: number): void { this.m_heightAboveGround = z }
+  zoomIn(): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() - 10)) }
+  zoomOut(): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() + 10)) }
+  setZoomToDefault(): void {}
+  getMaxZoom(): number { return this.m_maxZoom }
+  setOkToAdjustHeight(val: boolean): void { this.m_okToAdjustHeight = val }
+  getTerrainHeightUnderCamera(): number { return this.m_terrainHeightUnderCamera }
+  setTerrainHeightUnderCamera(z: number): void { this.m_terrainHeightUnderCamera = z }
+  getCurrentHeightAboveGround(): number { return this.m_currentHeightAboveGround }
+  setCurrentHeightAboveGround(z: number): void { this.m_currentHeightAboveGround = z }
+  setFieldOfView(angle: number): void { this.m_FOV = angle }
+  getFieldOfView(): number { return this.m_FOV }
+  worldToScreen(w: Coord3D | null, s: ICoord2D | null): boolean { return this.worldToScreenTriReturn(w, s) === View_WorldToScreenReturn.WTS_INSIDE_FRUSTUM }
+  abstract worldToScreenTriReturn(w: Coord3D | null, s: ICoord2D | null): View_WorldToScreenReturn
+  abstract screenToWorld(s: ICoord2D | null, w: Coord3D | null): void
+  abstract screenToTerrain(screen: ICoord2D | null, world: Coord3D | null): void
+  abstract screenToWorldAtZ(s: ICoord2D | null, w: Coord3D | null, z: number): void
+  getLocation(location: ViewLocation | null): void {
+    const pos = this.getPosition_void()
+    location!.init(pos.x, pos.y, pos.z, this.getAngle(), this.getPitch(), this.getZoom())
+  }
+  setLocation(location: ViewLocation | null): void {
+    if (location!.m_valid) {
+      this.setPosition(location!.m_pos)
+      this.setAngle(location!.m_angle)
+      this.setPitch(location!.m_pitch)
+      this.setZoom(location!.m_zoom)
+      this.forceRedraw()
+    }
+  }
+  abstract drawView(): void
+  abstract updateView(): void
+  getCameraLock(): ObjectID { return this.m_cameraLock }
+  setCameraLock(id: ObjectID): void {
+    this.m_cameraLock = id
+    this.m_lockDist = 0
+    this.m_lockType = View_CameraLockType.LOCK_FOLLOW
+  }
+  snapToCameraLock(): void { this.m_snapImmediate = true }
+  setSnapMode(lockType: View_CameraLockType, lockDist: number): void {
+    this.m_lockType = lockType
+    this.m_lockDist = lockDist
+  }
+  getCameraLockDrawable(): Drawable | null { return this.m_cameraLockDrawable }
+  setCameraLockDrawable(drawable: Drawable | null): void {
+    this.m_cameraLockDrawable = drawable
+    this.m_lockDist = 0
+  }
+  setMouseLock(mouseLocked: boolean): void { this.m_mouseLocked = mouseLocked }
+  isMouseLocked(): boolean { return this.m_mouseLocked }
+  shake(epicenter: Coord3D | null, shakeType: View_CameraShakeType): void {}
+  getFXPitch(): number { return 1 }
+  forceCameraConstraintRecalc(): void {}
+  abstract setGuardBandBias(gb: Coord2D | null): void
+  override crc(xfer: Xfer | null): void {}
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // camera angle
+    const angle = ref(this.getAngle())
+    xfer.xferReal(angle)
+    this.setAngle(angle.value)
+
+    // view position
+    const viewPos = new Coord3D()
+    this.getPosition(viewPos)
+    xfer.xferReal(refTo(viewPos, 'x'))
+    xfer.xferReal(refTo(viewPos, 'y'))
+    xfer.xferReal(refTo(viewPos, 'z'))
+    this.lookAt(viewPos)
+  }
+  override loadPostProcess(): void {}
+  setPosition(pos: Coord3D | null): void { this.m_pos.set(pos!) }
+  getPosition_void(): Coord3D { return this.m_pos }
+  prependViewToList(list: View | null): View | null {
+    this.m_next = list
+    return this
+  }
+  getNextView(): View | null { return this.m_next }
 }
 
 export class ViewLocation {
   m_valid: boolean = false
-  m_pos: Coord3D = blank(() => new Coord3D())
+  m_pos: Coord3D = new Coord3D()
   m_angle: number = 0
   m_pitch: number = 0
   m_zoom: number = 0
-  constructor() {  }
-  getPosition(): Coord3D { return untranslated('ViewLocation::getPosition') }
-  isValid(): boolean { return untranslated('ViewLocation::isValid') }
-  getAngle(): number { return untranslated('ViewLocation::getAngle') }
-  getPitch(): number { return untranslated('ViewLocation::getPitch') }
-  getZoom(): number { return untranslated('ViewLocation::getZoom') }
-  init(x: number, y: number, z: number, angle: number, pitch: number, zoom: number): void { return untranslated('ViewLocation::init') }
+  getPosition(): Coord3D { return this.m_pos }
+  isValid(): boolean { return this.m_valid }
+  getAngle(): number { return this.m_angle }
+  getPitch(): number { return this.m_pitch }
+  getZoom(): number { return this.m_zoom }
+  init(x: number, y: number, z: number, angle: number, pitch: number, zoom: number): void {
+    this.m_pos.x = x
+    this.m_pos.y = y
+    this.m_pos.z = z
+    this.m_angle = angle
+    this.m_pitch = pitch
+    this.m_zoom = zoom
+    this.m_valid = true
+  }
 }
+
+/** Of the reference: a View that does nothing, for a run without a screen. xfer() stays that of View, so that a saved game holds a view. */
+export class ViewDummy extends View {
+  override pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: PickType): Drawable | null { return null }
+  override iterateDrawablesInRegion(): number { return 0 }
+  override forceRedraw(): void {}
+  override get3DCameraPosition(): Coord3D { return ViewDummy_cameraPosition }
+  override worldToScreenTriReturn(w: Coord3D | null, s: ICoord2D | null): View_WorldToScreenReturn { return View_WorldToScreenReturn.WTS_INVALID }
+  override screenToWorld(s: ICoord2D | null, w: Coord3D | null): void {}
+  override screenToTerrain(screen: ICoord2D | null, world: Coord3D | null): void {}
+  override screenToWorldAtZ(s: ICoord2D | null, w: Coord3D | null, z: number): void {}
+  override drawView(): void {}
+  override updateView(): void {}
+  override setGuardBandBias(gb: Coord2D | null): void {}
+}
+const ViewDummy_cameraPosition = new Coord3D()

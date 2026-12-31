@@ -16,18 +16,69 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Module/AnimatedParticleSysBoneClientUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: AnimatedParticleSysBoneClientUpdate.h and AnimatedParticleSysBoneClientUpdate.cpp.
 
-import { ClientUpdateModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { ClientUpdateModule, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
+
+const nk = new StaticNameKey('AnimatedParticleSysBoneClientUpdate')
 
 export class AnimatedParticleSysBoneClientUpdate extends ClientUpdateModule {
   m_life: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ClientUpdateModule>)); untranslated('AnimatedParticleSysBoneClientUpdate::AnimatedParticleSysBoneClientUpdate') }
-  override destroy(): void { return untranslated('AnimatedParticleSysBoneClientUpdate::~AnimatedParticleSysBoneClientUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('AnimatedParticleSysBoneClientUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('AnimatedParticleSysBoneClientUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('AnimatedParticleSysBoneClientUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('AnimatedParticleSysBoneClientUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('AnimatedParticleSysBoneClientUpdate::loadPostProcess') }
-  override clientUpdate(): void { return untranslated('AnimatedParticleSysBoneClientUpdate::clientUpdate') }
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new AnimatedParticleSysBoneClientUpdate(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+
+  /** The client update callback. */
+  override clientUpdate(): void {
+    // THIS IS HAPPENING CLIENT-SIDE
+    // I CAN DO WHAT I NEED HERE AND NOT HAVE TO BE LOGIC SYNC-SAFE
+
+    this.m_life = (this.m_life + 1) >>> 0
+
+    const draw = this.getDrawable()
+    if (draw) {
+      for (const dm of draw.getDrawModules()) {
+        const di = dm.getObjectDrawInterface()
+        if (di) {
+          if (di.updateBonesForClientParticleSystems()) break
+        }
+      }
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /**
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }

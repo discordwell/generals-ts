@@ -40,9 +40,9 @@ export class WindowLayout {
   removeWindow(window: GameWindow | null): void { return untranslated('WindowLayout::removeWindow') }
   destroyWindows(): void { return untranslated('WindowLayout::destroyWindows') }
   getFirstWindow(): GameWindow | null { return untranslated('WindowLayout::getFirstWindow') }
-  runInit(userData?: void | null): void { return untranslated('WindowLayout::runInit') }
-  runUpdate(userData?: void | null): void { return untranslated('WindowLayout::runUpdate') }
-  runShutdown(userData?: void | null): void { return untranslated('WindowLayout::runShutdown') }
+  runInit(userData?: unknown): void { return untranslated('WindowLayout::runInit') }
+  runUpdate(userData?: unknown): void { return untranslated('WindowLayout::runUpdate') }
+  runShutdown(userData?: unknown): void { return untranslated('WindowLayout::runShutdown') }
   setInit(init: ((...args: any[]) => any) | null): void { return untranslated('WindowLayout::setInit') }
   setUpdate(update: ((...args: any[]) => any) | null): void { return untranslated('WindowLayout::setUpdate') }
   setShutdown(shutdown: ((...args: any[]) => any) | null): void { return untranslated('WindowLayout::setShutdown') }

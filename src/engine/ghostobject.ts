@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: GhostObject.cpp and GhostObject.h.
+// Translated to TypeScript and changed: GhostObject.cpp and GhostObject.h, with GhostObjectManagerDummy of the reference.
 
 import { Coord3D, G, GeometryType, type Object, ObjectID, type PartitionData, Snapshot, type Xfer, XferMode, XferType, ref, refTo } from './all.ts'
 
@@ -148,4 +148,9 @@ export class GhostObjectManager extends Snapshot {
   }
 
   override loadPostProcess(): void {}
+}
+
+/** Of the reference: a GhostObjectManager that does nothing, for a run without a screen. In Electronic Arts' code the base class does nothing already, and only the device's heir has ghosts. */
+export class GhostObjectManagerDummy extends GhostObjectManager {
+  override isXferEnabled(): boolean { return false }
 }
