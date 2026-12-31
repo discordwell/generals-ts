@@ -226,30 +226,35 @@ function isUnlimited(): boolean {
 }
 
 /** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
-function isDue(now: number): boolean {
+function isDue(now: number, screenStep: number): boolean {
   if (isUnlimited()) {
     due = now
     return true
   }
-  const perSecond = G.TheFramePacer!.isCoupled() ? engine!.getFramesPerSecondLimit() : settings.pictures
+  if (!G.TheFramePacer!.isCoupled()) {
+    // Every picture of the screen, or every second, third, so that all stand equally long. So there may be a tenth less than the player has chosen, or up to twice as many.
+    const every = Math.max(1, Math.floor(1000 / screenStep / (settings.pictures * 0.9)))
+    due = now
+    return now - last > (every - 0.5) * screenStep
+  }
+  const step = 1000 / engine!.getFramesPerSecondLimit()
   // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
-  if (now < due - Math.min(4, 250 / perSecond)) return false
-  const step = 1000 / perSecond
+  if (now < due - Math.min(4, step / 4)) return false
   due = now > due + 4 * step ? now + step : due + step
   return true
 }
 
 /** Says whether there was one to run. */
-function frame(): boolean {
+function frame(now: number, screenStep: number): boolean {
   const running = engine
   if (!running || running.isIconic()) return false
-  const now = performance.now()
-  if (!isDue(now)) return false
+  if (!isDue(now, screenStep)) return false
   G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
   last = now
+  const begun = performance.now()
   if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
   running.update()
-  keep(times.frames, performance.now() - now)
+  keep(times.frames, performance.now() - begun)
   faults.round()
   if (running.getQuitting()) {
     engine = null
@@ -312,11 +317,20 @@ link.on<{ path: string; source: Blob }[]>('keep', async files => {
   }
 })
 link.on<Start>('start', data => void start(data).catch(failed))
+/** The next picture of the screen, by the clock of the page. */
+export interface Tick {
+  time: number
+  /** Milliseconds from one to the next. */
+  step: number
+}
+/** So much farther is the clock of this worker. The ticks come sooner or later, and the one that came soonest says it best. */
+let ahead = Infinity
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
-link.on('tick', () => {
+link.on<Tick>('tick', ({ time, step }) => {
   try {
-    const end = performance.now() + FILLED
-    while (frame() && engine && isHurried() && performance.now() < end);
+    const begun = performance.now()
+    ahead = Math.min(ahead, begun - time)
+    if (frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
   } catch (error) {
     failed(error)
   }

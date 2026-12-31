@@ -579,9 +579,10 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   /** A picture between two frames of the logic (FramePacer): the camera scrolls, and what moves is on its way. */
   updateBetween(): void {
+    G.TheDisplay!.drawBetween()
+    // Behind the picture, as in the other rounds, or it would stand in every second picture.
     G.TheLookAtTranslator!.scroll()
     G.TheInGameUI!.moveCameraByKeys()
-    G.TheDisplay!.drawBetween()
   }
 
   /**

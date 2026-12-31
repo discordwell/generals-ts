@@ -8,6 +8,17 @@ export interface Clock {
   end(): void
 }
 
+/** Milliseconds from one picture of the screen to the next, as most of the last ones took, whoever is late now and then. To be told the time of each. */
+export function watchScreen(): (time: number) => number {
+  const last: number[] = []
+  let before = NaN
+  return time => {
+    if (last.push(time - before) > 15) last.shift()
+    before = time
+    return last.toSorted((a, b) => a - b)[last.length >> 1]! || 1000 / 60
+  }
+}
+
 const two = (part: number): string => String(part).padStart(2, '0')
 
 export function watchClock(): Clock {

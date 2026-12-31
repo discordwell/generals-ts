@@ -377,6 +377,7 @@ function computeHealthRegion(draw: Drawable | null, region: IRegion2D): boolean 
   if (obj === null) return false
 
   obj.getHealthBoxPosition(p)
+  G.TheFramePacer?.follow(draw, p)
   const screenCenter = screen
   if (!G.TheTacticalView!.worldToScreen(p, screenCenter)) return false
 
@@ -481,6 +482,8 @@ export class Drawable extends Thing implements Snapshot {
   m_drawnTransform: Matrix3D | null = null
   m_drawnFrame: number = 0xffffffff
   m_drawnModels: Matrix3D[] = []
+  /** From its place to where the picture shows it. */
+  m_shownOffset: Coord3D | null = null
   /** if true, must call replaceModelConditionState() before drawing or accessing drawmodule info */
   m_isModelDirty: boolean = false
 
@@ -2533,6 +2536,7 @@ export class Drawable extends Thing implements Snapshot {
       // draw an F, here
       const screenCenter = screen
       obj.getHealthBoxPosition(p)
+      G.TheFramePacer?.follow(this, p)
       if (!G.TheTacticalView!.worldToScreen(p, screenCenter)) return
 
       if (!obj.getHealthBoxDimensions(healthBoxHeightRef, healthBoxWidthRef)) return
@@ -2850,6 +2854,7 @@ export class Drawable extends Thing implements Snapshot {
 
     const screenCenter = screen
     obj.getHealthBoxPosition(p)
+    G.TheFramePacer?.follow(this, p)
     if (!G.TheTacticalView!.worldToScreen(p, screenCenter)) return
 
     if (!obj.getHealthBoxDimensions(healthBoxHeightRef, healthBoxWidthRef)) return

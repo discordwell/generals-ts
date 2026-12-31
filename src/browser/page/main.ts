@@ -6,13 +6,13 @@ import { attachInput, type Input } from '../input-page.ts'
 import { linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
-import { watchClock } from './clock.ts'
+import { watchClock, watchScreen } from './clock.ts'
 import { button, offerLost, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
-import type { Lost, Start } from './worker.ts'
+import type { Lost, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -221,11 +221,13 @@ function play(more: Partial<Start> = {}): void {
     isAnswered = true
     clock.show(settings.showClock ? frame : null)
   })
-  const tick = (): void => {
+  const stepOf = watchScreen()
+  const tick = (time: number): void => {
     if (hasEnded) return
+    const step = stepOf(time)
     if (isAnswered) {
       isAnswered = false
-      link.send('tick')
+      link.send('tick', { time, step } satisfies Tick)
     }
     requestAnimationFrame(tick)
   }

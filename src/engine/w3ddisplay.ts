@@ -451,6 +451,7 @@ export class W3DDisplay extends Display {
         this.updateViews()
         // It stands here so that the particle systems can look up the transforms of the render objects while they hold those of the client, and not yet those of the logic again.
         G.TheParticleSystemManager!.update()
+        G.TheFramePacer!.moveOut()
 
         // Can't render into textures while rendering to screen so these textures need to be updated before we enter main rendering loop.
         if (G.TheWaterRenderObj && TheGlobalData.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!) // do a render into each texture
@@ -460,6 +461,7 @@ export class W3DDisplay extends Display {
 
       // start render block
       if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(Clock.timeGetTime())
+      G.TheFramePacer!.moveBack()
 
       if (TheScriptEngine.isTimeFrozenDebug() || TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused()) {
         freezeTime = false // We're frozen for debug or for pause, and need to continue out of the loop.
@@ -473,6 +475,7 @@ export class W3DDisplay extends Display {
     WW3D.Sync(W3DDisplayFile.syncTime) // no time passes for what counts pictures
     const primaryW3DView = this.getFirstView() as W3DView
     primaryW3DView.updateBetween()
+    G.TheFramePacer!.moveOut()
     if (G.TheWaterRenderObj && G.TheWritableGlobalData!.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!)
     G.TheFramePacer!.m_drawsBetween = true
     this.renderFrame(Clock.timeGetTime())

@@ -805,7 +805,7 @@ export class W3DView extends View implements SubsystemInterface {
     // render all of the visible Drawables
     // make sure some time actually elapsed
     if (WW3D.Get_Frame_Time()) {
-      G.TheFramePacer!.m_drawnFrame = TheGameLogic.getFrame()
+      G.TheFramePacer!.beginDrawn(TheGameLogic.getFrame())
       G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, drawDrawable, this)
     }
   }
