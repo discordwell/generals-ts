@@ -139,7 +139,7 @@ export class VictoryConditions extends VictoryConditionsInterface {
 
           G.TheInGameUI!.message_AsciiString('GUI:PlayerHasBeenDefeated', p.getPlayerDisplayName())
           // People are boneheads. Also play a sound
-          G.TheAudio!.addAudioEvent((VictoryConditionsFile.leftGameSound ??= new AudioEventRTS('GUIMessageReceived')))
+          G.TheAudio!.addAudioEvent(VictoryConditionsFile.leftGameSound ??= new AudioEventRTS('GUIMessageReceived'))
         }
 
         for (let idx = 0; idx < MAX_SLOTS; ++idx) {
@@ -223,7 +223,7 @@ export class VictoryConditions extends VictoryConditionsInterface {
     }
   }
 
-  // In a game without slots m_localSlotNum stays -1 in the next two. Nobody has won or lost there, whatever the C++ finds in front of the array.
+  // In a single player game m_localSlotNum stays -1. Nobody has won or lost there, whatever the C++ reads in front of the array.
 
   isLocalAlliedVictory(): boolean {
     if (this.m_isObserver) return false
