@@ -2,8 +2,9 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
-  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE,
+  WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
+  setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
@@ -233,6 +234,7 @@ function tellRoom(): void {
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const now: InRoom = {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
+    watch: room?.rules.watch ?? 0, isHost: room != null && room.me === room.host,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
@@ -242,6 +244,8 @@ function tellRoom(): void {
   told = text
   link.send('room', now)
 }
+
+link.on<number>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
 let settings = ORIGINAL

@@ -18,11 +18,12 @@
 
 // Translated to TypeScript and changed: DisconnectMenu.cpp and DisconnectMenu.h, DisconnectWindow.cpp, and the two functions of DisconnectManager.cpp that say which row belongs to which slot.
 //
-// Left out: what the original says of the machine that passes the packets on, and that a player is out when his time is up. Here nobody is out unless the others say so. The room (room.ts) says for whom the others wait, and hears the votes.
+// Left out: what the original says of the machine that passes the packets on, and that a player is out when his time is up. Here nobody is out unless the others say so.
+// The room (room.ts) says for whom the others wait, and hears the votes.
 
 import {
-  G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, HideDiplomacy, HideInGameChat, HideQuitMenu,
-  NAMEKEY, type WindowLayout, WindowMsgHandledType, format, trim,
+  G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, HideDiplomacy,
+  HideInGameChat, HideQuitMenu, NAMEKEY, type WindowLayout, WindowMsgHandledType, format, trim,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType

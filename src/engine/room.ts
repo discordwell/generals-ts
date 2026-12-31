@@ -23,8 +23,8 @@
 
 import {
   AsciiStringToQuotedPrintable, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton, LANGameInfo,
-  LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RULES_COUNT, RULES_ORIGINAL, ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, format,
-  lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame, startsWithNoCase, strtoul, updateGameOptions,
+  LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RTS, RULES_COUNT, RULES_ORIGINAL, ScoreScreenFile, SlotState,
+  UnicodeStringToQuotedPrintable, atoi, format, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame, startsWithNoCase, strtoul, updateGameOptions,
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
@@ -32,6 +32,8 @@ import { GAME, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing is there again at once. */
 const PATIENCE = 1500
+/** The same while the map loads, which takes longer here than there. */
+const LOADING = 20_000
 
 const chatSystemColor = GameMakeColor(255, 255, 255, 255)
 
@@ -82,6 +84,7 @@ export class LANRoom {
   private m_isMapHere = false
   /** The number of the game in this room that this machine has begun. */
   private m_begun = 0
+  private m_isLost = false
   /** Since when the clock stands still for a slot, or 0. */
   private readonly m_missingSince = new Array<number>(SLOTS).fill(0)
   private m_gameStartTime = 0
@@ -120,6 +123,8 @@ export class LANRoom {
     if (this.m_currentGame.isGameInProgress()) this.OnGameState(old)
     else if (old !== room || this.m_isStale) this.OnGameOptions(old)
     this.m_isStale = false
+    if (this.m_lobby.isLost !== this.m_isLost) this.say(this.m_lobby.isLost ? 'Reconnecting' : 'Connected')
+    this.m_isLost = this.m_lobby.isLost
     this.moveMap()
     const { setup } = this.m_lobby
     if (room.phase !== 'room' && setup?.game === room.game && room.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.hasMap()) {
@@ -187,6 +192,9 @@ export class LANRoom {
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
+
+  /** So many seconds are those who watch behind the game, by the host. */
+  RequestWatchDelay(seconds: number): void { this.m_lobby.tell({ kind: 'rules', rules: { ...this.m_room!.rules, watch: seconds } }) }
 
   /** The host asks the others, or this player is ready. */
   RequestAccept(): void {
@@ -270,7 +278,12 @@ export class LANRoom {
     const { me } = this.m_room!
     const pref = new LANPreferences()
     const name = this.GetMyName()
-    if (this.m_room!.seats.some(seat => seat.place !== me && seat.name === name)) this.m_lobby.tell({ kind: 'rename', name: `${name} ${me + 1}` })
+    const others = this.m_room!.seats.filter(({ place }) => place !== me).map(({ name }) => name)
+    if (others.includes(name)) {
+      let count = 2
+      while (others.includes(`${name} ${count}`)) count++
+      this.m_lobby.tell({ kind: 'rename', name: `${name} ${count}` })
+    }
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
     this.tellFact(me, 'program', LANRoomFile.program)
     this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
@@ -323,10 +336,13 @@ export class LANRoom {
       game.getSlot(i)!.set(slot)
     }
 
-    const cash = new Money()
-    cash.deposit(strtoul(values.get('cash') ?? '0'), false)
-    game.setStartingCash(cash)
-    game.setSuperweaponRestriction(atoi(values.get('limit') ?? '0'))
+    // Generals has neither of the two in its menu.
+    if (!RTS.GENERALS) {
+      const cash = new Money()
+      cash.deposit(strtoul(values.get('cash') ?? '0'), false)
+      game.setStartingCash(cash)
+      game.setSuperweaponRestriction(atoi(values.get('limit') ?? '0'))
+    }
     game.setRules(Math.max(RULES_ORIGINAL, numberOf(values.get('rules'), RULES_ORIGINAL, RULES_COUNT)))
     const map = G.TheGameState!.portableMapPathToRealMapPath(values.get('map') ?? '')
     if (map !== game.getMap() && !G.TheMapCache!.findMap(map)) G.TheMapCache!.updateCache()
@@ -409,12 +425,18 @@ export class LANRoom {
 
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
   private OnGameState(old: Room | null): void {
-    const { held, seats, me } = this.m_room!
+    const { held, seats, me, phase } = this.m_room!
     const now = Clock.timeGetTime()
     const menu = (G.TheDisconnectMenu ??= new DisconnectMenu())
-    const isMissing = (slot: number): boolean => held !== null && held.reason !== 'pause' && slot !== me && (held.slots & (1 << slot)) !== 0 && !G.TheGameLogic!.isLoadingMap()
-    for (let slot = 0; slot < SLOTS; slot++) this.m_missingSince[slot] = isMissing(slot) ? this.m_missingSince[slot] || now : 0
-    const missing = seats.filter(({ place }) => place < SLOTS && this.m_missingSince[place] !== 0 && now - this.m_missingSince[place]! > PATIENCE)
+    // Somebody whose page never ends to load holds up the others too.
+    const isLoading = phase === 'loading'
+    const isMissing = ({ place, kind, loaded, isLetGo, isOut }: Seat): boolean =>
+      place < SLOTS && place !== me && (isLoading ? this.mySeat()?.loaded === 100 && kind === 'player' && loaded < 100 && !isLetGo && !isOut : held !== null && held.reason !== 'pause' && (held.slots & (1 << place)) !== 0)
+    const missing = seats.filter(seat => {
+      if (seat.place >= SLOTS) return false
+      const since = (this.m_missingSince[seat.place] = isMissing(seat) ? this.m_missingSince[seat.place] || now : 0)
+      return since !== 0 && now - since > (isLoading ? LOADING : PATIENCE)
+    })
     if (missing.length === 0 || !G.TheGameLogic!.isInMultiplayerGame()) menu.hideScreen()
     else {
       if (!menu.isScreenVisible()) menu.showScreen()

@@ -22,12 +22,12 @@
 // Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
 
 import {
-  AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GWS_COMBO_BOX, GadgetButtonSetEnabledColor, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
-  GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetIsEditable, GadgetComboBoxSetSelectedPos,
-  GadgetComboBoxSetText, GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextGetText, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage,
-  type GameWindows, type LANGameInfo, LANPreferences, HILONGTOSHORT, KEY_STATE_UP, KeyDefType, LOLONGTOSHORT, MAX_SLOTS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
-  PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData, type WindowLayout,
-  WindowMsgHandledType, WouldMapTransfer, acceptTrueColor, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots, ref, refTo, translate_AsciiString, trim, updateMapStartSpots, RTS, ICoord2D,
+  AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
+  GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
+  GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
+  ICoord2D, KEY_STATE_UP, KeyDefType, type LANGameInfo, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
+  PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, RTS, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData,
+  type WindowLayout, WindowMsgHandledType, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots, ref, refTo, translate_AsciiString, trim, updateMapStartSpots,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -306,7 +306,6 @@ function disableControls(): void {
 /** Initialize the Gadgets Options Menu */
 function InitLanGameGadgets(): void {
   const TheWindowManager = G.TheWindowManager!
-  const TheGameText = G.TheGameText!
   const myGame = G.TheLAN!.GetMyGame()
   const key = (name: string): NameKeyType => NAMEKEY(`LanGameOptionsMenu.wnd:${name}`)
 

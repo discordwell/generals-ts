@@ -27,7 +27,7 @@ import {
 export type GameWindows = (GameWindow | null)[]
 
 /** LANAPICallbacks.cpp */
-export const acceptTrueColor = GameMakeColor(0, 255, 0, 255)
+const acceptTrueColor = GameMakeColor(0, 255, 0, 255)
 const acceptFalseColor = GameMakeColor(255, 0, 0, 255)
 
 export const GUIUtilFile = {

@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { packMap, unpackMap } from '../src/browser/page/ownmap.ts'
+import { KeptFiles } from '../src/browser/stored.ts'
+import { readZip, writeZip } from '../src/formats/zip.ts'
+
+const MAPS = 'C:\\Documents\\Data\\Maps\\'
+const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
+const archive = async (...names: string[]): Promise<Uint8Array> => new Uint8Array(await (await writeZip(names.map(name => ({ name, content: bytes(name), time: new Date() })))).arrayBuffer())
+
+test('a map goes to another player with what the game asks for beside it, and with nothing else', async () => {
+  const mine = new KeptFiles(), theirs = new KeptFiles()
+  for (const name of ['Hill\\Hill.map', 'Hill\\map.ini', 'Hill\\Hill.tga', 'Hill\\letter.doc', 'Other\\Other.map']) mine.set(MAPS + name, bytes(name))
+  mine.set('C:\\Documents\\Data\\Options.ini', bytes('mine'))
+  await unpackMap(theirs, `${MAPS}hill\\hill.map`, await packMap(mine, `${MAPS}hill\\hill.map`))
+  assert.deepEqual(theirs.keys().map(name => name.toLowerCase()).sort(), ['hill.map', 'hill.tga', 'map.ini'].map(name => `${MAPS}hill\\${name}`.toLowerCase()))
+  assert.deepEqual(theirs.get(`${MAPS}hill\\hill.map`), bytes('Hill\\Hill.map'))
+})
+
+test('a map from another player stays in its own folder', async () => {
+  const files = new KeptFiles()
+  await unpackMap(files, `${MAPS}hill\\hill.map`, await archive('hill.map', '..\\..\\Options.ini', '../../Options.ini', 'sub/other.map', '.hidden.ini', 'run.exe'))
+  assert.deepEqual(files.keys(), [`${MAPS}hill\\hill.map`])
+  await assert.rejects(unpackMap(files, `${MAPS}hill\\hill.map`, await archive('other.map')))
+})
+
+test('an archive from somebody else is unpacked up to a size and no further', async () => {
+  const packed = await writeZip([{ name: 'a.map', content: new Uint8Array(1 << 20), time: new Date() }, { name: 'b.map', content: new Uint8Array(1 << 20), time: new Date() }])
+  assert.ok(packed.size < 1 << 14)
+  assert.equal((await readZip(packed)).length, 2)
+  await assert.rejects(readZip(packed, 1.5 * (1 << 20)))
+})

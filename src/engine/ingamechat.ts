@@ -21,7 +21,8 @@
 // Left out: the commands that begin with a slash, whose only one asks about GameSpy.
 
 import {
-  G, GadgetGameMessage, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, MAX_SLOTS, NAMEKEY, type Ref, Relationship, WindowMsgHandledType, ref, trim,
+  G, GadgetGameMessage, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, MAX_SLOTS, NAMEKEY, type Ref, Relationship,
+  WindowMsgHandledType, ref, trim,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType

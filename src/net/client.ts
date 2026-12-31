@@ -164,6 +164,10 @@ export class Client implements Line {
   get speed(): number {
     return this.pace.speed
   }
+  /** Nothing comes from the relay any more, and this end tries again. */
+  get isLost(): boolean {
+    return this.room !== null && (!this.isAnswered || this.silent > SILENT / 2)
+  }
   /** How far this player is: frames that he has run, and that the relay has closed. */
   get progress(): { ran: number; closed: number } {
     return { ran: this.hasRun, closed: this.pace.closed }

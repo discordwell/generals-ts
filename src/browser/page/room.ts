@@ -70,6 +70,9 @@ export interface InRoom {
   delay: number
   /** How far the game has come here and at the relay, or a map from there: null when there is nothing to wait for. */
   behind: { have: number; all: number } | null
+  /** So many seconds late is the game for those who watch it. */
+  watch: number
+  isHost: boolean
 }
 
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
@@ -80,17 +83,25 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()
   })
+  const watch = document.createElement('select')
+  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Watch live' : `Watch ${seconds / 60} min late`, String(seconds))))
+  watch.addEventListener('change', () => {
+    link.send('watch', Number(watch.value))
+    canvas.focus()
+  })
   const distance = document.createElement('span')
   const bar = document.createElement('progress')
-  copy.hidden = distance.hidden = bar.hidden = true
-  corner.append(distance, copy)
+  copy.hidden = distance.hidden = bar.hidden = watch.hidden = true
+  corner.append(watch, distance, copy)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, isHost: false }
   link.on<InRoom>('room', async said => {
     const { code } = now
     now = said
-    copy.hidden = distance.hidden = now.code === '' || now.isPlaying
+    copy.hidden = distance.hidden = watch.hidden = now.code === '' || now.isPlaying
+    watch.value = String(now.watch)
+    watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })

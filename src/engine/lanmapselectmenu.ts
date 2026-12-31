@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: LanMapSelectMenu.cpp.
 
 import {
-  G, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection, type GameWindow, GameWindowMessage, type GameWindows, KEY_STATE_UP,
-  KeyDefType, LANPreferences, LanPositionStartSpots, MAX_SLOTS, NAMEKEY, NameKeyType, type Ref, ShowUnderlyingGUIElements, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, destroyLanMapSelectLayout,
-  getMapPreviewImage, populateMapListbox, positionStartSpots_AsciiString, ref, toLower, translate_UnicodeString,
+  G, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection, type GameWindow, GameWindowMessage,
+  type GameWindows, KEY_STATE_UP, KeyDefType, LANPreferences, LanPositionStartSpots, MAX_SLOTS, NAMEKEY, NameKeyType, type Ref, ShowUnderlyingGUIElements, WIN_STATUS_IMAGE, type WindowLayout,
+  WindowMsgHandledType, destroyLanMapSelectLayout, getMapPreviewImage, populateMapListbox, positionStartSpots_AsciiString, ref, toLower, translate_UnicodeString,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
