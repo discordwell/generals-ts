@@ -117,11 +117,11 @@ declare const Engine: typeof import('../src/engine/all.ts')
 declare const robot: { begin(player: PlayerOptions): () => News; news: () => News }
 
 async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
-  const { address } = await serve(0, folder)
+  const { address, ticket } = await serve(0, folder)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
   const width = 1024, height = 768
   const game = await openGame(folder, {
-    link: address + player.code, line: player.address, token: player.token, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals: player.isGenerals,
+    link: `${address}${player.code}#${ticket}`, line: player.address, token: player.token, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals: player.isGenerals,
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
   })
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))

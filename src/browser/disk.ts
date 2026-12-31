@@ -26,12 +26,16 @@ type Read = (offset: number, buffer: Uint8Array) => number
 function readerOf({ path, source, size }: GameFile): Read {
   if (typeof source === 'string') {
     return (offset, buffer) => {
+      const end = Math.min(offset + buffer.length, size)
+      if (offset >= end) return 0
+      // The part does not stand in a header, since a browser may ask first whether it can send that to another port.
       const request = new XMLHttpRequest()
-      request.open('GET', source, false)
+      request.open('GET', `${source}?${offset}-${end}`, false)
       request.responseType = 'arraybuffer'
-      request.setRequestHeader('range', `bytes=${offset}-${Math.min(offset + buffer.length, size) - 1}`)
-      request.send()
-      if (request.status !== 206) throw new Error(`${source}: the server answers ${request.status}`)
+      try {
+        request.send()
+      } catch {} // The browser's own words have the address, which is a secret (tools/host/files.ts).
+      if (request.status !== 200) throw new Unreadable(path, `status ${request.status}`)
       buffer.set(new Uint8Array(request.response as ArrayBuffer))
       return (request.response as ArrayBuffer).byteLength
     }
@@ -46,6 +50,63 @@ function readerOf({ path, source, size }: GameFile): Read {
     }
     buffer.set(bytes)
     return bytes.length
+  }
+}
+
+/** To ask the program on this machine takes as long as to get a megabyte from it. So the files that it has found come in blocks as large as that, and the last ones that were used stay. */
+const BLOCK = 1 << 20
+const BLOCKS = 32
+/** By the number of the file and the place in it. */
+const blocks = new Map<string, Uint8Array>()
+/** Which ones the engine has asked for, until it is ready. */
+const asked = new Set<string>()
+/** Those of the last start, which this one gets all at once. One after the other they take three times as long. */
+const early = new Map<string, Uint8Array>()
+const numberOf = ({ source }: GameFile): string => (source as string).slice((source as string).lastIndexOf('/') + 1)
+
+/** `names` is what readSoFar said at the last start. */
+export async function readBefore(files: readonly GameFile[], names: readonly string[]): Promise<void> {
+  const known = new Map(files.filter(({ source }) => typeof source === 'string').map(file => [numberOf(file), file]))
+  await Promise.all(names.map(async name => {
+    const [number, offset] = name.split(' ') as [string, string]
+    const { source, size } = known.get(number) ?? { source: '', size: 0 }
+    if (Number(offset) < size) early.set(name, new Uint8Array(await (await fetch(`${source as string}?${offset}-${Number(offset) + BLOCK}`)).arrayBuffer()))
+  })).catch(() => {}) // Then the engine asks for it again.
+}
+/** The engine is ready, and what it reads from now on is another thing each time. */
+export function readSoFar(): string[] {
+  const names = [...asked]
+  asked.clear()
+  early.clear()
+  return names
+}
+
+function readBlocks(read: Read, file: GameFile): Read {
+  const number = numberOf(file)
+  const blockAt = (offset: number): Uint8Array => {
+    const name = `${number} ${offset}`
+    asked.add(name)
+    let block = blocks.get(name) ?? early.get(name)
+    if (!block) {
+      block = new Uint8Array(BLOCK)
+      block = block.subarray(0, read(offset, block))
+    }
+    blocks.delete(name)
+    blocks.set(name, block) // Behind all others.
+    if (blocks.size > BLOCKS) blocks.delete(blocks.keys().next().value!)
+    return block
+  }
+  return (offset, buffer) => {
+    if (buffer.length >= BLOCK) return read(offset, buffer)
+    let count = 0
+    while (count < buffer.length) {
+      const from = (offset + count) % BLOCK
+      const part = blockAt(offset + count - from).subarray(from, from + buffer.length - count)
+      if (part.length === 0) break // The file ends here.
+      buffer.set(part, count)
+      count += part.length
+    }
+    return count
   }
 }
 
@@ -93,7 +154,11 @@ export function filesFolder(files: readonly GameFile[]): FilesFolder {
     list: path => lists.get(path) ?? [],
     read(path, offset, buffer) {
       let read = readers.get(path)
-      if (read === undefined) readers.set(path, (read = readAhead(readerOf(byPath.get(path)!))))
+      if (read === undefined) {
+        const file = byPath.get(path)!
+        read = readerOf(file)
+        readers.set(path, (read = typeof file.source === 'string' ? readBlocks(read, file) : readAhead(read)))
+      }
       return read(offset, buffer)
     },
     piece(path, offset, size) {

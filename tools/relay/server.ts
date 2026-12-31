@@ -14,6 +14,8 @@ const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/p
 /** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
 export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }
 
+const POLICY = 'content-security-policy'
+
 /** Connections of any kind. */
 const CONNECTIONS = 6000
 
@@ -31,6 +33,8 @@ export class Page {
   private readonly start: Content
   private readonly heads: { [name: string]: string }
   sent: number = 0
+  /** Another server that the page of a browser on this very machine may ask. */
+  beside = ''
 
   /** `head` comes into the head of the page. */
   constructor(dist: string, sign: string, head = '') {
@@ -46,7 +50,7 @@ export class Page {
     for (const content of [this.start, ...this.contents.values()]) if (!content.br && content.type !== TYPES.woff2) void this.compress(content)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
-      'content-security-policy': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
       ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',
@@ -59,7 +63,8 @@ export class Page {
     content.gzip = await promisify(gzip)(plain)
     content.br = await promisify(brotliCompress)(plain, { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: plain.length } })
   }
-  answer({ method, url = '', headers }: IncomingMessage, response: ServerResponse): void {
+  answer(request: IncomingMessage, response: ServerResponse): void {
+    const { method, url = '', headers } = request
     // The next request may be for another version.
     response.shouldKeepAlive = false
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
@@ -68,9 +73,11 @@ export class Page {
     if (!content) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
     const coding = (['br', 'gzip'] as const).find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain
+    const hasBeside = this.beside !== '' && isFromHere(request)
     response.writeHead(200, {
-      ...this.heads, 'content-type': content.type, 'content-length': body.length, vary: 'accept-encoding', ...(coding && { 'content-encoding': coding }),
-      'cache-control': content.isForEver ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...this.heads, ...(hasBeside && { [POLICY]: this.heads[POLICY]!.replace("connect-src 'self'", `$& ${this.beside}`) }), 'content-type': content.type, 'content-length': body.length, vary: 'accept-encoding', ...(coding && { 'content-encoding': coding }),
+      // The next time it stands beside another one, and a script that a browser has kept would still have the old one in its head.
+      'cache-control': content.isForEver && !hasBeside ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     if (method === 'HEAD') return void response.end()
     this.sent += body.length
@@ -98,7 +105,7 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
 }
 export function relayServer(page: Page, { sign, isProxied, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
   const visitors = new Visitors()
-  setInterval(() => visitors.forget(performance.now()), 60_000)
+  setInterval(() => visitors.forget(performance.now()), 60_000).unref()
   let connections = 0
   const addressOf = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string =>
     household((isProxied && isLoopback(remoteAddress) && visitor(String(headers['x-forwarded-for'] ?? ''))) || remoteAddress)

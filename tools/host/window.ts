@@ -5,13 +5,18 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import type { RoomNow } from '../../src/net/room.ts'
+import type { FromGames, ToGames } from './games.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
+import type { Work } from './main.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
 import type { FromServer, HostOptions, ToServer } from './server.ts'
 import { missing, openTunnel, type Tunnel } from './tunnel.ts'
 
 /** Of the program, as tools/host.ts knows it. */
 declare const COMMIT: string
+
+/** Of the bar, in letters. */
+const WIDTH = 20
 
 const clock = (seconds: number): string => `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}`
 
@@ -37,8 +42,14 @@ export async function showWindow(program: URL): Promise<void> {
   const given = own === undefined ? null : addressIn(own)
   const folder = join(fileURLToPath(program), '..')
   const house = await ownAddresses()
-  const server = new Worker(program, { workerData: { port: Number(wanted), hasList: !isUnlisted } satisfies HostOptions })
+  const begin = (work: Work): Worker => new Worker(program, { workerData: work })
+  const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted })
   const tell = (message: ToServer): void => server.postMessage(message)
+  /** Looks for the game's files, and opens the page with them. */
+  let games: Worker | null = null
+  const tellGames = (message: ToGames): void => games?.postMessage(message)
+  /** Which part of the search for the game's files is done, or null when nobody waits for it. */
+  let looked: number | null = null
 
   let port = 0
   /** Of the rooms whose links are given away here. The first one is for this evening. */
@@ -63,7 +74,12 @@ export async function showWindow(program: URL): Promise<void> {
   const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given)
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
-  const openHere = (code: string): void => openPage(`http://localhost:${port}/${code}${game}`)
+  /** Without a room it is the page with both games. */
+  const openHere = (code?: string): void => {
+    const path = code === undefined ? '' : `${code}${game}`
+    if (games) tellGames({ kind: 'open', path })
+    else openPage(`http://localhost:${port}/${path}`)
+  }
   /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
   const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
     [...codes, ...rooms.map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
@@ -77,6 +93,7 @@ export async function showWindow(program: URL): Promise<void> {
     const all = allRooms()
     return [
       `${game ? 'Generals' : 'Zero Hour'}   ${COMMIT.slice(0, 8)}`, '',
+      ...(looked === null ? [] : [`Looking for the game  [${'#'.repeat(looked * WIDTH).padEnd(WIDTH, '.')}]  any key ends it`, '']),
       ...(anywhere ? ['Link for everybody:', '', `  ${anywhere}/${code}${game}`, ''] : []),
       'Link in this house:', '', `  ${first}/${code}${game}`, '',
       ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', `  ${address}/${code}${game}`, '']),
@@ -159,6 +176,7 @@ export async function showWindow(program: URL): Promise<void> {
   async function press(key: string): Promise<void> {
     const wasAsked = isAsked
     isAsked = false
+    if (looked !== null && key !== 'q' && key !== '\x03') return tellGames({ kind: 'enough' })
     if (key === 'r') await change(toggleDoor)
     else if (key === 't') await change(toggleTunnel)
     else if (key === 'c') say(await copy(codes[0]!))
@@ -166,7 +184,7 @@ export async function showWindow(program: URL): Promise<void> {
     else if (key === 'g') {
       game = game ? '' : '#generals'
       say('')
-    } else if (key === 'p') openHere(codes[0]!)
+    } else if (key === 'p') openHere()
     else if (/[1-9]/.test(key)) {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)
@@ -177,12 +195,30 @@ export async function showWindow(program: URL): Promise<void> {
     }
   }
 
+  function lookForGames(): void {
+    games = begin({ kind: 'games', page: `http://localhost:${port}` })
+    games.on('message', (message: FromGames) => {
+      looked = message.kind === 'looks' ? message.part : null
+      if (message.kind === 'ready') {
+        tell({ kind: 'files', address: message.address })
+        if (!isQuiet) openHere()
+      }
+      show()
+    })
+    // Then the page asks for the folder.
+    games.on('error', error => {
+      games = looked = null
+      if (!isQuiet) openHere()
+      say(error.message)
+    })
+  }
+
   server.on('message', (message: FromServer) => {
     if (message.kind === 'open') {
       port = message.port
       codes.push(message.code)
       tell({ kind: 'link', address: best() })
-      if (!isQuiet) openHere(message.code)
+      lookForGames()
     } else if (message.kind === 'stands') {
       codes.push(message.code)
       void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))

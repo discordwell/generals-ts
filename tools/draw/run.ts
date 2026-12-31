@@ -21,10 +21,10 @@
 // Rust from a branch that git has fetched.
 
 import { build } from 'esbuild'
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, type Page } from 'playwright'
@@ -32,7 +32,8 @@ import { writePng } from '../../judge/png.ts'
 import { findGames } from '../../src/browser/page/folders.ts'
 import { SHADOWS } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
-import { sendFile, serve } from '../page.ts'
+import { shareFiles } from '../host/files.ts'
+import { filesIn, serve } from '../page.ts'
 import { built } from '../rust/built.ts'
 import type { Compared, CompareOrder } from './compare.ts'
 import type { EffectCompared, EffectsOrder } from './effects.ts'
@@ -54,17 +55,16 @@ async function bundle(name: string): Promise<string> {
   return outputFiles[0]!.text
 }
 
-/** A page with the games below games/, as tools/page.ts hands them out. */
+/** A page that gets the games as tools/page.ts hands them out. */
 async function open(): Promise<{ page: Page; games: { zeroHour: object[]; generals: object[] }; close: () => Promise<void> }> {
-  const { address, server } = await serve(0, resolve(folder!))
+  const { address, games, server } = await serve(0, resolve(folder!))
+  const { zeroHour, generals } = games!
+  if (!zeroHour || !generals) throw new Error('Both games have to lie in the folder.')
   const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-swiftshader'] })
   const page = await browser.newPage()
   page.on('console', message => console.log(message.text()))
   page.on('pageerror', error => console.log(String(error)))
   await page.goto(`${address}LICENSE.md`)
-  const list = (await (await fetch(`${address}games/index.json`)).json()) as { path: string; size: number; time: number }[]
-  const { zeroHour, generals } = findGames(list.map(file => ({ ...file, source: `${address}games/${file.path.split('/').map(encodeURIComponent).join('/')}` })))
-  if (!zeroHour || !generals) throw new Error('Both games have to lie in the folder.')
   return { page, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
@@ -122,24 +122,20 @@ async function compare(): Promise<void> {
   await close()
 }
 
-/** The page of the field with the games below games/. */
-async function serveField(): Promise<{ address: string; close: () => void }> {
-  const files = readdirSync(folder!, { recursive: true, encoding: 'utf8' }).flatMap(name => {
-    const stats = statSync(join(folder!, name), { throwIfNoEntry: false })
-    return stats?.isFile() ? [{ path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs }] : []
-  })
-  const names = new Set(files.map(file => file.path))
-  const made: Record<string, string | Uint8Array> = { 'index.html': '<!doctype html><title>A field</title><style>body{margin:0;background:#222;color:#ddd;font:14px sans-serif}p{margin:8px}</style><script type="module" src="field-page.js"></script>', 'draw.wasm': wasm, 'games/index.json': JSON.stringify(files) }
+/** The page of the field. It gets the games for the ticket. */
+async function serveField(): Promise<{ address: string; ticket: string; close: () => void }> {
+  const made: Record<string, string | Uint8Array> = { 'index.html': '<!doctype html><title>A field</title><style>body{margin:0;background:#222;color:#ddd;font:14px sans-serif}p{margin:8px}</style><script type="module" src="field-page.js"></script>', 'draw.wasm': wasm }
   for (const name of ['field-page', 'field-models', 'field-draw']) made[`${name}.js`] = await bundle(`${name}.ts`)
   const server = createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1) || 'index.html'
-    const type = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' }[path.split('.').at(-1)!]
+    const type = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm' }[path.split('.').at(-1)!]
     if (made[path] !== undefined) response.writeHead(200, { 'content-type': type! }).end(made[path])
-    else if (path.startsWith('games/') && names.has(path.slice(6))) sendFile(join(folder!, path.slice(6)), request, response)
     else response.writeHead(404).end()
   })
   await new Promise<void>(resolve => server.listen(values.serve ? 8001 : 0, '127.0.0.1', resolve))
-  return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, close: () => server.close() }
+  const origin = `http://localhost:${(server.address() as AddressInfo).port}`
+  const share = await shareFiles(findGames(filesIn(folder!)), origin)
+  return { address: `${origin}/`, ticket: share.ticket(true), close: () => { server.close(); share.close() } }
 }
 
 declare const measure: (scene: Scene) => Promise<Measured>
@@ -147,14 +143,14 @@ declare const renderer: string | undefined
 declare const failure: string | undefined
 
 async function field(): Promise<void> {
-  const { address, close } = await serveField()
-  if (values.serve) return console.log(address)
+  const { address, ticket, close } = await serveField()
+  if (values.serve) return console.log(`${address}#${ticket}`)
   const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-swiftshader'] })
   const page = await browser.newPage({ viewport: { width, height: height + 40 } })
   page.on('console', message => console.log(message.text()))
   page.on('pageerror', error => console.log(String(error)))
   const words = new URLSearchParams({ measure: '', size: `${width}x${height}`, enhance: values.enhance, ...(values.map && { map: values.map }), ...(values['idle-card'] && { idle: '' }) })
-  await page.goto(`${address}?${words}`)
+  await page.goto(`${address}?${words}#${ticket}`)
   await page.waitForFunction(() => (typeof renderer !== 'undefined') || (typeof failure !== 'undefined'), null, { timeout: 300_000 })
   const failed = await page.evaluate(() => (typeof failure === 'undefined' ? null : failure))
   if (failed) throw new Error(failed)

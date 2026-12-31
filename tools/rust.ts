@@ -18,9 +18,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker as NodeWorker } from 'node:worker_threads'
 import { nodeFolder } from '../judge/disk.ts'
-import type { GameFile } from '../src/browser/page/folders.ts'
 import { pageFunctions } from '../src/rust/functions.ts'
 import { isThreaded, load, main, type Helper } from '../src/rust/program.ts'
+import { shareFiles } from './host/files.ts'
 import { ALONE } from './relay/server.ts'
 import { publish } from './rust/built.ts'
 import { sayInNode } from './rust/node-thread.ts'
@@ -62,20 +62,21 @@ export async function inPage(file: string, words: string[], threads: number, nam
   })
   const answers = new Map<string, [string, string | Uint8Array]>(outputFiles.map(({ path, contents }) => [path.slice(root.length - 1), ['text/javascript', contents]]))
   answers.set('/', ['text/html', '<!doctype html>']).set('/program.wasm', ['application/wasm', readFileSync(file)])
-  const { filesIn, sendFile } = await import('./page.ts')
-  const share: GameFile[][] = folders().map((folder, at) => filesIn(folder).map(file => ({ ...file, source: `/${at}/${file.path.split('/').map(encodeURIComponent).join('/')}` })))
+  const { filesIn } = await import('./page.ts')
   const server = createServer((request, response) => {
-    const [, at, path] = /^\/(\d)\/(.*)/.exec(request.url!) ?? []
-    if (path) return sendFile(join(folders()[Number(at)]!, decodeURIComponent(path)), request, response)
     const [type, body] = answers.get(request.url!) ?? []
     response.writeHead(type ? 200 : 404, { 'content-type': type ?? 'text/plain', ...(isAlone && ALONE) }).end(body)
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  const origin = `http://localhost:${(server.address() as AddressInfo).port}`
+  const [zeroHour = null, generals = null] = folders().map(filesIn)
+  const { games, close } = await shareFiles({ zeroHour, generals }, origin)
+  const share = [games.zeroHour ?? [], games.generals ?? []]
   const browser = await (await import('playwright'))[name].launch()
   try {
     const page = await browser.newPage()
     page.on('console', message => console.error(message.text()))
-    await page.goto(`http://localhost:${(server.address() as AddressInfo).port}/`)
+    await page.goto(`${origin}/`)
     return await new Promise<number>((resolve, reject) => void (async () => {
       await page.exposeFunction('hear', (said: Said) => {
         if ('line' in said) print(said.line, said.isError)
@@ -93,6 +94,7 @@ export async function inPage(file: string, words: string[], threads: number, nam
   } finally {
     await browser.close()
     server.close()
+    close()
   }
 }
 

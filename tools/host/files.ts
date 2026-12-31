@@ -1,0 +1,108 @@
+// The player's own game files, for the browser on this machine and for nobody else. They have a server of their own, on a port that stands in no link and to which no tunnel and no router leads.
+//
+// Before it gives anything away all of this has to be right:
+// - The connection comes from this machine, by the address of the socket, whatever its headers say.
+// - `Host` is this server's own address, so a foreign name that leads here gets nothing.
+// - `Origin` is the page of this program, so no other page gets anything.
+// - The path has the key. It is new at each start, and the page gets it for a ticket, which stands in the address that the program opens and is good for one page.
+// A file has the number under which the search has found it. No name comes from whoever asks.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { constants } from 'node:fs'
+import { type FileHandle, open, realpath } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { pipeline } from 'node:stream'
+import type { GameFile, Games } from '../../src/browser/page/folders.ts'
+
+const HERE = '127.0.0.1'
+const isFromHere = (address = ''): boolean => /^(::ffff:)?127\.|^::1$/.test(address)
+const secret = (): string => randomBytes(32).toString('hex')
+const isSame = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+
+/** The search follows no link. One that has taken the place of a file since then leads out of the folder. */
+async function openFound(path: string): Promise<FileHandle> {
+  if (await realpath(path) !== path) throw new Error(`${path} is a link now`)
+  return open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+}
+
+/** Bytes that are read at once. */
+const PIECE = 1 << 20
+async function* piecesOf(handle: FileHandle, start: number, end: number): AsyncGenerator<Uint8Array> {
+  for (let at = start; at < end;) {
+    const { bytesRead, buffer } = await handle.read(Buffer.allocUnsafe(Math.min(PIECE, end - at)), { position: at })
+    if (bytesRead === 0) throw new Error('The file has become shorter.')
+    yield buffer.subarray(0, bytesRead)
+    at += bytesRead
+  }
+}
+
+export interface Share {
+  /** Of this server, without a / at the end. */
+  address: string
+  /** As the page gets them, with addresses in place of paths on this machine. */
+  games: Games
+  /** What stands at the end of the page's address, behind the #, so that the page gets the files. `isLasting`: for as many pages as like. */
+  ticket(isLasting?: boolean): string
+  close(): void
+}
+
+/** `source` of each file is its path on this machine. `page` is the origin of the page: http://localhost:8080 */
+export async function shareFiles(found: Games, page: string): Promise<Share> {
+  const key = secret()
+  const tickets = new Map<string, boolean>()
+  const files: GameFile[] = []
+  const opened = new Map<GameFile, Promise<FileHandle>>()
+
+  /** Whether the word is a ticket, which it then no longer is. */
+  function take(word: string): boolean {
+    const ticket = [...tickets.keys()].find(ticket => isSame(ticket, word))
+    if (ticket === undefined) return false
+    if (!tickets.get(ticket)) tickets.delete(ticket)
+    return true
+  }
+
+  async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { headers, method, url = '', socket } = request
+    const nothing = (): void => void response.writeHead(404, { 'content-length': 0 }).end()
+    const begin = (type: string, length: number): ServerResponse => response.writeHead(200, {
+      'content-type': type, 'content-length': length, 'access-control-allow-origin': page, 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin', 'x-content-type-options': 'nosniff',
+    })
+    if (!isFromHere(socket.remoteAddress) || headers.host !== host || headers.origin !== page || method !== 'GET') return nothing()
+    const [, word, number, from, to] = /^\/([0-9a-f]{64})(?:\/(\d+)\?(\d+)-(\d+))?$/.exec(url) ?? []
+    if (word === undefined) return nothing()
+    if (number === undefined) {
+      if (!isSame(word, key) && !take(word)) return nothing()
+      const body = Buffer.from(JSON.stringify({ key, games }))
+      return void begin('application/json', body.length).end(body)
+    }
+    const file = files[Number(number)]
+    const start = Number(from), end = Math.min(Number(to), file?.size ?? 0)
+    if (!isSame(word, key) || !file || start >= end) return nothing()
+    if (!opened.has(file)) opened.set(file, openFound(file.source as string))
+    const handle = await opened.get(file)!.catch(() => null)
+    if (!handle) return nothing()
+    pipeline(piecesOf(handle, start, end), begin('application/octet-stream', end - start), () => {}) // The browser may turn away before the end.
+  }
+
+  const server = createServer({ keepAliveTimeout: 3_600_000 }, (request, response) => void answer(request, response).catch(() => response.destroy()))
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, HERE, resolve))
+  const { port } = server.address() as AddressInfo
+  const host = `${HERE}:${port}`
+  const address = `http://${host}`
+  const shown = (list: GameFile[] | null): GameFile[] | null => list?.map(file => ({ ...file, source: `${address}/${key}/${files.push(file) - 1}` })) ?? null
+  const games: Games = { zeroHour: shown(found.zeroHour), generals: shown(found.generals) }
+  return {
+    address, games,
+    ticket(isLasting = false) {
+      const ticket = secret()
+      tickets.set(ticket, isLasting)
+      return `~${port}.${ticket}`
+    },
+    close() {
+      server.close()
+      server.closeAllConnections()
+      for (const handle of opened.values()) void handle.then(handle => handle.close(), () => {})
+    },
+  }
+}

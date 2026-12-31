@@ -213,12 +213,12 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
   })
   const passed: Passed[] = []
   const port = await run([...(network?.words('relay') ?? []), process.execPath, fileURLToPath(import.meta.url), '--relay', network ? String(PORT) : '0'], line => passed.push(JSON.parse(line) as Passed))
-  const address = await run([process.execPath, join(import.meta.dirname, 'page.ts'), 'serve', '0', folder])
+  const [address, ticket] = (await run([process.execPath, join(import.meta.dirname, 'page.ts'), 'serve', '0', folder])).split('#')
   const games: Game[] = []
   const options = { width, height, isCardIdle: values['idle-card'], settings: BEST, words: ['-noshellmap', '-quickstart'], onMessage: (text: string): void => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`  ${text.slice(0, 200)}`) } }
   try {
     for (const [i, browser] of places.entries()) {
-      const link = i === 0 ? address : address + await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)
+      const link = `${address}${i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}#${ticket}`
       const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))

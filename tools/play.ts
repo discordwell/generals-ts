@@ -71,7 +71,7 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
   isByHand?: boolean
-  /** The link of a room, from a server that is there already (tools/page.ts). */
+  /** The link of a room, from a server that is there already (tools/page.ts), with its ticket behind the #. */
   link?: string
   /** The address of its relay, when that is not beside the page. */
   line?: string
@@ -265,8 +265,10 @@ export async function drawBeside(numbers: number[]): Promise<string> {
 }
 
 export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const address = new URL(plain)
+  const ticket = own ?? address.hash.slice(1)
+  address.hash = ''
   if (draw) address.searchParams.set('draw', draw)
   if (enhance) address.searchParams.set('enhance', enhance)
   const launched = await { chromium, firefox, webkit }[browser].launch({
@@ -281,7 +283,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   page.on('pageerror', error => onMessage(String(error)))
   const begun = page.waitForEvent('worker')
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
-  if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
+  if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
     await page.goto(String(address))

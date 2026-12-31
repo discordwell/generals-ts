@@ -23,6 +23,8 @@ export type FromServer =
 export type ToServer =
   /** The address that is good for the others. */
   | { kind: 'link'; address: string }
+  /** Where the browser on this machine gets the game's files. */
+  | { kind: 'files'; address: string }
   /** One more room, please. */
   | { kind: 'stand' }
 
@@ -38,7 +40,8 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   let link = ''
   let isVisited = false
   const RECORDING = `/${SIGN}/recording/`
-  const { server, rooms: { relay } } = relayServer(new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`), { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
+  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`)
+  const { server, rooms: { relay } } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere
@@ -56,6 +59,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   const recordings = new Recordings(join(folder, '../recordings'), relay, count => say({ kind: 'recordings', count }))
   parentPort!.on('message', (message: ToServer) => {
     if (message.kind === 'link') link = message.address
+    else if (message.kind === 'files') page.beside = message.address
     else say({ kind: 'stands', code: relay.stand() })
   })
 

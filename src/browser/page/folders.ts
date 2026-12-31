@@ -5,7 +5,7 @@ export interface GameFile {
   readonly path: string
   readonly size: number
   readonly time: number
-  /** Where its bytes are: on the player's disk, or at an address of the server that a test runs. */
+  /** Where its bytes are: on the player's disk, or at an address of the program on the same machine that has found it (hosted.ts). */
   readonly source: File | string
 }
 

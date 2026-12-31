@@ -9,14 +9,16 @@ Node.js 22 or later is missing the start file fetches it from nodejs.org into th
 
 Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, with a stand-in for Windows' own `certutil`, and without its firewall and its warning.
 
-The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
+It looks for the game by itself and opens the page with "Play Zero Hour" and "Play Generals": [The game's files](#the-games-files).
+
+The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The key 1 goes into it. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
 
 | Key | |
 |---|---|
 | R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. The port closes at the end. After a crash it closes within an hour, but in routers that open ports only for ever it stays open until somebody closes it there. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
 | T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
 | C | copies the link that is good for most |
-| P | opens the page |
+| P | opens the page, without a room |
 | N | one more room, and copies its link |
 | G | the links are for the first game, Generals, or again for Zero Hour |
 | 1 to 9 | goes into a room |
@@ -25,6 +27,29 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
 
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list.
+
+## The game's files
+
+The program looks for both games, which may lie in different places, and stops at the first place where they are whole:
+
+1. Where they were the last time.
+2. **Windows:** what the registry knows of Electronic Arts' games, which is where the discs, The First Decade and the EA app write it, and the libraries of Steam.
+   **macOS:** the libraries of Steam, and what its console has fetched into `steamapps/content` inside `Steam.AppBundle`. Then Spotlight, by the names of two archives.
+   **Linux:** the libraries of Steam, also as Flatpak and Snap, and what its console has fetched. Then `locate`, where it is there.
+3. Everywhere, with a bar that any key ends, and for a minute at most: what CrossOver, Whisky, PlayOnMac, Proton, Lutris, Heroic, Bottles and Wine keep, other disks, sticks and discs, a disk of Windows that Parallels shows, and the home folder. Likely folders come first.
+
+It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder.
+
+**They never leave the machine.** A player who joins needs a copy of his own. The files have a server of their own beside that of the rooms, and it answers only when all of this is right (`tools/host/files.ts`):
+
+- It listens at 127.0.0.1 alone, on a port that the system chooses anew at each start. It stands in no link, and no key opens it in the router or leads the tunnel to it. The address of the socket counts, and nothing that stands in the head of a request.
+- `Host` is that address, so a foreign name that leads to 127.0.0.1 gets nothing. `Origin` is the page of this program, so no other page in the same browser gets anything.
+- The path has a key of 256 bits, new at each start. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
+- A file goes by its number in the list of what was found. No name and no path comes from whoever asks, a link that has taken the place of a file is refused, and there is nothing but reading.
+
+`test/gamefiles.test.ts` has a test for each of these. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser; the page then stands there without the games.
+
+Tried: on Linux with the real games in Chromium and Firefox, and invented folders for every place above (`test/findgames.test.ts`). For Windows the program ran under Wine, with its `reg`. **Nobody has tried it on a real Windows or a Mac:** the registry as the EA app and The First Decade write it, Spotlight, the question of macOS whether Terminal may look into a folder, CrossOver, Whisky and Parallels, and Safari.
 
 ## Which way
 
@@ -53,4 +78,4 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 `node tools/host.ts build` checks the types, runs all tests, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has
 one commit without a past, so the repository does not grow. Page and rooms are always of the same download, and nobody has to get a newer one. Node.js and `cloudflared` are not in it. Their versions and checksums stand in `tools/host/host.cmd`, `host.sh` and `tunnel.ts`.
 
-The rooms run in a thread of their own, since whoever marks a text in a window of Windows halts the thread that writes there.
+The rooms run in a thread of their own, since whoever marks a text in a window of Windows halts the thread that writes there. So does the search, which then hands out the game's files. The rooms know nothing of these.

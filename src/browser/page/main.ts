@@ -11,8 +11,9 @@ import { watchClock, watchScreen } from './clock.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
-import { findGames, playable, replaceGames } from './folders.ts'
+import { missingLine, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
+import { gamesOfHost, readLast, rememberRead } from './hosted.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
@@ -146,7 +147,7 @@ function play(more: Partial<Start> = {}): void {
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), before: readLast(more.isGenerals), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -233,7 +234,8 @@ function play(more: Partial<Start> = {}): void {
       faults.show('Game saved. Reload the page.')
     })), 2000)
   })
-  link.on('ready', () => {
+  link.on<{ read: string[] }>('ready', ({ read }) => {
+    rememberRead(read, start.isGenerals)
     input?.refit()
   })
   link.on('quit', () => end(null))
@@ -347,25 +349,27 @@ for (const isGenerals of [false, true]) {
 }
 
 /**
- * tools/page.ts can hand the games out of a folder of its machine. The player still presses Play, since a browser lets no page make a sound before the first click.
+ * The program on this machine may have found the games already. The player still presses Play, since a browser lets no page make a sound before the first click.
  * tools/play.ts says behind the # what to begin, and then it begins at once.
  */
-async function playFromServer(): Promise<boolean> {
-  const list = (await (await fetch('games/index.json')).json()) as { path: string; size: number; time: number }[]
-  if (list.length === 0) return false
-  replaceGames(games, findGames(list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))))
+async function takeFromHost(): Promise<boolean> {
+  const found = await gamesOfHost()
+  if (found === null) return false
+  replaceGames(games, found)
+  // Whoever has only the first game does not hear it each time.
+  if (found.zeroHour || playable(games).length === 0) say(missingLine(games))
   show()
-  if (/^#(\{|%7B)/i.test(location.hash)) {
+  if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)
   }
-  return true
+  return playable(games).length > 0
 }
 
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
-if (!DEVELOPMENT || !(await playFromServer())) await finder.findLast().catch(console.warn)
+if (!(await takeFromHost())) await finder.findLast().catch(console.warn)
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
 if (wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())

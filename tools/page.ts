@@ -3,19 +3,20 @@
 //   node tools/page.ts build              writes dist/, which any web server can hand out. The player chooses the game's folder on their own disk
 //   node tools/page.ts serve [PORT] [FOLDER]   serves it on this machine (http://localhost:8000/), and builds it anew at each load
 //                                         An address with the code of a room behind it is that room, as on a relay (tools/relay.ts), and two windows can play against each other.
-//                                         With a folder in which both games lie the page has them already, and one click on Play begins, with sound. With #{} behind the address it begins
-//                                         without a click and without sound; what may stand there is Start in worker.ts
+//                                         With a folder in which both games lie the page has them already, and one click on Play begins, with sound. The address that it prints has a secret at the end, without
+//                                         which nobody gets the files. With #{} before that the game begins without a click and without sound; what may stand there is Start in worker.ts
 
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
-import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
+import { findGames, type GameFile, type Games } from '../src/browser/page/folders.ts'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
+import { shareFiles } from './host/files.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE } from './relay/server.ts'
 import { built } from './rust/built.ts'
@@ -84,27 +85,18 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
   return files.set('maps.json', Buffer.from(JSON.stringify(maps)))
 }
 
-/** The whole file, or the part of it that the request asks for. */
-export function sendFile(file: string, request: IncomingMessage, response: ServerResponse): void {
-  const { size } = statSync(file)
-  const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? '')
-  const start = range ? Number(range[1]) : 0
-  const end = range ? Math.min(Number(range[2]) + 1, size) : size
-  if (start >= end) return void response.writeHead(416).end()
-  response.writeHead(range ? 206 : 200, { 'content-type': 'application/octet-stream', 'content-length': end - start, ...(range && { 'content-range': `bytes ${start}-${end - 1}/${size}` }) })
-  pipeline(createReadStream(file, { start, end: end - 1 }), response, () => {}) // A browser may turn away before the end.
-}
-
-/** All files in the folder and below. */
-export const filesIn = (folder: string): { path: string; size: number; time: number }[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(name => {
+/** All files in the folder and below, also those to which a link in it leads now. */
+export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(name => {
   const stats = statSync(join(folder, name), { throwIfNoEntry: false })
-  return stats?.isFile() ? [{ path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs }] : []
+  return stats?.isFile() ? [{ path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs, source: realpathSync(join(folder, name)) }] : []
 })
 
-/** Hands out the page on this machine alone, with rooms for games against each other, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository. */
-export async function serve(port: number, games: string | null = null, maps?: string): Promise<{ address: string; server: Server }> {
+/**
+ * Hands out the page on this machine alone, with rooms for games against each other. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository.
+ * With `ticket` behind the # of an address, as its end, the page has the games that lie in the folder `games`, as if the player had chosen that.
+ */
+export async function serve(port: number, games: string | null = null, maps?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
-  const names = new Map(games === null ? [] : filesIn(games).map(file => [file.path, file]))
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
@@ -119,14 +111,15 @@ export async function serve(port: number, games: string | null = null, maps?: st
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
-    if (path === 'games/index.json') return send('application/json', JSON.stringify([...names.values()]))
-    if (path.startsWith('games/') && names.has(path.slice(6))) return sendFile(join(games!, path.slice(6)), request, response)
     response.writeHead(404).end()
   }
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
   new Rooms().take(server)
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
-  return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, server }
+  const origin = `http://localhost:${(server.address() as AddressInfo).port}`
+  const share = games === null ? null : await shareFiles(findGames(filesIn(games)), origin)
+  server.once('close', () => share?.close())
+  return { address: `${origin}/`, ticket: share?.ticket(true) ?? '', games: share?.games ?? null, server }
 }
 
 /** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. */
@@ -158,7 +151,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, port = '8000', games] = process.argv.slice(2)
   if (command === 'build') await writeDist()
   else if (command === 'serve') {
-    await serve(Number(port), games).then(({ address }) => console.log(address), (error: NodeJS.ErrnoException) => {
+    await serve(Number(port), games).then(({ address, ticket }) => console.log(ticket ? `${address}#${ticket}` : address), (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EADDRINUSE') throw error
       console.error(`Another program has port ${port} already. Choose another one: pnpm start 8001`)
       process.exitCode = 1

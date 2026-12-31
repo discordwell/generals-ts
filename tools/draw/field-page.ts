@@ -1,6 +1,6 @@
 // The page of the field: thousands of units of ten kinds that march, drawn by rust/draw. tools/draw/run.ts field serves it, or opens it and measures.
 
-import { findGames } from '../../src/browser/page/folders.ts'
+import { gamesOfHost } from '../../src/browser/page/hosted.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import type { Live, Measured, Order, Scene, ToDraw } from './field-draw.ts'
 
@@ -36,8 +36,7 @@ Object.assign(window, { measure: (scene: Scene) => new Promise<Measured>(resolve
   order('measure', scene)
 }) })
 
-const list = (await (await fetch('games/index.json')).json()) as { path: string; size: number; time: number }[]
-const { zeroHour, generals } = findGames(list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href })))
+const { zeroHour, generals } = (await gamesOfHost())!
 if (!zeroHour || !generals) throw new Error('Both games have to lie in the folder.')
 const surface = canvas.transferControlToOffscreen()
 const wasm = await (await fetch('draw.wasm')).arrayBuffer()
