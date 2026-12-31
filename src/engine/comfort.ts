@@ -47,10 +47,11 @@ export const Comfort = {
   m_translator: null as ComfortTranslator | null,
 }
 
-/** The size of a part of a window that has the same in the original on every screen, such as the arrows beside a list. */
-export function sizeOfPart(pixels: number): number {
-  return Comfort.m_largeText ? Math.round(pixels * Math.max(1, Math.min(G.TheDisplay!.getUILayoutWidth() / 800, G.TheDisplay!.getHeight() / 600))) : pixels
+/** How much larger things are drawn that have the same size in the original on every screen: the arrows beside a list, the marks above a unit. */
+export function partScale(): number {
+  return Comfort.m_largeText ? fround(Math.max(1, Math.min(G.TheDisplay!.getUILayoutWidth() / 800, G.TheDisplay!.getHeight() / 600))) : 1
 }
+export const sizeOfPart = (pixels: number): number => Math.round(pixels * partScale())
 
 /** How much wider the picture is than one of this shape. */
 const widerThan = (width: number, height: number): number => (Comfort.m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width)) : 1)

@@ -161,9 +161,15 @@ export function prepareWindowOrders(): void {
 
   const selectObjects = (rest: string): void => {
     G.TheInGameUI!.deselectAllDrawables()
+    // What a click tells the logic too, whom orders are for.
+    const message = G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+    message.appendBooleanArgument(true)
     for (const name of rest.toLowerCase().split(/\s+/)) {
       for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
-        if (obj.getTemplate()!.getName().toLowerCase() === name && obj.isLocallyControlled() && obj.getDrawable()) G.TheInGameUI!.selectDrawable(obj.getDrawable()!)
+        if (obj.getTemplate()!.getName().toLowerCase() === name && obj.isLocallyControlled() && obj.getDrawable()) {
+          G.TheInGameUI!.selectDrawable(obj.getDrawable()!)
+          message.appendObjectIDArgument(obj.getID())
+        }
       }
     }
   }

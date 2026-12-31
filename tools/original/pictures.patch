@@ -120,8 +120,33 @@ index 52b563806..09499014f 100644
  		throw std::bad_alloc();
  	return p;
  }
+diff --git a/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp b/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
+index 078f8652c..89f944659 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
+@@ -3907,6 +3907,7 @@ GameFont *ControlBar::overrideTooltipGadgetFont( GameWindow *win )
+ {
+ 	if( !win )
+ 		return nullptr;
++	return win->winGetFont();		// the judge's pictures: as in the original
+ 
+ 	// Use the unicode font name from language data, default to "Arial Unicode MS"
+ 	AsciiString fontName = "Arial Unicode MS";
+diff --git a/Core/GameEngine/Source/GameClient/GUI/GameWindowTransitions.cpp b/Core/GameEngine/Source/GameClient/GUI/GameWindowTransitions.cpp
+index 9bfd08bb1..17afa4d27 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/GameWindowTransitions.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/GameWindowTransitions.cpp
+@@ -279,7 +279,7 @@ void TransitionGroup::update()
+ 	// Step every integer frame between the old and new accumulator value so discrete-state-machine
+ 	// transitions cannot skip a state when the render frame rate dips below the base rate.
+ 	// TheSuperHackers @feature bobtista 28/06/2026 Scale by the user game window transition speed preference.
+-	const Real timeScale = TheFramePacer->getBaseOverUpdateFpsRatio() * TheGlobalData->m_gameWindowTransitionSpeedMultiplier;
++	const Real timeScale = 1.0f;		// the judge's pictures: one step for each picture, as in the original
+ 	const Int prevFrame = (Int)m_currentFrame;
+ 	m_currentFrame += m_directionMultiplier * timeScale;
+ 	const Int newFrame = (Int)m_currentFrame;
 diff --git a/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp b/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
-index 4a06b8bcb..4ae3f0973 100644
+index 4a06b8bcb..59ab8a088 100644
 --- a/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
 +++ b/Core/GameEngine/Source/GameClient/GlobalLanguage.cpp
 @@ -133,7 +133,7 @@ GlobalLanguage::GlobalLanguage()
@@ -129,10 +154,23 @@ index 4a06b8bcb..4ae3f0973 100644
  	m_useHardWrap = FALSE;
  	m_resolutionFontSizeAdjustment = 0.7f;
 -	m_resolutionFontSizeMethod = ResolutionFontSizeMethod_Default;
-+	m_resolutionFontSizeMethod = getenv( "GENERALS_PICTURES_STRICT" ) ? ResolutionFontSizeMethod_Strict : ResolutionFontSizeMethod_Classic;		// the judge's pictures: as in the original, or as the page of generals-ts has it
++	m_resolutionFontSizeMethod = ResolutionFontSizeMethod_Classic;		// the judge's pictures
  	m_militaryCaptionDelayMS = 750;
  
  	m_userResolutionFontSizeAdjustment = -1.0f;
+@@ -243,8 +243,10 @@ Real GlobalLanguage::getResolutionFontSizeScale(ResolutionFontSizeMethod method,
+ 		// Useful for not breaking legacy Addons and Mods. Scales poorly with large resolutions.
+ 		adjustFactor = uiWidth / (Real)DEFAULT_DISPLAY_WIDTH;
+ 		adjustFactor = 1.0f + (adjustFactor - 1.0f) * scaler;
+-		if (adjustFactor > 2.0f)
+-			adjustFactor = 2.0f;
++		// the judge's pictures: as in the original, or as the page of generals-ts has it
++		const Real most = getenv( "GENERALS_PICTURES_STRICT" ) ? TheDisplay->getHeight() / 600.0f : 2.0f;
++		if (adjustFactor > most)
++			adjustFactor = most;
+ 		break;
+ 	}
+ 	case ResolutionFontSizeMethod_ClassicNoCeiling:
 diff --git a/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h b/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
 index 3cea590e6..ffbd16145 100644
 --- a/Core/GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
@@ -531,10 +569,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..faa3f927d
+index 000000000..4b1fbb023
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,337 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -848,8 +886,10 @@ index 000000000..faa3f927d
 +	}
 +	TheWritableGlobalData->m_enableDynamicLOD = FALSE;		// it goes by the time that a picture takes, and leaves particles out
 +	const PictureOrder &next = s_orders[ s_next ];
++#if RTS_ZEROHOUR		// the first game has no such thing and draws all
 +	TheGameClient->setDrawingEnabled( next.moment == "draw" || next.moment == "load" || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() != ( next.moment == "shell" ) ||
 +		TheGameLogic->getFrame() + s_ahead >= next.when );
++#endif
 +	objectsBeginFrame();
 +	++s_frame;
 +	ThePictureClock = 100000 + static_cast<unsigned int>( s_frame * 1000ull / 30 );
@@ -1226,10 +1266,10 @@ index 000000000..584ec7ba5
 +}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl
 new file mode 100644
-index 000000000..eb63bf781
+index 000000000..029c6a249
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesWindows.inl
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,225 @@
 +// Part of the judge of generals-ts, beside Pictures.inl: orders for windows and what a control bar shows, and a list of everything that is drawn flat. GPL v3, like the engine it is built into.
 +//
 +//   layout NAME                       hides all windows and shows those of a window file, such as Menus/QuitMenu.wnd, without running what belongs to it; "layout off" brings the others back
@@ -1403,11 +1443,16 @@ index 000000000..eb63bf781
 +static void selectObjects( const std::string &rest )
 +{
 +	TheInGameUI->deselectAllDrawables();
++	GameMessage *message = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP );		// what a click tells the logic too, whom orders are for
++	message->appendBooleanArgument( TRUE );
 +	std::istringstream in( rest );
 +	for( std::string name; in >> name; )
 +		for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 +			if( obj->getTemplate()->getName().compareNoCase( name.c_str() ) == 0 && obj->isLocallyControlled() && obj->getDrawable() )
++			{
 +				TheInGameUI->selectDrawable( obj->getDrawable() );
++				message->appendObjectIDArgument( obj->getID() );
++			}
 +}
 +
 +static bool carryOutWindows( const PictureOrder &order )
@@ -1439,7 +1484,7 @@ index 000000000..eb63bf781
 +	else if( order.what == "upgrade" ) player->addUpgrade( TheUpgradeCenter->findUpgrade( text ), UPGRADE_STATUS_COMPLETE );
 +	else if( order.what == "message" ) { UnicodeString wide; wide.translate( text ); TheInGameUI->messageNoFormat( wide ); }
 +	else if( order.what == "subtitle" ) TheInGameUI->militarySubtitle( text, 8000 );
-+	else if( order.what == "popup" ) TheInGameUI->popupMessage( text, 20, 20, 30, FALSE, FALSE );
++	else if( order.what == "popup" ) TheInGameUI->popupMessage( text, 20, 20, 240, FALSE, FALSE );
 +	else if( order.what == "action" )
 +	{
 +		ScriptAction *action = newInstance( ScriptAction )( order.rest == "victory" ? ScriptAction::VICTORY : order.rest == "defeat" ? ScriptAction::DEFEAT : ScriptAction::LOCALDEFEAT );

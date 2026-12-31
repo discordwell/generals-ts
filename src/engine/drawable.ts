@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
-  XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS,
+  XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -387,14 +387,14 @@ function computeHealthRegion(draw: Drawable | null, region: IRegion2D): boolean 
 
   // scale the health bars according to the zoom
   const zoom = G.TheTacticalView!.getZoom()
-  const widthScale = fround(1 / zoom)
+  const widthScale = fround(fround(1 / zoom) * partScale())
   const heightScale = 1
 
   healthBoxWidth = fround(healthBoxWidth * widthScale)
   healthBoxHeight = fround(healthBoxHeight * heightScale)
 
   // do this so health bar doesn't get too skinny or fat after scaling
-  healthBoxHeight = 3
+  healthBoxHeight = sizeOfPart(3)
 
   // figure out the final region for the health box
   region.lo.x = toInt(fround(fround(screenCenter.x) - fround(healthBoxWidth * fround(0.45))))
@@ -2368,8 +2368,8 @@ export class Drawable extends Thing implements Snapshot {
       if (healthBarRegion && this.getIconInfo().m_keepTillFrame[ICON_EMOTICON]! >= now) {
         // Draw the emoticon.
         const barWidth = (healthBarRegion.hi.x - healthBarRegion.lo.x) | 0
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
+        const frameWidth = sizeOfPart(icon.getCurrentFrameWidth())
+        const frameHeight = sizeOfPart(icon.getCurrentFrameHeight())
 
         // given our scaled width and height we need to find the top left point to draw the image at
         screen.x = toInt(fround(fround(fround(healthBarRegion.lo.x) + fround(fround(barWidth) * 0.5)) - fround(fround(frameWidth) * 0.5)))
@@ -2401,7 +2401,7 @@ export class Drawable extends Thing implements Snapshot {
 
     if (!Drawable.s_fullAmmo || !Drawable.s_emptyAmmo) return
 
-    const scale = 1
+    const scale = partScale()
 
     const boxWidth = toInt(fround(fround(Drawable.s_emptyAmmo.getImageWidth()) * scale))
     const boxHeight = toInt(fround(fround(Drawable.s_emptyAmmo.getImageHeight()) * scale))
@@ -2417,7 +2417,7 @@ export class Drawable extends Thing implements Snapshot {
     if (!G.TheTacticalView!.worldToScreen(pos, screenCenter)) return
     if (!healthBarRegion) return // The original reads through the null pointer here.
 
-    const bounding = fround(obj.getGeometryInfo().getBoundingSphereRadius() * scale)
+    const bounding = obj.getGeometryInfo().getBoundingSphereRadius()
     // **CHANGING CODE: Left justify with health bar min
     let posx = healthBarRegion.lo.x
     const posy = (screenCenter.y + toInt(fround(G.TheWritableGlobalData!.m_ammoPipScreenOffset.y * bounding))) | 0
@@ -2458,7 +2458,7 @@ export class Drawable extends Thing implements Snapshot {
       }
     }
 
-    const scale = 1
+    const scale = partScale()
     const boxWidth = toInt(fround(fround(Drawable.s_emptyContainer!.getImageWidth()) * scale))
     const boxHeight = toInt(fround(fround(Drawable.s_emptyContainer!.getImageHeight()) * scale))
     const SPACING = 1
@@ -2473,7 +2473,7 @@ export class Drawable extends Thing implements Snapshot {
     if (!G.TheTacticalView!.worldToScreen(pos, screenCenter)) return
     if (!healthBarRegion) return // As in drawAmmo.
 
-    const bounding = fround(obj.getGeometryInfo().getBoundingSphereRadius() * scale)
+    const bounding = obj.getGeometryInfo().getBoundingSphereRadius()
 
     // **CHANGING CODE: Left justify with health bar min
     let posx = healthBarRegion.lo.x
@@ -2542,7 +2542,7 @@ export class Drawable extends Thing implements Snapshot {
       if (!obj.getHealthBoxDimensions(healthBoxHeightRef, healthBoxWidthRef)) return
       const healthBoxWidth = healthBoxWidthRef.value
 
-      const scale = fround(fround(1.3) / G.TheTacticalView!.getZoom())
+      const scale = fround(fround(fround(1.3) / G.TheTacticalView!.getZoom()) * partScale())
       screenCenter.x = toInt(fround(fround(screenCenter.x) + fround(fround(fround(healthBoxWidth * scale) * 0.5) + 10)))
 
       const formationMarker = G.TheDisplayStringManager!.getFormationLetterString()
@@ -2588,8 +2588,8 @@ export class Drawable extends Thing implements Snapshot {
         // since that region takes into account hit point size and zoom factor of the camera too
         const barWidth = (healthBarRegion.hi.x - healthBarRegion.lo.x) | 0
 
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
+        const frameWidth = sizeOfPart(icon.getCurrentFrameWidth())
+        const frameHeight = sizeOfPart(icon.getCurrentFrameHeight())
 
         // given our scaled width and height we need to find the top left point to draw the image at
         screen.x = toInt(fround(fround(fround(healthBarRegion.lo.x) + fround(fround(barWidth) * 0.75)) - fround(fround(frameWidth) * 0.5)))
@@ -2627,6 +2627,7 @@ export class Drawable extends Thing implements Snapshot {
       else if (this.isKindOf(KindOfType.KINDOF_VEHICLE)) scale = 0.75
       else scale = 0.5
 
+      scale = fround(scale * partScale())
       const frameWidth = toInt(fround(fround(icon.getCurrentFrameWidth()) * scale))
       const frameHeight = toInt(fround(fround(icon.getCurrentFrameHeight()) * scale))
 
@@ -2743,8 +2744,8 @@ export class Drawable extends Thing implements Snapshot {
       if (healthBarRegion) {
         const barHeight = (healthBarRegion.hi.y - healthBarRegion.lo.y) | 0
 
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
+        const frameWidth = sizeOfPart(icon.getCurrentFrameWidth())
+        const frameHeight = sizeOfPart(icon.getCurrentFrameHeight())
 
         // given our scaled width and height we need to find the top left point to draw the image at
         screen.x = healthBarRegion.lo.x
@@ -2843,8 +2844,8 @@ export class Drawable extends Thing implements Snapshot {
     const image = Drawable.s_veterancyImage[level]
     if (!image) return
 
-    const scale = fround(fround(1.3) / G.TheTacticalView!.getZoom())
-    const objScale = 1
+    const objScale = partScale()
+    const scale = fround(fround(fround(1.3) / G.TheTacticalView!.getZoom()) * objScale)
 
     const vetBoxWidth = fround(fround(image.getImageWidth()) * objScale)
     const vetBoxHeight = fround(fround(image.getImageHeight()) * objScale)
