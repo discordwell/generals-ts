@@ -71,6 +71,8 @@ export interface Game {
   times(): Promise<string>
   missing(): Promise<string[]>
   shot(file: string): Promise<void>
+  /** Asks the worker, and throws if the engine stops meanwhile. */
+  ask<T>(question: () => T): Promise<T>
   /** Throws what stopped the engine, if something did. */
   check(): Promise<void>
   close(): Promise<void>
@@ -179,7 +181,7 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
   }
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    page, worker, frame, check,
+    page, worker, frame, check, ask,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },

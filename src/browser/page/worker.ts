@@ -26,6 +26,8 @@ export interface Start {
   pass?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
+  /** Stands still before its first frame, as with a window that is put away. judge/pictures.ts goes on by itself. */
+  held?: boolean
 }
 
 export interface Times {
@@ -63,7 +65,7 @@ function present(): void {
   link.send('picture', picture, [picture])
 }
 
-async function start({ zeroHour, generals, width, height, words, skirmish, pass, fast }: Start): Promise<void> {
+async function start({ zeroHour, generals, width, height, words, skirmish, pass, fast, held }: Start): Promise<void> {
   const began = performance.now()
   if (pass) {
     Missing.reached = name => {
@@ -103,6 +105,7 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
     starting.update() // The menu comes first, and goes when the game begins.
     startSkirmish(skirmish)
   }
+  WinMainFile.IsIconic = held ?? false
   engine = starting
   times.ready = performance.now() - began
   link.send('ready', { milliseconds: times.ready })

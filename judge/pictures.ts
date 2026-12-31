@@ -1,0 +1,365 @@
+// Holds our pictures against the reference's.
+//
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--pass] [--browser chromium]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
+//
+// REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
+// sheet-1.png and so on: a row for each picture, on the left ours, then the reference's, then the difference, four times as strong. Pictures of the game stay out of the repository: below build/.
+//
+// For each picture and for each of its twelve parts (A to D from left to right, 1 to 3 from above) it writes the mean difference of a colour, 0 to 255. "far" is the share of points in which a colour differs by more
+// than 32. The line below, if there is one, says what the engines themselves have otherwise: the frame, the clocks, the number of random numbers that the picture took, the camera.
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { openGame, type GameOptions } from '../tools/play.ts'
+import type { IDirect3DDevice8, IDirect3DSurface8 } from '../src/engine/d3d8.ts'
+import { type Picture, readPng, writePng } from './png.ts'
+
+declare const Engine: typeof import('../src/engine/all.ts')
+
+// ----------------------------------------------------------- what runs in the worker
+
+interface Order { moment: string, when: number, what: string, rest: string }
+interface Shot { name: string, line: string, width: number, height: number, bgra: string }
+interface Player { step(milliseconds: number): { shots: Shot[], frame: number, isDone: boolean } }
+declare let picturePlayer: Player
+
+/** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
+function preparePlayer({ orders, recording }: { orders: Order[], recording: string | null }): void {
+  const { G, Clock, WinMainFile, W3DView, Vector3, Matrix3D, DX8Wrapper, WW3D } = Engine
+  const shots: Shot[] = []
+  let next = 0
+  let frame = 0
+  let draws = 0
+  let loadDraws = 0
+  let camera: number[] | null = null
+  let mouse: [number, number] = [0, 0]
+  let buttons = 0
+
+  /** How many random numbers the client has taken since the game began: from the state that its seed gives, on to the state of now. */
+  const countClientDraws = (): number => {
+    const { RandomValue } = Engine
+    const seeds = ['theGameClientSeed', 'theGameAudioSeed', 'theGameLogicSeed'] as const
+    const kept = seeds.map(name => RandomValue[name].slice())
+    Engine.InitRandom(RandomValue.theGameLogicBaseSeed)
+    const now = kept[0]!
+    let count = 0
+    while (count < 5e6 && !now.every((word, at) => word === RandomValue.theGameClientSeed[at])) {
+      Engine.GetGameClientRandomValue(0, 1)
+      count++
+    }
+    seeds.forEach((name, at) => RandomValue[name].set(kept[at]!))
+    return count
+  }
+  const isLoading = (): boolean => G.TheWritableGlobalData!.m_loadScreenRender === true
+  const isDue = ({ moment, when }: Order): boolean => {
+    if (moment === 'draw') return draws >= when
+    if (moment === 'load') return isLoading() && loadDraws >= when
+    if (isLoading() || !G.TheGameLogic!.isInGame()) return false
+    return G.TheGameLogic!.isInShellGame() === (moment === 'shell') && G.TheGameLogic!.getFrame() >= when
+  }
+
+  const setCamera = (on: number[] | null): void => {
+    camera = on
+    const view = G.TheTacticalView as InstanceType<typeof W3DView>
+    view.m_isCameraSlaved = on !== null // so that the camera is set anew with each frame
+    if (on === null) view.forceRedraw()
+  }
+  const build = W3DView.prototype.buildCameraTransform
+  W3DView.prototype.buildCameraTransform = function (transform) {
+    if (camera === null) return build.call(this, transform)
+    const degree = Math.PI / 180
+    const [x, y, angle, pitch, distance] = [Math.fround(camera[0]!), Math.fround(camera[1]!), camera[2]! * degree, camera[3]! * degree, camera[4]!]
+    const target = new Vector3(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
+    const source = new Vector3(Math.fround(target.X + distance * Math.cos(pitch) * Math.sin(angle)), Math.fround(target.Y - distance * Math.cos(pitch) * Math.cos(angle)), Math.fround(target.Z + distance * Math.sin(pitch)))
+    transform.Make_Identity()
+    transform.Look_At(source, target, 0)
+    this.m_3DCamera!.Set_Clip_Planes(Engine.MAP_XY_FACTOR, distance > 535 ? 12000 : 1200)
+  }
+
+  const takePicture = (name: string): void => {
+    const device = DX8Wrapper._Get_D3D_Device8()!
+    const target = Engine.ref<IDirect3DSurface8 | null>(null)
+    const copy = Engine.ref<IDirect3DSurface8 | null>(null)
+    device.GetRenderTarget(target)
+    const desc = new Engine.D3DSURFACE_DESC()
+    target.value!.GetDesc(desc)
+    device.CreateImageSurface(desc.Width, desc.Height, desc.Format, copy)
+    device.CopyRects(target.value!, null, 0, copy.value!, null)
+    const rect = new Engine.D3DLOCKED_RECT()
+    copy.value!.LockRect(rect, null, Engine.D3DLOCK_READONLY)
+    const bytes = new Uint8Array(desc.Width * desc.Height * 4)
+    for (let y = 0; y < desc.Height; y++) bytes.set(rect.u8.subarray(rect.offset + y * rect.Pitch, rect.offset + y * rect.Pitch + desc.Width * 4), y * desc.Width * 4)
+    copy.value!.UnlockRect()
+    copy.value!.Release()
+    target.value!.Release()
+    let text = ''
+    for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    const place = [...(G.TheTacticalView as InstanceType<typeof W3DView>).m_3DCamera!.Get_Transform().Row]
+    shots.push({
+      name, width: desc.Width, height: desc.Height, bgra: btoa(text),
+      line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
+    })
+  }
+
+  const post = (message: number, wParam: number, [x, y]: [number, number]): void => Engine.PostMessage(message, wParam, ((y & 0xffff) << 16) | (x & 0xffff), Clock.timeGetTime())
+  const BUTTONS: Record<number, [number, number, number]> = { 1: [Engine.WM_LBUTTONDOWN, Engine.WM_LBUTTONUP, 1], 2: [Engine.WM_MBUTTONDOWN, Engine.WM_MBUTTONUP, 16], 3: [Engine.WM_RBUTTONDOWN, Engine.WM_RBUTTONUP, 2] }
+
+  const startSkirmish = (rest: string): void => {
+    const [, seed, options] = /^(\d+)\s+(.*)$/.exec(rest)!
+    const game = (G.TheSkirmishGameInfo ??= new Engine.SkirmishGameInfo())
+    game.init()
+    game.clearSlotList()
+    game.reset()
+    game.enterGame()
+    if (!Engine.ParseAsciiStringToGameInfo(game, options!)) throw new Error('the options of the skirmish were not understood')
+    game.setSeed(Number(seed))
+    if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+    G.TheWritableGlobalData!.m_mapName = game.getMap()
+    game.startGame(0)
+    Engine.InitRandom(game.getSeed())
+    const message = G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_NEW_GAME)
+    message.appendIntegerArgument(Engine.GAME_SKIRMISH)
+    message.appendIntegerArgument(Engine.GameDifficulty.DIFFICULTY_NORMAL)
+    message.appendIntegerArgument(0)
+    message.appendIntegerArgument(30)
+  }
+
+  const startMission = (rest: string): void => {
+    const [, seed, map] = /^(\d+)\s+(.*)$/.exec(rest)!
+    if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+    G.TheWritableGlobalData!.m_pendingFile = `Maps\\${map}\\${map}.map`
+    Engine.InitRandom(Number(seed))
+    const message = G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_NEW_GAME)
+    message.appendIntegerArgument(Engine.GAME_SINGLE_PLAYER)
+    message.appendIntegerArgument(Engine.GameDifficulty.DIFFICULTY_NORMAL)
+    message.appendIntegerArgument(0)
+  }
+
+  const carryOut = ({ what, rest }: Order): void => {
+    const numbers = rest.split(/\s+/).map(Number)
+    if (what === 'picture') takePicture(rest)
+    else if (what === 'camera') setCamera(rest === 'off' ? null : numbers)
+    else if (what === 'move') post(Engine.WM_MOUSEMOVE, buttons, (mouse = [numbers[0]!, numbers[1]!]))
+    else if (what === 'down' || what === 'up') {
+      const [down, up, bit] = BUTTONS[numbers[0]!]!
+      buttons = what === 'down' ? buttons | bit : buttons & ~bit
+      post(what === 'down' ? down : up, buttons, mouse)
+    } else if (what === 'wheel') post(Engine.WM_MOUSEWHEEL, (numbers[0]! * 120) << 16, mouse)
+    else if (what === 'skirmish') startSkirmish(rest)
+    else if (what === 'mission') startMission(rest)
+    else throw new Error(`no such order here: ${what}`)
+  }
+
+  const drawn = (): void => {
+    draws++
+    if (isLoading()) loadDraws++
+    while (next < orders.length && isDue(orders[next]!)) carryOut(orders[next++]!)
+  }
+
+  Clock.timeGetTime = () => (frame === 0 ? 0 : 100000 + Math.floor((frame * 1000) / 30))
+  if (recording !== null) {
+    const bytes = Uint8Array.from(atob(recording), letter => letter.charCodeAt(0))
+    Engine.mountFolder(G.TheRecorder!.getReplayDir(), {
+      list: () => [{ name: 'game.rep', isDirectory: false, size: bytes.length, time: 0 }],
+      read(_path, offset, buffer) {
+        const part = bytes.subarray(offset, offset + buffer.length)
+        buffer.set(part)
+        return part.length
+      },
+    })
+  }
+
+  let isDrawing = true
+  const display = G.TheDisplay!
+  const draw = display.DRAW
+  display.DRAW = function () {
+    if (isDrawing) draw.call(this)
+  }
+
+  let hooked: IDirect3DDevice8 | null = null
+  picturePlayer = {
+    step(milliseconds) {
+      const end = performance.now() + milliseconds
+      while (next < orders.length && performance.now() < end) {
+        const device = DX8Wrapper._Get_D3D_Device8()
+        if (device && device !== hooked) {
+          hooked = device
+          const present = device.Present
+          device.Present = function (...more) {
+            drawn()
+            return present.apply(this, more)
+          }
+        }
+        frame++
+        if (frame === 2 && recording !== null) {
+          if (!G.TheRecorder!.playbackFile('game.rep')) throw new Error('the recording cannot be opened')
+          Engine.InitRandom(Engine.GetGameLogicRandomSeed())
+        }
+        const { moment, when } = orders[next]!
+        const logic = G.TheGameLogic!
+        isDrawing = moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + 30 >= when
+        WinMainFile.IsIconic = false
+        G.TheGameEngine!.update()
+        WinMainFile.IsIconic = true
+      }
+      return { shots: shots.splice(0), frame: G.TheGameLogic!.getFrame(), isDone: next >= orders.length }
+    },
+  }
+}
+
+// ----------------------------------------------------------- the page
+
+export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'pass' | 'onMessage'> {
+  game: string
+}
+
+/** The orders of a folder that tools of the reference have written, carried out in our page. */
+async function takePictures(reference: string, out: string, { game: folder, ...options }: PicturesOptions): Promise<void> {
+  const text = readFileSync(join(reference, 'orders.txt'), 'utf8')
+  const [, width, height, words] = /^# (\d+)x(\d+) ?(.*)$/m.exec(text) ?? [null, '800', '600', '-noshellmap']
+  const orders = text.split('\n').flatMap(line => {
+    const found = /^\s*(\w+)\s+(\d+)\s+(\w+)\s*(.*?)\s*$/.exec(line)
+    return found ? [{ moment: found[1]!, when: Number(found[2]), what: found[3]!, rest: found[4]! }] : []
+  })
+  const file = join(reference, 'game.rep')
+  const recording = words!.includes('game.rep') && existsSync(file) ? readFileSync(file).toString('base64') : null
+  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], held: true })
+  const lines: string[] = []
+  try {
+    await game.until(0)
+    await game.worker.evaluate(preparePlayer, { orders, recording })
+    for (;;) {
+      const { shots, isDone } = await game.ask(() => picturePlayer.step(1000))
+      for (const { name, line, width, height, bgra } of shots) {
+        const bytes = Buffer.from(bgra, 'base64')
+        const rgb = new Uint8Array(width * height * 3)
+        for (let i = 0, o = 0; o < rgb.length; i += 4, o += 3) {
+          rgb[o] = bytes[i + 2]!
+          rgb[o + 1] = bytes[i + 1]!
+          rgb[o + 2] = bytes[i]!
+        }
+        writeFileSync(join(out, `${name}.png`), writePng({ width, height, rgb }))
+        lines.push(line)
+      }
+      if (isDone) break
+    }
+    if (options.pass) console.log('not translated yet:', (await game.missing()).join(', '))
+  } finally {
+    writeFileSync(join(out, 'pictures.txt'), lines.map(line => `${line}\n`).join(''))
+    await game.close()
+  }
+}
+
+// ----------------------------------------------------------- the comparison
+
+const COLUMNS = 4
+const ROWS = 3
+const FAR = 32
+
+interface Compared { mean: number, far: number, parts: number[], difference: Picture }
+
+export function compare(ours: Picture, theirs: Picture): Compared {
+  const { width, height } = theirs
+  if (ours.width !== width || ours.height !== height) throw new Error(`ours is ${ours.width}x${ours.height}, the reference's ${width}x${height}`)
+  const sums = new Float64Array(COLUMNS * ROWS)
+  const counts = new Uint32Array(COLUMNS * ROWS)
+  const rgb = new Uint8Array(width * height * 3)
+  let far = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 3
+      const part = Math.floor((y * ROWS) / height) * COLUMNS + Math.floor((x * COLUMNS) / width)
+      let most = 0
+      for (let k = at; k < at + 3; k++) {
+        const difference = Math.abs(ours.rgb[k]! - theirs.rgb[k]!)
+        rgb[k] = Math.min(255, difference * 4)
+        sums[part]! += difference
+        most = Math.max(most, difference)
+      }
+      counts[part]!++
+      if (most > FAR) far++
+    }
+  }
+  return { mean: sums.reduce((a, b) => a + b) / (width * height * 3), far: far / (width * height), parts: [...sums].map((sum, part) => sum / (counts[part]! * 3)), difference: { width, height, rgb } }
+}
+
+/** Pictures side by side, half as wide and half as high. */
+function sheet(rows: Picture[][]): Picture {
+  const GAP = 4
+  const [w, h] = [rows[0]![0]!.width >> 1, rows[0]![0]!.height >> 1]
+  const width = rows[0]!.length * (w + GAP) - GAP
+  const height = rows.length * (h + GAP) - GAP
+  const rgb = new Uint8Array(width * height * 3).fill(255)
+  rows.forEach((row, down) => row.forEach((picture, right) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const to = ((down * (h + GAP) + y) * width + right * (w + GAP) + x) * 3
+        for (let k = 0; k < 3; k++) {
+          const from = (2 * y * picture.width + 2 * x) * 3 + k
+          rgb[to + k] = (picture.rgb[from]! + picture.rgb[from + 3]! + picture.rgb[from + picture.width * 3]! + picture.rgb[from + picture.width * 3 + 3]! + 2) >> 2
+        }
+      }
+    }
+  }))
+  return { width, height, rgb }
+}
+
+const linesOf = (folder: string): Map<string, string[]> => {
+  const file = join(folder, 'pictures.txt')
+  return new Map((existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []).filter(line => line !== '').map(line => [line.split(' ')[0]!, line.split(' ').slice(1)]))
+}
+
+/** What the engines say of a picture, where it is not the same: "clock 1 for 2". Numbers of the camera count from a thousandth on. */
+function describeOther(ours: string[], theirs: string[]): string {
+  const read = (words: string[]): Map<string, string> => {
+    const camera = words.indexOf('camera')
+    const named = new Map<string, string>()
+    for (let at = 0; at < camera; at += 2) named.set(words[at]!, words[at + 1]!)
+    words.slice(camera + 1).forEach((value, at) => named.set(`camera[${at >> 2}][${at & 3}]`, value))
+    return named
+  }
+  const a = read(ours)
+  const other = [...read(theirs)].filter(([name, value]) => name !== 'draw' && a.has(name) && (name.startsWith('camera') ? Math.abs(Number(a.get(name)) - Number(value)) > 0.001 : a.get(name) !== value))
+  return other.map(([name, value]) => `${name} ${a.get(name)} for ${value}`).join(', ')
+}
+
+function comparePictures(reference: string, out: string): void {
+  const [ours, theirs] = [linesOf(out), linesOf(reference)]
+  const names = readdirSync(reference).filter(name => name.endsWith('.png') && existsSync(join(out, name))).map(name => name.slice(0, -4))
+  names.sort((a, b) => [...theirs.keys()].indexOf(a) - [...theirs.keys()].indexOf(b))
+  const rows: Picture[][] = []
+  for (const name of names) {
+    const [a, b] = [readPng(readFileSync(join(out, `${name}.png`))), readPng(readFileSync(join(reference, `${name}.png`)))]
+    const { mean, far, parts, difference } = compare(a, b)
+    const letters = parts.map((value, part) => `${'ABCD'[part % COLUMNS]}${1 + Math.floor(part / COLUMNS)} ${value.toFixed(1)}`)
+    console.log(`${name.padEnd(16)} mean ${mean.toFixed(2)}  far ${(100 * far).toFixed(1)} of 100  | ${letters.join('  ')}`)
+    const other = describeOther(ours.get(name) ?? [], theirs.get(name) ?? [])
+    if (other) console.log(`${' '.repeat(16)} ${other}`)
+    rows.push([a, b, difference])
+  }
+  const PER_SHEET = 4
+  for (let at = 0; at < rows.length; at += PER_SHEET) writeFileSync(join(out, `sheet-${at / PER_SHEET + 1}.png`), writePng(sheet(rows.slice(at, at + PER_SHEET))))
+  const missing = readdirSync(reference).filter(name => name.endsWith('.png') && !existsSync(join(out, name)))
+  if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
+}
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' } } })
+const [reference, out] = positionals
+if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
+mkdirSync(out, { recursive: true })
+const said = new Set<string>()
+try {
+  if (values.game) {
+    await takePictures(reference, out, {
+      game: values.game, pass: values.pass, browser: values.browser as NonNullable<GameOptions['browser']>,
+      onMessage(message) {
+        if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
+        said.add(message)
+      },
+    })
+  }
+} finally {
+  comparePictures(reference, out)
+}

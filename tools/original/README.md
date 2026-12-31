@@ -16,4 +16,9 @@
 | `GENERALS_JUDGE_DETAIL` | first and last frame with all fields: `77-79` |
 | `GENERALS_JUDGE_LAST` | the frame after which the program ends |
 
+`pictures.patch` goes on top of the four when the reference shall draw. It works on a machine without a screen and without a graphics card: Xvfb, and Mesa's `lavapipe` for Vulkan. `GENERALS_PICTURES` names a file with orders, `GENERALS_PICTURES_OUT` the folder for the pictures.
+An order says when it is due and what to do: take a picture, put the camera somewhere, move and press the mouse, start a skirmish or a mission. The head of `Pictures.inl` in the patch lists them. The clock goes on by one frame with each picture and the generators of random numbers
+begin with a fixed seed, so the same orders give the same picture. `judge/pictures.ts` has the same orders carried out in our page and compares. Switch the additions of GeneralsX off in `Options.ini`: `AdvancedShadows`, `AdvancedLighting`, `WaterReflections`, `EnablePostProcessing`,
+`AirUnitGroundIndicator`, all `= no`. The pictures show the game's art: they never go into the repository.
+
 `build.sh` builds it in a container. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.

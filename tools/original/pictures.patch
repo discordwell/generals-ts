@@ -1,0 +1,564 @@
+diff --git a/Core/GameEngine/Source/Common/FramePacer.cpp b/Core/GameEngine/Source/Common/FramePacer.cpp
+index 471aca2c9..8e632dd7b 100644
+--- a/Core/GameEngine/Source/Common/FramePacer.cpp
++++ b/Core/GameEngine/Source/Common/FramePacer.cpp
+@@ -86,6 +86,8 @@ FramePacer::~FramePacer()
+ #endif
+ }
+ 
++extern "C" unsigned int ThePictureClock;		// the judge's pictures
++
+ void FramePacer::update()
+ {
+ 	// Uses a high resolution counter to cap the frame rate more accurately to the desired limit than retail did.
+@@ -93,7 +95,7 @@ void FramePacer::update()
+ 	m_updateTime = m_frameRateLimit.wait(RenderFpsPreset::UncappedFpsValue);
+ #else
+ 	const UnsignedInt maxFps = getActualFramesPerSecondLimit();
+-	m_updateTime = m_frameRateLimit.wait(maxFps);
++	m_updateTime = ThePictureClock != 0 ? 1.0f / (Real)BaseFps : m_frameRateLimit.wait(maxFps);
+ #endif
+ 
+ 	if (TheGameLogic != nullptr)
+diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
+index a8c6e25c8..49cbdc22c 100644
+--- a/Core/GameEngine/Source/Common/RandomValue.cpp
++++ b/Core/GameEngine/Source/Common/RandomValue.cpp
+@@ -57,6 +57,7 @@ static UnsignedInt theGameClientSeed[6] =
+ };
+ 
+ UnsignedInt TheJudgeLogicDraws = 0;
++UnsignedInt TheJudgeClientDraws = 0;
+ static UnsignedInt theGameLogicSeed[6] =
+ {
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+@@ -104,7 +105,7 @@ void InitRandom()
+ 	seedRandom(0, theGameLogicSeed);
+ 	theGameLogicBaseSeed = 0;
+ #else
+-	const time_t seconds = time( nullptr );
++	const time_t seconds = getenv( "GENERALS_PICTURES" ) ? 1 : time( nullptr );
+ 
+ 	seedRandom(seconds, theGameAudioSeed);
+ 	seedRandom(seconds, theGameClientSeed);
+@@ -123,6 +124,7 @@ void InitRandom( UnsignedInt seed )
+ 	seedRandom(seed, theGameClientSeed);
+ 	seedRandom(seed, theGameLogicSeed);
+ 	theGameLogicBaseSeed = seed;
++	TheJudgeClientDraws = 0;
+ 
+ #ifdef DEBUG_RANDOM_LOGIC
+ 	DEBUG_LOG(("InitRandom %08lx", seed));
+@@ -227,11 +229,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+ //
+ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ {
+-	if (lo >= hi)
+-		return hi;
+-
+ 	const UnsignedInt delta = hi - lo + 1;
+-	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
++	if (delta == 0)
++		return hi;
++	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
+ 
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
+@@ -251,7 +252,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+ 		return hi;
+ 
+ 	const Real delta = hi - lo;
+-	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
++	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
+ 
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
+diff --git a/Core/GameEngine/Source/Common/System/GameMemory.cpp b/Core/GameEngine/Source/Common/System/GameMemory.cpp
+index 52b563806..09499014f 100644
+--- a/Core/GameEngine/Source/Common/System/GameMemory.cpp
++++ b/Core/GameEngine/Source/Common/System/GameMemory.cpp
+@@ -3266,6 +3266,9 @@ void MemoryPoolFactory::debugMemoryReport(Int flags, Int startCheckpoint, Int en
+ // GLOBAL FUNCTIONS
+ //-----------------------------------------------------------------------------
+ 
++// The judge's pictures: Mesa's lavapipe shares these operators and needs the alignment that the system gives.
++#define GAMEMEMORY_SYSTEM_NEW_OPERATORS
++
+ // GeneralsX @bugfix fbraz 14/12/2026 Use system malloc/free for global operator new/delete when GAMEMEMORY_SYSTEM_NEW_OPERATORS is defined (e.g. MapEditorEngine shared library loaded by Qt on macOS/Linux).
+ #if defined(DEBUG_CRASHING) && !defined(GAMEMEMORY_SYSTEM_NEW_OPERATORS)
+ static int theLinkTester = 0;
+@@ -3528,7 +3531,7 @@ void operator delete[](void * p, const char *, int)
+ GAMEMEMORY_EXPORT_ALLOC void *operator new(size_t size, std::align_val_t alignment)
+ {
+ 	void *p = nullptr;
+-	if (::posix_memalign(&p, static_cast<size_t>(alignment), size) != 0)
++	if (::posix_memalign(&p, static_cast<size_t>(alignment) < sizeof(void *) ? sizeof(void *) : static_cast<size_t>(alignment), size) != 0)
+ 		throw std::bad_alloc();
+ 	return p;
+ }
+@@ -3536,7 +3539,7 @@ GAMEMEMORY_EXPORT_ALLOC void *operator new(size_t size, std::align_val_t alignme
+ GAMEMEMORY_EXPORT_ALLOC void *operator new[](size_t size, std::align_val_t alignment)
+ {
+ 	void *p = nullptr;
+-	if (::posix_memalign(&p, static_cast<size_t>(alignment), size) != 0)
++	if (::posix_memalign(&p, static_cast<size_t>(alignment) < sizeof(void *) ? sizeof(void *) : static_cast<size_t>(alignment), size) != 0)
+ 		throw std::bad_alloc();
+ 	return p;
+ }
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+index 21ad56fd5..e957a660c 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+@@ -839,11 +839,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
+ //-------------------------------------------------------------------------------------------------
+ /** set the transform matrix of m_3DCamera, based on m_pos & m_angle */
+ //-------------------------------------------------------------------------------------------------
++bool Pictures_camera(Matrix3D *transform, Vector3 *target);		// the judge's pictures
++extern "C" unsigned int ThePictureClock;
++
+ void W3DView::updateCameraTransform()
+ {
+ 	if (TheGlobalData->m_headless)
+ 		return;
+ 
++	Matrix3D pictureTransform;
++	Vector3 pictureTarget;
++	if (Pictures_camera(&pictureTransform, &pictureTarget))
++	{
++		m_pos.x = pictureTarget.X;
++		m_pos.y = pictureTarget.Y;
++		m_pos.z = pictureTarget.Z;
++		setCameraTransform(pictureTransform);
++		m_3DCamera->Set_Clip_Planes(MAP_XY_FACTOR, (pictureTransform.Get_Translation() - pictureTarget).Length() > 535.0f ? 12000.0f : 1200.0f);
++		return;
++	}
++
+ 	Vector3 sourcePos;
+ 	Vector3 targetPos;
+ 	buildCameraPosition(sourcePos, targetPos);
+@@ -1808,7 +1823,7 @@ void W3DView::update()
+ 	}
+ 
+ 	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
+-	if (m_recalcCamera || m_isCameraSlaved)
++	if (m_recalcCamera || m_isCameraSlaved || ThePictureClock != 0)
+ 	{
+ 		updateCameraTransform();
+ 		m_recalcCamera = false;
+@@ -4086,7 +4101,7 @@ void W3DView::updateTerrain()
+ 		// GeneralsX @bugfix ClaudeCode 22/11/2026 Enlarge the draw size to cover the visible ground on
+ 		// wide views and high cameras. setTerrainDrawSize() bounds it by the map extent.
+ 		ICoord2D footprintSize;
+-		if (getViewFootprintTerrainDrawSize(footprintSize))
++		if (ThePictureClock == 0 && getViewFootprintTerrainDrawSize(footprintSize))
+ 		{
+ 			m_footprintTerrainDrawSize.x = std::max(m_footprintTerrainDrawSize.x, footprintSize.x);
+ 			m_footprintTerrainDrawSize.y = std::max(m_footprintTerrainDrawSize.y, footprintSize.y);
+diff --git a/Core/GeneralsX/CompatLib/Include/windows_compat.h b/Core/GeneralsX/CompatLib/Include/windows_compat.h
+index 899529924..2e1f72c34 100644
+--- a/Core/GeneralsX/CompatLib/Include/windows_compat.h
++++ b/Core/GeneralsX/CompatLib/Include/windows_compat.h
+@@ -183,8 +183,10 @@ inline BOOL GetVersionEx(OSVERSIONINFO* lpVersionInfo) {
+ 
+ // TheSuperHackers @build 10/02/2026 Bender
+ // Timing functions: timeBeginPeriod(), timeEndPeriod() for Linux
++extern "C" unsigned int ThePictureClock;
+ static inline DWORD timeGetTime(void)
+ {
++    if (ThePictureClock != 0) return ThePictureClock;
+     struct timeval tv;
+     gettimeofday(&tv, nullptr);
+     return (DWORD)((tv.tv_sec * 1000) + (tv.tv_usec / 1000));
+diff --git a/Core/GeneralsX/CompatLib/Source/time_compat.cpp b/Core/GeneralsX/CompatLib/Source/time_compat.cpp
+index e1296da4a..ca044555b 100644
+--- a/Core/GeneralsX/CompatLib/Source/time_compat.cpp
++++ b/Core/GeneralsX/CompatLib/Source/time_compat.cpp
+@@ -9,8 +9,18 @@
+ #include <mach/mach_time.h>
+ #endif
+ 
++// The judge's pictures: a clock that goes on with the pictures and not with the time. Whoever waits for it long enough gets it to move all the same.
++extern "C" { unsigned int ThePictureClock = 0; }
++
+ DWORD timeGetTime(void)
+ {
++  if (ThePictureClock != 0) {
++    static unsigned int asked = 0;
++    static unsigned int last = 0;
++    if (last != ThePictureClock) { last = ThePictureClock; asked = 0; }
++    if (++asked % 100000 == 0) last = ++ThePictureClock;
++    return ThePictureClock;
++  }
+   // Boost could be used but is slow
+ #ifdef __APPLE__
+   // macOS: Use mach_absolute_time() for uptime
+diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
+new file mode 100644
+index 000000000..261d74789
+--- /dev/null
++++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
+@@ -0,0 +1,267 @@
++// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
++// engine it is built into. Included by SDL3GameEngine.cpp.
++//
++// GENERALS_PICTURES names a file with one order in each line, carried out from the first to the last. An order begins with its moment:
++//   game N    the first picture of a running game whose logic frame is N or later        shell N   the same for the game behind the main menu
++//   load N    the N-th picture of loading screens                                        draw N    the N-th picture at all
++// and goes on with
++//   picture NAME                               writes NAME.png into GENERALS_PICTURES_OUT, and a line about it into pictures.txt there
++//   camera X Y ANGLE PITCH DISTANCE            looks from now on at the ground at X Y, angles in degrees; "camera off" gives the camera back
++//   move X Y, down BUTTON, up BUTTON, wheel N  the mouse; buttons 1 left, 2 middle, 3 right
++//   key NAME, release NAME                     the keyboard, with SDL's names of keys
++//   skirmish SEED OPTIONS                      starts a skirmish with the options of a recording's head ("M=..;S=..;")
++//   mission SEED MAP                           starts a map as a mission, by the name of its folder
++// When the last order is carried out the program ends. Nothing is drawn while the next order is due in more than 30 frames of the game that runs.
++#include "Common/FramePacer.h"
++#include "Common/RandomValue.h"
++#include "GameClient/Display.h"
++#include "GameClient/GameClient.h"
++#include "W3DDevice/GameClient/W3DView.h"
++#include "WW3D2/camera.h"
++#include "GameClient/Mouse.h"
++#include "GameLogic/TerrainLogic.h"
++#include "GameNetwork/GameInfo.h"
++#include "WW3D2/dx8wrapper.h"
++#include "WW3D2/ww3d.h"
++#include <cmath>
++#include <fstream>
++#include <sstream>
++#include <string>
++#include <vector>
++
++extern "C" unsigned int ThePictureClock;			// time_compat.cpp: not 0, and timeGetTime() gives it
++extern SDL_Window *TheSDL3Window;
++extern void (*ThePictureHook)();							// ww3d.cpp: called before a finished picture is shown
++extern UnsignedInt TheJudgeLogicDraws, TheJudgeClientDraws;	// RandomValue.cpp
++extern "C" int stbi_write_png(char const *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
++
++namespace {
++
++struct PictureOrder { std::string moment, what, rest; unsigned int when; };
++std::vector<PictureOrder> s_orders;
++size_t s_next = 0;
++unsigned int s_frame = 0, s_draws = 0, s_loadDraws = 0;
++bool s_cameraOn = false;
++double s_camera[ 5 ];
++Vector3 s_target;
++float s_mouseX = 0, s_mouseY = 0;
++Uint32 s_buttons = 0;
++
++const char *pictureOut() { const char *out = getenv( "GENERALS_PICTURES_OUT" ); return out ? out : "."; }
++
++bool pictureDue( const PictureOrder &order )
++{
++	const bool loading = TheGlobalData->m_loadScreenRender == TRUE;
++	if( order.moment == "draw" ) return s_draws >= order.when;
++	if( order.moment == "load" ) return loading && s_loadDraws >= order.when;
++	if( loading || TheGameLogic == nullptr || !TheGameLogic->isInGame() ) return false;
++	return TheGameLogic->isInShellGame() == ( order.moment == "shell" ) && TheGameLogic->getFrame() >= order.when;
++}
++
++void writePicture( const std::string &name )
++{
++	IDirect3DDevice8 *device = DX8Wrapper::_Get_D3D_Device8();
++	IDirect3DSurface8 *target = nullptr, *copy = nullptr;
++	D3DSURFACE_DESC desc;
++	D3DLOCKED_RECT rect;
++	if( FAILED( device->GetRenderTarget( &target ) ) ) return;
++	target->GetDesc( &desc );
++	device->CreateImageSurface( desc.Width, desc.Height, desc.Format, &copy );
++	if( copy && SUCCEEDED( device->CopyRects( target, nullptr, 0, copy, nullptr ) ) && SUCCEEDED( copy->LockRect( &rect, nullptr, D3DLOCK_READONLY ) ) )
++	{
++		std::vector<unsigned char> rgb( desc.Width * desc.Height * 3 );
++		for( UINT y = 0; y < desc.Height; ++y )
++			for( UINT x = 0; x < desc.Width; ++x )
++			{
++				const unsigned char *from = static_cast<const unsigned char *>( rect.pBits ) + y * rect.Pitch + x * 4;
++				unsigned char *to = &rgb[ ( y * desc.Width + x ) * 3 ];
++				to[ 0 ] = from[ 2 ]; to[ 1 ] = from[ 1 ]; to[ 2 ] = from[ 0 ];
++			}
++		copy->UnlockRect();
++		stbi_write_png( ( std::string( pictureOut() ) + "/" + name + ".png" ).c_str(), desc.Width, desc.Height, 3, rgb.data(), desc.Width * 3 );
++	}
++	else
++		fprintf( stderr, "pictures: no copy of the picture, format %d\n", static_cast<int>( desc.Format ) );
++	if( copy ) copy->Release();
++	target->Release();
++
++	static FILE *list = fopen( ( std::string( pictureOut() ) + "/pictures.txt" ).c_str(), "w" );
++	const W3DView *tactical = static_cast<const W3DView *>( TheTacticalView );
++	const Matrix3D camera = tactical->get3DCamera()->Get_Transform();
++	fprintf( list, "%s draw %u frame %u clock %u sync %u logic-draws %u client-draws %u camera", name.c_str(), s_draws, TheGameLogic->getFrame(), ThePictureClock, WW3D::Get_Sync_Time(),
++		TheJudgeLogicDraws, TheJudgeClientDraws );
++	for( int row = 0; row < 3; ++row )
++		for( int column = 0; column < 4; ++column )
++			fprintf( list, " %.9g", camera[ row ][ column ] );
++	fputc( '\n', list );
++	fflush( list );
++}
++
++void pushMouse( Uint32 type, int button )
++{
++	SDL_Event event = {};
++	event.type = type;
++	if( type == SDL_EVENT_MOUSE_MOTION )
++	{
++		event.motion.windowID = SDL_GetWindowID( TheSDL3Window );
++		event.motion.x = s_mouseX;
++		event.motion.y = s_mouseY;
++		event.motion.state = s_buttons;
++	}
++	else
++	{
++		event.button.windowID = SDL_GetWindowID( TheSDL3Window );
++		event.button.x = s_mouseX;
++		event.button.y = s_mouseY;
++		event.button.button = static_cast<Uint8>( button );
++		event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
++		event.button.clicks = 1;
++	}
++	SDL_PushEvent( &event );
++}
++
++void pushKey( const std::string &name, bool down )
++{
++	SDL_Event event = {};
++	event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++	event.key.windowID = SDL_GetWindowID( TheSDL3Window );
++	event.key.scancode = SDL_GetScancodeFromName( name.c_str() );
++	event.key.key = SDL_GetKeyFromScancode( event.key.scancode, SDL_KMOD_NONE, false );
++	event.key.down = down;
++	SDL_PushEvent( &event );
++}
++
++void startSkirmish( const std::string &rest )
++{
++	std::istringstream in( rest );
++	Int seed = 0;
++	std::string options;
++	in >> seed;
++	std::getline( in >> std::ws, options );
++	if( TheSkirmishGameInfo == nullptr )
++		TheSkirmishGameInfo = NEW SkirmishGameInfo;
++	TheSkirmishGameInfo->init();
++	TheSkirmishGameInfo->clearSlotList();
++	TheSkirmishGameInfo->reset();
++	TheSkirmishGameInfo->enterGame();
++	if( !ParseAsciiStringToGameInfo( TheSkirmishGameInfo, options.c_str() ) )
++		fprintf( stderr, "pictures: the options of the skirmish were not understood\n" );
++	TheSkirmishGameInfo->setSeed( seed );
++	if( TheGameLogic->isInGame() )
++		TheGameLogic->clearGameData( FALSE );
++	TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
++	TheSkirmishGameInfo->startGame( 0 );
++	InitRandom( TheSkirmishGameInfo->getSeed() );
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SKIRMISH );
++	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
++	msg->appendIntegerArgument( 0 );
++	msg->appendIntegerArgument( 30 );
++}
++
++void startMission( const std::string &rest )
++{
++	std::istringstream in( rest );
++	Int seed = 0;
++	std::string map;
++	in >> seed;
++	std::getline( in >> std::ws, map );
++	if( TheGameLogic->isInGame() )
++		TheGameLogic->clearGameData( FALSE );
++	TheWritableGlobalData->m_pendingFile.format( "Maps\\%s\\%s.map", map.c_str(), map.c_str() );
++	InitRandom( seed );
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
++	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
++	msg->appendIntegerArgument( 0 );
++}
++
++void carryOut( const PictureOrder &order )
++{
++	std::istringstream in( order.rest );
++	int number = 0;
++	if( order.what == "picture" ) writePicture( order.rest );
++	else if( order.what == "camera" )
++	{
++		s_cameraOn = order.rest != "off";
++		for( double &value : s_camera ) in >> value;
++	}
++	else if( order.what == "move" ) { in >> s_mouseX >> s_mouseY; pushMouse( SDL_EVENT_MOUSE_MOTION, 0 ); }
++	else if( order.what == "down" ) { in >> number; s_buttons |= SDL_BUTTON_MASK( number ); pushMouse( SDL_EVENT_MOUSE_BUTTON_DOWN, number ); }
++	else if( order.what == "up" ) { in >> number; s_buttons &= ~SDL_BUTTON_MASK( number ); pushMouse( SDL_EVENT_MOUSE_BUTTON_UP, number ); }
++	else if( order.what == "wheel" )
++	{
++		SDL_Event event = {};
++		in >> number;
++		event.type = SDL_EVENT_MOUSE_WHEEL;
++		event.wheel.y = static_cast<float>( number );
++		event.wheel.mouse_x = s_mouseX;
++		event.wheel.mouse_y = s_mouseY;
++		SDL_PushEvent( &event );
++	}
++	else if( order.what == "key" || order.what == "release" ) pushKey( order.rest, order.what == "key" );
++	else if( order.what == "skirmish" ) startSkirmish( order.rest );
++	else if( order.what == "mission" ) startMission( order.rest );
++	else fprintf( stderr, "pictures: unknown order %s\n", order.what.c_str() );
++}
++
++// Before a finished picture is shown: everything that is due now. What the mouse does shows in the next picture.
++void picturesDrawn()
++{
++	++s_draws;
++	if( TheGlobalData->m_loadScreenRender == TRUE )
++		++s_loadDraws;
++	while( s_next < s_orders.size() && pictureDue( s_orders[ s_next ] ) )
++		carryOut( s_orders[ s_next++ ] );
++	if( s_next == s_orders.size() )
++	{
++		fflush( nullptr );
++		_exit( 0 );
++	}
++}
++
++void picturesBeginFrame()
++{
++	static const char *path = getenv( "GENERALS_PICTURES" );
++	if( path == nullptr )
++		return;
++	if( ThePictureHook == nullptr )
++	{
++		std::ifstream file( path );
++		std::string line;
++		while( std::getline( file, line ) )
++		{
++			PictureOrder order;
++			std::istringstream in( line );
++			if( !( in >> order.moment ) || order.moment[ 0 ] == '#' ) continue;
++			in >> order.when >> order.what;
++			std::getline( in >> std::ws, order.rest );
++			s_orders.push_back( order );
++		}
++		if( s_orders.empty() )
++			_exit( 1 );
++		ThePictureHook = picturesDrawn;
++		TheFramePacer->enableLogicTimeScale( FALSE );		// one logic frame for each picture, as the original
++	}
++	const PictureOrder &next = s_orders[ s_next ];
++	TheGameClient->setDrawingEnabled( next.moment == "draw" || next.moment == "load" || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() != ( next.moment == "shell" ) ||
++		TheGameLogic->getFrame() + 30 >= next.when );
++	++s_frame;
++	ThePictureClock = 100000 + static_cast<unsigned int>( s_frame * 1000ull / 30 );
++}
++
++}
++
++// W3DView.cpp: the place of the camera, when an order gives one
++bool Pictures_camera( Matrix3D *transform, Vector3 *target )
++{
++	if( !s_cameraOn )
++		return false;
++	const double degree = 3.14159265358979323846 / 180, angle = s_camera[ 2 ] * degree, pitch = s_camera[ 3 ] * degree, distance = s_camera[ 4 ];
++	target->Set( static_cast<float>( s_camera[ 0 ] ), static_cast<float>( s_camera[ 1 ] ), TheTerrainLogic->getGroundHeight( static_cast<float>( s_camera[ 0 ] ), static_cast<float>( s_camera[ 1 ] ) ) );
++	const Vector3 source( static_cast<float>( target->X + distance * std::cos( pitch ) * std::sin( angle ) ), static_cast<float>( target->Y - distance * std::cos( pitch ) * std::cos( angle ) ),
++		static_cast<float>( target->Z + distance * std::sin( pitch ) ) );
++	transform->Make_Identity();
++	transform->Look_At( source, *target, 0 );
++	return true;
++}
+diff --git a/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp b/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
+index cde3c81ac..dbfd3b1ce 100644
+--- a/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
++++ b/Core/GeneralsX/Platform/SDL3/Source/SDL3GameEngine.cpp
+@@ -239,6 +239,8 @@ struct ScopedAutoreleasePool {
+ // GameEngine::update() to process it. Reset at the start of every update().
+ static Bool s_quitMessageQueued = FALSE;
+ 
++#include "Pictures.inl"
++
+ /**
+  * From GameEngine: update() - per-frame update
+  */
+@@ -248,6 +250,7 @@ void SDL3GameEngine::update(void)
+ 	ScopedAutoreleasePool frameAutoreleasePool;
+ #endif
+ 	s_quitMessageQueued = FALSE;
++	picturesBeginFrame();
+ 	pollSDL3Events();
+ 	GameEngine::update();
+ 
+diff --git a/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp b/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp
+index d71814bf5..170c084e7 100644
+--- a/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp
++++ b/Core/Libraries/Source/WWVegas/WW3D2/ww3d.cpp
+@@ -732,6 +732,9 @@ void WW3D::Flush(RenderInfoClass & rinfo)
+ }
+ 
+ 
++void (*ThePictureHook)() = nullptr;		// the judge's pictures
++extern "C" unsigned int ThePictureClock;
++
+ WW3DErrorType WW3D::End_Render(bool flip_frame)
+ {
+ 	if (!IsInitted) {
+@@ -748,6 +751,9 @@ WW3DErrorType WW3D::End_Render(bool flip_frame)
+ 
+ 	SortingRendererClass::Flush();
+ 
++	if (flip_frame && ThePictureHook != nullptr)
++		ThePictureHook();
++
+ 	IsRendering = false;
+ 
+ 	{
+@@ -810,7 +816,7 @@ void WW3D::Sync(bool step)
+ 	{
+ 		unsigned int integralSyncMs = (unsigned int)FractionalSyncMs;
+ 		FractionalSyncMs -= integralSyncMs;
+-		SyncTime += integralSyncMs;
++		SyncTime += ThePictureClock != 0 ? 33 : integralSyncMs;		// the original goes on by 33 with each frame
+ 	}
+ }
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+index 4562d37fe..ee3f3bcf2 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+@@ -1064,7 +1064,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
+ 		if (mismatchFrame > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
+ 		{
+ 			// The judge of generals-ts plays recordings that were made with other rules: it says so once a checksum and goes on.
+-			if (getenv("GENERALS_JUDGE") != nullptr)
++			if (getenv("GENERALS_JUDGE") != nullptr || getenv("GENERALS_PICTURES") != nullptr)
+ 			{
+ 				fprintf(stderr, "[judge] checksum of frame %u: here 0x%08X, recorded 0x%08X\n", mismatchFrame, playbackCRC, newCRC);
+ 				return;
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
+index dbc686cc8..ddef33045 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
+@@ -558,6 +558,8 @@ static void initLabelVersion()
+ // GeneralsX @bugfix fbraz3 20/11/2026 Dynamically inject ButtonGeneralsX instead of overriding MainMenu.wnd in generalsx.big
+ static GameWindow *createGeneralsXMainMenuButton( GameWindow *buttonCredits, GameWindow *buttonExit, NameKeyType generalsxID )
+ {
++	return nullptr;		// the judge's pictures: the menu as Electronic Arts made it, and so in the two places below
++
+ 	if (!buttonCredits || !buttonExit || !TheWindowManager)
+ 		return nullptr;
+ 
+@@ -620,6 +622,8 @@ static GameWindow *createGeneralsXMainMenuButton( GameWindow *buttonCredits, Gam
+ // GeneralsX @refactor fbraz3 17/12/2026 Dynamically inject challenge-enabled AI difficulty buttons into MainMenu difficulty panel
+ static void createChallengeDifficultyButtons( GameWindow *btnMedium, GameWindow *btnHard, GameWindow *btnBack )
+ {
++	return;
++
+ 	if (!btnMedium || !btnHard || !btnBack || !TheWindowManager || !TheNameKeyGenerator)
+ 		return;
+ 
+@@ -933,7 +937,6 @@ void MainMenuInit( WindowLayout *layout, void *userData )
+ 																									 &instData, nullptr, TRUE );
+ #endif
+ 
+-	initLabelVersion();
+ 
+ 	//TheShell->registerWithAnimateManager(buttonCampaign, WIN_ANIMATION_SLIDE_LEFT, TRUE, 800);
+ 	//TheShell->registerWithAnimateManager(buttonSkirmish, WIN_ANIMATION_SLIDE_LEFT, TRUE, 600);
