@@ -16,310 +16,391 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/GameWindowTransitions.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GameWindowTransitions.cpp and the handler of GameWindowTransitions.h. The transitions themselves stand in gamewindowtransitionsstyles.ts.
+//
+// A group goes on by one frame with each update, as in Electronic Arts' code: whoever runs the client calls it 30 times a second. The reference measures the time and has a setting for the speed.
 
-import { DisplayString, type FieldParse, GameWindow, ICoord2D, INI, Image, NameKeyType, SubsystemInterface, blank, untranslated } from './all.ts'
+import {
+  BUTTON_TRANSITION_FLASH, ButtonFlashTransition, compareNoCase, CONTROL_BAR_ARROW_TRANSITION, ControlBarArrowTransition, COUNT_UP_TRANSITION, CountUpTransition, FadeTransition, type FieldParse,
+  FlashTransition, FULL_FADE_TRANSITION, FullFadeTransition, G, type GameWindow, INI, INILoadType, MAINMENU_MEDIUM_SCALE_UP_TRANSITION, MAINMENU_SCALE_UP_TRANSITION,
+  MAINMENU_SMALL_SCALE_DOWN_TRANSITION, MainMenuMediumScaleUpTransition, MainMenuScaleUpTransition, MainMenuSmallScaleDownTransition, NameKeyType, REVERSE_SOUND_TRANSITION,
+  ReverseSoundTransition, ScaleUpTransition, SCORE_SCALE_UP_TRANSITION, ScoreScaleUpTransition, SCREEN_FADE_TRANSITION, ScreenFadeTransition, SubsystemInterface, TEXT_ON_FRAME_TRANSITION,
+  TEXT_TYPE_TRANSITION, TextOnFrameTransition, TextTypeTransition, theTypeTable, type Transition, TRANSITION_FLASH, TransitionStyleNames, WIN_FADE_TRANSITION, WIN_SCALE_UP_TRANSITION,
+} from './all.ts'
 
-export class Transition {
-  m_frameLength: number = 0
-  m_isFinished: boolean = false
-  m_isForward: boolean = false
-  m_isReversed: boolean = false
-  m_win: GameWindow | null = null
-  constructor() {  }
-  destroy(): void { return untranslated('Transition::~Transition') }
-  init(win: GameWindow | null): void { return untranslated('Transition::init = 0') }
-  update(frame: number): void { return untranslated('Transition::update = 0') }
-  reverse(): void { return untranslated('Transition::reverse = 0') }
-  draw(): void { return untranslated('Transition::draw = 0') }
-  skip(): void { return untranslated('Transition::skip = 0') }
-  isFinished(): boolean { return untranslated('Transition::isFinished') }
-  getFrameLength(): number { return untranslated('Transition::getFrameLength') }
+/** INI::parseWindowTransitions */
+export function parseWindowTransitions(ini: INI): void {
+  // read the name
+  const name = ini.getNextToken()
+
+  // find existing item if present
+  if (!G.TheTransitionHandler) return
+
+  // a group that is there already gives null, and that is an error in initFromINI
+  const g = G.TheTransitionHandler.getNewGroup(name)
+
+  // parse the ini definition
+  ini.initFromINI(g, G.TheTransitionHandler.getFieldParse())
 }
+theTypeTable.WindowTransition = parseWindowTransitions
 
-export class TextOnFrameTransition extends Transition {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('TextOnFrameTransition::~TextOnFrameTransition') }
-  override init(win: GameWindow | null): void { return untranslated('TextOnFrameTransition::init') }
-  override update(frame: number): void { return untranslated('TextOnFrameTransition::update') }
-  override reverse(): void { return untranslated('TextOnFrameTransition::reverse') }
-  override draw(): void { return untranslated('TextOnFrameTransition::draw') }
-  override skip(): void { return untranslated('TextOnFrameTransition::skip') }
-}
+function getTransitionForStyle(style: number): Transition | null {
+  switch (style) {
+    case TRANSITION_FLASH:
+      return new FlashTransition()
+    case BUTTON_TRANSITION_FLASH:
+      return new ButtonFlashTransition()
+    case WIN_FADE_TRANSITION:
+      return new FadeTransition()
+    case WIN_SCALE_UP_TRANSITION:
+      return new ScaleUpTransition()
+    case MAINMENU_SCALE_UP_TRANSITION:
+      return new MainMenuScaleUpTransition()
+    case TEXT_TYPE_TRANSITION:
+      return new TextTypeTransition()
+    case SCREEN_FADE_TRANSITION:
+      return new ScreenFadeTransition()
+    case COUNT_UP_TRANSITION:
+      return new CountUpTransition()
+    case FULL_FADE_TRANSITION:
+      return new FullFadeTransition()
+    case TEXT_ON_FRAME_TRANSITION:
+      return new TextOnFrameTransition()
+    case REVERSE_SOUND_TRANSITION:
+      return new ReverseSoundTransition()
 
-export class ReverseSoundTransition extends Transition {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ReverseSoundTransition::~ReverseSoundTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ReverseSoundTransition::init') }
-  override update(frame: number): void { return untranslated('ReverseSoundTransition::update') }
-  override reverse(): void { return untranslated('ReverseSoundTransition::reverse') }
-  override draw(): void { return untranslated('ReverseSoundTransition::draw') }
-  override skip(): void { return untranslated('ReverseSoundTransition::skip') }
-}
+    case MAINMENU_MEDIUM_SCALE_UP_TRANSITION:
+      return new MainMenuMediumScaleUpTransition()
+    case MAINMENU_SMALL_SCALE_DOWN_TRANSITION:
+      return new MainMenuSmallScaleDownTransition()
+    case CONTROL_BAR_ARROW_TRANSITION:
+      return new ControlBarArrowTransition()
+    case SCORE_SCALE_UP_TRANSITION:
+      return new ScoreScaleUpTransition()
 
-export class FullFadeTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_percent: number = 0
-  m_drawState: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('FullFadeTransition::~FullFadeTransition') }
-  override init(win: GameWindow | null): void { return untranslated('FullFadeTransition::init') }
-  override update(frame: number): void { return untranslated('FullFadeTransition::update') }
-  override reverse(): void { return untranslated('FullFadeTransition::reverse') }
-  override draw(): void { return untranslated('FullFadeTransition::draw') }
-  override skip(): void { return untranslated('FullFadeTransition::skip') }
-}
-
-export class ControlBarArrowTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_incrementPos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_percent: number = 0
-  m_fadePercent: number = 0
-  m_drawState: number = 0
-  m_arrowImage: Image | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ControlBarArrowTransition::~ControlBarArrowTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ControlBarArrowTransition::init') }
-  override update(frame: number): void { return untranslated('ControlBarArrowTransition::update') }
-  override reverse(): void { return untranslated('ControlBarArrowTransition::reverse') }
-  override draw(): void { return untranslated('ControlBarArrowTransition::draw') }
-  override skip(): void { return untranslated('ControlBarArrowTransition::skip') }
-}
-
-export class ScreenFadeTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_percent: number = 0
-  m_drawState: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ScreenFadeTransition::~ScreenFadeTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ScreenFadeTransition::init') }
-  override update(frame: number): void { return untranslated('ScreenFadeTransition::update') }
-  override reverse(): void { return untranslated('ScreenFadeTransition::reverse') }
-  override draw(): void { return untranslated('ScreenFadeTransition::draw') }
-  override skip(): void { return untranslated('ScreenFadeTransition::skip') }
-}
-
-export class CountUpTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_fullText: string = ''
-  m_partialText: string = ''
-  m_intValue: number = 0
-  m_currentValue: number = 0
-  m_countState: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('CountUpTransition::~CountUpTransition') }
-  override init(win: GameWindow | null): void { return untranslated('CountUpTransition::init') }
-  override update(frame: number): void { return untranslated('CountUpTransition::update') }
-  override reverse(): void { return untranslated('CountUpTransition::reverse') }
-  override draw(): void { return untranslated('CountUpTransition::draw') }
-  override skip(): void { return untranslated('CountUpTransition::skip') }
-}
-
-export class TextTypeTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_fullText: string = ''
-  m_partialText: string = ''
-  m_dStr: DisplayString | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('TextTypeTransition::~TextTypeTransition') }
-  override init(win: GameWindow | null): void { return untranslated('TextTypeTransition::init') }
-  override update(frame: number): void { return untranslated('TextTypeTransition::update') }
-  override reverse(): void { return untranslated('TextTypeTransition::reverse') }
-  override draw(): void { return untranslated('TextTypeTransition::draw') }
-  override skip(): void { return untranslated('TextTypeTransition::skip') }
-}
-
-export class MainMenuScaleUpTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_growPos: ICoord2D = blank(() => new ICoord2D())
-  m_growSize: ICoord2D = blank(() => new ICoord2D())
-  m_incrementPos: ICoord2D = blank(() => new ICoord2D())
-  m_incrementSize: ICoord2D = blank(() => new ICoord2D())
-  m_growWin: GameWindow | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('MainMenuScaleUpTransition::~MainMenuScaleUpTransition') }
-  override init(win: GameWindow | null): void { return untranslated('MainMenuScaleUpTransition::init') }
-  override update(frame: number): void { return untranslated('MainMenuScaleUpTransition::update') }
-  override reverse(): void { return untranslated('MainMenuScaleUpTransition::reverse') }
-  override draw(): void { return untranslated('MainMenuScaleUpTransition::draw') }
-  override skip(): void { return untranslated('MainMenuScaleUpTransition::skip') }
-}
-
-export class MainMenuMediumScaleUpTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_growPos: ICoord2D = blank(() => new ICoord2D())
-  m_growSize: ICoord2D = blank(() => new ICoord2D())
-  m_incrementSize: ICoord2D = blank(() => new ICoord2D())
-  m_growWin: GameWindow | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('MainMenuMediumScaleUpTransition::~MainMenuMediumScaleUpTransition') }
-  override init(win: GameWindow | null): void { return untranslated('MainMenuMediumScaleUpTransition::init') }
-  override update(frame: number): void { return untranslated('MainMenuMediumScaleUpTransition::update') }
-  override reverse(): void { return untranslated('MainMenuMediumScaleUpTransition::reverse') }
-  override draw(): void { return untranslated('MainMenuMediumScaleUpTransition::draw') }
-  override skip(): void { return untranslated('MainMenuMediumScaleUpTransition::skip') }
-}
-
-export class MainMenuSmallScaleDownTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_growPos: ICoord2D = blank(() => new ICoord2D())
-  m_growSize: ICoord2D = blank(() => new ICoord2D())
-  m_incrementSize: ICoord2D = blank(() => new ICoord2D())
-  m_growWin: GameWindow | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('MainMenuSmallScaleDownTransition::~MainMenuSmallScaleDownTransition') }
-  override init(win: GameWindow | null): void { return untranslated('MainMenuSmallScaleDownTransition::init') }
-  override update(frame: number): void { return untranslated('MainMenuSmallScaleDownTransition::update') }
-  override reverse(): void { return untranslated('MainMenuSmallScaleDownTransition::reverse') }
-  override draw(): void { return untranslated('MainMenuSmallScaleDownTransition::draw') }
-  override skip(): void { return untranslated('MainMenuSmallScaleDownTransition::skip') }
-}
-
-export class ScaleUpTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_centerPos: ICoord2D = blank(() => new ICoord2D())
-  m_incrementSize: ICoord2D = blank(() => new ICoord2D())
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ScaleUpTransition::~ScaleUpTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ScaleUpTransition::init') }
-  override update(frame: number): void { return untranslated('ScaleUpTransition::update') }
-  override reverse(): void { return untranslated('ScaleUpTransition::reverse') }
-  override draw(): void { return untranslated('ScaleUpTransition::draw') }
-  override skip(): void { return untranslated('ScaleUpTransition::skip') }
-}
-
-export class ScoreScaleUpTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_centerPos: ICoord2D = blank(() => new ICoord2D())
-  m_incrementSize: ICoord2D = blank(() => new ICoord2D())
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ScoreScaleUpTransition::~ScoreScaleUpTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ScoreScaleUpTransition::init') }
-  override update(frame: number): void { return untranslated('ScoreScaleUpTransition::update') }
-  override reverse(): void { return untranslated('ScoreScaleUpTransition::reverse') }
-  override draw(): void { return untranslated('ScoreScaleUpTransition::draw') }
-  override skip(): void { return untranslated('ScoreScaleUpTransition::skip') }
-}
-
-export class FadeTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('FadeTransition::~FadeTransition') }
-  override init(win: GameWindow | null): void { return untranslated('FadeTransition::init') }
-  override update(frame: number): void { return untranslated('FadeTransition::update') }
-  override reverse(): void { return untranslated('FadeTransition::reverse') }
-  override draw(): void { return untranslated('FadeTransition::draw') }
-  override skip(): void { return untranslated('FadeTransition::skip') }
-}
-
-export class FlashTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('FlashTransition::~FlashTransition') }
-  override init(win: GameWindow | null): void { return untranslated('FlashTransition::init') }
-  override update(frame: number): void { return untranslated('FlashTransition::update') }
-  override reverse(): void { return untranslated('FlashTransition::reverse') }
-  override draw(): void { return untranslated('FlashTransition::draw') }
-  override skip(): void { return untranslated('FlashTransition::skip') }
-}
-
-export class ButtonFlashTransition extends Transition {
-  m_pos: ICoord2D = blank(() => new ICoord2D())
-  m_size: ICoord2D = blank(() => new ICoord2D())
-  m_drawState: number = 0
-  m_gradient: Image | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Transition>));  }
-  override destroy(): void { return untranslated('ButtonFlashTransition::~ButtonFlashTransition') }
-  override init(win: GameWindow | null): void { return untranslated('ButtonFlashTransition::init') }
-  override update(frame: number): void { return untranslated('ButtonFlashTransition::update') }
-  override reverse(): void { return untranslated('ButtonFlashTransition::reverse') }
-  override draw(): void { return untranslated('ButtonFlashTransition::draw') }
-  override skip(): void { return untranslated('ButtonFlashTransition::skip') }
+    default:
+      return null
+  }
 }
 
 export class TransitionWindow {
+  // INI parsed vars
   m_winName: string = ''
+  /** what frame number we start on */
   m_frameDelay: number = 0
+  /** the style we'll be using */
   m_style: number = 0
-  m_winID: NameKeyType = 0 as NameKeyType
+
+  // standard vars
+  m_winID: NameKeyType = NameKeyType.NAMEKEY_INVALID
   m_win: GameWindow | null = null
+  /** each window is allowed one transition */
   m_transition: Transition | null = null
+  /** this will change based on if we're going forward or backwards */
   m_currentFrameDelay: number = 0
-  constructor() {  }
-  destroy(): void { return untranslated('TransitionWindow::~TransitionWindow') }
-  init(): boolean { return untranslated('TransitionWindow::init') }
-  update(frame: number): void { return untranslated('TransitionWindow::update') }
-  isFinished(): boolean { return untranslated('TransitionWindow::isFinished') }
-  reverse(totalFrames: number): void { return untranslated('TransitionWindow::reverse') }
-  getTotalFrames(): number { return untranslated('TransitionWindow::getTotalFrames') }
-  skip(): void { return untranslated('TransitionWindow::skip') }
-  draw(): void { return untranslated('TransitionWindow::draw') }
+
+  destroy(): void {
+    if (this.m_win) this.m_win.unlinkTransitionWindow(this)
+
+    this.m_win = null
+    if (this.m_transition) this.m_transition.destroy()
+
+    this.m_transition = null
+  }
+
+  init(): boolean {
+    this.m_winID = G.TheNameKeyGenerator!.nameToKey(this.m_winName)
+    this.m_win = G.TheWindowManager!.winGetWindowFromId(null, this.m_winID)
+    this.m_currentFrameDelay = this.m_frameDelay
+
+    if (this.m_transition) this.m_transition.destroy()
+
+    this.m_transition = getTransitionForStyle(this.m_style)
+    this.m_transition!.init(this.m_win)
+
+    // The reference's repair: the window tells when it is destroyed.
+    if (this.m_win) this.m_win.linkTransitionWindow(this)
+
+    return true
+  }
+
+  update(frame: number): void {
+    if (frame < this.m_currentFrameDelay || frame > this.m_currentFrameDelay + this.m_transition!.getFrameLength()) return
+
+    if (this.m_transition) this.m_transition.update(frame - this.m_currentFrameDelay)
+  }
+
+  isFinished(): boolean {
+    if (this.m_transition) return this.m_transition.isFinished()
+    return true
+  }
+
+  reverse(totalFrames: number): void {
+    if (this.m_transition) this.m_transition.reverse()
+  }
+
+  skip(): void {
+    if (this.m_transition) this.m_transition.skip()
+  }
+
+  draw(): void {
+    if (this.m_transition) this.m_transition.draw()
+  }
+
+  /** Of the reference: the window is being destroyed. */
+  unlinkGameWindow(win: GameWindow): void {
+    if (this.m_win !== win) return
+
+    this.m_transition!.unlinkGameWindow(win)
+    this.m_win = null
+  }
+
+  getTotalFrames(): number {
+    if (this.m_transition) return this.m_frameDelay + this.m_transition.getFrameLength()
+
+    return this.m_frameDelay
+  }
 }
 
 export class TransitionGroup {
   m_fireOnce: boolean = false
-  m_transitionWindowList: (TransitionWindow | null)[] = []
+  m_transitionWindowList: TransitionWindow[] = []
+  /** No constructor sets it. */
   m_directionMultiplier: number = 0
+  /** maintain how long we've spent on this transition; */
   m_currentFrame: number = 0
   m_name: string = ''
-  constructor() {  }
-  destroy(): void { return untranslated('TransitionGroup::~TransitionGroup') }
-  init(): void { return untranslated('TransitionGroup::init') }
-  update(): void { return untranslated('TransitionGroup::update') }
-  isFinished(): boolean { return untranslated('TransitionGroup::isFinished') }
-  reverse(): void { return untranslated('TransitionGroup::reverse') }
-  draw(): void { return untranslated('TransitionGroup::draw') }
-  skip(): void { return untranslated('TransitionGroup::skip') }
-  getName(): string { return untranslated('TransitionGroup::getName') }
-  setName(name: string): void { return untranslated('TransitionGroup::setName') }
-  addWindow(transWin: TransitionWindow | null): void { return untranslated('TransitionGroup::addWindow') }
-  isReversed(): boolean { return untranslated('TransitionGroup::isReversed') }
-  isFireOnce(): boolean { return untranslated('TransitionGroup::isFireOnce') }
+
+  destroy(): void {
+    while (this.m_transitionWindowList.length) {
+      this.m_transitionWindowList[0]!.destroy()
+      this.m_transitionWindowList.shift()
+    }
+  }
+
+  init(): void {
+    this.m_currentFrame = 0
+    this.m_directionMultiplier = 1
+    for (const tWin of this.m_transitionWindowList) tWin.init()
+  }
+
+  update(): void {
+    this.m_currentFrame += this.m_directionMultiplier // we go forward or backwards depending.
+    for (const tWin of this.m_transitionWindowList) tWin.update(this.m_currentFrame)
+  }
+
+  isFinished(): boolean {
+    for (const tWin of this.m_transitionWindowList) {
+      if (!tWin.isFinished()) return false
+    }
+    return true
+  }
+
+  reverse(): void {
+    let totalFrames = 0
+    this.m_directionMultiplier = -1
+
+    for (const tWin of this.m_transitionWindowList) {
+      const winFrames = tWin.getTotalFrames()
+      if (winFrames > totalFrames) totalFrames = winFrames
+    }
+    for (const tWin of this.m_transitionWindowList) tWin.reverse(totalFrames)
+    this.m_currentFrame = totalFrames
+  }
+
+  isReversed(): boolean {
+    if (this.m_directionMultiplier < 0) return true
+    return false
+  }
+
+  skip(): void {
+    for (const tWin of this.m_transitionWindowList) tWin.skip()
+  }
+
+  draw(): void {
+    for (const tWin of this.m_transitionWindowList) tWin.draw()
+  }
+
+  addWindow(transWin: TransitionWindow | null): void {
+    if (!transWin) return
+    this.m_transitionWindowList.push(transWin)
+  }
+
+  getName(): string { return this.m_name }
+  setName(name: string): void { this.m_name = name }
+  isFireOnce(): boolean { return this.m_fireOnce }
 }
 
+const myFieldParse: readonly FieldParse<TransitionWindow>[] = [
+  ['WinName', INI.parseAsciiString, null, 'm_winName'],
+  ['Style', INI.parseLookupList, TransitionStyleNames, 'm_style'],
+  ['FrameDelay', INI.parseInt, null, 'm_frameDelay'],
+  [null, null, null, 0],
+]
+
 export class GameWindowTransitionsHandler extends SubsystemInterface {
-  static m_gameWindowTransitionsFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  m_transitionGroupList: (TransitionGroup | null)[] = []
+  static m_gameWindowTransitionsFieldParseTable: readonly FieldParse<TransitionGroup>[] = [
+    ['Window', GameWindowTransitionsHandler.parseWindow, null, 0],
+    ['FireOnce', INI.parseBool, null, 'm_fireOnce'],
+    [null, null, null, 0],
+  ]
+
+  m_transitionGroupList: TransitionGroup[] = []
   m_currentGroup: TransitionGroup | null = null
   m_pendingGroup: TransitionGroup | null = null
   m_drawGroup: TransitionGroup | null = null
+  /** needed to draw the last frame of the previous draw group once more. */
   m_secondaryDrawGroup: TransitionGroup | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('GameWindowTransitionsHandler::~GameWindowTransitionsHandler') }
-  override init(): void { return untranslated('GameWindowTransitionsHandler::init') }
-  load(): void { return untranslated('GameWindowTransitionsHandler::load') }
-  override reset(): void { return untranslated('GameWindowTransitionsHandler::reset') }
-  override update(): void { return untranslated('GameWindowTransitionsHandler::update') }
-  override draw(): void { return untranslated('GameWindowTransitionsHandler::draw') }
-  isFinished(): boolean { return untranslated('GameWindowTransitionsHandler::isFinished') }
-  getFieldParse(): FieldParse | null { return untranslated('GameWindowTransitionsHandler::getFieldParse') }
-  static parseWindow(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('GameWindowTransitionsHandler::parseWindow') }
-  setGroup(groupName: string, immidiate?: boolean): void { return untranslated('GameWindowTransitionsHandler::setGroup') }
-  reverse(groupName: string): void { return untranslated('GameWindowTransitionsHandler::reverse') }
-  remove(groupName: string, skipPending?: boolean): void { return untranslated('GameWindowTransitionsHandler::remove') }
-  getNewGroup(name: string): TransitionGroup | null { return untranslated('GameWindowTransitionsHandler::getNewGroup') }
-  findGroup(groupName: string): TransitionGroup | null { return untranslated('GameWindowTransitionsHandler::findGroup') }
-}
 
-export function PushButtonImageDrawThree(window: GameWindow | null, alpha: number): void { return untranslated('PushButtonImageDrawThree') }
+  override destroy(): void {
+    this.m_currentGroup = null
+    this.m_pendingGroup = null
+    this.m_drawGroup = null
+    this.m_secondaryDrawGroup = null
+
+    while (this.m_transitionGroupList.length) {
+      this.m_transitionGroupList[0]!.destroy()
+      this.m_transitionGroupList.shift()
+    }
+    super.destroy()
+  }
+
+  override init(): void {
+    this.m_currentGroup = null
+    this.m_pendingGroup = null
+    this.m_drawGroup = null
+    this.m_secondaryDrawGroup = null
+  }
+
+  load(): void {
+    const ini = new INI()
+    // Read from INI all the ControlBarSchemes
+    ini.load('Data\\INI\\WindowTransitions.ini', INILoadType.INI_LOAD_OVERWRITE, null)
+  }
+
+  override reset(): void {
+    this.m_currentGroup = null
+    this.m_pendingGroup = null
+    this.m_drawGroup = null
+    this.m_secondaryDrawGroup = null
+  }
+
+  override update(): void {
+    if (this.m_drawGroup !== this.m_currentGroup) this.m_secondaryDrawGroup = this.m_drawGroup
+    else this.m_secondaryDrawGroup = null
+
+    this.m_drawGroup = this.m_currentGroup
+    if (this.m_currentGroup && !this.m_currentGroup.isFinished()) this.m_currentGroup.update()
+
+    if (this.m_currentGroup && this.m_currentGroup.isFinished() && this.m_currentGroup.isFireOnce()) this.m_currentGroup = null
+
+    if (this.m_currentGroup && this.m_pendingGroup && this.m_currentGroup.isFinished()) {
+      this.m_currentGroup = this.m_pendingGroup
+      this.m_pendingGroup = null
+    }
+
+    if (!this.m_currentGroup && this.m_pendingGroup) {
+      this.m_currentGroup = this.m_pendingGroup
+      this.m_pendingGroup = null
+    }
+
+    if (this.m_currentGroup && this.m_currentGroup.isFinished() && this.m_currentGroup.isReversed()) this.m_currentGroup = null
+  }
+
+  override draw(): void {
+    if (this.m_drawGroup) this.m_drawGroup.draw()
+    if (this.m_secondaryDrawGroup) this.m_secondaryDrawGroup.draw()
+  }
+
+  /** THis will be the next group to fire off. */
+  setGroup(groupName: string, immidiate = false): void {
+    if (groupName === '' && immidiate) this.m_currentGroup = null
+    if (immidiate && this.m_currentGroup) {
+      this.m_currentGroup.skip()
+      this.m_currentGroup = this.findGroup(groupName)
+      if (this.m_currentGroup) this.m_currentGroup.init()
+      return
+    }
+
+    if (this.m_currentGroup) {
+      if (!this.m_currentGroup.isFireOnce() && !this.m_currentGroup.isReversed()) this.m_currentGroup.reverse()
+      this.m_pendingGroup = this.findGroup(groupName)
+      if (this.m_pendingGroup) this.m_pendingGroup.init()
+      return
+    }
+
+    this.m_currentGroup = this.findGroup(groupName)
+    if (this.m_currentGroup) this.m_currentGroup.init()
+  }
+
+  /** reverse the animations for the current group. */
+  reverse(groupName: string): void {
+    const g = this.findGroup(groupName)
+    if (!g) return
+    if (this.m_currentGroup === g) {
+      this.m_currentGroup.reverse()
+      return
+    }
+    if (this.m_pendingGroup === g) {
+      this.m_pendingGroup = null
+      return
+    }
+    if (this.m_currentGroup) this.m_currentGroup.skip()
+    if (this.m_pendingGroup) this.m_pendingGroup.skip()
+
+    this.m_currentGroup = g
+    this.m_currentGroup.init()
+    this.m_currentGroup.skip()
+    this.m_currentGroup.reverse()
+    this.m_pendingGroup = null
+  }
+
+  /** remove the animation from the current or pending groups. */
+  remove(groupName: string, skipPending = false): void {
+    const g = this.findGroup(groupName)
+    if (!g) return
+    if (this.m_pendingGroup === g) {
+      if (skipPending) this.m_pendingGroup.skip()
+
+      this.m_pendingGroup = null
+    }
+    if (this.m_currentGroup === g) {
+      this.m_currentGroup.skip()
+      this.m_currentGroup = null
+      if (this.m_pendingGroup) this.m_currentGroup = this.m_pendingGroup
+    }
+  }
+
+  getNewGroup(name: string): TransitionGroup | null {
+    if (name === '') return null
+
+    // test to see if we're trying to add an already exisitng group.
+    if (this.findGroup(name)) return null
+    const g = new TransitionGroup()
+    g.setName(name)
+    this.m_transitionGroupList.push(g)
+    return g
+  }
+
+  isFinished(): boolean {
+    if (this.m_currentGroup) return this.m_currentGroup.isFinished()
+    return true
+  }
+
+  findGroup(groupName: string): TransitionGroup | null {
+    if (groupName === '') return null
+
+    for (const g of this.m_transitionGroupList) {
+      if (compareNoCase(groupName, g.getName()) === 0) return g
+    }
+    return null
+  }
+
+  getFieldParse(): readonly FieldParse<TransitionGroup>[] { return GameWindowTransitionsHandler.m_gameWindowTransitionsFieldParseTable }
+
+  static parseWindow(ini: INI, instance: TransitionGroup): void {
+    const transWin = new TransitionWindow()
+    ini.initFromINI(transWin, myFieldParse)
+    instance.addWindow(transWin)
+  }
+}

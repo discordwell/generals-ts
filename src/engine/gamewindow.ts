@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/GameWindow.h. Take this line away when the file is translated.
 
-import { GameFont, ICoord2D, IRegion2D, Image, type Ref, WinInstanceData, WindowLayout, WindowMsgHandledType, blank, untranslated } from './all.ts'
+import { GameFont, ICoord2D, IRegion2D, Image, type Ref, type TransitionWindow, WinInstanceData, WindowLayout, WindowMsgHandledType, blank, untranslated } from './all.ts'
 
 export class WindowMessageBoxData {
   yesCallback: ((...args: any[]) => any) | null = null
@@ -55,6 +55,7 @@ export class GameWindow {
   m_prevLayout: GameWindow | null = null
   m_layout: WindowLayout | null = null
   m_editData: GameWindowEditData | null = null
+  m_transitionWindows: TransitionWindow[] = []
   constructor() {  }
   destroy(): void { return untranslated('GameWindow::~GameWindow') }
   winDrawBorder(): void { return untranslated('GameWindow::winDrawBorder = 0') }
@@ -157,6 +158,9 @@ export class GameWindow {
   winSetEditData(editData: GameWindowEditData | null): void { return untranslated('GameWindow::winSetEditData') }
   winGetEditData(): GameWindowEditData | null { return untranslated('GameWindow::winGetEditData') }
   freeImages(): void { return untranslated('GameWindow::freeImages') }
+  linkTransitionWindow(transitionWindow: TransitionWindow): void { return untranslated('GameWindow::linkTransitionWindow') }
+  unlinkTransitionWindow(transitionWindow: TransitionWindow): void { return untranslated('GameWindow::unlinkTransitionWindow') }
+  unlinkFromTransitionWindows(): void { return untranslated('GameWindow::unlinkFromTransitionWindows') }
   isEnabled(): boolean { return untranslated('GameWindow::isEnabled') }
   normalizeWindowRegion(): void { return untranslated('GameWindow::normalizeWindowRegion') }
   findFirstLeaf(): GameWindow | null { return untranslated('GameWindow::findFirstLeaf') }
