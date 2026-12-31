@@ -50,6 +50,8 @@ export async function showWindow(program: URL): Promise<void> {
   const tellGames = (message: ToGames): void => games?.postMessage(message)
   /** Which part of the search for the game's files is done, or null when nobody waits for it. */
   let looked: number | null = null
+  /** The search itself has come to grief. Then the page asks for the folder. */
+  let hasFailed = false
 
   let port = 0
   /** Of the rooms whose links are given away here. The first one is for this evening. */
@@ -77,8 +79,9 @@ export async function showWindow(program: URL): Promise<void> {
   /** Without a room it is the page with both games. */
   const openHere = (code?: string): void => {
     const path = code === undefined ? '' : `${code}${game}`
-    if (games) tellGames({ kind: 'open', path })
-    else openPage(`http://localhost:${port}/${path}`)
+    if (hasFailed) return openPage(`http://localhost:${port}/${path}`)
+    games ??= lookForGames()
+    tellGames({ kind: 'open', path })
   }
   /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
   const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
@@ -195,22 +198,20 @@ export async function showWindow(program: URL): Promise<void> {
     }
   }
 
-  function lookForGames(): void {
-    games = begin({ kind: 'games', page: `http://localhost:${port}` })
-    games.on('message', (message: FromGames) => {
+  function lookForGames(): Worker {
+    const worker = begin({ kind: 'games', page: `http://localhost:${port}` })
+    worker.on('message', (message: FromGames) => {
       looked = message.kind === 'looks' ? message.part : null
-      if (message.kind === 'ready') {
-        tell({ kind: 'files', address: message.address })
-        if (!isQuiet) openHere()
-      }
+      if (message.kind === 'ready') tell({ kind: 'files', address: message.address })
       show()
     })
-    // Then the page asks for the folder.
-    games.on('error', error => {
-      games = looked = null
-      if (!isQuiet) openHere()
+    worker.on('error', error => {
+      looked = null
+      hasFailed = true
+      openHere()
       say(error.message)
     })
+    return worker
   }
 
   server.on('message', (message: FromServer) => {
@@ -218,7 +219,7 @@ export async function showWindow(program: URL): Promise<void> {
       port = message.port
       codes.push(message.code)
       tell({ kind: 'link', address: best() })
-      lookForGames()
+      if (!isQuiet) openHere()
     } else if (message.kind === 'stands') {
       codes.push(message.code)
       void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))

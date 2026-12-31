@@ -1,13 +1,15 @@
-# Generals / Zero Hour: play against each other
+# Generals / Zero Hour
 
-Everybody needs their own copy of the game. One of you starts this:
+EA has not endorsed and does not support this product.
+
+This program finds your own copy of the game and opens it in your browser. To play against others one of you starts it. Everybody needs a copy.
 
 - **Windows:** unpack the ZIP, then double-click `host.cmd`. When Windows warns: More info, Run anyway.
 - **macOS:** unpack it, open Terminal, type `sh `, drag `host.sh` into the window, press Enter.
 - **Linux:** `sh host.sh`
 
-The window shows the link for the others.
+The window shows the link for the others. The files of the game stay on your machine.
 
 Without Node.js 22 or later on the machine it fetches that from nodejs.org into this folder. To remove everything delete the folder.
 
-Built from %SOURCE%. Not made, supported or endorsed by Electronic Arts. [GPL v3 with additional terms](LICENSE.md), no warranty, [works of others](NOTICES.md).
+Built from %SOURCE%. [GPL v3 with additional terms](LICENSE.md), no warranty, [works of others](NOTICES.md).
