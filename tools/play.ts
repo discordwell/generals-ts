@@ -211,6 +211,28 @@ async function describePace(seconds: number): Promise<string> {
   return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most`
 }
 
+/** With --draw new, in the worker that draws: what comes onto the screen. The engine's worker hands over one tape for each frame of the logic, and counts those. */
+async function describeScreen(seconds: number): Promise<string> {
+  const { player, times } = self as unknown as { player: { draw(phase: number): void }; times: Record<'pictures' | 'takes' | 'megabytes' | 'draws', number[]> }
+  const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))] ?? NaN
+  const gaps: number[] = [], begun = performance.now()
+  let last = begun
+  if (seconds > 0) {
+    const draw = player.draw
+    player.draw = function (phase) {
+      draw.call(this, phase)
+      const now = performance.now()
+      gaps.push(now - last)
+      last = now
+    }
+    await new Promise(done => setTimeout(done, seconds * 1000))
+    player.draw = draw
+    return `on the screen: ${(gaps.length / (performance.now() - begun) * 1000).toFixed(1)} pictures a second, ${at(gaps, 0.5).toFixed(0)} ms from one to the next, ${at(gaps, 0.95).toFixed(0)} for 95 of 100, ${at(gaps, 1).toFixed(0)} at most`
+  }
+  const of = (list: number[], digits = 1): string => `middle ${at(list, 0.5).toFixed(digits)}, 95 of 100 below ${at(list, 0.95).toFixed(digits)}`
+  return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
+}
+
 export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const address = new URL(plain)
@@ -317,6 +339,8 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
   const { keyboard, mouse: hand } = game.page
+  /** The worker that draws, with --draw new */
+  const screen = game.page.workers()[1]
   /** Places are points of the picture, and the browser counts in pixels of the page. */
   const mouse = {
     move: (x: number, y: number, how?: { steps: number }) => hand.move(x / game.ratio, y / game.ratio, how),
@@ -343,8 +367,14 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'state': return console.log(await game.state())
-    case 'times': return console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
-    case 'pace': return console.log(await game.ask(describePace, x))
+    case 'times': {
+      console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
+      return void (screen && console.log(await screen.evaluate(describeScreen, 0)))
+    }
+    case 'pace': {
+      const [ours, seen] = await Promise.all([game.ask(describePace, x), screen?.evaluate(describeScreen, x)])
+      return console.log(seen ? `${ours.replace('pictures', 'tapes')}\n${seen}` : ours)
+    }
     case 'armies':
       await game.evaluate(`{ const middle = (${middleOfMap})(Engine); (${placeArmies})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle) }`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
