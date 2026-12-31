@@ -14,7 +14,7 @@
 //   --powers          no battle but every science and every special power of an army, for which the robot gets a rank and money for nothing
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
-//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score
+//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
@@ -37,11 +37,14 @@ const { values: options, positionals: [folder] } = parseArgs({
 })
 if (!folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
 
-const [width, height] = options.size.split('x').map(Number) as [number, number]
+/** Of the picture of the game. The options can change it. */
+let [width, height] = options.size.split('x').map(Number) as [number, number]
+/** Of the window of the browser, in which the picture lies as large as it fits. */
+const pageWidth = width
 const every = Number(options.every)
 const deadline = performance.now() + Number(options.minutes) * 60000
 /** Above this line of the picture is the world, below it the control bar. */
-const FLOOR = Math.round(height * 0.74)
+let FLOOR = Math.round(height * 0.74)
 
 let state = Number(options.seed)
 /** mulberry32 */
@@ -87,8 +90,13 @@ class Robot {
     await this.ask(({ pictures, milliseconds }) => eyes.wait(pictures, milliseconds), { pictures, milliseconds })
   }
 
+  /** Where a pixel of the picture is in the window. */
+  private onPage(x: number, y: number): [number, number] {
+    return [(x * pageWidth) / width, (y * pageWidth) / width]
+  }
+
   private async move(x: number, y: number): Promise<void> {
-    await this.game.page.mouse.move(x, y)
+    await this.game.page.mouse.move(...this.onPage(x, y))
     if (!(await this.ask(at => eyes.mouseAt(at), { x, y }))) this.fault('the mouse does not go where it should', `${x},${y}`)
   }
 
@@ -96,9 +104,10 @@ class Robot {
     const { mouse } = this.game.page
     await this.move(Math.round(x), Math.round(y))
     for (let count = 1; count <= (double ? 2 : 1); count++) {
+      const begun = performance.now()
       await mouse.down({ button, clickCount: count })
-      await new Promise(resolve => setTimeout(resolve, 40)) // A button that is held longer pulls something.
       await mouse.up({ button, clickCount: count })
+      if (performance.now() - begun > 150) this.count('slow click') // For the game that is no click: the button was held to pull something.
       if (count === (double ? 2 : 1)) await this.wait(6) // Nobody clicks faster than five times a second.
     }
   }
@@ -157,7 +166,7 @@ class Robot {
       }
       const seen = rows.findIndex(({ x }) => x > 0)
       if (seen < 0) throw new Error(`The list of ${name} does not open.`)
-      await this.game.page.mouse.move(rows[seen]!.x, rows[seen]!.y)
+      await this.move(rows[seen]!.x, rows[seen]!.y)
       await this.game.page.mouse.wheel(0, rows.indexOf(row) > seen ? 100 : -100)
       await this.wait(4)
     }
@@ -192,7 +201,7 @@ class Robot {
     await this.wait(3)
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
     this.count(`picture ${name}`)
-    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && name === 'power' ? taken : ''}.png`))
+    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault'].includes(name) ? taken : ''}.png`))
     if (every > 1) await this.ask(every => eyes.drawEvery(every), every)
   }
 
@@ -277,13 +286,13 @@ class Robot {
       const key = isAcross ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : dy > 0 ? 'ArrowUp' : 'ArrowDown'
       const byKeys = dice() < 0.5
       if (byKeys) await keyboard.down(key)
-      else await mouse.move(isAcross ? (dx > 0 ? width - 1 : 0) : width / 2, isAcross ? height / 3 : dy > 0 ? 0 : height - 1)
+      else await mouse.move(...this.onPage(isAcross ? (dx > 0 ? width - 1 : 0) : width / 2, isAcross ? height / 3 : dy > 0 ? 0 : height - 1))
       await this.ask(({ isAcross, target, isMore }) => eyes.wait(120, 0, () => {
         const { camera } = eyes.look()
         return (isAcross ? camera.x : camera.y) - target > -30 === isMore || Math.abs((isAcross ? camera.x : camera.y) - target) < 30
       }), { isAcross, target: isAcross ? x : y, isMore: (isAcross ? dx : dy) > 0 })
       if (byKeys) await keyboard.up(key)
-      else await mouse.move(width / 2, height / 3)
+      else await mouse.move(...this.onPage(width / 2, height / 3))
       await this.wait(2)
       at = await where()
       if (isGood(at)) return at
@@ -299,7 +308,7 @@ class Robot {
     await this.move(x, y)
     await mouse.down({ button })
     await this.wait()
-    await mouse.move((x + x2) / 2, (y + y2) / 2)
+    await mouse.move(...this.onPage((x + x2) / 2, (y + y2) / 2))
     await this.wait()
     await this.move(x2, y2)
     await this.wait(pictures)
@@ -781,8 +790,10 @@ class Robot {
     const pixel = (of: { x: number; y: number; z: number }): Promise<ReturnType<Eyes['project']>> => this.ask(({ x, y, z }) => eyes.project(x, y, z + 5), of)
     const buttonOf = async (command: string): Promise<Button | undefined> => (await this.look()).buttons.find(button => button.row === 'bar' && button.command === command && button.isEnabled)
     const step = async (name: string, act: () => Promise<void>): Promise<void> => {
+      const before = this.faults.size
       try {
         await act()
+        if (this.faults.size > before) await this.shot('fault')
         this.say(`did: ${name}`)
       } catch (error) {
         if (error instanceof OutOfTime) throw error
@@ -807,12 +818,12 @@ class Robot {
     await this.checkTexts()
 
     await step('a frame around units selects them', async () => {
-      const one = (await units())[0]!
-      await this.bring(one.x, one.y)
+      const one = (await units()).find(({ isIdle }) => isIdle)
+      if (!one || !(await this.bring(one.x, one.y))) return
       const inPicture: { x: number; y: number; id: number; name: string }[] = []
       for (const unit of await units()) {
         const at = await pixel(unit)
-        if (at.isInside && at.isFree && at.y < FLOOR - 20 && unit.isSelectable) inPicture.push({ ...at, id: unit.id, name: unit.name })
+        if (at.isInside && at.isFree && at.y < FLOOR - 20 && unit.isSelectable && unit.isIdle) inPicture.push({ ...at, id: unit.id, name: unit.name })
       }
       const xs = inPicture.map(({ x }) => x), ys = inPicture.map(({ y }) => y)
       await this.pull(Math.max(2, Math.min(...xs) - 25), Math.max(2, Math.min(...ys) - 25), Math.min(width - 3, Math.max(...xs) + 25), Math.min(FLOOR - 12, Math.max(...ys) + 25))
@@ -837,7 +848,7 @@ class Robot {
       const other = await (async () => {
         for (const unit of await units()) {
           const at = await pixel(unit)
-          if (unit.id !== one!.id && at.isInside && at.isFree && at.y < FLOOR - 20) return { unit, at }
+          if (unit.id !== one!.id && at.isInside && at.isFree && at.y < FLOOR - 20 && (await this.ask(({ x, y }) => eyes.pick(x, y), at)) === unit.id) return { unit, at }
         }
         return null
       })()
@@ -912,8 +923,7 @@ class Robot {
     await step('orders for units', async () => {
       const one = (await units()).find(({ isInfantry }) => isInfantry) ?? (await units())[0]!
       if (!(await this.select(one))) return
-      const target = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: one, x: one.x + 60, y: one.y + 60 })
-      const at = await this.bring(target.x, target.y)
+      const at = await this.ask(from => eyes.ground(from), one)
       const order = async (what: string, act: () => Promise<void>): Promise<void> => {
         await act()
         await this.wait(4)
@@ -955,6 +965,30 @@ class Robot {
       await this.key('MSG_META_SELECT_PREV_UNIT')
       await this.key('MSG_META_SELECT_NEXT_WORKER')
       await this.key('MSG_META_SELECT_HERO')
+    })
+    await step('the other way to use the mouse', async () => {
+      const set = async (): Promise<void> => {
+        await this.openMenu()
+        await this.press('QuitMenu.wnd:ButtonOptions', 20)
+        await this.press('OptionsMenu.wnd:CheckAlternateMouse', 10)
+        await this.press('OptionsMenu.wnd:ButtonAccept', 20)
+        await this.press('QuitMenu.wnd:ButtonReturn', 30)
+      }
+      await set()
+      const one = (await units())[0]!
+      if (await this.select(one)) {
+        const at = await this.ask(from => eyes.ground(from), one)
+        if (at) {
+          await this.click(at.x, at.y, { button: 'right' })
+          await this.wait(4)
+          const now = (await this.look()).mine.find(({ id }) => id === one.id)
+          expect(!now || (!now.isIdle && now.isSelected), 'with the other mouse a right click does not send him')
+          await this.click(at.x, at.y)
+          await this.wait(4)
+          expect((await selected()).length === 0, 'with the other mouse a left click on the ground does not let go of him')
+        }
+      }
+      await set()
     })
     await step('into a building and out again', async () => {
       for (const one of (await units()).filter(({ isInfantry }) => isInfantry).slice(0, 4)) {
@@ -1058,7 +1092,8 @@ class Robot {
       const at = one && (await this.bring(one.x, one.y, one.z + 5))
       if (one && at) {
         await hear('a unit that is selected', () => this.select(one))
-        await hear('a unit that is sent away', () => this.click(at.x + 60, at.y - 20))
+        const ground = await this.ask(from => eyes.ground(from), one)
+        if (ground) await hear('a unit that is sent away', () => this.click(ground.x, ground.y))
       }
       const dozer = (await this.look()).mine.find(({ role, isInside }) => role === 'dozer' && !isInside)
       if (dozer && (await this.select(dozer))) {
@@ -1108,12 +1143,12 @@ class Robot {
     for (let tries = 0; tries < 500; tries++) {
       const now = await this.look()
       const has = (role: Role): boolean => now.mine.some(thing => thing.role === role && thing.isReady)
-      if (has('superweapon') && has('tech') && now.mine.filter(({ role }) => role === 'fighter').length > 6) break
+      if (now.power >= 0 && has('superweapon') && has('tech') && now.mine.filter(({ role }) => role === 'fighter').length > 6) break
       if (!(await this.build(now)) && !(await this.train(now))) await this.wait(60)
     }
     const used = new Map<string, number>()
     const where = await this.look()
-    this.say(`powers at the edge: ${where.buttons.filter(({ row }) => row === 'shortcut').map(({ power, command, isEnabled, isCharged }) => `${power || command}${isEnabled ? '' : ' disabled'}${isCharged ? '' : ' not ready'}`).join(', ')}`)
+    this.say(`power ${where.power}, powers at the edge: ${where.buttons.filter(({ row }) => row === 'shortcut').map(({ power, command, isEnabled, isCharged }) => `${power || command}${isEnabled ? '' : ' disabled'}${isCharged ? '' : ' not ready'}`).join(', ')}`)
     for (let round = 0; round < 60; round++) {
       await this.ask(() => eyes.charge(), null)
       await this.wait(3)
@@ -1185,7 +1220,15 @@ class Robot {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonBack', 20)
       await this.press('MainMenu.wnd:ButtonOptions', 20)
       await this.checkTexts()
+      const size = await this.choose('OptionsMenu.wnd:ComboBoxResolution', round === 0 ? 1 : 0)
       await this.press('OptionsMenu.wnd:ButtonAccept', 20)
+      await this.wait(10, 1000)
+      ;[width, height] = await this.ask(() => eyes.picture(), null)
+      if (await this.shows('MessageBox.wnd:ButtonOk')) await this.press('MessageBox.wnd:ButtonOk', 20)
+      FLOOR = Math.round(height * 0.74)
+      this.say(`chose ${size}, the picture has ${width}x${height}`)
+      if (!size.includes(String(width))) this.fault('the resolution that was chosen does not come')
+      await this.wait(10, 2000)
       await this.press('MainMenu.wnd:ButtonLoadReplay', 20)
       await this.press('MainMenu.wnd:ButtonLoadGame', 20)
       await this.checkTexts()

@@ -316,6 +316,9 @@ export function makeEyes() {
 
     project,
     windowAt,
+    picture(): [number, number] {
+      return [G.TheDisplay!.getWidth(), G.TheDisplay!.getHeight()]
+    },
 
     /** The pixel of the radar that shows this place, or null if there is no radar. */
     onRadar(x: number, y: number): { x: number; y: number } | null {
@@ -386,6 +389,28 @@ export function makeEyes() {
       return list.join(', ')
     },
 
+    /** Whom a click at this pixel meets: 0 for the ground. */
+    pick(x: number, y: number): number {
+      const drawable = G.TheTacticalView!.pickDrawable(new ICoord2D(Math.round(x), Math.round(y)), false, Engine.PickType.PICK_TYPE_SELECTABLE)
+      return drawable?.getObject()?.getID() ?? 0
+    },
+
+    /** A pixel with nothing but ground, to which somebody can walk from `from`, as near to the middle as can be. */
+    ground(from: { x: number; y: number }): { x: number; y: number } | null {
+      const [width, height] = eyes.picture()
+      const at = new Coord3D()
+      for (let radius = 60; radius < width / 2; radius += 30) {
+        for (let step = 0; step < 12; step++) {
+          const x = Math.round(width / 2 + radius * Math.cos((step * Math.PI) / 6)), y = Math.round(height * 0.4 + radius * 0.6 * Math.sin((step * Math.PI) / 6))
+          if (y < 40 || windowAt(x, y) !== '' || [-14, 0, 14].some(aside => eyes.pick(x + aside, y) !== 0)) continue
+          G.TheTacticalView!.screenToTerrain(new ICoord2D(x, y), at)
+          const place = eyes.reachable(from, at.x, at.y)
+          if (place.x === at.x && place.y === at.y) return { x, y }
+        }
+      }
+      return null
+    },
+
     /** Where supplies lie, the nearest to `x`, `y` first. */
     supplies(x: number, y: number): { x: number; y: number }[] {
       const places: { x: number; y: number }[] = []
@@ -449,7 +474,7 @@ export function makeEyes() {
     /** Resolves when the engine has the mouse at this pixel. */
     mouseAt({ x, y }: { x: number; y: number }): Promise<boolean> {
       const { pos } = G.TheMouse!.getMouseStatus()!
-      return eyes.wait(2, 5000, () => Math.abs(pos.x - x) <= 1 && Math.abs(pos.y - y) <= 1)
+      return eyes.wait(2, 5000, () => Math.abs(pos.x - x) <= 2 && Math.abs(pos.y - y) <= 2) // A picture that is made smaller has pixels between those of the page.
     },
 
     /** What the engine keeps, for a comparison from game to game. */
