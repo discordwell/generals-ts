@@ -279,7 +279,7 @@ export class LargeCrowd {
     let count = 0
     for (let n = 0; n < all; n++) {
       const j = near[n]!
-      if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
+      if (i === j || this.objects[j] === null || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - z) > 20) continue
       // Infantry walks through infantry, as in the original, and whoever can be run over is no obstacle.
       if (isInfantry && (kind[j]! & INFANTRY) !== 0) continue
       if (player[i] !== player[j] && (crusher[i]! > crushable[j]! || (crusher[i]! > 0 && (kind[j]! & SQUISHABLE) !== 0)) && obj.canCrushOrSquish(this.objects[j]!)) continue

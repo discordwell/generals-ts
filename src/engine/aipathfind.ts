@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largePointOnPath, Work } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largeMap, largePointOnPath, prepareGrounds, Work } from './all.ts'
 
 const fround = Math.fround
 
@@ -207,6 +207,8 @@ export class Path extends Snapshot implements MemoryPoolObject {
   m_cpopIn: Coord3D = new Coord3D()
   m_cpopOut: ClosestPointOnPathInfo = new ClosestPointOnPathInfo()
   m_cpopRecentStart: PathNode | null = null
+  /** In a large battle: the frame in which it was made anew last, since it was closed */
+  m_renewedIn: number = 0
   static newInstance(): Path {
     const path = PathPool.allocateBlock()
     path.m_path = null
@@ -220,6 +222,7 @@ export class Path extends Snapshot implements MemoryPoolObject {
     path.m_cpopOut.posOnPath.zero()
     path.m_cpopOut.layer = PathfindLayerEnum.LAYER_GROUND
     path.m_cpopRecentStart = null
+    path.m_renewedIn = 0
     return path
   }
   getFirstNode(): PathNode | null { return this.m_path }
@@ -765,6 +768,19 @@ export class Path extends Snapshot implements MemoryPoolObject {
     next.m_prev = null
     this.m_cpopRecentStart = null
   }
+  /** Not in the C++: goes on as another path, which ends with that. */
+  takeNodes(other: Path): void {
+    for (let node = this.m_path, next: PathNode | null; node; node = next) {
+      next = node.getNext()
+      node.destroy()
+    }
+    this.m_path = other.m_path
+    this.m_pathTail = other.m_pathTail
+    this.m_cpopRecentStart = null
+    other.m_path = null
+    other.m_pathTail = null
+    other.destroy()
+  }
   peekCachedPointOnPath(pos: Coord3D): void { pos.set(this.m_cpopOut.posOnPath) }
   /**
    * Given a position, computes the distance to the goal.  Returns 0 if we are past the goal.
@@ -895,6 +911,7 @@ export class Path extends Snapshot implements MemoryPoolObject {
     const obsolete2 = ref(0)
     xfer!.xferUnsignedInt(obsolete2)
     xfer!.xferBool(refTo(this, 'm_blockedByAlly'))
+    if (Large.on) xfer!.xferUnsignedInt(refTo(this, 'm_renewedIn'))
   }
   override loadPostProcess(): void {}
   override destroy(): void {
@@ -3330,7 +3347,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, rawTo: Coord3D | null, blocked: boolean, pathCostMultiplier: number, _moveAllies: boolean): Path | null {
     if (Large.on && isLargeWay(this, obj!, rawTo!)) {
-      const path = largeFindPath(this, obj!, locomotorSet, from!, rawTo!)
+      const path = largeFindPath(this, obj!, locomotorSet, from!, rawTo!, pathCostMultiplier)
       if (path) rawTo!.set(path.getLastNode()!.getPosition())
       return path
     }
@@ -4260,6 +4277,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     this.m_cumulativeCellsAllocated = 0 // Number of pathfind cells examined.
     if (Large.on) {
+      if (!this.m_large) prepareGrounds(largeMap())
       Work.cells = 0
       for (let left = this.m_largeQueue.share; left > 0 && this.m_largeQueue.size > 0 && this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && Work.cells < LargeQueue.CELLS; left--) {
         G.TheGameLogic!.findObjectByID(this.m_largeQueue.take())?.getAIUpdateInterface()?.doPathfind(this)
@@ -6610,13 +6628,17 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return false
   }
   getRadiusAndCenter(obj: Object | null, iRadius: Ref<number>, center: Ref<boolean>): void {
-    const MAX_RADIUS = 2
     if (!obj) {
       center.value = true
       iRadius.value = 0
       return
     }
-    let diameter = fround(2 * obj.getGeometryInfo().getBoundingCircleRadius())
+    this.getRadiusAndCenter_Real(obj.getGeometryInfo().getBoundingCircleRadius(), iRadius, center)
+  }
+  /** The part of it that looks at the unit's bounding circle only */
+  getRadiusAndCenter_Real(boundingCircleRadius: number, iRadius: Ref<number>, center: Ref<boolean>): void {
+    const MAX_RADIUS = 2
+    let diameter = fround(2 * boundingCircleRadius)
     if (diameter > PATHFIND_CELL_SIZE_F && diameter < 2 * PATHFIND_CELL_SIZE_F) diameter = 2 * PATHFIND_CELL_SIZE_F
     iRadius.value = REAL_TO_INT_FLOOR(fround(fround(diameter / PATHFIND_CELL_SIZE_F) + fround(0.3)))
     center.value = false

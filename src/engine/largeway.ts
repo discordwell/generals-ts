@@ -124,7 +124,7 @@ let waitingCost = new Int32Array(1 << 14)
 
 /** The ways of all gates to a place in a tile. With `only` it ends when those of the gates of this tile are known. */
 function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, only: number): GateWays {
-  const { gateCount, tileFirst, tileGates, nearFirst, nearGate, nearCost, nearTile } = ground
+  const { gateCount, gateSlot, gateTile, tileFirst, tileGates } = ground
   const cost = new Int32Array(gateCount).fill(NEVER)
   const next = new Int32Array(gateCount).fill(-1)
   const tile = new Int32Array(gateCount)
@@ -172,14 +172,23 @@ function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, o
       const gate = waitingGate[entry]!
       const base = waitingCost[entry]!
       if (cost[gate] !== base) continue
-      for (let i = nearFirst[gate]!; i < nearFirst[gate + 1]!; i++) {
-        const from = nearGate[i]!
-        const all = base + nearCost[i]!
-        if (all >= cost[from]!) continue
-        cost[from] = all
-        next[from] = gate
-        tile[from] = nearTile[i]!
-        push(from, all)
+      for (let side = gate << 1; side <= (gate << 1 | 1); side++) {
+        const through = gateTile[side]!
+        const first = tileFirst[through]!
+        const { between, gate: gates } = ground.fields[through]!
+        const count = gates.length
+        const row = gateSlot[side]! * count
+        for (let slot = 0; slot < count; slot++) {
+          const way = between[row + slot]!
+          if (way === FAR) continue
+          const from = tileGates[first + slot]!
+          const all = base + way + STEP_STRAIGHT
+          if (all >= cost[from]!) continue
+          cost[from] = all
+          next[from] = gate
+          tile[from] = through
+          push(from, all)
+        }
       }
     }
   }
@@ -495,6 +504,8 @@ function takeLane(ground: LargeGround, height: number, firstCell: number, width:
     }
   }
 }
+/** So far from a corner nobody passes for the sake of a lane. */
+const WIDEST = 20
 /** Twice the sine of half of a turn that keeps to the corner */
 const SHARP = 1.9
 /** No wall on the line, and none so near that the unit would touch it */
@@ -667,29 +678,77 @@ export function isLargeWay(pathfinder: Pathfinder, obj: Object, to: Coord3D): bo
 /**
  * The way of a unit to a place, as a path like the original's, but with corners only. Where no way leads there it ends at the open cell nearest to the place, and null is for a unit that stands where nothing is open.
  * It looks at the ground. Only who goes alone or is stuck also goes around those who stand near the start or near the end.
+ * With `lazy`, the pathCostMultiplier of Pathfinder::findClosestPath, a unit whose place is taken does not go all the way there, the less the higher it is.
  */
-export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet: LocomotorSet, from: Coord3D, to: Coord3D): Path | null {
+export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet: LocomotorSet, from: Coord3D, to: Coord3D, lazy: number = 0): Path | null {
   const ground = largeGroundOf(pathfinder, obj, locomotorSet)
   const isCenter = outCenter.value
   const layer = G.TheTerrainLogic!.getLayerForDestination(to)
-  const start = startCell(ground, obj, from, isCenter, partOf(ground, cellAt(ground, layer, to, isCenter)))
+  const start = startCell(ground, obj, from, isCenter, cellAt(ground, layer, to, isCenter))
   if (start < 0) return null
   const goal = largeCellOf(ground, layer, to, isCenter, partOf(ground, start))
   if (goal < 0 || !findTrace(ground, start, goal)) return null
+  if (lazy > 0) {
+    const place = cellAt(ground, layer, to, isCenter)
+    const isFree = (cell: number): boolean => isFreeFor(ground, obj, cell, isCenter)
+    if (goal !== place || !isFree(goal)) {
+      let best = 0
+      let bestCost = Infinity
+      for (let i = 0; i < traceCount; i++) {
+        if (ground.map.sheetOf(trace[i]!) !== ground.map.sheetOf(place)) continue
+        const cost = apart(ground, trace[i]!, place) ** 2 + lazy * (traceCost[i]! / STEP_STRAIGHT) ** 2
+        if (cost < bestCost && isFree(trace[i]!)) {
+          bestCost = cost
+          best = i
+        }
+      }
+      traceCount = best + 1
+    }
+  }
   const ai = obj.getAIUpdateInterface()
-  const lane = ai && ai.m_laneWidth > 0 && ai.m_laneX === to.x && ai.m_laneY === to.y ? ai.m_laneWidth : 0
+  const lane = ai && ai.m_laneWidth > 0 && ai.m_laneX === to.x && ai.m_laneY === to.y ? Math.min(ai.m_laneWidth, WIDEST) : 0
   if (lane === 0 || ai!.isBlockedAndStuck()) {
     aroundUnits(ground, obj, true)
     aroundUnits(ground, obj, false)
   }
   return makePath(ground, obj, from, isCenter, lane)
 }
-/** The cell of a unit, or where that is closed the nearest open one, if possible one from which a way leads to `part`. -1: there is none near. */
-function startCell(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, part: number): number {
+/**
+ * The cell of a unit, or if that is closed, as in a building where it unloads, the open one through which it comes out with the shortest way to the goal. -1: there is none near.
+ */
+function startCell(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, goal: number): number {
   const cell = cellAt(ground, obj.getLayer(), from, isCenter)
   if (ground.cells[cell]) return cell
-  const open = nearestOpen(ground, cell, part, 16)
-  return open < 0 ? nearestOpen(ground, cell, -1, 16) : open
+  const part = partOf(ground, goal)
+  let open = nearestOpen(ground, cell, part, OUT)
+  if (open < 0) open = nearestOpen(ground, cell, -1, OUT)
+  if (open < 0 || ground.map.sheetOf(cell) !== ground.map.sheetOf(goal)) return open
+  const most = apart(ground, cell, open) + 4
+  let best = open
+  let bestCost = NEVER
+  const openPart = partOf(ground, open)
+  nearestWhere(ground, cell, Math.ceil(most), at => {
+    const distance = apart(ground, at, cell)
+    if (!ground.cells[at] || distance > most || partOf(ground, at) !== openPart) return false
+    const cost = Math.round(2 * STEP_STRAIGHT * distance) + wayCost(ground, at, goal)
+    if (cost < bestCost) {
+      bestCost = cost
+      best = at
+    }
+    return false
+  })
+  return best
+}
+const OUT = 16
+/** About what the way between two cells of a sheet costs */
+function wayCost(ground: LargeGround, cell: number, goal: number): number {
+  const straight = Math.round(STEP_STRAIGHT * apart(ground, cell, goal))
+  if (straight <= STEP_STRAIGHT * NEAR || partOf(ground, goal) < 0) return straight
+  const tile = tileOf(ground, cell)
+  const place = placeOf(ground, cell)
+  const ways = gateWays(ground, goal, tile)
+  const slot = firstGate(ground, ways, tile, place)
+  return slot < 0 ? straight : ground.fields[tile]!.cost[slot << 8 | place]! + ways.cost[ground.tileGates[ground.tileFirst[tile]! + slot]!]!
 }
 
 // A part of the trace while another one is searched
@@ -755,6 +814,7 @@ function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boo
   const path = Path.newInstance()
   path.appendNode(from, obj.getLayer())
   path.markOptimized()
+  const isInOpen = trace[0] === cellAt(ground, obj.getLayer(), from, isCenter)
   for (let first = 0; first < traceCount;) {
     // One sheet after the other. Where a bridge begins and ends two cells of the trace lie at the same place, and the one of the bridge counts.
     const sheet = ground.map.sheetOf(trace[first]!)
@@ -763,7 +823,7 @@ function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boo
     pullTaut(ground, first, last)
     if (lane > 0) takeLane(ground, sheet.height, sheet.firstCell, lane)
     const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
-    const begin = first === 0 || isMap ? 1 : 0
+    const begin = first === 0 ? isInOpen ? 1 : 0 : isMap ? 1 : 0
     const end = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
     for (let i = begin; i < end; i++) {
       pathfinder.adjustCoordToCell(cornerX[i]! + sheet.x, cornerY[i]! + sheet.y, isCenter, nodePos, sheet.layer)
@@ -813,9 +873,8 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const target = victim ? victim.getPosition()! : victimPos
   const ground = largeGroundOf(pathfinder, obj, locomotorSet)
   const isCenter = outCenter.value
-  const radius = outRadius.value
   const targetCell = cellAt(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter)
-  const start = startCell(ground, obj, from, isCenter, partOf(ground, targetCell))
+  const start = startCell(ground, obj, from, isCenter, targetCell)
   if (start < 0) return null
   const goal = largeCellOf(ground, PathfindLayerEnum.LAYER_GROUND, target, isCenter, partOf(ground, start))
   if (goal < 0 || !findTrace(ground, start, goal)) return null
@@ -837,11 +896,7 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
     const pos = placeOfCell(ground, cell, isCenter, attackPos)
     return weapon.isGoalPosWithinAttackRange(obj, pos, victim, victimPos) && !(looks && pathfinder.isAttackViewBlockedByObstacle(obj, pos, victim, victimPos))
   }
-  const isFree = (cell: number): boolean => {
-    const sheet = ground.map.sheetOf(cell)
-    const x = ((cell - sheet.firstCell) / sheet.height) | 0
-    return pathfinder.checkDestination(obj, x + sheet.x, cell - sheet.firstCell - x * sheet.height + sheet.y, sheet.layer, radius, isCenter)
-  }
+  const isFree = (cell: number): boolean => isFreeFor(ground, obj, cell, isCenter)
   let first = 0
   while (first < traceCount && !reaches(trace[first]!)) ++first
   // Nothing on the way: it stands too near, or no place near the victim is in sight. Look around where it stands or where it would come to.
@@ -877,6 +932,12 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const behind = nearestWhere(ground, place, BEHIND, cell => ground.cells[cell]! > 0 && isFree(cell) && partOf(ground, cell) === part)
   if (behind < 0 || ground.map.sheetOf(behind) !== ground.map.sheetOf(start) || apart(ground, behind, place) + WORTH_IT > apart(ground, start, place)) return 'stays'
   return largeFindPath(pathfinder, obj, locomotorSet, from, placeOfCell(ground, behind, isCenter, attackPos))
+}
+/** Is this cell nobody else's goal? */
+function isFreeFor(ground: LargeGround, obj: Object, cell: number, isCenter: boolean): boolean {
+  const sheet = ground.map.sheetOf(cell)
+  const x = ((cell - sheet.firstCell) / sheet.height) | 0
+  return ground.map.pathfinder.checkDestination(obj, x + sheet.x, cell - sheet.firstCell - x * sheet.height + sheet.y, sheet.layer, ground.radius, isCenter)
 }
 /** How far two cells of a sheet are from each other, in cells */
 function apart(ground: LargeGround, a: number, b: number): number {
@@ -976,8 +1037,10 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
   const { x: dirX, y: dirY } = node.m_nextOptiDirNorm2D
   const along = Math.max(0, (pos.x - node.m_pos.x) * dirX + (pos.y - node.m_pos.y) * dirY)
   let best = straight
-  for (let ahead = AHEAD; ahead >= 0; ahead -= AHEAD / 2) {
-    const at = Math.min(along + ahead, node.m_nextOptiDist2D)
+  // Back to the path itself, and not ahead on it, only if there is a wall between.
+  for (let ahead = AHEAD; ahead >= (straight === 2 ? 0 : AHEAD / 2); ahead -= AHEAD / 2) {
+    const at = along + ahead
+    if (at > node.m_nextOptiDist2D) continue
     wayPoint.x = fround(node.m_pos.x + dirX * at)
     wayPoint.y = fround(node.m_pos.y + dirY * at)
     wayPoint.z = goal.z
@@ -990,8 +1053,21 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
     out.posOnPath.set(wayPoint)
     if (here === 0) break
   }
-  if (best === 2 && largeDirection(obj, pos, wayPoint)) out.posOnPath.set(wayPoint)
+  if (best < 2) return
+  // The path is closed: something was built there, or the unit was pushed around a corner. A new one from here, or if that has just been tried by the ground alone.
+  const now = G.TheGameLogic!.getFrame()
+  if (now >= path.m_renewedIn + RENEW) {
+    path.m_renewedIn = now
+    const fresh = largeFindPath(pathfinder, obj, locomotorSet, pos, attackPos.set(path.getLastNode()!.getPosition()))
+    if (fresh) {
+      path.takeNodes(fresh)
+      return largePointOnPath(path, obj, locomotorSet, pos, out)
+    }
+  }
+  if (largeDirection(obj, pos, wayPoint)) out.posOnPath.set(wayPoint)
 }
+/** So many frames pass before a path is made anew once more. */
+const RENEW = 30
 
 /** The way to a unit's goal from any place, by the ground alone: a place two cells further on that way. False if there is none. */
 export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean {
@@ -1012,7 +1088,11 @@ export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean
   if (!ground.cells[goal]) return false
   if (tileOf(ground, cell) === tileOf(ground, goal)) {
     if (!findTrace(ground, cell, goal)) return false
-    placeOfCell(ground, trace[Math.min(2, traceCount - 1)]!, isCenter, out)
+    // Not around a corner
+    const { height } = ground.map.sheetOf(cell)
+    const second = trace[Math.min(2, traceCount - 1)]!
+    const dx = Math.round((second - cell) / height)
+    placeOfCell(ground, isOpenBetween(ground, height, cell, dx, second - cell - dx * height) ? second : trace[1]!, isCenter, out)
     return true
   }
   const tile = tileOf(ground, cell)

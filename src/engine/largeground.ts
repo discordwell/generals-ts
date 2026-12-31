@@ -2,7 +2,7 @@
 //
 // Everything here is a function of the cells of the path finder's map alone. It is made when somebody asks for the first time, and what a change of the map touches is made anew before the next answer.
 
-import { G, IRegion2D, LocomotorSurfaceType, type PathfindCellBlock, PathfindCell_CellType, Pathfinder, PathfindLayerEnum } from './all.ts'
+import { G, IRegion2D, intRef, KindOfType, LocomotorSetType, LocomotorSurfaceType, type PathfindCellBlock, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, ref } from './all.ts'
 
 export const TILE = 16
 const SHIFT = 4
@@ -71,8 +71,6 @@ export class LargeMap {
   tileCount = 0
   private grounds: LargeGround[] = []
   private readonly inside = new IRegion2D()
-  private readonly touched: Uint8Array
-  private isTouched = false
   readonly pathfinder: Pathfinder
 
   constructor(pathfinder: Pathfinder) {
@@ -83,7 +81,6 @@ export class LargeMap {
       const bridge = pathfinder.m_layers[layer]!
       if (!bridge.isUnused() && bridge.m_blockOfMapCells?.length) this.add(layer, bridge.m_blockOfMapCells[0]!.m_block, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
     }
-    this.touched = new Uint8Array(this.tileCount)
   }
   private add(layer: PathfindLayerEnum, cells: PathfindCellBlock, x: number, y: number, width: number, height: number): void {
     const sheet = new LargeSheet(this, layer, cells, x, y, width, height)
@@ -100,8 +97,7 @@ export class LargeMap {
     cells.m_sheet = sheet
   }
   touch(tile: number): void {
-    this.touched[tile] = 1
-    this.isTouched = true
+    for (const ground of this.grounds) ground.touch(tile)
   }
   sheetOf(cell: number): LargeSheet {
     let i = this.sheets.length - 1
@@ -120,17 +116,14 @@ export class LargeMap {
       this.grounds = this.grounds.filter(ground => !ground.isInside)
     }
     const isInside = isHuman && (inside.lo.x > all.lo.x || inside.lo.y > all.lo.y || inside.hi.x < all.hi.x || inside.hi.y < all.hi.y)
-    this.refresh()
-    for (const ground of this.grounds) if (ground.surfaces === surfaces && ground.isCrusher === isCrusher && ground.radius === radius && ground.isInside === isInside) return ground
+    for (const ground of this.grounds) {
+      if (ground.surfaces !== surfaces || ground.isCrusher !== isCrusher || ground.radius !== radius || ground.isInside !== isInside) continue
+      ground.renew()
+      return ground
+    }
     const ground = new LargeGround(this, surfaces, isCrusher, radius, isInside)
     this.grounds.push(ground)
     return ground
-  }
-  private refresh(): void {
-    if (!this.isTouched) return
-    this.isTouched = false
-    for (const ground of this.grounds) ground.renew(this.touched)
-    this.touched.fill(0)
   }
 }
 
@@ -142,8 +135,10 @@ interface TileFields {
   readonly step: Uint8Array
   /** What the way from a cell to the gate costs, or FAR */
   readonly cost: Uint16Array
+  /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
+  readonly between: Uint16Array
 }
-const NO_FIELDS: TileFields = { gate: new Uint8Array(0), step: new Uint8Array(0), cost: new Uint16Array(0) }
+const NO_FIELDS: TileFields = { gate: new Uint8Array(0), step: new Uint8Array(0), cost: new Uint16Array(0), between: new Uint16Array(0) }
 let openFields: TileFields | null = null
 
 interface Link {
@@ -167,6 +162,9 @@ export class LargeGround {
   /** What is made anew after each change gets another number. */
   version = 0
   readonly fields: TileFields[]
+  /** Tiles in which cells have changed since then */
+  private readonly touched: Uint8Array
+  private isTouched = true
   // The gates of the border to the tile with the next x, and of the one with the next y: places along the border
   private readonly gatesX: number[][] = []
   private readonly gatesY: number[][] = []
@@ -182,11 +180,6 @@ export class LargeGround {
   /** The gates of a tile in the order of their slots, from tileFirst[tile] on */
   tileFirst: Int32Array
   tileGates: Int32Array = new Int32Array(0)
-  // Of each gate, from nearFirst[gate] on: the gates from which a way inside of one tile leads here, what it costs, and the tile
-  nearFirst: Int32Array = new Int32Array(0)
-  nearGate: Int32Array = new Int32Array(0)
-  nearCost: Int32Array = new Int32Array(0)
-  nearTile: Int32Array = new Int32Array(0)
 
   constructor(map: LargeMap, surfaces: number, isCrusher: boolean, radius: number, isInside: boolean) {
     this.map = map
@@ -201,36 +194,55 @@ export class LargeGround {
       this.gatesY.push([])
     }
     this.tileFirst = new Int32Array(map.tileCount + 1)
-    this.renew(new Uint8Array(map.tileCount).fill(1))
+    this.touched = new Uint8Array(map.tileCount).fill(1)
+    this.renew()
   }
 
-  /** Cells have changed in the tiles that are not 0. */
-  renew(touched: Uint8Array): void {
+  touch(tile: number): void {
+    this.touched[tile] = 1
+    this.isTouched = true
+  }
+  /** Makes anew what the cells that have changed belong to. */
+  renew(): void {
+    if (!this.isTouched) return
+    this.isTouched = false
     const { tileSheet, tileX, tileY, tileCount } = this.map
-    const around = new Uint8Array(tileCount)
-    const spread = (from: Uint8Array): Uint8Array => { // to the tiles beside, since walls make the cells near them dear, and gates belong to two tiles
-      const to = from.slice()
-      for (let tile = 0; tile < tileCount; tile++) {
-        if (!from[tile]) continue
-        const { firstTile, tilesX, tilesY } = tileSheet[tile]!
-        const tx = tileX[tile]! >> SHIFT
-        const ty = tileY[tile]! >> SHIFT
-        for (let i = Math.max(tx - 1, 0); i <= Math.min(tx + 1, tilesX - 1); i++) for (let j = Math.max(ty - 1, 0); j <= Math.min(ty + 1, tilesY - 1); j++) to[firstTile + i * tilesY + j] = 1
-      }
-      return to
-    }
-    around.set(spread(touched))
+    // A wall makes the cells near it dear, in the next tile too.
     const changed = new Uint8Array(tileCount)
-    for (let tile = 0; tile < tileCount; tile++) if (around[tile] && this.readCells(tile)) changed[tile] = 1
-    this.findLinks(changed)
-    const again = spread(changed)
     for (let tile = 0; tile < tileCount; tile++) {
-      if (!again[tile]) continue
+      if (!this.touched[tile]) continue
       const { firstTile, tilesX, tilesY } = tileSheet[tile]!
       const tx = tileX[tile]! >> SHIFT
       const ty = tileY[tile]! >> SHIFT
-      this.gatesX[tile] = tx + 1 < tilesX ? this.findGates(tile, firstTile + (tx + 1) * tilesY + ty, true) : []
-      this.gatesY[tile] = ty + 1 < tilesY ? this.findGates(tile, tile + 1, false) : []
+      for (let i = Math.max(tx - 1, 0); i <= Math.min(tx + 1, tilesX - 1); i++) for (let j = Math.max(ty - 1, 0); j <= Math.min(ty + 1, tilesY - 1); j++) changed[firstTile + i * tilesY + j] = 1
+    }
+    this.touched.fill(0)
+    let isSame = true
+    for (let tile = 0; tile < tileCount; tile++) {
+      if (!changed[tile]) continue
+      if (this.readCells(tile)) isSame = false
+      else changed[tile] = 0
+    }
+    // Which tiles lead onto a bridge depends on more than the cells that a mover sees.
+    if (!this.findLinks(changed) && isSame) return
+    const again = changed.slice()
+    const isChanged = (gates: readonly number[], now: readonly number[]): boolean => gates.length !== now.length || gates.some((at, i) => at !== now[i])
+    for (let tile = 0; tile < tileCount; tile++) {
+      const { firstTile, tilesX, tilesY } = tileSheet[tile]!
+      const tx = tileX[tile]! >> SHIFT
+      const ty = tileY[tile]! >> SHIFT
+      const nextX = tx + 1 < tilesX ? firstTile + (tx + 1) * tilesY + ty : tile
+      const nextY = ty + 1 < tilesY ? tile + 1 : tile
+      if (nextX !== tile && (changed[tile] || changed[nextX])) {
+        const gates = this.findGates(tile, nextX, true)
+        if (isChanged(this.gatesX[tile]!, gates)) again[tile] = again[nextX] = 1
+        this.gatesX[tile] = gates
+      }
+      if (nextY !== tile && (changed[tile] || changed[nextY])) {
+        const gates = this.findGates(tile, nextY, false)
+        if (isChanged(this.gatesY[tile]!, gates)) again[tile] = again[nextY] = 1
+        this.gatesY[tile] = gates
+      }
     }
     this.countGates()
     for (let tile = 0; tile < tileCount; tile++) if (again[tile]) this.fields[tile] = this.makeFields(tile)
@@ -287,8 +299,8 @@ export class LargeGround {
     return Math.max(extra, (radius + 1 - near) * EXTRA_TIGHT)
   }
 
-  /** Where the map's cells lead onto a bridge */
-  private findLinks(changed: Uint8Array): void {
+  /** Where the map's cells lead onto a bridge. Returns true if that has changed, and marks the tiles. */
+  private findLinks(changed: Uint8Array): boolean {
     const [map] = this.map.sheets
     const before = this.links
     this.links = []
@@ -322,6 +334,7 @@ export class LargeGround {
       return link.tile === now.tile && link.cell === now.cell && link.otherTile === now.otherTile && link.otherCell === now.otherCell
     })
     if (!isSame) for (const { tile, otherTile } of [...before, ...this.links]) changed[tile] = changed[otherTile] = 1
+    return !isSame
   }
   private findGates(tile: number, other: number, isNextX: boolean): number[] {
     const gates: number[] = []
@@ -427,50 +440,37 @@ export class LargeGround {
       }
     }
     if (isOpen && openFields) return openFields
-    const fields: TileFields = { gate, step: new Uint8Array(count * TILE_CELLS).fill(NO_WAY), cost: new Uint16Array(count * TILE_CELLS).fill(FAR) }
-    for (let slot = 0; slot < count; slot++) flow(gate[slot]!, fields, slot << 8)
+    const fields: TileFields = { gate, step: new Uint8Array(count * TILE_CELLS).fill(NO_WAY), cost: new Uint16Array(count * TILE_CELLS).fill(FAR), between: new Uint16Array(count * count) }
+    for (let slot = 0; slot < count; slot++) {
+      flow(gate[slot]!, fields, slot << 8)
+      for (let from = 0; from < count; from++) fields.between[slot * count + from] = fields.cost[slot << 8 | gate[from]!]!
+    }
     if (isOpen) openFields = fields
     return fields
   }
+  /** Finds out which gates hang together. */
   private connectGates(): void {
-    const { tileCount } = this.map
-    let count = 0
-    for (let tile = 0; tile < tileCount; tile++) {
-      const gates = this.tileFirst[tile + 1]! - this.tileFirst[tile]!
-      count += gates * (gates - 1)
-    }
-    this.nearFirst = new Int32Array(this.gateCount + 1)
-    this.nearGate = new Int32Array(count)
-    this.nearCost = new Int32Array(count)
-    this.nearTile = new Int32Array(count)
-    const part = this.gatePart = new Int32Array(this.gateCount).map((_, gate) => gate)
+    const part = this.gatePart = new Int32Array(this.gateCount)
+    for (let gate = 0; gate < this.gateCount; gate++) part[gate] = gate
     const root = (gate: number): number => {
       while (part[gate] !== gate) gate = part[gate] = part[part[gate]!]!
       return gate
     }
-    let at = 0
-    for (let gate = 0; gate < this.gateCount; gate++) {
-      this.nearFirst[gate] = at
-      for (let side = 0; side < 2; side++) {
-        const tile = this.gateTile[gate << 1 | side]!
-        const slot = this.gateSlot[gate << 1 | side]!
-        const first = this.tileFirst[tile]!
-        const fields = this.fields[tile]!
-        for (let other = 0; first + other < this.tileFirst[tile + 1]!; other++) {
-          const cost = fields.cost[slot << 8 | fields.gate[other]!]!
-          if (other === slot || cost === FAR) continue
-          const near = this.tileGates[first + other]!
-          this.nearGate[at] = near
-          this.nearCost[at] = cost + STEP_STRAIGHT
-          this.nearTile[at++] = tile
-          const a = root(gate)
-          const b = root(near)
-          if (a < b) part[b] = a
-          else part[a] = b
-        }
+    for (let tile = 0; tile < this.map.tileCount; tile++) {
+      const first = this.tileFirst[tile]!
+      const { between, gate } = this.fields[tile]!
+      const count = gate.length
+      for (let slot = 1; slot < count; slot++) {
+        // With the first one that can be reached from there
+        let other = 0
+        while (other < slot && between[slot * count + other] === FAR) ++other
+        if (other === slot) continue
+        const a = root(this.tileGates[first + slot]!)
+        const b = root(this.tileGates[first + other]!)
+        if (a < b) part[b] = a
+        else part[a] = b
       }
     }
-    this.nearFirst[this.gateCount] = at
     for (let gate = 0; gate < this.gateCount; gate++) part[gate] = root(gate)
   }
 
@@ -544,4 +544,18 @@ function flow(gate: number, { step, cost }: TileFields, first: number): void {
 export function largeMap(): LargeMap {
   const pathfinder = G.TheAI!.pathfinder()!
   return pathfinder.m_large ??= new LargeMap(pathfinder)
+}
+
+/** Makes the grounds for all that can be built and moves on the ground, at the start of a game, so that no order has to wait for them. */
+export function prepareGrounds(map: LargeMap): void {
+  const radius = intRef()
+  const center = ref(false)
+  for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
+    if (!template.isBuildableItem() || template.isKindOf(KindOfType.KINDOF_AIRCRAFT) || !template.isKindOf(KindOfType.KINDOF_VEHICLE) && !template.isKindOf(KindOfType.KINDOF_INFANTRY)) continue
+    let surfaces = 0
+    for (const locomotor of template.friend_getAIModuleInfo()?.findLocomotorTemplateVector(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []) surfaces |= locomotor?.m_surfaces ?? 0
+    if (surfaces === 0 || surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) continue
+    map.pathfinder.getRadiusAndCenter_Real(template.getTemplateGeometryInfo().getBoundingCircleRadius(), radius, center)
+    map.ground(surfaces, template.getCrusherLevel() > 0, radius.value, true)
+  }
 }

@@ -1576,6 +1576,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const surfaces = this.m_locomotorSet.getValidSurfaces()
     // Returns without setIgnoreObstacleID( INVALID_ID ), as the original does.
     if (
+      !Large.on &&
       !this.m_isFinalGoal &&
       G.TheAI!.pathfinder()!.isLinePassable(this.getObject(), surfaces, this.getObject()!.getLayer(), this.getObject()!.getPosition()!, originalDestination, false, true)
     ) return this.computeQuickPath(destination)
