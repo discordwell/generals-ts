@@ -45,10 +45,13 @@ export class AudioEventRTS {
   m_allCount: number = 0
   m_playerIndex: number = 0
   m_portionToPlayNext: PortionToPlay = 0 as PortionToPlay
-  /** The C++ has others: (const AsciiString &) and (const AsciiString &, ObjectID) and (const AsciiString &, DrawableID) and (const AsciiString &, const Coord3D *) and (const AudioEventRTS &) */
-  constructor() {  }
+  constructor(eventName = '') { if (eventName !== '') untranslated('AudioEventRTS::AudioEventRTS(const AsciiString &)') }
+  static of_ObjectID(eventName: string, ownerID: ObjectID): AudioEventRTS { return untranslated('AudioEventRTS::AudioEventRTS(const AsciiString &, ObjectID)') }
+  static of_DrawableID(eventName: string, drawableID: DrawableID): AudioEventRTS { return untranslated('AudioEventRTS::AudioEventRTS(const AsciiString &, DrawableID)') }
+  static of_Coord3D(eventName: string, positionOfAudio: Coord3D | null): AudioEventRTS { return untranslated('AudioEventRTS::AudioEventRTS(const AsciiString &, const Coord3D *)') }
   destroy(): void { return untranslated('AudioEventRTS::~AudioEventRTS') }
   set(right: AudioEventRTS): AudioEventRTS { return untranslated('AudioEventRTS::operator=') }
+  clone(): AudioEventRTS { return untranslated('AudioEventRTS::AudioEventRTS(const AudioEventRTS &)') }
   setEventName(name: string): void { return untranslated('AudioEventRTS::setEventName') }
   getEventName(): string { return untranslated('AudioEventRTS::getEventName') }
   generateFilename(): void { return untranslated('AudioEventRTS::generateFilename') }
