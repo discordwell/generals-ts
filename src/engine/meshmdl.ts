@@ -169,7 +169,7 @@ export class MeshModelClass {
   Get_DIG_Array(pass: number): number | null { return untranslated('MeshModelClass::Get_DIG_Array') }
   Get_DCG_Source(pass: number): unknown { return untranslated('MeshModelClass::Get_DCG_Source') }
   Get_DIG_Source(pass: number): unknown { return untranslated('MeshModelClass::Get_DIG_Source') }
-  Get_Color_Array(array_index: number, create?: boolean): number | null { return untranslated('MeshModelClass::Get_Color_Array') }
+  Get_Color_Array(array_index: number, create?: boolean): Uint32Array | null { return untranslated('MeshModelClass::Get_Color_Array') }
   Set_Single_Material(vmat: VertexMaterialClass | null, pass?: number): void { return untranslated('MeshModelClass::Set_Single_Material') }
   Set_Single_Texture(tex: TextureClass | null, pass?: number, stage?: number): void { return untranslated('MeshModelClass::Set_Single_Texture') }
   Set_Single_Shader(shader: ShaderClass, pass?: number): void { return untranslated('MeshModelClass::Set_Single_Shader') }

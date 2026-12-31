@@ -26,11 +26,11 @@ import {
   D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1_StandIn, DX8_FVF_XYZNDUV2_StandIn, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
   LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D,
   RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass_StandIn as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
-  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, W3DShroud, WWMath,
+  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBibBuffer, W3DBridgeBuffer, W3DPropBuffer, W3DTreeBuffer, W3DWaypointBuffer, W3DGround, W3DRoadBuffer, W3DShroud, WWMath,
   WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref, unlitShader,
   type CameraClass, type Coord3D, type DX8_CleanupHook_StandIn, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass_StandIn,
   type Object, type ObjectID, type RGBColor, type RTS3DScene_StandIn, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
-  type W3DAssetManager, type W3DBibBuffer_StandIn, type W3DPropBuffer_StandIn, type W3DTerrainLogic, type W3DTreeBuffer_StandIn, type W3DTreeDrawModuleData, type W3DWaypointBuffer_StandIn, type Xfer,
+  type W3DAssetManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -182,10 +182,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   /** Texture holding destination alpha LUT for water depth. */
   m_destAlphaTexture: TextureClass | null = null
 
-  m_treeBuffer: W3DTreeBuffer_StandIn | null = null
-  m_propBuffer: W3DPropBuffer_StandIn | null = null
-  m_bibBuffer: W3DBibBuffer_StandIn | null = null
-  m_waypointBuffer: W3DWaypointBuffer_StandIn | null = null
+  m_treeBuffer: W3DTreeBuffer | null = null
+  m_propBuffer: W3DPropBuffer | null = null
+  m_bibBuffer: W3DBibBuffer | null = null
+  m_waypointBuffer: W3DWaypointBuffer | null = null
   m_roadBuffer: W3DRoadBuffer | null = null
   m_bridgeBuffer: W3DBridgeBuffer | null
   m_shroud: W3DShroud | null = null
@@ -209,10 +209,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     if (G.TheWritableGlobalData!.m_headless) return
 
     const parts = W3DGround.parts!
-    this.m_treeBuffer = parts.newW3DTreeBuffer()
-    this.m_propBuffer = parts.newW3DPropBuffer()
-    this.m_bibBuffer = parts.newW3DBibBuffer()
-    this.m_waypointBuffer = parts.newW3DWaypointBuffer()
+    this.m_treeBuffer = new W3DTreeBuffer()
+    this.m_propBuffer = new W3DPropBuffer()
+    this.m_bibBuffer = new W3DBibBuffer()
+    this.m_waypointBuffer = new W3DWaypointBuffer()
     this.m_roadBuffer = new W3DRoadBuffer()
     this.m_shroud = new W3DShroud()
     W3DGround.DX8Wrapper!.SetCleanupHook(this)

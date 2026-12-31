@@ -30,7 +30,7 @@ export class SegmentedLineClass extends RenderObjClass {
   set_SegmentedLineClass(that: SegmentedLineClass): SegmentedLineClass { return untranslated('SegmentedLineClass::operator=(const SegmentedLineClass &)') }
   override destroy(): void { return untranslated('SegmentedLineClass::~SegmentedLineClass') }
   Reset_Line(): void { return untranslated('SegmentedLineClass::Reset_Line') }
-  Set_Points(num_points: number, locs: Vector3 | null): void { return untranslated('SegmentedLineClass::Set_Points') }
+  Set_Points(num_points: number, locs: readonly Vector3[]): void { return untranslated('SegmentedLineClass::Set_Points') }
   Get_Num_Points(): number { return untranslated('SegmentedLineClass::Get_Num_Points') }
   Set_Point_Location(point_idx: number, location: Vector3): void { return untranslated('SegmentedLineClass::Set_Point_Location') }
   Get_Point_Location(point_idx: number, loc: Vector3): void { return untranslated('SegmentedLineClass::Get_Point_Location') }

@@ -16,33 +16,238 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DPropBuffer.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: W3DPropBuffer.h and W3DPropBuffer.cpp. References to render objects are not counted (see rendobj.ts). Left out: m_anythingChanged, which nobody reads.
+// A repair of the reference: the mirror picture of the water does not cull.
 
-import { CameraClass, Coord3D, GeometryInfo, LightClass, RenderInfoClass, Snapshot, W3DShroudMaterialPassClass, Xfer, untranslated } from './all.ts'
+import {
+  type CameraClass, Coord3D, G, GeometryInfo, GeometryType, LightClass, LightClass_LightType, LightEnvironmentClass, MAX_GLOBAL_LIGHTS, Matrix3D, ObjectShroudStatus, type RenderInfoClass,
+  type RenderObjClass, ShaderClass, Snapshot, SphereClass, Vector3, W3DShroudMaterialPassClass, WW3DAssetManager, type Xfer, compareNoCase, ref,
+} from './all.ts'
 
+const fround = Math.fround
+
+const { OBJECTSHROUD_INVALID, OBJECTSHROUD_CLEAR, OBJECTSHROUD_SHROUDED } = ObjectShroudStatus
+
+const MAX_PROPS = 4000
+const MAX_TYPES = 64
+
+/** The individual data for a prop. */
+export class TProp {
+  /** Render object for this prop, null when it is gone. */
+  m_robj: RenderObjClass | null = null
+  id = 0
+  /** Drawing location */
+  readonly location = new Coord3D()
+  /** Type of prop. Index into m_propTypes */
+  propType = 0
+  ss: ObjectShroudStatus = OBJECTSHROUD_INVALID
+  /** Visible flag, updated each frame. */
+  visible = false
+  /** Bounding sphere for culling to set the visible flag. */
+  readonly bounds = new SphereClass()
+}
+
+/** The individual data for a prop type. */
+export class TPropType {
+  readonly m_robj: RenderObjClass
+  /** Name of the render obj. */
+  readonly m_robjName: string
+  /** Bounding boxes for the base prop models. */
+  readonly m_bounds: SphereClass
+
+  constructor(robj: RenderObjClass, name: string) {
+    this.m_robj = robj
+    this.m_robjName = name
+    this.m_bounds = robj.Get_Bounding_Sphere().clone()
+  }
+}
+
+const zeroVector = new Vector3(0, 0, 0)
+const xVector = new Vector3(1, 0, 0)
+const yVector = new Vector3(0, 1, 0)
+// Made once, since they are needed for each picture.
+const color = new Vector3()
+const lightPos = new Vector3()
+const mtx = new Matrix3D()
+
+/** Draw buffer for the props. */
 export class W3DPropBuffer extends Snapshot {
-  m_props: (unknown)[] = Array.from({ length: 4000 }, () => null)
-  m_numProps: number = 0
-  m_anythingChanged: boolean = false
-  m_initialized: boolean = false
-  m_doCull: boolean = false
-  m_propTypes: (unknown)[] = Array.from({ length: 64 }, () => null)
-  m_numPropTypes: number = 0
-  m_propShroudMaterialPass: W3DShroudMaterialPassClass | null = null
-  m_light: LightClass | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('W3DPropBuffer::~W3DPropBuffer') }
-  addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void { return untranslated('W3DPropBuffer::addProp') }
-  removeProp(id: number): void { return untranslated('W3DPropBuffer::removeProp') }
-  updatePropPosition(id: number, location: Coord3D, angle: number, scale: number): boolean { return untranslated('W3DPropBuffer::updatePropPosition') }
-  notifyShroudChanged(): void { return untranslated('W3DPropBuffer::notifyShroudChanged') }
-  removePropsForConstruction(pos: Coord3D | null, geom: GeometryInfo, angle: number): void { return untranslated('W3DPropBuffer::removePropsForConstruction') }
-  addPropType(modelName: string): number { return untranslated('W3DPropBuffer::addPropType') }
-  clearAllProps(): void { return untranslated('W3DPropBuffer::clearAllProps') }
-  drawProps(rinfo: RenderInfoClass): void { return untranslated('W3DPropBuffer::drawProps') }
-  doFullUpdate(): void { return untranslated('W3DPropBuffer::doFullUpdate') }
-  override crc(xfer: Xfer | null): void { return untranslated('W3DPropBuffer::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('W3DPropBuffer::xfer') }
-  override loadPostProcess(): void { return untranslated('W3DPropBuffer::loadPostProcess') }
-  cull(camera: CameraClass | null): void { return untranslated('W3DPropBuffer::cull') }
+  /** The prop buffer.  All props are stored here. */
+  readonly m_props: TProp[] = []
+  m_initialized = false
+  m_doCull = false
+  /** Info about a kind of prop. */
+  readonly m_propTypes: TPropType[] = []
+  /** Custom render pass which applies shrouds to objects */
+  readonly m_propShroudMaterialPass = new W3DShroudMaterialPassClass()
+  readonly m_light = new LightClass(LightClass_LightType.DIRECTIONAL)
+  private readonly lightEnv = new LightEnvironmentClass()
+
+  constructor() {
+    super()
+    this.m_initialized = true
+  }
+
+  /** Destructor. Releases w3d assets. */
+  override destroy(): void {
+    this.clearAllProps()
+    super.destroy()
+  }
+
+  /** Called when the view changes. */
+  doFullUpdate(): void { this.m_doCull = true }
+
+  /** Culls the props, marking the visible flag. */
+  cull(camera: CameraClass): void {
+    for (const prop of this.m_props) prop.visible = !camera.Cull_Sphere(prop.bounds)
+  }
+
+  /** Removes all props. */
+  clearAllProps(): void {
+    this.m_props.length = 0
+    this.m_propTypes.length = 0
+  }
+
+  /** Adds a type of prop (model & texture). */
+  addPropType(modelName: string): number {
+    if (this.m_propTypes.length >= MAX_TYPES) return 0
+
+    const robj = WW3DAssetManager.Get_Instance()!.Create_Render_Obj(modelName)
+    if (robj === null) return -1
+    this.m_propTypes.push(new TPropType(robj, modelName))
+    return this.m_propTypes.length - 1
+  }
+
+  /** Adds a prop.  Name is the W3D model name. */
+  addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void {
+    if (this.m_props.length >= MAX_PROPS) return
+    if (!this.m_initialized) return
+    let propType = this.m_propTypes.findIndex(type => compareNoCase(type.m_robjName, modelName) === 0)
+    if (propType < 0) {
+      propType = this.addPropType(modelName)
+      if (propType < 0) return
+    }
+
+    const prop = new TProp()
+    prop.id = id
+    prop.m_robj = this.m_propTypes[propType]!.m_robj.Clone()!
+    prop.propType = propType
+    this.setPosition(prop, location, angle, scale)
+    this.m_props.push(prop)
+  }
+
+  private setPosition(prop: TProp, location: Coord3D, angle: number, scale: number): void {
+    const place = new Vector3(location.x, location.y, location.z)
+    mtx.Make_Identity()
+    mtx.Rotate_Z(angle)
+    mtx.Scale(scale)
+    mtx.Set_Translation(place)
+    prop.location.set(location)
+    prop.m_robj!.Set_Transform(mtx)
+    prop.m_robj!.Set_ObjectScale(scale)
+    // Translate the bounding sphere of the model.
+    prop.bounds.set(this.m_propTypes[prop.propType]!.m_bounds)
+    prop.bounds.Center.plusEquals(place)
+  }
+
+  /** Updates a prop's position */
+  updatePropPosition(id: number, location: Coord3D, angle: number, scale: number): boolean {
+    const prop = this.m_props.find(prop => prop.id === id && prop.m_robj !== null)
+    if (prop) this.setPosition(prop, location, angle, scale)
+    return prop !== undefined
+  }
+
+  /** Removes a prop. */
+  removeProp(id: number): void {
+    for (const prop of this.m_props) if (prop.id === id) this.forget(prop)
+  }
+
+  private forget(prop: TProp): void {
+    prop.location.set_Real_Real_Real(0, 0, 0)
+    prop.propType = -1
+    prop.m_robj = null
+    // Translate the bounding sphere of the model.
+    prop.bounds.Center.Set(0, 0, 0)
+    prop.bounds.Radius = 1
+  }
+
+  /** Removes any props that would be under a building. */
+  removePropsForConstruction(pos: Coord3D, geom: GeometryInfo, angle: number): void {
+    // Just iterate all trees, as even non-collidable ones get removed.
+    for (const prop of this.m_props) {
+      if (prop.m_robj === null) continue // already deleted.
+      const radius = prop.bounds.Radius
+      const info = new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, false, fround(5 * radius), fround(2 * radius), fround(2 * radius))
+      if (G.ThePartitionManager!.geomCollidesWithGeom(pos, geom, angle, prop.location, info, 0)) this.forget(prop)
+    }
+  }
+
+  /** Sets the shroud to status, so it is recomputed. */
+  notifyShroudChanged(): void {
+    for (const prop of this.m_props) prop.ss = G.ThePartitionManager ? OBJECTSHROUD_INVALID : OBJECTSHROUD_CLEAR
+  }
+
+  /** Draws the props.  Uses camera to cull. */
+  drawProps(rinfo: RenderInfoClass): void {
+    if (this.m_doCull && !ShaderClass.Is_Backface_Culling_Inverted()) this.cull(rinfo.Camera)
+    const objectLighting = G.TheWritableGlobalData!.m_terrainObjectsLighting[G.TheWritableGlobalData!.m_timeOfDay]!
+
+    const { lightEnv, m_light } = this
+    const { ambient } = objectLighting[0]!
+    color.Set(ambient.red, ambient.green, ambient.blue)
+    lightEnv.Reset(zeroVector, color) // arbitrary center point.
+
+    for (let i = 0; i < MAX_GLOBAL_LIGHTS; ++i) {
+      const light = objectLighting[i]!
+      m_light.Set_Ambient(zeroVector)
+      color.Set(light.diffuse.red, light.diffuse.green, light.diffuse.blue)
+      m_light.Set_Diffuse(color)
+      m_light.Set_Specular(zeroVector)
+      lightPos.Set(light.lightPos.x, light.lightPos.y, light.lightPos.z)
+      mtx.Set_Vector3_Vector3_Vector3_Vector3(xVector, yVector, lightPos, zeroVector)
+      m_light.Set_Transform(mtx)
+      lightEnv.Add_Light(m_light)
+    }
+
+    rinfo.light_environment = lightEnv
+    const shroud = G.TheTerrainRenderObject!.getShroud()
+    for (const prop of this.m_props) {
+      if (!prop.visible) continue
+      if (prop.m_robj === null) continue
+      if (prop.ss === OBJECTSHROUD_INVALID) {
+        const localPlayerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+        prop.ss = G.ThePartitionManager!.getPropShroudStatusForPlayer(localPlayerIndex, prop.location)
+      }
+      if (prop.ss >= OBJECTSHROUD_SHROUDED) continue
+      if (prop.ss <= OBJECTSHROUD_INVALID) continue
+      // The C++ also asks for ss != CELLSHROUD_CLEAR, which is 0 and always true here.
+      if (shroud) {
+        rinfo.Push_Material_Pass(this.m_propShroudMaterialPass)
+        prop.m_robj.Render(rinfo)
+        rinfo.Pop_Material_Pass()
+      } else {
+        prop.m_robj.Render(rinfo)
+      }
+    }
+    rinfo.light_environment = null
+  }
+
+  override crc(_xfer: Xfer): void {
+    // empty. jba [8/11/2003]
+  }
+
+  /**
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+  }
+
+  override loadPostProcess(): void {
+    // empty. jba [8/11/2003]
+  }
 }

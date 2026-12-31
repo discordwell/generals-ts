@@ -17,14 +17,13 @@
 */
 
 // Translated to TypeScript and changed: what the ground, its roads and its bridges need of dx8wrapper.h, dx8vertexbuffer.h, dx8indexbuffer.h, dx8fvf.h, shader.h, vertmaterial.h, light.h,
-// W3DShaderManager.h, W3DTreeBuffer.h, W3DPropBuffer.h, W3DBibBuffer.h, W3DWaypointBuffer.h, W3DSnow.h and TerrainTex.cpp.
+// W3DShaderManager.h, W3DSnow.h and TerrainTex.cpp.
 //
 // Vertices and indices lie in typed arrays, which need no graphics card. What only draws is an interface here, and whoever draws puts it into W3DGround. A run without a screen leaves
 // all of W3DGround null, as the reference does with -headless.
 
 import type {
-  BaseHeightMapRenderObjClass, CameraClass, Coord3D, DrawableID, GeometryInfo, Matrix3D, Object, ObjectID, Ref, Region2D, RenderInfoClass, RenderObjClass, SmudgeManager, Snapshot,
-  TextureClass, Vector3, W3DShaderManager_ShaderTypes, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
+  BaseHeightMapRenderObjClass, Matrix3D, Ref, RenderObjClass, SmudgeManager, TextureClass, Vector3, W3DShaderManager_ShaderTypes, WaterRenderObjClass,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { SHADE_CNST } from './shader.ts'
@@ -136,57 +135,14 @@ export interface LightClass_StandIn extends RenderObjClass {
   Get_Attenuation_Range(): number
 }
 
-export interface W3DTreeBuffer_StandIn extends Snapshot {
-  addTree(id: DrawableID, location: Coord3D, scale: number, angle: number, randomScaleAmount: number, data: W3DTreeDrawModuleData): void
-  updateTreePosition(id: DrawableID, location: Coord3D, angle: number): boolean
-  removeTree(id: DrawableID): void
-  removeTreesForConstruction(pos: Coord3D, geom: GeometryInfo, angle: number): void
-  clearAllTrees(): void
-  unitMoved(unit: Object): void
-  setBounds(bounds: Region2D): void
-  setTextureLOD(lod: number): void
-  doFullUpdate(): void
-  drawTrees(camera: CameraClass, pDynamicLights: readonly LightClass_StandIn[]): void
-  allocateTreeBuffers(): void
-  freeTreeBuffers(): void
-}
-export interface W3DPropBuffer_StandIn extends Snapshot {
-  addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void
-  removeProp(id: number): void
-  removePropsForConstruction(pos: Coord3D, geom: GeometryInfo, angle: number): void
-  clearAllProps(): void
-  notifyShroudChanged(): void
-  doFullUpdate(): void
-}
-export interface W3DBibBuffer_StandIn {
-  destroy(): void
-  /** They keep no Vector3 that they are given. */
-  addBib(corners: readonly Vector3[], id: ObjectID, highlight: boolean): void
-  addBibDrawable(corners: readonly Vector3[], id: DrawableID, highlight: boolean): void
-  removeBib(id: ObjectID): void
-  removeBibDrawable(id: DrawableID): void
-  removeHighlighting(): void
-  clearAllBibs(): void
-  allocateBibBuffers(): void
-  freeBibBuffers(): void
-}
-export interface W3DWaypointBuffer_StandIn {
-  destroy(): void
-  drawWaypoints(rinfo: RenderInfoClass): void
-  freeWaypointBuffers(): void
-}
 /** W3DSnowManager, and what else only holds things of the graphics card. */
 export interface HoldsResources {
   ReleaseResources(): void
   ReAcquireResources(): void
 }
 
-/** `new W3DTreeBuffer_StandIn` and so on of the C++. */
+/** `new CloudMapTerrainTextureClass` and so on of the C++. */
 export interface W3DGroundParts {
-  newW3DTreeBuffer(): W3DTreeBuffer_StandIn
-  newW3DPropBuffer(): W3DPropBuffer_StandIn
-  newW3DBibBuffer(): W3DBibBuffer_StandIn
-  newW3DWaypointBuffer(): W3DWaypointBuffer_StandIn
   newWaterRenderObjClass(): WaterRenderObjClass
   newW3DSmudgeManager(): SmudgeManager
   newLightClass(type: number): LightClass_StandIn
