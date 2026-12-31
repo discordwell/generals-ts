@@ -19,12 +19,12 @@
 // Translated to TypeScript and changed: ScriptConditions.h and ScriptConditions.cpp.
 
 import {
-  AIStateType, type Condition, Condition_ConditionType, Coord3D, DisabledType, DistanceCalculationType, G, ICoord3D, IterOrderType, KINDOFMASK_NONE, KindOfMaskType,
-  KindOfType, LOGICFRAMES_PER_SECOND, ObjectID, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectTypes, type Parameter, Parameter_EQUAL, Parameter_GREATER,
-  Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
-  AllowPlayerRelationship, PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation,
-  PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType,
-  StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, toInt,
+  AIStateType, AllowPlayerRelationship, type Condition, Condition_ConditionType, Coord3D, DisabledType, DistanceCalculationType, G, ICoord3D, IterOrderType, KINDOFMASK_NONE,
+  KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, ObjectID, ObjectShroudStatus, ObjectStatusTypes, ObjectTypes, type Parameter, Parameter_EQUAL,
+  Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
+  PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByObjectStatus,
+  PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType, StaticNameKey, SubsystemInterface,
+  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -40,11 +40,11 @@ const center = new Coord3D()
 const counts: number[] = []
 const templates: (ThingTemplate | null)[] = []
 let objectTypes: ObjectTypes | null = null
-const stealthed = new ObjectStatusMaskType(ObjectStatusMaskType.kInit, OBJECT_STATUS_STEALTHED)
-const detectedOrDisguised = new ObjectStatusMaskType(ObjectStatusMaskType.kInit, OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED)
-const factionBuilding = new KindOfMaskType(KindOfMaskType.kInit, KindOfType.KINDOF_MP_COUNT_FOR_VICTORY, KindOfType.KINDOF_STRUCTURE)
-const structure = new KindOfMaskType(KindOfMaskType.kInit, KindOfType.KINDOF_STRUCTURE)
-const techBuilding = new KindOfMaskType(KindOfMaskType.kInit, KindOfType.KINDOF_TECH_BUILDING)
+const stealthed = MAKE_OBJECT_STATUS_MASK(OBJECT_STATUS_STEALTHED)
+const detectedOrDisguised = MAKE_OBJECT_STATUS_MASK(OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED)
+const factionBuilding = MAKE_KINDOF_MASK(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY, KindOfType.KINDOF_STRUCTURE)
+const structure = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE)
+const techBuilding = MAKE_KINDOF_MASK(KindOfType.KINDOF_TECH_BUILDING)
 
 /** `ObjectTypesTemp types;`: an empty list. */
 function ObjectTypesTemp(): ObjectTypes {
@@ -61,7 +61,7 @@ function sum(vecOfValues: number[]): number {
   return retVal
 }
 
-/** The switch over Parameter::LESS_THAN to NOT_EQUAL that nine conditions of the C++ have. */
+/** The switch over Parameter::LESS_THAN to NOT_EQUAL that eleven conditions of the C++ have. */
 function compare(a: number, comparison: number, b: number): boolean {
   switch (comparison) {
     case Parameter_LESS_THAN: return a < b
@@ -103,7 +103,7 @@ export abstract class ScriptConditionsInterface extends SubsystemInterface {
 
 export class ScriptConditions extends ScriptConditionsInterface {
   override destroy(): void {
-    this.reset() // just in case.
+    ScriptConditions.prototype.reset.call(this) // just in case.
     super.destroy()
   }
 
