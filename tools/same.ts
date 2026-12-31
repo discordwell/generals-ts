@@ -6,6 +6,7 @@
 // FOLDER holds Zero Hour, and Generals in ZH_Generals.
 //   --generals        FOLDER holds Generals, and that is played
 //   --large           by the rules for large battles
+//   --pro NAME,NAME2  with rules of src/engine/prorules.ts
 //   --games 4         so many, each on another map and with other people. A list such as 2,5 picks single ones
 //   --players 8       in each of them. Computers as well: --players 4+2
 //   --like SUMS       compares with another machine too, such as one with another processor: SUMS is the file that this program has written there, build/same/sums.txt
@@ -30,7 +31,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, games: { type: 'string', default: '4' }, last: { type: 'string', default: '3000' }, in: { type: 'string', default: 'node,chromium,firefox,webkit' }, players: { type: 'string', default: '8' },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, pro: { type: 'string' }, games: { type: 'string', default: '4' }, last: { type: 'string', default: '3000' }, in: { type: 'string', default: 'node,chromium,firefox,webkit' }, players: { type: 'string', default: '8' },
     like: { type: 'string' }, node: { type: 'string' }, recording: { type: 'string' }, 'at-once': { type: 'string', default: String(Math.max(1, Math.min(4, availableParallelism() >> 1))) }, every: { type: 'string', default: '30' },
   },
 })
@@ -151,7 +152,7 @@ await Promise.all(numbers.map(async number => {
   const recording = values.recording ? resolve(values.recording) : join(out, `${game}.rep`)
   if (!values.recording) {
     const slots = [...new Array<string>(people).fill('H'), ...new Array<string>(computers).fill('CH')].join(':')
-    await inTurn(() => run([process.execPath], ['judge/orders.ts', folder, recording, String(number), ...generals, '--seed', String(number), '--last', values.last, '--slots', slots, '--rank', '20000', ...(values.large ? ['--large'] : [])]))
+    await inTurn(() => run([process.execPath], ['judge/orders.ts', folder, recording, String(number), ...generals, '--seed', String(number), '--last', values.last, '--slots', slots, '--rank', '20000', ...(values.large ? ['--large'] : []), ...(values.pro ? ['--pro', values.pro] : [])]))
   }
   // The recording belongs to it: when that is another one, so is the game.
   const orders = createHash('sha256').update(readFileSync(recording)).digest('hex').slice(0, 16)

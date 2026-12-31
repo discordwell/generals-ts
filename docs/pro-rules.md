@@ -8,7 +8,7 @@ original decides.
 
 ## How a game says it
 
-As a text: the names of its rules with a comma between them, in the order of the table, and behind the name its number if the rule can have one above 1. `noSuperweapons,silos1,combatChinooks2`. No rule is the empty text.
+As a text: the names of its rules with a comma between them, in the order of the table, and behind the name its number if the rule can have one above 1. `noSuperweapons,silos1,combatChinooks2`. Any order is read. No rule is the empty text.
 
 - **Settings of a game**, as they are kept, sent and written at the head of a recording: `P<text>:` behind the eighth slot, or behind `R1:`. The original reads eight slots and passes over what follows.
 - **Saved games:** a block `CHUNK_ProRules` before the map, with the text and the number of the [repairs](repairs.md). The original passes over a block that it does not know.
@@ -19,7 +19,7 @@ As a text: the names of its rules with a comma between them, in the order of the
 
 The rules come into force when a game starts, before the map loads, and go when the engine is reset. Missions have none.
 
-`--pro <text>` gives them to `judge/orders.ts`, `judge/netplay.ts`, `judge/many.ts` and `tools/play.ts`.
+`--pro <text>` gives them to `judge/orders.ts`, `judge/netplay.ts`, `judge/many.ts`, `tools/play.ts` and `tools/same.ts`.
 
 ## What the rules speak of
 
@@ -67,7 +67,7 @@ A general is the side of the player, not of the builder: `AmericaSuperWeaponGene
 or a captured factory builds what its new owner may have. `BuildAssistant.buildObjectNow` asks too, for a building that a script puts there. A crate with a unit that its finder may not have stays where it is.
 
 **Counting.** Everything of the kind that the player has and that is not dead counts, also what is under construction, sits in a transport, or was captured, and each order in one of his factories counts as one. It is asked when
-something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits.
+something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits. The one silo and the one cannon are counted in the same way, whichever general's they are.
 
 **Firing a superweapon** (`isPowerForbidden`). A power of a superweapon that its owner may not fire is never ready: `isReady` is false, `getPercentReady` 0 and `getReadyFrame` 0xffffffff. All else follows from it: orders, scripts and computer
 players find it not ready, the silo keeps its door shut. The functions that carry out a power refuse as well. This asks for the owner of the moment, so it is the same for a building that was captured, that the map has put there, or
@@ -82,7 +82,7 @@ Worker and the others ride as before. With the Demolitions upgrade a cycle explo
 
 **The truce** holds in each frame below 1800 times its number, between two players of playable sides who are not allied. Who belongs to the map may be fought, and neutral buildings may be taken.
 Who would be an enemy is neutral (`Player.getRelationship`, `Team.getRelationship`), so nobody aims at another by himself, hijacks, hacks or sabotages. An attack on something of the other is not possible, also when it is forced
-(`WeaponSet.getAbleToAttackSpecificObject`), damage from the other does nothing and pushes nothing (`Object.attemptDamage`), whoever dealt it: a shot, a mine, a fire, a wheel. His buildings cannot be captured, and an EMP pulse passes over them.
+(`WeaponSet.getAbleToAttackSpecificObject`), damage from the other does nothing and pushes nothing (`Object.attemptDamage`), whatever dealt it: a shot, a mine, a fire, or a tank that drives over somebody. His buildings cannot be captured, and an EMP pulse passes over them.
 Who is on the way to capture a neutral building, or at it, gives up when somebody else has taken it.
 
 ## What a player sees

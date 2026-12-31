@@ -1537,14 +1537,14 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
   /** Not in the C++: how long the truce of prorules.ts still holds, as the first of the timers. Returns the height. */
   m_truceText: DisplayString | null = null
-  private drawTruce(seconds: number, x: number, y: number): number {
+  private drawTruce(seconds: number, x: number, y: number, isRight: boolean): number {
     const text = (this.m_truceText ??= G.TheDisplayStringManager!.newDisplayString()!)
     const line = format('Truce %d:%2.2d', Math.trunc(seconds / 60), seconds % 60)
     if (text.getText() !== line) {
       text.setFont(getFont(this.m_namedTimerNormalFont, this.m_namedTimerNormalPointSize, this.m_namedTimerNormalBold))
       text.setText(line)
     }
-    text.draw(x, y, this.m_namedTimerNormalColor, GameMakeColor(0, 0, 0, 255))
+    text.draw(isRight ? x - text.getWidth() : x, y, this.m_namedTimerNormalColor, GameMakeColor(0, 0, 0, 255))
     return text.getFont()!.height
   }
 
@@ -2136,7 +2136,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       let startY = REAL_TO_INT(fround(this.m_namedTimerPosition.y * fround(G.TheDisplay!.getHeight())))
       const bgColor = GameMakeColor(0, 0, 0, 255)
       const truce = truceLeft()
-      if (truce > 0) startY -= this.drawTruce(truce, startX, startY)
+      if (truce > 0) startY -= this.drawTruce(truce, startX, startY, reverseXDir)
       for (const [timerName, info] of this.m_namedTimers) {
         if (info) {
           // found one - draw it
