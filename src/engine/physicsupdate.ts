@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: PhysicsUpdate.cpp and PhysicsUpdate.h. Left out: angleBetweenVectors and calcDistSqr, which nobody calls.
 
 import {
-  AIUpdateInterface, type AudioEventRTS, CollideModuleInterface, Coord3D, CrushEnum, CrushSquishTestType, DamageInfo, DamageType, DeathType, DISABLEDMASK_ALL, DisabledMaskType, DisabledType,
+  type AudioEventRTS, CollideModuleInterface, Coord3D, CrushEnum, CrushSquishTestType, DamageInfo, DamageType, DeathType, DISABLEDMASK_ALL, DisabledMaskType, DisabledType,
   type DynamicAudioEventRTS, type FieldParse, HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData,
   ModuleInterfaceType, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface,
   type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt, StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType,
