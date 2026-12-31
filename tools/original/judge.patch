@@ -696,6 +696,28 @@ index 000000000..60b6d974b
 +	fflush( nullptr );		// The program does not always end in a way that does it.
 +	return 0;
 +}
+diff --git a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
+index 07fc9aaf5..79968f740 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
+@@ -473,7 +473,7 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
+ */
+ 	m_ambientLoop.setEventName("LoadScreenAmbient");
+ 	// create the new stream
+-	m_videoStream = TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
++	m_videoStream = TheGlobalData->m_headless ? nullptr : TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel ); // The judge of generals-ts plays missions without a screen.
+ 	if ( m_videoStream == nullptr )
+ 	{
+ 		m_percent->winHide(TRUE);
+@@ -963,7 +963,7 @@ void ChallengeLoadScreen::init( GameInfo *game )
+ 	m_ambientLoop.setEventName("LoadScreenAmbient");
+ 
+ 	// create the new background video stream
+-	m_videoStream = TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel );
++	m_videoStream = TheGlobalData->m_headless ? nullptr : TheVideoPlayer->open( TheCampaignManager->getCurrentMission()->m_movieLabel ); // The judge of generals-ts plays missions without a screen.
+ 	if (m_videoStream == nullptr)
+ 	{
+ 		return;
 diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
 index e1c466c17..24cf15bea 100644
 --- a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
@@ -1039,7 +1061,7 @@ index 65a42c51e..9401ee22a 100644
  	{
  		TheTacticalView->init();
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index 200f1e61d..7b07259f4 100644
+index 200f1e61d..d2908f577 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 @@ -82,6 +82,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
@@ -1050,18 +1072,7 @@ index 200f1e61d..7b07259f4 100644
  #include "Common/XferDeepCRC.h"
  #include "Common/GameSpyMiscPreferences.h"
  
-@@ -707,6 +708,10 @@ static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, P
- // ------------------------------------------------------------------------------------------------
- LoadScreen *GameLogic::getLoadScreen( Bool loadingSaveGame )
- {
-+	// The judge of generals-ts plays missions without a screen, and their load screen would play a film.
-+	if (TheGlobalData->m_headless && m_gameMode == GAME_SINGLE_PLAYER)
-+		return nullptr;
-+
- 	switch (m_gameMode)
- 	{
- 	case GAME_SHELL:
-@@ -4282,6 +4287,8 @@ void GameLogic::update()
+@@ -4282,6 +4283,8 @@ void GameLogic::update()
  		m_frame++;
  		m_hasUpdated = TRUE;
  	}
@@ -1070,7 +1081,7 @@ index 200f1e61d..7b07259f4 100644
  }
  
  // ------------------------------------------------------------------------------------------------
-@@ -4499,8 +4506,17 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
+@@ -4499,8 +4502,17 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
  	}();
  	// GeneralsX @bugfix Mr. Meeseeks 24/12/2026 Always hash via XferDeepCRC for length-prefixed CRC parity; only record memory buffers in MP or when forced
  	const Bool recordDeepCRC = (TheNetwork != nullptr || isInLanGame() || isInInternetGame() || s_envForceDeepCRC || deepCRCFileName.isNotEmpty()) ? TRUE : FALSE;

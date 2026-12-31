@@ -399,7 +399,6 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
     return UpdateSleepTime.UPDATE_SLEEP_NONE // This no longer flys with physics, so it needs to not sleep
   }
 
-  /** The flight path is not saved, and nobody makes it anew: after loading, a projectile in flight detonates in its next update. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -427,5 +426,16 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
     }
 
     xfer!.xferUnsignedInt(refTo(this, 'm_lifespanFrame'))
+  }
+
+  /**
+   * The file has neither the flight path nor the step. In the original a projectile in flight detonates after loading, and the reference sends it off from its muzzle once more.
+   * It moves on by one step in each frame since its launch, so here it goes on from where it is.
+   */
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+
+    if (this.m_flightPathSegments > 0) this.calcFlightPath(false)
+    if (this.m_lifespanFrame !== 0) this.m_currentFlightPathStep = G.TheGameLogic!.getFrame() + this.getDumbProjectileBehaviorModuleData().m_maxLifespan - this.m_lifespanFrame
   }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  AIStateMachine, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
+  AIStateMachine, AIUpdateInterface, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, DumbProjectileBehavior, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
   GameMessage_Type, ICoord2D, InGameUI, KeyDefType, KindOfType, LookAtTranslator, MappableKeyType, MetaMap, MouseButtonState, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue, type State,
   StateMachine, StateReturnType, type WindowLayout,
 } from '../src/engine/all.ts'
@@ -74,6 +74,33 @@ test('a power plant that is switched off when the game is loaded gives its power
       assert.equal(bonuses, isDisabled ? 0 : 1)
     }
   }
+})
+
+test('a shell in the air flies on from where it is when the game is loaded', () => {
+  const [LAUNCHED, LASTS, STEPS, NOW] = [100, 300, 10, 104]
+  const places: number[] = []
+  const object = quiet({ setPosition: (place: Coord3D) => void places.push(place.x), getPosition: () => new Coord3D() })
+  Object.assign(G, {
+    TheGameLogic: quiet({ getFrame: () => NOW }), TheTerrainLogic: quiet(),
+    ThePartitionManager: { estimateTerrainExtremesAlongLine: (...more: unknown[]) => ((more[3] as { value: number }).value = 0, true) },
+  })
+  const shell = Object.assign(Object.create(DumbProjectileBehavior.prototype) as DumbProjectileBehavior, {
+    getObject: () => object, getModuleData: () => ({ m_maxLifespan: LASTS, m_firstHeight: 0, m_secondHeight: 0, m_firstPercentIndent: 0.3, m_secondPercentIndent: 0.7 }), detonate: () => assert.fail('it went off'),
+    m_victimID: 0, m_flightPath: [] as Coord3D[], m_flightPathStart: new Coord3D(), m_flightPathEnd: new Coord3D(900, 0, 0), m_flightPathSegments: STEPS, m_currentFlightPathStep: 0, m_lifespanFrame: LAUNCHED + LASTS,
+  })
+  shell.loadPostProcess()
+  shell.update()
+  assert.deepEqual(places, [shell.m_flightPath[NOW - LAUNCHED]!.x])
+})
+
+test('who waits for his path when the game is saved is in the queue again when it is loaded, unless he waits before he asks', () => {
+  const queued: number[] = []
+  G.TheAI = { pathfinder: () => ({ queueForPath: (id: number) => void queued.push(id) }) } as never
+  for (const [id, m_waitingForPath, m_queueForPathFrame] of [[1, true, 0], [2, true, 90], [3, false, 0]] as const) {
+    const m_pathfindGoalCell = new ICoord2D(-1, -1)
+    Object.assign(Object.create(AIUpdateInterface.prototype), { getObject: () => ({ getID: () => id }), isMoving: () => true, m_xferAttackInfoName: '', m_pathfindGoalCell, m_waitingForPath, m_queueForPathFrame }).loadPostProcess()
+  }
+  assert.deepEqual(queued, [1])
 })
 
 test('the music of the credits waits until the game behind the menu has ended, which would take it along', t => {

@@ -34,13 +34,18 @@ Everything else is as in the original, its faults too: a comment says where one 
 - The credits have their music when they are opened from the main menu (`creditsmenu.ts`). In the original the end of the game behind the menu takes it along.
 - A temporary state that is replaced during its own update is not ended in the place of the new one (`AIStateMachine.updateStateMachine`).
 - After loading a game: units know again whom a mission's script told them to attack first (`AIUpdateInterface.loadPostProcess`); a power plant that is switched off gives no power (`Object.xfer`, `PowerPlantUpgrade`,
-  `OverchargeBehavior`); who has reached his place at a dock has reached it (`DockUpdate`); the last carriage of a train does not take its own locomotive (`RailroadBehavior.pulls`).
+  `OverchargeBehavior`); who has reached his place at a dock has reached it (`DockUpdate`); the last carriage of a train does not take its own locomotive (`RailroadBehavior.pulls`); who waits for his path is in the
+  path finder's queue again (`AIUpdateInterface.loadPostProcess`); a shell in the air flies on from where it is (`DumbProjectileBehavior.loadPostProcess`). In the original it goes off at once. GeneralsX makes its path anew, but with
+  Electronic Arts' file, which has no step, it begins at the muzzle once more; the judge reckons the step as the port does.
 - The shadow of a part that no longer throws one is gone (`constructVolume` of `w3dvolumetricshadow.ts`). Both originals go on drawing the old one, turned with the part: a dark band on a bomber whose bay has opened.
 - An arrow key, a key that turns or zooms the camera or the middle button moves the camera only as long as it is down (`LookAtTranslator.letGo`, `InGameUI.moveCameraByKeys`). When a window gets the message that it goes up, such as the
   line for the name of a saved game, the original goes on: the view runs to the end of the map with the next key. The same holds for the right button:
   a click shorter than a frame that takes back a chosen command left the view running after the mouse. And nobody is followed any more when a game ends or another one is loaded (`View.reset`).
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.
+
+Not repaired, though pictures of the reference show it otherwise: the round mark of a chemical suit stays below a soldier who is thrown dead through the air. A model that stays the same in a new state keeps its mark
+(`W3DModelDraw.setModelState`). GeneralsX takes the mark off and puts it on again with each state, and what the dead put on is not drawn.
 
 ## Numbers
 
@@ -93,8 +98,8 @@ Run it on each file of the game that you translate. It judges one operation at a
 
 ## Saved games and recordings
 
-**A loaded game is not the game that was saved, in Electronic Arts' code either.** The file holds no state of the random generator, loading puts the objects into the opposite order, what each player sees is looked for anew, units that waited for a
-path are not in the queue any more, projectiles in flight go off. So a loaded game is never held against the one that was not interrupted, but against the reference that has loaded the same file, with the same random numbers:
+**A loaded game is not the game that was saved, in Electronic Arts' code either.** The file holds no state of the random generator, loading puts the objects into the opposite order, and what each player sees is looked
+for anew. So a loaded game is never held against the one that was not interrupted, but against the reference that has loaded the same file, with the same random numbers:
 
     node judge/port.ts <Zero Hour> --start "mission <campaign> <mission> <level>" --last 1000 --save 1000 --to <folder>
     node judge/port.ts <Zero Hour> --start "load <folder>/1000.sav" --last 2500 --dump <dump>

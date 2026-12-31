@@ -266,7 +266,15 @@
  	if (d->getBool(TheKey_playerIsSkirmish, &exists))
  	{
  
-@@ -825,6 +823,8 @@
+@@ -789,6 +787,7 @@
+ 	if (d->getBool(TheKey_playerIsHuman) || forceHuman)
+ 	{
+ 		setPlayerType(PLAYER_HUMAN, false);
++		NAMEKEY("playerIsPreorder"); // generals-ts: Electronic Arts' code looks here whether he had ordered in advance, and the name takes its number.
+ 		if (TheSidesList->getNumSkirmishSides()>0) {
+ 			// Human player gets scripts from CIVILIAN player.
+ 			AsciiString  mySide = "Civilian";
+@@ -825,6 +824,8 @@
  	{
  		setPlayerType(PLAYER_COMPUTER, skirmish);
  	}
@@ -275,7 +283,27 @@
  	if (skirmish) {
  		// Copy and qualify scripts, and teams.
  
-@@ -999,9 +999,7 @@
+@@ -848,18 +849,7 @@
+ 		}
+ 		if (m_ai) {
+ 			m_ai->setAIDifficulty(difficulty);
+-			// GeneralsX @refactor fbraz3 17/12/2026 Select modular AI strategy ID with precedence over legacy skirmishMaverickAI flag
+-			Bool strategyExists = false;
+-			Int strategyInt = d->getInt(TheKey_skirmishAIStrategy, &strategyExists);
+-			if (strategyExists) {
+-				m_ai->setAIStrategy((GeneralsX::AI::AIStrategyType)strategyInt);
+-			} else {
+-				Bool maverickExists = false;
+-				Bool isMaverick = d->getBool(TheKey_skirmishMaverickAI, &maverickExists);
+-				if (maverickExists && isMaverick) {
+-					m_ai->setMaverickAI(true);
+-				}
+-			}
++			// generals-ts: GeneralsX looks for two names of its own here, which would take numbers.
+ 		}
+ 
+ 		if (!found) {
+@@ -999,9 +989,7 @@
  		obj->friend_adjustPowerForPlayer(yes);
  	}
  
@@ -286,7 +314,7 @@
  	{
  		// when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it,
  		// if so, award the cash bonus
-@@ -2064,9 +2062,9 @@
+@@ -2064,9 +2052,9 @@
  		//
  		// When fixing disguises for observers or fixing the team bug in the Contain classes, then this
  		// code can be used again.
@@ -589,16 +617,16 @@
  	}
  	flightCurve.getSegmentPoints( m_flightPathSegments, &m_flightPath );
  	DEBUG_ASSERTCRASH(m_flightPathSegments == m_flightPath.size(), ("m_flightPathSegments mismatch"));
-@@ -780,9 +780,6 @@
- 	// extend base class
- 	UpdateModule::loadPostProcess();
+@@ -785,4 +785,10 @@
+ 		calcFlightPath( false );
+ 	}
  
--	if( m_flightPathSegments > 0 )
--	{
--		calcFlightPath( false );
--	}
-+	// generals-ts: Electronic Arts does not make the flight path anew, so a shell in flight detonates in its next update.
- 
++	// generals-ts: the file has no step in Electronic Arts' format. A shell makes one in each frame since its launch, so it goes on from where it is and not from the muzzle.
++	if( m_lifespanFrame != 0 )
++	{
++		m_currentFlightPathStep = TheGameLogic->getFrame() - (m_lifespanFrame - getDumbProjectileBehaviorModuleData()->m_maxLifespan);
++	}
++
  }
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
@@ -949,19 +977,6 @@
  #ifdef ALLOW_DEMORALIZE
  
  	// if we are demoralized, then we can not have horde and nationalism effects
-@@ -5134,11 +5148,7 @@
- 		}
- 	}
- 
--	// TheSuperHackers @bugfix bobtista 11/10/2026 The pathfind queue is not saved, so queue the pending request again.
--	if (m_waitingForPath && m_queueForPathFrame == 0)
--	{
--		TheAI->pathfinder()->queueForPath(getObject()->getID());
--	}
-+	// generals-ts: Electronic Arts does not queue a unit again that waited for its path.
- 
- }
- 
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
 @@ -233,7 +233,7 @@
@@ -1261,18 +1276,20 @@
  #include "Common/XferDeepCRC.h"
  
  #include "GameClient/ControlBar.h"
-@@ -686,6 +687,10 @@
- // ------------------------------------------------------------------------------------------------
- LoadScreen *GameLogic::getLoadScreen( Bool saveGame )
- {
-+	// The judge of generals-ts plays missions without a screen, and their load screen would play a film.
-+	if (TheGlobalData->m_headless && m_gameMode == GAME_SINGLE_PLAYER)
-+		return nullptr;
-+
- 	switch (m_gameMode)
+@@ -1231,10 +1232,10 @@
+ 	//****************************//
+ 
+ 	// Get the m_loadScreen for this kind of game
+-	if(!m_loadScreen && !(TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_SIMULATION_PLAYBACK))
++	if(!m_loadScreen) // generals-ts: also for a recording that is played without a screen, since the windows take numbers for their names
  	{
- 	case GAME_SHELL:
-@@ -1377,8 +1382,12 @@
+ 		m_loadScreen = getLoadScreen( loadingSaveGame );
+-		if(m_loadScreen && !TheGlobalData->m_headless)
++		if(m_loadScreen) // generals-ts: also without a screen, since its windows take numbers for their names
+ 		{
+ 			TheMouse->setVisibility(FALSE);
+ 			m_loadScreen->init(TheGameInfo);
+@@ -1377,8 +1378,12 @@
  			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
@@ -1287,7 +1304,7 @@
  
  /*
  			if (slot->getIP() == game->getLocalIP())
-@@ -3431,9 +3440,17 @@
+@@ -3431,9 +3436,17 @@
  	}
  
  	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
@@ -1307,7 +1324,7 @@
  		return;
  
  	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
-@@ -3643,6 +3660,8 @@
+@@ -3643,6 +3656,8 @@
  		m_frame++;
  		m_hasUpdated = TRUE;
  	}
@@ -1316,7 +1333,7 @@
  }
  
  // ------------------------------------------------------------------------------------------------
-@@ -4013,7 +4032,7 @@
+@@ -4013,7 +4028,7 @@
  	// TheSuperHackers @fix The logic update must not be halted to process the game exit message.
  	setGamePaused(FALSE);
  	TheScriptEngine->forceUnfreezeTime();
@@ -1325,7 +1342,7 @@
  
  	TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);
  
-@@ -4864,24 +4883,7 @@
+@@ -4864,24 +4879,7 @@
  
  		}
  

@@ -76,6 +76,55 @@ index 157bd796d..44fea4c58 100644
  
  			if( isClose )
  			{
+diff --git a/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBarObserver.cpp b/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBarObserver.cpp
+index d19441f3c..2c687593f 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBarObserver.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBarObserver.cpp
+@@ -96,7 +96,8 @@ static GameWindow *staticTextNumberOfUnitsKilled = nullptr;
+ static GameWindow *staticTextNumberOfUnitsLost = nullptr;
+ static GameWindow *staticTextPlayerName = nullptr;
+ 
+-static NameKeyType s_replayObserverNameKey = NAMEKEY_INVALID;
++// generals-ts: Electronic Arts' code does not ask for this name before a game begins, so it takes its number then.
++#define s_replayObserverNameKey TheNameKeyGenerator->nameToKey("ReplayObserver")
+ 
+ //-----------------------------------------------------------------------------
+ // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////
+@@ -129,8 +130,6 @@ void ControlBar::initObserverControls()
+ 	buttonIdleWorker = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("ControlBar.wnd:ButtonIdleWorker"));
+ 
+ 	buttonCancelID = TheNameKeyGenerator->nameToKey("ControlBar.wnd:ButtonCancel");
+-
+-	s_replayObserverNameKey = TheNameKeyGenerator->nameToKey("ReplayObserver");
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+@@ -255,7 +254,10 @@ void ControlBar::populateObserverList()
+ 
+ 		for (i = 0; i < MAX_SLOTS; ++i)
+ 		{
+-			Player *p = ThePlayerList->getPlayerFromSlotIndex(i);
++			// generals-ts: by the name, as in Electronic Arts' code, which gives the names of empty slots their numbers here.
++			AsciiString name;
++			name.format("player%d", i);
++			Player *p = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(name));
+ 			if(p)
+ 			{
+ 				if(p->isPlayerObserver())
+diff --git a/Core/GameEngine/Source/GameClient/GUI/GUICallbacks/ControlBarCallback.cpp b/Core/GameEngine/Source/GameClient/GUI/GUICallbacks/ControlBarCallback.cpp
+index 4264532f1..1ac8e3fb9 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/GUICallbacks/ControlBarCallback.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/GUICallbacks/ControlBarCallback.cpp
+@@ -550,6 +550,9 @@ void ShowControlBar( Bool immediate )
+ //-------------------------------------------------------------------------------------------------
+ void HideControlBar( Bool immediate )
+ {
++	// generals-ts: Electronic Arts' code asks for this name also while there is no control bar yet, and so it has its number before others.
++	if (TheWindowManager)
++		TheNameKeyGenerator->nameToKey("ControlBar.wnd:ControlBarParent");
+ 	if (!TheWindowManager || !TheControlBar)
+ 		return;
+ 
 diff --git a/Core/GameEngine/Source/GameClient/View.cpp b/Core/GameEngine/Source/GameClient/View.cpp
 index 2065f79c3..4671ce9e8 100644
 --- a/Core/GameEngine/Source/GameClient/View.cpp
@@ -479,7 +528,7 @@ index 7015b24c4..ad8733793 100644
  		return TRUE;
  	}
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
-index a9918855d..b2b23a252 100644
+index a9918855d..3bb01e08a 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
 @@ -795,8 +795,6 @@ void Player::initFromDict(const Dict* d)
@@ -491,7 +540,15 @@ index a9918855d..b2b23a252 100644
  	if (d->getBool(TheKey_playerIsSkirmish, &exists))
  	{
  
-@@ -860,6 +858,8 @@ void Player::initFromDict(const Dict* d)
+@@ -824,6 +822,7 @@ void Player::initFromDict(const Dict* d)
+ 	if (d->getBool(TheKey_playerIsHuman) || forceHuman)
+ 	{
+ 		setPlayerType(PLAYER_HUMAN, false);
++		NAMEKEY("playerIsPreorder"); // generals-ts: Electronic Arts' code looks here whether he had ordered in advance, and the name takes its number.
+ 		if (TheSidesList->getNumSkirmishSides()>0) {
+ 			// Human player gets scripts from CIVILIAN player.
+ 			AsciiString  mySide = "Civilian";
+@@ -860,6 +859,8 @@ void Player::initFromDict(const Dict* d)
  	{
  		setPlayerType(PLAYER_COMPUTER, skirmish);
  	}
@@ -500,7 +557,31 @@ index a9918855d..b2b23a252 100644
  	if (skirmish) {
  		// Copy and qualify scripts, and teams.
  
-@@ -1039,9 +1039,7 @@ void Player::becomingTeamMember(Object *obj, Bool yes, Bool restoring)
+@@ -885,22 +886,7 @@ void Player::initFromDict(const Dict* d)
+ 		if (m_ai)
+ 		{
+ 			m_ai->setAIDifficulty(difficulty);
+-			// GeneralsX @refactor fbraz3 17/12/2026 Select modular AI strategy ID with precedence over legacy skirmishMaverickAI flag
+-			Bool strategyExists = false;
+-			Int strategyInt = d->getInt(TheKey_skirmishAIStrategy, &strategyExists);
+-			if (strategyExists)
+-			{
+-				m_ai->setAIStrategy((GeneralsX::AI::AIStrategyType)strategyInt);
+-			}
+-			else
+-			{
+-				Bool maverickExists = false;
+-				Bool isMaverick = d->getBool(TheKey_skirmishMaverickAI, &maverickExists);
+-				if (maverickExists && isMaverick)
+-				{
+-					m_ai->setMaverickAI(true);
+-				}
+-			}
++			// generals-ts: GeneralsX looks for two names of its own here, which would take numbers.
+ 		}
+ 
+ 		if (!found)
+@@ -1039,9 +1025,7 @@ void Player::becomingTeamMember(Object *obj, Bool yes, Bool restoring)
  		obj->friend_adjustPowerForPlayer(yes);
  	}
  
@@ -511,7 +592,7 @@ index a9918855d..b2b23a252 100644
  	{
  		// when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it,
  		// if so, award the cash bonus
-@@ -2103,9 +2101,9 @@ void Player::killPlayer()
+@@ -2103,9 +2087,9 @@ void Player::killPlayer()
  		//
  		// When fixing disguises for observers or fixing the team bug in the Contain classes, then this
  		// code can be used again.
@@ -794,7 +875,7 @@ index fa1afbf3d..6d3b20e1d 100644
  
  	if( d->m_affectsWholePlayer )
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
-index 97648bb72..f99414733 100644
+index 97648bb72..135f0b8e5 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
 @@ -447,7 +447,7 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
@@ -806,16 +887,16 @@ index 97648bb72..f99414733 100644
  	}
  
  	// TheSuperHackers @info The way flight paths are used requires at least two curve points.
-@@ -831,9 +831,6 @@ void DumbProjectileBehavior::loadPostProcess()
- 	// extend base class
- 	UpdateModule::loadPostProcess();
+@@ -836,4 +836,10 @@ void DumbProjectileBehavior::loadPostProcess()
+ 		calcFlightPath( false );
+ 	}
  
--	if( m_flightPathSegments > 0 )
--	{
--		calcFlightPath( false );
--	}
-+	// generals-ts: Electronic Arts does not make the flight path anew, so a shell in flight detonates in its next update.
- 
++	// generals-ts: the file has no step in Electronic Arts' format. A shell makes one in each frame since its launch, so it goes on from where it is and not from the muzzle.
++	if( m_lifespanFrame != 0 )
++	{
++		m_currentFlightPathStep = TheGameLogic->getFrame() - (m_lifespanFrame - getDumbProjectileBehaviorModuleData()->m_maxLifespan);
++	}
++
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
 index 121d9ee75..5584527b3 100644
@@ -1188,7 +1269,7 @@ index 2a96a9c11..811a3e4a7 100644
  	}
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
-index a1708d20a..f12e4b317 100644
+index a1708d20a..153086ea7 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 @@ -4769,6 +4769,20 @@ Bool AIUpdateInterface::hasFanaticism() const
@@ -1212,19 +1293,6 @@ index a1708d20a..f12e4b317 100644
  #ifdef ALLOW_DEMORALIZE
  
  	// if we are demoralized, then we can not have horde and nationalism effects
-@@ -5397,11 +5411,7 @@ void AIUpdateInterface::loadPostProcess()
- 		}
- 	}
- 
--	// TheSuperHackers @bugfix bobtista 11/10/2026 The pathfind queue is not saved, so queue the pending request again.
--	if (m_waitingForPath && m_queueForPathFrame == 0)
--	{
--		TheAI->pathfinder()->queueForPath(getObject()->getID());
--	}
-+	// generals-ts: Electronic Arts does not queue a unit again that waited for its path.
- 
- }
- 
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp
 index 1f7ef8c8f..47f107157 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp
@@ -1671,10 +1739,10 @@ index ab34ddf75..13e8f4dae 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index 7b07259f4..40efe9924 100644
+index d2908f577..79dd1bdf9 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-@@ -837,8 +837,7 @@ static void populateRandomSideAndColor( GameInfo *game )
+@@ -833,8 +833,7 @@ static void populateRandomSideAndColor( GameInfo *game )
  		Bool disallowLockedGenerals = TRUE;
  		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(ptTest->getName()) : nullptr;
  		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
@@ -1684,7 +1752,7 @@ index 7b07259f4..40efe9924 100644
  		if (disallowLockedGenerals && startsLocked)
  			continue;
  
-@@ -1411,20 +1410,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1407,20 +1406,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  		{
  			GameSlot *slot = TheGameInfo->getSlot(i);
  			if (!loadingSaveGame) {
@@ -1707,7 +1775,16 @@ index 7b07259f4..40efe9924 100644
  			}
  
  			if (slot->isAI())
-@@ -1595,8 +1582,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1443,7 +1430,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+ 	//****************************//
+ 
+ 	// Get the m_loadScreen for this kind of game
+-	if(!m_loadScreen && !(TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_SIMULATION_PLAYBACK))
++	if(!m_loadScreen) // generals-ts: also for a recording that is played without a screen, since the windows take numbers for their names
+ 	{
+ 		m_loadScreen = getLoadScreen( loadingSaveGame );
+ 		if(m_loadScreen)
+@@ -1591,8 +1578,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
@@ -1722,7 +1799,7 @@ index 7b07259f4..40efe9924 100644
  
  /*
  			if (slot->getIP() == game->getLocalIP())
-@@ -1986,7 +1977,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1982,7 +1973,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  
  	// If forceFluffToProp == true, removable objects get created on client only. [7/14/2003]
  	// If static lod is HIGH, we don't do force fluff to client side only (create logic side props, more expensive. jba)
@@ -1732,7 +1809,7 @@ index 7b07259f4..40efe9924 100644
  	if (TheGameLODManager->getStaticLODLevel() == STATIC_GAME_LOD_CUSTOM &&
  			TheGlobalData->m_useShadowVolumes) {
  		// Custom LOD, and volumetric shadows turned on - very high detail.  So use logic props too. jba. [7/14/2003]
-@@ -2181,8 +2173,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -2177,8 +2169,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  				Bool disallowLockedGenerals = TRUE;
  				const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(pt->getName()) : nullptr;
  				Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
@@ -1742,7 +1819,7 @@ index 7b07259f4..40efe9924 100644
  				if (disallowLockedGenerals && startsLocked)
  					continue;
  
-@@ -4071,9 +4062,17 @@ void GameLogic::update()
+@@ -4067,9 +4058,17 @@ void GameLogic::update()
  	}
  
  	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
@@ -1762,7 +1839,7 @@ index 7b07259f4..40efe9924 100644
  		return;
  
  	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
-@@ -4678,7 +4677,7 @@ void GameLogic::exitGame()
+@@ -4674,7 +4673,7 @@ void GameLogic::exitGame()
  	// TheSuperHackers @fix The logic update must not be halted to process the game exit message.
  	setGamePaused(FALSE);
  	TheScriptEngine->forceUnfreezeTime();
@@ -1771,7 +1848,7 @@ index 7b07259f4..40efe9924 100644
  
  	TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);
  
-@@ -5538,24 +5537,7 @@ void GameLogic::xfer( Xfer *xfer )
+@@ -5534,24 +5533,7 @@ void GameLogic::xfer( Xfer *xfer )
  
  		}
  

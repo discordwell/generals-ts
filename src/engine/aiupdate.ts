@@ -438,7 +438,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
         G.TheAI!.pathfinder()!.updateGoal(this.getObject(), goalPos, this.getObject()!.getLayer())
       }
     }
-    // The queue of the pathfinder is not saved, so a unit that waits for its path gets none after loading. The reference repairs that.
+
+    // The queue of the pathfinder is not saved. In the original a unit that waits for its path gets none after loading.
+    if (this.m_waitingForPath && this.m_queueForPathFrame === 0) G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
   }
   getAIUpdateModuleData(): AIUpdateModuleData | null { return this.getModuleData() as AIUpdateModuleData | null }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {

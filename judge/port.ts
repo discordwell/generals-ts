@@ -16,7 +16,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
+import { G, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { Speed } from './speed.ts'
@@ -30,6 +30,7 @@ const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
 
+GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents' // As in the page. Without it the game's own maps would be the player's, and maps that it reads again give their names numbers.
 mountFolder('', nodeFolder(resolve(game)))
 if (values.generals) playGenerals()
 else {

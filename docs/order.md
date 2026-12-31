@@ -41,6 +41,8 @@ Outside of the network's menus every other `std::map` and `std::set` has numbers
 
 **`NameKeyType`.** Such a map is walked in the order in which the names got their numbers. So the port has to call `nameToKey` for the same names in the same order, also for names that only the client uses. `StaticNameKey` and the
 function's own `static NameKeyType` get their number at the first use and not at the start.
+GeneralsX asks for some names earlier, later or not at all; `rules.patch` and `generals.patch` take that back. So each name has the same number in the reference and in the port without a screen, also one that only a `map.ini` defines,
+whose number an order carries. With a screen the windows have names too, so there the numbers behind the start depend on the menus that were open, in the original as well.
 `TerrainLogic::addWaypoint` (Core/GameLogic/Map/TerrainLogic.cpp:1389) uses two of them in one argument list. That is harmless: reading the map's dictionaries has made both keys before.
 
 ## Sorts

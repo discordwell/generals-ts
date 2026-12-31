@@ -701,7 +701,8 @@ function fillTemplates(templates: Template[], items: Record<string, number>, row
     curTemplate.m_numParameters = parameters.length
     parameters.forEach((parameter, i) => { curTemplate.m_parameters[i] = Parameter_ParameterType[parameter] })
   }
-  for (const curTemplate of templates) curTemplate.m_internalNameKey = NAMEKEY(curTemplate.m_internalName)
+  // The first game knows actions and conditions by their numbers only.
+  if (!RTS.GENERALS) for (const curTemplate of templates) curTemplate.m_internalNameKey = NAMEKEY(curTemplate.m_internalName)
 }
 
 /** What isSpecialPowerTriggered, isSpecialPowerMidway, isSpecialPowerComplete and isUpgradeComplete do, each with its own list. */
