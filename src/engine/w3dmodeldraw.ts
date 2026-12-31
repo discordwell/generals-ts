@@ -265,9 +265,9 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   }
 
   /** Not in the C++: reads the files that validateCachedBones needs. */
-  readFiles(scale: number): void {
-    if (this.m_modelName !== '') W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(this.m_modelName, scale, 0)
+  readFiles(scale: number): RenderObjClass | null {
     this.m_animations[0]?.getAnimHandle()
+    return this.m_modelName === '' ? null : W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(this.m_modelName, scale, 0)
   }
 
   addPublicBone(boneName: string): void {

@@ -130,7 +130,7 @@ function battle(isDrawn: boolean, sums: number[] | null): void {
     const begun = performance.now()
     round()
     slowFrames?.end(logic.getFrame(), performance.now() - begun)
-    for (let i = 0; i < 2 && values.whole; i++) Engine.readAhead()
+    for (let i = 0; i < 2 && isDrawn; i++) Engine.readAhead()
     if (values.whole && logic.isInGame()) slowRounds.push({ frame: logic.getFrame(), turn: times.turn.at(-1)!, logic: times.logic.at(-1)!, programs: card.made.programs - before.programs, textures: card.made.textures - before.textures })
     sums?.push(logic.getCRC(1) >>> 0)
   }

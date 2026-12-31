@@ -343,7 +343,8 @@ link.on<Tick>('tick', ({ time, step }) => {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)
     if (frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
-    while (engine && readAhead() && performance.now() < begun + step / 2); // One in each tick, also where nothing is left over.
+    const until = Math.max(begun + step / 2, performance.now() + 1) // A slow machine has nothing left over, and shall read all the same.
+    while (engine && readAhead() && performance.now() < until);
   } catch (error) {
     failed(error)
   }

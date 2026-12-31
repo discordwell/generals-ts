@@ -2,11 +2,12 @@
 // game can build, and of what the scripts of the map can make, are read before that, in the colours of the players and with their textures, in time that is left over. No result can tell when a file was read.
 
 import {
-  G, MAX_COMMANDS_PER_SET, ModuleData, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, ThingTemplate, TimeOfDay, W3DDisplay, WeaponTemplate,
-  WeaponTemplateSet, Weather,
+  Clock, G, MAX_COMMANDS_PER_SET, ModuleData, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, ThingTemplate, TimeOfDay, W3DDisplay, WeaponTemplate,
+  WeaponTemplateSet, Weather, WW3D,
 } from './all.ts'
 
-let files: Generator<void> | null = null
+/** Each step says whether what it has read is needed at once. */
+let files: Generator<boolean> | null = null
 
 /** At the start of a game. */
 export function startReadingAhead(): void {
@@ -17,6 +18,15 @@ export function startReadingAhead(): void {
 export function readAhead(): boolean {
   if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || files?.next().done) files = null
   return files !== null
+}
+
+/** Milliseconds that the loading screen may stay longer. */
+const LONGER = 2000
+/** While the loading screen is still there: the first objects of the players, and what those can build. */
+export function readFirst(): void {
+  if (G.TheGameLogic!.isInShellGame()) return
+  const begun = Clock.timeGetTime()
+  while (files?.next().value === true && Clock.timeGetTime() - begun < LONGER);
 }
 
 function* readTextures(model: RenderObjClass): Generator<void> {
@@ -44,8 +54,12 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
       const files = `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
       if (!known.has(files)) {
         known.add(files)
-        state.readFiles(scale)
+        // With small pictures for the time being, textures are not read together with the model that has them, but one by one.
+        WW3D.Set_Thumbnail_Enabled(true)
+        const model = state.readFiles(scale)
+        WW3D.Set_Thumbnail_Enabled(false)
         yield
+        if (model) yield* readTextures(model)
       }
       const colored = `${state.m_modelName} ${scale} ${color} in colour`
       if (playerColor === null || state.m_modelName === '' || known.has(colored)) continue
@@ -92,8 +106,8 @@ function* namesInScripts(): Generator<[string, Player | null]> {
   }
 }
 
-/** The nearest first: what the first objects of the players can build, then what that can build, and so on. */
-function* readFiles(): Generator<void> {
+/** The nearest first: what the first objects of the players can build, then what that can build, and so on; then what the scripts bring, and last what all of these name. */
+function* readFiles(): Generator<boolean> {
   const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
   const things: { thing: ThingTemplate; color: number | null }[] = []
   const known = new Set<string>()
@@ -109,14 +123,26 @@ function* readFiles(): Generator<void> {
     const player = obj.getControllingPlayer()
     if (player?.isPlayableSide()) add(obj.getTemplate(), colorOf(player))
   }
+  const objects = things.length
+  let first = objects
+  let at = 0
+  function* readThings(): Generator<boolean> {
+    for (; at < things.length; at++) {
+      if (at === objects) first = things.length
+      const { thing, color } = things[at]!
+      for (const _ of readModels(thing, color, known)) yield at < first
+      const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
+      for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
+    }
+  }
+  yield* readThings()
   for (const [name, player] of namesInScripts()) add(G.TheThingFactory!.findTemplate(name), colorOf(player))
+  yield* readThings()
   // The list grows on the way.
   for (const { thing, color } of things) {
-    yield* readModels(thing, color, known)
-    const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
-    for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
     const behaviors = thing.getBehaviorModuleInfo()
     const definition = Array.from({ length: behaviors.getCount() }, (_, i) => behaviors.getNthData(i))
     for (const other of namedIn([definition, thing.m_weaponTemplateSets], new Set())) add(other, color)
+    yield* readThings()
   }
 }
