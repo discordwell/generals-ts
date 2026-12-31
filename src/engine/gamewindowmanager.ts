@@ -54,7 +54,6 @@ export class GameWindowManager extends SubsystemInterface {
   override init(): void { return untranslated('GameWindowManager::init') }
   override reset(): void { return untranslated('GameWindowManager::reset') }
   override update(): void { return untranslated('GameWindowManager::update') }
-  isDummy(): boolean { return false }
   allocateNewWindow(): GameWindow | null { return untranslated('GameWindowManager::allocateNewWindow = 0') }
   linkWindow(window: GameWindow | null): void { return untranslated('GameWindowManager::linkWindow') }
   unlinkWindow(window: GameWindow | null): void { return untranslated('GameWindowManager::unlinkWindow') }
