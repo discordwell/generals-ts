@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of INICommandButton.cpp the functions that say so.
+// Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of ControlBarCommand.cpp and INICommandButton.cpp the functions that say so.
 
 import {
   AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption, type CommandSourceType,
@@ -2081,7 +2081,7 @@ export class ControlBar extends SubsystemInterface {
     }
   }
 
-  /** Both functions translated from ControlBarCommand.cpp. */
+  /** Translated from ControlBarCommand.cpp. */
   static calculateVeterancyOverlayForThing(thingTemplate: ThingTemplate | null): Image | null {
     if (!thingTemplate) return null
 
