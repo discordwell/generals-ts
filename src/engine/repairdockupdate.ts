@@ -83,10 +83,7 @@ export class RepairDockUpdate extends DockUpdate {
 
   /** Do the action while docked. Return true to continue the docking process, false to complete it. */
   override action(docker: Object | null, drone: Object | null = null): boolean {
-    // sanity
     if (docker === null) return false
-
-    // get our module data
     const modData = this.getRepairDockUpdateModuleData()
 
     // get the body module for the docker
@@ -144,28 +141,19 @@ export class RepairDockUpdate extends DockUpdate {
   }
 
   override crc(xfer: Xfer | null): void {
-    // extend base class
     super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
-    // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
-
-    // extend base class
     super.xfer(xfer)
-
-    // last repair
     xfer!.xferObjectID(refTo(this, 'm_lastRepair'))
-
-    // health to add per frame
     xfer!.xferReal(refTo(this, 'm_healthToAddPerFrame'))
   }
 
   override loadPostProcess(): void {
-    // extend base class
     super.loadPostProcess()
   }
 }

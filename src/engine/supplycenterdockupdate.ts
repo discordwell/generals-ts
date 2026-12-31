@@ -124,29 +124,23 @@ export class SupplyCenterDockUpdate extends DockUpdate {
   }
 
   override update(): UpdateSleepTime {
-    // extend
     const result = super.update()
 
     return result
   }
 
   override crc(xfer: Xfer | null): void {
-    // extend base class
     super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
-    // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
-
-    // extend base class
     super.xfer(xfer)
   }
 
   override loadPostProcess(): void {
-    // extend base class
     super.loadPostProcess()
   }
 }

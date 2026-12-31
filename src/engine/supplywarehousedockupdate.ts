@@ -154,25 +154,18 @@ export class SupplyWarehouseDockUpdate extends DockUpdate {
   }
 
   override crc(xfer: Xfer | null): void {
-    // extend base class
     super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
-    // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
-
-    // extend base class
     super.xfer(xfer)
-
-    // boxes stored
     xfer!.xferInt(refTo(this, 'm_boxesStored'))
   }
 
   override loadPostProcess(): void {
-    // extend base class
     super.loadPostProcess()
 
     // update the drawable supply status

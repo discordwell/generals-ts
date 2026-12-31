@@ -137,10 +137,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Give me a Queue point to drive to, and record that that point is taken. Returning false means there are none free. */
   reserveApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
-
-    // sanity
     if (position === null) return false
 
     const dockerID = docker!.getID()
@@ -180,10 +177,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Give me the next Queue point to drive to, and record that that point is taken. */
   advanceApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
-
-    // sanity
     if (position === null) return false
     if (index!.value <= 0) return false
     if (this.m_approachPositionOwners[index!.value - 1] !== INVALID_ID) return false
@@ -222,10 +216,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Give me the point that is the start of your docking path */
   getEnterPosition(docker: Object | null, position: Coord3D | null): void {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
-
-    // sanity
     if (position === null) return
 
     // If I don't have a bone, you are fine where you are, unless you fly, in which case I should recenter you
@@ -244,10 +235,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Give me the middle point of the dock process where the action() happens */
   getDockPosition(docker: Object | null, position: Coord3D | null): void {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
-
-    // sanity
     if (position === null) return
 
     // If I don't have a bone, you are fine where you are.
@@ -262,10 +250,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Give me the point to drive to when I am done */
   getExitPosition(docker: Object | null, position: Coord3D | null): void {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
-
-    // sanity
     if (position === null) return
 
     // If I don't have a bone, you are fine where you are.
@@ -390,7 +375,6 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
 
   /** Do a smart lookup of this bone position */
   computeApproachPosition(positionIndex: number, forWhom: Object | null): Coord3D {
-    // load dock positions if not loaded yet
     if (this.m_positionsLoaded === false) this.loadDockPositions()
 
     const bestPosition = new Coord3D() // This answer is the best, as it includes findPositionAround
@@ -460,48 +444,28 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
   }
 
   override crc(xfer: Xfer | null): void {
-    // extend base class
     super.crc(xfer)
   }
 
   /** The original does not save m_numberApproachPositionBones: after loading it is -1, and a building without bones no longer biases towards the caller. */
   override xfer(xfer: Xfer | null): void {
-    // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
-
-    // call base class
     super.xfer(xfer)
-
-    // enter position
     xfer!.xferCoord3D(this.m_enterPosition)
-
-    // dock position
     xfer!.xferCoord3D(this.m_dockPosition)
-
-    // exit position
     xfer!.xferCoord3D(this.m_exitPosition)
-
-    // # approach positions
     xfer!.xferInt(refTo(this, 'm_numberApproachPositions'))
-
-    // positions loaded
     xfer!.xferBool(refTo(this, 'm_positionsLoaded'))
-
-    // approach positions
     const vectorSize = ref(this.m_approachPositions.length)
     xfer!.xferInt(vectorSize)
     resize(this.m_approachPositions, vectorSize.value, () => new Coord3D())
     for (let vectorIndex = 0; vectorIndex < vectorSize.value; ++vectorIndex) xfer!.xferCoord3D(this.m_approachPositions[vectorIndex]!)
-
-    // approach position owners
     vectorSize.value = this.m_approachPositionOwners.length
     xfer!.xferInt(vectorSize)
     resize(this.m_approachPositionOwners, vectorSize.value, () => INVALID_ID)
     for (let vectorIndex = 0; vectorIndex < vectorSize.value; ++vectorIndex) xfer!.xferObjectID(refTo(this.m_approachPositionOwners, vectorIndex))
-
-    // approach positions reached
     vectorSize.value = this.m_approachPositionReached.length
     xfer!.xferInt(vectorSize)
     resize(this.m_approachPositionReached, vectorSize.value, () => false)
@@ -510,22 +474,13 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
       const unpack = ref(this.m_approachPositionReached[vectorIndex]!)
       xfer!.xferBool(unpack)
     }
-
-    // active docker
     xfer!.xferObjectID(refTo(this, 'm_activeDocker'))
-
-    // docker inside
     xfer!.xferBool(refTo(this, 'm_dockerInside'))
-
-    // docker crippled
     xfer!.xferBool(refTo(this, 'm_dockCrippled'))
-
-    // dock open
     xfer!.xferBool(refTo(this, 'm_dockOpen'))
   }
 
   override loadPostProcess(): void {
-    // call base class
     super.loadPostProcess()
   }
 }

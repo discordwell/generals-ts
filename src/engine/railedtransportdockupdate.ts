@@ -114,7 +114,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
   }
 
   override update(): UpdateSleepTime {
-    // extend functionality
     super.update()
 
     // do any pull in docking we need to
@@ -129,8 +128,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
   /** The dock action callback, return false when done docking */
   override action(docker: Object | null, drone: Object | null = null): boolean {
     const us = this.getObject()!
-
-    // sanity
     if (docker === null) return false
 
     // set this object as docking with us if not already done so
@@ -428,37 +425,22 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
   }
 
   override crc(xfer: Xfer | null): void {
-    // extend base class
     super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
-    // version
     const currentVersion = 1
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
-
-    // extend base class
     super.xfer(xfer)
-
-    // docking object id
     xfer!.xferObjectID(refTo(this, 'm_dockingObjectID'))
-
-    // pull inside distance per frame
     xfer!.xferReal(refTo(this, 'm_pullInsideDistancePerFrame'))
-
-    // unloading object id
     xfer!.xferObjectID(refTo(this, 'm_unloadingObjectID'))
-
-    // push outside distance per frame
     xfer!.xferReal(refTo(this, 'm_pushOutsideDistancePerFrame'))
-
-    // unload count
     xfer!.xferInt(refTo(this, 'm_unloadCount'))
   }
 
   override loadPostProcess(): void {
-    // extend base class
     super.loadPostProcess()
   }
 }
