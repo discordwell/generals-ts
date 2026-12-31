@@ -328,6 +328,22 @@ export function makeEyes() {
       return found
     },
 
+    /** The place nearest to `x`, `y` to which somebody can walk from `from`. */
+    reachable(from: { x: number; y: number }, x: number, y: number): { x: number; y: number } {
+      const legs = new Engine.LocomotorSet()
+      legs.addLocomotor(G.TheLocomotorStore!.findLocomotorTemplate(Engine.NAMEKEY('BasicHumanLocomotor')))
+      const start = new Coord3D(from.x, from.y, 0)
+      const at = new Coord3D()
+      for (let radius = 0; radius < 400; radius += 40) {
+        for (let step = 0; step < 8; step++) {
+          at.x = x + radius * Math.cos((step * Math.PI) / 4)
+          at.y = y + radius * Math.sin((step * Math.PI) / 4)
+          if (G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(legs, start, at)) return { x: at.x, y: at.y }
+        }
+      }
+      return { x, y }
+    },
+
     /** Where supplies lie, the nearest to `x`, `y` first. */
     supplies(x: number, y: number): { x: number; y: number }[] {
       const places: { x: number; y: number }[] = []

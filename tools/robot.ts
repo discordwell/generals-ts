@@ -98,22 +98,26 @@ class Robot {
     }
   }
 
-  private async press(name: string, frames = 4): Promise<void> {
-    const last = performance.now() + 15000 // Some windows come with the clock.
+  /** Waits until a window can be clicked. Some come with the clock and some with the pictures. */
+  private async find(name: string, isBox = false): Promise<{ x: number; y: number; width: number }> {
+    const last = performance.now() + 15000
     for (;;) {
-      const isLate = performance.now() > last
       const window = await this.ask(name => eyes.window(name), name)
-      if (window?.isEnabled) {
-        const inFront = await this.ask(({ x, y }) => eyes.windowAt(x, y), window)
-        if (inFront.endsWith(name)) {
-          this.count(`press ${name}`)
-          await this.click(window.x, window.y)
-          return this.wait(frames)
-        }
-        if (isLate) throw new Error(`${name} is behind ${inFront || 'nothing'}`)
-      } else if (isLate) throw new Error(window ? `${name} cannot be pressed` : `There is no window ${name}: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
-      await this.wait(10)
+      const inFront = window && (await this.ask(({ x, y }) => eyes.windowAt(x, y), window))
+      if (window?.isEnabled && (isBox || inFront?.endsWith(name))) return window // Of a list or a combo box its parts are in front.
+      if (performance.now() > last) {
+        if (!window) throw new Error(`There is no window ${name}: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+        throw new Error(window.isEnabled ? `${name} is behind ${inFront || 'nothing'}` : `${name} cannot be pressed`)
+      }
+      await this.wait(10, 50)
     }
+  }
+
+  private async press(name: string, pictures = 4): Promise<void> {
+    const { x, y } = await this.find(name)
+    this.count(`press ${name}`)
+    await this.click(x, y)
+    await this.wait(pictures)
   }
 
   private async key(name: Parameters<Eyes['key']>[0]): Promise<boolean> {
@@ -132,10 +136,11 @@ class Robot {
   /** Chooses from a combo box or a list box. */
   private async choose(name: string, index: number, isCombo = true): Promise<string> {
     if (isCombo) {
-      const window = (await this.ask(name => eyes.window(name), name))!
+      const window = await this.find(name, true)
       await this.click(window.x + window.width / 2 - 8, window.y) // The arrow at its right end.
       await this.wait(4)
     }
+    if (!isCombo) await this.find(name, true)
     for (let tries = 0; tries < 60; tries++) {
       const rows = await this.ask(name => eyes.rows(name), name)
       const row = rows.at(index)
@@ -458,7 +463,7 @@ class Robot {
     if (at) {
       await this.click(at.x, at.y)
       await this.wait(6)
-      if (!(await this.look()).mine.find(({ id }) => id === maker.id)?.hasRallyPoint) this.fault('a rally point is not set', maker.name)
+      if (!(await this.look()).mine.find(({ id }) => id === maker.id)?.hasRallyPoint) this.fault('a rally point is not set', `${maker.name}, from ${maker.x.toFixed()},${maker.y.toFixed()} to ${this.camp.x.toFixed()},${this.camp.y.toFixed()}`)
       else this.count('rally point')
     }
     await this.cancel()
@@ -590,7 +595,7 @@ class Robot {
     const home = start.mine.find(({ role }) => role === 'center') ?? start.mine[0]!
     const foe = this.nearestFoe(start, home) ?? home
     const length = Math.max(1, distance(home, foe))
-    this.camp = { x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 }
+    this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 })
     await this.shot('start')
     let lastSaid = 0
     let halfway = false
