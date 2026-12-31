@@ -1791,7 +1791,7 @@ export class W3DView extends View implements SubsystemInterface {
     if (isFinished) {
       this.m_doingRotateCamera = false
       this.m_freezeTimeForCameraMovement = false
-      if (!info.trackObject) this.m_angle = info.angle.endAngle
+      if (!info.trackObject) this.m_angle = RTS.GENERALS ? normAngle(info.angle.endAngle) : info.angle.endAngle
     }
   }
   private setTimeMultiplierOfRotation(factor: number): void {
