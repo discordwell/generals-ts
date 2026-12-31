@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
-  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter, GameLogic, GameMessage, GameMessage_Type,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -422,4 +422,20 @@ test('guards shoot at a building that is begun last of all, and aircraft not at 
     return aim
   }
   assert.deepEqual(both(() => [aimsAt(false, begun, soldier), aimsAt(false, begun), aimsAt(true, begun)]), [[1, 1, 1], [2, 1, 0]])
+})
+
+test('an order that the screen does not offer is left out of every game and not only of those over a network', () => {
+  const order = new GameMessage(GameMessage_Type.MSG_SELL)
+  order.friend_setPlayerIndex(1)
+  const player = { getPlayerIndex: () => 1, getCurrentSelection: () => ({ getLiveObjects: () => [quiet({ getControllingPlayer: () => player, getCommandSetString: () => 'no button to sell it' })] }) }
+  G.ThePlayerList = quiet({ getNthPlayer: () => player })
+  G.TheControlBar = quiet({ findCommandSet: () => ({ getCommandButton: () => null }) })
+  const logic: GameLogic = Object.create(GameLogic.prototype)
+  let carriedOut = 0
+  Object.assign(logic, { logicMessageDispatcher: () => void carriedOut++ })
+  assert.deepEqual(both(() => {
+    carriedOut = 0
+    logic.processCommandList({ getFirstMessage: () => order } as never)
+    return carriedOut
+  }), [1, 0])
 })
