@@ -22,7 +22,7 @@ import {
   AIGroup, AttitudeType, Coord3D, DLINK_ITERATOR, DamageInfo, DamageType, DeathType, Dict, DisabledType, DistanceCalculationType, G, GameDifficulty, KEYNAME, KINDOFMASK_NONE, KindOfMaskType,
   KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAX_GENERIC_SCRIPTS, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PLAYER_INDEX_INVALID, PartitionFilterAlive,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, PlayerRelationMap, PlayerType, PolygonTrigger, type Ref, Relationship, Script,
-  SidesList, Snapshot, SubsystemInterface, TeamPrototype_TeamPrototypeFlags, TeamTemplateInfo_MAX_UNIT_TYPES,
+  SidesList, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_PROTOTYPE_ID_INVALID, TeamPrototype_TeamPrototypeFlags, TeamTemplateInfo_MAX_UNIT_TYPES,
   TheKey_teamAggressiveness, TheKey_teamAllClearScript, TheKey_teamAttackCommonTarget, TheKey_teamAutoReinforce, TheKey_teamAvoidThreats, TheKey_teamDestroyedThreshold, TheKey_teamEnemySightedScript,
   TheKey_teamExecutesActionsOnCreate, TheKey_teamGenericScriptHook, TheKey_teamHome, TheKey_teamInitialIdleFrames, TheKey_teamIsAIRecruitable, TheKey_teamIsBaseDefense, TheKey_teamIsPerimeterDefense,
   TheKey_teamIsSingleton, TheKey_teamMaxInstances, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner,
@@ -35,9 +35,6 @@ import {
 } from './all.ts'
 
 const fround = Math.fround
-
-export const TEAM_ID_INVALID = 0
-export const TEAM_PROTOTYPE_ID_INVALID = 0
 
 /** callback type for iterating objects */
 export type ObjectIterateFunc = (obj: Object, userData: any) => void
@@ -1141,7 +1138,7 @@ export class Team extends Snapshot {
     // beacons are effectively dead, so we need to destroy via a non-kill() method
     // The neutral player has no template: Electronic Arts' code crashes there.
     const playerTemplate = this.getControllingPlayer()!.getPlayerTemplate()
-    const beaconTemplate = playerTemplate ? (G.TheThingFactory!.findTemplate(playerTemplate.getBeaconTemplate()) as ThingTemplate | null) : null
+    const beaconTemplate = playerTemplate ? G.TheThingFactory!.findTemplate(playerTemplate.getBeaconTemplate()) : null
 
     // now find objects to kill
     for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {

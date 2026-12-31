@@ -378,9 +378,9 @@ export class Object extends Thing implements Snapshot {
   dlink_prev_TeamMemberList(): Object | null { return untranslated('Object::dlink_prev_TeamMemberList') }
   dlink_next_TeamMemberList(): Object | null { return untranslated('Object::dlink_next_TeamMemberList') }
   dlink_swapLinks_TeamMemberList(): void { return untranslated('Object::dlink_swapLinks_TeamMemberList') }
-  dlink_isInList_TeamMemberList(pListHead: Object | null): boolean { return untranslated('Object::dlink_isInList_TeamMemberList') }
-  dlink_prependTo_TeamMemberList(pListHead: Object | null): void { return untranslated('Object::dlink_prependTo_TeamMemberList') }
-  dlink_removeFrom_TeamMemberList(pListHead: Object | null): void { return untranslated('Object::dlink_removeFrom_TeamMemberList') }
+  dlink_isInList_TeamMemberList(pListHead: Ref<Object | null>): boolean { return untranslated('Object::dlink_isInList_TeamMemberList') }
+  dlink_prependTo_TeamMemberList(pListHead: Ref<Object | null>): void { return untranslated('Object::dlink_prependTo_TeamMemberList') }
+  dlink_removeFrom_TeamMemberList(pListHead: Ref<Object | null>): void { return untranslated('Object::dlink_removeFrom_TeamMemberList') }
 }
 
 export class Object_DLINK_TeamMemberList {
