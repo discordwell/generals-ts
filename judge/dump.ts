@@ -117,7 +117,7 @@ function where(): string {
   const usual = Error.prepareStackTrace
   Error.prepareStackTrace = (_, sites) => {
     const site = sites.find(at => !/(?:xfer|dump|randomvalue)\.ts$/.test(at.getFileName() ?? ''))
-    return site ? `${site.getTypeName() ?? ''}.${site.getFunctionName() ?? ''}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}` : '?'
+    return site ? `${[site.getTypeName(), site.getFunctionName()].filter(Boolean).join('.')}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}` : '?'
   }
   const at = {} as { stack: string }
   Error.captureStackTrace(at, where)
