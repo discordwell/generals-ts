@@ -23,7 +23,7 @@ import {
   G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
   PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
-  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK } from './all.ts'
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces } from './all.ts'
 
 const fround = Math.fround
 
@@ -1297,6 +1297,50 @@ export class AIGroup extends Snapshot {
   // AI Command Interface implementation for AIGroup
   //
 
+  /** Out of groupMoveToPosition */
+  private delayMoodCheck(theUnit: Object, cmdSource: CommandSourceType): void {
+    const ai = theUnit.getAIUpdateInterface()!
+    if (cmdSource === CommandSourceType.CMD_FROM_PLAYER && theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH) && ai.canAutoAcquire()) {
+      //When ordering a combat stealth unit to move, there is a single special case we want to handle.
+      //When a stealth unit is currently not stealthed and doesn't autoacquire while stealthed,
+      //then when the player specifically orders the unit to stop, we want to not autoacquire until
+      //he is able to stealth again. Of course, if he's detected, then don't bother trying.
+      if (!theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DETECTED)) {
+        //Not stealthed, not detected -- so do auto-acquire while stealthed?
+        if (!ai.canAutoAcquireWhileStealthed()) {
+          const stealth = theUnit.getStealth()
+          if (stealth) {
+            //Delay the mood check time (for autoacquire) until after the unit can stealth again.
+            const stealthFrames = stealth.getStealthDelay()
+            //Skew it a little due to having a large group selected.
+            const randomFrames = GameLogicRandomValue(0, LOGICFRAMES_PER_SECOND)
+            ai.setNextMoodCheckTime((G.TheGameLogic!.getFrame() + stealthFrames + randomFrames) >>> 0)
+          }
+        }
+      }
+    }
+  }
+
+  /** Not in the C++: in a large battle each unit on the ground gets a place of its own in a block around the goal. Returns those that did. */
+  private moveLargeGroup(pos: Coord3D, addWaypoint: boolean, cmdSource: CommandSourceType): Set<Object> {
+    const units: Object[] = []
+    for (let i = this.m_memberList.first; i; i = i.next) {
+      if (i.obj.isDisabledByType(DisabledType.DISABLED_HELD) || i.obj.isKindOf(KindOfType.KINDOF_IMMOBILE) || !i.obj.getAI()?.isDoingGroundMovement()) continue
+      G.TheAI!.pathfinder()!.removeGoal(i.obj)
+      units.push(i.obj)
+    }
+    if (units.length === 0) return new Set()
+    const goal = pos.clone()
+    if (!RTS.GENERALS) clampWaypointPosition(goal, REAL_TO_INT(STD_WAYPOINT_CLAMP_MARGIN))
+    for (const { unit, pos: place } of largeGroupPlaces(units, goal)) {
+      unit.setFormationID(FormationID.NO_FORMATION_ID)
+      this.delayMoodCheck(unit, cmdSource)
+      if (addWaypoint) unit.getAI()!.aiFollowPathAppend(place, cmdSource)
+      else unit.getAI()!.aiMoveToPosition(place, cmdSource)
+    }
+    return new Set(units)
+  }
+
   /** Move to given position(s) */
   groupMoveToPosition(p_posIn: Coord3D | null, addWaypoint: boolean, cmdSource: CommandSourceType): void {
     const position = p_posIn!.clone()
@@ -1316,14 +1360,17 @@ export class AIGroup extends Snapshot {
       isFormation = false
     }
 
-    if (!addWaypoint && !isFormation) {
+    // Those that have got their places in a large battle
+    const placed = Large.on && !isFormation ? this.moveLargeGroup(pos, addWaypoint, cmdSource) : null
+
+    if (!addWaypoint && !isFormation && !Large.on) {
       this.friend_computeGroundPath(pos, cmdSource)
       didInfantry = this.friend_moveInfantryToPos(pos, cmdSource)
       didVehicles = this.friend_moveVehicleToPos(pos, cmdSource)
     }
     if (this.m_dirty) this.recompute()
 
-    if (!isFormation && cmdSource === CommandSourceType.CMD_FROM_PLAYER && G.TheWritableGlobalData!.m_groupMoveClickToGatherFactor > 0) {
+    if (!Large.on && !isFormation && cmdSource === CommandSourceType.CMD_FROM_PLAYER && G.TheWritableGlobalData!.m_groupMoveClickToGatherFactor > 0) {
       ScaleRect2D(min, max, G.TheWritableGlobalData!.m_groupMoveClickToGatherFactor)
 
       if (Coord3DInsideRect2D(pos, min, max)) {
@@ -1371,7 +1418,7 @@ export class AIGroup extends Snapshot {
     }
 
     if (isFormation) {
-      this.friend_computeGroundPath(pos, cmdSource)
+      if (!Large.on) this.friend_computeGroundPath(pos, cmdSource)
       this.friend_moveFormationToPos(pos, cmdSource)
       return
     }
@@ -1391,6 +1438,7 @@ export class AIGroup extends Snapshot {
       if (i.obj.isKindOf(KindOfType.KINDOF_INFANTRY) && didInfantry) {
         continue
       }
+      if (placed?.has(i.obj)) continue
       if (i.obj.isKindOf(KindOfType.KINDOF_VEHICLE) && didVehicles) {
         if (i.obj.getAI()!.isDoingGroundMovement()) {
           if (!i.obj.isKindOf(KindOfType.KINDOF_CLIFF_JUMPER)) {
@@ -1423,25 +1471,7 @@ export class AIGroup extends Snapshot {
       }
       this.computeIndividualDestination(dest, goalPos, theUnit, center, isFormation)
 
-      if (cmdSource === CommandSourceType.CMD_FROM_PLAYER && theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH) && ai.canAutoAcquire()) {
-        //When ordering a combat stealth unit to move, there is a single special case we want to handle.
-        //When a stealth unit is currently not stealthed and doesn't autoacquire while stealthed,
-        //then when the player specifically orders the unit to stop, we want to not autoacquire until
-        //he is able to stealth again. Of course, if he's detected, then don't bother trying.
-        if (!theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !theUnit.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DETECTED)) {
-          //Not stealthed, not detected -- so do auto-acquire while stealthed?
-          if (!ai.canAutoAcquireWhileStealthed()) {
-            const stealth = theUnit.getStealth()
-            if (stealth) {
-              //Delay the mood check time (for autoacquire) until after the unit can stealth again.
-              const stealthFrames = stealth.getStealthDelay()
-              //Skew it a little due to having a large group selected.
-              const randomFrames = GameLogicRandomValue(0, LOGICFRAMES_PER_SECOND)
-              ai.setNextMoodCheckTime((G.TheGameLogic!.getFrame() + stealthFrames + randomFrames) >>> 0)
-            }
-          }
-        }
-      }
+      this.delayMoodCheck(theUnit, cmdSource)
 
       if (!addWaypoint) {
         ai.aiMoveToPosition(dest, cmdSource)

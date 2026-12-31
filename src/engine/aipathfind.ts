@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath } from './all.ts'
 
 const fround = Math.fround
 
@@ -1149,7 +1149,10 @@ export class PathfindCellBlock {
   declare readonly m_known: Int32Array
   /** What a straight line of the running search finds in a cell: ExamineCellsStruct::lineBase and the cost so far of the cell, which is on a list and may be passed, or LINE_BLOCKED. */
   declare readonly m_onLine: Int32Array
+  /** In a large battle: who has to know when m_type, m_pinched or m_connectsToLayer change */
+  declare m_sheet: LargeSheet | null
   constructor(count: number) {
+    this.m_sheet = null
     this.m_info = new Uint16Array(count)
     this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
     this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
@@ -1178,6 +1181,7 @@ export class PathfindCell {
   set m_info(info: number) { this.m_block.m_info[this.m_index] = info }
   get m_type(): PathfindCell_CellType { return this.m_block.m_type[this.m_index] as PathfindCell_CellType }
   set m_type(type: PathfindCell_CellType) {
+    if (this.m_block.m_sheet && this.m_type !== type) this.m_block.m_sheet.touch(this.m_index)
     this.m_block.m_type[this.m_index] = type
     setBit(this.m_block.m_impassable, this.m_index, IS_IMPASSABLE(type))
     setBit(this.m_block.m_notClear, this.m_index, type !== PathfindCell_CellType.CELL_CLEAR)
@@ -1188,7 +1192,10 @@ export class PathfindCell {
     setBit(this.m_block.m_occupied, this.m_index, flags !== PathfindCell_CellFlags.NO_UNITS)
   }
   get m_connectsToLayer(): PathfindLayerEnum { return this.m_block.m_connectsToLayer[this.m_index]! }
-  set m_connectsToLayer(layer: PathfindLayerEnum) { this.m_block.m_connectsToLayer[this.m_index] = layer }
+  set m_connectsToLayer(layer: PathfindLayerEnum) {
+    if (this.m_block.m_sheet && this.m_connectsToLayer !== layer) this.m_block.m_sheet.touch(this.m_index)
+    this.m_block.m_connectsToLayer[this.m_index] = layer
+  }
   get m_layer(): PathfindLayerEnum { return this.m_block.m_layer[this.m_index]! }
   set m_layer(layer: PathfindLayerEnum) { this.m_block.m_layer[this.m_index] = layer }
   get m_zone(): number { return this.m_block.m_zone[this.m_index]! }
@@ -1196,7 +1203,10 @@ export class PathfindCell {
   get m_aircraftGoal(): boolean { return this.m_block.m_aircraftGoal[this.m_index] !== 0 }
   set m_aircraftGoal(goal: boolean) { this.m_block.m_aircraftGoal[this.m_index] = goal ? 1 : 0 }
   get m_pinched(): boolean { return this.m_block.m_pinched[this.m_index] !== 0 }
-  set m_pinched(pinched: boolean) { this.m_block.m_pinched[this.m_index] = pinched ? 1 : 0 }
+  set m_pinched(pinched: boolean) {
+    if (this.m_block.m_sheet && this.m_pinched !== pinched) this.m_block.m_sheet.touch(this.m_index)
+    this.m_block.m_pinched[this.m_index] = pinched ? 1 : 0
+  }
   get m_obstacleID(): ObjectID { return this.m_block.m_obstacleID[this.m_index]! }
   set m_obstacleID(id: ObjectID) { this.m_block.m_obstacleID[this.m_index] = id }
   get m_obstacleFlags(): number { return this.m_block.m_obstacleFlags[this.m_index]! }
@@ -3234,6 +3244,9 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   m_queuePRHead: number = 0
   m_queuePRTail: number = 0
   m_cumulativeCellsAllocated: number = 0
+  // Of a large battle
+  m_large: LargeMap | null = null
+  m_largeQueue: LargeQueue = new LargeQueue()
   /** Not in the C++: the number of the running search, for what it knows of the cells */
   m_search: number = 0
   m_examineCells: ExamineCellsStruct = new ExamineCellsStruct()
@@ -3250,6 +3263,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   /** Find a short, valid path between given locations. Uses A* algorithm. */
   override findPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, rawTo: Coord3D | null): Path | null {
+    if (Large.on && isLargeWay(this, obj!, rawTo!)) return largeFindPath(this, obj!, locomotorSet, from!, rawTo!)
     if (!this.clientSafeQuickDoesPathExist(locomotorSet, from, rawTo)) {
       return null
     }
@@ -3269,6 +3283,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return this.internalFindPath(obj, locomotorSet, from, rawTo)
   }
   override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, rawTo: Coord3D | null, blocked: boolean, pathCostMultiplier: number, _moveAllies: boolean): Path | null {
+    if (Large.on && isLargeWay(this, obj!, rawTo!)) {
+      const path = largeFindPath(this, obj!, locomotorSet, from!, rawTo!)
+      if (path) rawTo!.set(path.getLastNode()!.getPosition())
+      return path
+    }
     let isHuman = true
     if (obj && obj.getControllingPlayer() && obj.getControllingPlayer()!.getPlayerType() === PlayerType.PLAYER_COMPUTER) {
       isHuman = false // computer gets to cheat.
@@ -3802,6 +3821,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   override patchPath(obj: Object | null, locomotorSet: LocomotorSet, originalPath: Path | null, blocked: boolean): Path | null {
     if (originalPath === null) return null
+    if (Large.on) return largeFindPath(this, obj!, locomotorSet, obj!.getPosition()!, originalPath.getLastNode()!.getPosition())
     this.getRadiusAndCenter(obj, outRadius, outCenter)
     const radius = outRadius.value
     const centerInCell = outCenter.value
@@ -3953,6 +3973,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     PathfindCellInfo.releaseCellInfos()
   }
   reset(): void {
+    this.m_large = null
+    this.m_largeQueue = new LargeQueue()
     if (this.m_blockOfMapCells) {
       destroyCells(this.m_blockOfMapCells)
       this.m_blockOfMapCells = null
@@ -4141,6 +4163,10 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   /** Queues an object to do a pathfind. It will call the object's ai update.doPathfind() during processPathfindQueue(). */
   queueForPath(id: ObjectID): boolean {
+    if (Large.on) {
+      this.m_largeQueue.add(id)
+      return true
+    }
     /* Check & see if we are already queued. */
     let slot = this.m_queuePRHead
     while (slot !== this.m_queuePRTail) {
@@ -4173,7 +4199,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
     if (this.m_zoneManager.needToCalculateZones()) {
       this.m_zoneManager.calculateZones(this.m_map!, this.m_layers, this.m_extent)
-      return
+      if (!Large.on) return
     }
 
     // Get the current logical extent.
@@ -4187,6 +4213,12 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     this.m_logicalExtent.set(queueBounds)
 
     this.m_cumulativeCellsAllocated = 0 // Number of pathfind cells examined.
+    if (Large.on) {
+      for (let left = this.m_largeQueue.share; left > 0 && this.m_largeQueue.size > 0 && this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME; left--) {
+        G.TheGameLogic!.findObjectByID(this.m_largeQueue.take())?.getAIUpdateInterface()?.doPathfind(this)
+      }
+      return
+    }
     while (this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && this.m_queuePRTail !== this.m_queuePRHead) {
       const obj = G.TheGameLogic!.findObjectByID(this.m_queuedPathfindRequests[this.m_queuePRHead]!)
       this.m_queuedPathfindRequests[this.m_queuePRHead] = ObjectID.INVALID_ID
@@ -4979,6 +5011,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     // For map load from file, we have to call newMap twice to do sequencing issues.
     // so the second time through, dataAllocated==TRUE, so we skip the allocate.
     if (!dataAllocated) {
+      this.m_large = null
       this.m_extent.set(bounds)
       this.m_zoneManager.allocateBlocks(this.m_extent)
       // Allocate cells.
