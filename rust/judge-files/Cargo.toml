@@ -1,0 +1,16 @@
+[package]
+name = "judge-files"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+enums = { path = "../enums" }
+files = { path = "../files" }
+formats = { path = "../formats" }
+ini = { path = "../ini" }
+math = { path = "../math" }
+text = { path = "../text" }

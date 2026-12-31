@@ -90,4 +90,7 @@ The first is what a block of an INI file is read into, the second what a saved g
 | `xfer` | Saving, loading, the checksum and the judge's dump |
 | `fields` | The macro |
 | `files` | The player's folders, the archives in them and what the game writes; RefPack and zlib. `Disk` is what asks the operating system or the page |
+| `formats` | Models, bones and animations, pictures, pointers, texts, heads of sounds, the chunks of maps and scripts: from the bytes of a file to plain structs |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
+
+`node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
