@@ -11,12 +11,12 @@ node tools/relay.ts update            gets the newest version, builds it and tri
 ```
 
 - **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`.
-- **An update ends no game.** Each version runs in a process of its own from `build/relay/COMMIT`. The link of a room begins with the sign of its version, so whoever follows it gets the program that the others have. Whoever opens
-  the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version that does not build or does not start changes nothing. `update COMMIT` goes to any version, also back. When `tools/relay.ts` itself has changed the service starts again
-  as soon as there is no room.
+- **An update ends no game.** Each version runs from `build/relay/COMMIT` in processes of its own, one for each processor. The link of a room begins with the sign of its version, so whoever follows it gets the program that the others have. Whoever
+  opens the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version that does not build or does not start changes nothing.
+  `update COMMIT` goes to any version, also back. When `tools/relay.ts` itself has changed the service starts again as soon as there is no room.
 - **After a crash** the service starts again within seconds. Its rooms are gone, and the pages say so.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.
 - **What a game costs.** A room of eight takes 0.7 % of a processor, 2 MB of memory for each hour, and 35 KB a second down to its players. Each of them sends less than 3 KB a second and gets 4 to 5, with the heads of all layers.
   `node tools/relay/load.ts` plays with as many as you like.
-- **Limits**: 8 rooms from one address, 500 in all. When memory or processor run short there are no new rooms, and those that run go on. A room without anybody ends after ten minutes, any room after a day.
+- **Limits**: 8 rooms and 40 players from one address. When memory or processor run short there are no new rooms, and those that run go on. A room without anybody ends after ten minutes, any room after a day.
 - Remove it with `systemctl --user disable --now generals-relay`, and the folder.
