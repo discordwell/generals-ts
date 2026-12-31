@@ -4,19 +4,33 @@
 
 ## Building
 
-`rust/x` does everything, on Linux and macOS, with nothing but [rustup](https://rustup.rs):
+`rust/x` does everything, on Linux and macOS, with [rustup](https://rustup.rs) and, for WebAssembly, Node:
 
 | | |
 |---|---|
 | `rust/x check` | Compiler, lints and form. In seconds after a change |
 | `rust/x fix` | Puts the form right |
-| `rust/x test [CRATE...]` | Tests, natively |
+| `rust/x test [CRATE...]` | Tests, natively. With `WASM=1` as WebAssembly |
 | `rust/x run CRATE [WORDS...]` | The program of a crate, natively. With `FAST=1` as players get it |
-| `rust/x wasm CRATE` | The same program for the page and Node, into `build/rust` |
+| `rust/x node CRATE [WORDS...]` | The same program as WebAssembly in Node |
+| `rust/x page CRATE [WORDS...]` | The same in a worker of a page, in Chromium or with `BROWSER=firefox` or `webkit` |
+| `rust/x wasm CRATE` | Only builds it, into `build/rust`: once for one thread, once for several |
 | `rust/x all` | What has to go through before a change lands |
 
 What is built lies below `~/.cache/generals-rust` (or `ENGINE_HOME`), a folder for each branch, and beside them a store in which `rust/tools/cache.rs` finds by its contents what any branch or copy of the repository has built before.
 Nothing is written into the tree but `build/rust`.
+
+`THREADS=4` runs a program on so many threads, in all three ways. `rust/x all` runs `threads` in each of them on one and on five, and compares.
+
+To measure, set `FAST=1` and keep what is measured in a function that is called again and again (`#[inline(never)]`): V8 begins with slow code and takes the fast one at the next call, so a loop in `main` stays slow.
+
+## WebAssembly
+
+The targets are `wasm32-wasip1` and, for several threads, `wasm32-wasip1-threads`: Rust's standard library comes built for both, so `println!`, `Instant` and `std::thread` work, and one program runs in all ways. What the library asks for
+is a table of nine functions, `src/rust/system.ts`. `src/rust/program.ts` loads a program. Its threads are workers that wait before it begins (`helper.ts`, `thread.ts`), since a worker that waits for its threads can start none.
+
+A page may share memory between workers only when it is alone in its process: with HTTPS or on the machine itself, and with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Elsewhere the
+program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. One without it plays the engine in TypeScript.
 
 ## Crates
 

@@ -3,9 +3,11 @@
 #
 #   rust/x check [CRATE...]            what is wrong: compiler, lints, form. Seconds after a change
 #   rust/x fix                         puts the form right
-#   rust/x test [CRATE...] [-- WORDS]  tests, natively
+#   rust/x test [CRATE...] [-- WORDS]  tests, natively. WASM=1: as WebAssembly in Node, on one thread
 #   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
+#   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
+#   rust/x page CRATE [WORDS...]       the same in a browser without a window
 #   rust/x all                         what has to go through before it lands
 #   rust/x cargo WORDS...              cargo itself
 #
@@ -16,6 +18,7 @@ here=$PWD
 root=$(cd "$(dirname "$0")/.." && pwd)
 export PATH=$PATH:$HOME/.cargo/bin:/usr/local/cargo/bin
 command -v cargo > /dev/null || { echo "There is no cargo here. https://rustup.rs has it, and it gets the version of rust-toolchain.toml by itself." >&2; exit 1; }
+command -v flock > /dev/null || flock() { :; } # macOS has none, and there one job runs at a time.
 home=${ENGINE_HOME:-$HOME/.cache/generals-rust}
 mkdir -p "$home"
 
@@ -37,10 +40,13 @@ export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$slot/rust ENGINE_TARGET=$slot/
 {
   flock 8
   ENGINE_RUSTC=$(rustc -vV) # The first time rustup gets it.
-  tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | sha1sum | cut -c1-16)
+  tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | git hash-object --stdin | cut -c1-16)
   [ -x "$tool" ] || { rustc --edition 2024 -O -o "$tool.new" tools/cache.rs && mv "$tool.new" "$tool"; }
 } 8>> "$home/tool.lock"
 export ENGINE_RUSTC RUSTC_WRAPPER=$tool
+
+# The fixed kind only: the relaxed one gives other bits on other machines.
+fixed='-C target-feature=+simd128'
 
 crates() { local each; for each; do printf -- '-p\n%s\n' "$each"; done; }
 some() { [ $# = 0 ] && echo --workspace || crates "$@"; }
@@ -54,28 +60,38 @@ check() {
   cargo clippy --quiet --all-targets $(some "$@") -- -D warnings
 }
 
-tests() {
-  local names=() words=()
+tests() (
+  names=() words=()
   while [ $# -gt 0 ]; do [ "$1" != -- ] || { shift; words=(-- "$@"); break; }; names+=("$1"); shift; done
+  [ -z "${WASM:-}" ] || export CARGO_BUILD_TARGET=wasm32-wasip1 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $root/tools/rust.ts file" RUSTFLAGS=$fixed
+  # Without the lines of crates that have no tests.
   # shellcheck disable=SC2046
-  cargo test --quiet $(some ${names[@]+"${names[@]}"}) ${words[@]+"${words[@]}"}
-}
+  cargo test --quiet --all-targets $(some ${names[@]+"${names[@]}"}) ${words[@]+"${words[@]}"} | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; }
+)
 
-# Of the program or, where the crate has none, of its library for the page.
+# wasm CRATE KIND...   its program or, where it has none, its library for the page. KIND: wasip1 for one thread, wasip1-threads for several
 wasm() {
-  local target flags kind file
+  local crate=$1 kind file; shift
   mkdir -p "$root/build/rust"
-  for kind in '' -threads; do
-    target=wasm32-wasip1$kind
-    RUSTFLAGS='-C target-feature=+simd128' cargo build --quiet --profile "$profile" --target "$target" -p "$1"
-    for file in "$slot/target/$target/$folder/$1.wasm" "$slot/target/$target/$folder/${1//-/_}.wasm"; do
-      [ ! -e "$file" ] || { cp "$file" "$root/build/rust/$1$kind.wasm"; break; }
+  # shellcheck disable=SC2046
+  RUSTFLAGS=$fixed cargo build --quiet --profile "$profile" -p "$crate" $(printf -- '--target wasm32-%s ' "$@")
+  for kind; do
+    for file in "$slot/target/wasm32-$kind/$profile/$crate.wasm" "$slot/target/wasm32-$kind/$profile/$(tr - _ <<< "$crate").wasm"; do
+      [ ! -e "$file" ] || { cp "$file" "$root/build/rust/$crate${kind#wasip1}.wasm"; break; }
     done
   done
 }
 
+# Is the result of a program the same in all ways?
+same() {
+  local first='' now way
+  for way in 'run 1' 'run 5' 'node 1' 'node 5'; do
+    now=$(THREADS=${way#* } "$root/rust/x" "${way% *}" "$@" | cut -d' ' -f1)
+    [ "${first:=$now}" = "$now" ] || { echo "$1 gives $first at first, and $now with $way" >&2; return 1; }
+  done
+}
+
 [ -n "${FAST:-}" ] && profile=fast || profile=release
-folder=$profile
 command=${1:-}; [ $# = 0 ] || shift
 case $command in
   check) check "$@" ;;
@@ -83,12 +99,18 @@ case $command in
   test) tests "$@" ;;
   run)
     cargo build --quiet --profile "$profile" -p "$1"
-    program=$slot/target/$folder/$1; shift
+    program=$slot/target/$profile/$1; shift
     exec 7>&-
     cd "$here" && exec "$program" "$@"
     ;;
-  wasm) wasm "$1" ;;
-  all) check && tests ;;
+  wasm) wasm "$1" wasip1 wasip1-threads ;;
+  node | page)
+    [ "${THREADS:-1}" = 1 ] && kind=wasip1 || kind=wasip1-threads
+    wasm "$1" "$kind"
+    exec 7>&-
+    cd "$here" && exec node "$root/tools/rust.ts" "$command" "$@"
+    ;;
+  all) check; tests; WASM=1 tests; exec 7>&-; same threads 500 20 ;;
   cargo) cargo "$@" ;;
   *) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

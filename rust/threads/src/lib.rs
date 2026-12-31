@@ -13,7 +13,7 @@ use std::cell::UnsafeCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst};
-use std::thread::{Builder, JoinHandle, park, yield_now};
+use std::thread::{Builder, JoinHandle, available_parallelism, park, yield_now};
 
 /// So many looks a thread takes for new work before it sleeps: some 20 microseconds, longer than from one batch of a frame to the next.
 const LOOKS: u32 = 2000;
@@ -75,7 +75,7 @@ pub struct Threads {
 }
 
 impl Threads {
-    /// `count` with the one that calls. In WebAssembly the page has to have made the workers for the others (src/rust/host.ts); where one does not come, those that are there do its part.
+    /// `count` with the one that calls. In WebAssembly the page has to have made the workers for the others (src/rust/program.ts). Where one is missing, those that are there do its part.
     pub fn new(count: usize) -> Threads {
         let shared = Arc::new(Shared {
             job: AtomicU32::new(0),
@@ -96,6 +96,12 @@ impl Threads {
             })
             .collect();
         Threads { shared, helpers, is_busy: AtomicBool::new(false) }
+    }
+
+    /// As many as THREADS says, or as the machine can run at once. In WebAssembly nobody but THREADS knows.
+    pub fn from_environment() -> Threads {
+        let told = std::env::var("THREADS").ok().and_then(|count| count.parse().ok());
+        Threads::new(told.unwrap_or_else(|| available_parallelism().map_or(1, |count| count.get())))
     }
 
     pub fn count(&self) -> usize {

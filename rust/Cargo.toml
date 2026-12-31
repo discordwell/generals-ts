@@ -48,3 +48,4 @@ incremental = false
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+debug = false

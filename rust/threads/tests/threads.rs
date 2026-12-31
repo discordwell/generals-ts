@@ -48,6 +48,8 @@ fn work_within_work_goes_on_the_same_thread() {
     assert_eq!(sum.load(Relaxed), 100);
 }
 
+/// WebAssembly has no way to go on after a panic.
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn a_part_that_fails_is_told_and_the_threads_go_on() {
     let threads = Threads::new(4);
