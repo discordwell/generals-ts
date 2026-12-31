@@ -144,7 +144,7 @@ the selected units for its count when the order has taken all of them into anoth
 The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out; with `s_useFixedPathfinding` the higher cost so far goes before that), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
 its head), objects by ID and weapons by name (a hash map for a search).
 
-When a search ends, `PathfindCell::releaseOpenList` gives the cells' infos back by rising cost, as Electronic Arts' list does. GeneralsX gives them back as they lie in the array of its heap; `rules.patch` and the port sort first. The order decides
+When a search ends, `PathfindCell::releaseOpenList` gives the cells' infos back by rising cost, as Electronic Arts' list does. GeneralsX gives them back as they lie in the array of its heap; `rules.patch` sorts first, and the port's list is sorted. The order decides
 which info, with which old values in it, the next search gets.
 
 ## How the list was made, and how to make it again

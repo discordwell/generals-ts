@@ -898,8 +898,10 @@ export class PathfindCellInfo {
   static s_firstFree: PathfindCellInfo | null = null
   m_nextOpen: PathfindCellInfo | null = null
   m_prevOpen: PathfindCellInfo | null = null
-  /** Its place in the PathfindOpenList, or -1 */
-  m_openHeapIndex: number = 0
+  /** The total cost under which it stands in the PathfindOpenList, or -1 */
+  m_openCost: number = -1
+  /** Its place in s_infoArray */
+  declare readonly m_number: number
   m_pathParent: PathfindCellInfo | null = null
   m_cell: PathfindCell | null = null
   m_totalCost: number = 0
@@ -914,13 +916,16 @@ export class PathfindCellInfo {
   m_obstacleIsTransparent: boolean = false
   m_open: boolean = false
   m_closed: boolean = false
+  constructor(number: number) {
+    this.m_number = number
+  }
   /** Of the reference, for Pathfinder::forceCleanCells. */
   static forceCleanPathFindCellInfos(): void {
     for (let i = 0; i < CELL_INFOS_TO_ALLOCATE - 1; i++) {
       const info = PathfindCellInfo.s_infoArray![i]!
       info.m_nextOpen = null
       info.m_prevOpen = null
-      info.m_openHeapIndex = -1
+      info.m_openCost = -1
       info.m_open = false
       info.m_closed = false
     }
@@ -928,7 +933,7 @@ export class PathfindCellInfo {
   /** Allocates a pool of pathfind cell infos. */
   static allocateCellInfos(): void {
     PathfindCellInfo.releaseCellInfos()
-    const infoArray = Array.from({ length: CELL_INFOS_TO_ALLOCATE }, () => new PathfindCellInfo())
+    const infoArray = Array.from({ length: CELL_INFOS_TO_ALLOCATE }, (_, i) => new PathfindCellInfo(i))
     PathfindCellInfo.s_infoArray = infoArray
     infoArray[CELL_INFOS_TO_ALLOCATE - 1]!.m_pathParent = null
     PathfindCellInfo.s_firstFree = infoArray[0]!
@@ -951,7 +956,7 @@ export class PathfindCellInfo {
 
       info.m_nextOpen = null
       info.m_prevOpen = null
-      info.m_openHeapIndex = -1
+      info.m_openCost = -1
       info.m_pathParent = null
       info.m_costSoFar = 0
       info.m_totalCost = 0
@@ -982,114 +987,74 @@ export class PathfindCellList {
 }
 
 /**
- * The open list of the reference, a heap in which each entry has up to four children. The lowest cost comes first and among equals the one that came first, as in
- * Electronic Arts' sorted list; with the repaired path finding the higher cost so far goes before that.
- * `releaseOpenList` gives the cells' infos back in the order of the list, lowest cost first, as in Electronic Arts' code. That order decides which info the next cell gets.
+ * The open list. The lowest total cost comes first and among equals the one that came first, as in Electronic Arts' sorted list; with the repaired path finding the higher cost so far goes
+ * before that. The original walks along the list to the place of a new cell, and the reference has a heap. Here each total cost, 16 bits, has a list of its own: a cell goes to its end.
+ * The cells hang together by the numbers of their infos, so that nothing but numbers is written.
  */
 export class PathfindOpenList {
-  // One entry is one number of each array. What lies behind m_count is old.
-  m_cells: PathfindCell[] = []
-  /** m_totalCost, and in the lower 16 bits what decides among equals before the number */
-  m_keys: number[] = []
-  m_seqs: number[] = []
+  // For each total cost the number of the first and of the last info, or -1.
+  m_first: Int32Array = new Int32Array(0x10000).fill(-1)
+  m_last: Int32Array = new Int32Array(0x10000).fill(-1)
+  // For each info the numbers of those before and behind it that cost the same, or -1.
+  m_before: Int32Array = new Int32Array(CELL_INFOS_TO_ALLOCATE)
+  m_behind: Int32Array = new Int32Array(CELL_INFOS_TO_ALLOCATE)
   m_count: number = 0
-  m_nextSeq: number = 0
+  /** Nothing in the list costs less. */
+  m_lowest: number = 0
   reset(newHead: PathfindCell | null = null): void {
-    this.m_count = 0
-    this.m_nextSeq = 0
+    // A search that broke off has left its cells in the list. They go on saying that they are open.
+    while (this.m_count > 0) this.unlink(this.head())
     if (newHead) {
       this.push(newHead, false)
     }
   }
-  getHead(): PathfindCell | null { return this.m_count === 0 ? null : this.m_cells[0]! }
   empty(): boolean { return this.m_count === 0 }
-  size(): number { return this.m_count }
-  at(i: number): PathfindCell { return this.m_cells[i]! }
-  /** Puts the cells into the order in which getHead would give them out. The places noted in the cells are wrong afterwards: only for a list that ends. */
-  sort(): void {
-    const order = Array.from({ length: this.m_count }, (_, i) => i).sort((a, b) => this.m_keys[a]! - this.m_keys[b]! || this.m_seqs[a]! - this.m_seqs[b]!)
-    const cells = order.map(i => this.m_cells[i]!)
-    for (let i = 0; i < cells.length; i++) this.m_cells[i] = cells[i]!
+  private head(): PathfindCellInfo {
+    while (this.m_first[this.m_lowest]! < 0) ++this.m_lowest
+    return PathfindCellInfo.s_infoArray![this.m_first[this.m_lowest]!]!
   }
+  getHead(): PathfindCell | null { return this.m_count === 0 ? null : this.head().m_cell }
   push(cell: PathfindCell, useFixedPriority: boolean): void {
     const info = cell.m_info!
-    const idx = this.m_count++
-    this.put(idx, cell, info.m_totalCost * 0x10000 + (useFixedPriority ? 0xffff - info.m_costSoFar : 0), this.m_nextSeq++)
-    this.siftUp(idx)
+    const number = info.m_number
+    const cost = info.m_totalCost
+    let before = this.m_last[cost]!
+    let behind = -1
+    if (useFixedPriority) {
+      while (before >= 0 && PathfindCellInfo.s_infoArray![before]!.m_costSoFar < info.m_costSoFar) {
+        behind = before
+        before = this.m_before[before]!
+      }
+    }
+    this.m_before[number] = before
+    this.m_behind[number] = behind
+    if (before < 0) this.m_first[cost] = number
+    else this.m_behind[before] = number
+    if (behind < 0) this.m_last[cost] = number
+    else this.m_before[behind] = number
+    info.m_openCost = cost
+    if (this.m_count++ === 0 || cost < this.m_lowest) this.m_lowest = cost
+  }
+  private unlink(info: PathfindCellInfo): void {
+    const before = this.m_before[info.m_number]!
+    const behind = this.m_behind[info.m_number]!
+    if (before < 0) this.m_first[info.m_openCost] = behind
+    else this.m_behind[before] = behind
+    if (behind < 0) this.m_last[info.m_openCost] = before
+    else this.m_before[behind] = before
+    info.m_openCost = -1
+    --this.m_count
   }
   remove(cell: PathfindCell): void {
     const info = cell.m_info!
-
-    const idx = info.m_openHeapIndex
-    if (idx < 0 || idx >= this.m_count || this.m_cells[idx] !== cell) {
+    if (info.m_openCost < 0) {
       return
     }
+    this.unlink(info)
 
-    info.m_openHeapIndex = -1
     info.m_open = false
     info.m_nextOpen = null
     info.m_prevOpen = null
-
-    const last = --this.m_count
-
-    if (idx < last) {
-      this.move(last, idx)
-      if (idx > 0 && this.comesBefore(this.m_keys[idx]!, this.m_seqs[idx]!, (idx - 1) >> 2)) {
-        this.siftUp(idx)
-      } else {
-        this.siftDown(idx)
-      }
-    }
-  }
-  comesBefore(key: number, seq: number, other: number): boolean {
-    const otherKey = this.m_keys[other]!
-    return key < otherKey || (key === otherKey && seq < this.m_seqs[other]!)
-  }
-  put(idx: number, cell: PathfindCell, key: number, seq: number): void {
-    this.m_cells[idx] = cell
-    this.m_keys[idx] = key
-    this.m_seqs[idx] = seq
-    cell.m_info!.m_openHeapIndex = idx
-  }
-  move(from: number, to: number): void { this.put(to, this.m_cells[from]!, this.m_keys[from]!, this.m_seqs[from]!) }
-  siftUp(idx: number): void {
-    const cell = this.m_cells[idx]!
-    const key = this.m_keys[idx]!
-    const seq = this.m_seqs[idx]!
-    while (idx > 0) {
-      const parent = (idx - 1) >> 2
-      if (!this.comesBefore(key, seq, parent)) {
-        break
-      }
-      this.move(parent, idx)
-      idx = parent
-    }
-    this.put(idx, cell, key, seq)
-  }
-  siftDown(idx: number): void {
-    const count = this.m_count
-    const cell = this.m_cells[idx]!
-    const key = this.m_keys[idx]!
-    const seq = this.m_seqs[idx]!
-    for (;;) {
-      const firstChild = (idx << 2) + 1
-      if (firstChild >= count) {
-        break
-      }
-      const endChild = firstChild + 4 < count ? firstChild + 4 : count
-      let bestChild = firstChild
-      for (let c = firstChild + 1; c < endChild; ++c) {
-        if (this.comesBefore(this.m_keys[c]!, this.m_seqs[c]!, bestChild)) {
-          bestChild = c
-        }
-      }
-      if (this.comesBefore(key, seq, bestChild)) {
-        break
-      }
-      this.move(bestChild, idx)
-      idx = bestChild
-    }
-    this.put(idx, cell, key, seq)
   }
 }
 
@@ -1106,6 +1071,28 @@ function octileDistance(start: PathfindCell, finish: PathfindCell): number {
   return COST_ORTHOGONAL * Math.max(dy, dx) + (COST_DIAGONAL - COST_ORTHOGONAL) * Math.min(dy, dx)
 }
 
+// Not in the C++: what examineNeighboringCells and its line toward the goal ask of a cell, which they come by again and again. The answers are remembered until the search ends, since nothing in a
+// search changes what they are made from: no unit or goal moves, nothing is built, no relationship and no zone changes, and it is always the same unit that asks.
+/** How many allies stand still there: info.allyFixedCount of checkForMovement, at most the 25 cells of the largest unit */
+const KNOWN_ALLIES_FIXED = 31
+/** info.allyMoving and info.allyGoal of checkForMovement */
+const KNOWN_ALLY_MOVING = 1 << 5
+const KNOWN_ALLY_GOAL = 1 << 6
+/** checkForMovement says no, or an enemy stands there */
+const KNOWN_OCCUPIED = 1 << 7
+/** validMovementPosition says no, but a dozer goes through its own side's buildings */
+const KNOWN_INVALID = 1 << 8
+const KNOWN_DOZER_PASSES = 1 << 9
+const KNOWN_ZONE_CLOSED = 1 << 10
+/** outside of the logical map, and the unit is a human's */
+const KNOWN_OUTSIDE = 1 << 11
+/** examineCellsCallback ends the line here */
+const KNOWN_ENDS_LINE = 1 << 12
+
+const LINE_BLOCKED = 0x10000
+/** the numbers of the searches begin again before m_onLine has no more room for them */
+const LAST_SEARCH = 0x3ffe
+
 /** Not in the C++: the small fields of all cells that are made at once, side by side in memory. Whoever goes over many cells asks here and touches no cell. */
 export class PathfindCellBlock {
   declare readonly m_type: Uint8Array
@@ -1113,11 +1100,17 @@ export class PathfindCellBlock {
   declare readonly m_connectsToLayer: Uint8Array
   /** 14 bits */
   declare readonly m_zone: Uint16Array
+  /** What the running search knows of a cell: the number of the search in the upper half, KNOWN_... in the lower one. */
+  declare readonly m_known: Int32Array
+  /** What a straight line of the running search finds in a cell: m_lineBase of the search and the cost so far of the cell, which is on a list and may be passed, or LINE_BLOCKED. */
+  declare readonly m_onLine: Int32Array
   constructor(count: number) {
     this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
     this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
     this.m_connectsToLayer = new Uint8Array(count).fill(PathfindLayerEnum.LAYER_INVALID)
     this.m_zone = new Uint16Array(count)
+    this.m_known = new Int32Array(count)
+    this.m_onLine = new Int32Array(count)
   }
 }
 
@@ -1442,10 +1435,9 @@ export class PathfindCell {
   /** remove all cells from "open" list */
   static releaseOpenList(list: PathfindOpenList): number {
     let count = 0
-    list.sort()
-    for (let i = 0; i < list.size(); ++i) {
+    while (!list.empty()) {
       count++
-      const cur = list.at(i)
+      const cur = list.getHead()!
       const curInfo = cur.m_info
       if (!curInfo && !AIPathfind.s_useFixedPathfinding) {
         // The original crashes here.
@@ -1455,13 +1447,9 @@ export class PathfindCell {
         return count
       }
 
-      curInfo!.m_openHeapIndex = -1
-      curInfo!.m_nextOpen = null
-      curInfo!.m_prevOpen = null
-      curInfo!.m_open = false
+      list.remove(cur)
       cur.releaseInfo()
     }
-    list.reset()
     return count
   }
   getNextOpen(): PathfindCell | null { return this.m_info!.m_nextOpen ? this.m_info!.m_nextOpen.m_cell : null }
@@ -1496,7 +1484,7 @@ export class PathfindCell {
   startPathfind(goalCell: PathfindCell | null): boolean {
     this.m_info!.m_nextOpen = null
     this.m_info!.m_prevOpen = null
-    this.m_info!.m_openHeapIndex = -1
+    this.m_info!.m_openCost = -1
     this.m_info!.m_pathParent = null
     this.m_info!.m_costSoFar = 0 // start node, no cost to get here
     this.m_info!.m_totalCost = 0
@@ -3022,7 +3010,6 @@ const adjacentCell = new ICoord2D()
 const lineStart = new ICoord2D()
 const lineEnd = new ICoord2D()
 const lineCellCoord = new ICoord2D()
-const lineInfo = new TCheckMovementInfo()
 const neighborInfo = new TCheckMovementInfo()
 
 const queueTerrainExtent = new Region3D()
@@ -3043,7 +3030,12 @@ const bridgeToNdx = new ICoord2D()
 const tightenPos = new Coord3D()
 
 class ExamineCellsStruct {
-  declare theLoco: LocomotorSet
+  /** Not in the C++: the search that this belongs to, and what it asks its unit only once */
+  search: number = 0
+  lineBase: number = 0
+  acceptableSurfaces: number = 0
+  downhillOnly: boolean = false
+  canPathThroughUnits: boolean = false
   centerInCell: boolean = false
   isHuman: boolean = false
   isCrusher: boolean = false
@@ -3084,7 +3076,9 @@ class TightenPathStruct {
 const groundHeightOfCell = (x: number, y: number): number => G.TheTerrainLogic!.getGroundHeight(fround(x * PATHFIND_CELL_SIZE_F), fround(y * PATHFIND_CELL_SIZE_F))
 
 /** Initializes the "open" list to contain the start cell. */
-function startOpenList(openList: PathfindOpenList, parentCell: PathfindCell): void {
+function startOpenList(pathfinder: Pathfinder, parentCell: PathfindCell): void {
+  const openList = pathfinder.m_openList
+  pathfinder.forgetLastSearch()
   if (!AIPathfind.s_useFixedPathfinding) {
     openList.reset(parentCell)
   } else {
@@ -3167,6 +3161,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   m_queuePRHead: number = 0
   m_queuePRTail: number = 0
   m_cumulativeCellsAllocated: number = 0
+  /** Not in the C++: the number of the running search, for what it knows of the cells */
+  m_search: number = 0
   // Of the reference: what a variable without a value holds in the original.
   m_classifyFenceZeroInit: boolean = false
   /** Specifies the way the tightenPathCallback coordinates are updated. */
@@ -3309,7 +3305,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     let closestDistScreenSqr = FLT_MAX
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -3493,7 +3489,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -3652,7 +3648,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(null)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -3758,7 +3754,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(null)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -4291,7 +4287,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(goalCell)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -4780,7 +4776,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(null)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -4996,6 +4992,17 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       }
     }
   }
+  /** Not in the C++: a new search knows nothing of the cells. */
+  forgetLastSearch(): void {
+    if (this.m_search === LAST_SEARCH) {
+      this.m_search = 0
+      for (const cells of [this.m_blockOfMapCells, ...this.m_layers.map(layer => layer.m_blockOfMapCells)]) {
+        cells?.[0]?.m_block.m_known.fill(0)
+        cells?.[0]?.m_block.m_onLine.fill(0)
+      }
+    }
+    ++this.m_search
+  }
   setIgnoreObstacleID(objID: ObjectID): void { this.m_ignoreObstacleID = objID }
   /** Return true if we can move onto this position */
   validMovementPosition(isCrusher: boolean, acceptableSurfaces: number, toCell: PathfindCell | null, fromCell: PathfindCell | null = null): boolean {
@@ -5108,6 +5115,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     info.centerInCell = outCenter.value
     info.blocked = blocked
     info.allowPinched = allowPinched
+    info.isCrusher = obj ? obj.getCrusherLevel() > 0 : false
+    info.hasEmpty = false
 
     const ret = this.iterateCellsAlongLine(startWorld, endWorld, layer, Pathfinder.linePassableCallback, info)
     return ret === 0
@@ -5836,7 +5845,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(goalCell)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -5964,7 +5973,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     if (parentCell.getLayer() !== PathfindLayerEnum.LAYER_GROUND) {
       const layer = parentCell.getLayer()
@@ -6519,6 +6528,31 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     for (let i = fromX; i < toX; i++) for (let j = i * height + fromY, end = i * height + toY; j < end; j++) if (flags[j] !== PathfindCell_CellFlags.NO_UNITS) return false
     return true
   }
+  /** The same for the next cell of a line: true if checkForMovement would find nobody around it. */
+  private isNobodyAlongLine(cell: PathfindCell, x: number, y: number, d: LinePassableStruct): boolean {
+    if (cell.getLayer() > PathfindLayerEnum.LAYER_GROUND) {
+      d.hasEmpty = false
+      return false
+    }
+    const above = d.centerInCell ? d.radius + 1 : d.radius
+    let fromX = x - d.radius
+    let fromY = y - d.radius
+    let toX = x + above
+    let toY = y + above
+    if (d.hasEmpty) {
+      if (y === d.emptyY) {
+        if (x === d.emptyX + 1) fromX = toX - 1
+        else if (x === d.emptyX - 1) toX = fromX + 1
+      } else if (x === d.emptyX) {
+        if (y === d.emptyY + 1) fromY = toY - 1
+        else if (y === d.emptyY - 1) toY = fromY + 1
+      }
+    }
+    d.hasEmpty = this.isNobodyOnGround(fromX, fromY, toX, toY)
+    d.emptyX = x
+    d.emptyY = y
+    return d.hasEmpty
+  }
   /**
    * Checks to see if obj can move through the pathfind cell at x,y.
    * Returns false if there are other units already there.
@@ -6689,52 +6723,61 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return false
   }
   examineNeighboringCells(parentCell: PathfindCell, goalCell: PathfindCell | null, locomotorSet: LocomotorSet, isHuman: boolean, centerInCell: boolean, radius: number, startCellNdx: ICoord2D, obj: Object | null, attackDistance: number): number {
-    let canPathThroughUnits = false
-    if (obj && obj.getAIUpdateInterface()) {
-      canPathThroughUnits = obj.getAIUpdateInterface()!.canPathThroughUnits()
+    const search = examineCells
+    if (search.search !== this.m_search) {
+      search.search = this.m_search
+      search.lineBase = this.m_search * (2 * LINE_BLOCKED)
+      search.acceptableSurfaces = locomotorSet.getValidSurfaces()
+      search.downhillOnly = locomotorSet.isDownhillOnly()
+      search.canPathThroughUnits = false
+      if (obj && obj.getAIUpdateInterface()) {
+        search.canPathThroughUnits = obj.getAIUpdateInterface()!.canPathThroughUnits()
+      }
+      search.isCrusher = obj ? obj.getCrusherLevel() > 0 : false
+      search.centerInCell = centerInCell
+      search.radius = radius
+      search.obj = obj
+      search.isHuman = isHuman
+      search.goalCell = goalCell
     }
-    const isCrusher = obj ? obj.getCrusherLevel() > 0 : false
-    if (attackDistance === Pathfinder_NO_ATTACK && !this.m_isTunneling && !locomotorSet.isDownhillOnly() && goalCell) {
-      const info = examineCells
-      info.theLoco = locomotorSet
-      info.centerInCell = centerInCell
-      info.radius = radius
-      info.obj = obj
-      info.isHuman = isHuman
-      info.isCrusher = isCrusher
-      info.goalCell = goalCell
-      lineStart.x = parentCell.getXIndex()
-      lineStart.y = parentCell.getYIndex()
-      lineEnd.x = goalCell.getXIndex()
-      lineEnd.y = goalCell.getYIndex()
-      this.iterateCellsAlongLine_ICoord2D_ICoord2D_PathfindLayerEnum_CellAlongLineProc_void(lineStart, lineEnd, parentCell.getLayer(), Pathfinder.examineCellsCallback, info)
+    const parentInfo = parentCell.m_info!
+    const parentX = parentCell.getXIndex()
+    const parentY = parentCell.getYIndex()
+    const layer = parentCell.getLayer()
+    if (attackDistance === Pathfinder_NO_ATTACK && !this.m_isTunneling && !search.downhillOnly && goalCell) {
+      if (layer === PathfindLayerEnum.LAYER_GROUND) {
+        this.examineCellsOnGround(parentCell, goalCell, search)
+      } else {
+        lineStart.x = parentX
+        lineStart.y = parentY
+        lineEnd.x = goalCell.getXIndex()
+        lineEnd.y = goalCell.getYIndex()
+        this.iterateCellsAlongLine_ICoord2D_ICoord2D_PathfindLayerEnum_CellAlongLineProc_void(lineStart, lineEnd, layer, Pathfinder.examineCellsCallback, search)
+      }
     }
 
+    const { lo, hi } = this.m_extent
+    const height = hi.y + 1
+    const onLine = this.m_blockOfMapCells![0]!.m_block.m_onLine
     let cellCount = 0
     // expand search to neighboring orthogonal cells
     for (let i = 0; i < numNeighbors; i++) {
       neighborFlags[i] = false
       // determine neighbor cell to try
-      newCellCoord.x = parentCell.getXIndex() + neighborDelta[i]!.x
-      newCellCoord.y = parentCell.getYIndex() + neighborDelta[i]!.y
-
-      // get the neighboring cell
-      const newCell = this.getCell(parentCell.getLayer(), newCellCoord.x, newCellCoord.y)
+      const x = parentX + neighborDelta[i]!.x
+      const y = parentY + neighborDelta[i]!.y
 
       // check if cell is on the map
-      if (newCell === null) continue
+      if (x < lo.x || x > hi.x || y < lo.y || y > hi.y) continue
 
-      let notZonePassable = false
-      if (newCell.getLayer() === PathfindLayerEnum.LAYER_GROUND && !this.m_zoneManager.isPassable(newCellCoord.x, newCellCoord.y)) {
-        notZonePassable = true
+      // Most neighbors are on a list already, and m_onLine says so of those that a line may pass.
+      if (layer === PathfindLayerEnum.LAYER_GROUND) {
+        const known = onLine[x * height + y]! - search.lineBase
+        if (known >= 0 && known < LINE_BLOCKED) continue
       }
-      if (isHuman) {
-        // check if new cell is in logical map.	(computer can move off logical map)
-        if (newCellCoord.x < this.m_logicalExtent.lo.x) continue
-        if (newCellCoord.y < this.m_logicalExtent.lo.y) continue
-        if (newCellCoord.x > this.m_logicalExtent.hi.x) continue
-        if (newCellCoord.y > this.m_logicalExtent.hi.y) continue
-      }
+
+      // get the neighboring cell
+      const newCell = this.getCell(layer, x, y)!
 
       // check if this neighbor cell is already on the open (waiting to be tried)
       // or closed (already tried) lists
@@ -6742,6 +6785,9 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         // we have already examined this one, so continue.
         continue
       }
+
+      const known = this.lookAtCell(newCell, x, y, layer, search)
+      if (known & KNOWN_OUTSIDE) continue
       if (i >= firstDiagonal) {
         // make sure one of the adjacent sides is open.
         if (!neighborFlags[neighborAdjacent[i - 4]!] && !neighborFlags[neighborAdjacent[i - 3]!]) {
@@ -6750,45 +6796,27 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       }
 
       // do the gravity check here
-      if (locomotorSet.isDownhillOnly()) {
-        const fromZ = groundHeightOfCell(parentCell.getXIndex(), parentCell.getYIndex())
-        const toZ = groundHeightOfCell(newCellCoord.x, newCellCoord.y)
+      if (search.downhillOnly) {
+        const fromZ = groundHeightOfCell(parentX, parentY)
+        const toZ = groundHeightOfCell(x, y)
         if (fromZ < toZ) continue
       }
 
       let movementValid = true
-      let dozerHack = false
-      if (!this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell)) {
+      const dozerHack = (known & KNOWN_DOZER_PASSES) !== 0
+      if (known & KNOWN_INVALID && !dozerHack) {
         movementValid = false
-        if (obj!.isKindOf(KindOfType.KINDOF_DOZER)) {
-          if (newCell.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
-            const obstacle = G.TheGameLogic!.findObjectByID(newCell.getObstacleID())
-            if (obstacle && !(obj!.getRelationship(obstacle) === Relationship.ENEMIES)) {
-              movementValid = true
-              dozerHack = true
-            }
-          }
-        }
-        if (!movementValid && !this.m_isTunneling) {
+        if (!this.m_isTunneling) {
           continue
         }
       }
       if (!dozerHack) neighborFlags[i] = true
 
-      const info = neighborInfo
-      info.cell.set(newCellCoord)
-      info.layer = parentCell.getLayer()
-      info.centerInCell = centerInCell
-      info.radius = radius
-      info.considerTransient = false
-      info.acceptableSurfaces = locomotorSet.getValidSurfaces()
-      let dx = newCellCoord.x - startCellNdx.x
-      let dy = newCellCoord.y - startCellNdx.y
+      let dx = x - startCellNdx.x
+      let dy = y - startCellNdx.y
       if (dx < 0) dx = -dx
       if (dy < 0) dy = -dy
-      if (dx > 1 + radius) info.considerTransient = false
-      if (dy > 1 + radius) info.considerTransient = false
-      if (!this.checkForMovement(obj, info) || info.enemyFixed) {
+      if (known & KNOWN_OCCUPIED) {
         if (!this.m_isTunneling) {
           continue
         }
@@ -6799,6 +6827,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         this.m_isTunneling = false
       }
       if (!newCell.hasInfo()) {
+        newCellCoord.x = x
+        newCellCoord.y = y
         if (!newCell.allocateInfo(newCellCoord)) {
           // Out of cells for pathing...
           return cellCount
@@ -6807,12 +6837,12 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       }
 
       let newCostSoFar = newCell.costSoFar(parentCell)
-      if (info.allyMoving && dx < 10 && dy < 10) {
+      if (known & KNOWN_ALLY_MOVING && dx < 10 && dy < 10) {
         newCostSoFar += 3 * COST_DIAGONAL
       }
       if (newCell.getType() === PathfindCell_CellType.CELL_CLIFF && !newCell.getPinched()) {
-        const fromZ = groundHeightOfCell(parentCell.getXIndex(), parentCell.getYIndex())
-        const toZ = groundHeightOfCell(newCellCoord.x, newCellCoord.y)
+        const fromZ = groundHeightOfCell(parentX, parentY)
+        const toZ = groundHeightOfCell(x, y)
         if (WWMath.Fabs(fround(fromZ - toZ)) < PATHFIND_CELL_SIZE_F) {
           newCostSoFar += 7 * COST_DIAGONAL
         }
@@ -6820,21 +6850,22 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         newCostSoFar += COST_ORTHOGONAL
       }
       newCell.setBlockedByAlly(false)
-      if (info.allyFixedCount > 0) {
-        if (!canPathThroughUnits) newCell.setBlockedByAlly(true)
-        newCostSoFar += 3 * COST_DIAGONAL * (RTS.GENERALS ? info.allyFixedCount : 1)
+      const allyFixedCount = known & KNOWN_ALLIES_FIXED
+      if (allyFixedCount > 0) {
+        if (!search.canPathThroughUnits) newCell.setBlockedByAlly(true)
+        newCostSoFar += 3 * COST_DIAGONAL * (RTS.GENERALS ? allyFixedCount : 1)
       }
       let costRemaining = 0
       if (goalCell) {
         if (attackDistance === Pathfinder_NO_ATTACK) {
           costRemaining = newCell.costToGoal(goalCell)
         } else {
-          dx = newCellCoord.x - goalCell.getXIndex()
-          dy = newCellCoord.y - goalCell.getYIndex()
+          dx = x - goalCell.getXIndex()
+          dy = y - goalCell.getYIndex()
           costRemaining = toInt(fround(COST_ORTHOGONAL * WWMath.Sqrt(fround(dx * dx + dy * dy))))
           costRemaining -= toInt(attackDistance / 2)
           if (costRemaining < 0) costRemaining = 0
-          if (info.allyGoal) {
+          if (known & KNOWN_ALLY_GOAL) {
             if (obj!.isKindOf(KindOfType.KINDOF_VEHICLE)) {
               newCostSoFar += 3 * COST_ORTHOGONAL
             } else {
@@ -6844,35 +6875,126 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
           }
         }
       }
-      if (notZonePassable) {
+      if (known & KNOWN_ZONE_CLOSED) {
         newCostSoFar += 100 * COST_ORTHOGONAL
       }
       if (newCell.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
         newCostSoFar += 100 * COST_ORTHOGONAL
       }
       if (this.m_isTunneling) {
-        if (!this.validMovementPosition(isCrusher, locomotorSet.getValidSurfaces(), newCell, parentCell)) {
+        if (known & KNOWN_INVALID) {
           newCostSoFar += 10 * COST_ORTHOGONAL
         }
       }
+      const info = newCell.m_info!
       newCell.setCostSoFar(newCostSoFar)
       // keep track of path we're building - point back to cell we moved here from
-      newCell.setParentCell(parentCell)
+      info.m_pathParent = parentInfo
       if (this.m_isTunneling) {
         costRemaining = 0 // find the closest valid cell.
       }
-      newCell.setTotalCost(newCell.getCostSoFar() + costRemaining)
+      newCell.setTotalCost(info.m_costSoFar + costRemaining)
 
-      // if newCell was on closed list, remove it from the list
-      if (newCell.getClosed()) newCell.removeFromClosedList(this.m_closedList)
-
-      // if the newCell was already on the open list, remove it so it can be re-inserted in order
-      if (newCell.getOpen()) newCell.removeFromOpenList(this.m_openList)
-
+      // It is on none of the lists, so there is nothing to remove it from.
       // insert newCell in open list such that open list is sorted, smallest total path cost first
       newCell.putOnSortedOpenList(this.m_openList)
+      this.noteCostOnLine(newCell, layer, known, search)
     }
     return cellCount
+  }
+  /**
+   * Not in the C++: what a cell means for the unit that searches, as KNOWN_... The C++ asks for each neighbor and in examineCellsCallback again.
+   * Where the ground is looked at from a bridge the answer is not kept, since checkForMovement then looks at the bridge's cells around it.
+   */
+  private lookAtCell(cell: PathfindCell, x: number, y: number, layer: PathfindLayerEnum, d: ExamineCellsStruct): number {
+    const ownLayer = cell.getLayer() === layer
+    if (ownLayer) {
+      const known = cell.m_block.m_known[cell.m_index]!
+      if (known >> 16 === d.search) return known
+    }
+    const obj = d.obj
+    const { lo, hi } = this.m_logicalExtent
+    let known = d.search << 16
+    if (cell.getLayer() === PathfindLayerEnum.LAYER_GROUND && !this.m_zoneManager.isPassable(x, y)) known |= KNOWN_ZONE_CLOSED
+    // check if new cell is in logical map.	(computer can move off logical map)
+    if (d.isHuman && (x < lo.x || y < lo.y || x > hi.x || y > hi.y)) known |= KNOWN_OUTSIDE
+    if (!this.validMovementPosition(d.isCrusher, d.acceptableSurfaces, cell)) {
+      known |= KNOWN_INVALID
+      if (obj!.isKindOf(KindOfType.KINDOF_DOZER) && cell.getType() === PathfindCell_CellType.CELL_OBSTACLE) {
+        const obstacle = G.TheGameLogic!.findObjectByID(cell.getObstacleID())
+        if (obstacle && !(obj!.getRelationship(obstacle) === Relationship.ENEMIES)) known |= KNOWN_DOZER_PASSES
+      }
+    }
+    const info = neighborInfo
+    info.cell.x = x
+    info.cell.y = y
+    info.layer = layer
+    info.centerInCell = d.centerInCell
+    info.radius = d.radius
+    info.considerTransient = false
+    info.acceptableSurfaces = d.acceptableSurfaces
+    if (!this.checkForMovement(obj, info) || info.enemyFixed) known |= KNOWN_OCCUPIED
+    if (info.allyMoving) known |= KNOWN_ALLY_MOVING
+    if (info.allyGoal) known |= KNOWN_ALLY_GOAL
+    known |= info.allyFixedCount
+    if (known & (KNOWN_INVALID | KNOWN_ZONE_CLOSED | KNOWN_OUTSIDE | KNOWN_OCCUPIED | KNOWN_ALLIES_FIXED) || cell.getPinched() || cell.getType() === PathfindCell_CellType.CELL_CLIFF) known |= KNOWN_ENDS_LINE
+    if (ownLayer) cell.m_block.m_known[cell.m_index] = known
+    return known
+  }
+  /** Not in the C++: a cell has come onto the open list, and the next line over it need not look at it. */
+  private noteCostOnLine(cell: PathfindCell, layer: PathfindLayerEnum, known: number, d: ExamineCellsStruct): void {
+    // From a bridge the ground looks otherwise, so the next line on the ground has to look itself.
+    cell.m_block.m_onLine[cell.m_index] = cell.getLayer() !== layer ? 0 : d.lineBase + (known & KNOWN_ENDS_LINE ? LINE_BLOCKED : cell.getCostSoFar())
+  }
+  /**
+   * Not in the C++: iterateCellsAlongLine with examineCellsCallback for a line on the ground. Nine of ten cells are on a list already and cost no more than the way along the line,
+   * so that the callback only goes on. m_onLine says so at once, and the callback is asked about the others.
+   */
+  private examineCellsOnGround(parentCell: PathfindCell, goalCell: PathfindCell, d: ExamineCellsStruct): void {
+    const { lo, hi } = this.m_extent
+    const height = hi.y + 1
+    const cells = this.m_blockOfMapCells!
+    const onLine = cells[0]!.m_block.m_onLine
+    const base = d.lineBase
+    let x = parentCell.getXIndex()
+    let y = parentCell.getYIndex()
+    const delta_x = Math.abs(goalCell.getXIndex() - x)
+    const delta_y = Math.abs(goalCell.getYIndex() - y)
+    const xinc = goalCell.getXIndex() >= x ? 1 : -1
+    const yinc = goalCell.getYIndex() >= y ? 1 : -1
+    const steep = delta_x < delta_y
+    // The longer side goes on with each step, the shorter one when the numerator is full, and each of the two comes to a cell of its own.
+    const den = steep ? delta_y : delta_x
+    const numadd = steep ? delta_x : delta_y
+    let num = den >> 1
+
+    let from = x * height + y
+    let cost = parentCell.getCostSoFar()
+    let along = false // whether the next step is one of the longer side
+    for (let steps = den; ;) {
+      if (!along && (num += numadd) >= den) {
+        num -= den
+        if (steep) x += xinc
+        else y += yinc
+        // The line may leave the map behind the goal only.
+        if (steps === 0 && (x < lo.x || x > hi.x || y < lo.y || y > hi.y)) return
+        along = true
+      } else {
+        if (steps-- === 0) return
+        if (steep) y += yinc
+        else x += xinc
+        along = false
+      }
+      const to = x * height + y
+      const known = onLine[to]! - base
+      if (known >= 0 && known <= cost + COST_ORTHOGONAL / 2) {
+        cost = known
+      } else {
+        if (known >= LINE_BLOCKED || Pathfinder.examineCellsCallback(this, cells[from]!, cells[to]!, x, y, d) !== 0) return
+        cost = cells[to]!.getCostSoFar()
+      }
+      from = to
+    }
   }
   checkPathCost(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, to: Coord3D | null): number {
     if (this.m_isMapReady === false) return 0
@@ -6915,7 +7037,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     parentCell.startPathfind(goalCell)
 
     // initialize "open" list to contain start cell
-    startOpenList(this.m_openList, parentCell)
+    startOpenList(this, parentCell)
 
     // "closed" list is initially empty
     this.m_closedList.reset()
@@ -7133,18 +7255,19 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return 0
   }
   static linePassableCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: LinePassableStruct): number {
-    const isCrusher = d.obj ? d.obj.getCrusherLevel() > 0 : false
-    const info = linePassableMovement
-    info.cell.x = to_x
-    info.cell.y = to_y
-    info.layer = to!.getLayer()
-    info.centerInCell = d.centerInCell
-    info.radius = d.radius
-    info.considerTransient = d.blocked
-    info.acceptableSurfaces = d.acceptableSurfaces
-    if (!pathfinder.checkForMovement(d.obj, info)) return 1 // bail out
+    if (!pathfinder.isNobodyAlongLine(to!, to_x, to_y, d)) {
+      const info = linePassableMovement
+      info.cell.x = to_x
+      info.cell.y = to_y
+      info.layer = to!.getLayer()
+      info.centerInCell = d.centerInCell
+      info.radius = d.radius
+      info.considerTransient = d.blocked
+      info.acceptableSurfaces = d.acceptableSurfaces
+      if (!pathfinder.checkForMovement(d.obj, info)) return 1 // bail out
 
-    if (info.allyFixedCount || info.enemyFixed) return 1 // bail out
+      if (info.allyFixedCount || info.enemyFixed) return 1 // bail out
+    }
 
     if (!d.allowPinched && to!.getPinched()) return 1 // bail out.
 
@@ -7152,7 +7275,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       if (to!.getType() === PathfindCell_CellType.CELL_CLEAR) return 0
     }
 
-    if (pathfinder.validMovementPosition(isCrusher, d.acceptableSurfaces, to, from) === false) return 1 // bail out
+    if (pathfinder.validMovementPosition(d.isCrusher, d.acceptableSurfaces, to, from) === false) return 1 // bail out
 
     return 0 // keep going
   }
@@ -7219,50 +7342,16 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   static examineCellsCallback(pathfinder: Pathfinder, from: PathfindCell | null, to: PathfindCell | null, to_x: number, to_y: number, d: ExamineCellsStruct): number {
     if (pathfinder.m_isTunneling) return 1 // abort.
     if (from && to) {
-      if (!pathfinder.validMovementPosition(d.isCrusher, d.theLoco.getValidSurfaces(), to, from)) {
-        return 1
-      }
-      if (to.getLayer() === PathfindLayerEnum.LAYER_GROUND && !pathfinder.m_zoneManager.isPassable(to_x, to_y)) {
-        return 1
-      }
-      let onList = false
-      if (to.hasInfo()) {
-        if (to.getOpen() || to.getClosed()) {
-          // already on one of the lists
-          onList = true
-        }
-      }
-      if (to.getPinched()) {
+      const known = pathfinder.lookAtCell(to, to_x, to_y, from.getLayer(), d)
+      if (known & KNOWN_ENDS_LINE) {
+        if (from.getLayer() === to.getLayer()) to.m_block.m_onLine[to.m_index] = d.lineBase + LINE_BLOCKED
         return 1 // abort.
-      }
-      if (d.isHuman) {
-        // check if new cell is in logical map.	(computer can move off logical map)
-        if (to_x < pathfinder.m_logicalExtent.lo.x) return 1 // abort
-        if (to_y < pathfinder.m_logicalExtent.lo.y) return 1 // abort
-        if (to_x > pathfinder.m_logicalExtent.hi.x) return 1 // abort
-        if (to_y > pathfinder.m_logicalExtent.hi.y) return 1 // abort
-      }
-      const info = lineInfo
-      info.cell.x = to_x
-      info.cell.y = to_y
-      info.layer = from.getLayer()
-      info.centerInCell = d.centerInCell
-      info.radius = d.radius
-      info.considerTransient = false
-      info.acceptableSurfaces = d.theLoco.getValidSurfaces()
-      if (!pathfinder.checkForMovement(d.obj, info) || info.enemyFixed) {
-        return 1 //abort.
       }
 
       const newCostSoFar = from.getCostSoFar() + COST_ORTHOGONAL / 2
-      if (to.getType() === PathfindCell_CellType.CELL_CLIFF) {
-        return 1
-      }
-      if (info.allyFixedCount) {
-        return 1
-      }
-
-      if (!to.allocateInfo(info.cell)) {
+      lineCellCoord.x = to_x
+      lineCellCoord.y = to_y
+      if (!to.allocateInfo(lineCellCoord)) {
         // Out of cells for pathing...
         return 1
       }
@@ -7270,10 +7359,13 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       const costRemaining = to.costToGoal(d.goalCell)
       // check if this neighbor cell is already on the open (waiting to be tried)
       // or closed (already tried) lists
-      if (onList) {
+      if (to.getOpen() || to.getClosed()) {
         // already on one of the lists - if existing costSoFar is less,
         // the new cell is on a longer path, so skip it
-        if (to.getCostSoFar() <= newCostSoFar) return 0 // keep going.
+        if (to.getCostSoFar() <= newCostSoFar) {
+          pathfinder.noteCostOnLine(to, from.getLayer(), known, d)
+          return 0 // keep going.
+        }
       }
       to.setCostSoFar(newCostSoFar)
       // keep track of path we're building - point back to cell we moved here from
@@ -7288,6 +7380,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
 
       // insert to in open list such that open list is sorted, smallest total path cost first
       to.putOnSortedOpenList(pathfinder.m_openList)
+      pathfinder.noteCostOnLine(to, from.getLayer(), known, d)
     }
 
     return 0 // keep going
@@ -7979,6 +8072,12 @@ interface LinePassableStruct {
   centerInCell: boolean
   blocked: boolean
   allowPinched: boolean
+  // Not in the C++:
+  isCrusher: boolean
+  /** The last cell of the line around which nobody was, or none. The line goes on beside it, so that there only a new edge has to be looked at. */
+  hasEmpty: boolean
+  emptyX: number
+  emptyY: number
 }
 interface GroundPathPassableStruct {
   diameter: number
@@ -8009,7 +8108,7 @@ const lineStartCell = new ICoord2D()
 const lineEndCell = new ICoord2D()
 const tightenPathInfo = new TightenPathStruct()
 const linePassableMovement = new TCheckMovementInfo()
-const linePassableInfo: LinePassableStruct = { obj: null, acceptableSurfaces: 0, radius: 0, centerInCell: false, blocked: false, allowPinched: false }
+const linePassableInfo: LinePassableStruct = { obj: null, acceptableSurfaces: 0, radius: 0, centerInCell: false, blocked: false, allowPinched: false, isCrusher: false, hasEmpty: false, emptyX: 0, emptyY: 0 }
 const groundPathPassableInfo: GroundPathPassableStruct = { diameter: 0, crusher: false }
 const viewAttackBlockedInfo: ViewAttackBlockedStruct = { obj: null, victim: null, victimCell: null, skipCount: 0 }
 const updateNewCell = new ICoord2D()
