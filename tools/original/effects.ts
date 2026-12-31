@@ -87,7 +87,8 @@ const functionOf = (text: string, head: string): string => {
 const DRAWABLE = 'GeneralsMD/Code/GameEngine/Source/GameClient/Drawable.cpp'
 const drawable = read(reference, DRAWABLE)
 const sway = 'void Drawable::applyPhysicsXform(' // generals-ts: how a vehicle rocks and sways, not a frame later
-write(DRAWABLE, put(drawable, [functionOf(drawable, sway), modern(functionOf(read(original, 'GameEngine/Source/GameClient/Drawable.cpp'), sway))]))
+write(DRAWABLE, put(drawable, [functionOf(drawable, sway), modern(functionOf(read(original, 'GameEngine/Source/GameClient/Drawable.cpp'), sway))],
+  [/\tPhysicsXformInfo physicsXform;\n\tif \(calcPhysicsXform\(physicsXform\)\)\n\t\{[^]*?\n\t\}\n/g, ''])) // and not before it has been seen
 change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''])
 change('GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp',
   ['getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );', 'pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );\t\t// generals-ts: the place itself, as in the original'],
@@ -102,6 +103,8 @@ change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp',
   ['\t\t\tTheParticleSystemManager->DRAW();\n', ''])
 
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/BaseHeightMap.cpp', ['m_staticScorches->addScorch(location, radius, type);', 'm_scorches->addScorch(location, radius, type);\t\t// generals-ts: one list for the marks of the map and of the battle, as in the original'])
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DSnow.cpp', ['m_time += WW3D::Get_Logic_Frame_Time_Seconds();', 'm_time += WW3D::Get_Sync_Frame_Time() / 1000.0f;\t\t// generals-ts: snow falls only when time passes'])
+change('Core/GameEngine/Source/GameClient/Snow.cpp', [/^void SnowManager::updateIniSettings/gm, '// generals-ts: rand() of Visual C++\nstatic int windowsRand()\n{\n\tstatic unsigned int hold = 1;\n\thold = hold * 214013u + 2531011u;\n\treturn ( hold >> 16 ) & 0x7fff;\n}\n\nvoid SnowManager::updateIniSettings'], ['rand()%(boxDimensions)', 'windowsRand()%(boxDimensions)'])
 change('Core/GameEngineDevice/Include/W3DDevice/GameClient/W3DScorch.h', ['MAX_SCORCH_VERTEX = 32768', 'MAX_SCORCH_VERTEX = 8194'], ['MAX_SCORCH_INDEX = 65535', 'MAX_SCORCH_INDEX = 6 * 8194'])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp', ['\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n',
   '\tif (WW3D::Get_Sync_Frame_Time() && TheGameLogic->getFrame() > 0)\t\t// generals-ts: make sure some time actually elapsed, as in the original, whose first picture of a game is that of frame 1\n\t\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n'])
