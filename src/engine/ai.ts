@@ -18,7 +18,15 @@
 
 // Translated to TypeScript and changed: AI.cpp and AI.h.
 
-import { AICommandType, AIGroup, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AbleToAttackType, AttackPriorityInfo, BuildListInfo, CommandButton, CommandSourceType, Coord3D, DamageInfo, DistanceCalculationType, type FieldParse, FormationID, G, GuardMode, INI, INILoadType, IterOrderType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, MAX_AI_UPGRADES, MoodMatrixParameters, Object, ObjectID, ObjectStatusTypes, PartitionFilter, PartitionFilterAlive, PartitionFilterFreeOfFog, PartitionFilterInsignificantBuildings, PartitionFilterLineOfSight, PartitionFilterPossibleToAttack, PartitionFilterRejectBuildings, PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterRepulsor, PartitionFilterSameMapStatus, PartitionFilterStealthedAndUndetected, Path, Pathfinder, PolygonTrigger, REAL_TO_INT, type Ref, Relationship, ScienceType, Snapshot, SubsystemInterface, Team, Waypoint, WaypointID, WeaponSlotType, Xfer, XferMode, XferType, blank, ref, refTo } from './all.ts'
+import {
+  AICommandType, AIGroup, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD,
+  AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AbleToAttackType, AttackPriorityInfo, BuildListInfo, CommandButton, CommandSourceType, Coord3D, DamageInfo,
+  DistanceCalculationType, type FieldParse, FormationID, G, GuardMode, INI, INILoadType, IterOrderType, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, MAX_AI_UPGRADES,
+  MoodMatrixParameters, Object, ObjectID, ObjectStatusTypes, PartitionFilter, PartitionFilterAlive, PartitionFilterFreeOfFog, PartitionFilterInsignificantBuildings,
+  PartitionFilterLineOfSight, PartitionFilterPossibleToAttack, PartitionFilterRejectBuildings, PartitionFilterRejectByObjectStatus, PartitionFilterRelationship,
+  PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterRepulsor, PartitionFilterSameMapStatus, PartitionFilterStealthedAndUndetected, Path, Pathfinder,
+  PolygonTrigger, REAL_TO_INT, type Ref, Relationship, ScienceType, Snapshot, SubsystemInterface, Team, Waypoint, WaypointID, WeaponSlotType, Xfer, XferMode, XferType, ref, refTo,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -742,7 +750,7 @@ const TheAIFieldParseTable: FieldParse<TAiData>[] = [
 export class AICommandParms {
   m_cmd: AICommandType = 0 as AICommandType
   m_cmdSource: CommandSourceType = 0 as CommandSourceType
-  m_pos: Coord3D = blank(() => new Coord3D())
+  m_pos: Coord3D = new Coord3D()
   m_obj: Object | null = null
   m_otherObj: Object | null = null
   m_team: Team | null = null
@@ -750,7 +758,7 @@ export class AICommandParms {
   m_waypoint: Waypoint | null = null
   m_polygon: PolygonTrigger | null = null
   m_intValue: number = 0
-  m_damage: DamageInfo = blank(() => new DamageInfo())
+  m_damage: DamageInfo = new DamageInfo()
   m_commandButton: CommandButton | null = null
   m_path: Path | null = null
   constructor(cmd: AICommandType, cmdSource: CommandSourceType) {
@@ -762,7 +770,7 @@ export class AICommandParms {
 export class AICommandParmsStorage {
   m_cmd: AICommandType = 0 as AICommandType
   m_cmdSource: CommandSourceType = 0 as CommandSourceType
-  m_pos: Coord3D = blank(() => new Coord3D())
+  m_pos: Coord3D = new Coord3D()
   m_obj: ObjectID = 0 as ObjectID
   m_otherObj: ObjectID = 0 as ObjectID
   m_teamName: string = ''
@@ -770,7 +778,7 @@ export class AICommandParmsStorage {
   m_waypoint: Waypoint | null = null
   m_polygon: PolygonTrigger | null = null
   m_intValue: number = 0
-  m_damage: DamageInfo = blank(() => new DamageInfo())
+  m_damage: DamageInfo = new DamageInfo()
   m_commandButton: CommandButton | null = null
   m_path: Path | null = null
   store(parms: AICommandParms): void {

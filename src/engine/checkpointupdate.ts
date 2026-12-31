@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: CheckpointUpdate.cpp and CheckpointUpdate.h.
 
 import {
-  G, GameLogicRandomValue, GeometryInfo, GeometryType, INI, LOGICFRAMES_PER_SECOND, ModelConditionFlagType, StaticNameKey, UpdateModule, UpdateModuleData, UpdateSleepTime, blank, ref, refTo,
-  type FieldParse, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Thing, type Xfer,
+  G, GameLogicRandomValue, GeometryInfo, GeometryType, INI, LOGICFRAMES_PER_SECOND, ModelConditionFlagType, StaticNameKey, UpdateModule, UpdateModuleData, UpdateSleepTime, ref,
+  refTo, type FieldParse, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Thing, type Xfer,
 } from './all.ts'
 
 const fround = Math.fround
@@ -28,7 +28,7 @@ const fround = Math.fround
 const nk = new StaticNameKey('CheckpointUpdate')
 
 /** The geometry that checkForAlliesAndEnemies and update hand to the object, one after the other. */
-const geom = blank(() => new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0))
+const geom = new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0)
 
 export class CheckpointUpdateModuleData extends UpdateModuleData {
   m_enemyScanDelayTime: number = LOGICFRAMES_PER_SECOND

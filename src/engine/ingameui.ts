@@ -19,15 +19,16 @@
 // Translated to TypeScript and changed: InGameUI.h and InGameUI.cpp.
 
 import {
-  AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanSelectDrawable,
-  CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT,
-  type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText, GadgetGameMessage, GadgetStaticTextSetText, type GameFont,
-  GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage, GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType,
-  InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules, INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput,
-  LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_BUILD_PROGRESS, MAX_PLAYER_COUNT, MAX_SUBTITLE_LINES, type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus,
-  ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, ResetInGameChat,
-  RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate,
-  theTypeTable, type ThingTemplate, TimeOfDay, untranslated, UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType,
+  AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
+  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D,
+  Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
+  GadgetGameMessage, GadgetStaticTextSetText, type GameFont, GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage,
+  GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules,
+  INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_BUILD_PROGRESS, MAX_PLAYER_COUNT,
+  MAX_SUBTITLE_LINES, type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type Player, RadiusCursorType,
+  RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, RGBAColorInt, RGBColor, ScienceType,
+  SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable,
+  type ThingTemplate, TimeOfDay, UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType,
   WIN_STATUS_SEE_THRU, type WindowLayout, WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS,
 } from './all.ts'
 
@@ -305,7 +306,7 @@ export class WorldAnimationData {
   destroy(): void {}
 }
 
-export class InGameUI extends SubsystemInterface implements Snapshot {
+export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_superweaponHiddenByScript: boolean = false
   m_inputEnabled: boolean = true
   m_windowLayouts: WindowLayout[] = []
@@ -823,8 +824,6 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     G.TheControlBar!.reset()
 
     G.TheTacticalView!.setDefaultView(0, 0, 1)
-
-    ResetInGameChat()
 
     // stop any movie currently playing
     this.stopMovie()
@@ -2030,8 +2029,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     this.updateAndDrawWorldAnimations()
   }
 
-  /** Pure in the C++, as is createView: W3DInGameUI has them. */
-  override draw(): void { return untranslated('InGameUI::draw = 0') }
+  abstract override draw(): void
 
   /** This is called after the UI has been drawn. */
   postDraw(): void {
@@ -3383,7 +3381,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   decrementSelectCount(): void { --this.m_selectCount }
 
   /** Factory for Views. `dummy` is of the reference: true in a run without a screen, which gets a view that shows nothing. */
-  createView(dummy = false): View | null { return untranslated('InGameUI::createView = 0') }
+  abstract createView(dummy?: boolean): View | null
 
   evaluateSoloNexus(newlyAddedDrawable: Drawable | null = null): void {
     this.m_soloNexusSelectedDrawableID = DrawableID.INVALID_DRAWABLE_ID //failsafe...

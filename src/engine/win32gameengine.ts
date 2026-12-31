@@ -75,7 +75,6 @@ export class Win32GameEngine extends GameEngine {
   override createThingFactory(): ThingFactory { return new ThingFactory() }
   override createFunctionLexicon(): FunctionLexicon { return new W3DFunctionLexicon() }
   override createRadar(): Radar { return D3D8.Direct3DCreate8 ? new W3DRadar() : new RadarDummy() }
-  override createWebBrowser(): unknown { return null }
   override createParticleSystemManager(): ParticleSystemManager { return D3D8.Direct3DCreate8 ? new W3DParticleSystemManager() : new ParticleSystemManagerDummy() }
   override createAudioManager(): AudioManager { return MSS32.dll ? new MilesAudioManager() : new NullAudioManager() }
 }

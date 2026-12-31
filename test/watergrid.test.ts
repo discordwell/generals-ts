@@ -21,7 +21,7 @@ function wave(rounds: readonly number[]): number[] {
   const pacer = new FramePacer()
   pacer.takeLogicFrames = () => due
   Object.assign(G, {
-    TheWritableGlobalData: { m_gravity: -1 } as GlobalData, TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: visual, TheNetwork: null,
+    TheWritableGlobalData: { m_gravity: -1 } as GlobalData, TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: visual,
     TheGameClient: { UPDATE: () => visual.UPDATE() },
     TheGameLogic: { getFrame: () => frame, isGamePaused: () => false, UPDATE: () => { heights.push(mesh.height[0]!); frame++ } } as unknown as GameLogic,
   })

@@ -1,8 +1,10 @@
 // The worker in which the whole engine runs, logic and drawing, one frame after the other as in the original.
 
 import * as Engine from '../../engine/all.ts'
-import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
-  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry, setUnsignedIntInRegistry } from '../../engine/all.ts'
+import {
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
+  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry, setUnsignedIntInRegistry,
+} from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
 import { startDesktop } from '../desktop.ts'
@@ -30,8 +32,6 @@ export interface Start {
   words: string[]
   /** What tests ask for. */
   skirmish?: Skirmish
-  /** Goes on where a function is not translated yet, and names each once. */
-  pass?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
@@ -54,8 +54,7 @@ declare const DEVELOPMENT: boolean
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-const missing = new Set<string>()
-if (DEVELOPMENT) Object.assign(self, { Engine, times, missing })
+if (DEVELOPMENT) Object.assign(self, { Engine, times })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
@@ -84,15 +83,8 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, fast, held, ...more }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, ...more }: Start): Promise<void> {
   const began = performance.now()
-  if (pass) {
-    Missing.reached = name => {
-      if (!missing.has(name)) console.warn(`not translated yet: ${name}`)
-      missing.add(name)
-      return undefined
-    }
-  }
   await kept.open()
   XferDisk.files = kept
   ;({ width, height } = chosenResolution(kept, isGenerals) ?? { width, height })

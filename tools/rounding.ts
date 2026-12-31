@@ -10,7 +10,7 @@
  * First come the wrong roundings and conversions, then operations that are missing, added or in another order, and at last, with "beyond" in them, differences that
  * only show with large numbers. One of the first two kinds gives the exit code 1. A function that is written in another way than the C++ cannot be compared like this:
  * then its results have to be.
- * What a skeleton only says is not translated is counted and left out. The comparisons themselves, `<` for `<=` or `&&` for `||`, are not looked at.
+ * The comparisons themselves, `<` for `<=` or `&&` for `||`, are not looked at.
  * A function or constant that only one side names is looked into. One that both name is not: its own comparison shows what is wrong with it.
  */
 import { basename, relative } from 'node:path'
@@ -18,7 +18,7 @@ import ts from 'typescript'
 import { compare, last, type Report, type Result } from './rounding/compare.ts'
 import { Reference, type Cpp } from './rounding/cplusplus.ts'
 import { OPERATORS, type Names, type Step, type Type } from './rounding/steps.ts'
-import { functions, isUntranslated, names, steps, type Here } from './rounding/typescript.ts'
+import { functions, names, steps, type Here } from './rounding/typescript.ts'
 
 /** The names in a function of the C++ without those that it declares: a constant in there may stand outside of the function here. */
 const namesOf = (list: Step[]): Names => {
@@ -54,7 +54,6 @@ async function main(): Promise<number> {
   /** The calls of functions that give a float or a double in the C++, and what the functions here were compared with. One name must not stand for both. */
   const calls: { step: Step; name: string; gives: Type }[] = []
   const gives = new Map<string, Set<Type>>()
-  let untranslated = 0
 
   const reference = new Reference(folder)
   try {
@@ -80,10 +79,8 @@ async function main(): Promise<number> {
         for (const s of group[0]!.sources) units.push(await reference.read(s, macros))
         for (const { file, name, found } of group) {
           const used = new Set<Cpp>()
-          const translated = found.filter(f => !isUntranslated(f))
-          untranslated += found.length - translated.length
           // Those that carry the types of their parameters first: what is left is for the plain names.
-          for (const f of translated.sort((a, b) => b.name.length - a.name.length)) {
+          for (const f of found.sort((a, b) => b.name.length - a.name.length)) {
             const wanted = cppNames(f)
             const some = units.flatMap(unit => [...new Set([f.owner, ...wanted])].filter(Boolean).flatMap(n => unit.find(n)).filter(c =>
               wanted.includes(c.name) && c.constant === f.constant && (c.owner === f.owner || (!c.owner && (f.constant || c.params[0]?.type === f.owner)))).map(cpp => ({ unit, cpp })))
@@ -147,7 +144,6 @@ async function main(): Promise<number> {
   const inOrder = (a: Report, b: Report): number => a.at.localeCompare(b.at, 'en', { numeric: true })
   for (const list of [rounding, order, beyond]) for (const p of list.sort(inOrder)) console.log(`${p.at}  ${p.text}`)
   if (alone.length) console.log(`Not compared, for the C++ has none of that name: ${alone.join(', ')}`)
-  if (untranslated) console.log(`Not translated yet: ${untranslated} functions`)
   if (left.length) console.log(`In the C++ files of these names, but not found here: ${[...new Set(left)].join(', ')}`)
   console.log(`${compared} functions and constants with ${operations} operations compared: ${rounding.length} wrong roundings, ${order.length} operations missing or added, ${beyond.length} differences beyond the usual range`)
   return rounding.length || order.length ? 1 : 0

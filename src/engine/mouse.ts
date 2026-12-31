@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: Mouse.h and Mouse.cpp, with MouseDummy of the reference.
 
 import {
-  Clock, type DisplayString, type FieldParse, G, GameMakeColor, type GameMessage, GameMessage_Type, GameWindowMessage, ICoord2D, INI, INILoadType, IRegion2D, MOUSE_EVENT_NONE, MOUSE_LOST,
-  MOUSE_MOVE_ABSOLUTE, MOUSE_MOVE_RELATIVE, MOUSE_NONE, MOUSE_WHEEL_DELTA, MouseButtonState, Mouse_CursorININames, Mouse_MouseCursor, Mouse_NUM_MOUSE_EVENTS, Mouse_RedrawMode, REAL_TO_INT, RGBAColorInt,
-  type RGBColor, ScriptEngine_TFade, SubsystemInterface, compareNoCase, ref, theTypeTable, toInt,
+  Clock, type DisplayString, type FieldParse, G, GameMakeColor, GameMessage_Type, GameWindowMessage, ICoord2D, INI, INILoadType, IRegion2D, MOUSE_EVENT_NONE, MOUSE_LOST,
+  MOUSE_MOVE_ABSOLUTE, MOUSE_MOVE_RELATIVE, MOUSE_NONE, MOUSE_WHEEL_DELTA, MouseButtonState, Mouse_CursorININames, Mouse_MouseCursor, Mouse_NUM_MOUSE_EVENTS, Mouse_RedrawMode,
+  REAL_TO_INT, RGBAColorInt, type RGBColor, ScriptEngine_TFade, SubsystemInterface, compareNoCase, ref, theTypeTable, toInt,
 } from './all.ts'
 
 const fround = Math.fround

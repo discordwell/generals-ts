@@ -23,12 +23,12 @@
 
 import {
   BodyDamageType, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType, CachedFileInputStream, Coord2D, Coord3D, Cos, DamageInfo, DamageType, type DataChunkInfo, DataChunkInput,
-  DeathType, type Dict, DistanceCalculationType, type Drawable, G, GeometryType, GlobalData_MAX_WATER_GRID_SETTINGS, HUGE_DAMAGE_AMOUNT, ICoord2D, ICoord3D,
-  LAYER_Z_CLOSE_ENOUGH_F, LOGICFRAMES_PER_SECOND, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MapObject, Matrix3D, type Object, ObjectID, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI,
-  PathfindLayerEnum, Pathfinder_TightenPathInitMode_CalcCoordinates, Pathfinder_TightenPathInitMode_None, PlaneClass, Point_In_Triangle_2D, PolygonTrigger, REAL_TO_INT_FLOOR,
-  type Ref, Region2D, Region3D, ShroudStatusStoreRestore, Sin, Snapshot, Sqrt, SubsystemInterface, TerrainLogic_MAX_DYNAMIC_WATER, TheKey_waypointPathBiDirectional,
-  TheKey_waypointPathLabel1, TheKey_waypointPathLabel2, TheKey_waypointPathLabel3, type ThingTemplate, Untranslated, Vector3, WATER_GRID, WaterHandle, type WaypointID,
-  Waypoint_MAX_LINKS, type Xfer, XferMode, compareNoCase, mixin, ref, refTo, sqr, sum2, toInt,
+  DeathType, type Dict, DistanceCalculationType, type Drawable, G, GeometryType, GlobalData_MAX_WATER_GRID_SETTINGS, HUGE_DAMAGE_AMOUNT, ICoord2D, ICoord3D, LAYER_Z_CLOSE_ENOUGH_F,
+  LOGICFRAMES_PER_SECOND, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MapObject, Matrix3D, type Object, ObjectID, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PathfindLayerEnum,
+  Pathfinder_TightenPathInitMode_CalcCoordinates, Pathfinder_TightenPathInitMode_None, PlaneClass, Point_In_Triangle_2D, PolygonTrigger, REAL_TO_INT_FLOOR, type Ref, Region2D,
+  Region3D, ShroudStatusStoreRestore, Sin, Snapshot, Sqrt, SubsystemInterface, TerrainLogic_MAX_DYNAMIC_WATER, TheKey_waypointPathBiDirectional, TheKey_waypointPathLabel1,
+  TheKey_waypointPathLabel2, TheKey_waypointPathLabel3, type ThingTemplate, Vector3, WATER_GRID, WaterHandle, type WaypointID, Waypoint_MAX_LINKS, type Xfer, XferMode,
+  compareNoCase, mixin, ref, refTo, sqr, sum2, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -903,7 +903,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
       } catch (e) {
         // Eat the error - legacy files are not valid chunk format (and don't have waypoint info.)
         // A fault of the port is none of the C++'s errors.
-        if (e instanceof Untranslated || e instanceof TypeError || e instanceof RangeError) throw e
+        if (e instanceof TypeError || e instanceof RangeError) throw e
       }
     }
 

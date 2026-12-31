@@ -244,7 +244,7 @@ async function playAll(): Promise<void> {
 /** What a program that broke down said last. */
 function lastWords(log: string): string {
   const lines = readFileSync(log, 'latin1').split('\n').filter(l => l.trim())
-  const at = lines.findLastIndex(l => /^(\w*Error|Untranslated|.*Error:)/.test(l))
+  const at = lines.findLastIndex(l => /^(\w*Error|.*Error:)/.test(l))
   return (at === -1 ? lines.slice(-2) : lines.slice(at, at + 4)).map(l => l.trim().replace(/file:\/\/\S*\//, '')).join(' ').slice(0, 400)
 }
 

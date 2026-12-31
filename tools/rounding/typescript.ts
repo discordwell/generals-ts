@@ -50,14 +50,6 @@ export function functions(file: ts.SourceFile): Here[] {
   return out
 }
 
-/** Does a function only say that it is not translated, as in a skeleton? */
-export const isUntranslated = (f: Here): boolean => {
-  const last = f.body.at(-1)!
-  const statement = ts.isBlock(last) ? last.statements.at(-1) : undefined
-  const call = statement && (ts.isReturnStatement(statement) || ts.isExpressionStatement(statement)) ? statement.expression : undefined
-  return call !== undefined && ts.isCallExpression(call) && call.expression.getText() === 'untranslated'
-}
-
 /** `Math.PI` and the like are numbers and not names. */
 const constantOfMath = (n: ts.Node): number | null => {
   const value = ts.isPropertyAccessExpression(n) && n.expression.getText() === 'Math' ? (Math as unknown as Record<string, unknown>)[n.name.text] : null

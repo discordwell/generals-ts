@@ -18,7 +18,12 @@
 
 // Translated to TypeScript and changed: GameLogicDispatch.cpp.
 
-import { type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage, GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, MAX_SLOTS, type Mouse_MouseCursor, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, PlayerType, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType, type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin } from './all.ts'
+import {
+  type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
+  GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
+  NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ScienceType,
+  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin,
+} from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
 
@@ -118,8 +123,7 @@ export class GameLogic_Dispatch {
   closeWindows(this: GameLogic): void {
     HideDiplomacy()
     ResetDiplomacy()
-    HideInGameChat()
-    ResetInGameChat()
+    G.TheWindowManager!.winSetFocus(null) // from HideInGameChat
     G.TheControlBar!.hidePurchaseScience()
     G.TheControlBar!.hideSpecialPowerShortcut()
     HideQuitMenu()
@@ -1064,22 +1068,7 @@ export class GameLogic_Dispatch {
       }
 
       case GameMessage_Type.MSG_LOGIC_CRC: {
-        if (G.TheNetwork) {
-          let slotIndex = -1
-          for (let i = 0; i < MAX_SLOTS; ++i) {
-            if (thisPlayer.getPlayerType() === PlayerType.PLAYER_HUMAN && G.TheNetwork.getPlayerName(i) === thisPlayer.getPlayerDisplayName()) {
-              slotIndex = i
-              break
-            }
-          }
-
-          if (slotIndex < 0 || !G.TheNetwork.isPlayerConnected(slotIndex)) break
-
-          if (thisPlayer.isLocalPlayer()) this.m_shouldValidateCRCs = true
-
-          const newCRC = msg.getArgument(0)!.integer >>> 0
-          this.m_cachedCRCs.set(msg.getPlayerIndex(), newCRC)
-        } else if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) {
+        if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) {
           const newCRC = msg.getArgument(0)!.integer >>> 0
           G.TheRecorder.handleCRCMessage(newCRC, thisPlayer.getPlayerIndex(), msg.getArgument(1)!.boolean)
         }

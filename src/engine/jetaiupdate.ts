@@ -26,7 +26,7 @@ import {
   ObjectStatusTypes, PI, ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
   PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Path, PathfindLayerEnum,
   type Real, type Ref, RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, State, StateExitType, StateMachine, StateReturnType, StaticNameKey, SuccessState,
-  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, blank, ref, refTo, sqr, stdAngleDiff, toInt, RTS,
+  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, ref, refTo, sqr, stdAngleDiff, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1214,7 +1214,7 @@ const moduleNameKey = new StaticNameKey('JetAIUpdate')
 export class JetAIUpdate extends AIUpdateInterface {
   /** remember this, so that if our producer dies, we have a place to circle aimlessly */
   readonly m_producerLocation = new Coord3D()
-  readonly m_mostRecentCommand: AICommandParmsStorage = blank(() => new AICommandParmsStorage())
+  readonly m_mostRecentCommand: AICommandParmsStorage = new AICommandParmsStorage()
   /** Sound when afterburners on */
   readonly m_afterburnerSound = new AudioEventRTS()
   m_attackLocoExpireFrame: UnsignedInt = 0

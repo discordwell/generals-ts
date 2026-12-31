@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: Diplomacy.cpp and Diplomacy.h, and what GUICallbacks.h declares of Diplomacy.cpp.
 
 import {
-  AnimTypes, AnimateWindowManager, BuddyControlSystem, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetNumEntries, GadgetListBoxReset, GadgetRadioSetSelection,
-  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, InitBuddyControls, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, PopulateOldBuddyMessages,
-  type Ref, StaticNameKey, type WindowLayout, WindowMsgHandledType, updateBuddyInfo,
+  AnimTypes, AnimateWindowManager, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetNumEntries, GadgetListBoxReset, GadgetRadioSetSelection,
+  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, type Ref, StaticNameKey, type WindowLayout,
+  WindowMsgHandledType,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -137,8 +137,6 @@ export function ShowDiplomacy(immediate = true): void {
 
   if (G.TheInGameUI!.isQuitMenuVisible()) return
 
-  if (G.TheDisconnectMenu && G.TheDisconnectMenu.isScreenVisible()) return
-
   if (file.theWindow) {
     file.theWindow.winHide(false)
     file.theWindow.winEnable(true)
@@ -193,14 +191,6 @@ export function ShowDiplomacy(immediate = true): void {
   G.TheInGameUI!.registerWindowLayout(file.theLayout!)
   grabWindowPointers()
   PopulateInGameDiplomacyPopup()
-
-  if (G.TheGameSpyInfo && G.TheGameSpyInfo.getLocalProfileID() !== 0) {
-    file.radioButtonInGame!.winHide(false)
-    file.radioButtonBuddies!.winHide(false)
-    InitBuddyControls(1)
-    PopulateOldBuddyMessages()
-    updateBuddyInfo()
-  }
 }
 
 export function ResetDiplomacy(): void {
@@ -208,7 +198,6 @@ export function ResetDiplomacy(): void {
     G.TheInGameUI!.unregisterWindowLayout(file.theLayout)
     file.theLayout.destroyWindows()
     file.theLayout.destroy()
-    InitBuddyControls(-1)
   }
   file.theLayout = null
   file.theWindow = null
@@ -261,9 +250,6 @@ export function DiplomacyInput(window: GameWindow, msg: number, mData1: unknown,
 }
 
 export function DiplomacySystem(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
-  if (BuddyControlSystem(window, msg, mData1, mData2) === MSG_HANDLED) {
-    return MSG_HANDLED
-  }
   switch (msg) {
     case GadgetGameMessage.GGM_FOCUS_CHANGE:
       break
@@ -316,22 +302,13 @@ export function PopulateInGameDiplomacyPopup(): void {
   if (!TheGameInfo) return
 
   const { staticTextPlayer, staticTextSide, staticTextTeam, staticTextStatus, buttonMute, buttonUnMute } = file
-  const TheNetwork = G.TheNetwork
   const TheGameText = G.TheGameText!
 
   let rowNum = 0
   for (let slotNum = 0; slotNum < MAX_SLOTS; ++slotNum) {
     const slot = TheGameInfo.getConstSlot(slotNum)
     if (slot && slot.isOccupied()) {
-      let isInGame = false
-      // Note - for skirmish, TheNetwork == NULL.  jba.
-      if (TheNetwork && TheNetwork.isPlayerConnected(slotNum)) {
-        isInGame = true
-      } else if (TheNetwork === null && slot.isHuman()) {
-        // this is a skirmish game and it is the human player.
-        isInGame = true
-      }
-      if (slot.isAI()) isInGame = true
+      const isInGame = true // no player leaves a game without a network
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
       const isAlive = !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)
       const isObserver = player.isPlayerObserver()

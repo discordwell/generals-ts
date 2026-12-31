@@ -33,7 +33,6 @@ export class HeadlessGameEngine extends GameEngine {
   override createThingFactory(): ThingFactory { return new ThingFactory() }
   override createFunctionLexicon(): FunctionLexicon { return new W3DFunctionLexicon() }
   override createRadar(): Radar { return new RadarDummy() }
-  override createWebBrowser(): unknown { return null }
   override createParticleSystemManager(): ParticleSystemManager { return new ParticleSystemManagerDummy() }
   override createAudioManager(): AudioManager { return new NullAudioManager() }
 }

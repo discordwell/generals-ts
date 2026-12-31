@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DDisplayString.cpp and W3DDisplayString.h, with the reference's repairs: a text whose hot key stays the same is not built again for each picture, its hot key
 // is drawn in every picture, and a new clip region or a new shadow makes new quads.
 
-import { DisplayString, G, type GameFont, type IRegion2D, IRegion2D as Region, type Ref, Render2DSentenceClass, ref, translate_UnicodeString } from './all.ts'
+import { DisplayString, G, type GameFont, type IRegion2D, IRegion2D as Region, type Ref, Render2DSentenceClass, ref } from './all.ts'
 
 const hkX = ref(0)
 const hkY = ref(0)

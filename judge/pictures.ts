@@ -1,6 +1,6 @@
 // Holds our pictures against the reference's.
 //
-//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--pass] [--draws] [--browser chromium]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium]   takes from our page what the reference was asked for, and compares
 //   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
 //
 // REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
@@ -258,7 +258,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
 
 // ----------------------------------------------------------- the page
 
-export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'pass' | 'onMessage'> {
+export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'onMessage'> {
   game: string
   /** Whether client-draws.txt says who asks for the client's random numbers, as the reference's does. */
   named?: boolean
@@ -302,7 +302,6 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
       said = Date.now()
       console.log(where)
     }
-    if (options.pass) console.log('not translated yet:', (await game.missing()).join(', '))
   } finally {
     if (options.named) writeFileSync(join(out, 'client-draws.txt'), drawers.map(line => `${line}\n`).join(''))
     writeFileSync(join(out, 'settings.txt'), settings)
@@ -421,7 +420,7 @@ const said = new Set<string>()
 try {
   if (values.game) {
     await takePictures(reference, out, {
-      game: values.game, pass: values.pass, named: values.draws, browser: values.browser as NonNullable<GameOptions['browser']>,
+      game: values.game, named: values.draws, browser: values.browser as NonNullable<GameOptions['browser']>,
       onMessage(message) {
         if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
         said.add(message)

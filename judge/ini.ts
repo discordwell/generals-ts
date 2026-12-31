@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { INI, INIException, INIFile, MultiIniFieldParse, theTypeTable, type FieldParse, type INIFieldParseProc } from '../src/engine/ini.ts'
 import { GameClientRandomVariable } from '../src/engine/randomvalue.ts'
-import { Untranslated, type Ref } from '../src/engine/ref.ts'
+import type { Ref } from '../src/engine/ref.ts'
 import { INILoadType } from '../src/engine/enums.ts'
 import { G } from '../src/engine/globals.ts'
 import { standIn } from './stand-in.ts'
@@ -268,18 +268,7 @@ theTypeTable.Science = ini => ini.initFromINIMultiProc(wagon, p => { for (let i 
 theTypeTable.Rank = ini => ini.initFromINI(null, axleTable)
 theTypeTable.Road = ini => ini.initFromINI(wagon, null)
 let called = ''
-for (const [token] of blocks(eaINI)) {
-  if (own.includes(token)) continue
-  const parse = theTypeTable[token as keyof typeof theTypeTable]
-  theTypeTable[token as keyof typeof theTypeTable] = ini => {
-    try {
-      parse(ini)
-    } catch (e) {
-      if (!(e instanceof Untranslated)) throw e
-      called += e.message.replace('not translated yet: ', '')
-    }
-  }
-}
+for (const [token, parse] of others) theTypeTable[token] = () => void (called += parse)
 
 const find = (name: string): string | null => (name[0] === 'x' ? null : name)
 Object.assign(G, {

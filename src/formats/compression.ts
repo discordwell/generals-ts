@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: Compression.h and CompressionManager.cpp of the library Compression.
 
-import { Untranslated } from '../engine/ref.ts'
 import { REF_decode_bounded, REF_encode } from './refpack.ts'
 
 export const CompressionType = {
@@ -42,6 +41,7 @@ export const CompressionType = {
 export type CompressionType = (typeof CompressionType)[keyof typeof CompressionType]
 const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
 
+const notRefPack = (type: CompressionType): Error => new Error(`compression ${type} is not translated, since no file of the game has it`)
 const viewOf = (mem: Uint8Array): DataView => new DataView(mem.buffer, mem.byteOffset, mem.byteLength)
 
 /**
@@ -72,7 +72,7 @@ export class CompressionManager {
 
   static getMaxCompressedSize(uncompressedLen: number, compType: CompressionType): number {
     if (compType === COMPRESSION_NONE) return 0
-    if (compType !== COMPRESSION_REFPACK) throw new Untranslated('CompressionManager::getMaxCompressedSize')
+    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
     return uncompressedLen + 8 // guessing here
   }
 
@@ -86,7 +86,7 @@ export class CompressionManager {
   /** 0 on error, also when `destVoid` is too short: the C++ writes past its end then, since its guess of the size leaves no room for data that do not shrink. */
   static compressData(compType: CompressionType, srcVoid: Uint8Array, srcLen: number, destVoid: Uint8Array, destLen: number): number {
     if (destLen < 8 || compType === COMPRESSION_NONE) return 0
-    if (compType !== COMPRESSION_REFPACK) throw new Untranslated('CompressionManager::compressData')
+    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
 
     destLen -= 8
 
@@ -102,7 +102,7 @@ export class CompressionManager {
   static decompressData(srcVoid: Uint8Array, srcLen: number, destVoid: Uint8Array, destLen: number): number {
     const compType = CompressionManager.getCompressionType(srcVoid, srcLen)
     if (compType === COMPRESSION_NONE) return 0
-    if (compType !== COMPRESSION_REFPACK) throw new Untranslated('CompressionManager::decompressData')
+    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
     return REF_decode_bounded(destVoid, destLen, srcVoid.subarray(8), srcLen - 8)
   }
 }

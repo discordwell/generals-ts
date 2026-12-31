@@ -18,8 +18,18 @@
 
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
-import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
-import type { BaseHeightMapRenderObjClass, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, HeightMapRenderObjClass, W3DProjectedShadowManager, W3DShadowManager, W3DVolumetricShadowManager, WaterRenderObjClass } from './all.ts'
+import type {
+  AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar,
+  CrateSystem, CreditsManager, DamageFXStore, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon,
+  GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData,
+  GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator,
+  MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore,
+  ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator,
+  Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection,
+  TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore,
+  WeatherSetting,
+} from './all.ts'
+import type { BaseHeightMapRenderObjClass, HeightMapRenderObjClass, W3DProjectedShadowManager, W3DShadowManager, W3DVolumetricShadowManager, WaterRenderObjClass } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { FramePacer } from './framepacer.ts'
 import type { GameTextInterface } from './gametext.ts'
@@ -83,10 +93,8 @@ export const G = {
   TheInGameUI: null as InGameUI | null,
   TheControlBar: null as ControlBar | null,
   TheCredits: null as CreditsManager | null,
-  TheDisconnectMenu: null as DisconnectMenu | null,
   TheDisplayStringManager: null as DisplayStringManager | null,
   TheDrawGroupInfo: null as DrawGroupInfo | null,
-  TheEstablishConnectionsMenu: null as EstablishConnectionsMenu | null,
   TheEva: null as Eva | null,
   TheWindowManager: null as GameWindowManager | null,
   TheGameClient: null as GameClient | null,
@@ -134,15 +142,8 @@ export const G = {
   TheGameInfo: null as GameInfo | null,
   TheSkirmishGameInfo: null as SkirmishGameInfo | null,
   TheChallengeGameInfo: null as SkirmishGameInfo | null,
-  TheNetwork: null as NetworkInterface | null,
   TheFramePacer: null as FramePacer | null,
-  TheLAN: null as { GetMyGame(): GameInfo | null } | null,
-  TheGameSpyGame: null as GameInfo | null,
-  TheGameSpyInfo: null as GameSpyInfoInterface | null,
-  TheGameSpyPSMessageQueue: null as GameSpyPSMessageQueueInterface | null,
   /** The C++'s OVERRIDE<T>: here the first of the chain, and whoever reads it asks for getFinalOverride(). */
   TheWaterTransparency: null as WaterTransparencySetting | null,
   TheWeatherSetting: null as WeatherSetting | null,
-  /** Nobody ever makes it: the line that would is a comment in GameEngine::init. */
-  TheWebBrowser: null as WebBrowser | null,
 }

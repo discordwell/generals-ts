@@ -18,7 +18,18 @@
 
 // Translated to TypeScript and changed: ScriptEngine.cpp and ScriptEngine.h.
 
-import { ActionTemplate, AudioEventRTS, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER, ENEMY_OUTER_PERIMETER, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, File, File_access, G, GameClientRandomVariable, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INILoadType, INI_MAX_CHARS_PER_LINE, INNER_PERIMETER, type Int, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, MAX_KEYFRAMES, MAX_PLAYER_COUNT, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL, Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, ParticlePriorityNames, ParticleShaderTypeNames, ParticleSystem, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemTemplate, ParticleTypeNames, Player, PlayerType, PolygonTrigger, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, type Ref, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES, ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, WindMotionNames, Xfer, XferMode, XferType, asciiBytes, blank, format, ref, refTo, theTypeTable } from './all.ts'
+import {
+  ActionTemplate, AudioEventRTS, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER,
+  ENEMY_OUTER_PERIMETER, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, File, File_access, G, GameClientRandomVariable, GameDifficulty, GameLogicRandomValue,
+  GameMessage_Type, INI, INILoadType, INI_MAX_CHARS_PER_LINE, INNER_PERIMETER, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, MAX_KEYFRAMES, MAX_PLAYER_COUNT,
+  MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL, Parameter_GREATER,
+  Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, ParticlePriorityNames, ParticleShaderTypeNames, ParticleSystem,
+  ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemTemplate, ParticleTypeNames, Player, PlayerType, PolygonTrigger, REAL_TO_INT,
+  REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, type Ref, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES,
+  ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
+  TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, WindMotionNames, Xfer,
+  XferMode, XferType, asciiBytes, format, ref, refTo, theTypeTable,
+} from './all.ts'
 
 /** What Windows gives a program that loads a library: its functions by name. */
 export type HMODULE = { readonly [name: string]: ((...args: any[]) => any) | undefined }

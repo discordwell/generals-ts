@@ -23,11 +23,11 @@
 import {
   AIDebugOptions, BodyDamageType, Bridge, BridgeInfo, ClipLine2D, CommandSourceType, Coord2D, Coord3D, Cos, CrushSquishTestType, DamageInfo, DamageType, DeathType, DisabledType,
   DistanceCalculationType, G, GeometryType, HUGE_DAMAGE_AMOUNT, HUGE_DIST, ICoord2D, type Int, IRegion2D, KINDOFMASK_NONE, KindOfType, LAYER_Z_CLOSE_ENOUGH_F, LineInRegion,
-  Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAKE_KINDOF_MASK, MAX_WALL_PIECES, MemoryPool, type MemoryPoolObject, NO_SURFACES, Object, ObjectID, ObjectStatusTypes,
-  PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags, PathfindCell_CellType,
-  Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType, REAL_TO_INT,
-  REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, untranslated, Weapon, WWMath, Xfer, XferMode,
-  XferType, RTS,
+  Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAKE_KINDOF_MASK, MAX_WALL_PIECES, MemoryPool, type MemoryPoolObject, NO_SURFACES, Object, ObjectID,
+  ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
+  PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
+  PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
+  XferMode, XferType, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -8029,13 +8029,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_zoneManager.updateZonesForModify(map, this.m_layers, cellBounds, this.m_extent)
     }
   }
-  classifyUnitFootprint(obj: Object | null, insert: boolean, remove: boolean, update: boolean): void { return untranslated('Pathfinder::classifyUnitFootprint') }
   /** Convert world coordinate to array index */
   worldToGrid(pos: Coord3D | null, cellIndex: ICoord2D | null): void {
     cellIndex!.x = REAL_TO_INT(fround(pos!.x / PATHFIND_CELL_SIZE))
     cellIndex!.y = REAL_TO_INT(fround(pos!.y / PATHFIND_CELL_SIZE))
   }
-  evaluateCell(newCell: PathfindCell | null, parentCell: PathfindCell | null, locomotorSet: LocomotorSet, centerInCell: boolean, radius: number, obj: Object | null, attackDistance: number): boolean { return untranslated('Pathfinder::evaluateCell') }
   buildActualPath(obj: Object | null, acceptableSurfaces: number, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, blocked: boolean): Path | null {
     const path = Path.newInstance()
 

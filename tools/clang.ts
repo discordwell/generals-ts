@@ -64,12 +64,6 @@ export function overlay(name: string, folders: [string, string][], changed: Map<
   return file
 }
 
-/** What draws: WW3D2 and the device layer. Left out: the browser window of 2003, films of the screen, the level editor's and CD drives. */
-export const drawing = (code: string): string[] => unique([
-  ...readdirSync(join(code, 'Libraries/Source/WWVegas/WW3D2')).filter(f => f.endsWith('.h')).map(f => `WW3D2/${f}`),
-  ...readdirSync(join(code, 'GameEngineDevice/Include'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.h')),
-].filter(f => !/(dx8webbrowser|framgrab|W3DWebBrowser|W3DGranny|Win32CDManager|W3DAssetManagerExposed|Win32BIGFile|Win32LocalFile|MilesAudioManager|BinkVideoPlayer|Win32GameEngine)/i.test(f)))
-
 /** The release build of GameEngine.dsp. */
 export function electronicArts(name: string, code: string, changed?: Map<string, string>): Source {
   const include = join(code, 'GameEngine/Include')

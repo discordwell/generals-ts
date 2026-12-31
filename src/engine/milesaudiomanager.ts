@@ -20,8 +20,8 @@
 // Left out: what only debug builds have, and the mutex of the cache, since here everything runs in one thread.
 
 import {
-  AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, Coord3D, type File, File_access,
-  ICoord2D, MAX_HW_PROVIDERS, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, compare, ref,
+  AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, Coord3D, type File,
+  File_access, ICoord2D, MAX_HW_PROVIDERS, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
 } from './all.ts'
 import {
   DSSPEAKER_5POINT1, DSSPEAKER_7POINT1, DSSPEAKER_CONFIG, DSSPEAKER_DIRECTOUT, DSSPEAKER_HEADPHONE, DSSPEAKER_MONO, DSSPEAKER_QUAD, DSSPEAKER_STEREO, DSSPEAKER_SURROUND,

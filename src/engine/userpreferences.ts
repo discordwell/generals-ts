@@ -20,9 +20,7 @@
 //
 // The file comes from TheFileSystem and not from fopen().
 
-import {
-  File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim,
-} from './all.ts'
+import { File_access, G, GameDifficulty, MAX_HW_PROVIDERS, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim } from './all.ts'
 
 const fround = Math.fround
 

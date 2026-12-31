@@ -24,17 +24,17 @@
 import {
   AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, CastResultStruct, CloudMapTerrainTextureClass, CollisionMath, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN,
   D3DCOLORWRITEENABLE_RED, D3DRS_COLORWRITEENABLE, D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2,
-  DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FlatHeightMapRenderObjClass, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT,
-  IndexBufferClass_WriteLockClass, LightClass_LightType, LightMapTerrainTextureClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI,
-  PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D, RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SUCCEEDED, SceneClass_ON_FRAME_UPDATE, ScorchTextureClass,
-  ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType,
-  ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType, ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType,
-  ShaderClass_TexturingType, SurfaceClass, TerrainLOD, TextureClass, TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexBufferClass_WriteLockClass,
-  VertexMaterialClass, VertexMaterialClass_PresetType, W3DBibBuffer, W3DBridgeBuffer, W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath,
-  WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref,
-  type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type IRegion2D, type LightClass, type Object, type ObjectID, type RGBColor,
-  type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay, type W3DAssetManager, type W3DSnowManager, type W3DTerrainLogic,
-  type W3DTreeDrawModuleData, type Xfer,
+  DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FlatHeightMapRenderObjClass, G, HeightMapRenderObjClass,
+  INVALID_WATER_HEIGHT, IndexBufferClass_WriteLockClass, LightClass_LightType, LightMapTerrainTextureClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS,
+  MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D, RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST,
+  SUCCEEDED, SceneClass_ON_FRAME_UPDATE, ScorchTextureClass, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType,
+  ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType,
+  ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, TerrainLOD, TextureClass,
+  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass, VertexMaterialClass_PresetType, W3DBibBuffer, W3DBridgeBuffer,
+  W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath, WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round,
+  fast_float_floor, ref, type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type IRegion2D,
+  type LightClass, type Object, type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot,
+  type SphereClass, type TimeOfDay, type W3DAssetManager, type W3DSnowManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 

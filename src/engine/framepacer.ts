@@ -57,7 +57,7 @@ export class FramePacer {
     const filter = view.getViewFilterType()
     // Black and white leaves FT_NULL_FILTER behind when it has faded out.
     const isFiltered = filter !== FilterTypes.FT_VIEW_DEFAULT && filter !== FilterTypes.FT_NULL_FILTER
-    return !this.m_between || G.TheNetwork !== null || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() || G.TheScriptEngine!.isTimeFast() ||
+    return !this.m_between || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() || G.TheScriptEngine!.isTimeFast() ||
       G.TheDisplay!.isMoviePlaying() || isFiltered || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 

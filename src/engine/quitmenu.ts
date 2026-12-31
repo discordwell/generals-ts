@@ -21,7 +21,7 @@
 // Of the reference: a mission of the Generals Challenge that is begun anew gets its player back when the slot is gone, and destroyQuitMenu() tells TheInGameUI that the menu is no longer there.
 
 import {
-  G, GadgetButtonSetText, GadgetGameMessage, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, HideDiplomacy, HideInGameChat, InitRandom, MessageBoxYesNo, Mouse_MouseCursor,
+  G, GadgetButtonSetText, GadgetGameMessage, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, HideDiplomacy, InitRandom, MessageBoxYesNo, Mouse_MouseCursor,
   NameKeyType, QuitMessageBoxYesNo, RecorderModeType, SkirmishGameInfo, SlotState, type WindowLayout, type WindowMsgData, WindowMsgHandledType,
 } from './all.ts'
 
@@ -219,11 +219,6 @@ export function ToggleQuitMenu(): void {
 
   if (TheGameLogic.isIntroMoviePlaying() || TheGameLogic.isLoadingMap() || G.TheScriptEngine!.isGameEnding()) return
 
-  // BGC- If we are currently in the disconnect screen, don't let the quit menu come up.
-  if (G.TheDisconnectMenu !== null) {
-    if (G.TheDisconnectMenu.isScreenVisible() === true) return
-  }
-
   // BGC- this is kind of hackish, but its the safest way to do it I think.
   // Basically we're seeing if either the save/load window or the options window is up
   // and if one of them is, we quit out of them rather than toggle the quit menu.
@@ -315,7 +310,7 @@ export function ToggleQuitMenu(): void {
     if (file.quitConfirmationWindow) TheWindowManager.winDestroy(file.quitConfirmationWindow)
     file.quitConfirmationWindow = null
     HideDiplomacy()
-    HideInGameChat()
+    TheWindowManager.winSetFocus(null) // from HideInGameChat
     G.TheControlBar!.hidePurchaseScience()
     file.isVisible = true
   }

@@ -20,7 +20,6 @@
 //
 // Not taken from the reference: it takes the largest of several textures of the same name, and a .dds for a missing .tga and the other way round. Neither is about models.
 
-import { untranslated } from './all.ts'
 import {
   FileFactoryFile, File_access, File_seekMode, GetRegistryLanguage, MAP_PREVIEW_DIR_PATH, TEST_TGA_DIR_PATH, TEST_W3D_DIR_PATH, TGA_DIR_PATH, USER_TGA_DIR_PATH, USER_W3D_DIR_PATH, W3D_DIR_PATH,
   format, toLower,
@@ -116,12 +115,6 @@ export class GameFileClass implements FileClass {
     this.m_theFile?.close()
     this.m_theFile = null
   }
-
-  // Not translated yet.
-  Create(): number { return untranslated('GameFileClass::Create') }
-  Delete(): number { return untranslated('GameFileClass::Delete') }
-  Open_int(rights?: number): number { return untranslated('GameFileClass::Open(int)') }
-  Write(buffer: void | null, len: number): number { return untranslated('GameFileClass::Write') }
 }
 
 /** Where the library for 3D finds its files, as long as this object exists. */

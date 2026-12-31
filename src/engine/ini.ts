@@ -33,12 +33,12 @@ import {
   clearVeterancyLevelFlag, ConvertAccelerationInSecsToFrames, ConvertAngularVelocityInDegreesPerSecToRadsPerFrame, ConvertDurationFromMsecsToFrames, ConvertVelocityInSecsToFrames,
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
 } from './gamecommon.ts'
-import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './damage.ts'
+import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './deathtypeflags.ts'
 import type { AudioEventRTS, DynamicAudioEventRTS } from './audioeventrts.ts'
 import { INILoadType } from './enums.ts'
 import { G } from './globals.ts'
 import { GameClientRandomVariable } from './randomvalue.ts'
-import { ref, Untranslated, type Ref } from './ref.ts'
+import { ref, type Ref } from './ref.ts'
 
 const fround = Math.fround
 
@@ -164,80 +164,14 @@ export class MultiIniFieldParse {
 export type INIBlockParse = (ini: INI) => void
 export type BuildMultiIniFieldProc = (p: MultiIniFieldParse) => void
 
-const untranslated = (name: string): INIBlockParse => () => {
-  throw new Untranslated(name)
-}
 /**
  * This is the table of data types we can have in INI files. The file that translates a function enters it here, and whoever calls it takes it from here:
- * `theTypeTable.Terrain = parseTerrainDefinition`.
+ * `theTypeTable.Terrain = parseTerrainDefinition`. Not in it, so unknown: WebpageURL, for the browser window of 2003.
  */
-export const theTypeTable = {
-  AIData: untranslated('INI::parseAIDataDefinition'),
-  Animation: untranslated('INI::parseAnim2DDefinition'),
-  Armor: untranslated('INI::parseArmorDefinition'),
-  AudioEvent: untranslated('INI::parseAudioEventDefinition'),
-  AudioSettings: untranslated('INI::parseAudioSettingsDefinition'),
-  Bridge: untranslated('INI::parseTerrainBridgeDefinition'),
-  Campaign: untranslated('INI::parseCampaignDefinition'),
-  ChallengeGenerals: untranslated('INI::parseChallengeModeDefinition'),
-  CommandButton: untranslated('INI::parseCommandButtonDefinition'),
-  CommandMap: untranslated('INI::parseMetaMapDefinition'),
-  CommandSet: untranslated('INI::parseCommandSetDefinition'),
-  ControlBarScheme: untranslated('INI::parseControlBarSchemeDefinition'),
-  ControlBarResizer: untranslated('INI::parseControlBarResizerDefinition'),
-  CrateData: untranslated('INI::parseCrateTemplateDefinition'),
-  Credits: untranslated('INI::parseCredits'),
-  WindowTransition: untranslated('INI::parseWindowTransitions'),
-  DamageFX: untranslated('INI::parseDamageFXDefinition'),
-  DialogEvent: untranslated('INI::parseDialogDefinition'),
-  DrawGroupInfo: untranslated('INI::parseDrawGroupNumberDefinition'),
-  EvaEvent: untranslated('INI::parseEvaEvent'),
-  FXList: untranslated('INI::parseFXListDefinition'),
-  GameData: untranslated('INI::parseGameDataDefinition'),
-  InGameUI: untranslated('INI::parseInGameUIDefinition'),
-  Locomotor: untranslated('INI::parseLocomotorTemplateDefinition'),
-  Language: untranslated('INI::parseLanguageDefinition'),
-  MapCache: untranslated('INI::parseMapCacheDefinition'),
-  MapData: untranslated('INI::parseMapDataDefinition'),
-  MappedImage: untranslated('INI::parseMappedImageDefinition'),
-  MiscAudio: untranslated('INI::parseMiscAudio'),
-  Mouse: untranslated('INI::parseMouseDefinition'),
-  MouseCursor: untranslated('INI::parseMouseCursorDefinition'),
-  MultiplayerColor: untranslated('INI::parseMultiplayerColorDefinition'),
-  MultiplayerStartingMoneyChoice: untranslated('INI::parseMultiplayerStartingMoneyChoiceDefinition'),
-  OnlineChatColors: untranslated('INI::parseOnlineChatColorDefinition'),
-  MultiplayerSettings: untranslated('INI::parseMultiplayerSettingsDefinition'),
-  MusicTrack: untranslated('INI::parseMusicTrackDefinition'),
-  Object: untranslated('INI::parseObjectDefinition'),
-  ObjectCreationList: untranslated('INI::parseObjectCreationListDefinition'),
-  ObjectReskin: untranslated('INI::parseObjectReskinDefinition'),
-  ParticleSystem: untranslated('INI::parseParticleSystemDefinition'),
-  PlayerTemplate: untranslated('INI::parsePlayerTemplateDefinition'),
-  Road: untranslated('INI::parseTerrainRoadDefinition'),
-  Science: untranslated('INI::parseScienceDefinition'),
-  Rank: untranslated('INI::parseRankDefinition'),
-  SpecialPower: untranslated('INI::parseSpecialPowerDefinition'),
-  ShellMenuScheme: untranslated('INI::parseShellMenuSchemeDefinition'),
-  Terrain: untranslated('INI::parseTerrainDefinition'),
-  Upgrade: untranslated('INI::parseUpgradeDefinition'),
-  Video: untranslated('INI::parseVideoDefinition'),
-  WaterSet: untranslated('INI::parseWaterSettingDefinition'),
-  WaterTransparency: untranslated('INI::parseWaterTransparencyDefinition'),
-  Weather: untranslated('INI::parseWeatherDefinition'),
-  Weapon: untranslated('INI::parseWeaponTemplateDefinition'),
-  WebpageURL: untranslated('INI::parseWebpageURLDefinition'),
-  HeaderTemplate: untranslated('INI::parseHeaderTemplateDefinition'),
-  StaticGameLOD: untranslated('INI::parseStaticGameLODDefinition'),
-  DynamicGameLOD: untranslated('INI::parseDynamicGameLODDefinition'),
-  LODPreset: untranslated('INI::parseLODPreset'),
-  BenchProfile: untranslated('INI::parseBenchProfile'),
-  ReallyLowMHz: untranslated('parseReallyLowMHz'),
-  ScriptAction: untranslated('ScriptEngine::parseScriptAction'),
-  ScriptCondition: untranslated('ScriptEngine::parseScriptCondition'),
-}
+export const theTypeTable: Record<string, INIBlockParse> = {}
 
 function findBlockParse(token: string): INIBlockParse | null {
-  return Object.hasOwn(theTypeTable, token) ? theTypeTable[token as keyof typeof theTypeTable] : null
+  return Object.hasOwn(theTypeTable, token) ? theTypeTable[token]! : null
 }
 
 /** The line of the table for this field, or `null`. */

@@ -9,10 +9,9 @@
  * It also counts the enums and lists in what the preprocessor gives, so that none is lost.
  * --against lists what differs in GeneralsX, as it is built for Linux with RETAIL_COMPATIBLE_CRC 1, or in Generals.
  */
-import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { parseArgs, promisify } from 'node:util'
+import { parseArgs } from 'node:util'
 import { build, declarations, electronicArts, generalsX, including, LOOSE, run, type Node, type Place, type Source } from './clang.ts'
 
 /** Lists and enums that stand in a .cpp file. Everything in a header is taken anyway. */

@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: coltest.h. Only lines are cast. Moving boxes are left out, because nobody calls them.
 
-import type { AABoxClass } from './aabox.ts'
 import type { CastResultStruct } from './castres.ts'
 import { CollisionMath } from './colmath.ts'
 import { COLL_TYPE_0, CollisionMath_OverlapType } from './enums.ts'

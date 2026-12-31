@@ -19,8 +19,7 @@
 // Translated to TypeScript and changed: VictoryConditions.h and VictoryConditions.cpp.
 
 import {
-  AudioEventRTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SetInGameChatType,
-  SubsystemInterface, VictoryType,
+  AudioEventRTS, G, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SubsystemInterface, VictoryType,
 } from './all.ts'
 
 const { VICTORY_NOBUILDINGS, VICTORY_NOUNITS } = VictoryType
@@ -161,7 +160,6 @@ export class VictoryConditions extends VictoryConditionsInterface {
       if (this.hasSinglePlayerBeenDefeated(localPlayer)) {
         this.m_localPlayerDefeated = true // don't check again
         G.TheRadar!.forceOn(true)
-        SetInGameChatType(InGameChatType.INGAME_CHAT_EVERYONE) // can't chat to allies after death. Only to other observers.
       }
     }
   }

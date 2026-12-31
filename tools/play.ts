@@ -9,7 +9,6 @@
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
 //   --size 1024x768   of the picture
 //   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
-//   --pass            goes on where a function is not translated yet, and names those that were reached
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --words=-quickstart    words of the game's command line, with a space between them
@@ -42,7 +41,6 @@ type EngineType = typeof import('../src/engine/all.ts')
 /** What the worker of a served page has in its global object. */
 declare const Engine: EngineType
 declare const times: Times
-declare const missing: Set<string>
 
 export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'>> {
   browser?: 'chromium' | 'firefox' | 'webkit'
@@ -74,7 +72,6 @@ export interface Game {
   state(): Promise<string>
   windows(): Promise<WindowPlace[]>
   times(): Promise<string>
-  missing(): Promise<string[]>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T): Promise<T>
@@ -207,7 +204,6 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
     state: () => ask(describe),
     windows: () => ask(listWindows),
     times: () => ask(describeTimes),
-    missing: () => ask(() => [...missing]),
     shot: async file => void (await page.screenshot({ path: file })),
     async close() {
       await launched.close()
@@ -293,7 +289,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, fast: values.fast, pictures: Number(values.pictures), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, pictures: Number(values.pictures), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -306,7 +302,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await runStep(game, step, values.out)
       await game.check()
     }
-    if (values.pass) console.log('missing', await game.missing())
   } finally {
     console.log(await game.times().catch(() => 'the engine has stopped'))
     await game.close()

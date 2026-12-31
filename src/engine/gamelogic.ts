@@ -21,7 +21,20 @@
 // Left out: the settings of the floating point unit (setFPMode), since every float is rounded by hand; the copy protection of frame 1024, as in the reference;
 // GameSpy; Sleep, since JavaScript cannot wait; validateSleepyUpdate, which is empty in a release build; and inCRCGen, which only the CRC's log reads.
 
-import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString } from './all.ts'
+import {
+  AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList,
+  Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions,
+  G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch,
+  GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType,
+  LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID,
+  ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile,
+  RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen,
+  SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal,
+  TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
+  TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
+  TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
+  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString,
+} from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -410,10 +423,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_frame: number = 0
   /** Cache of previous CRC value */
   m_CRC: number = 0
-  /** CRCs we've seen this frame */
-  m_cachedCRCs: Map<number, number> = new Map()
-  /** Should we validate CRCs this frame? */
-  m_shouldValidateCRCs: boolean = false
   m_loadingMap: boolean = false
   m_loadingSave: boolean = false
   m_clearingGameData: boolean = false
@@ -453,10 +462,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Latches used to remember what to restore to after we unpause */
   m_inputEnabledMemory: boolean = true
   m_mouseVisibleMemory: boolean = true
-  m_progressComplete: boolean[] = new Array(MAX_SLOTS).fill(false)
-  m_progressCompleteTimeout: number[] = new Array(MAX_SLOTS).fill(0)
-  /** If we timeout someone we're waiting to load, set this flag to start the game */
-  m_forceGameStartByTimeOut: boolean = false
   /** Last frame objects moved into/outof trigger areas, or were created/destroyed. jba. */
   m_frameObjectsChangedTriggerAreas: number = 0
   /** the object TOC */
@@ -574,11 +579,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_gamePaused = false
     this.m_inputEnabledMemory = true
     this.m_mouseVisibleMemory = true
-    for (let i = 0; i < MAX_SLOTS; ++i) {
-      this.m_progressComplete[i] = false
-      this.m_progressCompleteTimeout[i] = 0
-    }
-    this.m_forceGameStartByTimeOut = false
 
     this.m_isScoringEnabled = true
     this.m_showBehindBuildingMarkers = true
@@ -614,11 +614,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     G.TheScriptEngine!.reset()
 
     this.m_CRC = 0
-    for (let i = 0; i < MAX_SLOTS; ++i) {
-      this.m_progressComplete[i] = false
-      this.m_progressCompleteTimeout[i] = 0
-    }
-    this.m_forceGameStartByTimeOut = false
 
     if (G.TheStatsCollector) {
       G.TheStatsCollector.destroy()
@@ -663,8 +658,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         return new MultiPlayerLoadScreen()
       case GAME_REPLAY:
         return new ShellGameLoadScreen()
-      case GAME_INTERNET:
-        return new GameSpyLoadScreen()
       case GAME_NONE:
       default:
         return null
@@ -735,14 +728,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // Fill in the game color and Factions before we do the Load Screen
     let game: GameInfo | null = null
     let localSlot = 0
-    if (G.TheNetwork) {
-      if (G.TheLAN) game = G.TheLAN.GetMyGame()
-      else game = G.TheGameSpyGame
-    } else {
-      if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
-      else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
-      else if (isChallengeCampaign) game = G.TheChallengeGameInfo
-    }
+    if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
+    else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
+    else if (isChallengeCampaign) game = G.TheChallengeGameInfo
     G.TheGameInfo = game
 
     // On a NEW game, we need to copy the superweapon restrictions from the game info to here
@@ -824,11 +812,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       for (let i = 0; i < MAX_SLOTS; ++i) {
         // Add a Side to TheSidesList
         const slot = game.getSlot(i)
-
-        if (!slot || !slot.isHuman()) {
-          this.m_progressComplete[i] = true
-          this.lastHeardFrom(i)
-        }
 
         if (!slot || !slot.isOccupied()) continue
 
@@ -1362,16 +1345,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     this.updateLoadProgress(LOAD_PROGRESS_END)
 
-    if (this.isInMultiplayerGame() && G.TheNetwork) {
-      G.TheNetwork.loadProgressComplete()
-      G.TheNetwork.liteupdate()
-    }
-
-    while (!this.isProgressComplete()) {
-      this.updateLoadProgress(101) // keep greater then 100
-      this.testTimeOut()
-    }
-
     // if we're in a load game, don't fade yet
     if (loadingSaveGame === false && G.TheTransitionHandler) {
       G.TheTransitionHandler.setGroup('FadeWholeScreen')
@@ -1549,30 +1522,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   /** Process the command list passed to the logic from the network */
   processCommandList(list: CommandList | null): void {
-    this.m_cachedCRCs.clear()
-    this.m_shouldValidateCRCs = false
-
     for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) this.logicMessageDispatcher(msg, null)
-
-    if (this.m_shouldValidateCRCs && !G.TheNetwork!.sawCRCMismatch()) {
-      let sawCRCMismatch = false
-      let numPlayers = 0
-      if (G.TheNetwork) {
-        for (let i = 0; i < MAX_SLOTS; ++i) if (G.TheNetwork.isPlayerConnected(i)) ++numPlayers
-
-        if (this.m_cachedCRCs.size < numPlayers) {
-          sawCRCMismatch = true
-        } else {
-          let validatorCRC: number | null = null
-          for (const validatedCRC of this.m_cachedCRCs.values()) {
-            if (validatorCRC === null) validatorCRC = validatedCRC
-            else if (validatorCRC !== validatedCRC) sawCRCMismatch = true
-          }
-        }
-      }
-
-      if (sawCRCMismatch) G.TheNetwork!.setSawCRCMismatch()
-    }
   }
 
   isIntroMoviePlaying(): boolean {
@@ -2139,57 +2089,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   processProgress(playerId: number, percentage: number): void {
     if (this.m_loadScreen) this.m_loadScreen.processProgress(playerId, percentage)
-    this.lastHeardFrom(playerId)
-  }
-
-  /**
-   * Whenever we get a progress complete packet for a Net Game,
-   * Set a flag that that player is ready
-   */
-  processProgressComplete(playerId: number): void {
-    if (playerId < 0 || playerId >= MAX_SLOTS) return
-    if (this.m_progressComplete[playerId] === true) return
-    this.m_progressComplete[playerId] = true
-    this.lastHeardFrom(playerId)
-  }
-
-  /// @TODO: Add check to account for timeouts
-  isProgressComplete(): boolean {
-    // If we're not in a network game, always return true
-    if (!this.isInMultiplayerGame() || !G.TheNetwork || this.m_forceGameStartByTimeOut) return true
-
-    // Only loop on the Number of players we got in here
-    for (let i = 0; i < MAX_SLOTS; ++i) if (!this.m_progressComplete[i]) return false
-    return true
-  }
-
-  lastHeardFrom(playerId: number): void {
-    if (playerId < 0 || playerId >= MAX_SLOTS) return
-    this.m_progressCompleteTimeout[playerId] = Clock.timeGetTime()
-  }
-
-  testTimeOut(): void {
-    // if everyone is loaded, lets just load the game like normal.
-    if (this.isProgressComplete()) return
-
-    const curTime = Clock.timeGetTime()
-    // Loop and test everyone in our game.
-    for (let i = 0; i < MAX_SLOTS; ++i) {
-      // If they've completed their progress, ignore them
-      if (this.m_progressComplete[i]) continue
-      if (this.m_progressCompleteTimeout[i]! + PROGRESS_COMPLETE_TIMEOUT > curTime) return
-    }
-    // if we made it this far, that means everyone has timed out.
-    this.m_forceGameStartByTimeOut = true
-  }
-
-  timeOutGameStart(): void {
-    this.m_forceGameStartByTimeOut = true
-  }
-
-  initTimeOutValues(): void {
-    if (!G.TheNetwork) return
-    for (let i = 0; i < G.TheNetwork.getNumPlayers(); ++i) this.m_progressCompleteTimeout[i] = Clock.timeGetTime()
   }
 
   /** returns the total number of objects in the world */

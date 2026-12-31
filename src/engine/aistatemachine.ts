@@ -18,7 +18,19 @@
 
 // Translated to TypeScript and changed: GameLogic/AIStateMachine.h and GameLogic/AI/AIStates.cpp.
 
-import { AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT, AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE, AIIdleState_AIIdleTargetingType, AIInternalMoveToState_MIN_REPATH_TIME, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType, AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D, Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G, GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint, WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, blank, ref, refTo, sqr } from './all.ts'
+import {
+  AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT,
+  AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE,
+  AIIdleState_AIIdleTargetingType, AIInternalMoveToState_MIN_REPATH_TIME, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType,
+  AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D,
+  Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G,
+  GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType,
+  LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction,
+  MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad,
+  PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType,
+  REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
+  WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -271,18 +283,18 @@ export class AIStateMachine extends StateMachine {
 }
 
 // The conditions of AttackStateMachine. They use the CONTINUE mode (not NEW) since we already have acquired the target.
-const objectConditionsNormal = blank(() => [
+const objectConditionsNormal = [
   new StateConditionInfo(outOfWeaponRangeObject, AttackStateMachine_StateType.CHASE_TARGET, null),
   new StateConditionInfo(wantToSquishTarget, AttackStateMachine_StateType.CHASE_TARGET, null),
   new StateConditionInfo(cannotPossiblyAttackObject, EXIT_MACHINE_WITH_FAILURE, AbleToAttackType.ATTACK_CONTINUED_TARGET),
-])
-const objectConditionsForced = blank(() => [
+]
+const objectConditionsForced = [
   new StateConditionInfo(outOfWeaponRangeObject, AttackStateMachine_StateType.CHASE_TARGET, null),
   new StateConditionInfo(cannotPossiblyAttackObject, EXIT_MACHINE_WITH_FAILURE, AbleToAttackType.ATTACK_CONTINUED_TARGET_FORCED),
   new StateConditionInfo(wantToSquishTarget, AttackStateMachine_StateType.CHASE_TARGET, null),
-])
-const positionConditions = blank(() => [new StateConditionInfo(outOfWeaponRangePosition, AttackStateMachine_StateType.CHASE_TARGET, null)])
-const portableStructureChaseConditions = blank(() => [new StateConditionInfo(inWeaponRangeObject, AttackStateMachine_StateType.AIM_AT_TARGET, null)])
+]
+const positionConditions = [new StateConditionInfo(outOfWeaponRangePosition, AttackStateMachine_StateType.CHASE_TARGET, null)]
+const portableStructureChaseConditions = [new StateConditionInfo(inWeaponRangeObject, AttackStateMachine_StateType.AIM_AT_TARGET, null)]
 
 export class AttackStateMachine extends StateMachine {
   constructor(owner: Object | null, att: AIAttackState | null, name: string, follow: boolean, attackingObject: boolean, forceAttacking: boolean) {

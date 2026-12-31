@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: WWMath/matrix4.h and matrix4.cpp.
 
 import { gm_tan } from './gamemath.ts'
-import { type Matrix3x3, ROWCOL } from './matrix3.ts'
+import { ROWCOL } from './matrix3.ts'
 import type { Matrix3D } from './matrix3d.ts'
 import type { Ref } from './ref.ts'
 import { Vector3 } from './vector3.ts'

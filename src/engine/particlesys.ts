@@ -22,11 +22,11 @@
 // ParticleSystemManagerDummy is the reference's: a game without a screen has the templates and never a system.
 
 import {
-  ACos, Coord2D, Coord3D, Cos, DEFAULT_VOLUME_PARTICLE_DEPTH, type DebugDisplayInterface, type Drawable, DrawableID, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, G, GameClientRandomValue,
-  GameClientRandomValueReal, GameClientRandomVariable, INI, INILoadType, INT_TO_REAL, MAX_KEYFRAMES, Matrix3D, OPTIMUM_VOLUME_PARTICLE_DEPTH, type Object, ObjectID, ObjectShroudStatus, PI, ParticlePriorityNames,
-  ParticlePriorityType, ParticleShaderTypeNames, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemInfo_ParticleShaderType,
-  ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, ParticleTypeNames, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RGBColor, type Ref, Sin, Snapshot, SubsystemInterface, TWO_PI, type TimeOfDay,
-  Vector3, WindMotionNames, type Xfer, XferMode, XferType, format, ref, refTo,
+  ACos, Coord2D, Coord3D, Cos, DEFAULT_VOLUME_PARTICLE_DEPTH, type Drawable, DrawableID, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, G,
+  GameClientRandomValue, GameClientRandomValueReal, GameClientRandomVariable, INI, INILoadType, INT_TO_REAL, MAX_KEYFRAMES, Matrix3D, OPTIMUM_VOLUME_PARTICLE_DEPTH, type Object,
+  ObjectID, ObjectShroudStatus, PI, ParticlePriorityNames, ParticlePriorityType, ParticleShaderTypeNames, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType,
+  ParticleSystemInfo_EmissionVolumeType, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, ParticleTypeNames, REAL_TO_INT,
+  REAL_TO_UNSIGNEDINT, RGBColor, type Ref, Sin, Snapshot, SubsystemInterface, TWO_PI, type TimeOfDay, Vector3, WindMotionNames, type Xfer, XferMode, XferType, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -2512,35 +2512,6 @@ export class ParticleSystemManagerDummy extends ParticleSystemManager {
   override doParticles(_rinfo: unknown): void {}
   override queueParticleRender(): void {}
   override xfer(_xfer: Xfer): void {}
-}
-
-/** Output particle system statistics to the screen */
-export function ParticleSystemDebugDisplay(dd: DebugDisplayInterface | null, _userData: unknown, _fp: unknown = null): void {
-  if (!dd) return
-
-  dd.setCursorPos(0, 0)
-  dd.setRightMargin(2)
-
-  dd.printf(format('Total Particles: %d\n', G.TheParticleSystemManager!.getParticleCount()))
-  dd.printf(format('Total Particles (On Screen): %d\n', G.TheParticleSystemManager!.getOnScreenParticleCount()))
-  dd.printf(format('Total Particle Systems: %d\n', G.TheParticleSystemManager!.getParticleSystemCount()))
-
-  const templateMap = new Map<string, number>()
-  const templateMapParticleCount = new Map<string, number>()
-
-  for (const it of G.TheParticleSystemManager!.getAllParticleSystems()) {
-    const templateName = it.getTemplate().getName()
-    templateMap.set(templateName, (templateMap.get(templateName) ?? 0) + 1)
-    templateMapParticleCount.set(templateName, (templateMapParticleCount.get(templateName) ?? 0) + it.getParticleCount())
-  }
-
-  // A std::map: in the order of the names
-  for (const templateName of [...templateMap.keys()].sort()) {
-    const instances = templateMap.get(templateName)!
-    dd.printf(format('  %s: %d instances', templateName, instances))
-    dd.printf(format('  (Avg per system %.2f)', fround(INT_TO_REAL(templateMapParticleCount.get(templateName)!) / fround(instances))))
-    dd.printf('\n')
-  }
 }
 
 function angleBetween(vecA: Coord2D, vecB: Coord2D): number {

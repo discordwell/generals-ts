@@ -27,7 +27,7 @@
 //   other struct writes it into such an array and reads it back when loading. The checksum goes by words of four bytes from the start of each piece, so four
 //   Bools in one piece are not four pieces of one Bool.
 
-import { XferMode, XferOptions, XferStatus } from './enums.ts'
+import { XferMode, XferOptions } from './enums.ts'
 import { G } from './globals.ts'
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'

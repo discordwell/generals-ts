@@ -23,7 +23,6 @@
 // and Get_Date_Time, which nothing needs; the copy of volume textures, which does nothing in the C++ either; Copy_CubeMap_Level_To_Surface, since
 // the reference draws no cube maps.
 
-import { Untranslated } from '../engine/ref.ts'
 
 export const WW3DFormat = {
   WW3D_FORMAT_UNKNOWN: 0,
@@ -283,7 +282,7 @@ export class DDSFileClass {
    * decodeDXT gives, and for DXT2, DXT3 and DXT4 it writes nothing. True if the block contained alpha.
    */
   Get_4x4_Block(dest: Uint8Array, dest_ptr: number, dest_pitch: number, dest_format: WW3DFormat, level: number, source_x: number, source_y: number): boolean {
-    if (dest_format !== WW3D_FORMAT_A8R8G8B8 && dest_format !== WW3D_FORMAT_X8R8G8B8) throw new Untranslated('BitmapHandlerClass::Write_B8G8R8A8')
+    if (dest_format !== WW3D_FORMAT_A8R8G8B8 && dest_format !== WW3D_FORMAT_X8R8G8B8) throw new Error(`no compressed picture becomes format ${dest_format}`)
     if (this.Format !== WW3D_FORMAT_DXT1 && this.Format !== WW3D_FORMAT_DXT5) return false
 
     const blocks_per_row = Math.max((this.Get_Width(level) + 3) >>> 2, 1)

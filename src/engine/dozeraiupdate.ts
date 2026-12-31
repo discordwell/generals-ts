@@ -20,7 +20,7 @@
 // The reference also remembers the task that a disabled dozer had, and resumes it when RETAIL_COMPATIBLE_CRC is 0. That is not here.
 
 import {
-  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, blank, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType,
+  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType,
   BuildAssistant_LocalLegalToBuildOptions, CanMakeType, CommandSourceType, CONSTRUCTION_COMPLETE, Coord2D, Coord3D, DisabledType, DistanceCalculationType, DozerBuildSubTask,
   DozerDockPoint, DozerTask, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, type FieldParse, FindPositionOptions, format, G, INI, INVALID_STATE_ID, KINDOFMASK_NONE,
   KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData,
@@ -771,11 +771,11 @@ export class DozerPrimaryStateMachine extends StateMachine {
   }
 }
 
-const idleConditions = blank(() => [
+const idleConditions = [
   new StateConditionInfo(DozerPrimaryStateMachine.isBuildMostImportant, DOZER_PRIMARY_BUILD, null),
   new StateConditionInfo(DozerPrimaryStateMachine.isRepairMostImportant, DOZER_PRIMARY_REPAIR, null),
   new StateConditionInfo(DozerPrimaryStateMachine.isFortifyMostImportant, DOZER_PRIMARY_FORTIFY, null),
-])
+]
 
 /**
  * This is no longer a leaf behavior.  Someone else needs to combine this

@@ -156,8 +156,6 @@ export class ControlBar_PopupDescription {
 
       if (G.TheInGameUI!.isQuitMenuVisible()) return
 
-      if (G.TheDisconnectMenu && G.TheDisconnectMenu.isScreenVisible()) return
-
       this.m_showBuildToolTipLayout = true
 
       this.populateBuildTooltipLayout(commandButton)

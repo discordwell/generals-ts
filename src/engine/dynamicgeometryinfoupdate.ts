@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: DynamicGeometryInfoUpdate.cpp and DynamicGeometryInfoUpdate.h.
 
 import {
-  GeometryInfo, GeometryType, INI, ModuleData, StaticNameKey, UpdateModule, UpdateSleepTime, XferType, blank, ref, refTo,
-  type DynamicGeometryInfoUpdate_DynamicGeometryDirection, type FieldParse, type Module, type MultiIniFieldParse, type NameKeyType, type Thing, type Xfer,
+  GeometryInfo, GeometryType, INI, ModuleData, StaticNameKey, UpdateModule, UpdateSleepTime, XferType, ref, refTo, type DynamicGeometryInfoUpdate_DynamicGeometryDirection,
+  type FieldParse, type Module, type MultiIniFieldParse, type NameKeyType, type Thing, type Xfer,
 } from './all.ts'
 
 const fround = Math.fround
@@ -28,7 +28,7 @@ const fround = Math.fround
 const nk = new StaticNameKey('DynamicGeometryInfoUpdate')
 
 /** Of update. The object copies it. */
-const newGeom = blank(() => new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0))
+const newGeom = new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0)
 
 /**
  * I will go from initial to final in transitionTime frames, smoothly.

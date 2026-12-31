@@ -28,11 +28,12 @@
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3, with films that keep their proportions there.
 
 import {
-  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
-  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, PATHFIND_CELL_SIZE_F, type RGBColor,
-  RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
-  type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
-  WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
+  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
+  DynamicGameLODLevel, File_access, G, GameMakeColor, ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D,
+  PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
+  SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
+  W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile, WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt,
+  translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -361,14 +362,6 @@ export class W3DDisplay extends Display {
     F.lastUpdateTime = time
   }
 
-  /** Draw current debug display */
-  drawCurrentDebugDisplay(): void {
-    if (this.m_debugDisplay && this.m_debugDisplayCallback) {
-      this.m_debugDisplay.reset()
-      this.m_debugDisplayCallback(this.m_debugDisplay, this.m_debugDisplayUserData)
-    }
-  }
-
   /**
    * Calculates an adequately speedy terrain Level Of Detail. Only for a player whose settings say AUTOMATIC. The C++ draws twenty pictures with each level, the best one first, and keeps the first one that
    * is fast enough. That says nothing where the graphics card works beside the program, and every machine of today keeps the best one.
@@ -544,11 +537,6 @@ export class W3DDisplay extends Display {
       displayString.draw(width, height, color, backColor)
 
       if (!G.TheFramePacer?.m_drawsBetween) this.m_cinematicTextFrames--
-    }
-
-    if (this.m_debugDisplayCallback) {
-      // draw the current debug display
-      this.drawCurrentDebugDisplay()
     }
 
     // render is all done!

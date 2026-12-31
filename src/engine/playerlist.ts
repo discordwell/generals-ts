@@ -94,7 +94,7 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
         setLocal = true
       }
 
-      if (!setLocal && !G.TheNetwork && d.getBool(TheKey_playerIsHuman.key())) {
+      if (!setLocal && d.getBool(TheKey_playerIsHuman.key())) {
         this.setLocalPlayer(p)
         setLocal = true
       }

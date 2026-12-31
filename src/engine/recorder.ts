@@ -177,7 +177,6 @@ export class RecorderClass extends SubsystemInterface {
   /** valid during playback only */
   m_currentReplayFilename: string = ''
   m_gameInfo: ReplayGameInfo = new ReplayGameInfo()
-  m_wasDesync: boolean = false
   m_doingAnalysis: boolean = false
   /** valid in replays: a recording resets it when it starts */
   m_originalGameMode: number = GAME_NONE
@@ -228,9 +227,6 @@ export class RecorderClass extends SubsystemInterface {
     writeAtOffset(this.m_file, framesOffset, writeInt, duration)
   }
 
-  /** after a crash, send replay/debug info to a central repository. Empty in a release build. */
-  cleanUpReplayFile(): void {}
-
   /**
    * The recorder will record by default since every game will be recorded.
    * Obviously a game that is being played back will not be recorded.
@@ -248,7 +244,6 @@ export class RecorderClass extends SubsystemInterface {
     if (G.TheWritableGlobalData!.m_pendingFile === '') this.m_gameInfo.setMap(G.TheWritableGlobalData!.m_mapName)
     else this.m_gameInfo.setMap(G.TheWritableGlobalData!.m_pendingFile)
     this.m_gameInfo.setSeed(GetGameLogicRandomSeed())
-    this.m_wasDesync = false
     this.m_doingAnalysis = false
   }
 
@@ -398,31 +393,14 @@ export class RecorderClass extends SubsystemInterface {
     // Write the slot list.
     let theSlotList: string
     let localIndex = -1
-    if (G.TheNetwork) {
-      if (G.TheLAN) {
-        const game = G.TheLAN.GetMyGame()!
-        theSlotList = GameInfoToAsciiString(game)
-
-        for (let i = 0; i < MAX_SLOTS; ++i) {
-          if (game.getLocalIP() === game.getSlot(i)!.getIP()) {
-            localIndex = i
-            break
-          }
-        }
-      } else {
-        theSlotList = GameInfoToAsciiString(G.TheGameSpyGame)
-        localIndex = G.TheGameSpyGame!.getLocalSlotNum()
-      }
+    if (G.TheSkirmishGameInfo) {
+      G.TheSkirmishGameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
+      theSlotList = GameInfoToAsciiString(G.TheSkirmishGameInfo)
+      localIndex = 0
     } else {
-      if (G.TheSkirmishGameInfo) {
-        G.TheSkirmishGameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
-        theSlotList = GameInfoToAsciiString(G.TheSkirmishGameInfo)
-        localIndex = 0
-      } else {
-        // single player. format the generic (empty) slotlist
-        this.m_gameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
-        theSlotList = GameInfoToAsciiString(this.m_gameInfo)
-      }
+      // single player. format the generic (empty) slotlist
+      this.m_gameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
+      theSlotList = GameInfoToAsciiString(this.m_gameInfo)
     }
     this.logGameStart(theSlotList)
 
@@ -446,10 +424,6 @@ export class RecorderClass extends SubsystemInterface {
   /** This will stop the current recording session and close the file. This should always be called at the end of every game. */
   stopRecording(): void {
     this.logGameEnd()
-    if (G.TheNetwork) {
-      if (this.m_wasDesync) this.cleanUpReplayFile()
-      this.m_wasDesync = false
-    }
     if (this.m_file !== null) {
       this.m_file.close()
       this.m_file = null
@@ -881,7 +855,7 @@ export class RecorderClass extends SubsystemInterface {
     }
     if (G.TheGameLogic!.getGameMode() === GAME_SINGLE_PLAYER) return false // single player isn't multiplayer.
     if (G.TheGameLogic!.getGameMode() === GAME_SHELL) return false // shell isn't multiplayer.
-    if (G.TheNetwork || G.TheSkirmishGameInfo) return true
+    if (G.TheSkirmishGameInfo) return true
 
     return false
   }

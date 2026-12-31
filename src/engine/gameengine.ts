@@ -20,7 +20,16 @@
 //
 // Left out: what belongs to Windows (timeBeginPeriod, the module of COM, TheSystemIsUnicode), TheCDManager, and TheGameResultsQueue, which reports finished games to GameSpy.
 
-import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
+import {
+  AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
+  DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
+  type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
+  INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
+  ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
+  SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
+  WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
+  parseCommandLine, toLower,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -63,9 +72,6 @@ export abstract class GameEngine extends SubsystemInterface {
 
     G.TheChallengeGameInfo?.destroy()
     G.TheChallengeGameInfo = null
-
-    G.TheNetwork?.destroy()
-    G.TheNetwork = null
 
     G.TheCommandList?.destroy()
     G.TheCommandList = null
@@ -226,9 +232,6 @@ export abstract class GameEngine extends SubsystemInterface {
     TheAudio.setOn(TheWritableGlobalData.m_audioOn && TheWritableGlobalData.m_sounds3DOn, AudioAffect.AudioAffect_Sound3D)
     TheAudio.setOn(TheWritableGlobalData.m_audioOn && TheWritableGlobalData.m_speechOn, AudioAffect.AudioAffect_Speech)
 
-    // We're not in a network game yet, so set the network singleton to NULL.
-    G.TheNetwork = null
-
     // for fingerprinting, we need to ensure the presence of these files
     let dirName = G.TheArchiveFileSystem!.getArchiveFilenameForFile(RTS.GENERALS ? 'generalsb.sec' : 'generalsbzh.sec')
     if (compareNoCase(dirName, RTS.GENERALS ? 'gensec.big' : 'genseczh.big') !== 0) this.m_quitting = true
@@ -288,15 +291,9 @@ export abstract class GameEngine extends SubsystemInterface {
     background.hide(false)
     background.bringForward()
     background.getFirstWindow()!.winClearStatus(WIN_STATUS_IMAGE)
-    let deleteNetwork = false
-    if (G.TheGameLogic!.isInMultiplayerGame()) deleteNetwork = true
 
     resetSubsystems()
 
-    if (deleteNetwork) {
-      G.TheNetwork?.destroy()
-      G.TheNetwork = null
-    }
     background.destroyWindows()
     background.destroy()
   }
@@ -334,8 +331,6 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheGameClient!.UPDATE()
     G.TheMessageStream!.propagateMessages()
 
-    if (G.TheNetwork !== null) G.TheNetwork.UPDATE()
-
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
       if (i > 0) {
@@ -343,42 +338,7 @@ export abstract class GameEngine extends SubsystemInterface {
         G.TheParticleSystemManager!.update()
         G.TheTerrainVisual!.UPDATE()
       }
-      if ((G.TheNetwork === null && !G.TheGameLogic!.isGamePaused()) || (G.TheNetwork && G.TheNetwork.isFrameDataReady())) G.TheGameLogic!.UPDATE()
-    }
-  }
-
-  /**
-   * The "main loop" of the game engine. It will not return until the game exits, so a browser cannot call it: it calls update() for each picture.
-   * With a limit of frames it needs a clock that goes.
-   */
-  execute(): void {
-    let prevTime = Clock.timeGetTime()
-
-    // pretty basic for now
-    while (!this.m_quitting) {
-      try {
-        // compute a frame
-        this.update()
-      } catch (e) {
-        if (!(e instanceof INIException)) {
-          // try to save info off
-          try {
-            if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_RECORD && G.TheRecorder.isMultiplayer()) G.TheRecorder.cleanUpReplayFile()
-          } catch {}
-        }
-        throw e
-      }
-
-      if (G.TheTacticalView!.getTimeMultiplier() <= 1 && !G.TheScriptEngine!.isTimeFast()) {
-        // always allow this cheatkey if we're in a replaygame.
-        if (!(G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())) {
-          // limit the framerate
-          let now = Clock.timeGetTime()
-          const limit = fround(fround(1000 / this.m_maxFPS) - 1) >>> 0
-          while (G.TheWritableGlobalData!.m_useFpsLimit && (now - prevTime) >>> 0 < limit) now = Clock.timeGetTime()
-          prevTime = now
-        }
-      }
+      if (!G.TheGameLogic!.isGamePaused()) G.TheGameLogic!.UPDATE()
     }
   }
 
@@ -417,14 +377,9 @@ export abstract class GameEngine extends SubsystemInterface {
   abstract createThingFactory(): ThingFactory
   abstract createFunctionLexicon(): FunctionLexicon
   abstract createRadar(): Radar
-  /** Factory for embedded browser. Nobody calls it. */
-  abstract createWebBrowser(): unknown
   abstract createParticleSystemManager(): ParticleSystemManager
   abstract createAudioManager(): AudioManager
 }
-
-/** WinMain.cpp: whoever runs the engine makes his own. */
-export function CreateGameEngine(): GameEngine { return untranslated('CreateGameEngine') }
 
 /**
  * Here's the scoop. We're going to traverse through all of the files in the Art\Textures folder

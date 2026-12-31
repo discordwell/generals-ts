@@ -19,19 +19,20 @@
 // Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of ControlBarCommand.cpp and INICommandButton.cpp the functions that say so.
 
 import {
-  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption, type CommandSourceType,
-  ContextParent, type ControlBar_Beacon, type ControlBar_Command, type ControlBar_CommandProcessing, type ControlBar_MultiSelect, type ControlBar_Observer, type ControlBar_OCLTimer,
-  type ControlBar_PopupDescription, type ControlBar_StructureInventory, type ControlBar_UnderConstruction, ControlBarContext, ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager,
-  ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike,
-  GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage,
-  GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET,
-  GAME_LAN, GameMakeColor, type GameWindow, type GameWindowTransitionsHandler, GUICommandType, ICoord2D, type Image, INI, INILoadType, IsInGameChatActive, KindOfType, LOGICFRAMES_PER_SECOND,
-  MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS,
-  MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, type Object, ObjectID, ObjectStatusTypes, Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT,
-  RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
+  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
+  type CommandSourceType, ContextParent, type ControlBar_Beacon, type ControlBar_Command, type ControlBar_CommandProcessing, type ControlBar_MultiSelect, type ControlBar_Observer,
+  type ControlBar_OCLTimer, type ControlBar_PopupDescription, type ControlBar_StructureInventory, type ControlBar_UnderConstruction, ControlBarContext,
+  ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus,
+  type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData,
+  GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage,
+  GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow,
+  type GameWindowTransitionsHandler, GUICommandType, ICoord2D, type Image, INI, INILoadType, KindOfType, LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET,
+  MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES,
+  NAMEKEY, type Object, ObjectID, ObjectStatusTypes, Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType,
+  ref, type Ref, refTo, Relationship, ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
   TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType,
-  WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout,
-  WindowVideoManager, type WinInstanceData, RTS,
+  WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES,
+  type WindowLayout, WindowVideoManager, type WinInstanceData, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1576,7 +1577,7 @@ export class ControlBar extends SubsystemInterface {
     // save a pointer for the currently selected drawable
     this.m_currentSelectedDrawable = draw
 
-    if (IsInGameChatActive() === false && G.TheGameLogic && !G.TheGameLogic.isInShellGame()) G.TheWindowManager!.winSetFocus(null)
+    if (G.TheGameLogic && !G.TheGameLogic.isInShellGame()) G.TheWindowManager!.winSetFocus(null)
 
     // hide/un-hide the appropriate windows for the context
     switch (context) {

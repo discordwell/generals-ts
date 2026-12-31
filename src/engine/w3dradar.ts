@@ -19,9 +19,10 @@
 // Translated to TypeScript and changed: W3DRadar.h and W3DRadar.cpp.
 
 import {
-  AudioEventRTS, BodyDamageType, CellShroudStatus, ClipLine2D, Coord3D, Cos, DX8Wrapper, G, GameGetColorComponents, GameMakeColor, ICoord2D, INT_TO_REAL, IRegion2D, Image, ImageStatus,
-  LOGICFRAMES_PER_SECOND, MIP_LEVELS_1, ObjectShroudStatus, ObjectStatusTypes, PI, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDBYTE, RGBColor, Radar, RadarEventType,
-  RadarObject, RadarPriorityType, Radar_MAX_RADAR_EVENTS, Region2D, Relationship, Sin, type SurfaceClass, TerrainLogic, TextureClass, TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, refTo, toInt,
+  AudioEventRTS, BodyDamageType, CellShroudStatus, ClipLine2D, Coord3D, Cos, DX8Wrapper, G, GameGetColorComponents, GameMakeColor, ICoord2D, INT_TO_REAL, IRegion2D, Image,
+  ImageStatus, LOGICFRAMES_PER_SECOND, MIP_LEVELS_1, ObjectShroudStatus, ObjectStatusTypes, PI, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDBYTE, RGBColor,
+  Radar, RadarEventType, RadarObject, RadarPriorityType, Radar_MAX_RADAR_EVENTS, Region2D, Relationship, Sin, type SurfaceClass, TerrainLogic, TextureClass,
+  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, toInt,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 

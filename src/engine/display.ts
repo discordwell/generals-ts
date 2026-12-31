@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: Display.h and Display.cpp.
 
 import {
-  type CellShroudStatus, Clock, type Coord3D, type DebugDisplayInterface, type DisplayString, type Display_DrawImageMode, G, type GameFont, type IRegion2D, type Image, type RGBColor, type Ref,
-  type StaticGameLODLevel, SubsystemInterface, type TimeOfDay, type VideoBuffer, type VideoStreamInterface, type View, ref, toInt, untranslated,
+  type CellShroudStatus, Clock, type Coord3D, type DisplayString, type Display_DrawImageMode, G, type GameFont, type IRegion2D, type Image, type RGBColor, type Ref,
+  type StaticGameLODLevel, SubsystemInterface, type TimeOfDay, type VideoBuffer, type VideoStreamInterface, type View, ref, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -42,9 +42,6 @@ export abstract class Display extends SubsystemInterface {
   m_videoBuffer: VideoBuffer | null = null
   m_videoStream: VideoStreamInterface | null = null
   m_currentlyPlayingMovie: string = ''
-  m_debugDisplay: DebugDisplayInterface | null = null
-  m_debugDisplayCallback: ((...args: any[]) => any) | null = null
-  m_debugDisplayUserData: unknown = null
   m_letterBoxFadeLevel: number = 0
   m_letterBoxEnabled: boolean = false
   m_letterBoxFadeStartTime: number = 0
@@ -245,11 +242,6 @@ export abstract class Display extends SubsystemInterface {
     this.m_movieHoldTime = -1
   }
   isMoviePlaying(): boolean { return this.m_videoStream !== null && this.m_videoBuffer !== null }
-  setDebugDisplayCallback(callback: ((...args: any[]) => any) | null, userData: unknown = null): void {
-    this.m_debugDisplayCallback = callback
-    this.m_debugDisplayUserData = userData
-  }
-  getDebugDisplayCallback(): ((...args: any[]) => any) | null { return this.m_debugDisplayCallback }
   abstract setShroudLevel(x: number, y: number, setting: CellShroudStatus): void
   abstract clearShroud(): void
   abstract setBorderShroudLevel(level: number): void
@@ -283,5 +275,3 @@ export class _DisplaySettings {
   bitDepth: number = 0
   windowed: boolean = false
 }
-
-export function StatDebugDisplay(dd: DebugDisplayInterface | null, arg1: void | null, fp?: unknown): void { return untranslated('StatDebugDisplay') }

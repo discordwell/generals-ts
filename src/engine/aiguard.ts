@@ -20,11 +20,11 @@
 
 import {
   AI, AIAttackState, AIEnterState, AIInternalMoveToState, AIPickUpCrateState, AI_GUARD_ATTACK_AGGRESSOR, AI_GUARD_GET_CRATE, AI_GUARD_IDLE, AI_GUARD_INNER, AI_GUARD_OUTER,
-  AI_GUARD_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface, CanAttackResult,
-  CommandSourceType, Coord3D, DistanceCalculationType, ExitConditions_ExitConditionsEnum, G, GameLogicRandomValue, GuardMode, type Object, ObjectID, PATHFIND_CELL_SIZE_F,
-  type PartitionFilter, PartitionFilterIsFlying, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack,
+  AI_GUARD_RETURN, AI_VISIONFACTOR_GUARDINNER, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AbleToAttackType, AttackExitConditionsInterface, CanAttackResult, CommandSourceType,
+  Coord3D, DistanceCalculationType, ExitConditions_ExitConditionsEnum, G, GameLogicRandomValue, GuardMode, type Object, ObjectID, PATHFIND_CELL_SIZE_F, type PartitionFilter,
+  PartitionFilterIsFlying, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type PolygonTrigger, Relationship, STATE_SLEEP, State,
-  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, blank, ref, refTo, sqr, RTS,
+  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -61,7 +61,7 @@ function hasAttackedMeAndICanReturnFire(thisState: State, userData: unknown): bo
   return result === CanAttackResult.ATTACKRESULT_POSSIBLE || result === CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING
 }
 
-const attackAggressors = blank(() => [new StateConditionInfo(hasAttackedMeAndICanReturnFire, AI_GUARD_ATTACK_AGGRESSOR, null)])
+const attackAggressors = [new StateConditionInfo(hasAttackedMeAndICanReturnFire, AI_GUARD_ATTACK_AGGRESSOR, null)]
 
 const deltaAggressor = new Coord3D()
 const deltaAggr = new Coord3D()
