@@ -150,9 +150,10 @@ export class SupplyCenterProductionExitUpdate extends UpdateModule implements Ex
         // Only grant temporary stealth to the default stealth update. It's
         // possible that another type of stealth was granted... like the
         // GPS scrambler. We want that to take precedence.
-        if (this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
-          if (stealth!.isTemporaryGrant() || !newObj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH)) {
-            stealth!.receiveGrant(true, md.m_grantTemporaryStealthFrames)
+        // That stealth is asked for is a repair: a thing that a map lets be built here need not have one.
+        if (stealth && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
+          if (stealth.isTemporaryGrant() || !newObj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH)) {
+            stealth.receiveGrant(true, md.m_grantTemporaryStealthFrames)
           }
         }
       }

@@ -1,5 +1,5 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { G, Object as GameObject, refTo, Snapshot, StealthUpdate, StructureToppleUpdate, type Xfer } from '../src/engine/all.ts'
+import { G, Object as GameObject, refTo, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
 import { XferJudge } from './dump.ts'
 import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
 
@@ -43,7 +43,13 @@ export class XferNetwork extends XferJudge {
   private readonly shared = new SharedScripts()
   protected override scripts(): [string, Snapshot | null][] { return [['SharedScripts', this.shared]] }
   override xferSnapshot(snapshot: Snapshot | null): void {
-    if (snapshot instanceof GameObject) withoutLooks(snapshot, () => super.xferSnapshot(snapshot))
+    if (snapshot instanceof TeamFactory) {
+      // They lie in the order in which their names got numbers, and a machine that has played other games before has given them in another order. Nothing but a saved game sees it.
+      const kept = snapshot.m_prototypes
+      snapshot.m_prototypes = new Map([...kept].sort(([, a], [, b]) => a.getID() - b.getID()))
+      super.xferSnapshot(snapshot)
+      snapshot.m_prototypes = kept
+    } else if (snapshot instanceof GameObject) withoutLooks(snapshot, () => super.xferSnapshot(snapshot))
     else super.xferSnapshot(snapshot)
   }
 }

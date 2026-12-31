@@ -1491,7 +1491,17 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Process the command list passed to the logic from the network */
   processCommandList(list: CommandList | null): void {
     const isNetwork = isNetworkGame()
-    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) if (!isNetwork || isOrderHarmless(msg)) this.logicMessageDispatcher(msg, null)
+    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) {
+      if (!isNetwork || msg.getType() < GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES) this.logicMessageDispatcher(msg, null)
+      else if (isOrderHarmless(msg)) {
+        // One player's order must not end the game of all others. It breaks off at the same place for everybody.
+        try {
+          this.logicMessageDispatcher(msg, null)
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    }
   }
 
   isIntroMoviePlaying(): boolean {

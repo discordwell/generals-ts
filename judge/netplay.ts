@@ -33,6 +33,8 @@ interface Seat {
   client?: number
   /** The least detail, a slow machine and no sound. */
   isPoor?: boolean
+  /** Has played a skirmish before, and the engine goes on from there. */
+  isSecond?: boolean
   /** Plays the recording of this seat, and no stream. */
   recording?: string
 }
@@ -119,21 +121,27 @@ function gameOf(settings: string): SkirmishGameInfo {
   return info
 }
 
+/** The next frame, as GameEngine.update runs it. False when the line has no more. */
+function step(hands: Hands | null): boolean {
+  const logic = G.TheGameLogic!
+  if (!logic.m_isWaitingForOthers) {
+    if (hands && logic.isInGame() && G.TheNetwork!.isInGame()) hands.round()
+    else G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    G.TheNetwork!.UPDATE()
+    if (!G.TheNetwork!.isFrameDataReady()) return false
+  }
+  logic.UPDATE()
+  return true
+}
+
 /** Plays until the last frame. `speak` comes behind each frame. */
 function play(settings: string, line: OwnLine, dump: XferJudge, speak: () => void, hands: Hands | null): void {
   const info = gameOf(settings)
   startNetworkGame(info, line.slot, line)
   const logic = G.TheGameLogic!
   while (logic.getFrame() < last || !logic.isInGame()) {
-    if (!logic.m_isWaitingForOthers) {
-      if (hands && logic.isInGame() && G.TheNetwork!.isInGame()) hands.round()
-      else G.TheGameClient!.updateHeadless()
-      G.TheMessageStream!.propagateMessages()
-      G.TheNetwork!.UPDATE()
-      if (!G.TheNetwork!.isFrameDataReady()) break
-    }
-    logic.UPDATE()
-    if (!G.TheNetwork) break
+    if (!step(hands) || !G.TheNetwork) break
     if (logic.getFrame() === 0 || !G.TheNetwork.isInGame()) continue
     dump.frame()
     speak()
@@ -305,12 +313,21 @@ function playRecording(name: string, dump: XferJudge): void {
 
 /** A child of this program: one engine. The first one makes the stream. */
 function sit(seat: Seat): void {
+  // An order that breaks off is a fault, though the game goes on.
+  console.error = error => { throw new Error('FAILED in an order', { cause: error }) }
   startEngine()
   if (seat.isPoor) {
     Object.assign(G.TheWritableGlobalData!, { m_useTrees: false, m_useShadowVolumes: false, m_useDrawModuleLOD: true })
     G.TheGameLODManager!.m_currentStaticLOD = StaticGameLODLevel.STATIC_GAME_LOD_LOW
     Object.assign(G.TheGameLODManager!, { m_slowDeathScale: 0.5, m_dynamicDebrisSkipMask: 1 })
     G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
+  }
+  if (seat.isSecond) {
+    const slots = 'HA,0,0,TT,0,-1,0,-1,1:CH,1,-1,1,-1:X:X:X:X:X:X', draws = RandomValue.TheJudgeLogicDraws
+    startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(/S=[^=]*$/, `S=${slots}:;`)), 0, new OwnLine(0, null))
+    while (G.TheGameLogic!.getFrame() < 1500 || !G.TheGameLogic!.isInGame()) step(null)
+    G.TheGameLogic!.clearGameData(false)
+    RandomValue.TheJudgeLogicDraws = draws
   }
   if (seat.recording) {
     const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
@@ -380,7 +397,7 @@ else {
   }
   await sitDown({ name: 'maker', slot: 0 })
   if (process.exitCode) process.exit()
-  const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 },
+  const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 }, { name: 'second', slot: 0, isSecond: true },
     { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }]
   const waiting = seats.slice()
   await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let seat; (seat = waiting.shift());) await sitDown(seat) }))
