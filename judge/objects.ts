@@ -1,12 +1,12 @@
 // Every object of the game in each of its states, ours against the reference's picture, by numbers.
 //
-//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--without TEXT] [--all]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
+//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--without TEXT] [--all] [--act move,0.3]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
 //   node judge/objects.ts compare REFERENCE OURS [--worst 40]  writes a line for each cell into OURS/scores.txt, the worst first, and their pictures into OURS/cells
 //   node judge/objects.ts sum FILE...                                           how many cells lie below which difference, from several scores.txt
 //
 // TEMPLATES is what the order "templates" of the reference wrote. The orders place the objects in a grid on a flat place of a map that is empty for SIZE around X,Y, the same in both programs
 // (judge/pictures-objects.ts), and take a picture soon after that and one later, when what opens has opened. --sky is 0 by day, 1 at night, 2 with snow, 3 for both. States that show the same models with the same movements are taken once, also from different templates;
-// --all takes each. --only and --without choose templates by a pattern. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
+// --all takes each. --act lets every template live once and do something, one of the words of the order "all" with a number, for move and attack in widths of a cell; then there are three moments. --only and --without choose templates by a pattern. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
 //
 // The difference of a point is the smallest one to the nine points around it in the other picture, so that edges which stand half a point apart count nothing. Only points count in which one of the two pictures differs from
 // the empty place: "mean" is their mean difference, 0 to 255, "bad" the share of them that differ by more than 24, "covers" their number, for the reference and for ours.
@@ -26,7 +26,7 @@ const SIZES = [30, 50, 80, 130, 200, 310, 600]
 const PICTURES_A_RUN = 24
 
 interface State { flags: string[], look: string, extent: number }
-interface Template { name: string, isDrawn: boolean, isFlying: boolean, look: string, states: State[][] }
+interface Template { name: string, isDrawn: boolean, isFlying: boolean, isUnit: boolean, isFixed: boolean, look: string, states: State[][] }
 
 function readTemplates(file: string): Template[] {
   const templates: Template[] = []
@@ -46,7 +46,8 @@ function readTemplates(file: string): Template[] {
       // What draws without a model of its own list of states: trees, ropes, lasers.
       const isDrawn = modules!.split(',').some(module => module !== '-' && /Tree|Rope|Laser|Stream|Tracer|Debris/.test(module))
       size = isDrawn ? Math.max(25, 3.2 * Number(major), 3.2 * Number(minor), 1.7 * Number(height)) : 25
-      templates.push({ name: name!, isDrawn, isFlying: /(^|,)PROJECTILE(,|$)/.test(kinds!), look: [isDrawn ? name : '', factor, shadow, modules].join(' '), states: [[], [], [], []] })
+      const is = (kind: RegExp): boolean => kinds!.split(',').some(name => new RegExp(`^(${kind.source})$`).test(name))
+      templates.push({ name: name!, isDrawn, isFlying: is(/PROJECTILE/), isUnit: is(/VEHICLE|INFANTRY|AIRCRAFT|HUGE_VEHICLE|DRONE/), isFixed: is(/PROP|OPTIMIZED_TREE/), look: [isDrawn ? name : '', factor, shadow, modules].join(' '), states: [[], [], [], []] })
     } else if (what === 'I') {
       const [module, state, ...look] = words
       infos.set(`${module} ${state}`, look.join(' '))
@@ -72,14 +73,21 @@ function wordsOf(flags: string[]): string {
 
 interface Place { map: string, x: number, y: number, size: number }
 
-function plan(templates: Template[], out: string, place: Place, sky: number, only: string, without: string, isAll: boolean): void {
+function plan(templates: Template[], out: string, place: Place, sky: number, only: string, without: string, isAll: boolean, act: string): void {
   const seen = new Set<string>()
   // At night and with snow: once each template as it is, and beyond that only what is not to be seen by day.
   if (sky !== 0 && !isAll) for (const { look, states } of templates) for (const state of states[0]!) seen.add(`${look} ${state.look}`)
   const bySize = new Map<number, string[]>()
-  for (const { name, isFlying, look, states } of templates) {
+  const [deed, reach] = act.split(',')
+  for (const { name, isFlying, isUnit, isFixed, look, states } of templates) {
     if ((only !== '' && !new RegExp(only).test(name)) || (without !== '' && new RegExp(without).test(name))) continue
+    if (deed !== '' && (isFixed || ((deed === 'move' || deed === 'attack') && !isUnit))) continue
     states[sky]!.forEach((state, at) => {
+      if (deed !== '') {
+        const size = SIZES.find(size => size >= 1.5 * state.extent) ?? SIZES.at(-1)!
+        if (at === 0) bySize.set(size, [...(bySize.get(size) ?? []), `${name} free`])
+        return
+      }
       const key = `${look} ${state.look}`
       if (seen.has(key) && !isAll && (sky === 0 || at > 0)) return
       seen.add(key)
@@ -100,7 +108,7 @@ function plan(templates: Template[], out: string, place: Place, sky: number, onl
     const perRun = columns * rows * PICTURES_A_RUN
     for (let run = 0; run * perRun < things.length; run++) {
       const orders = [`# ${WIDTH}x${HEIGHT} -noshellmap`, `draw 45 mission 1 ${place.map}`, 'game 1 reveal', 'game 1 bare', 'game 1 quiet', `game 1 sky ${sky & 1 ? 4 : 2} ${sky >> 1}`]
-      orders.push(`game 2 camera ${place.x} ${place.y} 0 ${PITCH} ${distance.toFixed(1)}`, 'game 30 picture empty', 'game 31 ahead 3')
+      orders.push(`game 2 camera ${place.x} ${place.y} 0 ${PITCH} ${distance.toFixed(1)}`, 'game 30 picture empty', `game 31 ahead ${deed === '' ? 3 : 30}`)
       const cells: string[] = []
       const mine = things.slice(run * perRun, (run + 1) * perRun)
       let frame = 40
@@ -114,9 +122,10 @@ function plan(templates: Template[], out: string, place: Place, sky: number, onl
           const box = [Math.min(corners[0]![0], corners[2]![0]), corners[2]![1], corners[1]![0], corners[0]![1]].map((value, side) => Math.max(0, Math.min(side % 2 ? HEIGHT : WIDTH, Math.round(value))))
           cells.push(`g${group} ${box.join(' ')} ${thing}`)
         })
-        orders.push(`game ${frame + 8} picture g${group}-early`, `game ${frame + 40} picture g${group}-late`)
+        if (deed === '') orders.push(`game ${frame + 8} picture g${group}-early`, `game ${frame + 40} picture g${group}-late`)
+        else orders.push(`game ${frame + 4} all ${deed} ${reach ? (deed === 'move' || deed === 'attack' ? size : 1) * Number(reach) : ''}`.trim(), ...[8, 20, 40].map(after => `game ${frame + after} picture g${group}-${after}`))
       }
-      const folder = join(out, `sky${sky}-size${size}-${run}`)
+      const folder = join(out, `${deed === '' ? '' : `${deed}-`}sky${sky}-size${size}-${run}`)
       mkdirSync(folder, { recursive: true })
       writeFileSync(join(folder, 'orders.txt'), orders.map(line => `${line}\n`).join(''))
       writeFileSync(join(folder, 'things.txt'), cells.map(line => `${line}\n`).join(''))
@@ -187,12 +196,12 @@ function compare(reference: string, out: string, worst: number): void {
     const [group, ...rest] = line.split(' ')
     things.set(group!, [...(things.get(group!) ?? []), rest])
   }
+  const taken = readdirSync(reference).filter(name => name.endsWith('.png')).map(name => name.slice(0, -4))
   const [ourEmpty, theirEmpty] = [read(out, 'empty'), read(reference, 'empty')]
   const lines: { value: number, line: string, picture: () => Picture, file: string }[] = []
   for (const [group, cells] of things) {
-    for (const moment of ['early', 'late']) {
-      const name = `${group}-${moment}`
-      if (!existsSync(join(reference, `${name}.png`)) || !existsSync(join(out, `${name}.png`))) {
+    for (const name of taken.filter(name => name.startsWith(`${group}-`))) {
+      if (!existsSync(join(out, `${name}.png`))) {
         console.log(`not there: ${name}`)
         continue
       }
@@ -229,11 +238,11 @@ function sum(files: string[]): void {
   for (const limit of [0.5, 1, 2, 4, 8, 16, 32]) console.log(`below ${String(limit).padEnd(4)} ${values.filter(value => value < limit).length} (${((100 * values.filter(value => value < limit).length) / values.length).toFixed(1)} of 100)`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, without: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, without: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, act: { type: 'string', default: '' }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
 const [what, ...paths] = positionals
 if (what === 'plan' && paths.length === 2 && values.map !== '') {
   const [x, y, size] = values.place.split(',').map(Number)
-  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.without, values.all)
+  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.without, values.all, values.act)
 } else if (what === 'compare' && paths.length === 2) compare(paths[0]!, paths[1]!, Number(values.worst))
 else if (what === 'sum' && paths.length > 0) sum(paths.flatMap(path => (path.endsWith('.txt') ? [path] : readdirSync(path).map(name => join(path, name, 'scores.txt')).filter(existsSync))))
 else throw new Error('see the head of this file')

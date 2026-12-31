@@ -1,7 +1,7 @@
 // Orders for judge/pictures.ts that place objects, to see every one of the game in each of its states: the same as PicturesObjects.inl of the reference (tools/original/pictures.patch), order for order.
 // judge/objects.ts writes such orders and compares what comes out. The head of PicturesObjects.inl explains them.
 
-import type { BodyDamageType, DrawableID, ModelConditionFlags, TimeOfDay, Weather } from '../src/engine/all.ts'
+import type { BodyDamageType, DisabledType, DrawableID, ModelConditionFlags, ObjectID, StealthLookType, TimeOfDay, UpgradeTemplate, VeterancyLevel, Weather } from '../src/engine/all.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 
@@ -17,6 +17,7 @@ export interface ObjectOrders {
 export function prepareObjectOrders(): void {
   const { G, ModelConditionFlagType, KindOfType } = Engine
   let held: { draw: DrawableID, flags: ModelConditionFlags }[] = []
+  let things: ObjectID[] = []
   let firstThing = 0 // INVALID_ID
   let isQuiet = false
 
@@ -61,6 +62,7 @@ export function prepareObjectOrders(): void {
     }
     const obj = G.TheThingFactory!.newObject(found, G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam())
     if (!obj) return
+    things.push(obj.getID())
     obj.setOrientation(angle)
     obj.setPosition(place)
     const def = Number(colour) < 0 ? null : G.TheMultiplayerSettings!.getColor(Number(colour))
@@ -76,11 +78,39 @@ export function prepareObjectOrders(): void {
 
   const clearThings = (): void => {
     held = []
+    things = []
     if (firstThing !== 0) for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getID() >= firstThing) G.TheGameLogic!.destroyObject(obj)
     G.TheTerrainRenderObject!.removeAllTrees()
     G.TheTerrainRenderObject!.removeAllProps()
     G.TheTerrainRenderObject!.clearAllScorches()
     ++G.TheScriptEngine!.getBreezeInfo().m_breezeVersion // the trees choose anew how they sway
+  }
+
+  const forAllThings = (what: string, number: number): void => {
+    const { UPGRADE_TYPE_PLAYER, UPGRADE_TYPE_OBJECT } = Engine.UpgradeType
+    const upgrades = [...upgradeTemplates()]
+    if (what === 'upgrade') for (const upgrade of upgrades) if (upgrade.getUpgradeType() === UPGRADE_TYPE_PLAYER) G.ThePlayerList!.getLocalPlayer()!.addUpgrade(upgrade, Engine.UpgradeStatusType.UPGRADE_STATUS_COMPLETE)
+    for (const [at, id] of things.entries()) {
+      const obj = G.TheGameLogic!.findObjectByID(id)
+      if (!obj) continue
+      if (isQuiet) Engine.InitRandom(at)
+      const place = obj.getPosition().clone()
+      const direction = obj.getUnitDirectionVector2D()
+      place.x = Math.fround(place.x + Math.fround(number * direction.x))
+      place.y = Math.fround(place.y + Math.fround(number * direction.y))
+      place.z = G.TheTerrainLogic!.getGroundHeight(place.x, place.y)
+      if (what === 'move') obj.getAI()?.aiMoveToPosition(place, Engine.CommandSourceType.CMD_FROM_PLAYER)
+      else if (what === 'attack') obj.getAI()?.aiAttackPosition(place, Engine.NO_MAX_SHOTS_LIMIT, Engine.CommandSourceType.CMD_FROM_PLAYER)
+      else if (what === 'kill') obj.kill()
+      else if (what === 'upgrade') {
+        for (const upgrade of upgrades) if (upgrade.getUpgradeType() === UPGRADE_TYPE_OBJECT && obj.affectedByUpgrade(upgrade)) obj.giveUpgrade(upgrade)
+      } else if (what === 'level') obj.getExperienceTracker()?.setVeterancyLevel(number as VeterancyLevel)
+      else if (what === 'look') obj.getDrawable()?.setStealthLook(number as StealthLookType)
+      else if (what === 'disable') obj.setDisabled(number as DisabledType)
+    }
+  }
+  const upgradeTemplates = function* (): Generator<UpgradeTemplate> {
+    for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) yield upgrade
   }
 
   const orders: ObjectOrders = {
@@ -101,6 +131,7 @@ export function prepareObjectOrders(): void {
         G.TheWritableGlobalData!.setTimeOfDay(time as TimeOfDay)
         G.TheGameClient!.setTimeOfDay(time as TimeOfDay)
       } else if (what === 'thing') placeThing(rest)
+      else if (what === 'all') forAllThings(rest.split(' ')[0]!, Number(rest.split(' ')[1] ?? 0))
       else if (what === 'clear') clearThings()
       else if (what !== 'templates') return false // The reference writes a list of them, for judge/objects.ts.
       return true
