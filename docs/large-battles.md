@@ -22,21 +22,31 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **The ground** (`largeground.ts`). For each kind of mover (surfaces of its locomotor, whether it crushes fences, how many cells wide it is) a cell is closed or costs something: a step 10 or 14 as in the
   original, more beside a wall, more on a cliff. The map is cut into tiles of 16 by 16 cells, a bridge is a sheet of tiles of its own. Where two tiles touch, each open stretch of at most 8 cells is a gate.
   Each tile knows for each of its gates the direction and the cost from every cell: small flow fields toward gates, not toward goals, so one set serves all goals of all units.
-  When a cell changes (a building, a bridge, a wall) only its tile and the neighbours are made anew, before the next path is given out.
-- **The way** (`largeway.ts`). For a goal's tile one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit takes the gate that is
-  cheapest from its cell, follows the fields from gate to gate, and the line is pulled taut: straight wherever the ground allows it at no higher cost. The result is a `Path` like the original's, whole, with few nodes,
-  and everything that follows, draws or saves a path stays as it is. It costs less than a tenth of a millisecond.
-- **It looks at the ground and never at units.** How units pass each other is the crowd's matter, below.
-- **The queue** grows and forgets nobody. In each frame it gives out a part of what waits, so that an order to thousands is done within a second.
-- **What is odd goes the original's way**: into and out of buildings, docks, on walls. Such a search only covers the last or the first steps; the rest is a way as above.
+  All kinds are made at the start of a game. When cells change (a building, a bridge, a wall) only the tiles whose cells or gates differ are made anew, before that kind of mover gets its next path: a third of a millisecond.
+- **The way** (`largeway.ts`). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
+  takes the gate that is cheapest from its cell, follows the fields from gate to gate, and the line is pulled taut: straight wherever the ground allows it at no higher cost. The result is a `Path` like the original's,
+  whole, with corners only, and what draws or saves a path stays as it is. It costs less than a tenth of a millisecond, and with a new goal half of one.
+- **It looks at the ground and not at units.** How units pass each other is the crowd's matter. Only near its start and near its end the way of somebody who goes alone or is stuck goes around those who stand there.
+- **Following it** (`largePointOnPath`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
+  on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
+- **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second.
+- **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. Who comes out of a building takes the side of its goal.
 - **No way there:** the unit goes to the open cell nearest to the goal that it can reach, as in the original.
 
 ## Groups
 
-- Each unit of an order gets a place of its own in a block around the goal, found by going outward from the goal over open ground, so nobody stands behind a wall. Who is in front gets a place in front, who is on the
-  left one on the left: ways do not cross, and nobody has to pass through those who have arrived. A formation keeps its offsets.
-- Where a way bends, everybody would graze the same corner. So each unit keeps a lane, by its place in the group from left to right, and passes the bend as far out as its lane says and the ground allows.
-- An attacker follows the way to its target and stops at the first free place in range from which it can see it.
+`largegroup.ts` gives each unit of an order a `LargeOrder`, which is saved with it.
+
+- **Places.** Each unit gets a place of its own in a block around the goal, wider than deep. The places are found by going outward from the goal, so nobody stands behind a wall that is near. Who is in front gets a place in
+  front, who is on the left one on the left: ways do not cross, and nobody has to pass through those who have arrived. A formation keeps its offsets.
+- **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ.
+- **From 40 on** each unit takes its own way, so a crowd uses all the gaps that there are. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further
+  out, up to 20 cells or as far as the ground is open.
+- **Attackers** follow the way to the victim until they come into range, and take the place in range and in sight that they reach first among those who stand there. When a group attacks one victim, the front goes in so
+  far that the rows behind it come into range too. Who finds no place that is nearer waits, and asks again after two seconds.
+
+How long ways are, 400 random pairs of places on each of five maps, against the original's search: 99.5 to 100 of 100 in the middle, 102 at 95 of 100, 108 at most, and never none where the original has one.
+Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.
 
 ## The same on every machine
 

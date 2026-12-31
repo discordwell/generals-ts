@@ -703,7 +703,9 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
       let bestCost = Infinity
       for (let i = 0; i < traceCount; i++) {
         if (ground.map.sheetOf(trace[i]!) !== ground.map.sheetOf(place)) continue
-        const cost = apart(ground, trace[i]!, place) ** 2 + lazy * (traceCost[i]! / STEP_STRAIGHT) ** 2
+        const far = apart(ground, trace[i]!, place)
+        const gone = traceCost[i]! / STEP_STRAIGHT
+        const cost = far * far + lazy * gone * gone
         if (cost < bestCost && isFree(trace[i]!)) {
           bestCost = cost
           best = i
@@ -929,7 +931,8 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const turn = Math.max(0, first - BEFORE)
   putAside(0, turn + 1)
   noteUnits(ground, trace[turn]!, obj)
-  const near = isOnWay ? (Math.sqrt(distanceOf(place)) + PATHFIND_CELL_SIZE_F) ** 2 : NEVER
+  const far = Math.sqrt(distanceOf(place)) + PATHFIND_CELL_SIZE_F
+  const near = isOnWay ? far * far : NEVER
   // The first that is as near to the victim as the place on the way. If that takes long, the first at all.
   let any = -1
   let anyCost = 0
