@@ -20,7 +20,7 @@
 
 import type { ShaderClass } from './all.ts'
 
-const none = { dx8_skin_renders: 0, dx8_skin_polygons: 0, dx8_skin_vertices: 0, dx8_polygons: 0, dx8_vertices: 0, sorting_polygons: 0, sorting_vertices: 0, draw_calls: 0 }
+const none = { dx8_polygons: 0, dx8_vertices: 0, draw_calls: 0 }
 const now = { ...none }
 const last_frame = { ...none }
 

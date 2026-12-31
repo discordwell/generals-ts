@@ -145,7 +145,6 @@ export class MilesAudioManager extends AudioManager {
   m_binkHandle: PlayingAudio | null = null
   m_num2DSamples = 0
   m_num3DSamples = 0
-  m_numStreams = 0
 
   override destroy(): void {
     this.releaseHandleForBink()
@@ -512,8 +511,6 @@ export class MilesAudioManager extends AudioManager {
     for (const sample3D of this.m_available3DSamples) this.mss.AIL_release_3D_sample_handle(sample3D)
     this.m_available3DSamples.length = 0
     this.m_num3DSamples = 0
-
-    this.m_numStreams = 0
   }
 
   getFirst2DSample(_event: AudioEventRTS): HSAMPLE { return this.m_availableSamples.shift() ?? 0 }
@@ -1454,9 +1451,6 @@ export class MilesAudioManager extends AudioManager {
         ++this.m_num3DSamples
       }
     }
-
-    // Streams are basically free, so we can just allocate the appropriate number
-    this.m_numStreams = this.getAudioSettings()!.m_streamCount
   }
 
   processRequest(req: AudioRequest): void {

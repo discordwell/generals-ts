@@ -331,9 +331,5 @@ export class AutoHealBehavior extends UpdateModule implements UpgradeMux, Damage
     xfer!.xferBool(refTo(this, 'm_stopped'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-
-  }
 }
 mixin(AutoHealBehavior, UpgradeMux)

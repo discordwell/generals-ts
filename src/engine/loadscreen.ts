@@ -82,7 +82,6 @@ export abstract class LoadScreen {
     G.TheDisplay!.update()
     // redraw all views, update the GUI
     G.TheDisplay!.draw()
-
   }
   abstract processProgress(playerId: number, percentage: number): void
 
@@ -908,7 +907,6 @@ export class MultiPlayerLoadScreen extends LoadScreen {
     }
 
     if (this.m_mapPreview) showMapPreview(game!, this.m_buttonMapStartPosition, this.m_mapPreview)
-
   }
 
   override reset(): void {

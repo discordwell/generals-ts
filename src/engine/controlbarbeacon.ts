@@ -46,7 +46,6 @@ export class ControlBar_Beacon {
     staticTextWin?.winHide(!isOurs)
     buttonWin?.winHide(!isOurs)
   }
-
 }
 mixin(ControlBar, ControlBar_Beacon)
 

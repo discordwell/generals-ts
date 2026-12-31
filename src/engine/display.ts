@@ -20,7 +20,7 @@
 
 import {
   type CellShroudStatus, Clock, Comfort, type Coord3D, type DisplayString, type Display_DrawImageMode, G, type GameFont, type IRegion2D, type Image, type RGBColor, type Ref,
-  type StaticGameLODLevel, SubsystemInterface, type TimeOfDay, type VideoBuffer, type VideoStreamInterface, type View, ref, toInt,
+  SubsystemInterface, type TimeOfDay, type VideoBuffer, type VideoStreamInterface, type View, ref, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -36,7 +36,6 @@ export abstract class Display extends SubsystemInterface {
   m_cinematicTextFrames: number = 0
   m_videoBuffer: VideoBuffer | null = null
   m_videoStream: VideoStreamInterface | null = null
-  m_currentlyPlayingMovie: string = ''
   m_letterBoxFadeLevel: number = 0
   m_letterBoxEnabled: boolean = false
   m_letterBoxFadeStartTime: number = 0
@@ -150,12 +149,6 @@ export abstract class Display extends SubsystemInterface {
   getDisplayModeCount(): number { return 0 }
   getDisplayModeDescription(modeIndex: number, xres: Ref<number> | null, yres: Ref<number> | null, bitDepth: Ref<number> | null): void {}
   setGamma(gamma: number, bright: number, contrast: number, calibrate: boolean): void {}
-  testMinSpecRequirements(videoPassed: Ref<boolean> | null, cpuPassed: Ref<boolean> | null, memPassed: Ref<boolean> | null, idealVideoLevel?: StaticGameLODLevel | null, cpuTime?: Ref<number> | null): boolean {
-    memPassed!.value = true
-    cpuPassed!.value = true
-    videoPassed!.value = true
-    return true
-  }
   abstract doSmartAssetPurgeAndPreload(usageFileName: string | null): void
   attachView(view: View | null): void {
     // prepend to head of list
@@ -197,7 +190,6 @@ export abstract class Display extends SubsystemInterface {
       return
     }
 
-    this.m_currentlyPlayingMovie = movieName
     this.m_movieHoldTime = minMovieLength
     this.m_copyrightHoldTime = minCopyrightLength
     this.m_elapsedMovieTime = Clock.timeGetTime() // we're using time get time becuase legal want's actual "Seconds"
@@ -216,8 +208,6 @@ export abstract class Display extends SubsystemInterface {
       return
     }
 
-    this.m_currentlyPlayingMovie = movieName
-
     this.m_videoBuffer = this.createVideoBuffer()
     if (this.m_videoBuffer === null || !this.m_videoBuffer.allocate(this.m_videoStream.width(), this.m_videoStream.height())) {
       this.stopMovie()
@@ -232,7 +222,6 @@ export abstract class Display extends SubsystemInterface {
       this.m_videoStream = null
     }
 
-    this.m_currentlyPlayingMovie = ''
     if (this.m_copyrightDisplayString) {
       G.TheDisplayStringManager!.freeDisplayString(this.m_copyrightDisplayString)
       this.m_copyrightDisplayString = null

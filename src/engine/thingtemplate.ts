@@ -715,7 +715,6 @@ export class ThingTemplate extends Overridable {
           break
       }
     }
-
   }
 
   /** The version that does not take an Object argument is labeled friend for use by WorldBuilder. All game requests for CommandSet must use Object::getCommandSetString. */

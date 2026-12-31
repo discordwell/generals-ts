@@ -99,10 +99,6 @@ export class Shadow_ShadowTypeInfo {
   m_ShadowName = ''
   /** type of shadow */
   m_type: ShadowType = ShadowType.SHADOW_NONE
-  /** whether to update the shadow image when object/light moves. */
-  allowUpdates = false
-  /** whether to align shadow to world geometry or draw as horizontal decal. */
-  allowWorldAlign = false
   /** world size of decal projection */
   m_sizeX: Real = 0
   m_sizeY: Real = 0

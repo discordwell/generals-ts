@@ -632,7 +632,6 @@ export abstract class GameWindow {
   winGetTooltipFunc(): GameWinTooltipFunc | null { return this.m_tooltip }
 
   winGetEditData(): GameWindowEditData | null { return this.m_editData }
-
 }
 
 export class ModalWindow {

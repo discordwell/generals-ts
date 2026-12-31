@@ -302,7 +302,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_superweaponHiddenByScript: boolean = false
   m_inputEnabled: boolean = true
   m_windowLayouts: WindowLayout[] = []
-  m_currentlyPlayingMovie: string = ''
   m_selectedDrawables: Drawable[] = []
   m_selectedLocalDrawables: Drawable[] = []
   m_isDragSelecting: boolean = false
@@ -2231,7 +2230,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
     if (this.m_videoStream === null) return
 
-    this.m_currentlyPlayingMovie = movieName
     this.m_videoBuffer = G.TheDisplay!.createVideoBuffer()
 
     if (this.m_videoBuffer === null || !this.m_videoBuffer.allocate(this.m_videoStream.width(), this.m_videoStream.height())) this.stopMovie()
@@ -2245,8 +2243,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       this.m_videoStream.close()
       this.m_videoStream = null
     }
-
-    this.m_currentlyPlayingMovie = ''
   }
 
   videoBuffer(): VideoBuffer | null { return this.m_videoBuffer }

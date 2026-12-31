@@ -308,17 +308,16 @@ export function PopulateInGameDiplomacyPopup(): void {
   for (let slotNum = 0; slotNum < MAX_SLOTS; ++slotNum) {
     const slot = TheGameInfo.getConstSlot(slotNum)
     if (slot && slot.isOccupied()) {
-      const isInGame = true // no player leaves a game without a network
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
       const isAlive = !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)
       const isObserver = player.isPlayerObserver()
 
-      if (slot.isHuman() && TheGameInfo.getLocalSlotNum() !== slotNum && isInGame) {
+      if (slot.isHuman() && TheGameInfo.getLocalSlotNum() !== slotNum) {
         // show mute button
         buttonMute[rowNum]?.winHide(slot.isMuted())
         buttonUnMute[rowNum]?.winHide(!slot.isMuted())
       } else {
-        // can't mute self, AI players, or MIA humans
+        // can't mute self or AI players
         buttonMute[rowNum]?.winHide(true)
         buttonUnMute[rowNum]?.winHide(true)
       }
@@ -328,8 +327,6 @@ export function PopulateInGameDiplomacyPopup(): void {
       const aliveColor = GameMakeColor(0, 255, 0, 255)
       const deadColor = GameMakeColor(255, 0, 0, 255)
       const observerInGameColor = GameMakeColor(255, 255, 255, 255)
-      const goneColor = GameMakeColor(196, 0, 0, 255)
-      const observerGoneColor = GameMakeColor(196, 196, 196, 255)
 
       const textPlayer = staticTextPlayer[rowNum]
       if (textPlayer) {
@@ -351,28 +348,15 @@ export function PopulateInGameDiplomacyPopup(): void {
       const textStatus = staticTextStatus[rowNum]
       if (textStatus) {
         textStatus.winHide(false)
-        if (isInGame) {
-          if (isAlive) {
-            textStatus.winSetEnabledTextColors(aliveColor, backColor)
-            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerAlive'))
-          } else {
-            if (isObserver) {
-              textStatus.winSetEnabledTextColors(observerInGameColor, backColor)
-              GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerObserver'))
-            } else {
-              textStatus.winSetEnabledTextColors(deadColor, backColor)
-              GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerDead'))
-            }
-          }
+        if (isAlive) {
+          textStatus.winSetEnabledTextColors(aliveColor, backColor)
+          GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerAlive'))
+        } else if (isObserver) {
+          textStatus.winSetEnabledTextColors(observerInGameColor, backColor)
+          GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerObserver'))
         } else {
-          // not in game
-          if (isObserver) {
-            textStatus.winSetEnabledTextColors(observerGoneColor, backColor)
-            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerObserverGone'))
-          } else {
-            textStatus.winSetEnabledTextColors(goneColor, backColor)
-            GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerGone'))
-          }
+          textStatus.winSetEnabledTextColors(deadColor, backColor)
+          GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerDead'))
         }
       }
 

@@ -136,8 +136,6 @@ export class RadiusDecalTemplate {
 
     if (!this.m_onlyVisibleToOwningPlayer || owningPlayer.getPlayerIndex() === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) {
       const decalInfo = new Shadow_ShadowTypeInfo()
-      decalInfo.allowUpdates = false // shadow texture will never update
-      decalInfo.allowWorldAlign = true // shadow image will wrap around world objects
       decalInfo.m_type = this.m_shadowType
       decalInfo.m_ShadowName = this.m_name // name of your texture
       decalInfo.m_sizeX = fround(radius * 2) // world space dimensions

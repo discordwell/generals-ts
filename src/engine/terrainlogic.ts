@@ -736,9 +736,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   /** how many valid entries are in m_waterToUpdate */
   m_numWaterToUpdate = 0
 
-  constructor() {
-    super()
-  }
   override destroy(): void {
     TerrainLogic.prototype.reset.call(this) // just in case. In a destructor of the C++ no derived class answers.
     SubsystemInterface.prototype.destroy.call(this)
@@ -848,9 +845,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
       if (waterSettingIndex === -1) return
 
       const TheTerrainVisual = G.TheTerrainVisual!
-      TheTerrainVisual.setWaterGridHeightClamps(null,
-        TheGlobalData.m_vertexWaterHeightClampLow[waterSettingIndex]!,
-        TheGlobalData.m_vertexWaterHeightClampHi[waterSettingIndex]!)
       TheTerrainVisual.setWaterTransform(null,
         TheGlobalData.m_vertexWaterAngle[waterSettingIndex]!,
         TheGlobalData.m_vertexWaterXPosition[waterSettingIndex]!,

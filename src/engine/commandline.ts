@@ -88,7 +88,6 @@ function parseScriptDebug(): number {
 }
 
 function parseParticleEdit(): number {
-  G.TheWritableGlobalData!.m_particleEdit = true
   G.TheWritableGlobalData!.m_winCursors = true
   G.TheWritableGlobalData!.m_windowed = true
   return 1

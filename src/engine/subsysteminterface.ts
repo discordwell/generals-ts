@@ -24,11 +24,7 @@ import { INI, INILoadType, type Xfer } from './all.ts'
 export abstract class SubsystemInterface {
   m_name: string = ''
 
-  constructor() {
-  }
-
-  destroy(): void {
-  }
+  destroy(): void {}
 
   /** Assign any default values to data required for the class */
   abstract init(): void
@@ -53,7 +49,6 @@ export class SubsystemInterfaceList {
   destroy(): void {
     this.shutdownAll()
   }
-
 
   /** A part that this machine does not have is null: the reference passes over it. */
   initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null, name = ''): void {

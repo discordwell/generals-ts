@@ -221,9 +221,5 @@ export class FireWeaponWhenDamagedBehavior extends UpdateModule implements Upgra
     xferWeapon(xfer!, this.m_continuousWeaponRubble)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-
-  }
 }
 mixin(FireWeaponWhenDamagedBehavior, UpgradeMux)

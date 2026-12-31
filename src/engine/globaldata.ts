@@ -474,7 +474,6 @@ export class GlobalData extends SubsystemInterface {
   m_waterExtentY = 0
   m_waterType = 0
   m_showSoftWaterEdge = true
-  m_usingWaterTrackEditor = false
   m_isWorldBuilder = false
   m_featherWater = 0
   m_vertexWaterAvailableMaps: string[] = Array(GlobalData_MAX_WATER_GRID_SETTINGS).fill('')
@@ -512,7 +511,6 @@ export class GlobalData extends SubsystemInterface {
   m_defaultOcclusionDelay = LOGICFRAMES_PER_SECOND * 3
   m_preloadAssets = false
   m_preloadEverything = false
-  m_preloadReport = false
   m_partitionCellSize = 0
   m_ammoPipWorldOffset = new Coord3D()
   m_containerPipWorldOffset = new Coord3D()
@@ -565,16 +563,11 @@ export class GlobalData extends SubsystemInterface {
   m_useFX = true
   m_showClientPhysics = true
   m_showTerrainNormals = false
-  m_noDraw = 0
   m_debugAI: AIDebugOptions = AIDebugOptions.AI_DEBUG_NONE
-  m_debugSupplyCenterPlacement = false
   m_debugAIObstacles = false
   m_showObjectHealth = false
   m_scriptDebug = false
-  m_particleEdit = false
-  m_displayDebug = false
   m_winCursors = true
-  m_constantDebugUpdate = false
   m_showTeamDot = false
   m_forceBenchmark = false
   m_fixedSeed = -1
@@ -642,10 +635,6 @@ export class GlobalData extends SubsystemInterface {
   m_loadScreenRender = false
   m_keyboardScrollFactor = 0.5
   m_keyboardDefaultScrollFactor = 0.5
-  m_musicVolumeFactor = 0.5
-  m_SFXVolumeFactor = 0.5
-  m_voiceVolumeFactor = 0.5
-  m_3DSoundPref = false
   m_animateWindows = true
   m_incrementalAGPBuf = false
   m_iniCRC = 0
@@ -661,7 +650,6 @@ export class GlobalData extends SubsystemInterface {
   m_groupMoveClickToGatherFactor = 1
   m_antiAliasBoxValue = 0
   m_languageFilterPref = true
-  m_loadScreenDemo = false
   m_disableRender = false
   m_saveCameraInReplay = false
   m_useCameraInReplay = false
@@ -683,14 +671,12 @@ export class GlobalData extends SubsystemInterface {
   m_standardMinefieldDistance = 40
   m_showMetrics = false
   m_defaultStartingCash = new Money()
-  m_debugShowGraphicalFramerate = false
   m_powerBarBase = 7
   m_powerBarIntervals = 3
   m_powerBarYellowRange = 5
   m_displayGamma = 1
   m_unlookPersistDuration = 30
   m_shouldUpdateTGAToDDS = false
-  m_doubleClickTimeMS = 500 // GetDoubleClickTime(): what Windows and the reference say when nobody has changed it
   m_shroudColor = new RGBColor()
   m_clearAlpha = 255
   m_fogAlpha = 127
@@ -707,7 +693,6 @@ export class GlobalData extends SubsystemInterface {
   m_keyboardCameraRotateSpeed = fround(0.1)
   m_playStats = -1
   m_TiVOFastMode = false
-  m_isBreakableMovie = false
   m_breakTheMovie = false
   m_modDir = ''
   m_modBIG = ''

@@ -145,7 +145,6 @@ export class GameLogic_Dispatch {
       this.m_background.destroy()
       this.m_background = null
     }
-
   }
 
   /** Prepare for a new game */

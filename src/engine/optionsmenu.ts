@@ -370,7 +370,6 @@ function saveOptions(): void {
   // slider music volume
   val = GadgetSliderGetPosition(win.sliderMusicVolume)
   if (val !== -1) {
-    globalData.m_musicVolumeFactor = val
     pref.set('MusicVolume', format('%d', val))
     setVolume(fround(val / 100), AudioAffect_Music)
   }
@@ -396,7 +395,6 @@ function saveOptions(): void {
     setVolume(sound3DVolume, AudioAffect_Sound3D)
 
     // Save the settings in the options.ini.
-    globalData.m_SFXVolumeFactor = val
     pref.set('SFXVolume', format('%d', REAL_TO_INT(fround(sound2DVolume * 100))))
     pref.set('SFX3DVolume', format('%d', REAL_TO_INT(fround(sound3DVolume * 100))))
   }
@@ -404,7 +402,6 @@ function saveOptions(): void {
   // slider Voice volume
   val = GadgetSliderGetPosition(win.sliderVoiceVolume)
   if (val !== -1) {
-    globalData.m_voiceVolumeFactor = val
     pref.set('VoiceVolume', format('%d', val))
     setVolume(fround(val / 100), AudioAffect_Speech)
   }

@@ -183,7 +183,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_isAiDead: boolean = false
   m_isRecruitable: boolean = true // Things default to being recruitable.
   m_executingWaypointQueue: boolean = false
-  m_retryPath: boolean = false
   m_allowedToChase: boolean = false
   m_isInUpdate: boolean = false
   m_fixLocoInPostProcess: boolean = false
@@ -1591,7 +1590,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (!this.m_isBlockedAndStuck) this.destroyPath()
 
     if (this.canComputeQuickPath()) return this.computeQuickPath(destination)
-    this.m_retryPath = false
     const extent = new Region3D()
     G.TheTerrainLogic!.getMaximumPathfindExtent(extent)
     if (!extent.isInRegionNoZ(destination!)) {
@@ -1640,7 +1638,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (theNewPath === null && this.m_path === null) {
       const pathCostFactor = 0
       theNewPath = pathServices!.findClosestPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), destination, this.m_isBlockedAndStuck, pathCostFactor, false)
-      this.m_retryPath = true
     }
     G.TheAI!.pathfinder()!.setIgnoreObstacleID(ObjectID.INVALID_ID)
     if (theNewPath) {

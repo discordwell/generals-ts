@@ -122,7 +122,6 @@ export class W3DTerrainVisual extends TerrainVisual {
     // set the vertex animated water properties
     const waterSettingIndex = 0 // use index 0 settings by default
     const TheTerrainVisual = G.TheTerrainVisual!
-    TheTerrainVisual.setWaterGridHeightClamps(null, TheGlobalData.m_vertexWaterHeightClampLow[waterSettingIndex]!, TheGlobalData.m_vertexWaterHeightClampHi[waterSettingIndex]!)
     TheTerrainVisual.setWaterTransform(null, TheGlobalData.m_vertexWaterAngle[waterSettingIndex]!, TheGlobalData.m_vertexWaterXPosition[waterSettingIndex]!,
       TheGlobalData.m_vertexWaterYPosition[waterSettingIndex]!, TheGlobalData.m_vertexWaterZPosition[waterSettingIndex]!)
     TheTerrainVisual.setWaterGridResolution(null, fround(TheGlobalData.m_vertexWaterXGridCells[waterSettingIndex]!), fround(TheGlobalData.m_vertexWaterYGridCells[waterSettingIndex]!),
@@ -267,9 +266,6 @@ export class W3DTerrainVisual extends TerrainVisual {
     }
 
     return tile
-  }
-
-  override setWaterGridHeightClamps(waterTable: WaterHandle | null, minZ: number, maxZ: number): void {
   }
 
   override setWaterAttenuationFactors(waterTable: WaterHandle | null, a: number, b: number, c: number, range: number): void {

@@ -29,9 +29,6 @@ export interface TerrainVisual extends SubsystemInterface {}
 export abstract class TerrainVisual extends Snapshot implements SubsystemInterface {
   m_name = '' // of SubsystemInterface
 
-  constructor() {
-    super()
-  }
   override destroy(): void {
     SubsystemInterface.prototype.destroy.call(this)
     super.destroy()
@@ -59,8 +56,6 @@ export abstract class TerrainVisual extends Snapshot implements SubsystemInterfa
 
   // water methods
   abstract enableWaterGrid(enable: boolean): void
-  /** set min/max height values allowed in water grid pointed to by waterTable */
-  abstract setWaterGridHeightClamps(waterTable: WaterHandle | null, minZ: number, maxZ: number): void
   /** adjust fallof parameters for grid change method */
   abstract setWaterAttenuationFactors(waterTable: WaterHandle | null, a: number, b: number, c: number, range: number): void
   /** set the water table position and orientation in world space */

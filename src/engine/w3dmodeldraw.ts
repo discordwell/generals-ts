@@ -1047,8 +1047,6 @@ function turretNamesDiffer(a: ModelConditionInfo, b: ModelConditionInfo): boolea
 function shadowInfoFromTemplate(tmplate: ThingTemplate): Shadow_ShadowTypeInfo {
   const shadowInfo = new Shadow_ShadowTypeInfo()
   shadowInfo.m_ShadowName = tmplate.getShadowTextureName()
-  shadowInfo.allowUpdates = false // shadow image will never update
-  shadowInfo.allowWorldAlign = true // shadow image will wrap around world objects
   shadowInfo.m_type = tmplate.getShadowType()
   shadowInfo.m_sizeX = tmplate.getShadowSizeX()
   shadowInfo.m_sizeY = tmplate.getShadowSizeY()
@@ -1675,8 +1673,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
     // create a new terrain decal
     const decalInfo = new Shadow_ShadowTypeInfo()
-    decalInfo.allowUpdates = false // shadow image will never update
-    decalInfo.allowWorldAlign = true // shadow image will wrap around world objects
     decalInfo.m_type = ShadowType.SHADOW_ALPHA_DECAL
 
     if (type === TerrainDecalType.TERRAIN_DECAL_SHADOW_TEXTURE) decalInfo.m_ShadowName = tmplate.getShadowTextureName()

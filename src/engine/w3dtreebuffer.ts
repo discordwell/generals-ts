@@ -517,8 +517,6 @@ export class W3DTreeBuffer extends Snapshot {
 
     if (this.m_shadow === null && G.TheW3DProjectedShadowManager) {
       const shadowInfo = new Shadow_ShadowTypeInfo()
-      shadowInfo.allowUpdates = false // shadow image will never update
-      shadowInfo.allowWorldAlign = true // shadow image will wrap around world objects
       shadowInfo.m_type = ShadowType.SHADOW_DECAL
       shadowInfo.m_sizeX = 20
       shadowInfo.m_sizeY = 20

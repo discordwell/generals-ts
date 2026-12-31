@@ -160,7 +160,6 @@ export class TPitchCameraInfo {
   curFrame: number = 0
   startPitch: number = 0
   endPitch: number = 0
-  endTimeMultiplier: number = 0
   readonly ease = new ParabolicEase()
 }
 
@@ -169,7 +168,6 @@ export class TZoomCameraInfo {
   curFrame: number = 0
   startZoom: number = 0
   endZoom: number = 0
-  endTimeMultiplier: number = 0
   readonly ease = new ParabolicEase()
 }
 
@@ -1613,8 +1611,6 @@ export class W3DView extends View implements SubsystemInterface {
 
   /** Sets the final time multiplier for a camera movement. */
   override cameraModFinalTimeMultiplier(finalMultiplier: number): void {
-    if (this.m_doingZoomCamera) this.m_zcInfo.endTimeMultiplier = finalMultiplier
-    if (this.m_doingPitchCamera) this.m_pcInfo.endTimeMultiplier = finalMultiplier
     if (this.m_doingRotateCamera) {
       this.m_rcInfo.endTimeMultiplier = finalMultiplier
     } else if (this.m_doingMoveCameraOnWaypointPath) {

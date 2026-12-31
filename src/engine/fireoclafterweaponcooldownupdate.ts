@@ -177,8 +177,5 @@ export class FireOCLAfterWeaponCooldownUpdate extends UpdateModule implements Up
     xfer!.xferUnsignedInt(refTo(this, 'm_startFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 mixin(FireOCLAfterWeaponCooldownUpdate, UpgradeMux)
