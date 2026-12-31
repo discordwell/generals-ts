@@ -675,7 +675,10 @@ export class AIPlayer extends Snapshot {
       G.TheScriptEngine!.addObjectToCache(bldg)
       G.TheScriptEngine!.runObjectScript(info.getScript(), bldg)
       this.checkForSupplyCenter(info, bldg)
-      // The C++ means to move the rally point by info's offset here and in buildStructureWithDozer. But it says `gotOffset;` for `gotOffset = true;`, so nothing happens.
+      // The C++ means to move the rally point by info's offset here and in buildStructureWithDozer. But it says `gotOffset;` for `gotOffset = true;`,
+      // so nothing is set. The question stays, since it can be the first that asks a model for its bones.
+      const exitInterface = bldg.getObjectExitInterface()
+      if (exitInterface) exitInterface.getNaturalRallyPoint(new Coord3D())
     }
     return bldg
   }
@@ -766,6 +769,8 @@ export class AIPlayer extends Snapshot {
 
     // store the object with the build order
     if (bldg) {
+      const exitInterface = bldg.getObjectExitInterface()
+      if (exitInterface) exitInterface.getNaturalRallyPoint(new Coord3D())
       info.setObjectID(bldg.getID())
       info.setObjectTimestamp(G.TheGameLogic!.getFrame() + 1) // Has to be non-zero, so add 1.
       info.setUnderConstruction(true)
