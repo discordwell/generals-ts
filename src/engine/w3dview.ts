@@ -28,7 +28,7 @@ import {
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
-  cameraHeightFactor, filmHeightFactor,
+  cameraHeightFactor, filmHeightFactor, isNetworkGame,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1531,7 +1531,8 @@ export class W3DView extends View implements SubsystemInterface {
   }
 
   override cameraModFreezeTime(): void { this.m_freezeTimeForCameraMovement = true }
-  override isTimeFrozen(): boolean { return this.m_freezeTimeForCameraMovement }
+  /** "make sure this never happens during a network game", says GameLogic.cpp: each camera has its own pace. */
+  override isTimeFrozen(): boolean { return this.m_freezeTimeForCameraMovement && !isNetworkGame() }
 
   override cameraModFreezeAngle(): void {
     if (this.m_doingRotateCamera) {

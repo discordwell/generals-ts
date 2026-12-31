@@ -1,7 +1,7 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--out folder]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--out folder] [--at-once 4]
  *
  * --large plays by the rules for large battles. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
@@ -36,7 +36,7 @@ const { values, positionals } = parseArgs({
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
     wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false },
-    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' },
+    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
 const [game, map] = positionals
@@ -251,7 +251,8 @@ else {
   await sitDown({ name: 'maker', slot: 0 })
   const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 },
     { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2 }]
-  await Promise.all(seats.map(sitDown))
+  const waiting = seats.slice()
+  await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let seat; (seat = waiting.shift());) await sitDown(seat) }))
   for (const { name } of seats) {
     const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(values.out, 'maker.txt'), join(values.out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))
     console.log(`${name}: ${stdout.trim()}`)

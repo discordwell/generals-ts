@@ -1754,8 +1754,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // update (execute) scripts
     G.TheScriptEngine!.UPDATE()
 
-    // "make sure this never happens during a network game", says the C++: each camera has its own pace.
-    let freezeTime = !isNetworkGame() && G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
     freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
 
     if (freezeTime && !G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) return
@@ -2038,6 +2037,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // GameUnpaused
     // Set mouse the way it "was" <--- Was counting on right answer being set in Pause.
     if (paused === this.m_gamePaused) return
+    if (paused && G.TheNetwork) return // LANAPI.TogglePause asks the others.
 
     this.m_gamePaused = paused
 

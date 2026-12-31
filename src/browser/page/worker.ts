@@ -309,6 +309,8 @@ function isDue(now: number, screenStep: number): boolean {
     due = now
     return now - last > (every - 0.5) * screenStep
   }
+  // With a picture for each frame, the line of a game over a network says when.
+  if (G.TheNetwork?.isInGame()) return G.TheNetwork.framesDue() > 0 || now - last > 100
   const step = 1000 / engine!.getFramesPerSecondLimit()
   // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
   if (now < due - Math.min(4, step / 4)) return false
@@ -336,6 +338,19 @@ function frame(now: number, screenStep: number): boolean {
   }
   return true
 }
+
+/** A game over a network does not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
+const UNSEEN = 100
+setInterval(() => {
+  if (!engine || !G.TheNetwork || performance.now() - last < UNSEEN) return
+  try {
+    engine.serviceWindowsOS()
+    engine.updateUnseen()
+    faults.round()
+  } catch (error) {
+    failed(error)
+  }
+}, 1000 / 60)
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
 const FILLED = 12

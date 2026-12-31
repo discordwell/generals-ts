@@ -22,14 +22,14 @@
 // that pace and everything that counts pictures stays with it. In the rounds between, only the camera scrolls, and what moves is drawn on its way. When a picture takes too long, the logic catches up.
 // Each picture shows what moves where it is at its time, also the one in which the logic runs: few screens show a whole number of pictures for each frame of the logic.
 
-import { Clock, Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
+import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
 
 /** So many frames of the logic are made up for at most. When it is slower than its own pace, the game slows down, as the original does. */
 const MaxCatchUpFrames = 4
-/** Over a network it has to get back to the others, and nobody waits for the pictures. */
-const MaxNetworkFrames = 30
+/** What takeLogicFrames gives for a picture between two frames. */
+export const BETWEEN = -1
 /** What goes farther in one frame of the logic was put there and did not move. */
 const LEAP = 60
 
@@ -57,6 +57,8 @@ export class FramePacer {
   private m_ranFrames = 1
   /** How far this picture is on the way from the last whole picture to the frame of the logic that came behind it. */
   private m_phase = 1
+  /** Frames of the logic since the last round that was no picture between. Only in a game over a network. */
+  private m_sinceWhole = 0
   /** The frame of the logic that the last whole picture showed, and the one before it. */
   private m_drawnFrame = 0xffffffff
   private m_drawnBefore = 0xffffffff
@@ -87,7 +89,7 @@ export class FramePacer {
     this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, MaxCatchUpFrames)
   }
 
-  /** How many frames the logic has to run in this round. */
+  /** How many frames the logic has to run in this round, or BETWEEN. */
   takeLogicFrames(): number {
     if (G.TheNetwork?.isInGame()) return this.takeNetworkFrames(G.TheNetwork)
     if (this.m_updateTime === 0) {
@@ -97,25 +99,39 @@ export class FramePacer {
     this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))
     // The next frame runs behind the last picture that does not need it yet. Times are not exact: a tenth of a step decides nothing.
     const slack = this.m_step / 10
-    if (this.m_pendingFrames + this.m_step <= 1 + slack) return 0
+    if (this.m_pendingFrames + this.m_step <= 1 + slack) return BETWEEN
     const due = Math.max(1, Math.ceil(this.m_pendingFrames - slack))
     this.m_pendingFrames -= due
     this.m_ranFrames = due
     return due
   }
 
-  /** In a game over a network the line says when a frame is due. The pictures between two frames show how much time has passed since the last one. */
+  /**
+   * In a game over a network the line says when a frame is due, and this one only shows the way from one frame to the next. Its time runs on by itself and is pulled a little towards the line at each frame, so that what
+   * moves does not tremble with the line. 0 is a round for the windows, while the clock of the game stands still.
+   */
   private takeNetworkFrames(network: Network): number {
-    const due = network.framesDue(Clock.QueryPerformanceCounter(), MaxNetworkFrames)
+    const due = network.framesDue()
     if (this.m_updateTime === 0) {
       this.m_ranFrames = this.m_phase = 1
       return due
     }
     this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))
-    if (due === 0) return 0
-    this.m_pendingFrames = 0
-    this.m_ranFrames = due
+    this.m_sinceWhole += this.m_step
+    if (due === 0 && this.m_sinceWhole < 1.5) return BETWEEN
+    this.m_sinceWhole = 0
+    if (due > 0) {
+      const wanted = 1 - this.m_step / 2
+      this.m_pendingFrames = wanted + Math.max(-0.3, Math.min((this.m_pendingFrames - wanted) * 0.9, 0.3)) - due
+      this.m_ranFrames = due
+    }
     return due
+  }
+
+  /** Not all frames that takeLogicFrames gave have run. */
+  leftOver(frames: number): void {
+    this.m_pendingFrames += frames
+    this.m_ranFrames = Math.max(1, this.m_ranFrames - frames)
   }
 
   /** By this number is multiplied what moves by the picture at 30 pictures a second. */

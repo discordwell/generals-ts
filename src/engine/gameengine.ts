@@ -21,7 +21,7 @@
 // Left out: what belongs to Windows (timeBeginPeriod, the module of COM, TheSystemIsUnicode), TheCDManager, and TheGameResultsQueue, which reports finished games to GameSpy.
 
 import {
-  AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
+  AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BETWEEN, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
   DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
   type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
   INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
@@ -29,6 +29,9 @@ import {
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
   parseCommandLine, toLower, Large } from './all.ts'
+
+/** Milliseconds, for the logic of somebody who has to get back to the others. */
+const LONGEST_ROUND = 100
 
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
@@ -292,7 +295,7 @@ export abstract class GameEngine extends SubsystemInterface {
     if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
 
     const frames = G.TheFramePacer!.takeLogicFrames()
-    if (frames === 0 && !G.TheFramePacer!.isCoupled()) {
+    if (frames === BETWEEN) {
       G.TheGameClient!.updateBetween()
       return
     }
@@ -303,9 +306,21 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheGameClient!.UPDATE()
     G.TheMessageStream!.propagateMessages()
 
+    this.updateLogic(frames, false)
+  }
+
+  /** A game over a network goes on while nobody sees it: the page is hidden, or its pictures have stopped. */
+  updateUnseen(): void {
+    if (!G.TheNetwork?.isInGame() || this.m_wait) return this.update() // Also while its map loads.
+    G.TheAudio!.UPDATE()
+    this.updateLogic(G.TheNetwork.framesDue(), true)
+  }
+
+  private updateLogic(frames: number, isUnseen: boolean): void {
+    const begun = Clock.QueryPerformanceCounter()
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
-      if (i > 0) {
+      if (i > 0 || isUnseen) {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
         G.TheTerrainVisual!.UPDATE()
@@ -314,6 +329,8 @@ export abstract class GameEngine extends SubsystemInterface {
       }
       const network = G.TheNetwork
       if (network) {
+        // Whoever comes back to a game has thousands of frames to run, and sees now and then how far he is.
+        if (i > 0 && Clock.QueryPerformanceCounter() - begun > LONGEST_ROUND) return void (isUnseen || G.TheFramePacer!.leftOver(frames - i))
         network.UPDATE()
         if (!network.isFrameDataReady()) break
       } else if (G.TheGameLogic!.isGamePaused()) continue

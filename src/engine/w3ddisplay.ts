@@ -33,7 +33,7 @@ import {
   PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
   SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
   W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile, WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt,
-  translate_AsciiString,
+  isNetworkGame, translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -418,7 +418,7 @@ export class W3DDisplay extends Display {
       if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(Clock.timeGetTime())
       G.TheFramePacer!.moveBack()
 
-      if (TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused()) {
+      if (TheScriptEngine.isTimeFrozenScript() || TheGameLogic.isGamePaused() || isNetworkGame()) {
         freezeTime = false // We're frozen for debug or for pause, and need to continue out of the loop.
       }
     } while (freezeTime && !TheTacticalView.isCameraMovementFinished())

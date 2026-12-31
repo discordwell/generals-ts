@@ -23,8 +23,12 @@
 
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import {
-  G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
+
+type Held = Extract<LineEvent, { kind: 'held' }>
+/** Behind the others by any number of frames, all of them shall run. */
+const MANY = 1e6
 
 export type NetLocalStatus = 'PREGAME' | 'INGAME' | 'LEFT'
 
@@ -43,6 +47,7 @@ export class Network extends SubsystemInterface {
   private m_frameDataReady = false
   private m_sawCRCMismatch = false
   private m_CRC: number | null = null
+  private m_held: Held | null = null
   private readonly m_isConnected: boolean[]
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
@@ -73,10 +78,11 @@ export class Network extends SubsystemInterface {
   /** Frames of the logic from an order to its execution. */
   getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }
   /** How many frames of the logic shall run now. */
-  framesDue(now: number, most: number): number { return this.m_line.due(now, most) }
+  framesDue(): number { return this.m_line.due(Clock.QueryPerformanceCounter(), MANY) }
+  /** For whom the clock of the game stands still, or null. */
+  getHeld(): Held | null { return this.m_held }
 
   sendChat(text: string, playerMask: number): void { this.m_line.chat(text, playerMask) }
-  askPause(isPaused: boolean): void { this.m_line.askPause(isPaused) }
 
   sawCRCMismatch(): boolean { return this.m_sawCRCMismatch }
 
@@ -92,6 +98,8 @@ export class Network extends SubsystemInterface {
 
   /** The first frame comes when everybody has loaded the map. */
   isProgressComplete(): boolean {
+    this.framesDue() // The line has to be asked all the time.
+    this.readEvents()
     this.m_nextFrame ??= this.m_line.take(1)
     return this.m_nextFrame !== null
   }
@@ -152,6 +160,9 @@ export class Network extends SubsystemInterface {
   private readEvents(): void {
     for (const event of this.m_line.events()) {
       if (event.kind === 'differs') this.m_sawCRCMismatch = true
+      else if (event.kind === 'loads') G.TheGameLogic!.processProgress(event.slot, event.percent)
+      else if (event.kind === 'held') this.m_held = event
+      else if (event.kind === 'goes on') this.m_held = null
       this.onEvent?.(event)
     }
   }
