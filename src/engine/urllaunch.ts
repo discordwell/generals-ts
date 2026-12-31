@@ -18,8 +18,8 @@
 
 // Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
 
-import { untranslated } from './all.ts'
+import { type Ref, untranslated } from './all.ts'
 
-export function MakeEscapedURL(pszInURL: unknown, ppszOutURL: unknown): number { return untranslated('MakeEscapedURL') }
+export function MakeEscapedURL(pszInURL: string | null, ppszOutURL: Ref<string | null> | null): number { return untranslated('MakeEscapedURL') }
 
-export function LaunchURL(pszURL: unknown): number { return untranslated('LaunchURL') }
+export function LaunchURL(pszURL: string): number { return untranslated('LaunchURL') }
