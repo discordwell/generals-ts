@@ -46,8 +46,6 @@ const key_centerUpdate = new StaticNameKey('SupplyCenterDockUpdate')
 class ActAsDozerState extends State {
   constructor(machine: StateMachine) { super(machine, 'ActAsDozerState') }
 
-  override destroy(): void { super.destroy() }
-
   override crc(xfer: Xfer): void {}
   override xfer(xfer: Xfer): void {}
   override loadPostProcess(): void {}
@@ -70,8 +68,6 @@ class ActAsDozerState extends State {
 
 class ActAsSupplyTruckState extends State {
   constructor(machine: StateMachine) { super(machine, 'ActAsSupplyTruckState') }
-
-  override destroy(): void { super.destroy() }
 
   override crc(xfer: Xfer): void {}
   override xfer(xfer: Xfer): void {}
