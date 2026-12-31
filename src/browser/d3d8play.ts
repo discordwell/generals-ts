@@ -20,7 +20,7 @@ export interface CrateHere {
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */
-  draw(stage: number, view: Float32Array, enhance: number, kept: number): void
+  draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
 }
 
 const stencilMask = ref(0)
@@ -112,6 +112,8 @@ export class Player {
   crate: CrateHere | null = null
   /** What of the better graphics is on in the next picture: src/rust/enhance.ts */
   enhance = 0
+  /** How much of the highest step of its light is there, from 0 to 1 */
+  strength = 1
   /** Textures of the tape that the crate draws with too, by their numbers there. */
   private readonly flat = new Map<number, Texture>()
 
@@ -544,7 +546,7 @@ export class Player {
           if (isUnseen || !this.crate) break
           for (const texture of this.flat.values()) texture.ready()
           device.GetRenderState(D3DRS_STENCILMASK, stencilMask)
-          ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, stencilMask.value))
+          ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, this.strength, stencilMask.value))
           break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break

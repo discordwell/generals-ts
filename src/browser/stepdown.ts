@@ -1,0 +1,145 @@
+// The better graphics (src/rust/enhance.ts) take the card time. Here the dearest step goes before a picture takes the card so long that fewer than 60 come in a second, and comes back when there has been room for it for a while.
+
+/** From everything to the least, the dearest first: light down to its first step, then the shapes, then the last of the light. Larger pictures need memory and hardly any time, so they stay. */
+export function stepsOf(most: number): number[] {
+  const steps = [most]
+  let shapes = most >> 4 & 15, light = most & 15
+  const put = (): void => void steps.push(most & 0xf00 | shapes << 4 | light)
+  while (light > 1) (light--, put())
+  while (shapes > 0) (shapes--, put())
+  while (light > 0) (light--, put())
+  return steps
+}
+
+/** Of the time from one picture to the next the card may take so much. The browser and other windows want the rest. */
+const TOO_LONG = 0.8
+/** With what comes back it may take no more than this. */
+const ROOM = 0.6
+/** So many pictures say how long one takes: the one in the middle, since a picture for which something new is made takes long only once. */
+const SEEN = 15
+/** Milliseconds from a change until the first picture is known that has it. */
+const KNOWN = 150
+/** Milliseconds in which light goes and comes, so that nobody sees it jump. */
+const GOES = 500, COMES = 1500
+/** So long there has to be room before something comes back, and twice as long each time that it could not stay for two minutes. */
+const PATIENCE = 10_000, MOST_PATIENCE = 300_000, STAYED = 120_000
+/** How many times as long a picture may take with a step, as long as nobody has seen it. */
+const UNKNOWN = 1.4
+
+export class StepDown {
+  private readonly steps: number[]
+  private at: number
+  /** The step that is on next, and since when the one before goes. */
+  private leaving: { to: number; since: number } | null = null
+  private changed = -Infinity
+  private isComing = false
+  private readonly last: number[] = []
+  /** When there was no room for one step more */
+  private crowded = 0
+  private patience = PATIENCE
+  /** For each step how many times as long a picture takes as with the next one. */
+  private readonly worth: number[]
+  /** The step before the last change, and how long a picture took. */
+  private old: { at: number; took: number } | null = null
+
+  /** `first` is what the card could bear the last time. */
+  constructor(most: number, first = most) {
+    this.steps = stepsOf(most)
+    this.at = Math.max(0, this.steps.indexOf(first))
+    this.worth = this.steps.map(() => UNKNOWN)
+  }
+
+  /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light, from 0 to 1. */
+  next(now: number): { enhance: number; strength: number } {
+    const { steps, leaving } = this
+    let strength = this.isComing ? Math.min(1, (now - this.changed) / COMES) : 1
+    if (leaving) {
+      const isLight = ((steps[this.at]! ^ steps[leaving.to]!) & 15) !== 0
+      strength = isLight ? 1 - (now - leaving.since) / GOES : 0
+      if (strength <= 0) {
+        this.turnTo(leaving.to, now)
+        strength = 1
+      }
+    }
+    return { enhance: steps[this.at]!, strength }
+  }
+  private turnTo(to: number, now: number): void {
+    this.isComing = to < this.at && ((this.steps[this.at]! ^ this.steps[to]!) & 15) !== 0
+    this.at = to
+    this.leaving = null
+    this.changed = now
+    this.last.length = 0
+  }
+
+  /** A picture took the card so many milliseconds, and there are `between` from one to the next. */
+  took(milliseconds: number, between: number, now: number): void {
+    const { at, last, steps, worth, old } = this
+    if (this.leaving || now - this.changed < KNOWN) return
+    if (last.push(milliseconds) > SEEN) last.shift()
+    if (last.length < SEEN) return
+    const middle = last.toSorted((a, b) => a - b)[SEEN >> 1]!
+    if (old) {
+      const each = (at > old.at ? old.took / middle : middle / old.took) ** (1 / Math.abs(at - old.at))
+      for (let i = Math.min(at, old.at); i < Math.max(at, old.at); i++) worth[i] = Math.min(Math.max(each, 1.05), 3)
+      this.old = null
+    }
+    if (at === 0 || middle * worth[at - 1]! > ROOM * between) this.crowded = now
+    if (middle > TOO_LONG * between && at < steps.length - 1) {
+      let to = at
+      for (let rest = middle; to < steps.length - 1 && rest > TOO_LONG * between; to++) rest /= worth[to]!
+      if (this.isComing && now - this.changed < STAYED) this.patience = Math.min(2 * this.patience, MOST_PATIENCE)
+      this.old = { at, took: middle }
+      this.leaving = { to, since: now }
+    } else if (now - Math.max(this.crowded, this.changed) > this.patience) {
+      this.old = { at, took: middle }
+      this.turnTo(at - 1, now)
+    }
+  }
+}
+
+/** Tells how long the card needed for each picture, some pictures later: by its own clock, or where the browser does not give that by looking every few milliseconds whether it is ready. */
+export class CardTime {
+  private readonly gl: WebGL2RenderingContext
+  private readonly tell: (milliseconds: number) => void
+  private readonly clock: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
+  private readonly asked: WebGLQuery[] = []
+  private readonly free: WebGLQuery[] = []
+  private begun = 0
+  private ready = 0
+
+  constructor(gl: WebGL2RenderingContext, tell: (milliseconds: number) => void) {
+    this.gl = gl
+    this.tell = tell
+    this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.clock
+  }
+
+  begin(): void {
+    const { gl, clock, asked, free } = this
+    this.begun = performance.now()
+    if (!clock) return
+    const isBroken = gl.getParameter(clock.GPU_DISJOINT_EXT) as boolean
+    while (asked.length > 0 && gl.getQueryParameter(asked[0]!, gl.QUERY_RESULT_AVAILABLE)) {
+      const query = asked.shift()!
+      if (!isBroken) this.tell((gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6)
+      free.push(query)
+    }
+    const query = free.pop() ?? gl.createQuery()
+    gl.beginQuery(clock.TIME_ELAPSED_EXT, query)
+    asked.push(query)
+  }
+  end(): void {
+    const { gl, clock, begun } = this
+    if (clock) return gl.endQuery(clock.TIME_ELAPSED_EXT)
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!fence) return
+    gl.flush()
+    const look = (): void => {
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) return void setTimeout(look, 2)
+      gl.deleteSync(fence)
+      const now = performance.now()
+      this.tell(now - Math.max(begun, this.ready)) // It begins with one picture when it is ready with the one before.
+      this.ready = now
+    }
+    setTimeout(look, 2)
+  }
+}

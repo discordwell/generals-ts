@@ -1,0 +1,80 @@
+// What of the better graphics each picture has, in the worker that draws: as much of what the player has chosen as the card can bear.
+
+import { CardTime, StepDown } from '../stepdown.ts'
+
+/** What a card could bear, for the next visit. */
+export interface Borne { card: string; points: number; enhance: number }
+export interface Chosen {
+  /** A number of src/rust/enhance.ts */
+  most: number
+  /** Whoever tries something gets just that, however long it takes. */
+  isFixed: boolean
+  borne: Borne | null
+}
+
+const PICTURES = 0x100
+/** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */
+const { deviceMemory = 8 } = navigator as { deviceMemory?: number }
+const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
+
+const STEADY = 20_000
+
+export class Graphics {
+  private readonly gl: WebGL2RenderingContext
+  private readonly card: { name: string; isProcessor: boolean }
+  private readonly remember: (borne: Borne) => void
+  private readonly time: CardTime
+  private asked: Chosen | null = null
+  private most = 0
+  private steps: StepDown | null = null
+  private between = 1000 / 60
+  private last = 0
+  private since = 0
+
+  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void) {
+    this.gl = gl
+    this.card = card
+    this.remember = remember
+    this.time = new CardTime(gl, milliseconds => this.steps?.took(milliseconds, this.between, performance.now()))
+  }
+  private get points(): number { return this.gl.drawingBufferWidth * this.gl.drawingBufferHeight }
+
+  private choose({ most, isFixed, borne }: Chosen): void {
+    this.steps = null
+    this.most = isFixed || !this.card.isProcessor ? most : 0
+    if (isFixed || this.most === 0) return
+    const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
+    const pictures = Math.min(most >> 8, picturesFor, isKnown ? borne.enhance >> 8 : 15)
+    this.steps = new StepDown(pictures * PICTURES | most & 0xff, pictures * PICTURES | (isKnown ? borne.enhance : most) & 0xff)
+  }
+
+  /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */
+  next(chosen: Chosen, now: number): { enhance: number; strength: number } {
+    if (chosen.most !== this.asked?.most || chosen.isFixed !== this.asked.isFixed) this.choose(this.asked = chosen)
+    if (!this.steps) return { enhance: this.most, strength: 1 }
+    const next = this.steps.next(now)
+    if (next.enhance !== this.last) {
+      this.last = next.enhance
+      this.since = now
+    } else if (this.since > 0 && now - this.since > STEADY) {
+      this.since = 0
+      this.remember({ card: this.card.name, points: this.points, enhance: next.enhance })
+    }
+    return next
+  }
+  /** The browser has taken the card away. Mostly it has too little memory. */
+  lost(): void {
+    if (!this.steps || this.last < PICTURES) return
+    const borne = { card: this.card.name, points: this.points, enhance: this.last - PICTURES }
+    this.remember(borne)
+    this.choose({ ...this.asked!, borne })
+  }
+  /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds until the next one. */
+  draw(draw: () => void, between: number): void {
+    if (!this.steps) return draw()
+    this.between = Math.max(between, 1000 / 60)
+    this.time.begin()
+    draw()
+    this.time.end()
+  }
+}

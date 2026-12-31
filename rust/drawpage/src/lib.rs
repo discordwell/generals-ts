@@ -87,8 +87,8 @@ pub extern "C" fn set_shadows(way: u32) {
 
 /// What of the better graphics is on: enhance.rs
 #[unsafe(no_mangle)]
-pub extern "C" fn set_enhance(number: u32) {
-    with(|scene, _| scene.enhance = Enhance::of(number));
+pub extern "C" fn set_enhance(number: u32, strength: f32) {
+    with(|scene, _| scene.enhance = Enhance::of(number, strength));
 }
 
 /// The block is a frame of the logic (format.rs).

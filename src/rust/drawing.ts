@@ -14,7 +14,7 @@ interface Exports {
   set_weather(): number
   set_ground(): number
   set_shadows(way: number): void
-  set_enhance(number: number): void
+  set_enhance(number: number, strength: number): void
   take_frame(): number
   draw(): number
   begin(): number
@@ -118,8 +118,8 @@ export class Drawing {
     if (!this.crate.set_ground()) throw new Error('This is no ground.')
   }
   setShadows(way: (typeof SHADOWS)[number]): void { this.crate.set_shadows(SHADOWS.indexOf(way)) }
-  /** What of the better graphics is on: enhance.ts */
-  setEnhance(number: number): void { this.crate.set_enhance(number) }
+  /** What of the better graphics is on: enhance.ts. And how much of the highest step of its light, from 0 to 1 */
+  setEnhance(number: number, strength = 1): void { this.crate.set_enhance(number, strength) }
   /** A block of format.rs */
   takeFrame(block: Uint32Array): void {
     this.put(block)

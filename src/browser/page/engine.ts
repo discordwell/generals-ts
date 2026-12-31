@@ -2,6 +2,7 @@
 // worker.ts here and src/rust/page.ts there, and both have the same letters with the page.
 
 import { enhanceFrom, MOST } from '../../rust/enhance.ts'
+import type { Borne, Chosen } from './graphics.ts'
 import type { Settings } from './settings.ts'
 
 declare const WORKER: string
@@ -28,8 +29,18 @@ export function pictureWorker(isEnhanced: boolean): Worker | null {
   return (isEnhanced || words.get('draw') === 'new') && !words.has('rust') ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
 }
 
-/** What of the better graphics is on (src/rust/enhance.ts), as the player has chosen, or as ?enhance=213 in the address says, for whoever tries one of them. */
-export function enhanceOf({ graphics }: Settings): number {
-  const words = new URLSearchParams(location.search)
-  return words.has('enhance') ? enhanceFrom(words.get('enhance')!) : graphics === 'enhanced' ? MOST : 0
+const BORNE = 'generals-ts graphics'
+/** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
+export function graphicsOf({ graphics }: Settings): Chosen {
+  const tried = new URLSearchParams(location.search).get('enhance')
+  let borne: Borne | null = null
+  try {
+    borne = JSON.parse(localStorage.getItem(BORNE) ?? 'null') as Borne | null
+  } catch {} // Then the card is tried anew.
+  return { most: tried ? enhanceFrom(tried) : graphics === 'enhanced' ? MOST : 0, isFixed: tried !== null, borne }
+}
+export function rememberBorne(borne: Borne): void {
+  try {
+    localStorage.setItem(BORNE, JSON.stringify(borne))
+  } catch {}
 }

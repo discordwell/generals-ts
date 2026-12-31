@@ -7,6 +7,7 @@ import { CratePlayer } from '../crateplay.ts'
 import { Player } from '../d3d8play.ts'
 import type { Card, Tape, ToEngine } from '../d3d8tape.ts'
 import { linkTo } from '../link.ts'
+import { type Chosen, Graphics } from './graphics.ts'
 import type { Tick } from './worker.ts'
 
 export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean }
@@ -32,9 +33,8 @@ const keep = (list: number[], value: number): void => { if (list.push(value) > K
 let pictures = 60
 link.on<number>('pictures', wanted => void (pictures = wanted))
 
-/** What of the better graphics is on: src/rust/enhance.ts */
-let enhance = 0
-link.on<number>('enhance', wanted => void (enhance = wanted))
+let chosen: Chosen = { most: 0, isFixed: false, borne: null }
+link.on<Chosen>('graphics', wanted => void (chosen = wanted))
 
 /** So much of what it is too early or too late is made up for in each second, in seconds. */
 const PULL = 4
@@ -52,11 +52,16 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   }
   let player: Player
   try {
-    player = new Player({ canvas, present, lost: isLost => engine.send('lost', isLost), desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]))
+    player = new Player({ canvas, present, lost: isLost => {
+      if (isLost) graphics.lost()
+      engine.send('lost', isLost)
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]))
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)
   }
+  const card = describe(player, canvas), graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne))
+
   /** From the clock of the engine's worker to this one: the tape that came the soonest says it best. */
   let ahead = Infinity
   /** The time of the newest tape and of the one before it, by this worker's clock. */
@@ -85,13 +90,14 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     lastTick = now
     const { time } = player.tape ?? {}
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    if (time && (!isSettled || player.enhance !== enhance) && ++ticks % Math.max(1, Math.floor(1000 / step / (pictures * 0.9))) === 0) {
+    const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(chosen, now)
+    if (time && (!isSettled || player.enhance !== enhance || player.strength !== strength) && ++ticks % every === 0) {
       const gap = Math.max(1, Math.min(at - before, 250))
       const wanted = time.beyond > 0 ? 0.6 * time.step : Math.min(gap + late, 400)
       behind += (wanted - behind) * Math.min(1, PULL * passed / 1000)
       const phase = Math.max(0, Math.min(1 + (now - behind - at) / gap, 1 + time.beyond * time.step / gap))
-      player.enhance = enhance
-      player.draw(phase)
+      Object.assign(player, { enhance, strength })
+      graphics.draw(() => player.draw(phase), every * step)
       isSettled = phase >= 1 && time.beyond === 0 || now > at + 1000
       keep(times.pictures, performance.now() - now)
       keep(times.draws, player.counts.draws)
@@ -107,11 +113,11 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {
     if (module) player.crate = new CratePlayer(player.d3d.gl, module)
-  }).catch(console.warn).then(() => engine.send('card', describe(player, canvas)))
+  }).catch(console.warn).then(() => engine.send('card', { ...card, hasCrate: player.crate !== null }))
 })
 
-function describe({ d3d, crate }: Player, canvas: OffscreenCanvas): Card {
+function describe({ d3d }: Player, canvas: OffscreenCanvas): Omit<Card, 'hasCrate'> {
   const caps = new D3DCAPS8(), name = graphicsOf(canvas)
   d3d.GetDeviceCaps(0, 1, caps)
-  return { caps: { ...caps }, name, isProcessor: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name), hasCrate: crate !== null }
+  return { caps: { ...caps }, name, isProcessor: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) }
 }
