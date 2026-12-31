@@ -108,8 +108,8 @@ export function parseMapCacheDefinition(ini: INI): void {
   md.m_nameLookupTag = QuotedPrintableToAsciiString(mdr.m_asciiNameLookupTag)
 
   if (md.m_nameLookupTag === '') {
-    // maps without localized name tags. A name without a folder ends the original; the reference takes it whole.
-    const tempdisplayname = name.slice(name.lastIndexOf('\\') + 1)
+    // maps without localized name tags. The original knows only the backslash and ends at a name without one. As in the reference, a slash counts too, and a name without a folder is taken whole.
+    const tempdisplayname = name.slice(Math.max(name.lastIndexOf('\\'), name.lastIndexOf('/')) + 1)
     md.m_displayName = translate_AsciiString(tempdisplayname)
     if (md.m_numPlayers >= 2) {
       md.m_displayName += format(' (%d)', md.m_numPlayers)
