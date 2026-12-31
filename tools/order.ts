@@ -24,7 +24,7 @@ async function read(reference: string, output: string): Promise<void> {
     .filter(c => /\/(z_\w+|core_\w+|CompatLib)\.dir\//.test(c.command) && !/worldbuilder|w3dview|guiedit|imagepacker|wdump|mapcachebuilder|particleeditor|debugwindow|SagePatch/i.test(c.command))
     .filter(c => /\.(cpp|cc)$/i.test(c.file))
     .map(c => {
-      let command = here(c.command).replace(/ -(flto=auto|fno-fat-lto-objects|Winvalid-pch|O3|g)(?= )/g, '').replace(/^\S+/, 'clang++').replace(/ -o \S+/, '')
+      let command = here(c.command).replace(/ -(flto=auto|fno-fat-lto-objects|Winvalid-pch|fno-lifetime-dse|O3|g)(?= )/g, '').replace(/^\S+/, 'clang++').replace(/ -o \S+/, '')
       // The precompiled header has to come first, so what the command includes before it goes into it.
       command = command.replace(/((?:-include \S+ )*)-include (\S+cmake_pch\.hxx) /, (_, before: string, header: string) => {
         const name = join(folder, header.slice(build.length + 1).replaceAll('/', '_'))
