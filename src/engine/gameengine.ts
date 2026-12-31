@@ -32,6 +32,8 @@ import {
 
 /** Milliseconds, for the logic of somebody who has to get back to the others. */
 const LONGEST_ROUND = 100
+/** Milliseconds from one picture to the next while the logic takes longer than its frames last. Better a slower game than one that nobody sees. */
+const LONGEST_PICTURE = 66
 
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
@@ -296,6 +298,7 @@ export abstract class GameEngine extends SubsystemInterface {
     // As in the C++ nothing else goes on while a loaded game waits for the others.
     if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
 
+    const begun = Clock.QueryPerformanceCounter()
     const frames = G.TheFramePacer!.takeLogicFrames()
     const TheFramePacer = G.TheFramePacer!
     if (frames === BETWEEN) {
@@ -312,7 +315,7 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheMessageStream!.propagateMessages()
     if (frames === 0) G.TheNetwork?.liteupdate()
 
-    this.updateLogic(frames, false)
+    this.updateLogic(frames, false, begun)
   }
 
   /** In a game over a network an order goes out at once and not with the next whole round: its way is long enough. */
@@ -331,13 +334,19 @@ export abstract class GameEngine extends SubsystemInterface {
     if (!G.TheNetwork?.isInGame() || this.m_wait) return this.update() // Also while its map loads.
     G.TheAudio!.UPDATE()
     G.TheNetwork.liteupdate()
-    this.updateLogic(G.TheNetwork.framesDue(), true)
+    this.updateLogic(G.TheNetwork.framesDue(), true, 0)
   }
 
-  private updateLogic(frames: number, isUnseen: boolean): void {
+  private updateLogic(frames: number, isUnseen: boolean, pictureBegun: number): void {
     const begun = Clock.QueryPerformanceCounter()
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
+      if (i > 0) {
+        // Whoever comes back to a game has thousands of frames to run, and sees now and then how far he is.
+        const now = Clock.QueryPerformanceCounter()
+        const isLong = G.TheNetwork ? now - begun > LONGEST_ROUND : now - pictureBegun + (now - begun) / i > LONGEST_PICTURE
+        if (isLong) return void (isUnseen || G.TheFramePacer!.leftOver(frames - i))
+      }
       if (i > 0 || isUnseen) {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
@@ -347,8 +356,6 @@ export abstract class GameEngine extends SubsystemInterface {
       }
       const network = G.TheNetwork
       if (network) {
-        // Whoever comes back to a game has thousands of frames to run, and sees now and then how far he is.
-        if (i > 0 && Clock.QueryPerformanceCounter() - begun > LONGEST_ROUND) return void (isUnseen || G.TheFramePacer!.leftOver(frames - i))
         network.UPDATE()
         if (!network.isFrameDataReady()) break
       } else if (G.TheGameLogic!.isGamePaused()) continue
