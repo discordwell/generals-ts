@@ -57,6 +57,13 @@ export class Network {
     this.inside(player, 'tc', 'qdisc', 'replace', 'dev', `${this.name}p${player}`, ...netem)
   }
 
+  /** Ends one of the player's TCP connections to the relay, as a web server or tunnel on the way does now and then. */
+  snip(player: number, port: number): void {
+    const from = ['dst', `${this.net(player)}.2`, 'sport', '=', `:${port}`]
+    const ports = this.inside('relay', 'ss', '-Htn', 'state', 'established', ...from).trim().split('\n').map(line => line.trim().split(/\s+/)[3]?.split(':').at(-1)).filter(Boolean)
+    if (ports.length > 0) this.inside('relay', 'ss', '-K', ...from, 'dport', '=', `:${ports[Math.floor(Math.random() * ports.length)]}`)
+  }
+
   /** Bytes with all their headers that the player has sent and got so far. */
   traffic(player: number): { up: number; down: number } {
     const [{ stats64 }] = JSON.parse(this.inside(player, 'ip', '-s', '-j', 'link', 'show', 'dev', `${this.name}p${player}`)) as [{ stats64: { rx: { bytes: number }; tx: { bytes: number } } }]

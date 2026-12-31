@@ -10,6 +10,7 @@
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --cut 1:40+20     the line of player 1 breaks off after 40 seconds, for 20
 //   --reload 1:40+2   the program of player 1 is killed after 40 seconds, and 2 seconds later another one comes with nothing but the code of the room and his token
+//   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
 //   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for
 //   --patience 5      seconds after which the others want to go on without somebody who is gone
@@ -41,7 +42,7 @@ const PORT = 8000
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
-  slower: { type: 'string' }, least: { type: 'string' }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -84,7 +85,7 @@ if (values.player) {
 if (values.relay) {
   const server = createServer()
   await handOutPage(server)
-  new Rooms().take(server)
+  new Rooms('', ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress)).take(server) // tools/relay/load.ts plays a crowd.
   server.listen(Number(values.relay), '0.0.0.0', () => console.log(process.pid))
 }
 
@@ -97,6 +98,7 @@ interface Scene {
   watch?: string
   cut?: string
   reload?: string
+  snip?: string
   slower?: string
   least?: string
   patience?: string
@@ -126,6 +128,7 @@ const SCENES: { [name: string]: Scene } = {
   '300/5': { lines: '300/5,300/5' },
   uneven: { lines: '50/0,300/1' },
   cut: { lines: '50/0,50/0', cut: '1:40+20' },
+  'connections end': { lines: '50/0,50/0', snip: '1:5' },
   reload: { lines: '50/0,50/0', reload: '1:40+2' },
   'reload, waiting': { lines: '50/0,50/0', reload: '1:40+2', patience: '600' },
   'half speed': { lines: '50/0,50/0', slower: '1:2' },
@@ -211,6 +214,15 @@ async function play(name: string, scene: Scene): Promise<Result> {
     const at = async (second: number): Promise<void> => sleep(Math.max(0, playsAt + second * 1000 - performance.now()))
     const events: Promise<void>[] = []
     if (scene.watch) events.push(at(Number(scene.watch)).then(() => start(people)))
+    const [snipped, every] = (scene.snip ?? '').split(':').map(Number)
+    if (every) {
+      events.push((async () => {
+        for (let second = every; second < seconds; second += every) {
+          await at(second)
+          network.snip(snipped!, PORT)
+        }
+      })())
+    }
     const cut = eventOf(scene.cut), reload = eventOf(scene.reload)
     if (cut) {
       events.push((async () => {
@@ -277,7 +289,7 @@ const HEAD = [
 ]
 function rows({ name, scene, players, compared, different, relay }: Result): string[] {
   return players.map(({ place, line, report, up, down, isWatching }, i) => {
-    const more = [scene.cut?.startsWith(`${i}:`) && `line broken for ${eventOf(scene.cut)!.length} s`, scene.reload?.startsWith(`${i}:`) && 'page loaded again', scene.slower?.startsWith(`${i}:`) && 'half as fast', scene.least?.startsWith(`${i}:`) && `${scene.least.slice(2)} ms a frame`, isWatching && 'comes later and watches'].filter(Boolean)
+    const more = [scene.cut?.startsWith(`${i}:`) && `line broken for ${eventOf(scene.cut)!.length} s`, scene.reload?.startsWith(`${i}:`) && 'page loaded again', scene.snip?.startsWith(`${i}:`) && `one of three connections ends every ${scene.snip.slice(2)} s`, scene.slower?.startsWith(`${i}:`) && 'half as fast', scene.least?.startsWith(`${i}:`) && `${scene.least.slice(2)} ms a frame`, isWatching && 'comes later and watches'].filter(Boolean)
     const [delay, loss] = line.split('/')
     const held = new Map<string, number>()
     for (const { reason, slots, ms } of report?.held ?? []) held.set(`${slots.join(', ')} ${reason}`, (held.get(`${slots.join(', ')} ${reason}`) ?? 0) + ms)
@@ -288,9 +300,9 @@ function rows({ name, scene, players, compared, different, relay }: Result): str
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
-  const { lines, in: place, computers, watch, cut, reload, slower, least, patience, map } = values
+  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map } = values
   const names = values.only?.split(',').map(name => name.trim()) ?? (process.argv.includes('--lines') ? [] : Object.keys(SCENES))
-  const games: [string, Scene][] = names.length ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, slower, least, patience, map } as Scene]]
+  const games: [string, Scene][] = names.length ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, patience, map } as Scene]]
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
     const result = await play(name, scene)
