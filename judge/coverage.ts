@@ -12,8 +12,11 @@ import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 interface Raw { result: { url: string; functions: { functionName: string; ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[] }
-/** For each file of the engine its text's checksum and its lines, one character each: "1" where something ran. */
-interface Reached { runs: number; files: Record<string, { text: string; lines: string }> }
+/**
+ * For each file of the engine its functions, by name. A function that stands in the file twice has a number behind it. Each has its text's checksum and its lines, one character each: "1" where something ran.
+ * So a function that changes later loses what is known of it, and its neighbours do not.
+ */
+interface Reached { runs: number; files: Record<string, Record<string, { text: string; lines: string }>> }
 
 const engine = resolve(import.meta.dirname, '../src/engine')
 const checksum = (text: string): string => createHash('md5').update(text).digest('hex').slice(0, 8)
@@ -27,17 +30,20 @@ export function addCoverage(raw: string, folder: string, name: string): void {
     for (const { url, functions } of (JSON.parse(readFileSync(join(raw, file), 'utf8')) as Raw).result) {
       const at = /\/src\/engine\/(\w+\.ts)$/.exec(url)?.[1]
       if (!at) continue
-      const text = readFileSync(join(engine, at), 'utf8')
+      const text = readFileSync(join(engine, at), 'utf8'), lines = text.split('\n')
       const ran = new Uint8Array(text.length)
       for (const f of functions) for (const r of f.ranges) ran.fill(r.count ? 1 : 0, r.startOffset, r.endOffset)
       let start = 0
-      const lines = text.split('\n').map(line => {
+      const reached = lines.map(line => {
         const first = start + line.search(/\S|$/)
         start += line.length + 1
-        return ran[first] ? '1' : '0'
-      }).join('')
-      const before = all.files[at]?.text === checksum(text) ? all.files[at].lines : null
-      all.files[at] = { text: checksum(text), lines: before ? [...lines].map((c, i) => c === '1' || before[i] === '1' ? '1' : '0').join('') : lines }
+        return ran[first]
+      })
+      const known = all.files[at] ??= {}
+      for (const f of functionsOf(lines)) {
+        const before = known[f.key]?.text === f.text ? known[f.key]!.lines : null
+        known[f.key] = { text: f.text, lines: reached.slice(f.from, f.to + 1).map((r, i) => r || before?.[i] === '1' ? '1' : '0').join('') }
+      }
     }
   }
   mkdirSync(folder, { recursive: true })
@@ -45,11 +51,11 @@ export function addCoverage(raw: string, folder: string, name: string): void {
   rmSync(raw, { recursive: true })
 }
 
-interface Func { name: string; from: number; to: number }
+interface Func { name: string; key: string; text: string; from: number; to: number }
 
 /** Functions and methods with a body of their own, by the way the code is laid out: a head at the left or two blanks in, and the closing brace below it. */
 function functionsOf(lines: string[]): Func[] {
-  const found: Func[] = []
+  const found: Func[] = [], times = new Map<string, number>()
   let owner = ''
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
@@ -60,7 +66,9 @@ function functionsOf(lines: string[]): Func[] {
     if (!name) continue
     let to = i
     if (!/\}\s*(?:\/\/.*)?$/.test(line)) while (to + 1 < lines.length && lines[to] !== (free ? '}' : '  }')) to++
-    found.push({ name: free || !owner ? name : `${owner}::${name}`, from: i, to })
+    const full = free || !owner ? name : `${owner}::${name}`, time = times.get(full) ?? 0
+    times.set(full, time + 1)
+    found.push({ name: full, key: time ? `${full} ${time + 1}` : full, text: checksum(lines.slice(i, to + 1).join('\n')), from: i, to })
   }
   return found
 }
@@ -76,14 +84,12 @@ function list(folder: string, source: string, part: string, showLines: boolean):
     const origin = /^\/\/ Translated to TypeScript and changed: .*?(\w+\.cpp)/m.exec(content)?.[1]
     const where = origin && folders.get(origin.toLowerCase())
     if (!where?.includes(part)) continue
-    // A run of another version of the file counts nothing: its lines are others.
-    const same = runs.flatMap(r => r.files[file]?.text === checksum(content) ? [r.files[file].lines] : [])
-    const ran = lines.map((_, i) => same.some(l => l[i] === '1'))
     const missing: string[] = [], parts: string[] = []
     for (const f of functionsOf(lines)) {
       const own = Array.from({ length: f.to - f.from + 1 }, (_, i) => f.from + i).filter(i => /\w/.test(lines[i]!) && !/^\s*(\/\/|\/?\*)/.test(lines[i]!))
       const inside = own.length > 1 ? own.slice(1) : own
-      const not = inside.filter(i => !ran[i])
+      const known = runs.flatMap(r => r.files[file]?.[f.key]?.text === f.text ? [r.files[file][f.key]!.lines] : [])
+      const not = inside.filter(i => !known.some(l => l[i - f.from] === '1'))
       functions++
       total += inside.length
       unreached += not.length

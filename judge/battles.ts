@@ -2,7 +2,7 @@
  * Plays skirmishes of computer players in the reference and in the port, frame beside frame, and writes a table of where the two part.
  *
  *   node judge/battles.ts <folder of results> --game <folder of Zero Hour, with Generals in ZH_Generals> --program <the reference's program> --libraries <its build folder>
- *        [--battles 0-151] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *        [--battles 0-153] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
  *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch
@@ -86,7 +86,7 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-151' }, slice: { type: 'string', default: '1/1' },
+  game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-153' }, slice: { type: 'string', default: '1/1' },
   jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
   generals: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
