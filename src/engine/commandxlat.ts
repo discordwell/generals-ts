@@ -587,10 +587,12 @@ function selectOnly(newDrawable: Drawable | null): void {
 
 /**
  * The first one before `selectedDrawable` that is wanted. The search goes on at the end of the list.
- * As in the C++ it never ends when `selectedDrawable` is the last one in the list, not wanted itself, and nobody else is.
+ * In the C++ it never ends when `selectedDrawable` is the last one in the list, not wanted itself, and nobody else is: there the key stops the game. Here the search ends after one round.
  */
-function findPrevDrawable(selectedDrawable: Drawable, isWanted: (object: Object) => boolean): Drawable | null {
+export function findPrevDrawable(selectedDrawable: Drawable, isWanted: (object: Object) => boolean): Drawable | null {
+  if (!selectedDrawable.getPrevDrawable() && !selectedDrawable.getNextDrawable()) return null
   let hack = false
+  let rounds = 0
   // find the previous selectable drawable
   let temp = selectedDrawable.getPrevDrawable()
   for (; temp !== selectedDrawable; temp = temp!.getPrevDrawable()) {
@@ -600,6 +602,7 @@ function findPrevDrawable(selectedDrawable: Drawable, isWanted: (object: Object)
     }
     // if temp is null, set it to the last drawable and loop back to selected drawable
     if (temp === null) {
+      if (rounds++ > 0) return null
       for (temp = selectedDrawable; temp.getNextDrawable() !== null; temp = temp.getNextDrawable()!) {}
       hack = true
     }
