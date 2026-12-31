@@ -118,7 +118,7 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
     }
 
     // must reset teams *after* creating players.
-    G.TheTeamFactory!.initFromSides(G.TheSidesList)
+    G.TheTeamFactory!.initFromSides(G.TheSidesList!)
 
     for (let i = 0; i < G.TheSidesList!.getNumSides(); i++) {
       const d: Dict = G.TheSidesList!.getSideInfo(i)!.getDict()!
