@@ -21,14 +21,13 @@ index 471aca2c9..8e632dd7b 100644
  
  	if (TheGameLogic != nullptr)
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index a8c6e25c8..363c87c14 100644
+index cc909edf3..1567dec18 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -57,6 +57,29 @@ static UnsignedInt theGameClientSeed[6] =
- };
+@@ -61,6 +61,28 @@ static UnsignedInt theGameClientSeed[6] =
  
  UnsignedInt TheJudgeLogicDraws = 0;
-+UnsignedInt TheJudgeClientDraws = 0;
+ UnsignedInt TheJudgeClientDraws = 0;
 +
 +// Who asked for the client's random numbers since the last call, one line each: how often, file and line.
 +#include <map>
@@ -51,10 +50,10 @@ index a8c6e25c8..363c87c14 100644
 +	theClientDrawers.clear();
 +}
 +
- static UnsignedInt theGameLogicSeed[6] =
- {
- 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
-@@ -104,7 +127,7 @@ void InitRandom()
+ // With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
+ std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
+ static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
+@@ -117,7 +139,7 @@ void InitRandom()
  	seedRandom(0, theGameLogicSeed);
  	theGameLogicBaseSeed = 0;
  #else
@@ -63,7 +62,7 @@ index a8c6e25c8..363c87c14 100644
  
  	seedRandom(seconds, theGameAudioSeed);
  	seedRandom(seconds, theGameClientSeed);
-@@ -123,6 +146,7 @@ void InitRandom( UnsignedInt seed )
+@@ -136,6 +158,7 @@ void InitRandom( UnsignedInt seed )
  	seedRandom(seed, theGameClientSeed);
  	seedRandom(seed, theGameLogicSeed);
  	theGameLogicBaseSeed = seed;
@@ -71,30 +70,24 @@ index a8c6e25c8..363c87c14 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(("InitRandom %08lx", seed));
-@@ -227,11 +251,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
- //
- Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
- {
--	if (lo >= hi)
--		return hi;
--
- 	const UnsignedInt delta = hi - lo + 1;
--	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
-+	if (delta == 0)
-+		return hi;
-+	const Int rval = ((Int)(countClientDraw( file, line ), randomValue(theGameClientSeed) % delta)) + lo;
+@@ -245,7 +268,7 @@ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ 	if (delta == 0)
+ 		return hi;
  
- #ifdef DEBUG_RANDOM_CLIENT
- 	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
-@@ -251,7 +274,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+-	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
++	const Int rval = ((Int)(countClientDraw( file, line ), randomValue(theGameClientSeed) % delta)) + lo;
+ 	if (TheJudgeDrawLog)
+ 		judgeDraw(file, line, "client-i32", lo, hi, rval);
+ 
+@@ -267,7 +290,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
  		return hi;
  
  	const Real delta = hi - lo;
--	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
+-	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
 +	const Real rval = ((Real)(countClientDraw( file, line ), randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
+ 	if (TheJudgeDrawLog)
+ 		judgeDraw(file, line, "client-f32", lo, hi, rval);
  
- #ifdef DEBUG_RANDOM_CLIENT
- 	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/GameMemory.cpp b/Core/GameEngine/Source/Common/System/GameMemory.cpp
 index 52b563806..09499014f 100644
 --- a/Core/GameEngine/Source/Common/System/GameMemory.cpp
@@ -384,10 +377,10 @@ index 23aa566e2..a2869bb16 100644
  	m_yOffset += m_ySlidePerSecond * frame_time;
  
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 21ad56fd5..ba6bae50c 100644
+index 34fcee972..6820fef54 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-@@ -839,11 +839,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
+@@ -842,11 +842,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
  //-------------------------------------------------------------------------------------------------
  /** set the transform matrix of m_3DCamera, based on m_pos & m_angle */
  //-------------------------------------------------------------------------------------------------
@@ -414,7 +407,7 @@ index 21ad56fd5..ba6bae50c 100644
  	Vector3 sourcePos;
  	Vector3 targetPos;
  	buildCameraPosition(sourcePos, targetPos);
-@@ -1808,7 +1823,7 @@ void W3DView::update()
+@@ -1813,7 +1828,7 @@ void W3DView::update()
  	}
  
  	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
@@ -423,7 +416,7 @@ index 21ad56fd5..ba6bae50c 100644
  	{
  		updateCameraTransform();
  		m_recalcCamera = false;
-@@ -2393,6 +2408,7 @@ void W3DView::setCameraHeightAboveGroundLimitsToDefault(Real heightScale)
+@@ -2398,6 +2413,7 @@ void W3DView::setCameraHeightAboveGroundLimitsToDefault(Real heightScale)
  	}
  
  	aspectRatioScale *= horPlus.heightScale;
@@ -431,7 +424,7 @@ index 21ad56fd5..ba6bae50c 100644
  
  	m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * aspectRatioScale * heightScale;
  	m_minHeightAboveGround = TheGlobalData->m_minCameraHeight * aspectRatioScale;
-@@ -4086,7 +4102,7 @@ void W3DView::updateTerrain()
+@@ -4091,7 +4107,7 @@ void W3DView::updateTerrain()
  		// GeneralsX @bugfix ClaudeCode 22/11/2026 Enlarge the draw size to cover the visible ground on
  		// wide views and high cameras. setTerrainDrawSize() bounds it by the map extent.
  		ICoord2D footprintSize;
@@ -1575,10 +1568,10 @@ index d71814bf5..fbee8183e 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-index 4562d37fe..ee3f3bcf2 100644
+index 9c988c44e..6ec219136 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-@@ -1064,7 +1064,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
+@@ -1081,7 +1081,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
  		if (mismatchFrame > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
  		{
  			// The judge of generals-ts plays recordings that were made with other rules: it says so once a checksum and goes on.

@@ -19,7 +19,9 @@
 | `GENERALS_JUDGE_LAST` | the frame after which the program ends |
 | `GENERALS_JUDGE_EVERY`, `GENERALS_JUDGE_FROM` | blocks and objects only in each n-th frame, and in all from this one on; the draws are in every frame |
 | `GENERALS_JUDGE_FAULT` | a planted fault, which a comparison has to find: `77 draw`, `77 move 146` |
-| `GENERALS_JUDGE_PLAY` | instead of a recording: `mission campaign mission difficulty [rank points]`, `skirmish` with the settings of a recording's head, or `load` with the path of a saved game |
+| `GENERALS_JUDGE_PLAY` | instead of a recording: `mission campaign mission difficulty [rank points]`, `skirmish` with the settings of a recording's head, or `load` with the path of a saved game, or `map 1` with the path of a map |
+| `GENERALS_JUDGE_VIEW` | a game that nobody plays has a camera, which its scripts move, and the dump says where it is |
+| `GENERALS_JUDGE_ORDERS` | a file with the orders of the player of a mission, as a recording has them behind its head |
 | `GENERALS_JUDGE_SAVE` | `100,500 folder` saves the game at the end of these frames |
 | `GENERALS_JUDGE_CLIENT_DRAWS` | the dump counts the client's random numbers in each frame, too |
 | `GENERALS_JUDGE_CLIENT` | the dump has also what the client puts into a saved game |

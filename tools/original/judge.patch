@@ -119,10 +119,10 @@ index 186be224a..5fb152727 100644
  public:
 diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
 new file mode 100644
-index 000000000..b499ad84f
+index 000000000..b3da1d7db
 --- /dev/null
 +++ b/Core/GameEngine/Include/Common/XferJudge.h
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,75 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#pragma once
 +
@@ -141,14 +141,17 @@ index 000000000..b499ad84f
 + * GENERALS_JUDGE_DETAIL first and last frame with all fields, as in 77-79
 + * GENERALS_JUDGE_LAST   the frame after which the program ends
 + * GENERALS_JUDGE_MISSION  instead of a recording: "campaign mission difficulty [rank points]", a mission that begins as from the menus and that nobody plays
-+ * GENERALS_JUDGE_PLAY   the same for "mission " with these words behind it, "skirmish " with the settings as in the head of a recording, and "load " with the path of a saved game
++ * GENERALS_JUDGE_PLAY   the same for "mission " with these words behind it, "skirmish " with the settings as in the head of a recording, "map 1 " with the path of a map that belongs to no campaign, and "load " with the path of a saved game
 + * GENERALS_JUDGE_SAVE   "100,500 folder": saves the game at the end of these frames
 + * GENERALS_JUDGE_CLIENT also what the client puts into a saved game
++ * GENERALS_JUDGE_ORDERS a file with the orders of the player of a mission: judge/orders.ts
++ * GENERALS_JUDGE_VIEW   a game that nobody plays has a camera, which its scripts move, and the block View says where it is
 + */
 +class XferJudge : public Xfer
 +{
 +public:
 +	static void frame();		///< called at the end of GameLogic::update
++	static void updateView();	///< W3DDisplay::draw without a picture
 +	static Int play( const char *what );		///< called by GameMain instead of the recordings
 +
 +	virtual void open( AsciiString identifier ) override { Xfer::open( identifier ); }
@@ -280,10 +283,10 @@ index bc7444443..cc909edf3 100644
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..bf226089e
+index 000000000..bc4040a98
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,348 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -303,6 +306,7 @@ index 000000000..bf226089e
 +#include "GameClient/ChallengeGenerals.h"
 +#endif
 +#include "GameClient/GameClient.h"
++#include "GameClient/View.h"
 +#include "GameClient/InGameUI.h"
 +#include "GameClient/View.h"
 +#include "GameLogic/GameLogic.h"
@@ -443,6 +447,21 @@ index 000000000..bf226089e
 +		judge.xferSnapshot( block.snapshot );
 +		judge.end( "block", block.name );
 +	}
++	static const Bool view = getenv( "GENERALS_JUDGE_VIEW" ) != nullptr;
++	if( view )
++	{
++		judge.m_sum = 2166136261u;
++		Bool finished = TheTacticalView->isCameraMovementFinished(), frozen = TheTacticalView->isTimeFrozen();
++		Int times = TheTacticalView->getTimeMultiplier();
++		Real x = TheTacticalView->getPosition().x, y = TheTacticalView->getPosition().y, angle = TheTacticalView->getAngle();
++		judge.xferBool( &finished );
++		judge.xferBool( &frozen );
++		judge.xferInt( &times );
++		judge.xferReal( &x );
++		judge.xferReal( &y );
++		judge.xferReal( &angle );
++		judge.end( "block", "View" );
++	}
 +	save( now );
 +	if( now >= stop )
 +	{
@@ -473,6 +492,24 @@ index 000000000..bf226089e
 +		if( result.saveCode != SC_OK || error )
 +			fprintf( stderr, "[judge] frame %u cannot be saved: %d %s\n", now, static_cast<Int>( result.saveCode ), error.message().c_str() );
 +	}
++}
++
++static Bool startSinglePlayer( const AsciiString &map, Int difficulty, Int rankPoints )
++{
++	TheWritableGlobalData->m_pendingFile = map;
++	TheGameState->queueOfflineSimulationRate( 30 );
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
++	msg->appendIntegerArgument( difficulty );
++	msg->appendIntegerArgument( rankPoints );
++	InitRandom( 0 );
++	return TRUE;
++}
++
++/** "1 path of a map": the difficulty and a map without a campaign, as GameEngine::init does it for -file. */
++static Bool startMap( const char *what )
++{
++	return startSinglePlayer( what + 2, what[ 0 ] - '0', 0 );
 +}
 +
 +/** startNextCampaignGame of ScoreScreen.cpp without its windows, and then GameEngine::update without what only a screen needs. */
@@ -509,14 +546,7 @@ index 000000000..bf226089e
 +		TheChallengeGameInfo->setSlot( 0, slot );
 +	}
 +#endif
-+	TheWritableGlobalData->m_pendingFile = map;
-+	TheGameState->queueOfflineSimulationRate( 30 );
-+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
-+	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
-+	msg->appendIntegerArgument( difficulty );
-+	msg->appendIntegerArgument( rankPoints );
-+	InitRandom( 0 );
-+	return TRUE;
++	return startSinglePlayer( map, difficulty, rankPoints );
 +}
 +
 +/** reallyDoStart of SkirmishGameOptionsMenu.cpp. The settings are those of a recording's head. */
@@ -564,10 +594,26 @@ index 000000000..bf226089e
 +}
 +
 +/** GENERALS_JUDGE_PLAY: a game that begins without a recording, and then GameEngine::update without what only a screen needs. */
++void XferJudge::updateView()
++{
++	static Int timeMultiplierCounter = 1;
++	const Bool frozen = TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript();
++	if( !TheScriptEngine->isTimeFast() && TheTacticalView->getTimeMultiplier() > 1 )
++	{
++		if( --timeMultiplierCounter > 1 )
++			return;
++		timeMultiplierCounter = TheTacticalView->getTimeMultiplier();
++	}
++	const Bool wait = TheTacticalView->isTimeFrozen() && !frozen;
++	do
++		TheTacticalView->updateView();
++	while( wait && !TheTacticalView->isCameraMovementFinished() );
++}
++
 +Int XferJudge::play( const char *what )
 +{
 +	const Bool loaded = strncmp( what, "load ", 5 ) == 0;
-+	if( !( loaded ? startSavedGame( what + 5 ) : strncmp( what, "skirmish ", 9 ) == 0 ? startSkirmish( what + 9 ) : startMission( strncmp( what, "mission ", 8 ) == 0 ? what + 8 : what ) ) )
++	if( !( loaded ? startSavedGame( what + 5 ) : strncmp( what, "skirmish ", 9 ) == 0 ? startSkirmish( what + 9 ) : strncmp( what, "map ", 4 ) == 0 ? startMap( what + 4 ) : startMission( strncmp( what, "mission ", 8 ) == 0 ? what + 8 : what ) ) )
 +	{
 +		fprintf( stderr, "[judge] cannot play \"%s\"\n", what );
 +		return 2;
@@ -577,6 +623,8 @@ index 000000000..bf226089e
 +	do
 +	{
 +		TheGameClient->updateHeadless();
++		if( getenv( "GENERALS_JUDGE_VIEW" ) != nullptr && TheGameLogic->isInGame() && TheGameLogic->getFrame() > 0 )
++			updateView();
 +		TheMessageStream->propagateMessages();
 +		const UnsignedInt written = theWrittenFrames;
 +		TheGameLogic->UPDATE();
@@ -588,9 +636,10 @@ index 000000000..bf226089e
 +	return 0;
 +}
 diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
+index e1c466c17..24cf15bea 100644
 --- a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
 +++ b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
-@@ -78,7 +78,7 @@
+@@ -78,7 +78,7 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
  		decalInfo.m_sizeX = radius*2;									// world space dimensions
  		decalInfo.m_sizeY = radius*2;									// world space dimensions
  
@@ -599,6 +648,182 @@ diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine
  		if (result.m_decal)
  		{
  			result.m_decal->setAngle(0.0f);
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+index 21ad56fd5..34fcee972 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
+@@ -105,7 +105,10 @@
+ #include <Utility/algorithm_adapter.h>
+ 
+ // 30 fps
+-Real TheW3DFrameLengthInMsec = MSEC_PER_LOGICFRAME_REAL; // default is 33msec/frame == 30fps. but we may change it depending on sys config.
++// The judge of generals-ts moves the camera without a screen, one of Electronic Arts' whole frames for each frame of the logic.
++static const Bool theJudgeView = getenv("GENERALS_JUDGE_VIEW") != nullptr;
++static Real framesOf(Int milliseconds) { return theJudgeView ? static_cast<Real>(milliseconds / 33) : milliseconds / MSEC_PER_LOGICFRAME_REAL; }
++Real TheW3DFrameLengthInMsec = theJudgeView ? 33.0f : MSEC_PER_LOGICFRAME_REAL; // default is 33msec/frame == 30fps. but we may change it depending on sys config.
+ static const Real DRAWABLE_OVERSCAN = 75.0f;  ///< 3D world coords of how much to overscan in the 3D screen region
+ 
+ constexpr const Real NearZ = MAP_XY_FACTOR; ///< Set the near to MAP_XY_FACTOR. Improves z buffer resolution.
+@@ -1407,7 +1410,7 @@ Bool W3DView::updateCameraMovements()
+ 	Real milliseconds = TheFramePacer->getLogicTimeStepMilliseconds(FramePacer::IgnoreFrozenTime);
+ 
+ 	// TheSuperHackers @info bobtista 17/12/2026 Fast forward updates logic on every render update, so advance one whole frame per update.
+-	if (milliseconds > 0.0f && TheFramePacer->isLogicFastForwarding())
++	if (theJudgeView || (milliseconds > 0.0f && TheFramePacer->isLogicFastForwarding()))
+ 	{
+ 		milliseconds = TheW3DFrameLengthInMsec;
+ 	}
+@@ -1512,7 +1515,7 @@ void W3DView::update()
+ 
+ #endif
+ 
+-	if (TheTerrainRenderObject && TheTerrainRenderObject->doesNeedFullUpdate())
++	if (!TheGlobalData->m_headless && TheTerrainRenderObject && TheTerrainRenderObject->doesNeedFullUpdate())
+ 	{
+ 		updateTerrain();
+ 	}
+@@ -1801,6 +1804,8 @@ void W3DView::update()
+ 	if (TheScriptEngine->isTimeFast()) {
+ 		return; // don't draw - makes it faster :) jba.
+ 	}
++	if (TheGlobalData->m_headless)
++		return;
+ 
+ 	if (!didScriptedMovement)
+ 	{
+@@ -2957,7 +2962,7 @@ void W3DView::rotateCamera(Real rotations, Int milliseconds, Real easeIn, Real e
+ 
+ 	if (milliseconds<1) milliseconds = 1;
+ 	// GeneralsX @bugfix Captain97r 09/12/2026 Use the active world's frame length for scripted camera timing.
+-	m_rcInfo.numFrames = milliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_rcInfo.numFrames = framesOf(milliseconds);
+ 	if (m_rcInfo.numFrames < 1) {
+ 		m_rcInfo.numFrames = 1;
+ 	}
+@@ -2980,13 +2985,13 @@ void W3DView::rotateCameraTowardObject(ObjectID id, Int milliseconds, Int holdMi
+ {
+ 	m_rcInfo.trackObject = TRUE;
+ 	if (holdMilliseconds<1) holdMilliseconds = 0;
+-	m_rcInfo.numHoldFrames = holdMilliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_rcInfo.numHoldFrames = framesOf(holdMilliseconds);
+ 	if (m_rcInfo.numHoldFrames < 1) {
+ 		m_rcInfo.numHoldFrames = 0;
+ 	}
+ 
+ 	if (milliseconds<1) milliseconds = 1;
+-	m_rcInfo.numFrames = milliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_rcInfo.numFrames = framesOf(milliseconds);
+ 	if (m_rcInfo.numFrames < 1) {
+ 		m_rcInfo.numFrames = 1;
+ 	}
+@@ -3010,7 +3015,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+ 	m_rcInfo.trackObject = FALSE;
+ 
+ 	if (milliseconds<1) milliseconds = 1;
+-	m_rcInfo.numFrames = milliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_rcInfo.numFrames = framesOf(milliseconds);
+ 	if (m_rcInfo.numFrames < 1) {
+ 		m_rcInfo.numFrames = 1;
+ 	}
+@@ -3018,7 +3023,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+ 	Vector2 dir(pLoc->x-curPos.x, pLoc->y-curPos.y);
+ 	const Real dirLength = dir.Length();
+ 	if (dirLength<0.1f) return;
+-	Real angle = std::acosf(dir.X/dirLength);
++	Real angle = WWMath::Acos(dir.X/dirLength);
+ 	if (dir.Y<0.0f) {
+ 		angle = -angle;
+ 	}
+@@ -3057,7 +3062,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+ void W3DView::zoomCamera( Real finalZoom, Int milliseconds, Real easeIn, Real easeOut )
+ {
+ 	if (milliseconds<1) milliseconds = 1;
+-	m_zcInfo.numFrames = milliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_zcInfo.numFrames = framesOf(milliseconds);
+ 	if (m_zcInfo.numFrames < 1) {
+ 		m_zcInfo.numFrames = 1;
+ 	}
+@@ -3073,7 +3078,7 @@ void W3DView::zoomCamera( Real finalZoom, Int milliseconds, Real easeIn, Real ea
+ void W3DView::pitchCamera( Real finalPitch, Int milliseconds, Real easeIn, Real easeOut )
+ {
+ 	if (milliseconds<1) milliseconds = 1;
+-	m_pcInfo.numFrames = milliseconds / MSEC_PER_LOGICFRAME_REAL;
++	m_pcInfo.numFrames = framesOf(milliseconds);
+ 	if (m_pcInfo.numFrames < 1) {
+ 		m_pcInfo.numFrames = 1;
+ 	}
+@@ -3091,7 +3096,7 @@ void W3DView::cameraModFinalZoom( Real finalZoom, Real easeIn, Real easeOut )
+ {
+ 	if (hasScriptedState(Scripted_Rotate))
+ 	{
+-		Real time = (m_rcInfo.numFrames + m_rcInfo.numHoldFrames - m_rcInfo.curFrame) * MSEC_PER_LOGICFRAME_REAL;
++		Real time = (m_rcInfo.numFrames + m_rcInfo.numHoldFrames - m_rcInfo.curFrame) * TheW3DFrameLengthInMsec;
+ 		zoomCamera( finalZoom*getMaxZoom(m_pos.x, m_pos.y), time, time*easeIn, time*easeOut );
+ 	}
+ 	if (hasScriptedState(Scripted_MoveOnWaypointPath))
+@@ -3161,7 +3166,7 @@ void W3DView::cameraModLookToward(Coord3D *pLoc)
+ 			Vector2 dir(pLoc->x-result.x, pLoc->y-result.y);
+ 			const Real dirLength = dir.Length();
+ 			if (dirLength<0.1f) continue;
+-			Real angle = std::acosf(dir.X/dirLength);
++			Real angle = WWMath::Acos(dir.X/dirLength);
+ 			if (dir.Y<0.0f) {
+ 				angle = -angle;
+ 			}
+@@ -3242,7 +3247,7 @@ void W3DView::cameraModFinalLookToward(Coord3D *pLoc)
+ 			Vector2 dir(pLoc->x-result.x, pLoc->y-result.y);
+ 			const Real dirLength = dir.Length();
+ 			if (dirLength<0.1f) continue;
+-			Real angle = std::acosf(dir.X/dirLength);
++			Real angle = WWMath::Acos(dir.X/dirLength);
+ 			if (dir.Y<0.0f) {
+ 				angle = -angle;
+ 			}
+@@ -3313,7 +3318,7 @@ void W3DView::cameraModFinalPitch(Real finalPitch, Real easeIn, Real easeOut)
+ {
+ 	if (hasScriptedState(Scripted_Rotate))
+ 	{
+-		Real time = (m_rcInfo.numFrames + m_rcInfo.numHoldFrames - m_rcInfo.curFrame) * MSEC_PER_LOGICFRAME_REAL;
++		Real time = (m_rcInfo.numFrames + m_rcInfo.numHoldFrames - m_rcInfo.curFrame) * TheW3DFrameLengthInMsec;
+ 		pitchCamera( finalPitch, time, time*easeIn, time*easeOut );
+ 	}
+ 	if (hasScriptedState(Scripted_MoveOnWaypointPath))
+@@ -3380,7 +3385,7 @@ void W3DView::moveCameraAlongWaypointPath(Waypoint *pWay, Int milliseconds, Int
+ 	m_mcwpInfo.numWaypoints = 1;
+ 	if (milliseconds<1) milliseconds = 1;
+ 	m_mcwpInfo.totalTimeMilliseconds = milliseconds;
+-	m_mcwpInfo.shutter = shutter / MSEC_PER_LOGICFRAME_REAL;
++	m_mcwpInfo.shutter = framesOf(shutter);
+ 	if (m_mcwpInfo.shutter<1) m_mcwpInfo.shutter = 1;
+ 	m_mcwpInfo.ease.setEaseTimes(easeIn/milliseconds, easeOut/milliseconds);
+ 
+@@ -3423,7 +3428,7 @@ void W3DView::setupWaypointPath(Bool orient)
+ 		m_mcwpInfo.waySegLength[i] = dirLength;
+ 		m_mcwpInfo.totalDistance += m_mcwpInfo.waySegLength[i];
+ 		if (orient && dirLength >= 0.1f) {
+-			angle = std::acosf(dir.X/dirLength);
++			angle = WWMath::Acos(dir.X/dirLength);
+ 			if (dir.Y<0.0f) {
+ 				angle = -angle;
+ 			}
+@@ -3532,7 +3537,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+ 		const Real dirLength = dir.Length();
+ 		if (dirLength>=0.1f)
+ 		{
+-			Real angle = std::acosf(dir.X/dirLength);
++			Real angle = WWMath::Acos(dir.X/dirLength);
+ 			if (dir.Y<0.0f) {
+ 				angle = -angle;
+ 			}
+@@ -3544,7 +3549,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+ 			{
+ 				Real factor = m_rcInfo.ease(m_rcInfo.curFrame/m_rcInfo.numFrames);
+ 				// TheSuperHackers @tweak bobtista 04/12/2026 Scale the blend by the elapsed frames so tracked turns do not speed up with render rate.
+-				const Real blend = (factor < 1.0f) ? 1.0f - WWMath::Powf(1.0f - factor, frames) : factor;
++				const Real blend = (factor < 1.0f && frames != 1.0f) ? 1.0f - WWMath::Powf(1.0f - factor, frames) : factor;
+ 				Real angleDiff = angle - m_angle;
+ 				normAngle(angleDiff);
+ 				angleDiff *= blend;
 diff --git a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h b/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
 index 20cf58c96..a084b9caa 100644
 --- a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
@@ -689,10 +914,34 @@ index ddf1b626c..93c700770 100644
  	m_sockets[hash] = b;
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-index 8548b8630..ad2f96c4b 100644
+index 8548b8630..86e89cc70 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-@@ -1063,6 +1063,12 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
+@@ -406,6 +406,23 @@ void RecorderClass::reset() {
+  * Do the update for this frame.
+  */
+ void RecorderClass::update() {
++	// The judge of generals-ts gives the player of a mission the orders of a file, which has them as a recording does, without its head.
++	if (const char *orders = getenv("GENERALS_JUDGE_ORDERS")) {
++		static File *file = nullptr;
++		static UnsignedInt next = ~0u;
++		const auto read = []() { if (file->read(&next, sizeof(next)) != sizeof(next)) next = ~0u; };
++		if (!TheGameLogic->isInGame())
++			return;
++		if (file == nullptr) {
++			file = TheFileSystem->openFile(orders, File::READ | File::BINARY);
++			read();
++		}
++		m_file = file;
++		for (; next == TheGameLogic->getFrame(); read())
++			appendNextCommand();
++		m_file = nullptr;
++		return;
++	}
+ 	if (m_mode == RECORDERMODETYPE_RECORD || m_mode == RECORDERMODETYPE_NONE) {
+ 		updateRecord();
+ 	} else if (isPlaybackMode()) {
+@@ -1063,6 +1080,12 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
  		// (e.g. GAME_SKIRMISH vs GAME_REPLAY AIGroup allocation order) cause false positive mismatches.
  		if (mismatchFrame > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
  		{
@@ -705,6 +954,19 @@ index 8548b8630..ad2f96c4b 100644
  			if (TheDebugIgnoreReplaySyncErrors)
  			{
  				DEBUG_LOG(("Replay CRC mismatch ignored\nInGame:%8.8X Replay:%8.8X\nFrame:%d",
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+index 65a42c51e..9401ee22a 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+@@ -1371,7 +1371,7 @@ void InGameUI::init()
+ 	been moved to where all the other translators are attached in game client */
+ 
+ 	// create the tactical view
+-	TheTacticalView = createView(TheGlobalData->m_headless);
++	TheTacticalView = createView(TheGlobalData->m_headless && getenv("GENERALS_JUDGE_VIEW") == nullptr);
+ 	if (TheTacticalView && TheDisplay)
+ 	{
+ 		TheTacticalView->init();
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 index 200f1e61d..7b07259f4 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp

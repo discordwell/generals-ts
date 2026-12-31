@@ -344,6 +344,18 @@ index 47aeefa8d..b96428329 100644
  
  	virtual Bool isValidContainerFor(const Object* obj, Bool checkCapacity) const override;
  	// GeneralsX @bugfix UnicodeApocalypse 12/09/2026 Redirects containment checks to the loaded portable.
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
+index aa01a5c87..988f9ea95 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
+@@ -233,6 +233,7 @@ public:
+ 	void hitchNewCarriagebyProximity( ObjectID parentID, TrainTrack *trackPointList );
+ 	void disembark();
+ 	Bool hasEverBeenHitched() { return m_hasEverBeenHitched; };
++	Bool pulls( const Object *obj ) const;		///< generals-ts: whether this object hangs on me, by way of others
+ 
+   void setHeld( Bool held ) {m_held = held;};
+ 
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
 index 973e44aaf..43ed102ee 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
@@ -421,10 +433,10 @@ index a9918855d..b2b23a252 100644
  		if (TheControlBar )
  		{
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-index ad2f96c4b..4562d37fe 100644
+index 86e89cc70..9c988c44e 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-@@ -459,7 +459,7 @@ void RecorderClass::updatePlayback() {
+@@ -476,7 +476,7 @@ void RecorderClass::updatePlayback() {
  void RecorderClass::stopPlayback() {
  	// GeneralsX @bugfix fbraz3 22/09/2026 Reset playback frame state and mode on termination (#315, #325)
  	m_nextFrame = -1;
@@ -592,6 +604,28 @@ index 8f7df51e8..ac348b9d8 100644
  
  }
  
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+index 264f38bf2..e1bc4aba1 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+@@ -3544,7 +3544,6 @@ void InGameUI::deselectDrawable( Drawable *draw )
+ void InGameUI::deselectAllDrawables()
+ {
+ 	const DrawableList *selected = getAllSelectedDrawables();
+-	const Bool hadSelectedDrawables = !selected->empty();
+ 
+ 	// loop through all the selected drawables
+ 	for ( DrawableListCIt it = selected->begin(); it != selected->end(); )
+@@ -3565,8 +3564,7 @@ void InGameUI::deselectAllDrawables()
+ 	// our selection can no longer consist of exactly one angry mob
+ 	m_soloNexusSelectedDrawableID = INVALID_DRAWABLE_ID;
+ 
+-	// TheSuperHackers @tweak Only send this message when objects were previously selected.
+-	if (hadSelectedDrawables)
++	// generals-ts: sent also when nothing was selected here, as in Electronic Arts' code: the group of the logic goes with it.
+ 	{
+ 		// TheSuperHackers @tweak Originally this message had one boolean argument, but it wasn't used for anything.
+ 		TheMessageStream->appendMessage(GameMessage::MSG_DESTROY_SELECTED_GROUP);
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
 index 42cdaae04..43a21fd59 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
@@ -772,6 +806,20 @@ index 8e5c38baf..f667ac318 100644
 -			break;
  		}
  	}
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/SlowDeathBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/SlowDeathBehavior.cpp
+index 20a3726a8..d5efd1af3 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/SlowDeathBehavior.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/SlowDeathBehavior.cpp
+@@ -182,7 +182,8 @@ Int SlowDeathBehavior::getProbabilityModifier( const DamageInfo *damageInfo ) co
+ 	// eg ( 200 hp max, had 10 left, took 50 damage, 40 overkill, (40/200) * 100 = 20 overkill %)
+ 	Int overkillDamage = damageInfo->out.m_actualDamageDealt - damageInfo->out.m_actualDamageClipped;
+ 	Real overkillPercent = WWMath::Div_Safe((float)overkillDamage, (float)getObject()->getBodyModule()->getMaxHealth());
+-	Int overkillModifier = overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent;
++	// generals-ts: 0 / 0 for what has no health. Electronic Arts' compiler casts by 64 bits (_ftol), which makes 0 of it, and not the smallest int.
++	Int overkillModifier = (Int)(Int64)(overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent);
+ 
+ 	return std::max( 1, getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier );
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
 index 3beaa247d..bd6b89cae 100644
@@ -1172,6 +1220,42 @@ index 1f7ef8c8f..47f107157 100644
  				{
  					// OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
  					//Display cash income floating over the hacker.
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
+index 0767a1468..925583a58 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
+@@ -894,6 +894,21 @@ void RailroadBehavior::disembark()
+ ///////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ 
++// generals-ts: a repair of a crash. The last carriage of a saved game looks for one more behind it, finds its own locomotive while the train still stands close together,
++// and the train then pulls itself without end.
++Bool RailroadBehavior::pulls( const Object *obj ) const
++{
++	static NameKeyType key_rb = NAMEKEY("RailroadBehavior");
++	for ( const RailroadBehavior *rb = this; rb != nullptr && rb->m_trailerID != INVALID_ID; )
++	{
++		Object *trailer = TheGameLogic->findObjectByID( rb->m_trailerID );
++		if ( trailer == obj )
++			return TRUE;
++		rb = trailer ? (const RailroadBehavior*)trailer->findUpdateModule(key_rb) : nullptr;
++	}
++	return FALSE;
++}
++
+ class PartitionFilterIsValidCarriage : public PartitionFilter
+ {
+ private:
+@@ -927,6 +942,9 @@ public:
+ 		if ( rb->hasEverBeenHitched() )// two of us can't pull you
+ 			return FALSE;
+ 
++		if ( rb->pulls( m_obj ) )
++			return FALSE;
++
+ 		// must be our ally (well, maybe)
+ 		if (m_obj->getRelationship(objOther) != ALLIES)
+ 			return FALSE;
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
 index e8556a5d2..6261dcaf2 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
@@ -1443,7 +1527,7 @@ index 010f5ba43..7d0dd545f 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
-index 1510d5eea..0cebf5bfb 100644
+index 1510d5eea..f0da93980 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 @@ -922,7 +922,11 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
@@ -1459,6 +1543,16 @@ index 1510d5eea..0cebf5bfb 100644
  			!sourceObj->isKindOf(KINDOF_MINE) &&								// and not a mine (which always do the FX, even if hidden)...
  			!isPlayFXWhenStealthed()													// and not a weapon marked to playwhenstealthed
  			)
+@@ -1069,6 +1073,9 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
+ 			if( TheWeaponStore && inflictDamage )
+ 			{
+ 				UnsignedInt delayInWholeFrames = REAL_TO_INT_CEIL(delayInFrames);
++				// generals-ts: a weapon with speed 0. The original's fistp makes 0x80000000 of infinity, so this damage never comes; lroundf and a cast make 0 of it.
++				if (delayInFrames >= 2147483648.0f)
++					delayInWholeFrames = 0x80000000u;
+ 				when = TheGameLogic->getFrame() + delayInWholeFrames;
+ 				//DEBUG_LOG(("WeaponTemplate::fireWeaponTemplate: firing weapon in %d frames (= %d)!", delayInWholeFrames,when));
+ 				TheWeaponStore->setDelayedDamage(this, damagePos, when, sourceID, damageID, bonus);
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
 index 05a1619ff..5e2dce176 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
@@ -1735,51 +1829,3 @@ index 9bf3d62ce..e6447790f 100644
  									frame = numFrames;
  								direction = ModeAnim.animDirection * -1.0f;
  							}
-diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
-index aa01a5c..988f9ea 100644
---- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
-+++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
-@@ -233,6 +233,7 @@ public:
- 	void hitchNewCarriagebyProximity( ObjectID parentID, TrainTrack *trackPointList );
- 	void disembark();
- 	Bool hasEverBeenHitched() { return m_hasEverBeenHitched; };
-+	Bool pulls( const Object *obj ) const;		///< generals-ts: whether this object hangs on me, by way of others
- 
-   void setHeld( Bool held ) {m_held = held;};
- 
-diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
-index 0767a14..925583a 100644
---- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
-+++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
-@@ -894,6 +894,21 @@ void RailroadBehavior::disembark()
- ///////////////////////////////////////////////////////////////////////////////////////////////////
- 
- 
-+// generals-ts: a repair of a crash. The last carriage of a saved game looks for one more behind it, finds its own locomotive while the train still stands close together,
-+// and the train then pulls itself without end.
-+Bool RailroadBehavior::pulls( const Object *obj ) const
-+{
-+	static NameKeyType key_rb = NAMEKEY("RailroadBehavior");
-+	for ( const RailroadBehavior *rb = this; rb != nullptr && rb->m_trailerID != INVALID_ID; )
-+	{
-+		Object *trailer = TheGameLogic->findObjectByID( rb->m_trailerID );
-+		if ( trailer == obj )
-+			return TRUE;
-+		rb = trailer ? (const RailroadBehavior*)trailer->findUpdateModule(key_rb) : nullptr;
-+	}
-+	return FALSE;
-+}
-+
- class PartitionFilterIsValidCarriage : public PartitionFilter
- {
- private:
-@@ -927,6 +942,9 @@ public:
- 		if ( rb->hasEverBeenHitched() )// two of us can't pull you
- 			return FALSE;
- 
-+		if ( rb->pulls( m_obj ) )
-+			return FALSE;
-+
- 		// must be our ally (well, maybe)
- 		if (m_obj->getRelationship(objOther) != ALLIES)
- 			return FALSE;
