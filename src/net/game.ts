@@ -59,10 +59,11 @@ export class Game {
   /** The slots whose machines are so slow that the others feel it. */
   slow: readonly number[] = []
   closed: number = 0
-  /** When the last frame was closed. */
+  /** The time of the last frame that is closed, and by how much it was closed before that. */
   closedAt: number = 0
+  early: number = 0
   /** What those who watch may see, and since when. */
-  shown: { frames: number; end: number; at: number }
+  shown: { frames: number; end: number; at: number; early: number }
   isChanged = false
   private isPaused = false
   /** When the pause ends, whoever still wants it. */
@@ -81,12 +82,16 @@ export class Game {
     this.players = players
     for (const player of players) player.waited = player.waitedInAll = 0
     this.stream.block(toBytes(room, setup))
-    this.shown = { frames: 0, end: this.stream.length, at: 0 }
+    this.shown = { frames: 0, end: this.stream.length, at: 0, early: 0 }
   }
 
   /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them. */
   get isFull(): boolean {
     return this.openSize > FULL && !this.held
+  }
+  /** Somebody waits for the end of the frame that is open. */
+  get isAwaited(): boolean {
+    return this.open.length > 0 && this.phase === 'playing' && !this.held
   }
   order(player: Member, bytes: Uint8Array): void {
     if (this.openSize > KEPT || this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
@@ -111,8 +116,8 @@ export class Game {
     this.forgetVotes(player)
   }
 
-  /** One round of the clock. */
-  tick(now: number, isSomebodyHere: boolean): void {
+  /** One round of the clock. `time` is that of the frame that ends with it. */
+  tick(now: number, time: number, isSomebodyHere: boolean): void {
     const passed = now - (this.beganAt === null ? now : this.tickedAt)
     this.beganAt ??= now
     this.tickedAt = now
@@ -129,7 +134,7 @@ export class Game {
     }
     if (this.phase !== 'playing') return
     this.hold()
-    if (!this.held) this.close(now)
+    if (!this.held) this.close(now, time)
   }
   private end(): void {
     this.phase = 'over'
@@ -257,23 +262,24 @@ export class Game {
     if (!isSame(slow, this.slow)) this.isChanged = true
     this.slow = slow
   }
-  private close(now: number): void {
+  private close(now: number, time: number): void {
     let count = 0
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
     this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
     this.stream.block(toBytes(frameEntries, entries))
     this.closed += 1
-    this.closedAt = now
-    this.show(this.closed - this.late, now)
+    this.closedAt = time
+    this.early = Math.max(0, time - now)
+    this.show(this.closed - this.late, time, this.early)
   }
   /** Behind the end of the game: the rest comes to those who watch as slowly as before, or they would see the end in a hurry. */
   showRest(now: number): void {
-    this.show(Math.min(this.shown.frames + 1, this.closed), now)
+    this.show(Math.min(this.shown.frames + 1, this.closed), now, 0)
   }
-  private show(until: number, now: number): void {
+  private show(until: number, at: number, early: number): void {
     const { shown } = this
-    if (shown.frames < until) shown.at = now
+    if (shown.frames < until) Object.assign(shown, { at, early })
     for (; shown.frames < until; ++shown.frames) shown.end = this.stream.after(shown.end)
   }
 

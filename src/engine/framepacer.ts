@@ -21,7 +21,11 @@
 // In the original each round of the loop draws one picture and runs one frame of the logic, 30 a second, and what moves on the screen moves by the picture. With m_between the logic keeps
 // that pace and everything that counts pictures stays with it. In the rounds between, only the camera scrolls, and what moves is drawn on its way. When a picture takes too long, the logic catches up.
 // Each picture shows what moves where it is at its time, also the one in which the logic runs: few screens show a whole number of pictures for each frame of the logic.
+//
+// All that is one frame of the logic behind, since the way to the next place is known only when that one has run. In a game over a network each order has a long way already. There what moves is shown on its way beyond the
+// last frame too, where it will be if nothing happens to it.
 
+import { BRIDGED } from '../net/line.ts'
 import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
@@ -32,6 +36,16 @@ const MaxCatchUpFrames = 4
 export const BETWEEN = -1
 /** What goes farther in one frame of the logic was put there and did not move. */
 const LEAP = 60
+/** The time of the pictures ends so many frames behind the last one that has come: when the next one is due, and as long as it may be late. Then what moves stands still. */
+const FARTHEST = 1 + BRIDGED
+/**
+ * What moves is shown where it was so many frames before that time: part of its way it is known already where it goes, for the rest it goes on as before. With 0 all would be seen sooner still, but whatever stops or is pushed
+ * would be shown too far and go back again, five times as often and twice as far.
+ */
+const BEHIND = 0.6
+/** The time of the pictures comes nearer to that of the line by this part of what is between them in each frame. When more frames than this lie between them it is set. */
+const PULL = 0.4
+const LOST = 3
 
 const inverse = new Matrix3D()
 const between = new Matrix3D()
@@ -55,12 +69,17 @@ export class FramePacer {
   private m_step = 1
   /** So many frames of the logic ran behind the last whole picture. */
   private m_ranFrames = 1
-  /** How far this picture is on the way from the last whole picture to the frame of the logic that came behind it. */
+  /** The same behind the whole picture before that one, in a game over a network. */
+  private m_ranBefore = 1
+  /** How far this picture is on the way from the last whole picture to the frame of the logic that came behind it. In a game over a network it may be before that way, or beyond it. */
   private m_phase = 1
-  /** Frames of the logic since the last round that was no picture between. Only in a game over a network. */
+  // Only in a game over a network, whose line says when a frame of the logic runs.
+  /** Frames of the logic that have run since the last whole picture, and time in frames. */
+  m_ranSince = 0
   private m_sinceWhole = 0
-  /** A button or a key has come since the engine has heard the player. */
-  m_isPressed = false
+  /** The time that the picture shows, in frames of the line, when it goes ahead of the last one. */
+  private m_time = 0
+  m_isAhead = false
   /** The frame of the logic that the last whole picture showed, and the one before it. */
   private m_drawnFrame = 0xffffffff
   private m_drawnBefore = 0xffffffff
@@ -93,7 +112,8 @@ export class FramePacer {
 
   /** How many frames the logic has to run in this round, or BETWEEN. */
   takeLogicFrames(): number {
-    if (G.TheNetwork?.isInGame()) return this.takeNetworkFrames(G.TheNetwork)
+    if (G.TheNetwork?.isInGame()) return this.takeNetworkPicture(G.TheNetwork)
+    this.m_isAhead = false
     if (this.m_updateTime === 0) {
       this.m_ranFrames = this.m_phase = 1
       return 1
@@ -109,25 +129,29 @@ export class FramePacer {
   }
 
   /**
-   * In a game over a network the line says when a frame is due, and this one only shows the way from one frame to the next. Its time runs on by itself and is pulled a little towards the line at each frame, so that what
-   * moves does not tremble with the line. 0 is a round for the windows, while the clock of the game stands still.
+   * In a game over a network the logic has run what was due, and this only says which picture comes: BETWEEN, or 0 for a whole one, which is the first behind a frame of the logic, or for the windows when none comes. The time
+   * of the pictures runs on by itself and is pulled a little towards that of the line, so that what moves does not tremble with the line.
    */
-  private takeNetworkFrames(network: Network): number {
-    const due = network.framesDue()
-    if (this.m_updateTime === 0) {
-      this.m_ranFrames = this.m_phase = 1
-      return due
+  private takeNetworkPicture(network: Network): number {
+    const last = network.getLastFrame()
+    const step = this.m_updateTime * 30
+    this.m_isAhead = step > 0
+    this.m_sinceWhole += step
+    const isWhole = this.m_ranSince > 0 || !this.m_isAhead || this.m_sinceWhole >= 1.5
+    if (this.m_ranSince > 0) {
+      this.m_ranBefore = this.m_ranFrames
+      this.m_ranFrames = this.m_ranSince
     }
-    this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))
-    this.m_sinceWhole += this.m_step
-    if (due === 0 && this.m_sinceWhole < 1.5) return BETWEEN
-    this.m_sinceWhole = 0
-    if (due > 0) {
-      const wanted = 1 - this.m_step / 2
-      this.m_pendingFrames = wanted + Math.max(-0.3, Math.min((this.m_pendingFrames - wanted) * 0.9, 0.3)) - due
-      this.m_ranFrames = due
+    if (isWhole) this.m_ranSince = this.m_sinceWhole = 0
+    if (!this.m_isAhead) {
+      this.m_phase = 1
+      return 0
     }
-    return due
+    const time = this.m_time + step
+    const off = Math.min(network.getTime(), last + 1) - time
+    this.m_time = Math.abs(off) > LOST ? time + off : Math.min(time + off * Math.min(PULL * step, 1), last + FARTHEST)
+    this.m_phase = 1 + (this.m_time - BEHIND - last) / this.m_ranFrames
+    return isWhole ? 0 : BETWEEN
   }
 
   /** Not all frames that takeLogicFrames gave have run. */
@@ -149,11 +173,13 @@ export class FramePacer {
 
   /** With each whole picture: keeps where the drawable and its models are in it, and shows them on their way there. */
   keepDrawn(draw: Drawable): void {
+    if (this.m_isAhead) return this.keepAhead(draw)
     const from = draw.m_drawnTransform
     const to = draw.getTransformMatrix()
     const isOnItsWay = this.m_phase < 1 && draw.m_drawnFrame === this.m_drawnBefore && this.isMoving(from, to)
     this.setOffset(draw, isOnItsWay ? from : null, to)
     draw.m_drawnTransform = (from ?? new Matrix3D()).set(to)
+    draw.m_drawnBefore = null
     draw.m_drawnFrame = this.m_drawnFrame
     const modules = draw.getDrawModules()
     for (let i = 0; i < modules.length; i++) {
@@ -174,12 +200,18 @@ export class FramePacer {
     const from = draw.m_drawnTransform
     const to = draw.getTransformMatrix()
     if (from === null || draw.m_drawnFrame !== this.m_drawnFrame) return draw.draw(view) // It has just come into sight.
+    if (this.m_isAhead) return this.showAhead(draw)
     const isOnItsWay = this.isMoving(from, to)
     this.setOffset(draw, isOnItsWay ? from : null, to)
     if (!isOnItsWay) return
 
     mix(from, to, this.m_phase, between)
-    from.Get_Orthogonal_Inverse(inverse)
+    this.showModels(draw, from)
+  }
+
+  /** The models stand where they were drawn when the drawable was at `drawnAt`. They go to `between`. */
+  private showModels(draw: Drawable, drawnAt: Matrix3D): void {
+    drawnAt.Get_Orthogonal_Inverse(inverse)
     Matrix3D.Multiply(between, inverse, between)
     const modules = draw.getDrawModules()
     for (let i = 0; i < modules.length; i++) {
@@ -188,6 +220,41 @@ export class FramePacer {
       const drawn = draw.m_drawnModels[i]
       if (object && drawn) Matrix3D.Multiply(between, drawn, this.show(object))
     }
+  }
+
+  /** The same as keepDrawn in a game over a network. A frame with an order in it may have come before its time, so the way before the last one is kept too. */
+  private keepAhead(draw: Drawable): void {
+    const to = draw.m_drawnOlder ?? new Matrix3D()
+    const before = draw.m_drawnTransform ?? new Matrix3D()
+    const older = draw.m_drawnBefore ?? new Matrix3D()
+    to.set(draw.getTransformMatrix())
+    if (draw.m_drawnFrame !== this.m_drawnBefore) before.set(to)
+    if (draw.m_drawnFrame !== this.m_drawnBefore || draw.m_drawnBefore === null) older.set(before)
+    draw.m_drawnTransform = to
+    draw.m_drawnBefore = before
+    draw.m_drawnOlder = older
+    draw.m_drawnFrame = this.m_drawnFrame
+    const modules = draw.getDrawModules()
+    for (let i = 0; i < modules.length; i++) {
+      const module = modules[i]
+      const object = module instanceof W3DModelDraw ? module.getRenderObject() : null
+      if (object) (draw.m_drawnModels[i] ??= new Matrix3D()).set(object.Get_Transform())
+    }
+    this.showAhead(draw)
+  }
+
+  private showAhead(draw: Drawable): void {
+    const { m_drawnTransform: at, m_drawnBefore: before, m_drawnOlder: older } = draw
+    const isEarly = this.m_phase < 0
+    const from = isEarly ? older : before
+    const to = isEarly ? before! : at!
+    if (!this.isMoving(from, to) && !(isEarly && this.isMoving(before, at!))) return void draw.m_shownOffset?.zero()
+    mix(from!, to, isEarly ? Math.max(0, 1 + this.m_phase * this.m_ranFrames / this.m_ranBefore) : this.m_phase, between)
+    const offset = (draw.m_shownOffset ??= new Coord3D())
+    offset.x = fround(between.Row[3]! - at!.Row[3]!)
+    offset.y = fround(between.Row[7]! - at!.Row[7]!)
+    offset.z = fround(between.Row[11]! - at!.Row[11]!)
+    this.showModels(draw, at!)
   }
 
   private isMoving(from: Matrix3D | null, to: Matrix3D): from is Matrix3D {

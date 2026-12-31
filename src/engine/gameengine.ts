@@ -24,7 +24,7 @@ import {
   AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BETWEEN, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
   DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
   type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
-  INILoadType, InitRandom, type KeptRules, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, type Network,
+  INILoadType, InitRandom, type KeptRules, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
@@ -299,14 +299,10 @@ export abstract class GameEngine extends SubsystemInterface {
     // As in the C++ nothing else goes on while a loaded game waits for the others.
     if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
 
+    this.runDue()
+    if (this.m_wait) return
     const frames = G.TheFramePacer!.takeLogicFrames()
-    const TheFramePacer = G.TheFramePacer!
-    if (frames === BETWEEN) {
-      if (TheFramePacer.m_isPressed && G.TheNetwork?.isInGame()) this.hearPlayer(G.TheNetwork)
-      G.TheGameClient!.updateBetween()
-      return
-    }
-    TheFramePacer.m_isPressed = false
+    if (frames === BETWEEN) return G.TheGameClient!.updateBetween()
 
     this.m_pictureBegun = Clock.QueryPerformanceCounter()
     G.TheRadar!.UPDATE()
@@ -314,20 +310,30 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheAudio!.UPDATE()
     G.TheGameClient!.UPDATE()
     G.TheMessageStream!.propagateMessages()
-    if (frames === 0) G.TheNetwork?.liteupdate()
-
-    this.updateLogic(frames, false)
+    if (G.TheNetwork?.isInGame()) G.TheNetwork.liteupdate()
+    else this.updateLogic(frames, false)
   }
 
-  /** In a game over a network an order goes out at once and not with the next whole round: its way is long enough. */
-  private hearPlayer(network: Network): void {
-    G.TheFramePacer!.m_isPressed = false
+  /**
+   * In a game over a network a frame of the logic runs as soon as the line has brought it, also between two rounds, so that the next picture shows it. So the order of the original is kept, picture and frame in turns, and only the
+   * wait between them lies elsewhere.
+   */
+  runDue(isUnseen = false): void {
+    if (G.TheNetwork?.isInGame() && !this.m_wait) this.updateLogic(G.TheNetwork.framesDue(), isUnseen)
+  }
+
+  /** In a game over a network a button or a key counts at once and not with the next whole round: the way of an order is long enough. */
+  hearPlayer(): void {
+    const network = G.TheNetwork
+    if (!network?.isInGame() || this.m_wait || G.TheGameLogic!.m_isWaitingForOthers) return
+    this.serviceWindowsOS()
     G.TheKeyboard!.UPDATE()
     G.TheKeyboard!.createStreamMessages()
     G.TheMouse!.UPDATE()
     G.TheMouse!.createStreamMessages()
     G.TheMessageStream!.propagateMessages()
     network.liteupdate()
+    G.TheAudio!.UPDATE() // The answer to it is heard at once too.
   }
 
   /** A game over a network goes on while nobody sees it: the page is hidden, or its pictures have stopped. */
@@ -335,7 +341,7 @@ export abstract class GameEngine extends SubsystemInterface {
     if (!G.TheNetwork?.isInGame() || this.m_wait) return this.update() // Also while its map loads.
     G.TheAudio!.UPDATE()
     G.TheNetwork.liteupdate()
-    this.updateLogic(G.TheNetwork.framesDue(), true)
+    this.runDue(true)
   }
 
   private m_pictureBegun = 0
@@ -344,23 +350,24 @@ export abstract class GameEngine extends SubsystemInterface {
     const begun = Clock.QueryPerformanceCounter()
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
+      const network = G.TheNetwork
       if (i > 0) {
         const now = Clock.QueryPerformanceCounter()
-        const isHurried = isUnseen || G.TheNetwork?.isCatchingUp()
+        const isHurried = isUnseen || network?.isCatchingUp()
         const isLong = isHurried ? now - begun > LONGEST_ROUND : now - this.m_pictureBegun + (now - begun) / i > LONGEST_PICTURE
-        if (isLong) return void (isUnseen || G.TheFramePacer!.leftOver(frames - i))
+        if (isLong) return network ? undefined : G.TheFramePacer!.leftOver(frames - i)
       }
-      if (i > 0 || isUnseen) {
+      if (network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : i > 0) {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
         G.TheTerrainVisual!.UPDATE()
         // What the logic says to itself, such as its checksum, reaches it before the next frame, however many run in a round.
         G.TheMessageStream!.propagateMessages()
       }
-      const network = G.TheNetwork
       if (network) {
         network.UPDATE()
         if (!network.isFrameDataReady()) break
+        if (network.isInGame()) G.TheFramePacer!.m_ranSince++
       } else if (G.TheGameLogic!.isGamePaused()) continue
       G.TheGameLogic!.UPDATE()
     }

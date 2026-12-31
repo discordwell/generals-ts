@@ -9,7 +9,6 @@ pub mod basetype;
 pub mod castres;
 pub mod colmath;
 pub mod crc;
-pub mod four;
 pub mod frustum;
 #[rustfmt::skip]
 #[allow(clippy::all)]
@@ -26,7 +25,6 @@ pub mod real;
 pub mod sphere;
 pub mod tri;
 pub mod trig;
-pub mod unitrandom;
 pub mod vector2;
 pub mod vector3;
 pub mod vector4;

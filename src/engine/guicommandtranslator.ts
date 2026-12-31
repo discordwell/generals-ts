@@ -20,7 +20,7 @@
 
 import {
   COMMAND_OPTION_NEED_OBJECT_TARGET, type CommandButton, CommandOption, Coord3D, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, GuardMode,
-  type ICoord2D, type Object, ObjectID, PickAndPlayInfo, PickType, pickAndPlayUnitVoiceResponse,
+  type ICoord2D, type Object, ObjectID, PickAndPlayInfo, PickType, answerRallyPoint, pickAndPlayUnitVoiceResponse,
 } from './all.ts'
 
 /** Actions that require additional clicks in the world, like selecting a target object or location. COMMAND_INCOMPLETE is never given. */
@@ -182,6 +182,7 @@ function doSetRallyPointCommand(command: CommandButton, mouse: ICoord2D): Comman
   const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_SET_RALLY_POINT)
   msg.appendObjectIDArgument(draw.getObject()!.getID())
   msg.appendLocationArgument(world)
+  answerRallyPoint(draw.getObject()!, world)
 
   return COMMAND_COMPLETE
 }

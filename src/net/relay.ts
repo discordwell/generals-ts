@@ -170,7 +170,7 @@ export class Relay {
         console.error(error)
         this.end(kept)
       }
-      next = Math.min(next, kept.room.next)
+      next = Math.min(next, kept.room.wakes)
     }
     if (now >= this.lookAt) {
       this.lookAt = now + 1000

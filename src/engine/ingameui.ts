@@ -314,6 +314,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_pendingPlaceSourceObjectID: ObjectID = ObjectID.INVALID_ID
   m_preventLeftClickDeselectionInAlternateMouseModeForOneClick: boolean = false
   m_placeIcon: (Drawable | null)[] = []
+  private readonly m_placed: Drawable[][] = []
   m_placeAnchorInProgress: boolean = false
   m_placeAnchorStart: ICoord2D = new ICoord2D()
   m_placeAnchorEnd: ICoord2D = new ICoord2D()
@@ -794,6 +795,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
     // remove any build available status
     this.placeBuildAvailable(null, null)
+    while (this.m_placed.length > 0) this.placedIsBack()
 
     // free any message resources allocated
     this.freeMessageResources()
@@ -3050,6 +3052,20 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   }
 
   loadPostProcess(): void {}
+
+  /** Where the player has just placed something it is seen as it was under his hand, until the order for it is back from the relay. */
+  keepPlaced(place: Coord3D, angle: number): void {
+    const icons = this.m_placeIcon.filter(icon => icon !== null)
+    this.m_placed.push(icons)
+    this.m_placeIcon.fill(null)
+    if (icons.length !== 1) return // A line of walls stands already.
+    icons[0]!.setPosition(place)
+    icons[0]!.setOrientation(angle)
+  }
+  /** The oldest of these orders is back. */
+  placedIsBack(): void {
+    for (const icon of this.m_placed.shift() ?? []) G.TheGameClient!.destroyDrawable(icon)
+  }
 
   /** Destroy any drawables we have in our placement icon array and set to NULL */
   destroyPlacementIcons(): void {

@@ -481,6 +481,8 @@ export class Drawable extends Thing implements Snapshot {
   m_receivesDynamicLights: boolean = false
   /** Where and at which frame it was drawn last, for FramePacer. */
   m_drawnTransform: Matrix3D | null = null
+  m_drawnBefore: Matrix3D | null = null
+  m_drawnOlder: Matrix3D | null = null
   m_drawnFrame: number = 0xffffffff
   m_drawnModels: Matrix3D[] = []
   /** From its place to where the picture shows it. */

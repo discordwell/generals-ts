@@ -103,6 +103,11 @@ export class Network extends SubsystemInterface {
   getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }
   /** How many frames of the logic shall run now. */
   framesDue(): number { return (this.m_due = this.m_line.due(Clock.QueryPerformanceCounter(), MANY)) }
+  /** Milliseconds until the next frame that has come is due. */
+  getWait(): number { return this.m_line.wait(Clock.QueryPerformanceCounter()) }
+  /** The time of the game that a picture shows, in frames, and the last frame that has run. */
+  getTime(): number { return this.m_line.time(Clock.QueryPerformanceCounter()) }
+  getLastFrame(): number { return this.m_lastFrame }
   /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. A machine that is only too slow is not so far behind: the relay slows the clock for it. */
   isCatchingUp(): boolean { return this.m_due > 3 * LOGICFRAMES_PER_SECOND }
   /** For whom the clock of the game stands still, or null. */
@@ -181,6 +186,7 @@ export class Network extends SubsystemInterface {
         this.onChange?.(entry)
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
+      if (entry.slot === this.m_localSlot && (msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT || msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT_LINE)) G.TheInGameUI!.placedIsBack()
       msg.friend_setPlayerIndex(player.getPlayerIndex())
       G.TheCommandList!.appendMessage(msg)
       this.m_relayed.add(msg)

@@ -26,7 +26,7 @@ export type Watched = readonly [first: number, last: number]
 
 /** Of a game against others all orders are in the file, and nobody else is there. */
 const silentLine = (slot: number): Line => ({
-  slot, delay: 0, take: () => [], due: () => 1, events: () => [], send() {}, ran() {}, loaded() {}, chat() {}, askPause() {}, leave() {},
+  slot, delay: 0, take: () => [], due: () => 1, wait: () => 0, time: () => 0, events: () => [], send() {}, ran() {}, loaded() {}, chat() {}, askPause() {}, leave() {},
 })
 
 function gameInfoOf(settings: string | null, slot = 0): GameInfo | null {

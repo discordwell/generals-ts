@@ -10,25 +10,20 @@
 mod judge;
 mod numbers;
 mod random;
-mod same;
 mod wwmath;
 
 use judge::Judge;
-use math::basetype::RTS;
 use threads::Threads;
 
-/** The tests in one row. `every:` goes over all floats there are, `same:` compares the functions for four numbers with those for one. */
+/** The tests in one row. `every:` goes over all floats there are. */
 fn tests() -> Vec<String> {
     let numbers = numbers::FUNCTIONS.iter().map(|(name, _)| name.to_string());
     let every = numbers::FUNCTIONS.iter().filter(|(_, f)| matches!(f, numbers::Function::F1(_))).map(|(name, _)| format!("every:{name}"));
     let wwmath = wwmath::TESTS.iter().map(|(name, _)| name.to_string());
-    let same = same::TESTS.iter().map(|(name, _)| name.to_string());
-    numbers.chain(every).chain(wwmath).chain(["random:original".to_string(), "random:reference".to_string()]).chain(same).collect()
+    numbers.chain(every).chain(wwmath).chain(["random:original".to_string(), "random:reference".to_string()]).collect()
 }
 
 fn run(name: &str, block: u32, log: bool) -> Judge {
-    // The same for all blocks of a test, which may run side by side.
-    RTS::setGenerals(name.contains("generals:"));
     let mut j = Judge::new(block);
     if log {
         j.log = Some(Vec::new());
@@ -38,11 +33,8 @@ fn run(name: &str, block: u32, log: bool) -> Judge {
         numbers::every(function(name).expect(name), block, &mut j);
     } else if let Some(function) = function(name) {
         numbers::block(function, &mut j);
-    } else if let Some((_, test)) = wwmath::TESTS.iter().find(|(n, _)| *n == name) {
-        wwmath::block(*test, &mut j);
-    } else if let Some((_, test)) = same::TESTS.iter().find(|(n, _)| *n == name) {
-        j.hash = 0;
-        test(block, &mut j);
+    } else if let Some((name, test)) = wwmath::TESTS.iter().find(|(n, _)| *n == name) {
+        wwmath::block(name, *test, &mut j);
     } else if name.starts_with("random:") {
         random::run(&mut j, name == "random:reference");
     } else {

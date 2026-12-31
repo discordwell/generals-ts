@@ -5,10 +5,11 @@ wait for the slowest. Here a relay stands in the middle.
 
 ## The relay sets the pace
 
-- The relay has a clock with 30 frames a second. An order that reaches it goes into the frame that is open at that moment. When the frame closes, its orders go to everybody, in the order in which they came.
+- The relay has a clock with 30 frames a second. An order that reaches it goes into the frame that is open at that moment. When the frame closes, its orders go to everybody, in the order in which they came. A frame with an order in it is closed at once, but only
+  one before its time, so the clock keeps its pace.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
-- A player never waits for another one. The delay of his orders is his own way to the relay and back, half a frame, and a cushion against uneven lines. The cushion is what the line has needed in the last
-  half minute, but for one bad moment. What the player's own machine takes does not count.
+- A player never waits for another one. The delay of his orders is his own way to the relay and back, and hardly more. A cushion against uneven lines holds up only the pictures, when a line needs more than a frame of it. It is
+  what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
   seconds and a minute. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
@@ -18,7 +19,6 @@ wait for the slowest. Here a relay stands in the middle.
 - What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.
 - While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it two minutes after another one has.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
-  Such a machine still shows a picture each 66 ms. The relay sees it after about a second, and is back at full speed some six seconds after the machine can do more.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
 
@@ -39,7 +39,7 @@ confirmations of TCP.
 
 - MULTIPLAYER, NETWORK in the main menu makes a room. Its link is the address of the page with a code behind it, and whoever opens it stands in the room at once. The window is the original's for a local network
   (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes, or is away for ten seconds, another player is the host, until whoever has made the room is back.
-- **What has to be the same** is said by each page and compared with the host's: how it works out the rules of this room (`RULES_NUMBERS` in `src/engine/large.ts`: a number for the rules, and the order within a frame), and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
+- **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
 - **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
 - **Watching:** who opens the link of a running game, or finds no open slot, or chooses the army "Observer", watches with the original's bar for observers. All see who does. The host can watch too, and so one person can run the games of others. The host
@@ -83,8 +83,11 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
 
 - **Orders** are not trusted. `src/engine/networkorders.ts` says which kinds of orders a player can give and with which arguments. Anything else is dropped by everybody alike, and so is an order that the game would not have let him give
   (`isOrderHarmless`). Sciences, upgrades, things and special powers go by their names: their numbers count on from game to game, so two machines may have different ones.
-- **The pace** is in `FramePacer.takeNetworkFrames` and `GameEngine.updateLogic`: the line says how many frames are due, the pictures between two frames show the way from one to the other, and somebody who comes back runs frames for a tenth of a
-  second between two pictures, without their sounds. While the clock of the game stands still the windows go on. When the page is hidden or covered no pictures are wanted, and then `worker.ts` runs the frames by a clock of its own.
+- **The pace** is in `GameEngine.runDue` and `FramePacer.takeNetworkPicture`. The logic runs a frame as soon as the line has brought it, between two pictures, and the next picture shows it (`runDue` of `worker.ts`). The line says which time it
+  is (`Line.time`), and the pictures show what moves where it is at that time: on its way between two frames, or as far beyond the last one as it will have gone by then. So a frame may come one frame late, and nobody sees it. Somebody who comes back
+  runs frames for a tenth of a second between two pictures, without their sounds. While the clock of the game stands still the windows go on. When the page is hidden or covered no pictures are wanted, and then `worker.ts` runs the frames by a clock of its own.
+- **A click is answered at once** (`GameEngine.hearPlayer`), and not when the order is back: the mark on the ground, the voice, the button, what is chosen and the pointer as in the original; a building stands as a picture where it was placed
+  until its site is there, and a rally point has its mark, line and sound (`answerPlacing` and `answerRallyPoint` of `gamelogicdispatch.ts`). Nothing moves before its order counts: it might have to go back.
 - **The recording** is the one of a skirmish, and shows the same game when it is played.
 
 ## The same everywhere
@@ -97,13 +100,26 @@ each player, one that watches, one that has played another map with other rules 
 invented time, 150 ms there and back, 5 of 100 packets lost, the line broken off for 20 seconds. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the
 whole state; with the sums of another machine also across processors. x86 and ARM came to the same games, by both sets of rules. What browsers may do in their own way is not used in the logic: no function of `Math` that is not exact, no
 dates, no language of the system, and lists of files are put into one order. In 18,000 frames of such games no number of the state was infinite or none at all (NaN), whose bits are not the same on every processor.
-Before a game starts the room compares the numbers of the rules, the rules' files and the map.
+Before a game starts the room compares the program, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.
+
+## From the click to the picture
+
+`node tools/netpages.ts <folder of the game> --table --write` lets two real pages meet in a room and play by the mouse, over lines that the kernel makes slow and lossy, and says where the time goes from the button of the mouse to the
+picture in which the unit moves. Each part in milliseconds, middle and 95 of 100, 60 pictures a second, without the cost of drawing.
+
+The shortest that this design allows: the way there and back; one frame of the logic, since by the original's rules a unit that gets an order in one frame begins to move in the next; half a frame in the middle until that one closes, since
+the game has 30 a second; and half a picture until the next one is drawn. That is the way there and back and 33 + 17 + 8 = 58 ms. What moves is drawn where it was 0.6 frames before, so the picture has reached what the logic had some 20 ms later.
+Without that it would be sooner, but whatever stops or is pushed would be drawn too far and go back again.
+
+<!-- tools/netpages.ts writes from here -->
+
+<!-- tools/netpages.ts to here -->
 
 ## Tried in invented time
 
 `node judge/net.ts --minutes 60 --write` plays hours with the real relay and the real clients, but with invented time, invented lines and nothing of the game. Each player's frames have to be the same byte for byte. A lost packet comes a round
-trip and a tenth of a second later. Orders are given 90 times a minute, some of them 4 KB long, and pictures are drawn 60 times a second. Stood still means: no frame for more than two and a half.
+trip and a tenth of a second later. Orders are given 90 times a minute, some of them 4 KB long, and pictures are drawn 60 times a second. Stood still means: the pictures had nothing new to show for more than two and a half frames.
 `--random 1000` plays short games in which anything happens at any time: lines break off, pages are loaded again, players pause, leave and are left behind. `--attack 1000` sends nonsense to the relay while others play.
 
 <!-- judge/net.ts writes from here -->
@@ -142,11 +158,8 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 ## Tried by robots
 
 `node tools/netrobot.ts <folder of the game> --write` plays the real engine against itself in real time, over a real relay and lines that the kernel makes slow and lossy. The random numbers of each frame are compared, and at the end the
-whole state. Each game here lasts 90 seconds, all players of a game share one machine that has other work too, and each gives some orders three times a second. Stood still means: no frame for a tenth of a second more than its time. "light" is
+whole state. Each game here lasts 90 seconds, all players of a game share one machine that has other work too, and each gives some orders three times a second. Stood still means: the pictures had nothing new to show for more than a tenth of a second. "light" is
 a player without the engine, so that eight fit onto one machine. When somebody is gone the others go on without him after five seconds. KB are counted with the heads of all layers.
-
-`node tools/netpages.ts <folder of the game>` lets real pages meet in a room and play by the mouse, and says where the time goes from a click to the picture. Beside the way to the relay and back these are some 70 ms: up to one picture until the click is read,
-half a frame until the relay closes the next one, a cushion of about ten, up to one picture until the frame runs, and its own picture.
 
 <!-- tools/netrobot.ts writes from here -->
 

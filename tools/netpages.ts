@@ -30,7 +30,7 @@ declare const seen: { clicks: Click[]; differs: number | null }
 declare const unit: number
 
 /** Moments of one click, by the clock of the machine. `shown` is the first picture in which the unit has moved at all, `full` the first that shows what the logic had at `moved`. */
-interface Click { heard: number; ordered: number; back: number; cushion: number; ran: number; moved: number; shown: number; full: number }
+interface Click { ordered: number; back: number; cushion: number; ran: number; moved: number; shown: number; full: number }
 /** What the relay says of an order. */
 interface Passed { slot: number; came: number; closed: number }
 type Way = Click & Omit<Passed, 'slot'> & { pressed: number }
@@ -97,12 +97,8 @@ function measure(): void {
     if (last && !last.back && entries.some(entry => 'bytes' in entry && entry.slot === m_line.slot)) Object.assign(last, { back: now(), cushion: client['pace'].cushion })
     return set(frame, entries)
   }
-  let heard = 0
-  self.addEventListener('message', ({ data }) => {
-    if (data[0] === 'input' && data[1].action === 'up') heard = now()
-  }, true)
   m_line.send = bytes => {
-    if (last === null || now() - last.ordered > 1000) kept.clicks.push(last = { heard, ordered: now(), back: 0, cushion: 0, ran: 0, moved: 0, shown: 0, full: 0 })
+    if (last === null || now() - last.ordered > 1000) kept.clicks.push(last = { ordered: now(), back: 0, cushion: 0, ran: 0, moved: 0, shown: 0, full: 0 })
     send(bytes)
   }
   m_line.take = frame => {
@@ -150,12 +146,12 @@ function measure(): void {
   Object.assign(self, { seen: kept })
 }
 
-/** Runs in the worker: a unit of the player that can go, chosen, and on its way out of the base, where a click would choose something else. */
+/** Runs in the worker: the player's builder, chosen, and on its way out of the base, where a click would choose something else. */
 function chooseUnit(): boolean {
   const { Coord3D, G, GameMessage_Type, KindOfType, Region3D } = Engine
   const me = G.ThePlayerList!.getLocalPlayer()!
   for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
-    if (object.getControllingPlayer() !== me || !object.isMobile() || !object.isSelectable() || object.isKindOf(KindOfType.KINDOF_STRUCTURE)) continue
+    if (object.getControllingPlayer() !== me || !object.isKindOf(KindOfType.KINDOF_DOZER)) continue
     Object.assign(self, { unit: object.getID() })
     G.TheInGameUI!.deselectAllDrawables()
     const message = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
@@ -176,6 +172,13 @@ const lookAtUnit = (): void => Engine.G.TheTacticalView!.lookAt(Engine.G.TheGame
 const isStanding = (): boolean => !Engine.G.TheGameLogic!.findObjectByID(unit)?.getAIUpdateInterface()?.isMoving()
 
 const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
+/** The same army for all, so that each run has the same unit on its way. */
+const chooseArmy = (game: Game): Promise<void> => game.ask(() => {
+  const { G } = Engine, store = G.ThePlayerTemplateStore!, { room } = G.TheLAN!.m_lobby
+  let side = 0
+  while (!store.getNthPlayerTemplate(side)!.isPlayableSide()) side++
+  if (room!.me < 8) G.TheLAN!.RequestChoice(room!.me, 'side', side)
+})
 /** There are no more places on the map. */
 const isWatching = (): boolean => Engine.G.TheNetwork!.getLocalPlayerID() < 0
 /** The button of the room. */
@@ -223,11 +226,13 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       await until('room', () => isInRoom(game))
       if (i === 0) await until('map', () => game.ask(() => Engine.G.TheLAN!.hasSettings()))
     }
-    await sleep(1500)
+    await sleep(1000)
+    for (const game of games) await chooseArmy(game)
+    await sleep(1000)
     for (const game of games.slice(1)) await pressStart(game)
     await sleep(1000)
     await pressStart(games[0]!)
-    await Promise.all(games.map(game => until('game', () => game.ask(() => Engine.G.TheNetwork !== null && Engine.G.TheGameLogic!.isInGame() && Engine.G.TheGameLogic!.getFrame() > 60))))
+    await Promise.all(games.map(game => until('game', () => game.ask(() => (Engine.G.TheNetwork?.isInGame() ?? false) && Engine.G.TheGameLogic!.getFrame() > 60))))
     await Promise.all(games.map(async game => {
       await game.page.evaluate(() => {
         const presses: number[] = []

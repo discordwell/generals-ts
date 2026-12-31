@@ -52,13 +52,10 @@ The crate `math` has what `src/engine` keeps in `gamemath.ts`, `wwmath.ts`, `mat
 - A float becomes an int by `toInt` (`REAL_TO_INT`), or by one of the other rules of `basetype.rs`, never by `as`: `as` gives another number for what does not fit.
 - Whoever looks at the bits of a float (a checksum, a file) asks `realBits` and not `to_bits`: which NaN an operation gives depends on the machine.
 - `gamemath.rs` is written by `tools/gamemath-rust.ts` from the C, by way of clang's syntax tree, as `gamemath.ts` is by `tools/gamemath.ts`.
-- A rule asks for a random number through the trait `RandomStream`. In the exact order `Seed` stands behind it, the original's generator. In the fast order it is `UnitRandom::new(seed, unit, frame, batch)`:
-  each unit has numbers of its own, made of the seed of the game, its ObjectID, the frame and a count, and nothing of it is kept or saved. `batch` tells the batches of a frame apart in which a unit draws.
-- `four` has what thousands of units need in a frame for four numbers at once: `sinCos`, `atan2`, `acos`, `toAngle`, `normalizeAngle`, square root, distance, products, the matrix of a unit from its angle and the ground,
-  and random numbers in `unitrandom`. Each lane has the bits of the function for one number, so it makes no difference which of the two a rule takes, and who is left over at the end of a row goes one by one.
+- A rule asks for a random number through the trait `RandomStream`. In the exact order `Seed` stands behind it, the original's generator.
 
 `node judge/rust-math.ts <GeneralsX> <GameMath> <GameEngine> --ways native,node,chromium,firefox,webkit` holds all of it against the compiled C and C++, over the inputs of `judge/numbers.ts`, `judge/wwmath.ts` and `judge/random.ts`.
-With `--every 4096` the functions of one float are compared for every float there is. The tests `same:` hold the functions for four numbers against those for one. `rust/x test mathjudge` does the first block of each, without the C.
+With `--every 4096` the functions of one float are compared for every float there is. `rust/x test mathjudge` does the first block of each, without the C.
 
 ## The rules, saved games and the judge: one declaration
 

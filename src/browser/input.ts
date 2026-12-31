@@ -64,7 +64,8 @@ const Buttons = [
 /** A pixel that was divided by the size comes back as itself, though the part is not exact. */
 const pixelOf = (part: number, size: number): number => Math.min(Math.floor(part * size + 1e-6), size - 1)
 
-export function startInput(link: Link): void {
+/** `onPress` is called behind each button and each key. */
+export function startInput(link: Link, onPress: () => void): void {
   const send = (message: PointerMessage, transfer: Transferable[] = []): void => link.send('pointer', message, transfer)
   const keyboard = new KeyboardDevice()
   const cursors = new Map<string, LoadedCursor>()
@@ -102,13 +103,10 @@ export function startInput(link: Link): void {
   WinUser.user32 = user32
   DInput.DirectInput8Create = () => ({ CreateDevice: () => keyboard, Release: () => 0 })
 
-  const pressed = (): void => {
-    if (G.TheFramePacer) G.TheFramePacer.m_isPressed = true
-  }
   link.on<InputMessage>('input', message => {
     if (message.kind === 'key') {
       keyboard.add(message.key, message.isDown)
-      return pressed()
+      return onPress()
     }
     if (message.kind === 'leave') return keyboard.forget()
     if (message.kind === 'caps') return void (isCapsOn = message.isOn)
@@ -137,7 +135,7 @@ export function startInput(link: Link): void {
     else if (message.kind === 'wheel') PostMessage(WM_MOUSEWHEEL, MAKELONG(0, message.notches * MOUSE_WHEEL_DELTA), place, time)
     else {
       PostMessage(Buttons[message.button]![message.action], 0, place, time)
-      pressed()
+      onPress()
     }
   })
 }

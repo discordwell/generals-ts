@@ -1,7 +1,7 @@
 // Invented time and invented lines, so that hours of games over the relay run in seconds: the relay and the clients are the real ones.
 
 import type { Client, Connect } from '../src/net/client.ts'
-import { CHANGES } from '../src/net/line.ts'
+import { BRIDGED, CHANGES } from '../src/net/line.ts'
 import type { Connection } from '../src/net/member.ts'
 import type { Relay } from '../src/net/relay.ts'
 
@@ -180,7 +180,7 @@ export class Robot {
   /** For each frame a number made of all entries up to it. */
   readonly states: number[] = [0]
   readonly delays: number[] = []
-  /** Milliseconds between two frames, when it was more than two and a half and the clock was running. */
+  /** Milliseconds for which his pictures stood still, when it was more than two and a half frames and the clock was running. */
   readonly stalls: number[] = []
   readonly events: string[] = []
   /** What the relay has written into the frames, and when it ran here. */
@@ -197,7 +197,7 @@ export class Robot {
   private readonly machine: Machine
   /** On their way: when they went, and what is in them. */
   private orders: { at: number; sum: number }[] = []
-  private ranAt: number = 0
+  private movedAt: number = 0
   private loadedAt: number = Infinity
 
   constructor(world: World, client: Client, machine: Partial<Machine> = {}, ordersInMinute = 90) {
@@ -236,7 +236,7 @@ export class Robot {
     if (now >= this.loadedAt) {
       this.loadedAt = Infinity
       client.loaded(100)
-      this.ranAt = now
+      this.movedAt = now
     }
     const isHeld = client.room?.held !== null
     // As GameEngine.updateLogic does it: a picture at least each 66 ms, unless he is far behind.
@@ -266,13 +266,10 @@ export class Robot {
       client.ran(frame, frame % 100 === 0 ? state >>> 0 : null)
     }
     const { ran, closed } = client.progress
-    if (isHeld) {
-      this.ranAt = now
-      this.held += machine.picture
-    }
-    if (frames > 0) {
-      if (now - this.ranAt > 84 / client.speed && this.states.length > 30) this.stalls.push(now - this.ranAt)
-      this.ranAt = now
+    if (isHeld) this.held += machine.picture
+    if (isHeld || frames > 0 || client.time(now) < ran + 1 + BRIDGED) {
+      if (!isHeld && now - this.movedAt > 84 / client.speed && this.states.length > 30) this.stalls.push(now - this.movedAt)
+      this.movedAt = now
     }
     if (client.slot >= 0 && ran > 0 && closed - ran < 60 && this.world.random() * 60_000 < this.ordersInMinute * machine.picture) {
       const size = this.world.random() < 0.03 ? 4000 : 8 + Math.floor(this.world.random() * 50)

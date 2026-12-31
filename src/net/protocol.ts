@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import { CHANGES, type FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 7
+export const PROTOCOL = 8
 
 export const FRAMES_PER_SECOND = 30
 /** The most that can play in one game. A room has as many slots as its host says, from place 0 on, and at first the original's eight. */
@@ -255,8 +255,10 @@ export const downPacket = parts({
     game: uint,
     /** So many frames are closed for the reader, */
     closed: uint,
-    /** the last of them at this moment, in milliseconds of the relay's clock. */
+    /** the last of them has its time at this moment, in milliseconds of the relay's clock. */
     stamp: word,
+    /** So many milliseconds before its time it was closed, since an order was in it. */
+    early: upTo(10_000),
     /** The clock's speed in percent. */
     speed: upTo(100),
     piece,

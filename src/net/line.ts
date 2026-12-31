@@ -31,6 +31,9 @@ export type LineEvent =
   | { kind: 'over' }
   | { kind: 'closed'; reason: string }
 
+/** A frame may come so many frames late, and nobody sees it: for as long the pictures show what moves on the way that it had. */
+export const BRIDGED = 1
+
 /**
  * The line of one player. Nothing here waits: what has come since the last call is there. An order that is sent comes back in the frame in which it counts, for the sender too.
  */
@@ -41,6 +44,10 @@ export interface Line {
   take(frame: number): readonly FrameEntry[] | null
   /** So many frames of the logic shall run now, at most `most`: 0 when it is not time yet, several to catch up. */
   due(now: number, most: number): number
+  /** Milliseconds until the next frame that has come is due, 0 or less when it is, and Infinity when none has come. */
+  wait(now: number): number
+  /** The frame whose time it is, with the part of the next one that has passed: what a picture shows. The logic may be up to one frame before it, and behind it when a frame is late. */
+  time(now: number): number
   send(order: Uint8Array): void
   /** After each frame of the logic, with the checksum of the state when there is one. */
   ran(frame: number, sum: number | null): void

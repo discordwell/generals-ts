@@ -79,6 +79,8 @@ class OwnLine implements Line {
     return this.frames[frame - 1] ?? null
   }
   due(): number { return 1 }
+  wait(): number { return 0 }
+  time(): number { return this.frames.length }
   send(bytes: Uint8Array): void { if (!this.isMade) this.say({ slot: this.slot, bytes }) }
   ran(frame: number, sum: number | null): void { if (sum !== null) this.sums.set(frame, sum) }
   loaded(): void {}
@@ -241,8 +243,11 @@ class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
     }
     const host = this.clients.get(0)!
     this.wait(() => host.room!.seats.every(({ kind }) => kind !== 'open'))
-    for (const [slot, client] of this.clients) if (slot > 0) client.ready() // Whoever comes takes it back from the others.
-    this.wait(() => host.room!.seats.every(({ kind, isReady, place }) => kind !== 'player' || isReady || place === 0))
+    // Whoever comes takes it back from the others, and it counts only for the room as it is.
+    this.wait(() => {
+      for (const client of this.clients.values()) if (client.room!.seats[client.room!.me]?.isReady === false) client.ready()
+      return host.room!.seats.every(({ kind, isReady, place }) => kind !== 'player' || isReady || place === 0)
+    })
     host.tell({ kind: 'start' })
     this.wait(() => [...this.clients.values()].every(({ setup }) => setup !== null))
   }

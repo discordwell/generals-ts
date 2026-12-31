@@ -37,6 +37,8 @@ export interface ClientOptions {
   whenFree?: (then: () => void) => void
   /** Another number for each page that is loaded. */
   life?: number
+  /** Calls back when frames have come that nobody has asked for yet. */
+  onFrames?: () => void
 }
 
 /** Milliseconds between two packets, but orders go at once. */
@@ -170,7 +172,7 @@ export class Client implements Line {
     return this.room && this.room.me < SLOTS ? this.room.me : -1
   }
   get delay(): number {
-    return this.now() - this.measured.at < 10_000 ? this.measured.delay : this.roundTrip + 500 / FRAMES_PER_SECOND + this.pace.cushion
+    return this.now() - this.measured.at < 10_000 ? this.measured.delay : this.roundTrip
   }
   /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
   get speed(): number {
@@ -210,6 +212,12 @@ export class Client implements Line {
   private dueNow(now: number): number {
     return this.have === this.hasRun ? 0 : Math.min(this.have, this.pace.frame(now)) - this.hasRun
   }
+  time(now: number): number {
+    return this.pace.time(now)
+  }
+  wait(now: number): number {
+    return this.have === this.hasRun ? Infinity : this.pace.until(this.hasRun + 1, now)
+  }
   private called(now: number): void {
     if (now - this.calledAt > STUCK) this.busy(this.calledAt)
     this.calledAt = now
@@ -230,6 +238,8 @@ export class Client implements Line {
     this.orders.push(now)
     this.tell({ kind: 'order', bytes: order })
     this.flush(now)
+    // Over another line too: the packet may be lost, or the line held up by one that was.
+    if (this.line?.repeats === 2) this.flush(now)
   }
   ran(frame: number, sum: number | null): void {
     this.hasRun = frame
@@ -321,7 +331,7 @@ export class Client implements Line {
       if (!letters && !isPing && !isConfirm) return
       const packet: UpPacket = { confirmed: this.down.confirmed }
       if (letters) packet.letters = letters
-      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, this.dueNow(now)) }
+      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, Math.min(this.have, Math.floor(this.pace.time(now))) - this.hasRun) }
       if (isPing) {
         this.pingAt = now + (this.isAnswered ? PINGS : PINGS / 4)
         this.pings.set(++this.pingId, now)
@@ -362,6 +372,7 @@ export class Client implements Line {
       if (!(error instanceof Malformed)) throw error
       this.end('malformed')
     }
+    if (this.have > this.hasRun) this.options.onFrames?.()
   }
   private end(reason: Closed): void {
     // Whoever has a room comes again. A new one is refused for good, and the player hears why.
@@ -433,7 +444,7 @@ export class Client implements Line {
     this.toldHeld = held
     this.happened.push(held ? { kind: 'held', ...held } : { kind: 'goes on' })
   }
-  private hearFrames({ game, closed, stamp, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
+  private hearFrames({ game, closed, stamp, early, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
     if (game < this.game) return
     if (game > this.game) {
       this.game = game
@@ -452,7 +463,7 @@ export class Client implements Line {
       if (this.setup) this.frames.set(++this.have, block.length === 0 ? NOTHING : fromBytes(frameEntries, block))
       else this.setup = fromBytes(roomField, block)
     }
-    this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, speed, this.have > before ? before + 1 : 0)
+    this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, early, speed, this.have > before ? before + 1 : 0)
   }
 }
 

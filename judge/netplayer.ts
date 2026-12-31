@@ -4,7 +4,7 @@
  */
 import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
-import type { FrameEntry, LineEvent } from '../src/net/line.ts'
+import { BRIDGED, type FrameEntry, type LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
@@ -91,7 +91,7 @@ export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'p
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
 const LONGEST_ROUND = 50
-/** Milliseconds beyond its time from which on a frame is one for which the game stood still. */
+/** Milliseconds from which on it counts when the pictures stand still. */
 const NOTICED = 100
 const PERIOD = 1000 / 30
 
@@ -197,7 +197,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const network = G.TheNetwork
   let dump = null as XferNetwork | null, person = null as Person | null
   let hasLeft = false, isPausing = false, isTold = false
-  let orders = 0, frame = 0, ranAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
+  let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
   const steps: number[] = [], times: number[] = []
@@ -276,6 +276,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   for (;;) {
     line.step()
     const now = performance.now()
+    if (line.time(now) < frame + 1 + BRIDGED) movedAt = now
     isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0
     const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false
     if (asks !== isPausing) line.askPause(isPausing = asks)
@@ -297,10 +298,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         } else if (isWithOthers && frame <= last) {
           const step = now - ranAt
           for (let i = 0; i < ran; i++) steps.push(i === 0 ? step : 0)
-          if (step > PERIOD + NOTICED) report.stood.push({ at: Math.round(ranAt - playsSince), ms: Math.round(step - PERIOD), isTold })
+          if (now - movedAt > NOTICED) report.stood.push({ at: Math.round(movedAt - playsSince), ms: Math.round(now - movedAt), isTold })
         }
         isTold = false
-        ranAt = now
+        ranAt = movedAt = now
         speak()
         if (frame >= leaves) {
           hasLeft = true

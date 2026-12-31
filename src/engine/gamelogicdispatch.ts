@@ -43,6 +43,34 @@ const S = GameLogicDispatchFile
 
 const nameKeyClientUpdate = new StaticNameKey('BeaconClientUpdate')
 
+/** The player hears and reads that the units of his building go there. */
+function sayRallyPointSet(obj: Object, pos: Coord3D): void {
+  G.TheInGameUI!.message(format(G.TheGameText!.fetch('GUI:RallyPointSet'), obj.getTemplate()!.getDisplayName()))
+
+  const rallyPointSet = (S.rallyPointSet ??= new AudioEventRTS('RallyPointSet'))
+  rallyPointSet.setPosition(pos)
+  rallyPointSet.setPlayerIndex(obj.getControllingPlayer()!.getPlayerIndex())
+  G.TheAudio!.addAudioEvent(rallyPointSet)
+}
+
+function sayBuildingPlaced(builder: Object): void {
+  const placeBuilding = (S.placeBuilding ??= new AudioEventRTS('PlaceBuilding'))
+  placeBuilding.setObjectID(builder.getID())
+  G.TheAudio!.addAudioEvent(placeBuilding)
+}
+
+/** At the click, in a game over a network: the order is on its way to the relay and back, and the player shall not wait for it to know that his click was taken. The order itself is silent for him then. */
+export function answerRallyPoint(obj: Object, pos: Coord3D): void {
+  if (!G.TheNetwork) return
+  G.TheControlBar!.showRallyPoint(pos)
+  sayRallyPointSet(obj, pos)
+}
+export function answerPlacing(builder: Object | null, place: Coord3D, angle: number): void {
+  if (!G.TheNetwork) return
+  G.TheInGameUI!.keepPlaced(place, angle)
+  if (builder) sayBuildingPlaced(builder)
+}
+
 function doSetRallyPoint(obj: Object, pos: Coord3D): void {
   const isLocalPlayer = obj.isLocallyControlled()
 
@@ -57,18 +85,13 @@ function doSetRallyPoint(obj: Object, pos: Coord3D): void {
       const rallyNotSet = (S.rallyNotSet ??= new AudioEventRTS('UnableToSetRallyPoint'))
       rallyNotSet.setPosition(pos)
       G.TheAudio!.addAudioEvent(rallyNotSet)
+      if (G.TheNetwork) G.TheControlBar!.markUIDirty() // The mark stands there already.
     }
     return
   }
 
   if (isLocalPlayer) {
-    const info = format(G.TheGameText!.fetch('GUI:RallyPointSet'), obj.getTemplate()!.getDisplayName())
-    G.TheInGameUI!.message(info)
-
-    const rallyPointSet = (S.rallyPointSet ??= new AudioEventRTS('RallyPointSet'))
-    rallyPointSet.setPosition(pos)
-    rallyPointSet.setPlayerIndex(obj.getControllingPlayer()!.getPlayerIndex())
-    G.TheAudio!.addAudioEvent(rallyPointSet)
+    if (!G.TheNetwork) sayRallyPointSet(obj, pos)
 
     // mark the UI as dirty so that we re-evaluate the selection and show the rally point
     const draw = obj.getDrawable()
@@ -746,9 +769,7 @@ export class GameLogic_Dispatch {
         }
 
         // place the sound for putting a building down
-        const placeBuilding = (S.placeBuilding ??= new AudioEventRTS('PlaceBuilding'))
-        placeBuilding.setObjectID(constructorObject.getID())
-        G.TheAudio!.addAudioEvent(placeBuilding)
+        if (!G.TheNetwork || !constructorObject.isLocallyControlled()) sayBuildingPlaced(constructorObject)
         break
       }
 

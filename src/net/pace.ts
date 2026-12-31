@@ -1,12 +1,16 @@
-// When a frame is due. The relay closes 30 frames a second, and each packet says how many it has closed and when. The quickest packets show how the two clocks lie to each other. A frame runs a cushion later
-// than it would come over the quickest line, so that one that is a little late is still in time.
+// Which time it is in the game. The relay closes 30 frames a second, and each packet says how many it has closed and when. The quickest packets show how the two clocks lie to each other. The time of the pictures
+// is a cushion later than a frame would come over the quickest line, so that one that is a little late is still in time. An order does not wait for that: the logic runs a frame when it comes, up to one frame before
+// its time, and the pictures show the way to it (FramePacer).
 
+import { BRIDGED } from './line.ts'
 import { FRAMES_PER_SECOND } from './protocol.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
 /** Milliseconds. What is later than the longest cushion is a line that has broken off, and nobody plays that much later for it. */
 const SHORTEST = 5
 const LONGEST = 500
+/** The logic may be so many frames before the time of the pictures. */
+const AHEAD = 1
 /** So many seconds are remembered. In one of them a frame may come too late: a single hitch is over when it is noticed, and a longer cushion would make each order later for nothing. */
 const MEMORY = 30
 /** Milliseconds by which the cushion shrinks in a second when it is no longer needed. */
@@ -69,7 +73,7 @@ class Seconds {
 export class Pace {
   /** Milliseconds. */
   cushion: number = 20
-  /** By the last packet: so many frames were closed when the relay's clock stood at `stamp`. */
+  /** By the last packet: so many frames are closed, and the relay's clock stands at `stamp` when it is time for the last of them. */
   closed: number = 0
   private stamp: number = 0
   /** Of the relay's clock: 1, or less when a machine is too slow. */
@@ -85,10 +89,13 @@ export class Pace {
   restart(): void {
     this.quickest.forget()
   }
-  /** `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. `first` is the first frame that it has brought, or 0 when it has brought nothing new. */
-  heard(now: number, cameAt: number, closed: number, stamp: number, speed: number, first: number): void {
+  /**
+   * `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. The last frame was closed `early` milliseconds before its time. `first` is the first frame that the
+   * packet has brought, or 0 when it has brought nothing new.
+   */
+  heard(now: number, cameAt: number, closed: number, stamp: number, early: number, speed: number, first: number): void {
     if (closed < this.closed) return
-    this.quickest.add(now - stamp, now)
+    this.quickest.add(now - stamp + early, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return
     const late = cameAt - this.comes(first)
@@ -100,11 +107,19 @@ export class Pace {
   private comes(frame: number): number {
     return this.stamp + this.quickest.value - (this.closed - frame) * PERIOD / this.speed
   }
-  /** The frame that is due now. It may be one that has not come. */
-  frame(now: number): number {
-    const needed = Math.max(SHORTEST, this.late.usualMost)
+  /** The frame whose time it is, with the part of the next one that has passed. It may be one that has not come. */
+  time(now: number): number {
+    const needed = Math.max(SHORTEST, this.late.usualMost - BRIDGED * PERIOD)
     this.cushion = Math.max(needed, this.cushion - (now - this.shrunkAt) * SHRINKS / 1000)
     this.shrunkAt = now
-    return Math.floor(this.closed + (now - this.comes(this.closed) - this.cushion) * this.speed / PERIOD)
+    return this.closed + (now - this.comes(this.closed) - this.cushion) * this.speed / PERIOD
+  }
+  /** Milliseconds until this frame may run. */
+  until(frame: number, now: number): number {
+    return (frame - AHEAD - this.time(now)) * PERIOD / this.speed
+  }
+  /** The last frame that may run now. */
+  frame(now: number): number {
+    return Math.floor(this.time(now) + AHEAD)
   }
 }

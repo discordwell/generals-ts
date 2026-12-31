@@ -21,7 +21,7 @@
 use crate::crc::CRC;
 
 /** 2 to the power of -32: powf(2, 8 * sizeof(UnsignedInt)) as a float less 1 is the same again. */
-pub(crate) const theMultFactor: f32 = 1.0 / 4294967296.0;
+const theMultFactor: f32 = 1.0 / 4294967296.0;
 
 /**
  * Where a rule gets its random numbers. In the exact order all rules ask the one stream of the game (`Seed`), in the fast order each unit has its own (`UnitRandom`).

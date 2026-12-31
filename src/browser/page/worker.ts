@@ -88,6 +88,8 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** Of the program, as tools/page.ts knows it. */
+declare const COMMIT: string
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
@@ -216,6 +218,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token } = rooms
+  LANRoomFile.program = COMMIT
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -224,7 +227,7 @@ function openLines(rooms: Rooms): void {
       if (room && setup) sendRecording(rooms, `${room.code}/${setup.game}`, kept.get(path)!, winners).catch(console.warn)
     }
   }
-  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name })
+  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(address), code, token, name, onFrames: runDue })
 }
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
@@ -348,7 +351,7 @@ function isDue(now: number, screenStep: number): boolean {
     return now - last > (every - 0.5) * screenStep
   }
   // With a picture for each frame, the line of a game over a network says when.
-  if (G.TheNetwork?.isInGame()) return G.TheNetwork.framesDue() > 0 || now - last > 100
+  if (G.TheNetwork?.isInGame()) return G.TheFramePacer!.m_ranSince > 0 || G.TheNetwork.framesDue() > 0 || now - last > 100
   const step = 1000 / engine!.getFramesPerSecondLimit()
   // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
   if (now < due - Math.min(4, step / 4)) return false
@@ -377,6 +380,27 @@ function frame(now: number, screenStep: number): boolean {
   return true
 }
 
+/** Between two rounds. */
+function run(work: (running: Win32GameEngine) => void): void {
+  try {
+    if (engine) work(engine)
+  } catch (error) {
+    failed(error)
+  }
+}
+
+let waits: ReturnType<typeof setTimeout> | undefined
+/** A frame of a game over a network runs when it comes, or when its time is there. More of them at once are for the next picture, so that somebody who has far to go sees how far he is. */
+function runDue(): void {
+  clearTimeout(waits)
+  run(running => {
+    if (!G.TheNetwork?.isInGame() || G.TheNetwork.framesDue() > 2) return
+    running.runDue()
+    const wait = G.TheNetwork?.getWait() ?? Infinity
+    if (wait < UNSEEN) waits = setTimeout(runDue, Math.max(1, wait))
+  })
+}
+
 /** A game over a network and its room do not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
 const UNSEEN = 100
 let lastUnseen = 0
@@ -384,13 +408,11 @@ setInterval(() => {
   const now = performance.now()
   if (!engine || !(G.TheNetwork ?? G.TheLAN) || now - last < UNSEEN || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
   lastUnseen = now
-  try {
-    engine.serviceWindowsOS()
-    engine.updateUnseen()
+  run(running => {
+    running.serviceWindowsOS()
+    running.updateUnseen()
     faults.round()
-  } catch (error) {
-    failed(error)
-  }
+  })
 }, 1000 / 60)
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
@@ -429,7 +451,7 @@ const canDraw = ((): boolean => {
 })()
 if (!canDraw) link.send('unable')
 
-startInput(link)
+startInput(link, () => run(running => running.hearPlayer()))
 if (DEVELOPMENT) {
   // For tools/play.ts: a question arrives between two frames of the engine.
   link.on<{ id: number; code: string }>('ask', ({ id, code }) => {

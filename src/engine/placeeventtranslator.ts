@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: PlaceEventTranslator.h and PlaceEventTranslator.cpp.
 
 import {
-  AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, EvaMessage, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D,
+  answerPlacing, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, EvaMessage, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D,
   LegalBuildCode, ObjectID, pickAndPlayUnitVoiceResponse,
 } from './all.ts'
 
@@ -167,6 +167,7 @@ export class PlaceEventTranslator extends GameMessageTranslator {
             }
 
             pickAndPlayUnitVoiceResponse(TheInGameUI.getAllSelectedDrawables(), placeMsg.getType())
+            answerPlacing(builderObj, world, angle)
 
             // get out of pending placement mode, this will also clear the arrow anchor status
             TheInGameUI.placeBuildAvailable(null, null)

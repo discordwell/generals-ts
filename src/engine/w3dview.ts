@@ -797,7 +797,7 @@ export class W3DView extends View implements SubsystemInterface {
     if (WW3D.Get_Frame_Time()) {
       G.TheFramePacer!.beginDrawn(TheGameLogic.getFrame())
       G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, drawDrawable, this)
-    }
+    } else if (G.TheFramePacer!.m_isAhead) G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, moveBetween, this)
   }
 
   /** A part of update(). Says whether the camera has moved. */

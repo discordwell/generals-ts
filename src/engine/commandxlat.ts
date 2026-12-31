@@ -24,7 +24,8 @@ import {
   AbleToAttackType, type AudioEventRTS, COMMAND_OPTION_NEED_OBJECT_TARGET, CanAttackResult, CellShroudStatus, type CommandButton, CommandOption, CommandSourceType,
   CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
   GuardMode, ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object,
-  ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, getPickTypesForContext, RTS,
+  ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, answerRallyPoint,
+  getPickTypesForContext, RTS,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -1349,6 +1350,7 @@ export class CommandTranslator extends GameMessageTranslator {
             const newMsg = appendMessage(msgType)
             newMsg.appendObjectIDArgument(draw.getObject()!.getID())
             newMsg.appendLocationArgument(pos)
+            answerRallyPoint(draw.getObject()!, pos)
           }
         }
       } else if (type === DO_HINT) msgType = hintAtLocation(GameMessage_Type.MSG_SET_RALLY_POINT_HINT, pos)

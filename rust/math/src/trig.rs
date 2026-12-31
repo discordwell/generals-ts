@@ -16,9 +16,8 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to Rust and changed: Common/System/Trig.cpp and Lib/trig.h, and of GameCommon.h the angles.
+// Translated to Rust and changed: Common/System/Trig.cpp and Lib/trig.h.
 
-use crate::basetype::{PI, TWO_PI};
 use crate::gamemath::{gm_acosf, gm_asinf, gm_cosf, gm_sinf, gm_tanf};
 
 /** All of a float and in float. The table lookups of the C++ are not compiled there. */
@@ -46,23 +45,4 @@ pub fn ASin(x: f32) -> f32 {
 #[inline(always)]
 pub fn Sqrt(x: f32) -> f32 {
     x.sqrt()
-}
-
-/** Into the range from -PI (not included) to PI. */
-#[inline]
-pub fn normalizeAngle(mut angle: f32) -> f32 {
-    if angle.is_nan() {
-        return 0.0;
-    }
-    while angle > PI {
-        angle -= TWO_PI;
-    }
-    while angle <= -PI {
-        angle += TWO_PI;
-    }
-    angle
-}
-#[inline]
-pub fn stdAngleDiff(a1: f32, a2: f32) -> f32 {
-    normalizeAngle(a1 - a2)
 }

@@ -50,8 +50,8 @@ export class RelayRoom {
   readonly code: string
   members: Member[] = []
   private absent: Member[] = []
-  /** When it wants to be called again. */
-  next: number
+  /** The time of the frame that is open. */
+  private next: number
   private readonly random: (size: number) => Uint8Array
   /** Those of the members, and the empty ones. */
   private slots: Seat[] = Array.from({ length: USUAL_SLOTS }, (_, place) => emptySeat(place))
@@ -74,6 +74,14 @@ export class RelayRoom {
     this.next = now
   }
 
+  /** Milliseconds from one frame to the next. */
+  private get period(): number {
+    return PERIOD * 100 / (this.game?.speed ?? 100)
+  }
+  /** When it wants to be called again. A frame with an order in it is closed at once and not at its time, but only one: so the clock is never more than one frame ahead, and no order waits longer than it would otherwise. */
+  get wakes(): number {
+    return this.game?.isAwaited ? this.next - this.period : this.next
+  }
   get phase(): Room['phase'] {
     return this.game && this.game.phase !== 'over' ? this.game.phase : 'room'
   }
@@ -216,6 +224,7 @@ export class RelayRoom {
       member.inflow.add(letters)
       member.owesConfirm = true
       this.read(member, now)
+      this.step(now)
     }
   }
   /** As many letters as he may send now. The others wait, and he sends no more as long as these are not confirmed. */
@@ -409,10 +418,10 @@ export class RelayRoom {
   }
 
   step(now: number): void {
-    if (now < this.next) return
+    if (now < this.wakes) return
     // A relay that has been busy for longer does not hurry: nobody could have given orders meanwhile.
     this.next = Math.max(this.next, now - 250)
-    for (; this.next <= now; this.next += PERIOD * 100 / (this.game?.speed ?? 100)) this.tick(now)
+    for (; this.wakes <= now; this.next += this.period) this.tick(now)
     if (this.isChanged && now - this.toldAt >= NEWS) {
       for (const member of this.members) member.isStale = true
       this.isChanged = false
@@ -430,7 +439,7 @@ export class RelayRoom {
   private tick(now: number): void {
     const { game } = this
     if (game && game.phase !== 'over') {
-      game.tick(now, this.members.some(member => member.connection))
+      game.tick(now, this.next, this.members.some(member => member.connection))
       if (game.isChanged) this.isChanged = true
       game.isChanged = false
       if (this.phase === 'room') this.changeSetup()
@@ -467,11 +476,11 @@ export class RelayRoom {
       member.owesConfirm = false
     }
   }
-  private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; speed: number; piece: Piece } | null {
+  private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; early: number; speed: number; piece: Piece } | null {
     const { game } = member
     if (!game || !member.frames || member.hasLeft) return null
-    const { frames, end, at } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt } : game.shown
+    const { frames, end, at, early } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt, early: game.early } : game.shown
     const piece = member.frames.next(now, room, repeats, isFirst, end)
-    return piece && { game: game.number, closed: frames, stamp: Math.floor(at) % 0x100000000, speed: Math.round(game.speed), piece }
+    return piece && { game: game.number, closed: frames, stamp: Math.floor(at) % 0x100000000, early: Math.round(early), speed: Math.round(game.speed), piece }
   }
 }
