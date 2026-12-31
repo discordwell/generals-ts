@@ -12,7 +12,7 @@
 //   --pass            goes on where a function is not translated yet, and names those that were reached
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
-//   --words "..."     words of the game's command line, such as -noshellmap
+//   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
 //
 // Steps, one after the other. Places are pixels of the picture. Without steps: wait 60, state, shot end.
