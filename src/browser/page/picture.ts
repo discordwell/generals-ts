@@ -25,8 +25,8 @@ self.addEventListener('error', event => failed(event.error ?? event.message))
 self.addEventListener('unhandledrejection', event => failed(event.reason))
 
 const KEPT = 600
-/** Of the last pictures and tapes: milliseconds of a picture, of taking a tape in, megabytes of a tape, draws. */
-const times = { pictures: [] as number[], takes: [] as number[], megabytes: [] as number[], draws: [] as number[] }
+/** Of the last pictures and tapes: milliseconds of a picture, until the card had drawn it, of taking a tape in, megabytes of a tape, draws. */
+const times = { pictures: [] as number[], card: [] as number[], takes: [] as number[], megabytes: [] as number[], draws: [] as number[] }
 const keep = (list: number[], value: number): void => { if (list.push(value) > KEPT) list.shift() }
 
 /** A second, as the player has chosen. */
@@ -60,7 +60,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     console.warn(error)
     return engine.send('card', null)
   }
-  const card = describe(player, canvas), graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne))
+  const card = describe(player, canvas), graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
 
   /** From the clock of the engine's worker to this one: the tape that came the soonest says it best. */
   let ahead = Infinity

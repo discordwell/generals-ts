@@ -220,7 +220,7 @@ async function describePace(seconds: number): Promise<string> {
 
 /** With --draw new, in the worker that draws: what comes onto the screen. The engine's worker hands over one tape for each frame of the logic, and counts those. */
 async function describeScreen(seconds: number): Promise<string> {
-  const { player, times } = self as unknown as { player: { draw(phase: number): void }; times: Record<'pictures' | 'takes' | 'megabytes' | 'draws', number[]> }
+  const { player, times } = self as unknown as { player: { draw(phase: number): void; enhance: number }; times: Record<'pictures' | 'card' | 'takes' | 'megabytes' | 'draws', number[]> }
   const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))] ?? NaN
   const gaps: number[] = [], begun = performance.now()
   let last = begun
@@ -237,11 +237,11 @@ async function describeScreen(seconds: number): Promise<string> {
     return `on the screen: ${(gaps.length / (performance.now() - begun) * 1000).toFixed(1)} pictures a second, ${at(gaps, 0.5).toFixed(0)} ms from one to the next, ${at(gaps, 0.95).toFixed(0)} for 95 of 100, ${at(gaps, 1).toFixed(0)} at most`
   }
   const of = (list: number[], digits = 1): string => `middle ${at(list, 0.5).toFixed(digits)}, 95 of 100 below ${at(list, 0.95).toFixed(digits)}`
-  return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
+  return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; the card took ${of(times.card)} for a picture with ${player.enhance.toString(16).padStart(3, '0')} (src/rust/enhance.ts); draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
 }
 
 /** With --draw new, in the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. */
-async function drawBeside(numbers: number[]): Promise<string> {
+export async function drawBeside(numbers: number[]): Promise<string> {
   const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
   const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
   const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!

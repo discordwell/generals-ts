@@ -24,6 +24,7 @@ export class Graphics {
   private readonly card: { name: string; isProcessor: boolean }
   private readonly remember: (borne: Borne) => void
   private readonly time: CardTime
+  private readonly isHeard: boolean
   private asked: Chosen | null = null
   private most = 0
   private steps: StepDown | null = null
@@ -31,11 +32,16 @@ export class Graphics {
   private last = 0
   private since = 0
 
-  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void) {
+  /** `hear` is told how long each picture took the card, by whoever measures. */
+  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void, hear: ((milliseconds: number) => void) | null) {
     this.gl = gl
     this.card = card
     this.remember = remember
-    this.time = new CardTime(gl, milliseconds => this.steps?.took(milliseconds, this.between, performance.now()))
+    this.isHeard = hear !== null
+    this.time = new CardTime(gl, milliseconds => {
+      hear?.(milliseconds)
+      this.steps?.took(milliseconds, this.between, performance.now())
+    })
   }
   private get points(): number { return this.gl.drawingBufferWidth * this.gl.drawingBufferHeight }
 
@@ -71,7 +77,7 @@ export class Graphics {
   }
   /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds until the next one. */
   draw(draw: () => void, between: number): void {
-    if (!this.steps) return draw()
+    if (!this.steps && !this.isHeard) return draw()
     this.between = Math.max(between, 1000 / 60)
     this.time.begin()
     draw()
