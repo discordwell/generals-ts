@@ -134,7 +134,7 @@ test('a key or a button that goes up while a window has the keyboard and the mou
     TheDisplay: { getWidth: () => 800, getHeight: () => 600 },
     TheKeyboard: { getKeyStateBit: (key: number) => down.has(key) },
     TheMouse: quiet({ getMouseStatus: () => mouse }),
-    TheFramePacer: { getBaseOverUpdateFpsRatio: () => 1 },
+    TheFramePacer: { getCameraFpsRatio: () => 1, movesCamera: () => false },
     TheWritableGlobalData: { m_horizontalScrollSpeedFactor: 1, m_verticalScrollSpeedFactor: 1, m_keyboardScrollFactor: 1, m_keyboardCameraRotateSpeed: 1 },
     TheInGameUI: quiet({ getInputEnabled: () => true, isScrolling: () => true }),
     TheTacticalView: quiet({ scrollBy: () => void scrolled++, getAngle: () => angle, setAngle: (to: number) => void (angle = to) }),
@@ -170,7 +170,7 @@ test('a right click shorter than a frame that takes back a command does not leav
   let isScrolling = false
   Object.assign(G, {
     TheShell: null, TheStatsCollector: null, TheGameLogic: quiet({ getFrame: () => 1 }), TheDisplay: { getWidth: () => 800, getHeight: () => 600 }, TheMouse: quiet({ getMouseStatus: () => ({ rightState: MouseButtonState.MBS_Up }) }),
-    TheFramePacer: { getBaseOverUpdateFpsRatio: () => 1 }, TheWritableGlobalData: { m_horizontalScrollSpeedFactor: 1, m_verticalScrollSpeedFactor: 1, m_keyboardScrollFactor: 1 },
+    TheFramePacer: { getCameraFpsRatio: () => 1, movesCamera: () => false }, TheWritableGlobalData: { m_horizontalScrollSpeedFactor: 1, m_verticalScrollSpeedFactor: 1, m_keyboardScrollFactor: 1 },
     TheInGameUI: quiet({ getInputEnabled: () => true, isScrolling: () => isScrolling, setScrolling: (is: boolean) => void (isScrolling = is) }), TheTacticalView: quiet({ scrollBy: () => void scrolled++ }),
   })
   const translator = new LookAtTranslator()
