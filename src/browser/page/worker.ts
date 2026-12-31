@@ -283,11 +283,11 @@ link.on<{ width: number; height: number }>('size', size => {
 })
 link.on<boolean>('hidden', isHidden => {
   if (isHidden && engine) {
-    // No tick comes while nobody sees the page. As in the C++, the engine learns that it is put away and runs once more before it waits, and so the sound falls silent.
+    // No tick comes while nobody sees the page. In the C++ update() runs once more before the engine waits, and so the sound falls silent.
     focus(false, true)
     try {
       engine.serviceWindowsOS()
-      engine.update()
+      G.TheAudio!.UPDATE()
     } catch (error) {
       failed(error)
     }
