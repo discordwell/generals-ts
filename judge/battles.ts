@@ -222,6 +222,8 @@ async function playAll(): Promise<void> {
       if (await judged.ended === 0) writeFileSync(kept, Uint32Array.from(sums))
       else result.stopped = `the reference ends after frame ${sums.length}: ${lastWords(judged.log)}`
     }
+    // A mission that is lost ends before its last frame, and it has to end in both.
+    if (!parted && !result.stopped && result.same <= b.last && !(await other.frames.next()).done) result.stopped = `the reference ends after frame ${result.same}, and the port goes on`
     await other.frames.return(undefined)
 
     if (parted && !result.stopped) {
