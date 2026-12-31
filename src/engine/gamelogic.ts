@@ -759,10 +759,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       for (let i = 0; i < MAX_SLOTS; ++i) {
         const slot = game.getSlot(i)!
         if (!loadingSaveGame) slot.saveOffOriginalInfo()
-        if (slot.isAI()) {
-          isSkirmishOrSkirmishReplay = true
-          continue
-        }
+        if (slot.isAI()) isSkirmishOrSkirmishReplay = true
       }
     } else {
       if (this.m_gameMode === GAME_SINGLE_PLAYER) {

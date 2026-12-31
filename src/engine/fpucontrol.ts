@@ -16,8 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FPUControl.h, and setFPMode of GameLogic.cpp.
 
-import { untranslated } from './all.ts'
-
-export function setFPMode(): void { return untranslated('setFPMode') }
+/** The original sets the processor to floats of 24 bits, rounded to the nearest. Here each float is rounded with Math.fround, so there is nothing to set. */
+export function setFPMode(): void {}
