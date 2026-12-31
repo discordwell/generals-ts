@@ -75,6 +75,8 @@ export class StateMachine extends Snapshot {
   m_goalPosition: Coord3D = blank(() => new Coord3D())
   m_locked: boolean = false
   m_defaultStateInited: boolean = false
+  /** From the reference: a machine that is deleted during its own update lives until that is over. The C++'s deleteInstance( machine ) is machine.Release_Ref(). */
+  m_refCount: number = 1
   constructor(owner: Object | null, name: string) { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('StateMachine::StateMachine') }
   override destroy(): void { return untranslated('StateMachine::~StateMachine') }
   updateStateMachine(): StateReturnType { return untranslated('StateMachine::updateStateMachine') }
@@ -82,6 +84,8 @@ export class StateMachine extends Snapshot {
   resetToDefaultState(): StateReturnType { return untranslated('StateMachine::resetToDefaultState') }
   initDefaultState(): StateReturnType { return untranslated('StateMachine::initDefaultState') }
   setState(newStateID: number): StateReturnType { return untranslated('StateMachine::setState') }
+  Add_Ref(): void { ++this.m_refCount }
+  Release_Ref(): void { if (--this.m_refCount === 0) this.destroy() }
   getCurrentStateID(): number { return untranslated('StateMachine::getCurrentStateID') }
   isInIdleState(): boolean { return untranslated('StateMachine::isInIdleState') }
   isInAttackState(): boolean { return untranslated('StateMachine::isInAttackState') }

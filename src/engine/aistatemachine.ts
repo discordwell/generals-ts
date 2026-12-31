@@ -641,7 +641,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
   override destroy(): void {
     if (this.m_attackMachine) {
       this.m_attackMachine.halt()
-      this.m_attackMachine.destroy()
+      this.m_attackMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -708,7 +708,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
 
   override onExit(status: StateExitType): void {
     if (this.m_attackMachine) {
-      this.m_attackMachine.destroy()
+      this.m_attackMachine.Release_Ref()
       this.m_attackMachine = null
     }
 
@@ -871,7 +871,7 @@ export class AIAttackSquadState extends State {
   override destroy(): void {
     if (this.m_attackSquadMachine) {
       this.m_attackSquadMachine.halt()
-      this.m_attackSquadMachine.destroy()
+      this.m_attackSquadMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -889,7 +889,7 @@ export class AIAttackSquadState extends State {
   }
   override onExit(status: StateExitType): void {
     if (this.m_attackSquadMachine) {
-      this.m_attackSquadMachine.destroy()
+      this.m_attackSquadMachine.Release_Ref()
       this.m_attackSquadMachine = null
     }
   }
@@ -1018,7 +1018,7 @@ export class AIDockState extends State {
   override destroy(): void {
     if (this.m_dockMachine) {
       this.m_dockMachine.halt()
-      this.m_dockMachine.destroy()
+      this.m_dockMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1053,7 +1053,7 @@ export class AIDockState extends State {
   override onExit(status: StateExitType): void {
     if (this.m_dockMachine) {
       this.m_dockMachine.halt() // GS, you have to halt before you delete to do cleanup.
-      this.m_dockMachine.destroy()
+      this.m_dockMachine.Release_Ref()
       this.m_dockMachine = null
     }
 
@@ -1322,7 +1322,7 @@ export class AIGuardState extends State {
   override destroy(): void {
     if (this.m_guardMachine) {
       this.m_guardMachine.halt()
-      this.m_guardMachine.destroy()
+      this.m_guardMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1356,7 +1356,7 @@ export class AIGuardState extends State {
     return this.m_guardMachine.setState(AI_GUARD_RETURN)
   }
   override onExit(status: StateExitType): void {
-    this.m_guardMachine!.destroy()
+    this.m_guardMachine!.Release_Ref()
     this.m_guardMachine = null
 
     const obj = this.getMachineOwner()!
@@ -1396,7 +1396,7 @@ export class AIGuardRetaliateState extends State {
   override destroy(): void {
     if (this.m_guardRetaliateMachine) {
       this.m_guardRetaliateMachine.halt()
-      this.m_guardRetaliateMachine.destroy()
+      this.m_guardRetaliateMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1420,7 +1420,7 @@ export class AIGuardRetaliateState extends State {
     return this.m_guardRetaliateMachine.initDefaultState()
   }
   override onExit(status: StateExitType): void {
-    this.m_guardRetaliateMachine!.destroy()
+    this.m_guardRetaliateMachine!.Release_Ref()
     this.m_guardRetaliateMachine = null
 
     const obj = this.getMachineOwner()!
@@ -1458,7 +1458,7 @@ export class AITunnelNetworkGuardState extends State {
   override destroy(): void {
     if (this.m_guardMachine) {
       this.m_guardMachine.halt()
-      this.m_guardMachine.destroy()
+      this.m_guardMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1482,7 +1482,7 @@ export class AITunnelNetworkGuardState extends State {
     return this.m_guardMachine.setState(AI_GUARD_RETURN)
   }
   override onExit(status: StateExitType): void {
-    this.m_guardMachine!.destroy()
+    this.m_guardMachine!.Release_Ref()
     this.m_guardMachine = null
 
     const obj = this.getMachineOwner()!
@@ -1523,7 +1523,7 @@ export class AIHuntState extends State {
   override destroy(): void {
     if (this.m_huntMachine) {
       this.m_huntMachine.halt()
-      this.m_huntMachine.destroy()
+      this.m_huntMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1545,7 +1545,7 @@ export class AIHuntState extends State {
     return this.m_huntMachine.initDefaultState()
   }
   override onExit(status: StateExitType): void {
-    this.m_huntMachine!.destroy()
+    this.m_huntMachine!.Release_Ref()
     this.m_huntMachine = null
 
     const obj = this.getMachineOwner()
@@ -1639,7 +1639,7 @@ export class AIAttackAreaState extends State {
   override destroy(): void {
     if (this.m_attackMachine) {
       this.m_attackMachine.halt()
-      this.m_attackMachine.destroy()
+      this.m_attackMachine.Release_Ref()
     }
     super.destroy()
   }
@@ -1654,7 +1654,7 @@ export class AIAttackAreaState extends State {
     return this.m_attackMachine.initDefaultState()
   }
   override onExit(status: StateExitType): void {
-    this.m_attackMachine!.destroy()
+    this.m_attackMachine!.Release_Ref()
     this.m_attackMachine = null
   }
   override update(): StateReturnType {
