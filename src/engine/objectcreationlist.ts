@@ -25,6 +25,7 @@ import {
   PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, PI, type RadiusDecalUpdate, RadiusDecalTemplate, type Real, REAL_TO_INT, type Ref, ref, SECONDS_PER_LOGICFRAME_REAL, ShadowType,
   Sin, Sqrt, StaticGameLODLevel, StaticNameKey, stricmp, SubsystemInterface, TheShadowNames, theTypeTable, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, toInt, type UnsignedInt, Vector3,
   WeaponLockType, WeaponSlotType, type WeaponTemplate, WWMath, RTS,
+  Pro, isOutOfReach,
 } from './all.ts'
 
 const fround = Math.fround
@@ -171,6 +172,9 @@ class DeliverPayloadNugget extends ObjectCreationNugget {
     if (!primaryObj || !primary || !secondary) {
       return null
     }
+
+    // Not in the C++: a plane whose whole load its owner may not have, or has enough of, does not come.
+    if (Pro.on && this.m_payload.length > 0 && this.m_payload.every(({ m_payloadName }) => isOutOfReach(primaryObj.getControllingPlayer(), G.TheThingFactory!.findTemplate(m_payloadName)))) return null
 
     const owner = primaryObj ? primaryObj.getControllingPlayer()!.getDefaultTeam() : null
 

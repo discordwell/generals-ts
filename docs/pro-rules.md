@@ -64,7 +64,8 @@ A general is the side of the player, not of the builder: `AmericaSuperWeaponGene
 | `startingMoney` 1 to 999 | Everybody begins with so many thousands, whatever the game or its rules say. Zero Hour has a choice of its own in its menu, so the page offers this one in the first game only | yes |
 
 **Building.** `Player.canBuild` says no to what is forbidden, before it asks anything else, and `Player.canBuildMoreOfType` to one thing too many. So neither a factory nor a builder takes the order, wherever he has it from: a stolen builder
-or a captured factory builds what its new owner may have. `BuildAssistant.buildObjectNow` asks too, for a building that a script puts there. A crate with a unit that its finder may not have stays where it is.
+or a captured factory builds what its new owner may have. `BuildAssistant.buildObjectNow` asks too, for a building that a script puts there. A crate with a unit that its finder may not have, or has enough of, stays where it is.
+A plane that would bring nothing else does not come (`DeliverPayloadNugget`), as from a Reinforcement Pad, which waits for its next time then.
 
 **Counting.** Everything of the kind that the player has and that is not dead counts, also what is under construction, sits in a transport, or was captured, and each order in one of his factories counts as one. It is asked when
 something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits. The one silo and the one cannon are counted in the same way, whichever general's they are.
@@ -109,7 +110,7 @@ They keep the rules by the same functions. So that none of them waits for what n
 ## Tried
 
 `node judge/netplay.ts <folder> <map> --pro <text> --cheat 0.3` plays with somebody who tries to get around them (`judge/cheater.ts`). For each slot he sends orders that no client would let him send: for whatever the rules forbid, from anything that has a
-button for it, and fires each superweapon in every way there is. The map gives each player a cannon more than he may have, a silo, a SCUD Storm, a Terrorist and a cycle, and later they change hands. After each frame a warden looks whether anybody has something
+button for it, and fires each superweapon in every way there is. The map gives each player a cannon more than he may have, a silo, a SCUD Storm, a Terrorist, a cycle and a Reinforcement Pad, and later they change hands. After each frame a warden looks whether anybody has something
 that he may not have. The game is played by an engine for each player and out of a recording, and all have to be the same. `node judge/world.ts <folder> <world> <map> --ruled` makes a world for it, in which the
 builders and factories of all sides offer such things for little money.
 

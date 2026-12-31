@@ -58,7 +58,7 @@ const isTerrorist = (o: GameObject): boolean => {
   return is
 }
 
-/** All of the kinds that the rules speak of with a power or a rider: a map gives each player one of each, and later they change hands. The same in each engine. */
+/** All of the kinds that the rules speak of with a power or a rider, and a pad that brings vehicles: a map gives each player one of each, and later they change hands. The same in each engine. */
 const GIVEN = 150, CHANGED = 1200
 const gifts = new Set<number>()
 export function giveGifts(players: readonly Player[]): void {
@@ -75,7 +75,8 @@ export function giveGifts(players: readonly Player[]): void {
   const partsOf = (t: ThingTemplate): { first: string; second: unknown }[] => t.getBehaviorModuleInfo().m_info
   const withPower = (power: RegExp): ThingTemplate | undefined => templates.find(t => t.isKindOf(KindOfType.KINDOF_STRUCTURE) && partsOf(t).some(({ second }) => second instanceof SpecialPowerModuleData && power.test(second.m_specialPowerTemplate?.getName() ?? '')))
   const withPart = (part: string): ThingTemplate | undefined => templates.find(t => partsOf(t).some(({ first }) => first === part) && !t.isKindOf(KindOfType.KINDOF_STRUCTURE))
-  const things = [withPower(/^Superweapon\w*Uplink/), withPower(/^Superweapon\w*Uplink/), withPower(/^Superweapon\w*NeutronMissile/), withPower(/ScudStorm/), withPart('ConvertToCarBombCrateCollide'), withPart('RiderChangeContain')].filter(t => t !== undefined)
+  const things = [withPower(/^Superweapon\w*Uplink/), withPower(/^Superweapon\w*Uplink/), withPower(/^Superweapon\w*NeutronMissile/), withPower(/ScudStorm/), withPart('ConvertToCarBombCrateCollide'), withPart('RiderChangeContain'),
+    templates.find(t => t.isKindOf(KindOfType.KINDOF_TECH_BUILDING) && partsOf(t).some(({ first }) => first === 'OCLUpdate'))].filter(t => t !== undefined)
   for (const player of players) {
     let home: GameObject | null = null
     for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) if (o.getControllingPlayer() === player && (!home || o.isKindOf(KindOfType.KINDOF_COMMANDCENTER))) home = o
