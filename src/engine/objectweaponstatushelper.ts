@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: ObjectWeaponStatusHelper.cpp and ObjectWeaponStatusHelper.h.
 
 import {
-  type INI, type Module, ModuleData, type NameKeyType, ObjectHelper, SleepyUpdatePhase, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+  type INI, Large, type Module, ModuleData, type NameKeyType, ObjectHelper, SleepyUpdatePhase, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateSleepTime, type Xfer, ref,
 } from './all.ts'
 
 const nk = new StaticNameKey('ObjectWeaponStatusHelper')
@@ -53,7 +53,8 @@ export class ObjectWeaponStatusHelper extends ObjectHelper {
   override update(): UpdateSleepTime {
     this.getObject()!.adjustModelConditionForWeaponStatus()
     // unlike other helpers, this one must run every frame.
-    return UpdateSleepTime.UPDATE_SLEEP_NONE
+    // In a large battle whoever attacks looks after it himself in each frame (AIAttackState::chooseWeapon), and the rest can wait.
+    return Large.on ? UPDATE_SLEEP(8) : UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
   /** Version 1: the initial version. */

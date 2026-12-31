@@ -248,6 +248,9 @@ function isConsidered(obj: Object, whichToConsider: number): boolean {
 }
 
 // Made once for all calls. Nothing that runs while they are in use comes back to them.
+/** What Team.hasAnyBuildings has found, for Player.hasAnyBuildings */
+export const foundBuilding: { value: Object | null } = { value: null }
+
 const scratch = {
   kindOf: null as KindOfMaskType | null,
   filters: null as [PartitionFilterRelationship, PartitionFilterAlive, PartitionFilterSameMapStatus] | null,
@@ -638,7 +641,10 @@ export class Team extends Snapshot {
       if (obj.isDestroyed()) continue
 
       scratch.kindOf.set(KindOfType.KINDOF_STRUCTURE)
-      if (obj.isKindOfMulti(scratch.kindOf, KINDOFMASK_NONE)) return true
+      if (obj.isKindOfMulti(scratch.kindOf, KINDOFMASK_NONE)) {
+        foundBuilding.value = obj
+        return true
+      }
     }
     return false
   }

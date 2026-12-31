@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: HordeUpdate.cpp and HordeUpdate.h.
 
 import {
-  DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, type Module,
+  DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, Large, type Module,
   ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, PartitionFilter, Relationship, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing,
   UPDATE_SLEEP, UpdateModule, UpdateSleepTime, WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS,
 } from './all.ts'
@@ -178,7 +178,7 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
     // will rebuild the terraindecal and set its size to the default size.... since Vehicles have a special size,
     // we want to keep it fresh, here, but not do the horde-ing test every frame...
     const isInfantry = obj.isKindOf(KindOfType.KINDOF_INFANTRY)
-    if (isInfantry || G.TheGameLogic!.getFrame() > (this.m_lastHordeRefreshFrame + md.m_updateRate) >>> 0) {
+    if (isInfantry || Large.on || G.TheGameLogic!.getFrame() > (this.m_lastHordeRefreshFrame + md.m_updateRate) >>> 0) {
       this.m_lastHordeRefreshFrame = G.TheGameLogic!.getFrame()
 
       const filters = [new PartitionFilterHordeMember(obj, md)]
@@ -247,7 +247,7 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
       else if (wasInHorde && !this.m_inHorde) draw.setTerrainDecalFadeTarget(0, -fround(0.03))
     }
 
-    return isInfantry ? UPDATE_SLEEP(md.m_updateRate) : UpdateSleepTime.UPDATE_SLEEP_NONE
+    return isInfantry || Large.on ? UPDATE_SLEEP(md.m_updateRate) : UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
   override xfer(xfer: Xfer): void {
