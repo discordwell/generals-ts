@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { type CrateHere, Player } from '../src/browser/d3d8play.ts'
+import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
+import { D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DTS_PROJECTION, D3DTS_VIEW } from '../src/engine/d3d8.ts'
+import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
   const names = new Map<number, string>()
@@ -8,4 +12,31 @@ test('no two commands of a tape have the same number', () => {
     assert.equal(names.get(number), undefined, `${name} and ${names.get(number)} are both ${number}`)
     names.set(number, name)
   }
+})
+
+test('the world is seen on its way between two tapes also where the windows have more draws than the world', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  const seen: number[] = []
+  player.crate = { drawGround: (_part: number, turn: Float32Array) => void seen.push(turn[3]!) } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const look = (state: number, x: number, w: number): void => {
+    const at = recorder.op(OP.TRANSFORM, 18)
+    recorder.w[at] = state
+    recorder.f.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, w, x, 0, 0, 1 - w], at + 1)
+  }
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  for (const x of [10, 20]) {
+    look(D3DTS_VIEW, x, 0)
+    look(D3DTS_PROJECTION, 0, 1)
+    tell(OP.GROUND, 0, 0, 0, 0, 0)
+    look(D3DTS_VIEW, 0, 0)
+    look(D3DTS_PROJECTION, 0, 0)
+    for (let i = 0; i < 50; i++) tell(OP.DRAW, 4, 0, 1)
+    player.take(recorder.take({ frame: x, at: x, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+    player.draw(1)
+  }
+  player.draw(0.5)
+  assert.deepEqual(seen, [10, 20, 15])
 })
