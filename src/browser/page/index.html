@@ -18,7 +18,7 @@
   button.link:hover { text-decoration-color: currentcolor }
   input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--mark) }
 
-  #start { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template: 1fr auto / min(42rem, 100%); justify-content: center; gap: 2rem; padding: 2rem 1.25rem 1.25rem }
+  #start { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template: auto 1fr auto / min(42rem, 100%); justify-content: center; gap: 2rem; padding: 1.25rem }
   #start > div { align-self: center }
   header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem }
   h1 { margin: 0; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em }
@@ -39,7 +39,9 @@
   #row > * { padding: .5rem 0 }
   #note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; min-height: 1.5em; margin: 1rem 0 0; overflow-wrap: anywhere }
   #area.empty ~ #note { justify-content: center; text-align: center }
-  footer { font-size: .8rem; color: var(--dim) }
+  #notice, footer { margin: 0; font-size: .8rem; color: var(--dim) }
+  #notice { font-size: .9rem; color: var(--ink); text-wrap: balance }
+  #start:has(.empty) > :is(#notice, footer) { text-align: center }
   #note a, footer a { color: inherit }
 
   #stage { position: fixed; inset: 0; background: #000; display: grid; grid-template: 100% / 100%; place-items: center }
@@ -108,6 +110,8 @@
 <!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so.
      2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo. -->
 <main id="start">
+  <!-- 2026-12-31: exactly these words, and at the top: the owner asks for them, and Electronic Arts' guidelines for mods. -->
+  <p id="notice">EA has not endorsed and does not support this product.</p>
   <div>
     <header>
       %LOGO%
@@ -132,7 +136,7 @@
     <p id="note" role="status"></p>
     <template id="refused"><span>If the browser refused that folder, choose it once more and press Upload. Or take <a href="%REPOSITORY%#play">the download</a>, which finds the game by itself.</span></template>
   </div>
-  <footer>Unofficial, not made or endorsed by Electronic Arts. <a href="LICENSE.md">GPL v3</a>, <a href="NOTICES.md" title="Works of others and their licences">no warranty</a>. <a href="%SOURCE%">Source</a></footer>
+  <footer><a href="LICENSE.md">GPL v3</a>, <a href="NOTICES.md" title="Works of others and their licences">no warranty</a>. <a href="%SOURCE%">Source</a></footer>
 </main>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <form method="dialog">
