@@ -11,7 +11,8 @@ import {
   Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad, XferMode,
 } from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
-import { IdleCard, idleFonts } from './idlecard.ts'
+import { IdleCard } from './idlecard.ts'
+import { idleFonts } from './idlefonts.ts'
 
 /** Rounds behind the end of the file when the worker had stopped or fallen silent. */
 const BEHIND = 300

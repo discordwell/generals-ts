@@ -24,8 +24,11 @@
 //
 // All that is one frame of the logic behind, since the way to the next place is known only when that one has run. In a game over a network each order has a long way already. There what moves is shown on its way beyond the
 // last frame too, where it will be if nothing happens to it.
+//
+// With m_isElsewhere another worker draws the pictures between and moves what is on its way (docs/two-threads.md). Here only the frames are counted then.
 
 import { BRIDGED } from '../net/line.ts'
+import { Clock } from './clock.ts'
 import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
@@ -37,7 +40,7 @@ export const BETWEEN = -1
 /** What goes farther in one frame of the logic was put there and did not move. */
 const LEAP = 60
 /** The time of the pictures ends so many frames behind the last one that has come: when the next one is due, and as long as it may be late. Then what moves stands still. */
-const FARTHEST = 1 + BRIDGED
+export const FARTHEST = 1 + BRIDGED
 /**
  * What moves is shown where it was so many frames before that time: part of its way it is known already where it goes, for the rest it goes on as before. With 0 all would be seen sooner still, but whatever stops or is pushed
  * would be shown too far and go back again, five times as often and twice as far.
@@ -59,6 +62,10 @@ function mix(from: Matrix3D, to: Matrix3D, phase: number, result: Matrix3D): Mat
 export class FramePacer {
   /** Are there pictures between the frames of the logic? */
   m_between = false
+  /** Another worker draws them (docs/two-threads.md). Then each picture is a whole one and shows all where the logic has it, and none comes before there is a frame to run. */
+  m_isElsewhere = false
+  /** The other worker has pictures enough that nobody has seen yet: only the frames go on. */
+  m_drawsNothing = false
   /** Is the picture that is drawn now one of them? What a picture uses up is left for the next whole one then. */
   m_drawsBetween = false
   /** Seconds since the picture before, for what moves by the picture. */
@@ -83,6 +90,9 @@ export class FramePacer {
   /** The frame of the logic that the last whole picture showed, and the one before it. */
   private m_drawnFrame = 0xffffffff
   private m_drawnBefore = 0xffffffff
+  /** Frames of the logic that have run since the engine began, and when the last of them was due, by the clock of the page. */
+  m_ran = 0
+  m_ranAt = 0
   /** The models that are on their way in this picture, where they are shown, and where they belong. */
   private readonly m_objects: RenderObjClass[] = []
   private readonly m_shown: Matrix3D[] = []
@@ -94,12 +104,14 @@ export class FramePacer {
     const filter = view.getViewFilterType()
     // Black and white leaves FT_NULL_FILTER behind when it has faded out.
     const isFiltered = filter !== FilterTypes.FT_VIEW_DEFAULT && filter !== FilterTypes.FT_NULL_FILTER
-    return !this.m_between || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() ||
+    return !(this.m_between || this.m_isElsewhere) || view.getTimeMultiplier() > 1 || view.isTimeFrozen() || !view.isCameraMovementFinished() ||
       G.TheDisplay!.isMoviePlaying() || isFiltered || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
   /** Before each round: so much time has passed since the last one. */
   update(seconds: number, framesPerSecond: number): void {
+    const now = Clock.QueryPerformanceCounter()
+    this.m_ranAt = now
     if (this.isCoupled()) {
       this.m_updateTime = 0
       this.m_pendingFrames = 0
@@ -108,7 +120,11 @@ export class FramePacer {
     this.m_updateTime = Math.min(seconds, 0.2)
     this.m_step = Math.min(seconds * framesPerSecond, 1)
     this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, MaxCatchUpFrames)
+    this.m_ranAt = now - this.m_pendingFrames * 1000 / framesPerSecond
   }
+
+  /** When another worker draws: milliseconds from the last round until a frame of the logic is due. */
+  getWait(framesPerSecond: number): number { return (1 - this.m_pendingFrames) * 1000 / framesPerSecond }
 
   /** How many frames the logic has to run in this round, or BETWEEN. */
   takeLogicFrames(): number {
@@ -117,6 +133,12 @@ export class FramePacer {
     if (this.m_updateTime === 0) {
       this.m_ranFrames = this.m_phase = 1
       return 1
+    }
+    if (this.m_isElsewhere) {
+      const due = Math.max(1, Math.floor(this.m_pendingFrames + 0.05))
+      this.m_pendingFrames -= due
+      this.m_phase = 1
+      return due
     }
     this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))
     // The next frame runs behind the last picture that does not need it yet. Times are not exact: a tenth of a step decides nothing.
@@ -134,6 +156,13 @@ export class FramePacer {
    */
   private takeNetworkPicture(network: Network): number {
     const last = network.getLastFrame()
+    if (this.m_isElsewhere) {
+      this.m_ranAt = Clock.QueryPerformanceCounter() - (network.getTime() - last) * 1000 / 30
+      this.m_ranSince = 0
+      this.m_isAhead = false
+      this.m_phase = 1
+      return 0
+    }
     const step = this.m_updateTime * 30
     this.m_isAhead = step > 0
     this.m_sinceWhole += step

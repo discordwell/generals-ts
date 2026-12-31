@@ -1,0 +1,66 @@
+# Two threads: the game and its picture
+
+In 2003 the program drew a picture, ran a frame of the logic, drew the next picture. In a battle of thousands a frame takes 20 of the 33 ms that there are, and a picture another 10. In one thread the game then slows down, or few pictures are left,
+and a slow graphics card holds up the game as well. So the picture has a thread of its own: the engine writes down what it would draw, and another worker draws it as often as the screen wants.
+
+## Where the cut lies
+
+| | The engine's worker | The worker that draws |
+|---|---|---|
+| Is | `src/browser/page/worker.ts` | `src/browser/page/picture.ts` |
+| Runs | The whole engine: logic, client, windows, sound, films, files, rooms | Nothing of the game. It has no engine and no files |
+| Its Direct3D 8 | `src/browser/d3d8record.ts`: has no card and writes each call onto a tape | `src/browser/d3d8play.ts` plays the newest tape on `src/browser/d3d8.ts`, which is WebGL 2 |
+| Its clock | 30 frames of the logic a second, by itself | The screen |
+| Waits for | Nobody | The next picture of the screen |
+
+`src/browser/d3d8tape.ts` has all that the two say to each other. Everything goes over as `ArrayBuffer`s that are handed over and come back. Shared memory would need HTTPS and special headers, which a host in the same house has not.
+
+The engine ended at Direct3D 8 before, so all that it draws crosses the cut and does not know it: shadows, water, particles, texts, films, loading screens. Logic and client stay in one thread and ask each other as in the C++, in the same order.
+So the picture is the same to the point, and nothing of the simulation is to be proven again.
+
+Two other cuts were built and measured. Behind the scene: models go over as places and animations, and the other side has a scene of its own. Behind the logic: the other side has a whole client over copies of all objects. They take more off the
+engine's thread, but everything that is drawn, or shown in a window, has to be told and read a second time, and whoever adds something later has to do so in two places. With a clock of its own and fewer tapes when it is late, this cut comes near to
+the first of them in speed.
+
+## A tape
+
+A picture is one tape: a row of commands with their numbers, and pieces of memory with vertices and pixels. `OP` in `d3d8tape.ts` says what stands behind each.
+
+- **It begins with all states of the device.** So it needs nothing of the tape before it, and can be played again from its start for each picture of the screen.
+- **What lasts is done once,** when the tape comes: textures, static buffers, shaders. It is done even when nobody sees that picture. What is freed stays until no tape needs it any more.
+- **What moves has a number.** `D3D8.Moves(number, place)` in `src/engine/d3d8.ts` says whom the next calls draw and where he stands. Between two tapes the worker that draws puts him on his way, and moves the camera. That is all that the engine says beside
+  Direct3D, and whoever draws something new that moves says it too. Without it the thing is right, but it jumps from tape to tape.
+- **Nothing is read back.** What a card can do is known before the engine starts. A picture of the screen is asked for by letter and comes later.
+
+A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of it are the vertices of soldiers and of shadows, which the processor works out as in 2003.
+
+## Who has which memory
+
+| | |
+|---|---|
+| Words and pieces of a tape | The engine's worker makes them and gives them away. They come back when two newer tapes are there, and are used again |
+| What the engine may lock again: static buffers, textures | The engine's worker has the bytes, as Direct3D's managed pool has them. Only what has changed goes over |
+| Dynamic buffers | Nobody keeps them. What the engine locks lies in the tape already, so it is not copied |
+| All that is on the card | The worker that draws |
+
+## How the two keep time
+
+- **The engine's worker has a clock of its own** (`ownRound` in `worker.ts`) and does not wait for a tick of the screen, which costs half a picture each round. A round is a picture and then the frames of the logic that are due, as in the original.
+- **When the logic is late, several frames go before the next tape,** but no longer than 100 ms (`LONGEST_TAPE` in `gameengine.ts`). What moves is shown on a longer way then. `FramePacer.m_isElsewhere` says that somebody else draws the pictures between.
+- **Each tape says which frame it shows and when that one was due** (`PictureTime`). The worker that draws shows all of it so much later that the next tape has mostly come by then: it knows from the last ones how late they are.
+  In a game over a network it does not wait so long, and what moves goes on beyond the newest tape for a moment, as with one thread.
+- **A slow card holds up nobody.** When more than two tapes have not been shown the engine draws none until one is, and its logic goes on.
+
+Orders do not cross the cut: the page sends mouse and keys to the engine's worker as before, and picking asks the camera and the models that the engine has.
+
+## One thread
+
+The engine draws by itself as long as the address of the page does not end in `?draw=new`, when the worker that draws has no WebGL 2 (its first letter says so), and for whoever needs the picture back at once, such as `judge/pictures.ts`. It is the same
+engine with `installDirect3D` in place of `installRecorder`, and `FramePacer.m_between` for the pictures between.
+
+## How it is proven
+
+- **The picture, to the point.** Three pages play the same rounds with a clock that the test holds: twice with one thread and once with two. The first two have to be equal, or the test is worth nothing, and then the third has to be equal to them. A battle
+  of 300 against 300 with its explosions, up to frame 459: 0 of 786,432 points differ in each picture.
+- **The logic.** The checksum of each frame is the same, as it must be, since the same code runs in the same order. What can differ is only how many frames go before a picture, and `test/slowlogic.test.ts` has that.
+- **Between two tapes** there is no original to compare with. Each thing has to stand on the straight way between its two places, and two equal tapes have to give one picture at every moment between them.

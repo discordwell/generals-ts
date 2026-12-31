@@ -25,7 +25,7 @@
 // lower-case names.
 
 import {
-  AABoxClass, type Bool, D3D_OK, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT,
+  D3D8, AABoxClass, type Bool, D3D_OK, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT,
   D3DPT_TRIANGLELIST, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_WRITEONLY, type DrawableInfo, DX8Wrapper, FAILED, G, type IDirect3DIndexBuffer8,
   type IDirect3DVertexBuffer8, type Int, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, Matrix3D, Matrix4x4, MAX_SHADOW_LIGHTS, PathfindLayerEnum, ProjectedShadowManager, type Real,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, RefCountClass, type RenderInfoClass, type RenderObjClass, ShaderClass, Shadow, type Shadow_ShadowTypeInfo, ShadowType,
@@ -383,7 +383,10 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     const numVerts = vertsPerRow * vertsPerColumn // number of terrain vertices
     const numIndex = (endX - startX) * (endY - startY) * 6 // 6 indices per terrain cell (2 triangles).
 
-    if (!this.lockDecalVertices(shadow, numVerts)) return
+    if (robj) D3D8.Moves?.(robj.Get_Number(), objXform.Row, SHADOW_DECAL_VERTEX)
+    const isLocked = this.lockDecalVertices(shadow, numVerts)
+    D3D8.Moves?.(0, null)
+    if (!isLocked) return
 
     // insert each cell's bottom/left edge vertex
     const { f32, u32 } = pvVertices

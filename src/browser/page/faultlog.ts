@@ -9,15 +9,6 @@ import { behindReset, firstNew, Trail } from './faulttrail.ts'
 /** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
 const AT_ONCE = 90
 
-/** The name that WebGL gives the graphics card. Chrome and Safari tell it only through an extension, and Firefox warns of that one. */
-function graphicsOf(canvas: OffscreenCanvas | undefined): string {
-  const gl = canvas?.getContext('webgl2')
-  if (!gl) return ''
-  const name = String(gl.getParameter(gl.RENDERER))
-  const hidden = name.startsWith('WebKit') ? gl.getExtension('WEBGL_debug_renderer_info') : null
-  return `${hidden ? gl.getParameter(hidden.UNMASKED_RENDERER_WEBGL) : name}, ${gl.getParameter(gl.VERSION)}`
-}
-
 export interface FaultLog {
   /** Whatever the page is told goes into this file too, for the case that the page is gone as well. Null where there can be none. */
   journal(file: RunningFile | null): void
@@ -33,7 +24,7 @@ const seedsNow = (): Seeds => ({
   client: [...RandomValue.theGameClientSeed], audio: [...RandomValue.theGameAudioSeed], logic: [...RandomValue.theGameLogicSeed], base: RandomValue.theGameLogicBaseSeed,
 })
 
-export function keepFaultLog(link: Link, times: number[], canvas: () => OffscreenCanvas | undefined): FaultLog {
+export function keepFaultLog(link: Link, times: number[], graphics: () => string): FaultLog {
   let orders: Order[] = []
   let answers: Answer[] = []
   let sums: Sum[] = []
@@ -234,7 +225,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       crc: isInGame && !isBroken ? G.TheGameLogic!.getCRC(CRC_RECALC) >>> 0 : null,
       selected: isInGame ? G.TheInGameUI!.getAllSelectedDrawables().map(drawable => ({ id: drawable.getObject()?.getID() ?? 0, name: drawable.getTemplate()!.getName() })) : [],
       times: times.slice(-300).map(time => Math.round(time * 10) / 10),
-      graphics: graphicsOf(canvas()), options: options === undefined ? '' : new TextDecoder().decode(XferDisk.files.get(options)),
+      graphics: graphics(), options: options === undefined ? '' : new TextDecoder().decode(XferDisk.files.get(options)),
       width: G.TheDisplay?.getWidth() ?? 0, height: G.TheDisplay?.getHeight() ?? 0, difference: NetworkFile.difference,
     }
   }

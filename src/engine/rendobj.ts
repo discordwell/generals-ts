@@ -71,6 +71,10 @@ export abstract class RenderObjClass implements MultiListObject {
   protected Scene: SceneClass | null = null
   protected Container: RenderObjClass | null = null
   protected User_Data: unknown = null
+  /** For D3D8.Moves, once it has been asked for. */
+  private Number = 0
+  static Last_Number = 0
+  Get_Number(): number { return (this.Number ||= ++RenderObjClass.Last_Number) }
 
   /** A copy is in no scene and in no container. */
   constructor(src: RenderObjClass | null = null) {

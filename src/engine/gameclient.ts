@@ -23,7 +23,7 @@
 // and its loop waits for a clock that may stand still here.
 
 import {
-  Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
+  D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
   type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
   type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager,
   HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType, KindOfType,
@@ -587,7 +587,11 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   flushTextBearingDrawables(): void {
     // WALK THIS LIST AND CALL EACH DRAWABLES TEXTY STUFF
-    for (const it of this.m_textBearingDrawableList) it.drawUIText()
+    for (const it of this.m_textBearingDrawableList) {
+      D3D8.Moves?.(it.getNumber(), null, -1)
+      it.drawUIText()
+    }
+    D3D8.Moves?.(0, null)
 
     this.m_textBearingDrawableList.length = 0
   }

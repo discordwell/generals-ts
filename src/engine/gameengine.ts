@@ -34,6 +34,8 @@ import {
 const LONGEST_ROUND = 100
 /** Milliseconds from one picture to the next while the logic takes longer than its frames last. Better a slower game than one that nobody sees. */
 const LONGEST_PICTURE = 66
+/** The same when another worker draws, which shows what moves on its way all the while. So the logic gets more of the time. */
+const LONGEST_TAPE = 100
 
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
@@ -352,7 +354,8 @@ export abstract class GameEngine extends SubsystemInterface {
 
   /** Whether the next picture would be late behind one more frame of the logic. When it is late anyway, since it takes so long itself, the logic has half as much time again. */
   private isPictureDue(now: number): boolean {
-    const longest = this.m_pictureTook + this.m_frameTook > LONGEST_PICTURE ? this.m_pictureTook * 1.5 : LONGEST_PICTURE
+    const wanted = G.TheFramePacer!.m_isElsewhere ? LONGEST_TAPE : LONGEST_PICTURE
+    const longest = this.m_pictureTook + this.m_frameTook > wanted ? this.m_pictureTook * 1.5 : wanted
     return now - this.m_pictureBegun + this.m_frameTook > longest
   }
 
@@ -380,6 +383,7 @@ export abstract class GameEngine extends SubsystemInterface {
         if (network.isInGame()) G.TheFramePacer!.m_ranSince++
       } else if (G.TheGameLogic!.isGamePaused()) continue
       G.TheGameLogic!.UPDATE()
+      G.TheFramePacer!.m_ran++
       const before = now
       now = Clock.QueryPerformanceCounter()
       this.m_frameTook = now - before

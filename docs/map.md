@@ -21,7 +21,8 @@ A few files are written by a program and not by hand; their first lines say by w
 
 ## Two threads
 
-The page's own thread (`page/main.ts`) shows the picture, plays the sound and hears the mouse and the keyboard. The whole engine runs in one worker (`page/worker.ts`), logic and drawing one after the other as in 2003.
+The page's own thread (`page/main.ts`) shows the picture, plays the sound and hears the mouse and the keyboard. The whole engine runs in one worker (`page/worker.ts`), logic and drawing one after the other as in 2003. With `?draw=new` behind
+the address another worker draws (`page/picture.ts`): [two-threads.md](two-threads.md).
 `src/browser/link.ts` is the way between them. So a file named `...-page.ts` runs in the page, and its partner without `-page` in the worker. The worker draws into a canvas of its own and sends each finished picture over, also while it loads.
 
 ## How a frame runs

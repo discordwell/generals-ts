@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: Drawable.cpp and Drawable.h.
 
 import {
-  Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
+  D3D8, RenderObjClass, Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
   DEF_SUSTAIN_FRAMES, DRAWABLE_FRAMES_PER_FLASH, DisabledType, type DisplayString, type DrawModule, DrawableID, DrawableIconType, DrawableInfo, DrawableStatus, Drawable_FadingMode,
   DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList, FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor,
   type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D, type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D,
@@ -367,6 +367,16 @@ export class TintEnvelope extends Snapshot {
   }
 
   override loadPostProcess(): void {}
+}
+
+const anchor = new Matrix3D(true)
+/** What is drawn on the screen from here on goes with this object. */
+function tellAnchor(draw: Drawable, obj: Object): void {
+  obj.getHealthBoxPosition(p)
+  anchor.Row[3] = p.x
+  anchor.Row[7] = p.y
+  anchor.Row[11] = p.z
+  D3D8.Moves!(draw.getNumber(), anchor.Row, -1)
 }
 
 /** Compute the health bar region based on the health of the object and the zoom level of the camera */
@@ -2296,6 +2306,7 @@ export class Drawable extends Thing implements Snapshot {
       // we only draw icons drawables with objects, so one bail here
       if (!obj) return
       if (!this.hasIconUI(obj)) return
+      if (D3D8.Moves) tellAnchor(this, obj)
 
       let healthBarRegion: IRegion2D | null = null
       if (computeHealthRegion(this, healthBarRegionStorage)) healthBarRegion = healthBarRegionStorage // both data and a PointerAsFlag for logic in the methods below
@@ -2327,6 +2338,9 @@ export class Drawable extends Thing implements Snapshot {
       this.drawVeterancy(healthBarRegion)
     }
   }
+  /** For D3D8.Moves, once it has been asked for: what is drawn on the screen beside it. */
+  private m_number = 0
+  getNumber(): number { return (this.m_number ||= ++RenderObjClass.Last_Number) }
 
   /** Whether any of the functions that drawIconUI calls has something to draw or to take away. Of hundreds of objects few have, and the others need no place for it on the screen. */
   private hasIconUI(obj: Object): boolean {

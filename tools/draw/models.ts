@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import { nodeFolder } from '../../judge/disk.ts'
 import { installDirect3D } from '../../src/browser/d3d8.ts'
 import * as Engine from '../../src/engine/all.ts'
-import { idleFonts } from '../idlecard.ts'
+import { idleFonts } from '../idlefonts.ts'
 import { Intake, keepingCard } from './intake.ts'
 
 const { G, mountFolder, setStringInRegistry, Version, Win32GameEngine, WinMainFile } = Engine

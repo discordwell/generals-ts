@@ -24,7 +24,8 @@ import * as Engine from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
 import { SlowFrames } from '../judge/slow.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
-import { IdleCard, idleFonts, type PictureCounts } from './idlecard.ts'
+import { IdleCard, type PictureCounts } from './idlecard.ts'
+import { idleFonts } from './idlefonts.ts'
 
 const { Clock, Coord3D, G, Version, Win32GameEngine, WinMainFile, mountFolder, setStringInRegistry } = Engine
 

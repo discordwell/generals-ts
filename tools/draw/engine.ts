@@ -5,7 +5,7 @@ import { installDirect3D } from '../../src/browser/d3d8.ts'
 import { filesFolder } from '../../src/browser/disk.ts'
 import type { GameFile } from '../../src/browser/page/folders.ts'
 import { startSkirmish } from '../../src/browser/page/skirmish.ts'
-import { idleFonts } from '../idlecard.ts'
+import { idleFonts } from '../idlefonts.ts'
 import { kindsOf } from '../many.ts'
 
 const { Clock, Coord3D, G, KindOfType, Version, Win32GameEngine, WinMainFile, mountFolder, setStringInRegistry } = Engine

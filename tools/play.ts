@@ -16,6 +16,7 @@
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
+//   --draw new        with ?draw=new behind the address of the page: a worker of its own draws (src/browser/page/picture.ts)
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
 //   --out FOLDER      where pictures go, .audit/play if it is not said
@@ -29,7 +30,7 @@
 //   profile SECONDS   which functions of the worker take the most time, and play.cpuprofile for Chrome's developer tools
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
 //   windows           the windows that can be seen, with their places and texts
-//   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
+//   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file, as soon as it is there
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
 //   armies N          puts N units of each player into the middle of the map, who attack each other, and the camera there
 //   many SCENE N K,K  the same with orders as many units get them: tools/many.ts has the scenes. K is a kind by its number in the list that judge/many.ts --kinds prints
@@ -71,6 +72,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   line?: string
   /** A folder with maps of our own instead of those of the repository. */
   maps?: string
+  /** Who draws, a word of the page's address: 'new' is src/browser/page/picture.ts. */
+  draw?: string | undefined
   /** 16 bytes, by which the relay knows this player again. */
   token?: number[]
   /** What the page and the worker say. */
@@ -208,8 +211,10 @@ async function describePace(seconds: number): Promise<string> {
   return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most`
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address: plain, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
+  const address = new URL(plain)
+  if (draw) address.searchParams.set('draw', draw)
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
@@ -225,7 +230,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
-    await page.goto(address)
+    await page.goto(String(address))
     await page.locator('#folder').setInputFiles(resolve(games))
     const play = page.locator(more.isGenerals ? '#first' : '#play')
     await play.waitFor({ timeout: 120_000 })
@@ -375,7 +380,12 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
       }
       return
     case 'press': {
-      const window = (await game.windows()).find(({ name }) => name === rest || name.endsWith(`:${rest}`))
+      const look = async (): Promise<WindowPlace | undefined> => (await game.windows()).find(({ name }) => name === rest || name.endsWith(`:${rest}`))
+      let window = await look()
+      for (let tries = 0; !window && tries < 60; tries++) {
+        await sleep(500)
+        window = await look()
+      }
       if (window === undefined) throw new Error(`There is no window ${rest} to be seen.`)
       return runStep(game, `click ${Math.round(window.x + window.width / 2)},${Math.round(window.y + window.height / 2)}`, out)
     }
@@ -386,6 +396,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
       await keyboard.press('F10')
       return (await download).saveAs(join(out, `${rest}.fault`))
     }
+    case 'resize': return void (await game.page.setViewportSize({ width: x / game.ratio, height: y / game.ratio }))
     case 'eval': return console.log(await game.evaluate<string>(`((G) => String(${rest}))(Engine.G)`))
   }
   throw new Error(`no such step: ${step}`)
@@ -402,6 +413,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       pro: { type: 'string', default: '' },
       fast: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
+      draw: { type: 'string' },
       pictures: { type: 'string', default: '30' },
       settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },
@@ -415,7 +427,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], draw: values.draw, pictures: Number(values.pictures),
     ...(values.maps && { maps: values.maps }), settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1

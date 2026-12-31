@@ -29,7 +29,7 @@
 // Left out: shadows of the terrain (DO_TERRAIN_SHADOW_VOLUMES), of ShdMeshClass, which the game does not load, and what only debug builds draw and count.
 
 import {
-  AABoxClass, Animatable3DObjClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
+  D3D8, AABoxClass, Animatable3DObjClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
   D3DCMP_LESSEQUAL, D3DCMP_NOTEQUAL, D3DCULL_CCW, D3DCULL_CW, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE,
   D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE,
   D3DRS_DESTBLEND, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_SHADEMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE, D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK,
@@ -1043,7 +1043,10 @@ export class W3DVolumetricShadow extends Shadow {
             } else volume.m_visibleState = result
           }
         }
-        if (volume.m_visibleState === STATE_VISIBLE) this.RenderDynamicMeshVolume(m_pDev, volume, meshXform)
+        if (volume.m_visibleState !== STATE_VISIBLE) continue
+        D3D8.Moves?.(mesh.Get_Number(), meshXform.Row, SHADOW_DYNAMIC_VOLUME_VERTEX)
+        this.RenderDynamicMeshVolume(m_pDev, volume, meshXform)
+        D3D8.Moves?.(0, null)
       }
     }
   }

@@ -2,6 +2,7 @@
 // worker.ts here and src/rust/page.ts there, and both have the same letters with the page.
 
 declare const WORKER: string
+declare const PICTURE: string
 /** Null when the page was built without the engine in Rust. */
 declare const RUST: { rust: string } | null
 
@@ -16,4 +17,10 @@ export function engineWorker(): Worker {
   const script = new URL(isRust ? RUST!.rust : WORKER, document.baseURI)
   if (isRust && words.has('threads')) script.searchParams.set('threads', words.get('threads')!)
   return new Worker(script, { type: 'module' })
+}
+
+/** With ?draw=new a worker of its own draws (picture.ts). Else null, and the engine's worker does it. */
+export function pictureWorker(): Worker | null {
+  const words = new URLSearchParams(location.search)
+  return words.get('draw') === 'new' && !words.has('rust') ? new Worker(new URL(PICTURE, document.baseURI), { type: 'module' }) : null
 }

@@ -23,7 +23,7 @@
 // Taken over from the reference: two way points at the same place have no direction, and what is drawn of a followed object asks first whether there is anything.
 
 import {
-  CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
+  D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
@@ -231,6 +231,7 @@ function drawablePostDraw(draw: Drawable, _view: View): void {
 
   // draw the any "icon" UI for a drawable (health bars, veterency, etc);
   draw.drawIconUI()
+  D3D8.Moves?.(0, null)
 
   G.TheGameClient!.incrementRenderedObjectCount()
 }

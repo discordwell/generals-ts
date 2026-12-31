@@ -24,7 +24,7 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Mesh, type W3dMesh } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
-  CollisionMath, CollisionMath_OverlapType, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, type LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass,
+  CollisionMath, CollisionMath_OverlapType, D3D8, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, type LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass,
   PrimitivePrototypeClass, PrototypeLoaderClass, RayCollisionTestClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, RenderObjClass, RenderObjClass_CLASSID_MESH,
   ShaderClass_AlphaTestType, ShaderClass_DstBlendFuncType, ShaderClass_SrcBlendFuncType, Vector3, WW3D, WW3DAssetManager, type AABoxClass, type IndexBufferClass,
   type MaterialInfoClass, type PrototypeClass, type RenderInfoClass, type SphereClass,
@@ -219,7 +219,9 @@ export class MeshClass extends RenderObjClass {
     else DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_WORLD, this.Transform)
     // Meshes can have multiple passes, and here only the first counts: we just want to draw the geometry once.
     const list = this.Model.PolygonRendererList
+    D3D8.Moves?.(this.Get_Number(), this.Transform.Row)
     for (let i = 0; i < list.length; i++) if (list[i]!.Get_Pass() === 0) list[i]!.Render(this.BaseVertexOffset)
+    D3D8.Moves?.(0, null)
 
     if (changes_opacity) mat.Set_Opacity(oldOpacity)
     if (changes_emissive) mat.Set_Emissive(emissive)

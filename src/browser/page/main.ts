@@ -7,7 +7,7 @@ import { type Link, linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
-import { engineWorker } from './engine.ts'
+import { engineWorker, pictureWorker } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
@@ -16,6 +16,7 @@ import { type Remembered, rememberFolders, rememberedFolders } from './remember.
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
+import type { Canvas } from './picture.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -252,7 +253,13 @@ function play(more: Partial<Start> = {}): void {
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
   }
   void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
-  link.on<ImageBitmap>('picture', picture => {
+  const painter = pictureWorker()
+  const brush = painter && linkTo(painter)
+  let isPainted = true
+  brush?.on<string>('failed', message => hasEnded || end({ message: 'The game stopped with an error.', details: message }))
+  brush?.on('ticked', () => void (isPainted = true))
+  ended.signal.addEventListener('abort', () => painter?.terminate())
+  const showPicture = (picture: ImageBitmap): void => {
     progress.hidden = true
     // The player can choose another resolution in the options of the game.
     if (canvas.width !== picture.width || canvas.height !== picture.height) {
@@ -262,7 +269,9 @@ function play(more: Partial<Start> = {}): void {
     }
     screen.transferFromImageBitmap(picture)
     clock.count()
-  })
+  }
+  link.on('picture', showPicture)
+  brush?.on('picture', showPicture)
   link.on<NotKept>('not kept', ({ name, content }) => {
     hold(name, content)
     if (content === null) return
@@ -328,6 +337,10 @@ function play(more: Partial<Start> = {}): void {
       isAnswered = false
       link.send('tick', { time, step } satisfies Tick)
     }
+    if (brush && isPainted) {
+      isPainted = false
+      brush.send('tick', { time, step } satisfies Tick)
+    }
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -349,6 +362,7 @@ function play(more: Partial<Start> = {}): void {
   applySettings = () => {
     full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })
+    brush?.send('pictures', settings.pictures)
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
   }
   applySettings()
@@ -360,7 +374,11 @@ function play(more: Partial<Start> = {}): void {
     const name = `generals-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.png`
     if (!event.repeat) canvas.toBlob(picture => picture && saveFile(name, picture))
   }, { capture: true, signal })
-  link.send('start', start)
+  if (brush) {
+    const { port1, port2 } = new MessageChannel()
+    brush.send('canvas', { port: port2, width: start.width, height: start.height, isCardIdle: start.isCardIdle ?? false } satisfies Canvas, [port2])
+    link.send('start', { ...start, painter: port1 }, [port1])
+  } else link.send('start', start)
   canvas.focus()
 }
 

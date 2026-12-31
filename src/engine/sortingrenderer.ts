@@ -26,7 +26,7 @@
 // draw with the same state if nothing that was drawn since touches its part of the screen, which gives the same picture with far fewer draws.
 
 import {
-  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, BUFFER_TYPE_SORTING, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
+  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, BUFFER_TYPE_SORTING, D3D8, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, DX8Wrapper, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
   DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, Matrix4x4, RenderStateStruct, SortingIndexBufferClass, SortingVertexBufferClass, VertexFormatXYZNDUV2, WW3D, dynamic_fvf_type,
   type SphereClass,
 } from './all.ts'
@@ -44,6 +44,8 @@ class SortingNodeStruct {
   vertex_count = 0
   /** Of the first node of a kind: the numbers of the draws of this kind, in their order. */
   readonly own_draws: number[] = []
+  /** Whose it is, for D3D8.Moves. */
+  number = 0
 }
 
 const Same_Matrix = (a: Float32Array, b: Float32Array): boolean => {
@@ -212,6 +214,7 @@ export class SortingRendererClass {
     state.polygon_count = polygon_count
     state.min_vertex_index = min_vertex_index
     state.vertex_count = vertex_count
+    state.number = D3D8.Who
     nodes.push(state)
   }
   static Insert_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void {
@@ -316,8 +319,10 @@ export class SortingRendererClass {
 
     for (let i = 0, start = 0; i < counts.length; start += counts[i++]!) {
       SortingRendererClass.Apply_Render_State(draws.nodes[i]!.sorting_state)
+      D3D8.Moves?.(draws.nodes[i]!.number, null)
       DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start * 3, counts[i]!, 0, vertices)
     }
+    D3D8.Moves?.(0, null)
     dyn_ib_access.destroy()
     dyn_vb_access.destroy()
     return last

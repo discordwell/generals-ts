@@ -472,4 +472,12 @@ export interface IDirect3DDevice8 extends IUnknown {
 /** Who draws. src/browser/d3d8.ts puts itself in before the engine starts. */
 export const D3D8 = {
   Direct3DCreate8: null as ((SDKVersion: UINT) => IDirect3D8 | null) | null,
+  /**
+   * For whoever draws a picture between two others: what the next calls draw, or write into a dynamic buffer, is the thing with this number and stands at this place (the rows of a Matrix3D), or where it was said to stand before.
+   * What is written are vertices in the world, one each `stride` bytes. With a stride of -1 it is drawn flat on the screen beside the thing.
+   * 0 is for all that has no number.
+   */
+  Moves: null as ((who: number, place: ArrayLike<number> | null, stride?: number) => void) | null,
+  /** The number that Moves has heard last. */
+  Who: 0,
 }

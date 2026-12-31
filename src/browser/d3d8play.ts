@@ -1,0 +1,514 @@
+// Plays the tapes of d3d8record.ts on the real device, each as often as the screen wants. What moves is drawn on its way from the tape before to the newest one: the camera, and all that has a number.
+
+import {
+  D3DDEVTYPE_HAL, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
+  D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
+  type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
+} from '../engine/d3d8.ts'
+import { formatInfo } from '../engine/d3dformat.ts'
+import { ref } from '../engine/ref.ts'
+import { Direct3D8, type Screen } from './d3d8.ts'
+import { OP, type Tape, type ToEngine } from './d3d8tape.ts'
+
+/** What goes farther from one tape to the next was put there and did not move. */
+const LEAP = 60
+
+type Matrix = Float32Array
+/** The camera's matrix is for row vectors: v' = v * M. This is what leads back. */
+function inverse(m: Matrix, out: Matrix): Matrix {
+  const a = m[0]!, b = m[1]!, c = m[2]!, d = m[4]!, e = m[5]!, f = m[6]!, g = m[8]!, h = m[9]!, i = m[10]!
+  const x = e * i - f * h, y = f * g - d * i, z = d * h - e * g, k = 1 / (a * x + b * y + c * z)
+  out[0] = x * k; out[1] = (h * c - i * b) * k; out[2] = (b * f - c * e) * k; out[3] = 0
+  out[4] = y * k; out[5] = (i * a - g * c) * k; out[6] = (c * d - a * f) * k; out[7] = 0
+  out[8] = z * k; out[9] = (g * b - h * a) * k; out[10] = (a * e - b * d) * k; out[11] = 0
+  const p = m[12]!, q = m[13]!, r = m[14]!
+  for (let n = 0; n < 3; n++) out[12 + n] = -(p * out[n]! + q * out[4 + n]! + r * out[8 + n]!)
+  out[15] = 1
+  return out
+}
+function multiply(a: Matrix, b: Matrix, out: Matrix): Matrix {
+  for (let i = 0; i < 16; i += 4) {
+    const x = a[i]!, y = a[i + 1]!, z = a[i + 2]!, w = a[i + 3]!
+    for (let k = 0; k < 4; k++) out[i + k] = x * b[k]! + y * b[4 + k]! + z * b[8 + k]! + w * b[12 + k]!
+  }
+  return out
+}
+
+/** A tape with what a first look at it has found. */
+class Reel {
+  readonly tape: Tape
+  readonly w: Int32Array
+  readonly f: Float32Array
+  readonly pieces: D3DPOINTER[]
+  /** Where the matrix of the camera stands that sees most. 0 is none. */
+  view = 0
+  projection = 0
+  isPlayed = false
+  readonly freed: number[] = []
+  constructor(tape: Tape) {
+    this.tape = tape
+    this.w = new Int32Array(tape.words)
+    this.f = new Float32Array(tape.words)
+    this.pieces = tape.pieces.map(memory => {
+      const pointer = new D3DPOINTER()
+      pointer.u8 = new Uint8Array(memory)
+      pointer.u16 = new Uint16Array(memory)
+      pointer.u32 = new Uint32Array(memory)
+      pointer.f32 = new Float32Array(memory)
+      return pointer
+    })
+  }
+}
+
+type Buffer = IDirect3DVertexBuffer8 & IDirect3DIndexBuffer8
+interface Picture { texture: IDirect3DBaseTexture8; kind: number; levels: number; format: number }
+
+const pointer = new D3DPOINTER()
+const rect = new D3DLOCKED_RECT()
+const box = new D3DLOCKED_BOX()
+void D3DBOX
+
+export class Player {
+  readonly d3d: Direct3D8
+  device: IDirect3DDevice8 | null = null
+  private readonly buffers: Buffer[] = []
+  private readonly pictures: Picture[] = []
+  private readonly shaders = new Map<number, number>()
+  private back: IDirect3DSurface8 | null = null
+  private backDepth: IDirect3DSurface8 | null = null
+  private isCreated = false
+  private now: Reel | null = null
+  private before: Reel | null = null
+  private readonly give: (used: ToEngine['returned']) => void
+  /** Where the place of a thing stands in the newest tape and in the one before, and in which tape that was. */
+  private places = { at: new Int32Array(1 << 16), when: new Int32Array(1 << 16) }
+  private placesBefore = { at: new Int32Array(1 << 16), when: new Int32Array(1 << 16) }
+  private serial = 0
+  readonly counts = { draws: 0, moved: 0, movedVertices: 0, written: 0 }
+
+  constructor(screen: Screen, give: (used: ToEngine['returned']) => void) {
+    this.d3d = new Direct3D8(screen)
+    this.give = give
+  }
+  get hasPicture(): boolean { return this.now !== null }
+  get tape(): Tape | null { return this.now?.tape ?? null }
+
+  /** What is made and written comes at once, what is drawn when the screen wants it. */
+  take(tape: Tape): void {
+    const reel = new Reel(tape)
+    if (this.now && !this.now.isPlayed) this.play(1, true) // Nobody has seen it, but what it drew into textures stays.
+    this.serial++
+    const { places } = this
+    this.places = this.placesBefore
+    this.placesBefore = places
+    if (this.before) this.leave(this.before)
+    this.before = this.now
+    this.now = reel
+    this.look(reel)
+    if (tape.time === null) {
+      this.now = this.before
+      this.before = null
+      this.leave(reel)
+      this.serial++ // Its places are no picture's.
+    }
+  }
+  private leave(reel: Reel): void {
+    for (const number of reel.freed) {
+      ;(this.buffers[number] ?? this.pictures[number]?.texture)?.Release()
+      delete this.buffers[number]
+      delete this.pictures[number]
+    }
+    this.give({ words: reel.tape.words, pieces: reel.tape.pieces })
+  }
+
+  private look(reel: Reel): void {
+    const { w, pieces, tape: { count } } = reel
+    let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0
+    const isMost = (): void => {
+      if (seen > most) {
+        most = seen
+        reel.view = view
+        reel.projection = itsProjection
+      }
+    }
+    for (let next = 0; next < count;) {
+      const word = w[next]!, at = next + 1
+      next += word >>> 8
+      switch (word & 255) {
+        case OP.RESET: this.reset(w, at); break
+        case OP.VERTEXBUFFER: case OP.INDEXBUFFER: {
+          const made = ref<Buffer | null>(null)
+          if ((word & 255) === OP.VERTEXBUFFER) this.device!.CreateVertexBuffer(w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!, made as never)
+          else this.device!.CreateIndexBuffer(w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!, made as never)
+          this.buffers[w[at]!] = made.value!
+          break
+        }
+        case OP.TEXTURE: {
+          const made = ref<IDirect3DBaseTexture8 | null>(null), device = this.device!
+          const kind = w[at + 1]!, width = w[at + 2]!, height = w[at + 3]!, depth = w[at + 4]!, levels = w[at + 5]!, usage = w[at + 6]!, format = w[at + 7]!, pool = w[at + 8]!
+          if (kind === 1) device.CreateTexture(width, height, levels, usage, format, pool, made as never)
+          else if (kind === 2) device.CreateCubeTexture(width, levels, usage, format, pool, made as never)
+          else device.CreateVolumeTexture(width, height, depth, levels, usage, format, pool, made as never)
+          this.pictures[w[at]!] = { texture: made.value!, kind, levels, format }
+          break
+        }
+        case OP.FREE: reel.freed.push(w[at]!); break
+        case OP.WRITE: {
+          const size = w[at + 2]!, from = w[at + 4]!
+          this.buffers[w[at]!]!.Lock(w[at + 1]!, size, pointer, 0)
+          pointer.u8.set(pieces[w[at + 3]!]!.u8.subarray(from, from + size), pointer.offset)
+          break
+        }
+        case OP.PIXELS: this.pixels(w, at, pieces); break
+        case OP.PRELOAD: this.pictures[w[at]!]!.texture.PreLoad(); break
+        case OP.SETLOD: this.pictures[w[at]!]!.texture.SetLOD(w[at + 1]!); break
+        case OP.SHADER: {
+          const handle = ref(0), from = at + 3, middle = from + w[at + 1]!
+          this.device!.CreateVertexShader(new Uint32Array(w.slice(from, middle)), new Uint32Array(w.slice(middle, middle + w[at + 2]!)), handle, 0)
+          this.shaders.set(w[at]!, handle.value)
+          break
+        }
+        case OP.PIXELSHADER: {
+          const handle = ref(0)
+          this.device!.CreatePixelShader(new Uint32Array(w.slice(at + 2, at + 2 + w[at + 1]!)), handle)
+          this.shaders.set(w[at]!, handle.value)
+          break
+        }
+        case OP.GAMMA: {
+          const ramp = new D3DGAMMARAMP()
+          ramp.red.set(w.subarray(at, at + 256))
+          ramp.green.set(w.subarray(at + 256, at + 512))
+          ramp.blue.set(w.subarray(at + 512, at + 768))
+          this.device!.SetGammaRamp(0, ramp)
+          break
+        }
+        case OP.PLACE: this.remember(w[at]!, at + 1); break
+        case OP.TRANSFORM:
+          if (w[at] === D3DTS_PROJECTION) projection = at + 1
+          if (w[at] !== D3DTS_VIEW) break
+          isMost()
+          view = at + 1
+          seen = 0
+          break
+        case OP.DRAW: case OP.DRAWINDEXED:
+          if (seen++ === 0) itsProjection = projection
+          break
+      }
+    }
+    isMost()
+  }
+  private remember(who: number, at: number): void {
+    let { places } = this
+    if (who >= places.at.length) {
+      const grown = ({ at, when }: typeof places): typeof places => {
+        const more = { at: new Int32Array(2 * who), when: new Int32Array(2 * who) }
+        more.at.set(at)
+        more.when.set(when)
+        return more
+      }
+      this.places = places = grown(places)
+      this.placesBefore = grown(this.placesBefore)
+    }
+    places.at[who] = at
+    places.when[who] = this.serial
+  }
+
+  private reset(w: Int32Array, at: number): void {
+    const parameters = new D3DPRESENT_PARAMETERS()
+    parameters.BackBufferWidth = w[at]!
+    parameters.BackBufferHeight = w[at + 1]!
+    parameters.BackBufferFormat = w[at + 2]!
+    parameters.EnableAutoDepthStencil = w[at + 3]!
+    parameters.AutoDepthStencilFormat = w[at + 4]!
+    this.back?.Release()
+    this.backDepth?.Release()
+    if (this.isCreated) this.device!.Reset(parameters)
+    else {
+      const made = ref<IDirect3DDevice8 | null>(null)
+      this.d3d.CreateDevice(0, D3DDEVTYPE_HAL, null, 0, parameters, made)
+      this.device = made.value
+      this.isCreated = true
+    }
+    const surface = ref<IDirect3DSurface8 | null>(null)
+    this.device!.GetRenderTarget(surface)
+    this.back = surface.value
+    surface.value = null
+    this.device!.GetDepthStencilSurface(surface)
+    this.backDepth = surface.value
+  }
+
+  private pixels(w: Int32Array, at: number, pieces: D3DPOINTER[]): void {
+    const { texture, kind, levels, format } = this.pictures[w[at]!]!, index = w[at + 1]!
+    const left = w[at + 2]!, top = w[at + 3]!, right = w[at + 4]!, bottom = w[at + 5]!, info = formatInfo(format), unit = info.block ? 4 : 1
+    const from = pieces[w[at + 6]!]!.u8, bytes = Math.ceil((right - left) / unit) * info.bytes, rows = Math.ceil((bottom - top) / unit)
+    let o = w[at + 7]!
+    if (kind === 3) {
+      ;(texture as IDirect3DVolumeTexture8).LockBox(index, box, null, 0)
+      const slices = box.u8.length / box.SlicePitch
+      for (let z = 0; z < slices; z++) for (let y = 0; y < rows; y++, o += bytes) box.u8.set(from.subarray(o, o + bytes), z * box.SlicePitch + y * box.RowPitch)
+      return
+    }
+    const area = new RECT(left, top, right, bottom)
+    if (kind === 1) (texture as IDirect3DTexture8).LockRect(index, rect, area, 0)
+    else (texture as IDirect3DCubeTexture8).LockRect(D3DCUBEMAP_FACE_POSITIVE_X + Math.floor(index / levels), index % levels, rect, area, 0)
+    for (let y = 0; y < rows; y++, o += bytes) rect.u8.set(from.subarray(o, o + bytes), rect.offset + y * rect.Pitch)
+  }
+
+  private surface(number: number, index: number): IDirect3DSurface8 {
+    if (number === 0) return this.back!
+    const surface = ref<IDirect3DSurface8 | null>(null)
+    ;(this.pictures[number]!.texture as IDirect3DTexture8).GetSurfaceLevel(index, surface)
+    surface.value!.Release() // The texture keeps it.
+    return surface.value!
+  }
+
+  private readonly m = new Float32Array(16)
+  private readonly m2 = new Float32Array(16)
+  private readonly m3 = new Float32Array(16)
+  private readonly camera = new Float32Array(16)
+  /** From where the newest camera sees a thing to where the one of this picture sees it. */
+  private readonly correction = new Float32Array(16)
+  private readonly material = new D3DMATERIAL8()
+  private readonly light = new D3DLIGHT8()
+  private readonly viewport = new D3DVIEWPORT8()
+  private readonly textureAt = new Int32Array(8)
+  private readonly generated = new Uint8Array(8)
+
+  /** The way of a thing in this picture, for column vectors in the world: twelve numbers in `m3`. False when it stands. */
+  private way(who: number, phase: number): boolean {
+    const { places, placesBefore, serial } = this
+    if (phase === 1 || who === 0 || places.when[who] !== serial || placesBefore.when[who] !== serial - 1 || !this.before) return false
+    const to = places.at[who]!, from = placesBefore.at[who]!, a = this.before.f, b = this.now!.f, { m, m2, m3 } = this
+    let isMoving = false
+    for (let i = 0; i < 12; i++) if (a[from + i] !== b[to + i]) isMoving = true
+    if (!isMoving) return false
+    for (let i = 3; i < 12; i += 4) if (Math.abs(a[from + i]! - b[to + i]!) > LEAP) return false
+    // Both as matrices for row vectors, that is the columns.
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const goal = b[to + 4 * r + c]!, start = a[from + 4 * r + c]!
+        m[4 * c + r] = goal
+        m2[4 * c + r] = start + (goal - start) * phase
+      }
+    }
+    m[3] = m[7] = m[11] = m2[3] = m2[7] = m2[11] = 0
+    m[15] = m2[15] = 1
+    multiply(inverse(m, m3), m2, this.product)
+    m3.set(this.product)
+    return true
+  }
+  private readonly product = new Float32Array(16)
+  /** What goes beside a thing on the screen: how far in this picture, as a matrix for it. False when it stays. */
+  private beside(who: number, phase: number, isCameraMoving: boolean): boolean {
+    const { places, placesBefore, serial, before, now, m3 } = this
+    if (phase === 1 || !before || !now!.view || !now!.projection || places.when[who] !== serial) return false
+    const { f } = now!, to = places.at[who]!, from = placesBefore.when[who] === serial - 1 ? placesBefore.at[who]! : -1
+    let x = f[to + 3]!, y = f[to + 7]!, z = f[to + 11]!
+    const at = (camera: Float32Array, first: number, k: number): number => {
+      const { projection } = now!, v = (c: number): number => x * camera[first + c]! + y * camera[first + 4 + c]! + z * camera[first + 8 + c]! + camera[first + 12 + c]!
+      const vx = v(0), vy = v(1), vz = v(2), p = (c: number): number => vx * f[projection + c]! + vy * f[projection + 4 + c]! + vz * f[projection + 8 + c]! + f[projection + 12 + c]!
+      return p(k) / p(3)
+    }
+    const right = at(f, now!.view, 0), up = at(f, now!.view, 1)
+    if (from >= 0) {
+      const a = before.f, dx = a[from + 3]! - x, dy = a[from + 7]! - y, dz = a[from + 11]! - z
+      if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= LEAP) {
+        x += dx * (1 - phase)
+        y += dy * (1 - phase)
+        z += dz * (1 - phase)
+      } else if (!isCameraMoving) return false
+    } else if (!isCameraMoving) return false
+    const [camera, first] = isCameraMoving ? [this.camera, 0] as const : [f, now!.view] as const
+    m3.fill(0)
+    m3[0] = m3[5] = m3[10] = m3[15] = 1
+    m3[12] = at(camera, first, 0) - right
+    m3[13] = at(camera, first, 1) - up
+    return m3[12] !== 0 || m3[13] !== 0
+  }
+
+  /** Draws the newest tape, `phase` of the way from the one before. Above 1 what moves goes on beyond the newest one, but not the camera. */
+  draw(phase: number): void {
+    this.play(phase, false)
+    this.device!.Present(null, null, null, null)
+  }
+
+  private play(phase: number, isUnseen: boolean): void {
+    const reel = this.now!, device = this.device!, { w, f, pieces, tape: { count } } = reel, { textureAt, generated, counts } = this
+    reel.isPlayed = true
+    counts.draws = counts.moved = counts.movedVertices = counts.written = 0
+    const { before } = this
+    // The camera
+    let isCameraMoving = false
+    if (phase < 1 && before && before.view && reel.view) {
+      let far = 0
+      for (let i = 0; i < 16; i++) {
+        const from = before.f[before.view + i]!, to = f[reel.view + i]!
+        if (from !== to) isCameraMoving = true
+        if (i < 12) far = Math.max(far, Math.abs(from - to))
+        else if (i < 15 && Math.abs(from - to) > 4 * LEAP) far = 9
+        this.camera[i] = from + (to - from) * phase
+      }
+      if (far > 0.5) isCameraMoving = false // a cut
+      if (isCameraMoving) {
+        this.m.set(f.subarray(reel.view, reel.view + 16))
+        multiply(inverse(this.camera, this.m2), this.m, this.correction)
+      }
+    }
+    let isMain = false, dirtyTextures = 0, who = 0, isBeside = false, world = 0, isWorldSet = true, isMoved = false, isScreen = true
+    generated.fill(0)
+    const beforeDraw = (): boolean => {
+      if (isUnseen && isScreen) return false
+      counts.draws++
+      const moves = isBeside ? this.beside(who, phase, isCameraMoving) : this.way(who, phase)
+      if (moves) {
+        counts.moved++
+        this.m.set(f.subarray(world, world + 16))
+        device.SetTransform(D3DTS_WORLD, multiply(this.m, this.m3, this.product))
+        isMoved = true
+      } else if (isMoved || !isWorldSet) {
+        device.SetTransform(D3DTS_WORLD, f.subarray(world, world + 16))
+        isMoved = false
+      }
+      isWorldSet = true
+      if (dirtyTextures) {
+        for (let i = 0; i < 8; i++) {
+          if (!(dirtyTextures & (1 << i))) continue
+          const at = textureAt[i]!
+          this.m.set(f.subarray(at, at + 16))
+          device.SetTransform(D3DTS_TEXTURE0 + i, isMain && isCameraMoving && generated[i] ? multiply(this.correction, this.m, this.product) : this.m)
+        }
+        dirtyTextures = 0
+      }
+      return true
+    }
+    for (let next = 0; next < count;) {
+      const word = w[next]!, at = next + 1
+      next += word >>> 8
+      switch (word & 255) {
+        case OP.STATES:
+          for (let i = 0; i < 256; i++) device.SetRenderState(i, w[at + i]!)
+          for (let i = 0; i < 256; i++) device.SetTextureStageState(i >> 5, i & 31, w[at + 256 + i]!)
+          for (let i = 0; i < 8; i++) generated[i] = w[at + 256 + 32 * i + D3DTSS_TEXCOORDINDEX]! >>> 16 === D3DTSS_TCI_CAMERASPACEPOSITION >>> 16 ? 1 : 0
+          break
+        case OP.TARGET:
+          isScreen = w[at] === 0
+          device.SetRenderTarget(this.surface(w[at]!, w[at + 1]!), w[at + 2] ? this.backDepth : null)
+          break
+        case OP.COPY: {
+          const x = w[at + 4]!, y = w[at + 5]!
+          device.CopyRects(this.surface(w[at]!, w[at + 1]!), [new RECT(x, y, x + w[at + 6]!, y + w[at + 7]!)], 1, this.surface(w[at + 2]!, w[at + 3]!), [new POINT(w[at + 8]!, w[at + 9]!)])
+          break
+        }
+        case OP.CLEAR: {
+          if (isUnseen && isScreen) break
+          const rects = Array.from({ length: w[at + 4]! }, (_, i) => Object.assign(new D3DRECT(), { x1: w[at + 5 + 4 * i], y1: w[at + 6 + 4 * i], x2: w[at + 7 + 4 * i], y2: w[at + 8 + 4 * i] }))
+          device.Clear(rects.length, rects.length ? rects : null, w[at]!, w[at + 1]!, f[at + 2]!, w[at + 3]!)
+          break
+        }
+        case OP.TRANSFORM: {
+          const state = w[at]!
+          if (state === D3DTS_WORLD) {
+            world = at + 1
+            isWorldSet = false
+          } else if (state >= D3DTS_TEXTURE0 && state < D3DTS_TEXTURE0 + 8) {
+            textureAt[state - D3DTS_TEXTURE0] = at + 1
+            dirtyTextures |= 1 << (state - D3DTS_TEXTURE0)
+          } else if (state === D3DTS_VIEW) {
+            const wasMain: boolean = isMain
+            isMain = reel.view !== 0
+            for (let i = 0; i < 16 && isMain; i++) if (f[at + 1 + i] !== f[reel.view + i]) isMain = false
+            if (wasMain !== isMain && isCameraMoving) for (let i = 0; i < 8; i++) if (generated[i]) dirtyTextures |= 1 << i
+            device.SetTransform(state, isMain && isCameraMoving ? this.camera : f.subarray(at + 1, at + 17))
+          } else device.SetTransform(state, f.subarray(at + 1, at + 17))
+          break
+        }
+        case OP.VIEWPORT: {
+          const { viewport } = this
+          viewport.X = w[at]!
+          viewport.Y = w[at + 1]!
+          viewport.Width = w[at + 2]!
+          viewport.Height = w[at + 3]!
+          viewport.MinZ = f[at + 4]!
+          viewport.MaxZ = f[at + 5]!
+          device.SetViewport(viewport)
+          break
+        }
+        case OP.MATERIAL: {
+          const { material } = this
+          material.Diffuse.init(f[at]!, f[at + 1]!, f[at + 2]!, f[at + 3]!)
+          material.Ambient.init(f[at + 4]!, f[at + 5]!, f[at + 6]!, f[at + 7]!)
+          material.Specular.init(f[at + 8]!, f[at + 9]!, f[at + 10]!, f[at + 11]!)
+          material.Emissive.init(f[at + 12]!, f[at + 13]!, f[at + 14]!, f[at + 15]!)
+          material.Power = f[at + 16]!
+          device.SetMaterial(material)
+          break
+        }
+        case OP.LIGHT: {
+          const { light } = this
+          light.Type = w[at + 2]!
+          light.Diffuse.init(f[at + 3]!, f[at + 4]!, f[at + 5]!, f[at + 6]!)
+          light.Specular.init(f[at + 7]!, f[at + 8]!, f[at + 9]!, f[at + 10]!)
+          light.Ambient.init(f[at + 11]!, f[at + 12]!, f[at + 13]!, f[at + 14]!)
+          light.Position.init(f[at + 15]!, f[at + 16]!, f[at + 17]!)
+          light.Direction.init(f[at + 18]!, f[at + 19]!, f[at + 20]!)
+          light.Range = f[at + 21]!
+          light.Falloff = f[at + 22]!
+          light.Attenuation0 = f[at + 23]!
+          light.Attenuation1 = f[at + 24]!
+          light.Attenuation2 = f[at + 25]!
+          light.Theta = f[at + 26]!
+          light.Phi = f[at + 27]!
+          device.SetLight(w[at]!, light)
+          device.LightEnable(w[at]!, w[at + 1]!)
+          break
+        }
+        case OP.LIGHTENABLE: device.LightEnable(w[at]!, w[at + 1]!); break
+        case OP.RENDERSTATE: device.SetRenderState(w[at]!, w[at + 1]!); break
+        case OP.SETTEXTURE: device.SetTexture(w[at]!, this.pictures[w[at + 1]!]?.texture ?? null); break
+        case OP.STAGESTATE: {
+          const stage = w[at]!
+          device.SetTextureStageState(stage, w[at + 1]!, w[at + 2]!)
+          if (w[at + 1] === D3DTSS_TEXCOORDINDEX) {
+            const isGenerated = w[at + 2]! >>> 16 === D3DTSS_TCI_CAMERASPACEPOSITION >>> 16 ? 1 : 0
+            if (isGenerated !== generated[stage]) dirtyTextures |= 1 << stage
+            generated[stage] = isGenerated
+          }
+          break
+        }
+        case OP.SETSHADER: device.SetVertexShader(this.shaders.get(w[at]!) ?? w[at]!); break
+        case OP.SETPIXELSHADER: device.SetPixelShader(this.shaders.get(w[at]!) ?? 0); break
+        case OP.CONSTANTS: device.SetVertexShaderConstant(w[at]!, f.subarray(at + 2, at + 2 + 4 * w[at + 1]!), w[at + 1]!); break
+        case OP.PIXELCONSTANTS: device.SetPixelShaderConstant(w[at]!, f.subarray(at + 2, at + 2 + 4 * w[at + 1]!), w[at + 1]!); break
+        case OP.STREAM: device.SetStreamSource(w[at]!, this.buffers[w[at + 1]!] ?? null, w[at + 2]!); break
+        case OP.INDICES: device.SetIndices(this.buffers[w[at]!] ?? null, w[at + 1]!); break
+        case OP.WRITEDYNAMIC: this.write(w, at, pieces, phase); break
+        case OP.WHO: case OP.BESIDE:
+          who = w[at]!
+          isBeside = (word & 255) === OP.BESIDE
+          break
+        case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
+        case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
+        case OP.DRAWUP: if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
+      }
+    }
+  }
+
+  private write(w: Int32Array, at: number, pieces: D3DPOINTER[], phase: number): void {
+    const size = w[at + 2]!, piece = pieces[w[at + 3]!]!, from = w[at + 4]!, who = w[at + 6]!
+    this.counts.written += size
+    this.buffers[w[at]!]!.Lock(w[at + 1]!, size, pointer, w[at + 5]!)
+    const to = pointer.offset
+    if (size > 256) pointer.u8.set(piece.u8.subarray(from, from + size), to)
+    else if (((size | to) & 3) === 0) for (let i = 0; i < size >> 2; i++) pointer.u32[(to >> 2) + i] = piece.u32[(from >> 2) + i]!
+    else for (let i = 0; i < size; i++) pointer.u8[to + i] = piece.u8[from + i]!
+    if (who === 0 || !this.way(who, phase)) return
+    const { f32 } = pointer, m = this.m3, stride = w[at + 7]! >> 2
+    for (let o = to >> 2; o < (to + size) >> 2; o += stride) {
+      const x = f32[o]!, y = f32[o + 1]!, z = f32[o + 2]!
+      f32[o] = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!
+      f32[o + 1] = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!
+      f32[o + 2] = x * m[2]! + y * m[6]! + z * m[10]! + m[14]!
+      this.counts.movedVertices++
+    }
+  }
+}

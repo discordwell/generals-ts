@@ -2,12 +2,14 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry, newGames, REPAIRS,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
-import { installDirect3D } from '../d3d8.ts'
+import { graphicsOf, installDirect3D } from '../d3d8.ts'
+import { installRecorder } from '../d3d8record.ts'
+import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
 import { filesFolder, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
@@ -57,6 +59,8 @@ export interface Start {
   settings?: Partial<Settings>
   /** Of a test: the graphics card is asked for nothing, and what is left is what our own code costs. */
   isCardIdle?: boolean
+  /** The way to the worker that draws (picture.ts), if this one does not. */
+  painter?: MessagePort
   /** Pictures a second, as in the settings. */
   pictures?: number
   /** Null on a page without a relay. */
@@ -99,7 +103,9 @@ if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay })
 let engine: Win32GameEngine | null = null
 let canvas: OffscreenCanvas
 const kept = new KeptFiles()
-const faults = keepFaultLog(link, times.frames, () => canvas)
+/** The card of the worker that draws, if this one does not. */
+let cardThere: Card | null = null
+const faults = keepFaultLog(link, times.frames, () => cardThere?.name ?? graphicsOf(canvas))
 let journal: RunningFile | null = null
 
 kept.onLost = (name, content, reason) =>
@@ -136,7 +142,24 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, unkept = [], rooms = null }: Start): Promise<void> {
+/** Waits for the first letter of the worker that draws. Null when it cannot. */
+async function meetPainter(port: MessagePort): Promise<Card | null> {
+  const card = new Promise<Card | null>(resolve => linkTo(port).on('card', resolve))
+  port.start()
+  cardThere = await card
+  isDivided = cardThere !== null
+  return cardThere
+}
+/** Whether the worker that draws has pictures enough that nobody has seen yet. */
+let isPainterBehind = (): boolean => false
+let shown = 0
+/** What the picture shows that is done now. */
+function timeOfPicture(): PictureTime {
+  const pacer = G.TheFramePacer, isInRoom = G.TheNetwork?.isInGame() ?? false
+  return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round }
+}
+
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
@@ -171,7 +194,22 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
   if (!canDraw) throw new Error('There is no WebGL 2 in a worker.')
-  if (DEVELOPMENT && isCardIdle) {
+  const card = painter && await meetPainter(painter)
+  if (card) {
+    const way = linkTo(painter!)
+    let drawn = 0
+    const recorder = installRecorder({ canvas, desktop: { Width: width, Height: height }, present() {
+      drawn++
+      if (engine && G.TheGameLogic!.isLoadingMap()) tellPage()
+    } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]))
+    way.on<ToEngine['returned']>('returned', used => recorder.back(used))
+    way.on<ToEngine['shown']>('shown', ({ pictures }) => {
+      shown = pictures
+    })
+    isPainterBehind = () => drawn - shown > WAITING
+    way.on<ToEngine['lost']>('lost', lost)
+    if (DEVELOPMENT) Object.assign(self, { recorder })
+  } else if (DEVELOPMENT && isCardIdle) {
     const card = new IdleCard()
     Object.assign(canvas, { getContext: () => card.gl })
     Object.assign(self, { card })
@@ -216,6 +254,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   link.send('ready', { milliseconds: times.ready })
   isFast = fast ?? false
   applySettings()
+  if (isDivided) ownRound()
 }
 
 /** The line of a room runs from here to the relay. */
@@ -265,11 +304,14 @@ link.on<Waiting | null>('wait', wait => G.TheLAN?.RequestWaiting(wait))
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
 let settings = ORIGINAL
+/** Whether another worker draws, and the pictures between too. */
+let isDivided = false
 /** Whether the page fills the screen. */
 let isFull = false
 function applySettings(): void {
   applyComfort(settings, isFull)
-  G.TheFramePacer!.m_between = settings.pictures > 30 && !isFast
+  G.TheFramePacer!.m_between = settings.pictures > 30 && !isFast && !isDivided
+  G.TheFramePacer!.m_isElsewhere = isDivided && !isFast
   if (settings.endFilms) G.TheWritableGlobalData!.m_allowExitOutOfMovies = true // Else only the films behind it.
 }
 link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
@@ -337,6 +379,8 @@ function lost(isLost: boolean): void {
 link.on<string>('save now', name => void G.TheGameState!.saveGame('', name, SaveFileType.SAVE_FILE_TYPE_NORMAL))
 
 let isFast = false
+/** When the round began: the engine has heard the player then. */
+let round = 0
 let due = 0
 let last = 0
 
@@ -353,6 +397,10 @@ function isDue(now: number, screenStep: number): boolean {
   if (isUnlimited()) {
     due = now
     return true
+  }
+  if (isDivided && !G.TheFramePacer!.isCoupled()) {
+    due = now
+    return G.TheNetwork?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 || now - last > 100 : now - last > G.TheFramePacer!.getWait(engine!.getFramesPerSecondLimit()) - 0.5
   }
   if (!G.TheFramePacer!.isCoupled()) {
     // Every picture of the screen, or every second, third, so that all stand equally long. So there may be a tenth less than the player has chosen, or up to twice as many.
@@ -375,8 +423,10 @@ function frame(now: number, screenStep: number): boolean {
   if (!running || !hasCard || running.isIconic()) return false
   if (!isDue(now, screenStep)) return false
   G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
+  G.TheFramePacer!.m_drawsNothing = isPainterBehind()
   last = now
   const begun = performance.now()
+  round = begun
   if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
   running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
@@ -408,6 +458,25 @@ function runDue(): void {
     running.runDue()
     const wait = G.TheNetwork?.getWait() ?? Infinity
     if (wait < UNSEEN) waits = setTimeout(runDue, Math.max(1, wait))
+  })
+  if (isDivided && G.TheFramePacer!.m_ranSince > 0) ownRound()
+}
+
+const again = new MessageChannel()
+again.port1.onmessage = () => ownRound()
+let nextRound: ReturnType<typeof setTimeout> | undefined
+/** When another worker draws the engine has a clock of its own: a round begins when it is due, and not with a picture of the screen. */
+function ownRound(): void {
+  clearTimeout(nextRound)
+  run(running => {
+    const now = performance.now()
+    const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
+    if (!isUnseen) frame(now, STEP)
+    while (engine && readAhead() && performance.now() < now + STEP / 2);
+    const limit = running.getFramesPerSecondLimit(), pacer = G.TheFramePacer!
+    const wait = !engine || isUnseen || !hasCard || running.isIconic() ? UNSEEN / 4 : isUnlimited() ? 0 : (pacer.isCoupled() ? due : G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(limit)) - performance.now()
+    if (wait > 1) nextRound = setTimeout(ownRound, wait)
+    else again.port2.postMessage(null)
   })
 }
 
@@ -501,9 +570,9 @@ link.on<Tick>('tick', ({ time, step }) => {
   try {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)
-    if (frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
+    if (!isDivided && frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
     const until = Math.max(begun + step / 2, performance.now() + 1) // A slow machine has nothing left over, and shall read all the same.
-    while (engine && readAhead() && performance.now() < until);
+    while (engine && !isDivided && readAhead() && performance.now() < until);
   } catch (error) {
     failed(error)
   }

@@ -28,7 +28,7 @@
 import { SORT_LEVEL_NONE, FlagsType } from '../formats/w3d_file.ts'
 import {
   BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_SPECULAR, D3DFVF_TEX1, D3DFVF_XYZ, D3DRS_ALPHAREF, D3DRS_NORMALIZENORMALS,
-  D3DTS_WORLD, DX8IndexBufferClass, DX8PolygonRendererClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNUV1, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass,
+  D3D8, D3DTS_WORLD, DX8IndexBufferClass, DX8PolygonRendererClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNUV1, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass,
   IndexBufferClass_AppendLockClass, Matrix3D, REF_PTR_SET, RenderObjClass_Material_Override, ShaderClass, ShaderClass_DstBlendFuncType,
   ShaderClass_SrcBlendFuncType, SortingIndexBufferClass, SortingVertexBufferClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, Vector2, Vector3, VertexBufferClass_AppendLockClass, VertexFormatXYZNDUV2, WW3D, dynamic_fvf_type,
   type CameraClass, type IndexBufferClass, type LinearOffsetTextureMapperClass, type MaterialPassClass, type MeshClass, type MeshModelClass, type TextureClass, type VertexBufferClass, type VertexMaterialClass,
@@ -188,6 +188,7 @@ export class DX8TextureCategoryClass {
     // If the user is not installing LightEnvironmentClasses, we leave the lighting render states untouched. This way they can set a couple global lights that affect the entire scene.
     const lenv = mesh.Get_Lighting_Environment()
     if (lenv) DX8Wrapper.Set_Light_Environment(lenv)
+    D3D8.Moves?.(mesh.Get_Number(), mesh.Get_Transform().Row)
 
     // Support for ALIGNED and ORIENTED camera modes
     const model = mesh.Peek_Model()
@@ -214,6 +215,7 @@ export class DX8TextureCategoryClass {
     else renderer.Render(mesh.Get_Base_Vertex_Offset())
 
     if (mesh.Get_ObjectScale() !== 1) DX8Wrapper.Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, 0)
+    D3D8.Moves?.(0, null)
   }
   /** mesh has material override of some kind: another opacity, or a texture that stands elsewhere, as on the tracks of a tank */
   private Render_Override(renderer: DX8PolygonRendererClass, mesh: MeshClass, vmaterial: VertexMaterialClass): void {

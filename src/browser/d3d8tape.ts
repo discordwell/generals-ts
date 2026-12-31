@@ -1,0 +1,159 @@
+// What the engine's worker and the worker that draws say to each other. docs/two-threads.md says why the picture has a thread of its own and how the two keep time.
+//
+// The engine draws as ever, on a Direct3D 8 that has no card (d3d8record.ts): it writes each call onto a tape. The other worker plays the newest tape on the card (d3d8play.ts), as often as the screen wants a picture, and
+// moves what is on its way between two tapes. It knows nothing of the game.
+
+/**
+ * The commands of a tape. It is a row of words of 32 bits. The lowest 8 bits of a command's first word are its number, the others say how many words it has, this one included: so whoever does not know a command goes on
+ * behind it. Beside each stands what is in the words that follow; f is a float, all else whole numbers. Textures and buffers go by numbers of their own, 0 is none or the screen. Bytes lie in a piece of memory beside the
+ * words, from the byte `at` on.
+ */
+export const OP = {
+  // What lasts. It is done once, when the tape comes, also when nobody sees its picture.
+  /** Width, height, format, has it a depth buffer, format of that. All states are as at the start of a device behind it. */
+  RESET: 1,
+  /** Number, bytes, usage, FVF, pool. */
+  VERTEXBUFFER: 2,
+  /** Number, bytes, usage, format, pool. */
+  INDEXBUFFER: 3,
+  /** Number, kind (1 flat, 2 cube, 3 volume), width, height, depth, levels, usage, format, pool. */
+  TEXTURE: 4,
+  /** Number. It stays as long as a tape that uses it may still be drawn. */
+  FREE: 5,
+  /** Into a static buffer: number, from which byte, bytes, piece, at. */
+  WRITE: 6,
+  /** Into a texture: number, surface, left, top, right, bottom, piece, at. The rows lie close together. */
+  PIXELS: 8,
+  /** Number: to the card with it, and no copy of it is needed any longer. */
+  PRELOAD: 9,
+  /** Number, level. */
+  SETLOD: 10,
+  /** Handle, words of the declaration, words of the function, then both. */
+  SHADER: 11,
+  /** Handle, words of the function, then it. */
+  PIXELSHADER: 12,
+  /** Handle. */
+  DELETESHADER: 13,
+  /** 256 numbers of red, of green and of blue. */
+  GAMMA: 41,
+
+  // What draws. It is done anew for each picture, in this order.
+  /** 256 render states, 32 for each of 8 stages. Each tape begins with it and with all the rest that a device keeps, so that it needs nothing of the one before. */
+  STATES: 20,
+  /** Texture or 0, surface, with the screen's depth buffer? */
+  TARGET: 21,
+  /** From a texture or 0, surface; to a texture or 0, surface; left, top, width, height, to x, to y. */
+  COPY: 22,
+  /** Flags, colour, f depth, stencil, how many rectangles, four for each. */
+  CLEAR: 23,
+  /** Which one, 16 f. */
+  TRANSFORM: 24,
+  /** x, y, width, height, f nearest, f farthest. */
+  VIEWPORT: 25,
+  /** 17 f: diffuse, ambient, specular, emissive, power. */
+  MATERIAL: 26,
+  /** Which one, is it on, kind, 25 f in the order of D3DLIGHT8. */
+  LIGHT: 27,
+  /** Which one, is it on. */
+  LIGHTENABLE: 28,
+  /** Which one, value. */
+  RENDERSTATE: 29,
+  /** Stage, number. */
+  SETTEXTURE: 30,
+  /** Stage, which one, value. */
+  STAGESTATE: 31,
+  /** Handle or FVF. */
+  SETSHADER: 32,
+  /** From which one, how many, four f for each. */
+  CONSTANTS: 33,
+  /** Handle. */
+  SETPIXELSHADER: 34,
+  /** From which one, how many, four f for each. */
+  PIXELCONSTANTS: 35,
+  /** Which one, number, stride. */
+  STREAM: 36,
+  /** Number, first vertex. */
+  INDICES: 37,
+  /** Into a dynamic buffer: number, from which byte, bytes, piece, at, flags of the lock, then whose vertices these are and how many bytes one has. 0 where they stay as they are. */
+  WRITEDYNAMIC: 7,
+  /** Kind, first vertex, how many. */
+  DRAW: 38,
+  /** Kind, lowest vertex, vertices, first index, how many. */
+  DRAWINDEXED: 39,
+  /** Kind, how many, piece, at, stride. */
+  DRAWUP: 40,
+
+  // What D3D8.Moves (src/engine/d3d8.ts) says of what is drawn. Whatever moves has a number that no other thing ever gets.
+  /** Whom the next draws show. 0: what stays where it is. */
+  WHO: 50,
+  /** Whom, 12 f: where he stands, the rows of a Matrix3D. Once in a tape. */
+  PLACE: 51,
+  /** Beside whom the next draws lie flat on the screen. */
+  BESIDE: 52,
+} as const
+
+/** Milliseconds, by the clock of the engine's worker. */
+type Time = number
+
+/** What a picture shows, and when it is its time. */
+export interface PictureTime {
+  /** Frames of the logic that have run, over all games since the engine began. Between two tapes there may be several. */
+  frame: number
+  /** When this frame is due by the pace of the game: not when it ran, and not when the tape was done. */
+  at: Time
+  /** From one frame to the next, as the game goes now: 1000 / 30, or more when this machine or another one in the room is too slow for that. */
+  step: number
+  /** So many frames may what moves go on beyond this one while the next is not there. 0, but in a game over a network, where an order has a long way already (FARTHEST in framepacer.ts). */
+  beyond: number
+  /** When the engine heard the player before it drew this. Whoever measures how long a click takes asks for it. */
+  heard: Time
+}
+
+/** One picture, or a part of what a map brings along while it loads. All buffers are handed over, and come back as `Returned`. */
+export interface Tape {
+  words: ArrayBuffer
+  /** So many words are used. */
+  count: number
+  /** Of 1 MB each. What is larger has a piece of its own size. */
+  pieces: ArrayBuffer[]
+  /** So many bytes of them are used. */
+  bytes: number
+  /** Null: this is no whole picture, and only what lasts counts. */
+  time: PictureTime | null
+  /** When it was handed over. The tape that has come the soonest says how far the clocks of the two workers are apart. */
+  sent: Time
+}
+
+/** What the card can do: what the engine asks a device for before and while it makes one. It is known before the engine starts, so nothing has to be asked over the way between the two. */
+export interface Card {
+  /** D3DCAPS8 of the real device. */
+  caps: Record<string, number>
+  /** Its name and its version of WebGL, for the file of a fault. */
+  name: string
+  /** A processor draws in its place, so there should be less to draw (gamelod.ts). */
+  isProcessor: boolean
+}
+
+/** Letters to the worker that draws, by linkTo over a MessagePort. */
+export interface ToPainter {
+  tape: Tape
+  /** Wants the screen as it was shown last. The number comes back with the answer. */
+  'read screen': number
+}
+
+/** Letters to the engine's worker. */
+export interface ToEngine {
+  /** The first letter. The engine starts when it is there. Null: there is no WebGL 2 in this worker, and the engine draws by itself as before. */
+  card: Card | null
+  /** Buffers of a tape that will not be drawn again. */
+  returned: { words: ArrayBuffer; pieces: ArrayBuffer[] }
+  /** The newest tape was shown for the first time, and with those before it that makes so many since the start. As long as more than WAITING have not been shown the engine draws none, and the logic goes on. */
+  shown: { pictures: number; /** From one picture to the next, in the mean of the last second. */ every: number }
+  /** The card is gone, or it is back and empty. Then the engine hears D3DERR_DEVICENOTRESET, and makes its things anew. */
+  lost: boolean
+  /** Four bytes for each point: red, green, blue, 255. */
+  screen: { id: number; width: number; height: number; pixels: ArrayBuffer }
+}
+
+/** Of these one is drawn while the next one lies ready. */
+export const WAITING = 2

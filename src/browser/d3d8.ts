@@ -65,16 +65,25 @@ const MODES = [[640, 480], [800, 600], [1024, 768], [1280, 720], [1280, 1024], [
 /** What can be drawn into */
 const TARGETS: readonly D3DFORMAT[] = [D3DFMT_A8R8G8B8, D3DFMT_X8R8G8B8, D3DFMT_R5G6B5, D3DFMT_A1R5G5B5, D3DFMT_X1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_X4R4G4B4]
 
-class Direct3D8 implements IDirect3D8 {
+/** The name that WebGL gives the graphics card. Chrome and Safari tell it only through an extension, and Firefox warns of that one. */
+export function graphicsOf(canvas: OffscreenCanvas | undefined): string {
+  const gl = canvas?.getContext('webgl2')
+  if (!gl) return ''
+  const name = String(gl.getParameter(gl.RENDERER))
+  const hidden = name.startsWith('WebKit') ? gl.getExtension('WEBGL_debug_renderer_info') : null
+  return `${hidden ? gl.getParameter(hidden.UNMASKED_RENDERER_WEBGL) : name}, ${gl.getParameter(gl.VERSION)}`
+}
+
+export class Direct3D8 implements IDirect3D8 {
   private refs = 1
   declare readonly screen: Screen
   declare readonly gl: GL
 
-  constructor(screen: Screen) {
+  /** With `gl` null it is that of d3d8record.ts, which has no card. */
+  constructor(screen: Screen, gl: GL | null | undefined = screen.canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' }) as GL | null ?? undefined) {
     this.screen = screen
-    const gl = screen.canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' }) as GL | null
-    if (!gl) throw new Error('WebGL 2 is not available')
-    this.gl = gl
+    if (gl === undefined) throw new Error('WebGL 2 is not available')
+    this.gl = gl!
   }
   AddRef(): number { return ++this.refs }
   Release(): number { return --this.refs }
@@ -274,6 +283,36 @@ function color(to: Float32Array, at: number, c: D3DCOLOR): void {
   to[at + 3] = (c >>> 24) / 255
 }
 
+/** What a device begins with. */
+export function defaultStates(rs: Uint32Array, tss: Uint32Array, parameters: D3DPRESENT_PARAMETERS): void {
+  rs.fill(0)
+  const floats: [number, number][] = [[D3DRS_FOGEND, 1], [D3DRS_FOGDENSITY, 1], [D3DRS_POINTSIZE, 1], [D3DRS_POINTSIZE_MIN, 0], [D3DRS_POINTSIZE_MAX, 64], [D3DRS_POINTSCALE_A, 1]]
+  for (const [state, value] of floats) rs[state] = FtoDW(value)
+  const numbers: [number, number][] = [
+    [D3DRS_ZENABLE, parameters.EnableAutoDepthStencil ? 1 : 0], [D3DRS_FILLMODE, D3DFILL_SOLID], [D3DRS_SHADEMODE, D3DSHADE_GOURAUD], [D3DRS_ZWRITEENABLE, 1], [D3DRS_LASTPIXEL, 1],
+    [D3DRS_SRCBLEND, D3DBLEND_ONE], [D3DRS_DESTBLEND, D3DBLEND_ZERO], [D3DRS_CULLMODE, D3DCULL_CCW], [D3DRS_ZFUNC, D3DCMP_LESSEQUAL], [D3DRS_ALPHAFUNC, D3DCMP_ALWAYS],
+    [D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP], [D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP], [D3DRS_STENCILPASS, D3DSTENCILOP_KEEP], [D3DRS_STENCILFUNC, D3DCMP_ALWAYS],
+    [D3DRS_STENCILMASK, 0xffffffff], [D3DRS_STENCILWRITEMASK, 0xffffffff], [D3DRS_TEXTUREFACTOR, 0xffffffff], [D3DRS_CLIPPING, 1], [D3DRS_LIGHTING, 1], [D3DRS_COLORVERTEX, 1],
+    [D3DRS_LOCALVIEWER, 1], [D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_COLOR1], [D3DRS_SPECULARMATERIALSOURCE, D3DMCS_COLOR2], [D3DRS_MULTISAMPLEANTIALIAS, 1],
+    [D3DRS_MULTISAMPLEMASK, 0xffffffff], [D3DRS_COLORWRITEENABLE, 15], [D3DRS_BLENDOP, D3DBLENDOP_ADD],
+  ]
+  for (const [state, value] of numbers) rs[state] = value
+  for (let i = 0; i < STAGES; i++) {
+    const at = 32 * i
+    tss.fill(0, at, at + 32)
+    tss[at + D3DTSS_COLOROP] = i ? D3DTOP_DISABLE : D3DTOP_MODULATE
+    tss[at + D3DTSS_ALPHAOP] = i ? D3DTOP_DISABLE : D3DTOP_SELECTARG1
+    tss[at + D3DTSS_COLORARG1] = tss[at + D3DTSS_ALPHAARG1] = D3DTA_TEXTURE
+    for (const argument of [D3DTSS_COLORARG2, D3DTSS_ALPHAARG2, D3DTSS_COLORARG0, D3DTSS_ALPHAARG0, D3DTSS_RESULTARG]) tss[at + argument] = D3DTA_CURRENT
+    tss[at + D3DTSS_TEXCOORDINDEX] = i
+    tss[at + D3DTSS_ADDRESSU] = tss[at + D3DTSS_ADDRESSV] = tss[at + D3DTSS_ADDRESSW] = D3DTADDRESS_WRAP
+    tss[at + D3DTSS_MAGFILTER] = tss[at + D3DTSS_MINFILTER] = D3DTEXF_POINT
+    tss[at + D3DTSS_MAXANISOTROPY] = 1
+  }
+}
+
+export const usable = (format: D3DFORMAT, usage: number): boolean => knownFormat(format) && !(usage & D3DUSAGE_DEPTHSTENCIL) && (!(usage & D3DUSAGE_RENDERTARGET) || TARGETS.includes(format))
+
 export class Device implements IDirect3DDevice8 {
   declare readonly d3d: Direct3D8
   declare readonly gl: GL
@@ -433,32 +472,8 @@ export class Device implements IDirect3DDevice8 {
     this.depth = this.backDepth
     this.depth?.AddRef()
 
-    const { rs, tss } = this
-    rs.fill(0)
-    const floats: [number, number][] = [[D3DRS_FOGEND, 1], [D3DRS_FOGDENSITY, 1], [D3DRS_POINTSIZE, 1], [D3DRS_POINTSIZE_MIN, 0], [D3DRS_POINTSIZE_MAX, 64], [D3DRS_POINTSCALE_A, 1]]
-    for (const [state, value] of floats) rs[state] = FtoDW(value)
-    const numbers: [number, number][] = [
-      [D3DRS_ZENABLE, parameters.EnableAutoDepthStencil ? 1 : 0], [D3DRS_FILLMODE, D3DFILL_SOLID], [D3DRS_SHADEMODE, D3DSHADE_GOURAUD], [D3DRS_ZWRITEENABLE, 1], [D3DRS_LASTPIXEL, 1],
-      [D3DRS_SRCBLEND, D3DBLEND_ONE], [D3DRS_DESTBLEND, D3DBLEND_ZERO], [D3DRS_CULLMODE, D3DCULL_CCW], [D3DRS_ZFUNC, D3DCMP_LESSEQUAL], [D3DRS_ALPHAFUNC, D3DCMP_ALWAYS],
-      [D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP], [D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP], [D3DRS_STENCILPASS, D3DSTENCILOP_KEEP], [D3DRS_STENCILFUNC, D3DCMP_ALWAYS],
-      [D3DRS_STENCILMASK, 0xffffffff], [D3DRS_STENCILWRITEMASK, 0xffffffff], [D3DRS_TEXTUREFACTOR, 0xffffffff], [D3DRS_CLIPPING, 1], [D3DRS_LIGHTING, 1], [D3DRS_COLORVERTEX, 1],
-      [D3DRS_LOCALVIEWER, 1], [D3DRS_DIFFUSEMATERIALSOURCE, D3DMCS_COLOR1], [D3DRS_SPECULARMATERIALSOURCE, D3DMCS_COLOR2], [D3DRS_MULTISAMPLEANTIALIAS, 1],
-      [D3DRS_MULTISAMPLEMASK, 0xffffffff], [D3DRS_COLORWRITEENABLE, 15], [D3DRS_BLENDOP, D3DBLENDOP_ADD],
-    ]
-    for (const [state, value] of numbers) rs[state] = value
-    for (let i = 0; i < STAGES; i++) {
-      const at = 32 * i
-      tss.fill(0, at, at + 32)
-      tss[at + D3DTSS_COLOROP] = i ? D3DTOP_DISABLE : D3DTOP_MODULATE
-      tss[at + D3DTSS_ALPHAOP] = i ? D3DTOP_DISABLE : D3DTOP_SELECTARG1
-      tss[at + D3DTSS_COLORARG1] = tss[at + D3DTSS_ALPHAARG1] = D3DTA_TEXTURE
-      for (const argument of [D3DTSS_COLORARG2, D3DTSS_ALPHAARG2, D3DTSS_COLORARG0, D3DTSS_ALPHAARG0, D3DTSS_RESULTARG]) tss[at + argument] = D3DTA_CURRENT
-      tss[at + D3DTSS_TEXCOORDINDEX] = i
-      tss[at + D3DTSS_ADDRESSU] = tss[at + D3DTSS_ADDRESSV] = tss[at + D3DTSS_ADDRESSW] = D3DTADDRESS_WRAP
-      tss[at + D3DTSS_MAGFILTER] = tss[at + D3DTSS_MINFILTER] = D3DTEXF_POINT
-      tss[at + D3DTSS_MAXANISOTROPY] = 1
-      this.SetTexture(i, null)
-    }
+    defaultStates(this.rs, this.tss, parameters)
+    for (let i = 0; i < STAGES; i++) this.SetTexture(i, null)
     for (const stream of this.streams) {
       stream.buffer?.Release()
       stream.buffer = null
@@ -605,18 +620,17 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     return D3D_OK
   }
   CreateTexture(Width: number, Height: number, Levels: number, Usage: number, Format: D3DFORMAT, Pool: D3DPOOL, ppTexture: Ref<IDirect3DTexture8 | null>): HRESULT {
-    if (!this.usable(Format, Usage)) return D3DERR_NOTAVAILABLE
+    if (!usable(Format, Usage)) return D3DERR_NOTAVAILABLE
     return this.made(ppTexture, () => new PlaneTexture(this.card, Width, Height, Levels, Usage, Format, Pool))
   }
   CreateVolumeTexture(Width: number, Height: number, Depth: number, Levels: number, Usage: number, Format: D3DFORMAT, Pool: D3DPOOL, ppVolumeTexture: Ref<IDirect3DVolumeTexture8 | null>): HRESULT {
-    if (!this.usable(Format, Usage) || formatInfo(Format).block) return D3DERR_NOTAVAILABLE
+    if (!usable(Format, Usage) || formatInfo(Format).block) return D3DERR_NOTAVAILABLE
     return this.made(ppVolumeTexture, () => new VolumeTexture(this.card, Width, Height, Depth, Levels, Usage, Format, Pool))
   }
   CreateCubeTexture(EdgeLength: number, Levels: number, Usage: number, Format: D3DFORMAT, Pool: D3DPOOL, ppCubeTexture: Ref<IDirect3DCubeTexture8 | null>): HRESULT {
-    if (!this.usable(Format, Usage)) return D3DERR_NOTAVAILABLE
+    if (!usable(Format, Usage)) return D3DERR_NOTAVAILABLE
     return this.made(ppCubeTexture, () => new CubeTexture(this.card, EdgeLength, Levels, Usage, Format, Pool))
   }
-  private usable(format: D3DFORMAT, usage: number): boolean { return knownFormat(format) && !(usage & D3DUSAGE_DEPTHSTENCIL) && (!(usage & D3DUSAGE_RENDERTARGET) || TARGETS.includes(format)) }
   CreateVertexBuffer(Length: number, Usage: number, FVF: number, Pool: D3DPOOL, ppVertexBuffer: Ref<IDirect3DVertexBuffer8 | null>): HRESULT {
     return this.made(ppVertexBuffer, () => new VertexBuffer(this.card, Length, Usage, FVF, Pool))
   }
