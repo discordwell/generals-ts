@@ -55,7 +55,7 @@ const dataFieldParse: readonly FieldParse<DumbProjectileBehaviorModuleData>[] = 
   ['SecondPercentIndent', INI.parsePercentToReal, null, 'm_secondPercentIndent'],
   ['GarrisonHitKillRequiredKindOf', KindOfMaskType.parseFromINI, null, 'm_garrisonHitKillKindof'],
   ['GarrisonHitKillForbiddenKindOf', KindOfMaskType.parseFromINI, null, 'm_garrisonHitKillKindofNot'],
-  ['GarrisonHitKillCount', INI.parseUnsignedInt, null, 'm_garrisonHitKillCount'],
+  ['GarrisonHitKillCount', INI.parseInt, null, 'm_garrisonHitKillCount'],
   ['GarrisonHitKillFX', INI.parseFXList, null, 'm_garrisonHitKillFX'],
   ['FlightPathAdjustDistPerSecond', INI.parseVelocityReal, null, 'm_flightPathAdjustDistPerFrame'],
   [null, null, null, 0],
@@ -248,12 +248,13 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
           // garrisonable buildings subvert the normal process here.
           const items = contain.getContainedItemsList()
           if (items) {
-            // a copy, since the dead leave the list
-            for (const thingToKill of [...items]) {
-              if (numKilled >= d.m_garrisonHitKillCount) break
-              if (!thingToKill!.isEffectivelyDead() && thingToKill!.isKindOfMulti(d.m_garrisonHitKillKindof, d.m_garrisonHitKillKindofNot)) {
+            for (let it = items[0]; it && numKilled < d.m_garrisonHitKillCount; ) {
+              const thingToKill = it
+              // the next one is known before, since the dead leave the list
+              it = items[items.indexOf(thingToKill) + 1]
+              if (!thingToKill.isEffectivelyDead() && thingToKill.isKindOfMulti(d.m_garrisonHitKillKindof, d.m_garrisonHitKillKindofNot)) {
                 if (projectileLauncher) projectileLauncher.scoreTheKill(thingToKill)
-                thingToKill!.kill()
+                thingToKill.kill()
                 ++numKilled
               }
             }

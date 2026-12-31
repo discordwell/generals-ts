@@ -46,7 +46,7 @@ export class BunkerBusterBehaviorModuleData extends BehaviorModuleData {
   m_crashThroughBunkerFX: FXList | null = null
   /** How often to play the above FX */
   m_crashThroughBunkerFXFrequency = 4
-  /** Read from the INI, but the game as it was sold has no seismic simulations. */
+  /** Read from the INI and not used: DO_SEISMIC_SIMULATIONS is defined nowhere. */
   m_seismicEffectRadius = 140
   m_seismicEffectMagnitude = 6
   /** a weapon that gets fired when the buster gets busted, intended to generate a shockwave effect only */
