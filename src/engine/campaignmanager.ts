@@ -249,7 +249,7 @@ export class CampaignManager extends Snapshot {
    * NOTE: the assumption is being made that this method will never be used for any purpose
    * other than setting initial starting rank on map load, as it is currently.  08/09/03
    */
-  getRankPoints(): number { return 0 }
+  getRankPoints(): number { return RTS.GENERALS ? this.m_currentRankPoints : 0 }
 
   getGameDifficulty(): GameDifficulty { return this.m_difficulty }
   setGameDifficulty(d: GameDifficulty): void { this.m_difficulty = d }
