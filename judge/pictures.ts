@@ -180,10 +180,21 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     })
   }
 
-  const display = G.TheDisplay!
-  const draw = display.DRAW
-  display.DRAW = function () {
-    if (isDrawing) draw.call(this)
+  // What moves in draw() goes on also when nothing is drawn: the clock of the animations, the camera, the particles.
+  const display = G.TheDisplay as unknown as { renderFrame(now: number): void }
+  const renderFrame = display.renderFrame
+  display.renderFrame = function (now) {
+    if (isDrawing) renderFrame.call(this, now)
+  }
+  // A recording begins at the end of the client's first turn, as with the reference's -loadreplay.
+  const client = G.TheGameClient!
+  const update = client.UPDATE
+  client.UPDATE = function () {
+    update.call(this)
+    client.UPDATE = update
+    if (recording === null) return
+    if (!G.TheRecorder!.playbackFile('game.rep')) throw new Error('the recording cannot be opened')
+    Engine.InitRandom(Engine.GetGameLogicRandomSeed())
   }
 
   let hooked: IDirect3DDevice8 | null = null
@@ -201,10 +212,6 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
           }
         }
         frame++
-        if (frame === 2 && recording !== null) {
-          if (!G.TheRecorder!.playbackFile('game.rep')) throw new Error('the recording cannot be opened')
-          Engine.InitRandom(Engine.GetGameLogicRandomSeed())
-        }
         const { moment, when } = orders[next]!
         if (!isDrawing) drawnAt = frame
         const logic = G.TheGameLogic!
