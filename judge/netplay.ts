@@ -24,12 +24,13 @@ import type { XferJudge } from './dump.ts'
 import { line as connection, runRelay, World } from './lines.ts'
 import { XferNetwork } from './netdump.ts'
 import { buttonsOf, messageOf, nonsense, Person, worldNow } from './people.ts'
+import { giveView, updateView } from './view.ts'
 
 /** The machine of a player: all of it that must make no difference. */
 interface Seat {
   name: string
   slot: number
-  /** The windows, the control bar and the drawables live too, so many rounds of them for each frame of the logic, and somebody chooses units and moves the mouse over the map. */
+  /** The windows, the control bar, the camera and the drawables live too, so many rounds of them for each frame of the logic, and somebody chooses units and moves the mouse over the map. */
   client?: number
   /** The least detail, a slow machine and no sound. */
   isPoor?: boolean
@@ -265,6 +266,7 @@ class Hands {
   round(): void {
     const dice = this.dice
     for (let left = dice.between(0, 2 * this.rounds); left > 0.5; left--) G.TheGameClient!.UPDATE()
+    updateView()
     G.TheParticleSystemManager!.update()
     if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 2) return
     if (dice.chance(0.1)) {
@@ -315,6 +317,7 @@ function playRecording(name: string, dump: XferJudge): void {
 function sit(seat: Seat): void {
   // An order that breaks off is a fault, though the game goes on.
   console.error = error => { throw new Error('FAILED in an order', { cause: error }) }
+  if (seat.client) giveView()
   startEngine()
   if (seat.isPoor) {
     Object.assign(G.TheWritableGlobalData!, { m_useTrees: false, m_useShadowVolumes: false, m_useDrawModuleLOD: true })
