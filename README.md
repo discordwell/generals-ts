@@ -8,7 +8,10 @@
 # Generals / Zero Hour
 
 Command & Conquer Generals and Zero Hour in your browser, alone or against others.<br>
-You need your own copy of the game. Unofficial, not made or endorsed by Electronic Arts.
+You need your own copy of the game.
+
+<!-- 2026-12-31: exactly these words, as Electronic Arts' guidelines for mods ask for them. They stay. -->
+EA has not endorsed and does not support this product.
 
 </div>
 
