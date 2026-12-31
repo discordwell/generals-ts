@@ -66,6 +66,13 @@ function present(): void {
   link.send('picture', picture, [picture])
 }
 
+/** The resolution that the player has once chosen in the options of the game. It counts more than the size of the window. */
+function chosenResolution(kept: KeptFiles): { width: number; height: number } | null {
+  const name = kept.keys().find(path => path.endsWith('\\Options.ini'))
+  const found = name === undefined ? null : /^Resolution = ([0-9]+) ([0-9]+)/m.exec(new TextDecoder().decode(kept.get(name)))
+  return found && { width: Number(found[1]), height: Number(found[2]) }
+}
+
 async function start({ zeroHour, generals, width, height, words, skirmish, pass, fast, held }: Start): Promise<void> {
   const began = performance.now()
   if (pass) {
@@ -78,6 +85,7 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
   const kept = new KeptFiles()
   await kept.open()
   XferDisk.files = kept
+  ;({ width, height } = chosenResolution(kept) ?? { width, height })
   startDesktop(link)
   startBink(link)
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.

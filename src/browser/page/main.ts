@@ -130,6 +130,11 @@ function play(more: Partial<Start> = {}): void {
   worker.addEventListener('error', event => end('The game does not start.', event.message ?? ''))
   link.on<ImageBitmap>('picture', picture => {
     progress.hidden = true
+    // The player can choose another resolution in the options of the game.
+    if (canvas.width !== picture.width || canvas.height !== picture.height) {
+      canvas.width = picture.width
+      canvas.height = picture.height
+    }
     screen.transferFromImageBitmap(picture)
   })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
