@@ -210,9 +210,9 @@ export class CommandButtonHuntUpdate extends UpdateModule {
       if (!spTemplate) return null // isn't going to happen.
       isBlackLotusVehicleHack = spTemplate.getSpecialPowerType() === SpecialPowerType.SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK
       isCaptureBuilding = spTemplate.getSpecialPowerType() === SpecialPowerType.SPECIAL_INFANTRY_CAPTURE_BUILDING
-      if (isCaptureBuilding) {
-        filters[3] = null // It's ok (in fact necessary for oil derricks) to capture special buildings.
-        // Never true, since the original asks this in here: so explosives are placed beside others.
+      if (isCaptureBuilding) filters[3] = null // It's ok (in fact necessary for oil derricks) to capture special buildings.
+      // Never true in Zero Hour, since the original asks this where it captures: so explosives are placed beside others.
+      if (isCaptureBuilding || RTS.GENERALS) {
         if (spTemplate.getSpecialPowerType() === SpecialPowerType.SPECIAL_TIMED_CHARGES) isPlaceExplosive = true
         if (spTemplate.getSpecialPowerType() === SpecialPowerType.SPECIAL_TANKHUNTER_TNT_ATTACK) isPlaceExplosive = true
       }

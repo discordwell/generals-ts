@@ -2080,6 +2080,7 @@ export class ScriptActions extends ScriptActionsInterface {
       case GUICommandType.GUICOMMANDMODE_CONVERT_TO_CARBOMB:
       case GUICommandType.GUICOMMANDMODE_SABOTAGE_BUILDING:
         //Various enter type hunts.
+        if (RTS.GENERALS) return
         break
 
       default:
