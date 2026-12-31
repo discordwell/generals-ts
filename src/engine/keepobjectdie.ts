@@ -24,7 +24,7 @@ const nk = new StaticNameKey('KeepObjectDie')
 
 /**
  * Die module for things that want to leave rubble in the world and don't have other die modules. This fixes civilian buildings that don't have garrison contains.
- * Without it they default to the destroydie module which outright removes the object.
+ * Garrison contains have a die module built in, so these buildings need something. Without it they default to the destroydie module which outright removes the object.
  */
 export class KeepObjectDie extends DieModule {
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
