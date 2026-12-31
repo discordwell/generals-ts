@@ -1,21 +1,57 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Build_Quaternion, G, type HAnimClass, type HTreeClass, type LightClass, Matrix3D, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, Vector3,
+  Animatable3DObjClass_SINGLE_ANIM, Build_Quaternion, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import type { CrateModels, Known } from './cratemodels.ts'
 
 /** `Unit::marks` */
-export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4 } as const
+export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32 } as const
 /** `Unit::lights` */
 export const SET = { MAP: 0, INFANTRY: 1, REMEMBERED: 2 } as const
-const TURN = 0, MOVE = 3
+const TURN = 0, MOVE = 3, HIDE_MESH = 7
+/** `Unit::hidden` */
+const MESHES_WITH_A_BIT = 32
 const HEAD_WORDS = 8, UNIT_WORDS = 20, CONTROL_WORDS = 2, LIGHT_WORDS = 12
 const MAGIC = 0x64726102
 
 /** What Direct3D's lights and the player's view say of it. Its shadow ends so far below it, and the sun stands so high for that at least, as a tangent. */
 export interface Shown { set: number; marks: number; opacity: number; tint: readonly [number, number, number]; glow: number; reach: number; sun: number }
 export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number] }
+
+const none = [0, 0, 0] as const
+
+/** What RTS3DScene.renderOneObject and queueForOcclusion ask a drawable for. Without one it is what a player remembers. `isShrouded`: some of the shroud lies on it. */
+export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: boolean): Shown {
+  if (!draw) return { set: SET.REMEMBERED, marks: 0, opacity: 1, tint: none, glow: 0, reach: 0, sun: 0 }
+  const tint = draw.getTintColor(), selection = draw.getSelectionColor(), opacity = draw.getEffectiveOpacity(), glow = draw.getSecondMaterialPassOpacity()
+  const shadow = robj.Own_Shadow, volume = shadow instanceof W3DVolumetricShadow ? shadow : null
+  const casts = shadow !== null && shadow.m_isEnabled && !shadow.m_isInvisibleEnabled && (volume !== null || takesSpot(shadow as W3DProjectedShadow, draw))
+  let marks = casts ? MARK.CASTS : 0
+  if (isShrouded) marks |= MARK.SHROUDED
+  if (draw.getReceivesDynamicLights()) marks |= MARK.LIT
+  if (glow !== 0 && draw.getStealthLook() === StealthLookType.STEALTHLOOK_VISIBLE_DETECTED) marks |= MARK.GLOWS_ONLY
+  const data = G.TheWritableGlobalData!
+  if (data.m_enableBehindBuildingMarkers && G.TheGameLogic!.getShowBehindBuildingMarkers()) {
+    if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE)) marks |= opacity === 1 ? MARK.HIDES : 0
+    // Whoever has just come out of a building is not seen through it.
+    else if (SEEN_BEHIND.some(kind => draw.isKindOf(kind)) && (draw.getObject()?.getSafeOcclusionFrame() ?? Infinity) <= Math.max(G.TheGameLogic!.getFrame(), data.m_defaultOcclusionDelay + 1)) marks |= MARK.SHINES_THROUGH
+  }
+  return {
+    set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP, marks, opacity, glow, reach: casts ? volume?.getReach() ?? 0 : 0, sun: volume?.getShadowLengthScale() ?? 0,
+    tint: tint || selection ? [(tint?.X ?? 0) + (selection?.X ?? 0), (tint?.Y ?? 0) + (selection?.Y ?? 0), (tint?.Z ?? 0) + (selection?.Z ?? 0)] : none,
+  }
+}
+/** The crate lays the dark spot below a soldier onto the ground, but not onto a bridge, and it reaches over 5 cells at most (`SPOT_ACROSS` of shader.rs). */
+function takesSpot(spot: W3DProjectedShadow, draw: Drawable): boolean {
+  const { m_decalSizeX: long, m_decalSizeY: wide, m_decalOffsetU: along, m_decalOffsetV: across } = spot
+  const reach = Math.hypot(long, wide) / 2 + Math.hypot(long * along, wide * across)
+  spot.m_isInCrate = G.TheWritableGlobalData!.m_useShadowDecals && draw.getTemplate()!.getShadowType() === ShadowType.SHADOW_DECAL && reach <= 2 * MAP_XY_FACTOR &&
+    (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) === PathfindLayerEnum.LAYER_GROUND
+  return spot.m_isInCrate
+}
+
+const SEEN_BEHIND = [KindOfType.KINDOF_SCORE, KindOfType.KINDOF_SCORE_CREATE, KindOfType.KINDOF_SCORE_DESTROY, KindOfType.KINDOF_MP_COUNT_FOR_VICTORY]
 
 interface Moving { CurMotionMode: number; ModeAnim: { Motion: HAnimClass | null }; Compute_Current_Frame(): number }
 
@@ -71,7 +107,7 @@ export class RowWriter {
     i16[2 * at + 11] = W * 32767
     u32[at + 6] = known.look! | (models.animation(known, motion) << 16)
     let hidden = known.others.length > 0 ? known.others[robj.Get_LOD_Level()]! : 0
-    if (tree) for (let i = 0; i < known.parts && i < 32; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) hidden |= 1 << i
+    if (tree) for (let i = 0; i < known.parts && i < MESHES_WITH_A_BIT; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) hidden |= 1 << i
     u32[at + 7] = hidden
     for (let i = 0; i < 3; i++) i16[2 * at + 16 + i] = tint[i]! * 8192
     i16[2 * at + 19] = Math.round(opacity * 65535)
@@ -84,6 +120,7 @@ export class RowWriter {
     u32[at + 13] = 0
     const first = this.controls.length / CONTROL_WORDS
     if (known.isControlled) this.hold(tree!)
+    if (tree) for (let i = MESHES_WITH_A_BIT; i < known.parts; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) this.move(i, HIDE_MESH, 0)
     u32[at + 14] = ((first << 8) | (this.controls.length / CONTROL_WORDS - first)) >>> 0
     f32[at + 15] = scale
     f32[at + 16] = reach
@@ -153,7 +190,7 @@ export function weather(scene: RTS3DScene, palette: readonly number[]): Float32A
     }
     words.set(shine, at + 4 * 6)
   })
-  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, 1], 4 * (21 + i)))
+  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, data.m_occludedLuminanceScale], 4 * (21 + i)))
   const shade = G.TheW3DShadowManager!.getShadowColor()
   words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * 37)
   const sun = G.TheW3DShadowManager!.getLightPosWorld(0)

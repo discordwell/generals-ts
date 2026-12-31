@@ -7,14 +7,15 @@ use crate::enhance::Enhance;
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
 use crate::enhance_shapes::{LEVELS, Shapes};
-use crate::format::Frame;
-use crate::frame::{Frames, Group, Instance};
+use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH};
+use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FINE, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SOFT, Traits, VEILED,
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT,
+    Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
@@ -128,14 +129,23 @@ struct Item {
     depth: f32,
     turn: u32,
     level: u32,
-    is_veiled: bool,
     /// How many others have to be there before: `layers`
     layer: u32,
     instance: Instance,
 }
 
-/// Rows and columns of the board on which `layers` notes what covers which part of the picture
+/// Rows and columns of a board that is laid over the picture, to find what lies over what
 const BOARD: [usize; 2] = [192, 128];
+
+/// The fields of the board that a circle of the picture touches, row by row
+fn fields([x, y, radius]: [f32; 3]) -> impl Iterator<Item = std::ops::Range<usize>> + Clone {
+    let span = |middle: f32, cells: usize| {
+        let cell = |at: f32| (((at + 1.0) * 0.5 * cells as f32) as i32).clamp(0, cells as i32 - 1) as usize;
+        cell(middle - radius)..cell(middle + radius) + 1
+    };
+    let (columns, rows) = (span(x, BOARD[0]), span(y, BOARD[1]));
+    rows.map(move |row| row * BOARD[0] + columns.start..row * BOARD[0] + columns.end)
+}
 
 /// Things that one sees through, from the back to the front, get the number of a layer: all of one layer can be drawn in any order, since they lie beside each other or are of one kind and in the right order.
 /// So a thousand lamps on a thousand vehicles take a few calls and not a thousand.
@@ -143,21 +153,15 @@ fn layers(items: &mut [Item], board: &mut Vec<(u32, u32)>) {
     board.clear();
     board.resize(BOARD[0] * BOARD[1], (0, u32::MAX));
     for item in items {
-        let kind = item.turn << 1 | item.is_veiled as u32;
-        let [x, y, radius] = item.place;
-        let span = |middle: f32, cells: usize| {
-            let cell = |at: f32| (((at + 1.0) * 0.5 * cells as f32) as i32).clamp(0, cells as i32 - 1) as usize;
-            cell(middle - radius)..cell(middle + radius) + 1
-        };
-        let (columns, rows) = (span(x, BOARD[0]), span(y, BOARD[1]));
+        let rows = fields(item.place);
         let mut layer = 0;
         for row in rows.clone() {
-            for &(below, of) in &board[row * BOARD[0] + columns.start..row * BOARD[0] + columns.end] {
-                layer = layer.max(if of == kind || of == u32::MAX { below } else { below + 1 });
+            for &(below, of) in &board[row] {
+                layer = layer.max(if of == item.turn || of == u32::MAX { below } else { below + 1 });
             }
         }
         for row in rows {
-            board[row * BOARD[0] + columns.start..row * BOARD[0] + columns.end].fill((layer, kind));
+            board[row].fill((layer, item.turn));
         }
         item.layer = layer;
     }
@@ -170,6 +174,7 @@ struct State {
     is_round: Option<bool>,
     blend: Option<(u32, u32)>,
     writes_depth: Option<bool>,
+    is_in_front: Option<bool>,
     two_sided: Option<bool>,
     /// The holes of a texture go to the samples of a point.
     is_sampled: Option<bool>,
@@ -177,7 +182,15 @@ struct State {
     skin: Option<u32>,
     detail: Option<u32>,
     scroll: Option<[f32; 4]>,
+    marks: Option<bool>,
 }
+
+/// Bits of the stencil: here somebody is seen whose silhouette shines through buildings, and here a building stands before what was seen until then. (`RTS3DScene::flushOccludedObjectsIntoStencil`)
+const BEHIND: u32 = 0x80;
+const SOMEBODY: u32 = 0x40;
+/// Here his silhouette is seen already.
+const SHOWN: u32 = 0x20;
+const MARKS: u32 = BEHIND | SOMEBODY | SHOWN;
 
 pub struct Scene {
     pub models: Vec<Model>,
@@ -207,6 +220,7 @@ pub struct Scene {
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
     rim_programs: BTreeMap<Traits, Program>,
+    shape_programs: BTreeMap<Traits, Program>,
     cover: Option<Program>,
     spot_program: Option<Program>,
     /// Without vertices
@@ -216,7 +230,12 @@ pub struct Scene {
     last_turns: Vec<Vec<u32>>,
     // Of one picture
     instances: Vec<Instance>,
-    runs: Vec<[Runs; 2]>,
+    /// Of each group, by how they are seen
+    runs: Vec<[Runs; SEEN.len()]>,
+    /// Of each group who may stand behind a building, those first that nobody sees through. Empty if nobody does.
+    behind: Vec<[Run; 2]>,
+    /// How near a building comes in each field of the board
+    nearest: Vec<f32>,
     /// Whether anyone in the picture has this level
     has_level: [bool; LEVELS],
     items: Vec<Item>,
@@ -290,6 +309,7 @@ impl Scene {
             skins,
             programs: BTreeMap::new(),
             rim_programs: BTreeMap::new(),
+            shape_programs: BTreeMap::new(),
             cover: None,
             spot_program: None,
             spot_array: gl::create_vertex_array(),
@@ -297,6 +317,8 @@ impl Scene {
             last_turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
+            behind: Vec::new(),
+            nearest: Vec::new(),
             has_level: [false; LEVELS],
             items: Vec::new(),
             board: Vec::new(),
@@ -407,7 +429,9 @@ impl Scene {
         self.draw_part(Part::Ground, 0);
         self.draw_part(Part::Solid, 0);
         if self.shadows == Shadows::Volumes {
-            shadow::begin_volumes();
+            if self.behind.is_empty() {
+                shadow::begin_volumes();
+            }
             self.draw_part(Part::Shadows, 0);
             if !is_apart {
                 shadow::end_volumes(self.cover.get_or_insert_with(shadow::cover));
@@ -454,18 +478,27 @@ impl Scene {
             Part::Ground => self.draw_ground(),
             Part::Solid => {
                 self.draw_spots();
-                self.draw_stages(&[Stage::Solid, Stage::Edges]);
+                self.draw_solid();
             }
-            Part::Shadows if self.casters.iter().any(|runs| runs.all().count > 0) => {
-                let cover = self.cover.take().unwrap_or_else(shadow::cover);
-                shadow::count_volumes(kept, &cover, || self.draw_casters());
-                self.cover = Some(cover);
+            Part::Shadows => {
+                let marks = if self.behind.is_empty() { 0 } else { MARKS };
+                if self.casters.iter().any(|runs| runs.all().count > 0) {
+                    let cover = self.cover.take().unwrap_or_else(shadow::cover);
+                    shadow::count_volumes(kept | marks, &cover, || self.draw_casters());
+                    self.cover = Some(cover);
+                }
+                if marks != 0 {
+                    // What is left is the number of shadows.
+                    gl::stencil_mask(marks & !kept);
+                    gl::clear(gl::STENCIL_BUFFER_BIT);
+                    gl::stencil_mask(255);
+                }
             }
-            Part::Shadows => {}
             Part::Glass => {
                 self.is_glowing = self.light.begin_glow();
-                self.draw_stages(&[Stage::Levels]);
+                self.draw_stages(&[Stage::Levels], |_| true, false);
                 self.draw_veiled();
+                self.draw_glowing();
                 self.draw_sorted();
                 self.is_glowing = false;
                 self.light.end_glow();
@@ -559,13 +592,50 @@ impl Scene {
                 gl::blend_func(gl::ZERO, gl::SRC_COLOR);
             }
             gl::uniform4f(program.spot, 1.0 / size[0], 1.0 / size[1], 0.5 - offset[0] / size[0], 0.5 + offset[1] / size[1]);
-            let [whole, veiled] = self.runs[number].map(|runs| runs.all());
-            self.point_to(whole);
-            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * shader::SPOT_ACROSS * shader::SPOT_ACROSS, whole.count + veiled.count);
+            let runs = self.runs[number].map(|runs| runs.all());
+            self.point_to(runs[0]);
+            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * shader::SPOT_ACROSS * shader::SPOT_ACROSS, runs.iter().map(|run| run.count).sum());
         }
     }
 
-    fn draw_stages(&mut self, stages: &[Stage]) {
+    /// What nobody sees through. If somebody may stand behind a building, then the buildings come last, and the stencil buffer knows where they cover him: there his silhouette is laid over them.
+    fn draw_solid(&mut self) {
+        const STAGES: [Stage; 2] = [Stage::Solid, Stage::Edges];
+        if self.behind.is_empty() {
+            return self.draw_stages(&STAGES, |_| true, false);
+        }
+        gl::enable(gl::STENCIL_TEST);
+        gl::stencil_mask(255);
+        gl::clear(gl::STENCIL_BUFFER_BIT);
+        let on_pass = |compare: u32, reference: u32, fail: u32, pass: u32| {
+            gl::stencil_func(compare, reference as i32, 255);
+            gl::stencil_op_separate(gl::FRONT_AND_BACK, fail, gl::KEEP, pass);
+        };
+        on_pass(gl::ALWAYS, SOMEBODY, gl::KEEP, gl::REPLACE);
+        self.draw_stages(&STAGES, |group| group.marks & HIDES == 0, true);
+        // Whom one sees through is drawn later. The original marks him here, wherever he stands.
+        gl::stencil_mask(255);
+        on_pass(gl::NEVER, SOMEBODY, gl::REPLACE, gl::KEEP);
+        self.draw_shapes(0, |scene, number| scene.behind[number][1]);
+        gl::stencil_mask(BEHIND);
+        on_pass(gl::ALWAYS, BEHIND, gl::KEEP, gl::REPLACE);
+        self.draw_stages(&STAGES, |group| group.marks & HIDES != 0, false);
+        // Each point once, whatever lies over each other there. The marks stay, since no shadow falls on a silhouette.
+        gl::stencil_mask(SHOWN);
+        on_pass(gl::EQUAL, SOMEBODY | BEHIND, gl::KEEP, gl::INVERT);
+        gl::depth_func(gl::ALWAYS);
+        gl::depth_mask(0);
+        gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
+        for way in [0, 1] {
+            self.draw_shapes(SILHOUETTE, |scene, number| scene.behind[number][way]);
+        }
+        gl::depth_func(gl::LEQUAL);
+        gl::stencil_mask(255);
+        gl::disable(gl::STENCIL_TEST);
+    }
+
+    /// `marks`: with a stencil buffer that notes where somebody is seen who shines through buildings
+    fn draw_stages(&mut self, stages: &[Stage], wants: impl Fn(&Group) -> bool, marks: bool) {
         let group_of = self.group_of();
         let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
@@ -573,36 +643,78 @@ impl Scene {
             for (level, _) in self.has_level.into_iter().enumerate().filter(|&(_, has)| has) {
                 for at in 0..self.turns.len() {
                     let Turn { look, model, batch } = self.turns[at];
-                    let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
-                    self.draw_run(&mut state, &look, model, batch, level, false, runs[group][0].of(level));
+                    let Some(number) = group_of[model].filter(|&number| look.stage == stage && wants(&self.frames.groups[number])) else { continue };
+                    let shines = self.frames.groups[number].marks & SHINES_THROUGH != 0;
+                    if marks && state.marks != Some(shines) {
+                        state.marks = Some(shines);
+                        gl::stencil_mask(if shines { 255 } else { 0 });
+                    }
+                    self.draw_run(&mut state, &look, model, batch, level, false, runs[number][Seen::Whole as usize].of(level));
+                    if stage == Stage::Levels {
+                        // The original draws them later, when it no longer knows that only the heat is wanted.
+                        self.draw_run(&mut state, &look, model, batch, level, false, runs[number][Seen::Glowing as usize].of(level));
+                    }
                 }
             }
         }
         self.runs = runs;
     }
 
+    /// Units in one colour, a call for each group
+    fn draw_shapes(&mut self, traits: u32, run_of: impl Fn(&Scene, usize) -> Run) {
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        gl::enable(gl::CULL_FACE);
+        if self.light.is_open {
+            gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
+        }
+        for number in 0..self.frames.groups.len() {
+            let run = run_of(self, number);
+            if run.count == 0 {
+                continue;
+            }
+            let model = &self.models[self.frames.groups[number].model];
+            let (first, count) = model.shape;
+            let traits = Traits(traits | if model.is_controlled { CONTROLLED } else { 0 } | if self.is_glowing { GLOWS } else { 0 });
+            let program = self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
+            gl::use_program(program.number);
+            self.point_to(run);
+            gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+        }
+    }
+
+    /// Enemies who hide and were detected
+    fn draw_glowing(&mut self) {
+        gl::depth_mask(0);
+        gl::blend_func(gl::ONE, gl::ONE);
+        self.draw_shapes(0, |scene, number| scene.runs[number][Seen::Glowing as usize].all());
+    }
+
     /// Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
     fn draw_veiled(&mut self) {
-        let group_of = self.group_of();
         let mut state = State::default();
-        let runs = std::mem::take(&mut self.runs);
-        for at in 0..self.turns.len() {
-            let Turn { look, model, batch } = self.turns[at];
-            let Some(group) = group_of[model].filter(|_| look.stage < Stage::Sorted) else { continue };
-            for level in 0..LEVELS {
-                self.draw_run(&mut state, &look, model, batch, level, true, runs[group][1].of(level));
+        for number in 0..self.runs.len() {
+            let runs = self.runs[number][Seen::Veiled as usize];
+            let model = self.frames.groups[number].model;
+            for level in (0..LEVELS).filter(|&level| runs.counts[level] > 0) {
+                for at in 0..self.models[model].order.len() {
+                    let batch = self.models[model].order[at];
+                    let look = self.models[model].batches[batch].look;
+                    if look.stage < Stage::Sorted {
+                        self.draw_run(&mut state, &look, model, batch, level, true, runs.of(level));
+                    }
+                }
             }
         }
-        self.runs = runs;
     }
 
     fn draw_sorted(&mut self) {
         let mut state = State::default();
         let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
-        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.is_veiled, a.level) == (b.layer, b.turn, b.is_veiled, b.level)) {
+        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.level) == (b.layer, b.turn, b.level)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
-            self.draw_run(&mut state, &look, model, batch, same[0].level as usize, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
+            self.draw_run(&mut state, &look, model, batch, same[0].level as usize, false, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
         }
         self.items = items;
@@ -636,11 +748,12 @@ impl Scene {
             shapes.level(model, ball[3] / scale, points * scale / if depth > 1.0 { depth } else { 1.0 }, step)
         };
         self.has_level = [true, false, false];
-        for &Group { model, first, veiled, end } in &self.frames.groups {
-            let sorted = &self.last_turns[model];
-            let run = [(first..veiled, false), (veiled..end, true)].map(|(range, is_veiled)| {
+        for group in &self.frames.groups {
+            let model = group.model;
+            let runs = SEEN.map(|seen| {
+                let sorted = if seen == Seen::Glowing { &[][..] } else { &self.last_turns[model] };
                 let first = self.instances.len();
-                for at in range {
+                for at in group.range(seen) {
                     let sphere = between(&self.frames.spheres[at], view.phase);
                     if !planes.iter().all(|plane| plane[0] * sphere[0] + plane[1] * sphere[1] + plane[2] * sphere[2] + plane[3] > -sphere[3]) {
                         continue;
@@ -653,9 +766,10 @@ impl Scene {
                     } else {
                         self.later[level - 1].push(instance)
                     }
+                    let hidden = unit.all_hidden();
                     for &turn in sorted {
                         let Batch { meshes, ball, .. } = models[model].batches[self.turns[turn as usize].batch];
-                        if meshes != 0 && unit.hidden & meshes == meshes {
+                        if meshes != Hidden::default() && (0..meshes.len()).all(|k| hidden[k] & meshes[k] == meshes[k]) {
                             continue;
                         }
                         let middle = add(
@@ -664,27 +778,28 @@ impl Scene {
                         );
                         let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
                         let radius = ball[3] * unit.scale * wide / depth;
-                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, is_veiled, layer: 0, instance });
+                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, layer: 0, instance });
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
                 (0..LEVELS).for_each(|level| self.has_level[level] |= runs.counts[level] > 0);
                 runs
             });
-            self.runs.push(run);
+            self.runs.push(runs);
         }
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
-        self.items.sort_by_key(|item| (item.layer, item.turn, item.is_veiled, item.level));
+        self.items.sort_by_key(|item| (item.layer, item.turn, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();
         let groups = if self.shadows == Shadows::None { &[][..] } else { &self.frames.groups[..] };
         let [x, y, z, _] = self.weather.sun;
-        for &Group { model, first, end, .. } in groups {
+        for group in groups {
+            let model = group.model;
             let start = self.instances.len();
-            for at in (first..end).filter(|&at| self.frames.casts[at] && models[model].walls.1 > 0) {
+            for at in group.all().filter(|&at| self.frames.casts[at] && models[model].walls.1 > 0) {
                 let ball = between(&self.frames.spheres[at], view.phase);
                 let unit = self.frames.unit(at);
                 let end = shadow::end_of(&ball, shadow::own_sun([x, y, z], unit.sun), ball[2] - unit.reach);
@@ -695,6 +810,52 @@ impl Scene {
                 }
             }
             self.casters.push(in_levels(start, &mut self.instances, &mut self.later));
+        }
+        self.choose_behind(wide);
+    }
+
+    /// Who may stand behind a building. Most of the time nobody does, and then no more is done about it.
+    fn choose_behind(&mut self, wide: f32) {
+        self.behind.clear();
+        let groups = &self.frames.groups;
+        let has = |mark: u8| groups.iter().zip(&self.runs).any(|(group, runs)| group.marks & mark != 0 && runs.iter().any(|runs| runs.all().count > 0));
+        if !has(HIDES) || !has(SHINES_THROUGH) {
+            return;
+        }
+        // What it covers of the picture, and how far off its middle is
+        let circle = |at: usize| {
+            let sphere = between(&self.frames.spheres[at], self.view.phase);
+            let [x, y, _, depth] = self.view.camera.map(|row| dot([row[0], row[1], row[2]], [sphere[0], sphere[1], sphere[2]]) + row[3]);
+            let near = if depth > sphere[3] { depth } else { sphere[3] };
+            ([x / near, y / near, sphere[3] * wide / near], depth, sphere[3])
+        };
+        self.nearest.clear();
+        self.nearest.resize(BOARD[0] * BOARD[1], f32::MAX);
+        for at in groups.iter().filter(|group| group.marks & HIDES != 0).flat_map(|group| group.range(Seen::Whole)) {
+            let (place, depth, radius) = circle(at);
+            for field in fields(place).flatten() {
+                self.nearest[field] = self.nearest[field].min(depth - radius);
+            }
+        }
+        let mut found = false;
+        for group in groups {
+            let runs = [Seen::Whole, Seen::Veiled].map(|seen| {
+                let first = self.instances.len();
+                if group.marks & SHINES_THROUGH != 0 {
+                    for at in group.range(seen).filter(|&at| self.frames.unit(at).marks & SHINES_THROUGH != 0) {
+                        let (place, depth, radius) = circle(at);
+                        if fields(place).flatten().any(|field| self.nearest[field] < depth + radius) {
+                            self.instances.push(self.frames.instances[at]);
+                        }
+                    }
+                }
+                Run { first: first as u32, count: (self.instances.len() - first) as u32 }
+            });
+            found |= runs.iter().any(|run| run.count > 0);
+            self.behind.push(runs);
+        }
+        if !found {
+            self.behind.clear();
         }
     }
 
@@ -743,8 +904,9 @@ impl Scene {
             (look.alpha_test, ALPHA_TEST),
             (look.detail_kind == 2, DETAIL_SCALE),
             (look.detail_kind == 4, DETAIL_ADD),
+            (look.detail_alpha, DETAIL_ALPHA),
             (self.models[model].is_controlled, CONTROLLED),
-            (is_veiled && look.blend != Blend::Add, VEILED),
+            (is_veiled && !look.adds, VEILED),
             (level > 0 && self.shapes.is_soft(model), SOFT),
             (self.light.step >= enhance_light::FINE, FINE),
             (is_sampled, SAMPLED),
@@ -764,7 +926,7 @@ impl Scene {
             state.scroll = None;
             gl::use_program(program.number);
         }
-        // An additive mesh cannot change to alpha: it would get a black edge. (`Render_Override`)
+        // An additive mesh does not change to alpha: it would get a black edge. (`Render_Override`)
         let blend = match look.blend {
             _ if traits.0 & VEILED != 0 => (gl::ONE, gl::ONE_MINUS_SRC_ALPHA),
             Blend::None => (gl::ONE, gl::ZERO),
@@ -785,6 +947,10 @@ impl Scene {
             state.is_sampled = Some(is_sampled);
             if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }
         }
+        if state.is_in_front != Some(look.is_in_front) {
+            state.is_in_front = Some(look.is_in_front);
+            gl::depth_func(if look.is_in_front { gl::ALWAYS } else { gl::LEQUAL });
+        }
         if state.two_sided != Some(look.two_sided) {
             state.two_sided = Some(look.two_sided);
             if look.two_sided { gl::disable(gl::CULL_FACE) } else { gl::enable(gl::CULL_FACE) }
@@ -793,12 +959,12 @@ impl Scene {
             state.skin = Some(look.texture);
             self.bind_skin(shader::SKIN, look.texture);
         }
-        if state.detail != Some(look.detail) && look.detail_kind != 0 {
+        if state.detail != Some(look.detail) && (look.detail_kind != 0 || look.detail_alpha) {
             state.detail = Some(look.detail);
             self.bind_skin(shader::DETAIL, look.detail);
         }
-        let moved = look.scroll.map(|speed| (speed * self.view.time) % 1.0);
-        let scroll = if look.detail_kind == 0 { [moved[0], moved[1], 0.0, 0.0] } else { [0.0, 0.0, moved[0], moved[1]] };
+        let [first_way, second_way] = look.motion.map(|motion| motion.at(self.view.time));
+        let scroll = [first_way[0], first_way[1], second_way[0], second_way[1]];
         if state.scroll != Some(scroll) {
             state.scroll = Some(scroll);
             gl::uniform4f(scroll_place, scroll[0], scroll[1], scroll[2], scroll[3]);

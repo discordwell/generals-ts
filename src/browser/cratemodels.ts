@@ -11,8 +11,8 @@ import { FlagsType } from '../formats/w3d_file.ts'
 const SKIN = 1, SORT = 2, CASTS = 4, HOUSE_COLOUR = 8, TREAD_LEFT = 16, TREAD_RIGHT = 32
 /** `ShaderClass`: what the second texture may do for the crate. Nothing, darken, or be added. */
 const DETAILS = [0, 2, 4]
-/** How a texture may lie on a mesh for the crate: as the file says, moving by itself, or as what the surface mirrors. */
-const MAPPERS = [0, 1, 3]
+/** How a texture may lie on a mesh for the crate: as the file says, moving by itself, as what the surface mirrors, or with several pictures in it that take turns. */
+const MAPPERS = [0, 1, 3, 9]
 /** `Unit::hidden` */
 const MESHES_WITH_A_BIT = 32
 /** `HOUSES` of shader.rs */
@@ -218,7 +218,8 @@ export class CrateModels {
     const own = name.slice(name.indexOf('.') + 1)
     const casts = !(mesh.Is_Alpha() || mesh.Is_Translucent()) || model.Get_Flag(FlagsType.CAST_SHADOW) !== 0
     let flags = (isSkin ? SKIN : 0) | (model.Get_Flag(FlagsType.SORT) ? SORT : 0) | (casts ? CASTS : 0) | (/^HOUSECOLOR/i.test(own) ? HOUSE_COLOUR : 0)
-    if (mesh.Get_User_Data() instanceof RenderObjClass_Material_Override) {
+    // In what a player remembers each texture that moves has such an override, so that it stands still.
+    if (mesh.Get_User_Data() instanceof RenderObjClass_Material_Override && /^TREADS/i.test(own)) {
       const side = /^TREADSR/i.test(own) ? 1 : 0
       flags |= side ? TREAD_RIGHT : TREAD_LEFT
       treads[side] = number
@@ -269,10 +270,12 @@ export class CrateModels {
     const inside = material as unknown as { Material: Record<'Diffuse' | 'Ambient' | 'Emissive', { r: number; g: number; b: number; a: number }>, DiffuseColorSource: number, AmbientColorSource: number, EmissiveColorSource: number }
     const { Diffuse, Ambient, Emissive } = inside.Material
     words.numbers([Diffuse.r, Diffuse.g, Diffuse.b, Diffuse.a, Ambient.r, Ambient.g, Ambient.b, Emissive.r, Emissive.g, Emissive.b])
-    const mapper = material.Peek_Mapper(0) ?? material.Peek_Mapper(1)
-    const speed = (mapper as unknown as { UVOffsetDeltaPerMS?: { X: number; Y: number } } | null)?.UVOffsetDeltaPerMS ?? { X: 0, Y: 0 }
-    words.words(material.Get_Lighting() ? 1 : 0, inside.DiffuseColorSource, inside.AmbientColorSource, inside.EmissiveColorSource, mapper?.Mapper_ID() ?? 0)
-    words.numbers([speed.X, speed.Y])
+    const mappers = [material.Peek_Mapper(0), material.Peek_Mapper(1)]
+    words.words(material.Get_Lighting() ? 1 : 0, inside.DiffuseColorSource, inside.AmbientColorSource, inside.EmissiveColorSource, ...mappers.map(mapper => mapper?.Mapper_ID() ?? 0))
+    for (const mapper of mappers) {
+      const { UVOffsetDeltaPerMS: speed, MSPerFrame = 0, OOGridWidth = 1 } = (mapper ?? {}) as unknown as { UVOffsetDeltaPerMS?: { X: number; Y: number }; MSPerFrame?: number; OOGridWidth?: number }
+      words.numbers(speed ? [speed.X, speed.Y] : MSPerFrame ? [MSPerFrame, 1 / OOGridWidth] : [0, 0])
+    }
   }
 
   /** The number of a texture. One that has the colour of a player in it goes to the crate once for each colour. */

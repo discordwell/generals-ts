@@ -25,7 +25,11 @@ pub const SAMPLED: u32 = 1 << 17;
 pub const GLOWS: u32 = 1 << 18;
 /// This one shines, and does not only hide what is behind it.
 pub const SHINES: u32 = 1 << 19;
-const NAMES: [(u32, &str); 10] = [
+/// The second texture says how far one sees through. (`DETAILALPHA_DETAIL`)
+pub const DETAIL_ALPHA: u32 = 32;
+/// Of `shape_program`: in the colour of its player, or else as its heat shines
+pub const SILHOUETTE: u32 = 64;
+const NAMES: [(u32, &str); 12] = [
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -36,6 +40,8 @@ const NAMES: [(u32, &str); 10] = [
     (SAMPLED, "SAMPLED"),
     (GLOWS, "GLOWS"),
     (SHINES, "SHINES"),
+    (DETAIL_ALPHA, "DETAIL_ALPHA"),
+    (SILHOUETTE, "SILHOUETTE"),
 ];
 
 pub const LIGHTS: usize = 64;
@@ -58,6 +64,7 @@ pub struct Picture {
     pub right: [f32; 4],
     pub up: [f32; 4],
     pub suns: [[f32; 4]; SETS * SET_SIZE],
+    /// Of each player, and in its fourth place how bright it is where he is seen behind a building
     pub houses: [[f32; 4]; HOUSES],
     pub lights: [[f32; 4]; 3 * LIGHTS],
     /// The colour of a shadow
@@ -154,7 +161,8 @@ bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
 #else
   bool isSeen = hang(bone, now0, old0, spot, normal);
 #endif
-  if (!isSeen || (mesh < 32u && ((now1.w >> mesh) & 1u) != 0u)) return false;
+  if (!isSeen) return false;
+  if (mesh < 96u && (((mesh < 32u ? now1.w : row(unit.x, 3u)[mesh / 32u - 1u]) >> (mesh & 31u)) & 1u) != 0u) return false; // Unit::set_hidden
   vec4 turn = between(turnOf(old1.xy), turnOf(now1.xy), eye.w);
   spot = rotate(turn, spot) * uintBitsToFloat(row(unit.x, 3u).w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), eye.w);
   normal = rotate(turn, normal);
@@ -187,10 +195,13 @@ void main() {
   uint house = now2.w & 255u;
   bool isHouse = (marks & 1u) != 0u;
   float opacity = float(now2.y >> 16) / 65535.;
+  bool isVeiled = opacity < 1.;
+  vec4 base = isVeiled && (marks & 16u) != 0u ? vec4(diffuse.rgb, opacity) : diffuse;
+  if (isVeiled && (marks & 32u) != 0u) base.rgb = vec3(opacity);
   uvec4 now4 = row(unit.x, 4u);
   vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
 #ifdef FINE
-  colour = vec4(isHouse ? houses[house].rgb : diffuse.rgb, diffuse.a * opacity);
+  colour = vec4(isHouse ? houses[house].rgb : base.rgb, base.a);
   under = (isHouse ? houses[house].rgb : ambient) * shine;
   own = emissive;
   turned = n;
@@ -214,14 +225,15 @@ void main() {
     shine += lights[which + 2].rgb * strength;
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
-  colour = clamp(vec4((isHouse ? houses[house].rgb : diffuse.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, diffuse.a * opacity), 0., 1.);
+  colour = clamp(vec4((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, base.a), 0., 1.);
 #endif
   layer = float(house);
   least = floor(96. * opacity);
-  glow = float((now2.w >> 16) & 255u) / 255.;
+  glow = heat(now2.w, light) * float((marks >> 6) & 1u);
   isShrouded = (now2.w >> 25) & 1u;
 
-  coordinate = coordinates + scroll;
+  coordinate = coordinates;
+  if (set != 14) coordinate += scroll; // What a player only remembers stands still.
   if ((marks & 6u) != 0u) {
     uint shift = (marks & 2u) != 0u ? 0u : 16u;
     float was = float((row(unit.y & 0x7fffffffu, 2u).z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
@@ -232,6 +244,37 @@ void main() {
     coordinate.xy = .5 + .5 * vec2(dot(right.xyz, mirrored), dot(up.xyz, mirrored));
   }
   world = spot;
+}
+";
+
+/// m_heatVisionMaterialPass of the scene: what the heat of a unit adds to its colour
+const HEAT: &str = "
+vec3 heat(uint marks, vec3 light) {
+  float glow = float((marks >> 16) & 255u) / 255.;
+  return glow == 0. ? vec3(0.) : clamp(vec3(.5, .2, 0.) * glow + vec3(.02, .01, 0.) * light, 0., 1.);
+}
+";
+
+/// A unit in one colour
+const SHAPE: &str = "
+layout(location=0) in vec3 place;
+layout(location=1) in vec3 normal;
+layout(location=2) in uint bone;
+layout(location=7) in uint ambientMesh;
+flat out vec4 colour;
+void main() {
+  vec3 spot = place, n = normal;
+  if (!find(bone, ambientMesh >> 24, spot, n)) { gl_Position = NOWHERE; return; }
+  gl_Position = seen(spot);
+  uint marks = row(unit.x, 2u).w;
+#ifdef SILHOUETTE
+  vec4 house = houses[marks & 255u];
+  colour = vec4(house.rgb * house.a, .5);
+#else
+  vec3 light = vec3(0.);
+  for (int i = 0; i < 3; i++) light += suns[3 + i].rgb * max(dot(n, suns[i].xyz), 0.);
+  colour = vec4(heat(marks, light), 0.);
+#endif
 }
 ";
 
@@ -291,7 +334,7 @@ VARYING vec4 coordinate;
 VARYING vec3 world;
 flat VARYING float layer;
 flat VARYING float least;
-flat VARYING float glow;
+VARYING vec3 glow;
 flat VARYING uint isShrouded;
 #ifdef FINE
 VARYING vec3 under;
@@ -327,6 +370,9 @@ void main() {
 #ifdef DETAIL_ADD
   c.rgb = min(c.rgb + texture(detail, vec3(coordinate.zw, layer)).rgb, 1.);
 #endif
+#ifdef DETAIL_ALPHA
+  c.a = texture(detail, vec3(coordinate.zw, layer)).a;
+#endif
 #ifdef FINE
   c.rgb += mirrored;
 #endif
@@ -341,7 +387,7 @@ void main() {
 #ifdef VEILED
   c.rgb *= c.a;
 #endif
-  c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.);
+  c.rgb = min(c.rgb + glow, 1.);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
   pixel = c;
 #ifdef SHINES
@@ -394,9 +440,15 @@ pub fn unit_program(traits: Traits) -> Program {
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     build(
         traits,
-        &format!("{}{WHERE}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
+        &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
         &format!("{}{SHROUD_AT}{}{PIXEL}", between("in"), if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() }),
     )
+}
+
+pub fn shape_program(traits: Traits) -> Program {
+    let vertex = format!("{WHERE}{HEAT}{SHAPE}").replace("NOWHERE", IN_FRONT_OF_NOTHING);
+    let shed = if traits.0 & GLOWS != 0 { "shed = colour;" } else { "" };
+    build(traits, &vertex, &format!("flat in vec4 colour; PIXELS void main() {{ pixel = colour; {shed} }}"))
 }
 
 pub fn rim_program(traits: Traits) -> Program {

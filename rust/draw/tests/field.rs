@@ -37,8 +37,8 @@ fn tank(textures: [u32; 3], glass: bool) -> Vec<u32> {
         floats(&mut to, &[0.0; 32]);
         to.push(1);
         floats(&mut to, &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
-        to.extend([1, 0, 0, 0, 0]);
-        floats(&mut to, &[0.0, 0.0]);
+        to.extend([1, 0, 0, 0, 0, 0]);
+        floats(&mut to, &[0.0; 4]);
         to.extend([0; 8]);
         to.extend([u32::MAX; 8]);
         to.extend([1, if glass && bone == 1 { GLASS } else { OPAQUE }, *texture, 0]);

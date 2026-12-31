@@ -3,10 +3,10 @@
 import type { Place } from './engine.ts'
 import { Engine, objectsOf, otherKinds, put, round, start, tenKinds, view } from './engine.ts'
 import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
-import { weather } from '../../src/browser/cratelook.ts'
+import { lookOf, weather } from '../../src/browser/cratelook.ts'
 import { GroundTeller } from '../../src/browser/ground.ts'
 import { groundSkins, shroud } from './ground.ts'
-import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, UNIT_LIT, UNIT_SHROUDED, type ShotLight, type UnitLook } from './intake.ts'
+import { FrameWriter, Intake, KeptTextures, type ShotLight } from './intake.ts'
 
 export interface CompareOrder extends Place {
   wasm: ArrayBuffer
@@ -23,7 +23,15 @@ export interface CompareOrder extends Place {
   /** Only what the first player's own units see is not dark. */
   isShrouded: boolean
   /** How far the camera stands from the ten units */
-  shots: { rounds: number; distance: number; pitch: number; angle: number }[]
+  shots: Shot[]
+}
+export interface Shot {
+  rounds: number
+  distance: number
+  pitch: number
+  angle: number
+  /** What happens to the ten before: a word of `DEEDS` */
+  deed?: keyof typeof DEEDS
 }
 export interface Compared {
   width: number
@@ -34,8 +42,33 @@ export interface Compared {
   units: number
 }
 
-const { G, Vector3, W3DDisplay, WW3D } = Engine
+const { G, KindOfType, RGBColor, StealthLookType, Vector3, W3DDisplay, WW3D } = Engine
 const BACKGROUND = [0.3, 0.35, 0.4] as const
+
+/** Ways in which units can be seen */
+const DEEDS = {
+  plain: () => {},
+  chosen: draw => draw.flashAsSelected(new RGBColor(1, 1, 1)),
+  dark: draw => draw.colorTint(new RGBColor(-0.5, -0.5, -0.5)),
+  hiding: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_FRIENDLY),
+  found: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED),
+  heat: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_DETECTED),
+  /** As the shape of a building that is not placed yet */
+  clear: draw => draw.setDrawableOpacity(0.45),
+  /** A building comes between them and the camera. */
+  behind: () => {},
+} satisfies Record<string, (draw: Engine.Drawable) => void>
+
+/** The highest building with which one can still win */
+function highest(): Engine.ThingTemplate {
+  let found: Engine.ThingTemplate | null = null
+  let most = 0
+  for (let kind = G.TheThingFactory!.firstTemplate(); kind; kind = kind.friend_getNextTemplate()) {
+    const height = kind.getTemplateGeometryInfo().getMaxHeightAbovePosition()
+    if (kind.isKindOf(KindOfType.KINDOF_STRUCTURE) && kind.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY) && height > most) [found, most] = [kind, height]
+  }
+  return found!
+}
 
 self.onmessage = ({ data }: MessageEvent<CompareOrder>) => {
   try {
@@ -92,8 +125,20 @@ function compare(data: CompareOrder): Compared[] {
   drawing.setEnhance(data.enhance)
 
   const answers: Compared[] = []
-  for (const { rounds, ...from } of data.shots) {
+  for (const { rounds, deed = 'plain', ...from } of data.shots) {
     camera.place = { ...from, x: objects[0]!.getPosition().x + 60, y: objects[0]!.getPosition().y + 60 }
+    if (deed === 'behind') {
+      const { x, y, angle } = camera.place
+      const turn = (angle * Math.PI) / 180
+      objects.push(...put([highest()], x + 90 * Math.sin(turn), y - 90 * Math.cos(turn), 0, middle))
+    }
+    const draws = objects.map(object => object.getDrawable()!)
+    for (const draw of draws) {
+      draw.setStealthLook(StealthLookType.STEALTHLOOK_NONE)
+      draw.setDrawableOpacity(1)
+      draw.colorTint(null)
+      DEEDS[deed](draw)
+    }
     for (let i = 0; i < rounds; i++) round()
     for (let i = 0; i < data.lights; i++) {
       const { x, y, z } = objects[(3 * i + 1) % objects.length]!.getPosition()
@@ -127,9 +172,8 @@ function compare(data: CompareOrder): Compared[] {
       row.frame = Engine.WWMath.Float_To_Long(row.frame)
       const drawable = (robj.Get_User_Data() as Engine.DrawableInfo).m_drawable!
       const isDark = drawable.getObject()!.getShroudedStatus(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) > Engine.ObjectShroudStatus.OBJECTSHROUD_CLEAR
-      writer.unit(row, slot + 1, slot++, {
-        ...lookOf(drawable), ...endOf(robj), marks: (intake.casts(robj) ? UNIT_CASTS : 0) | (isDark ? UNIT_SHROUDED : 0) | (drawable.getReceivesDynamicLights() ? UNIT_LIT : 0),
-      })
+      writer.unit(row, slot + 1, slot++, lookOf(robj, drawable, isDark))
+      if (robj.Own_Shadow instanceof Engine.W3DProjectedShadow) robj.Own_Shadow.m_isInCrate = false // Here the engine draws it as well.
     }
     for (const light of scene.getDynamicLights()) if (light.isEnabled()) writer.light(lightOf(light))
     if (data.isWhole) shroud(Engine, intake)
@@ -171,12 +215,6 @@ function only(wanted: ReadonlySet<unknown>): void {
 let ownSpots: typeof Engine.W3DProjectedShadowManager.prototype.queueDecal | null = null
 let own: typeof Engine.W3DVolumetricShadow.prototype.Update | null = null
 
-/** Where the volume of its shadow ends. */
-function endOf(robj: Engine.RenderObjClass): UnitLook {
-  for (let shadow = G.TheW3DVolumetricShadowManager!.m_shadowList; shadow; shadow = shadow.m_next) if (shadow.getRenderObject() === robj) return { reach: shadow.getReach(), sun: shadow.getShadowLengthScale() }
-  return {}
-}
-
 export function lightOf(light: Engine.W3DDynamicLight): ShotLight {
   const [diffuse, ambient, place, inner, outer] = [new Vector3(), new Vector3(), light.Get_Position(), Engine.ref(0), Engine.ref(0)]
   light.Get_Diffuse(diffuse)
@@ -184,13 +222,6 @@ export function lightOf(light: Engine.W3DDynamicLight): ShotLight {
   light.Get_Far_Attenuation_Range(inner, outer)
   const share = light.Get_Intensity()
   return { place: [place.X, place.Y, place.Z], outer: outer.value, inner: inner.value, diffuse: [diffuse.X * share, diffuse.Y * share, diffuse.Z * share], ambient: [ambient.X * share, ambient.Y * share, ambient.Z * share] }
-}
-
-/** What RTS3DScene.renderOneObject asks a drawable for. */
-function lookOf(drawable: Engine.Drawable): UnitLook {
-  const tint = [0, 0, 0]
-  for (const colour of [drawable.getTintColor(), drawable.getSelectionColor()]) if (colour) [colour.X, colour.Y, colour.Z].forEach((value, k) => (tint[k]! += value))
-  return { set: drawable.isKindOf(Engine.KindOfType.KINDOF_INFANTRY) ? 1 : 0, opacity: drawable.getEffectiveOpacity(), tint, glow: drawable.getSecondMaterialPassOpacity() }
 }
 
 function pixels(gl: WebGL2RenderingContext, width: number, height: number): Uint8Array {

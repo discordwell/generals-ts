@@ -1,6 +1,6 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
-use crate::format::{CASTS, Frame, LIT, Light, Unit};
+use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, LIT, Light, SHINES_THROUGH, Unit};
 use crate::gl;
 use crate::model::Model;
 use crate::pose::{Pose, Vector, add, dot, rotate};
@@ -29,20 +29,51 @@ pub struct Instance {
     pub more: u32,
 }
 
+/// How a unit is seen. Those of a group lie in this order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Seen {
+    Whole,
+    /// One sees through it.
+    Veiled,
+    /// Only its heat is seen.
+    Glowing,
+}
+pub const SEEN: [Seen; 3] = [Seen::Whole, Seen::Veiled, Seen::Glowing];
+impl Seen {
+    fn of(unit: &Unit) -> Seen {
+        match unit {
+            _ if unit.marks & GLOWS_ONLY != 0 => Seen::Glowing,
+            _ if unit.opacity != u16::MAX => Seen::Veiled,
+            _ => Seen::Whole,
+        }
+    }
+}
+
 /// Units of one model, in `Frames::instances`.
 #[derive(Clone, Copy, Debug)]
 pub struct Group {
     pub model: usize,
-    pub first: usize,
-    /// From here on one can see through them.
-    pub veiled: usize,
-    pub end: usize,
+    /// Where those begin that are seen in each way, and the end of the last ones
+    pub starts: [usize; SEEN.len() + 1],
+    /// The marks that any of them has
+    pub marks: u8,
+}
+impl Group {
+    pub fn all(&self) -> std::ops::Range<usize> {
+        self.starts[0]..self.starts[SEEN.len()]
+    }
+    pub fn range(&self, seen: Seen) -> std::ops::Range<usize> {
+        self.starts[seen as usize]..self.starts[seen as usize + 1]
+    }
 }
 
 #[derive(Default)]
 struct Place {
     frame: u32,
+    /// As they go to the card: with `Hidden` in the places of `id` and `slot`, which are in `names`
     units: Vec<Unit>,
+    /// Slot and id of each unit
+    names: Vec<(u32, u32)>,
     bones: Vec<Pose>,
     /// The first one of each unit, or NONE
     bones_of: Vec<u32>,
@@ -111,6 +142,8 @@ impl Frames {
         self.places[new].frame = frame.head.frame;
         self.places[new].units.clear();
         self.places[new].units.extend_from_slice(frame.units);
+        self.places[new].names.clear();
+        self.places[new].names.extend(frame.units.iter().map(|unit| (unit.slot, unit.id)));
         self.lights.clear();
         // LightEnvironmentClass::Add_Light does not take those that are almost black.
         self.lights.extend(frame.lights.iter().filter(|light| light.diffuse.iter().any(|&part| part >= 0.05)));
@@ -130,14 +163,15 @@ impl Frames {
 
     /// Both lists stand in the order of their slots.
     fn find_before(&mut self, old: usize, new: usize) {
-        let mut rows = self.places[old].units.iter().enumerate().peekable();
+        let (was, is) = (&self.places[old], &self.places[new]);
+        let mut row = 0;
         self.before.clear();
-        self.before.extend(self.places[new].units.iter().map(|unit| {
-            while rows.next_if(|(_, old)| (old.slot, old.id) < (unit.slot, unit.id)).is_some() {}
-            match rows.peek() {
-                Some(&(row, old)) if old.id == unit.id && (0..3).all(|k| (old.place[k] - unit.place[k]).abs() <= LEAP) => row as u32,
-                _ => NONE,
+        self.before.extend(is.units.iter().zip(&is.names).map(|(unit, name)| {
+            while was.names.get(row).is_some_and(|old| old < name) {
+                row += 1;
             }
+            let is_near = |old: &Unit| (0..3).all(|k| (old.place[k] - unit.place[k]).abs() <= LEAP);
+            if was.names.get(row) == Some(name) && is_near(&was.units[row]) { row as u32 } else { NONE }
         }));
     }
 
@@ -145,12 +179,20 @@ impl Frames {
         let place = &mut self.places[new];
         place.bones.clear();
         place.bones_of.clear();
-        for unit in frame.units {
+        for (unit, own) in frame.units.iter().zip(&mut place.units) {
+            let first = (unit.controls >> 8) as usize;
+            let controls = frame.controls.get(first..first + (unit.controls & 255) as usize).unwrap_or_default();
+            let (controls, meshes) = controls.split_at(controls.iter().position(|control| control.kind == HIDE_MESH).unwrap_or(controls.len()));
+            let mut hidden = [unit.hidden, 0, 0];
+            for control in meshes {
+                if let Some(word) = hidden.get_mut(control.bone as usize / 32) {
+                    *word |= 1 << (control.bone % 32);
+                }
+            }
+            own.set_hidden(hidden);
             let model = models.get(unit.look as usize).filter(|model| model.is_controlled);
             place.bones_of.push(if model.is_some() { place.bones.len() as u32 } else { NONE });
             let Some(model) = model else { continue };
-            let first = (unit.controls >> 8) as usize;
-            let controls = frame.controls.get(first..first + (unit.controls & 255) as usize).unwrap_or_default();
             let pose = model.pose(unit.animation, unit.frame);
             if controls.is_empty() {
                 place.bones.extend(model.seen.iter().map(|&bone| pose[bone as usize]));
@@ -211,12 +253,12 @@ impl Frames {
         }
     }
 
-    /// By model, and in each one first those that nobody sees through. Whoever has no model is left out.
+    /// By model, and in each one by how they are seen. Whoever has no model is left out.
     fn sort(&mut self, new: usize, models: &[Model]) {
         let units = &self.places[new].units;
-        let key = |unit: &Unit| 2 * unit.look as usize + (unit.opacity != u16::MAX) as usize;
+        let key = |unit: &Unit| SEEN.len() * unit.look as usize + Seen::of(unit) as usize;
         self.starts.clear();
-        self.starts.resize(2 * models.len() + 1, 0);
+        self.starts.resize(SEEN.len() * models.len() + 1, 0);
         for unit in units.iter().filter(|unit| (unit.look as usize) < models.len()) {
             self.starts[key(unit) + 1] += 1;
         }
@@ -224,8 +266,8 @@ impl Frames {
             self.starts[i] += self.starts[i - 1];
         }
         self.groups.clear();
-        for (model, starts) in self.starts.windows(3).step_by(2).enumerate().filter(|(_, starts)| starts[0] < starts[2]) {
-            self.groups.push(Group { model, first: starts[0] as usize, veiled: starts[1] as usize, end: starts[2] as usize });
+        for (model, starts) in self.starts.windows(SEEN.len() + 1).step_by(SEEN.len()).enumerate().filter(|(_, starts)| starts[0] < starts[SEEN.len()]) {
+            self.groups.push(Group { model, starts: std::array::from_fn(|k| starts[k] as usize), marks: 0 });
         }
         self.order.clear();
         self.order.resize(*self.starts.last().unwrap() as usize, 0);
@@ -233,6 +275,9 @@ impl Frames {
             let to = &mut self.starts[key(unit)];
             self.order[*to as usize] = row as u32;
             *to += 1;
+        }
+        for group in &mut self.groups {
+            group.marks = self.order[group.all()].iter().fold(0, |marks, &row| marks | units[row as usize].marks) & (HIDES | SHINES_THROUGH);
         }
     }
 

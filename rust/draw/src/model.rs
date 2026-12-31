@@ -1,6 +1,6 @@
 //! A model of the game as it is drawn in thousands: the triangles of all its meshes that need the same texture and the same states are one batch, and each vertex knows its bone.
 
-use crate::format::{Plain, rows, words};
+use crate::format::{Hidden, Plain, rows, words};
 use crate::pose::{NO_BONE, Pose, Skeleton, Vector, add, dot, rotate};
 use crate::shadow::{Rim, rims};
 
@@ -55,8 +55,15 @@ const HOUSE: u8 = 1;
 const TREADS: [u8; 2] = [2, 4];
 /// The texture is what the surface mirrors.
 const MIRRORS: u8 = 8;
+/// How far one sees through it is what its unit says, if that can be seen through, and else what the material says. (`DX8TextureCategoryClass::Render_Override`)
+const FADES: u8 = 16;
+/// It shines, so it gets darker in place of clearer.
+const DIMS: u8 = 32;
+/// The heat of its unit is seen on it.
+const GLOWS: u8 = 64;
 /// More meshes than bits: this one is always seen, unless its bone is hidden.
 const NO_MESH: u8 = 255;
+const HIDEABLE: usize = 8 * size_of::<Hidden>();
 
 /// When a batch has its turn. The order is that of `RTS3DScene::Flush`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,13 +94,59 @@ pub struct Look {
     pub blend: Blend,
     pub alpha_test: bool,
     pub writes_depth: bool,
+    /// Nothing stands in front of it.
+    pub is_in_front: bool,
     pub two_sided: bool,
     /// What the second texture does: `DetailColorFuncType`
     pub detail_kind: u8,
+    /// One sees through it as the second texture says and not the first. (`DETAILALPHA_DETAIL`)
+    pub detail_alpha: bool,
     pub texture: u32,
     pub detail: u32,
-    /// How far the texture moves in a millisecond
-    pub scroll: [f32; 2],
+    /// How both textures move
+    pub motion: [Motion; 2],
+    /// Its mesh is additive, and stays so when its unit can be seen through.
+    pub adds: bool,
+    /// Of its mesh each triangle once, whatever comes on top of it: what a pass of one colour over the unit needs. Those of a level have no part in it.
+    pub is_shape: bool,
+}
+
+/// A texture that moves by itself
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motion {
+    None,
+    /// So far in a millisecond
+    Slides([f32; 2]),
+    /// It has several pictures in it, so many in a row and in a column, and each stands for so many milliseconds.
+    Steps {
+        time: f32,
+        across: f32,
+    },
+}
+
+impl Motion {
+    fn of(mapper: u32, numbers: [f32; 2]) -> Motion {
+        match mapper {
+            MAPPER_LINEAR_OFFSET if numbers != [0.0; 2] => Motion::Slides(numbers),
+            MAPPER_GRID => Motion::Steps { time: numbers[0], across: numbers[1] },
+            _ => Motion::None,
+        }
+    }
+
+    /// Where it is after so many milliseconds
+    pub fn at(self, time: f32) -> [f32; 2] {
+        match self {
+            Motion::None => [0.0; 2],
+            Motion::Slides(speed) => speed.map(|speed| {
+                let way = speed as f64 * time as f64;
+                (way - way.floor()) as f32
+            }),
+            Motion::Steps { time: each, across } => {
+                let picture = (time / each).floor() % (across * across);
+                [picture % across / across, (picture / across).floor() / across]
+            }
+        }
+    }
 }
 
 pub struct Batch {
@@ -101,8 +154,8 @@ pub struct Batch {
     /// In the triangles of all models
     pub first: u32,
     pub count: u32,
-    /// The bits of its meshes in `Unit::hidden`. 0 if one of them has none.
-    pub meshes: u32,
+    /// The bits of its meshes among those that can be hidden. None if one of them has no bit.
+    pub meshes: Hidden,
     /// Around all of it in the pose of rest: middle and radius
     pub ball: [f32; 4],
 }
@@ -132,6 +185,10 @@ pub struct Model {
     pub poses: Vec<Pose>,
     pub animations: Vec<Animation>,
     pub batches: Vec<Batch>,
+    /// All batches as the original draws a single unit, for one that can be seen through: there it shows what comes first. (`DX8MeshRendererClass::Flush`)
+    pub order: Vec<usize>,
+    /// Those of all batches with `is_shape`, for what shows a unit in one colour: the first one of all models and how many corners
+    pub shape: (u32, u32),
     /// The walls of its shadow among those of all models: the first one and how many corners
     pub walls: (u32, u32),
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
@@ -159,6 +216,9 @@ impl Shader {
     fn bits(&self, shift: u32, count: u32) -> u32 {
         (self.0 >> shift) & ((1 << count) - 1)
     }
+    fn is_in_front(&self) -> bool {
+        self.bits(0, 3) == 7
+    }
     fn writes_depth(&self) -> bool {
         self.bits(3, 1) == 1
     }
@@ -183,6 +243,13 @@ impl Shader {
     fn detail(&self) -> u32 {
         self.bits(20, 4)
     }
+    fn detail_alpha(&self) -> bool {
+        self.bits(24, 3) == 1
+    }
+    /// `MeshClass::Is_Additive`
+    fn adds(&self) -> bool {
+        (self.source(), self.target()) == (1, 1)
+    }
     fn blend(&self) -> Blend {
         match (self.source(), self.target()) {
             (_, 0) => Blend::None,
@@ -203,14 +270,15 @@ pub struct Material {
     pub is_lit: bool,
     /// Where diffuse, ambient and emissive come from: `ColorSourceType`
     pub sources: [u32; 3],
-    /// `MAPPER_...`, or something that is not drawn yet
-    pub mapper: u32,
-    /// How far the texture goes in a millisecond, if the mapper moves it
-    pub scroll: [f32; 2],
+    /// `MAPPER_...` of both textures. The files of the game have no others.
+    pub mappers: [u32; 2],
+    /// Of one that is `MAPPER_LINEAR_OFFSET` how far the texture goes in a millisecond, of a `MAPPER_GRID` how long each picture stands and how many are in a row
+    pub motions: [[f32; 2]; 2],
 }
 /// `TextureMapperClass_MAPPER_ID_...`
-pub const MAPPER_ENVIRONMENT: u32 = 3;
 pub const MAPPER_LINEAR_OFFSET: u32 = 1;
+pub const MAPPER_ENVIRONMENT: u32 = 3;
+pub const MAPPER_GRID: u32 = 9;
 
 fn byte(value: f32) -> u8 {
     (value * 255.0 + 0.5) as u8
@@ -220,20 +288,20 @@ impl Material {
     fn read(from: &mut Words) -> Option<Material> {
         let mut numbers = |count| from.rows::<f32>(count);
         let (diffuse, ambient, emissive) = (numbers(4)?.try_into().ok()?, numbers(3)?.try_into().ok()?, numbers(3)?.try_into().ok()?);
-        let [is_lit, a, b, c, mapper] = from.words(5)? else { return None };
+        let [is_lit, a, b, c, first, second] = *from.words(6)? else { return None };
         Some(Material {
             diffuse,
             ambient,
             emissive,
-            is_lit: *is_lit != 0,
-            sources: [*a, *b, *c],
-            mapper: *mapper,
-            scroll: from.rows::<f32>(2)?.try_into().ok()?,
+            is_lit: is_lit != 0,
+            sources: [a, b, c],
+            mappers: [first, second],
+            motions: from.rows::<[f32; 2]>(2)?.try_into().ok()?,
         })
     }
 
-    /// What the fixed functions make of the material and the colour of the vertex, so that one formula is enough for all. `colour` is alpha, red, green, blue.
-    fn colour(&self, has_gradient: bool, colour: u32, vertex: &mut Vertex) {
+    /// What the fixed functions make of the material and the colour of the vertex, so that one formula is enough for all. `colour` is alpha, red, green, blue. `adds` is that of the mesh.
+    fn colour(&self, has_gradient: bool, adds: bool, colour: u32, vertex: &mut Vertex) {
         let [b, g, r, a] = colour.to_le_bytes();
         let of = |source: usize, material: Vector| if self.sources[source] == 0 { material.map(byte) } else { [r, g, b] };
         let [dr, dg, db, da] = self.diffuse;
@@ -250,6 +318,9 @@ impl Material {
             vertex.diffuse = [diffuse[0], diffuse[1], diffuse[2], alpha];
             vertex.ambient = of(1, self.ambient);
             vertex.emissive = of(2, self.emissive);
+            if self.sources[0] == 0 {
+                vertex.marks |= FADES | if adds { DIMS } else { 0 };
+            }
         }
     }
 }
@@ -347,12 +418,12 @@ impl ModelParts {
                 to.extend_from_slice(words(&pass.coordinates));
                 to.extend_from_slice(words(&pass.detail));
                 to.push(pass.materials.len() as u32);
-                for Material { diffuse, ambient, emissive, is_lit, sources, mapper, scroll } in &pass.materials {
+                for Material { diffuse, ambient, emissive, is_lit, sources, mappers, motions } in &pass.materials {
                     to.extend(diffuse.iter().chain(ambient).chain(emissive).map(|part| part.to_bits()));
                     to.push(*is_lit as u32);
                     to.extend(sources);
-                    to.push(*mapper);
-                    to.extend(scroll.map(f32::to_bits));
+                    to.extend(mappers);
+                    to.extend_from_slice(words(motions));
                 }
                 to.extend_from_slice(&pass.material_of);
                 to.extend_from_slice(&pass.colours);
@@ -398,12 +469,16 @@ impl PassParts {
     }
 }
 
+/// Whether it is a skin, its pass, and the first mesh that it has triangles of, and which part of that
+type Rank = (bool, usize, usize, usize);
+
 /// The triangles of a batch that is being made
 struct Heap {
     look: Look,
+    rank: Rank,
     indices: Vec<u32>,
     /// None if one of its meshes has no bit
-    meshes: Option<u32>,
+    meshes: Option<Hidden>,
     bounds: [Vector; 2],
 }
 
@@ -430,6 +505,8 @@ impl Model {
             poses: Vec::new(),
             animations: Vec::new(),
             batches: Vec::new(),
+            order: Vec::new(),
+            shape: (geometry.indices.len() as u32, 0),
             walls: (geometry.rims.1.len() as u32, 0),
             radius: 0.0,
             ball: [0.0; 4],
@@ -438,18 +515,25 @@ impl Model {
         };
         model.add_animation(&parts.rest);
         let mut heaps: Vec<Heap> = Vec::new();
-        for (number, mesh) in parts.meshes.iter().enumerate().filter(|(_, mesh)| !mesh.corners.is_empty()) {
+        // From behind: in the original too the last mesh of a batch is drawn first.
+        for (number, mesh) in parts.meshes.iter().enumerate().rev().filter(|(_, mesh)| !mesh.corners.is_empty()) {
             model.add_mesh(mesh, number, &parts.rest, geometry, &mut heaps);
         }
+        heaps.sort_by_key(|heap| (!heap.look.is_shape, heap.rank));
+        model.order = (0..heaps.len()).collect();
+        model.order.sort_by_key(|&heap| (heaps[heap].look.stage, heaps[heap].rank));
         let mut place = |indices: &[u32]| {
             let first = geometry.indices.len() as u32;
             geometry.indices.extend_from_slice(indices);
             (first, indices.len() as u32)
         };
         let mut all = NOTHING;
-        for Heap { look, indices, meshes, bounds } in heaps {
+        for Heap { look, indices, meshes, bounds, .. } in heaps {
             let (first, count) = place(&indices);
-            model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or(0), ball: ball_around(&bounds) });
+            if look.is_shape {
+                model.shape.1 += count;
+            }
+            model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or_default(), ball: ball_around(&bounds) });
             bounds.iter().for_each(|&corner| widen(&mut all, corner));
         }
         if !model.batches.is_empty() {
@@ -491,12 +575,15 @@ impl Model {
         let has = |flag: u32| flags & flag != 0;
         let marks =
             [(HOUSE_COLOUR, HOUSE), (TREAD_LEFT, TREADS[0]), (TREAD_RIGHT, TREADS[1])].iter().map(|&(flag, mark)| if has(flag) { mark } else { 0 }).sum::<u8>();
-        let mesh = if number < 32 { number as u8 } else { NO_MESH };
+        let mesh = if number < HIDEABLE { number as u8 } else { NO_MESH };
+        let adds = passes.first().is_some_and(|pass| pass.parts.iter().any(|part| part.shader.adds()));
         let own = self.bone(*bone);
         for (pass, PassParts { coordinates, detail, materials, material_of, colours, parts, part_of }) in passes.iter().enumerate() {
             let first = geometry.vertices.len() as u32;
             // Materials do not know the gradient, which is the shader's. Meshes whose shaders differ in it do not differ in anything else that is seen.
             let has_gradient = parts.iter().any(|part| part.shader.has_gradient());
+            // The heat lies once over all passes: what covers an earlier one brings its share of it along. It does not come to those of a level.
+            let glows = *level == 0 && parts.iter().any(|part| part.shader.writes_depth() || (pass > 0 && part.shader.blend() == Blend::Alpha));
             let mut resting: Vec<Vector> = Vec::with_capacity(places.len());
             for v in 0..places.len() {
                 let material = &materials[material_of[v] as usize];
@@ -511,8 +598,13 @@ impl Model {
                     marks,
                     ..Vertex::default()
                 };
-                material.colour(has_gradient, colours[v], &mut vertex);
-                if material.mapper == MAPPER_ENVIRONMENT {
+                material.colour(has_gradient, adds, colours[v], &mut vertex);
+                vertex.marks |= if glows { GLOWS } else { 0 };
+                if has(SORT) {
+                    // What is sorted looks the same however its unit is seen.
+                    vertex.marks &= !(FADES | DIMS | GLOWS);
+                }
+                if material.mappers[0] == MAPPER_ENVIRONMENT {
                     vertex.marks |= MIRRORS;
                 }
                 let hung = rest[self.seen[bone as usize] as usize];
@@ -529,32 +621,43 @@ impl Model {
                     Blend::None => Stage::Solid,
                     _ => Stage::Edges,
                 };
-                let heap_of = |heaps: &mut Vec<Heap>, scroll| {
+                let heap_of = |heaps: &mut Vec<Heap>, motion| {
                     let look = Look {
                         stage,
                         level: if stage == Stage::Levels { *level as u8 } else { 0 },
                         blend,
                         alpha_test: shader.alpha_test(),
                         writes_depth: shader.writes_depth(),
+                        is_in_front: shader.is_in_front(),
                         two_sided: shader.is_two_sided(),
                         detail_kind: shader.detail() as u8,
+                        detail_alpha: shader.detail_alpha(),
                         texture: if shader.has_texture() { *texture } else { 0 },
                         detail: *detail,
-                        scroll,
+                        motion,
+                        adds,
+                        is_shape: pass == 0 && *level == 0,
                     };
                     heaps.iter().position(|heap| heap.look == look).unwrap_or_else(|| {
-                        heaps.push(Heap { look, indices: Vec::new(), meshes: Some(0), bounds: NOTHING });
+                        heaps.push(Heap { look, rank: Rank::default(), indices: Vec::new(), meshes: Some(Hidden::default()), bounds: NOTHING });
                         heaps.len() - 1
                     })
                 };
                 for (triangle, _) in part_of.iter().enumerate().filter(|&(_, &of)| of as usize == part) {
                     let corners = &corners[3 * triangle..3 * triangle + 3];
                     let material = &materials[material_of[corners[0] as usize] as usize];
-                    let moves = material.mapper == MAPPER_LINEAR_OFFSET && marks & (TREADS[0] | TREADS[1]) == 0;
-                    let heap = heap_of(heaps, if moves { material.scroll } else { [0.0; 2] });
+                    let mut motion = [0, 1].map(|stage| Motion::of(material.mappers[stage], material.motions[stage]));
+                    if marks & (TREADS[0] | TREADS[1]) != 0 {
+                        motion[0] = Motion::None;
+                    }
+                    let heap = heap_of(heaps, motion);
                     let heap = &mut heaps[heap];
+                    heap.rank = (has(SKIN), pass, number, part);
                     heap.indices.extend(corners.iter().map(|corner| first + corner));
-                    heap.meshes = heap.meshes.filter(|_| mesh != NO_MESH).map(|meshes| meshes | 1 << mesh);
+                    heap.meshes = heap.meshes.filter(|_| mesh != NO_MESH);
+                    if let Some(meshes) = &mut heap.meshes {
+                        meshes[mesh as usize / 32] |= 1 << (mesh % 32);
+                    }
                     for corner in corners {
                         widen(&mut heap.bounds, resting[*corner as usize]);
                     }

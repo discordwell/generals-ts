@@ -9,6 +9,7 @@
 //        --hour night        morning, afternoon, evening or night in place of the map's own
 //        --lights 6          so many lights of explosions among them
 //        --shroud            only what the first player's units see is not dark
+//        --looks             the ways in which a unit can be seen, one after the other: chosen, half seen, by its heat, behind a building
 //   node tools/draw/run.ts effects FOLDER [--map NAME] [--only 12,40] [--frames 5,20] [--ground] [--size 512x384] [--out build/rust-draw]
 //        every particle system of the game alone, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
@@ -43,7 +44,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, looks: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
@@ -68,6 +69,8 @@ async function open(): Promise<{ page: Page; games: { zeroHour: object[]; genera
   return { page, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
+const LOOKS = ['plain', 'chosen', 'dark', 'hiding', 'found', 'heat', 'clear', 'behind'] as const satisfies CompareOrder['shots'][number]['deed'][]
+
 const wasm = Buffer.from((built('drawpage') ?? process.exit(1))[0]!)
 
 async function compare(): Promise<void> {
@@ -76,7 +79,7 @@ async function compare(): Promise<void> {
   const order: Omit<CompareOrder, 'wasm'> = {
     ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'], enhance: enhanceFrom(values.enhance),
     kinds: values.kinds as CompareOrder['kinds'], hour: values.hour ? 1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour) as CompareOrder['hour'] : null, lights: Number(values.lights), isShrouded: values.shroud,
-    shots: [{ rounds: 40, distance: 260 * wide, pitch: 38, angle: 0 }, { rounds: 5, distance: 130 * wide, pitch: 30, angle: 60 }, { rounds: 5, distance: 420 * wide, pitch: 60, angle: 200 }],
+    shots: values.looks ? LOOKS.map((deed, i) => ({ rounds: i ? 3 : 20, distance: 260 * wide, pitch: 38, angle: 0, deed })) : [{ rounds: 40, distance: 260 * wide, pitch: 38, angle: 0 }, { rounds: 5, distance: 130 * wide, pitch: 30, angle: 60 }, { rounds: 5, distance: 420 * wide, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {
     const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' })
@@ -117,7 +120,7 @@ async function compare(): Promise<void> {
     writeFileSync(join(values.out, `${number + 1}-crate.png`), picture(crate))
     writeFileSync(join(values.out, `${number + 1}-difference.png`), writePng({ width, height, rgb: difference }))
     const part = (count: number): string => `${((100 * count) / drawn).toFixed(2)} %`
-    console.log(`${number + 1}: ${units} units on ${drawn} points; largest difference of a colour in a point, on average ${(sum / drawn).toFixed(2)} of 255; differ by more than 2: ${part(near)}, by more than 32: ${part(far)}`)
+    console.log(`${number + 1}${order.shots[number]!.deed ? ` ${order.shots[number]!.deed}` : ''}: ${units} units on ${drawn} points; largest difference of a colour in a point, on average ${(sum / drawn).toFixed(2)} of 255; differ by more than 2: ${part(near)}, by more than 32: ${part(far)}`)
   })
   await close()
 }

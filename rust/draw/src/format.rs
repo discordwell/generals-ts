@@ -32,7 +32,7 @@ pub struct Unit {
     pub look: u16,
     /// Of the model, 0 for its pose of rest.
     pub animation: u16,
-    /// A bit for each mesh that is not to be seen, by its number in the model.
+    /// A bit for each mesh that is not to be seen, by its number in the model. For those behind the first 32 there is a control.
     pub hidden: u32,
 
     /// What is added to the light on it, 8192 for 1: damage, a choice, what is switched off.
@@ -47,7 +47,7 @@ pub struct Unit {
     pub lights: u8,
     /// Heat that is seen through its skin, 255 for 1.
     pub glow: u8,
-    /// `CASTS`, `SHROUDED`, `LIT`
+    /// `CASTS`, `SHROUDED`, `LIT`, `GLOWS_ONLY`, `HIDES`, `SHINES_THROUGH`
     pub marks: u8,
 
     /// Whoever comes into its place in the logic's list has another one.
@@ -66,6 +66,18 @@ pub struct Unit {
     pub shine: [u32; 2],
 }
 
+impl Unit {
+    /// The bits of all meshes that are not to be seen. The shader wants them where a unit has its name before it goes to the card.
+    pub fn set_hidden(&mut self, [first, second, third]: Hidden) {
+        (self.hidden, self.id, self.slot) = (first, second, third);
+    }
+    pub fn all_hidden(&self) -> Hidden {
+        [self.hidden, self.id, self.slot]
+    }
+}
+/// A bit for each of the first 96 meshes of a model
+pub type Hidden = [u32; 3];
+
 pub const SET_MAP: u8 = 0;
 pub const SET_INFANTRY: u8 = 1;
 /// As a player remembers it who no longer sees it.
@@ -75,19 +87,27 @@ pub const CASTS: u8 = 1;
 pub const SHROUDED: u8 = 2;
 /// The lights of shots and explosions fall on it.
 pub const LIT: u8 = 4;
+/// Nothing is seen of it but its heat: an enemy who hides and was detected.
+pub const GLOWS_ONLY: u8 = 8;
+/// A building. Whoever stands behind it with `SHINES_THROUGH` is seen on it in the colour of his player.
+pub const HIDES: u8 = 16;
+pub const SHINES_THROUGH: u8 = 32;
 
 /// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Control {
+    /// Or, with `HIDE_MESH`, the number of a mesh
     pub bone: u16,
-    /// `TURN` or `MOVE` and the axis, 0 to 2, or `HIDE`
+    /// `TURN` or `MOVE` and the axis, 0 to 2, or `HIDE`. Those with `HIDE_MESH` come behind all others.
     pub kind: u16,
     pub amount: f32,
 }
 pub const TURN: u16 = 0;
 pub const MOVE: u16 = 3;
 pub const HIDE: u16 = 6;
+/// For the meshes that have no bit in `Unit::hidden`, from number 32 on
+pub const HIDE_MESH: u16 = 7;
 
 /// A light of an explosion or a shot, as `LightEnvironmentClass` takes one that shines to all sides.
 #[repr(C)]

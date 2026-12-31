@@ -8,9 +8,9 @@ import { IdleCard } from '../idlecard.ts'
 type EngineType = typeof import('../../src/engine/all.ts')
 
 /** Of a unit: src/format.rs */
-const TURN = 0, MOVE = 3
+const TURN = 0, MOVE = 3, HIDE_MESH = 7
 export const UNIT_WORDS = 20
-export const UNIT_CASTS = 1, UNIT_SHROUDED = 2, UNIT_LIT = 4
+export const UNIT_CASTS = 1
 const MESHES_WITH_A_BIT = 32
 
 /** Numbers of a row, for whoever writes a frame. */
@@ -27,7 +27,7 @@ export interface UnitRow {
   controls: { bone: number; kind: number; amount: number }[]
 }
 
-/** How a unit differs from its model at the moment. */
+/** How a unit is seen at the moment, whatever its model. */
 export interface UnitLook {
   set?: number
   marks?: number
@@ -162,9 +162,9 @@ export class Intake extends CrateModels {
     let hidden = 0
     if (tree) {
       for (let i = 0; i < robj.Get_Num_Sub_Objects(); i++) {
-        const part = robj.Get_Sub_Object(i)!
-        if (!part.Is_Hidden()) continue
+        if (!robj.Get_Sub_Object(i)!.Is_Hidden()) continue
         if (i < MESHES_WITH_A_BIT) hidden |= 1 << i
+        else controls.push({ bone: i, kind: HIDE_MESH, amount: 0 })
       }
     }
     const treadOf = (number: number): number => {

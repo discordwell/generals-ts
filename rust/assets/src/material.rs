@@ -20,7 +20,8 @@
 
 use crate::own_name_begins;
 use draw::model::{
-    CASTS, HOUSE_COLOUR, MAPPER_ENVIRONMENT, MAPPER_LINEAR_OFFSET, Material, MeshParts, Part, PassParts, SKIN, SORT, Shader, TREAD_LEFT, TREAD_RIGHT,
+    CASTS, HOUSE_COLOUR, MAPPER_ENVIRONMENT, MAPPER_GRID, MAPPER_LINEAR_OFFSET, Material, MeshParts, Part, PassParts, SKIN, SORT, Shader, TREAD_LEFT,
+    TREAD_RIGHT,
 };
 use formats::w3d::{W3dMesh, W3dTexture, W3dVertexMaterial};
 use formats::w3d_file::*;
@@ -30,8 +31,6 @@ const MATERIAL: u32 = 0;
 const COLOR1: u32 = 1;
 const NONE: u32 = u32::MAX;
 const MAX_PASSES: usize = 4;
-/// A picture that is cut into frames. Two materials of the game have it, and the drawing does not know it yet.
-const MAPPER_GRID: u32 = 9;
 
 /// Convert_Shader, as ShaderClass keeps it
 fn shader(from: &W3dShaderStruct, is_two_sided: bool) -> Shader {
@@ -78,26 +77,33 @@ fn argument(words: &[u8], name: &str, otherwise: f32) -> f32 {
 
 impl Making {
     fn new(from: Option<&W3dVertexMaterial>) -> Making {
-        let white = Material { diffuse: [1.0; 4], ambient: [1.0; 3], emissive: [0.0; 3], is_lit: false, sources: [MATERIAL; 3], mapper: 0, scroll: [0.0; 2] };
+        let white = Material {
+            diffuse: [1.0; 4],
+            ambient: [1.0; 3],
+            emissive: [0.0; 3],
+            is_lit: false,
+            sources: [MATERIAL; 3],
+            mappers: [0; 2],
+            motions: [[0.0; 2]; 2],
+        };
         let mut making = Making { material: white, scales: [[1.0; 2]; 2], sources: [0, 1] };
         let Some(W3dVertexMaterial { Info, MapperArgs, .. }) = from else { return making };
         let colour = |from: &W3dRGBStruct| [from.R, from.G, from.B].map(|part| part as f32 / 255.0);
         let material = &mut making.material;
         let [r, g, b] = colour(&Info.Diffuse);
         (material.diffuse, material.ambient, material.emissive) = ([r, g, b, Info.Opacity], colour(&Info.Ambient), colour(&Info.Emissive));
-        // The mapper of the first stage counts, and that of the second where the first has none.
-        for (stage, shift) in [(1, 8), (0, 16)] {
+        for (stage, shift) in [(0, 16), (1, 8)] {
             let words = MapperArgs[stage].as_ref().map_or(&b""[..], |words| words.as_bytes());
             let moved = |name| argument(words, name, 0.0) * -0.001;
-            match Info.Attributes >> shift & 0xff {
-                1 => (material.mapper, material.scroll) = (MAPPER_ENVIRONMENT, [0.0; 2]),
+            (material.mappers[stage], material.motions[stage]) = match Info.Attributes >> shift & 0xff {
+                1 => (MAPPER_ENVIRONMENT, [0.0; 2]),
                 4 => {
-                    (material.mapper, material.scroll) = (MAPPER_LINEAR_OFFSET, [moved("UPerSec"), moved("VPerSec")]);
                     making.scales[stage] = [argument(words, "UScale", 1.0), argument(words, "VScale", 1.0)];
+                    (MAPPER_LINEAR_OFFSET, [moved("UPerSec"), moved("VPerSec")])
                 }
-                7 => material.mapper = MAPPER_GRID,
-                _ => {}
-            }
+                7 => (MAPPER_GRID, [(1000.0 / argument(words, "FPS", 1.0)).trunc(), (1 << argument(words, "Log2Width", 1.0) as u32) as f32]),
+                _ => (0, [0.0; 2]),
+            };
         }
         making
     }
@@ -198,7 +204,7 @@ pub fn parts(mesh: &W3dMesh, bone: u32, has_treads: bool, skin: &mut dyn FnMut(&
         }
     }
 
-    let is_tread = has_treads && own_name_begins(&mesh.Name, b"TREADS") && makings.iter().any(|making| making.material.mapper == MAPPER_LINEAR_OFFSET);
+    let is_tread = has_treads && own_name_begins(&mesh.Name, b"TREADS") && makings.iter().any(|making| making.material.mappers[0] == MAPPER_LINEAR_OFFSET);
     let tread = if own_name_begins(&mesh.Name, b"TREADSR") { TREAD_RIGHT } else { TREAD_LEFT };
     let flags = [
         (mesh.Flags & FlagsType::SKIN != 0 && mesh.VertexBoneLink.is_some(), SKIN),
