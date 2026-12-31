@@ -59,8 +59,9 @@ export function parseWaterTransparencyDefinition(ini: INI): void {
   } else if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
     const wt = G.TheWaterTransparency
     const wtOverride = new WaterTransparencySetting()
-    // This copies the pointer to the next override, too. So the second override of a map closes a ring, and the search for the last one never ends, as in the C++.
     wtOverride.set(wt)
+    // The C++ keeps the copied pointer to the next override. A second override of one map closes a ring then, in which the search for the last one never ends.
+    wtOverride.setNextOverride(null)
 
     // Mark that it is an override.
     wtOverride.markAsOverride()
