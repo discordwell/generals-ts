@@ -1,6 +1,6 @@
 // The whole state of the simulation in some rounds, as saving writes it, so that two games that part can be laid beside each other: tools/fault.ts asks for it in the page and without a screen.
 
-import { G, Object as GameObject, type Ref, type Snapshot, Xfer, XferMode } from '../../engine/all.ts'
+import { ActiveBody, G, Object as GameObject, PhysicsBehavior, Player, ProductionUpdate, type Ref, type Snapshot, StealthUpdate, Xfer, XferMode } from '../../engine/all.ts'
 
 /** An object or another part of the state: where its bytes lie. */
 interface Part {
@@ -14,6 +14,12 @@ interface Write {
   at: number
   by: string
 }
+
+/** They are others in two games that are the same: a phase for the picture, what is worked out or begun when somebody asks for it, a number that the control bar counts, smoke. Behind each what is noted instead. */
+const Unlike = [
+  [StealthUpdate, 'm_pulsePhase', 0], [PhysicsBehavior, 'm_velMag', 0], [ProductionUpdate, 'm_uniqueID', 0], [Player, 'm_specialPowerReadyTimerList', []],
+  [ActiveBody, 'm_particleSystems', null],
+] as const
 
 class StateNote extends Xfer {
   bytes = new Uint8Array(1 << 18)
@@ -38,7 +44,7 @@ class StateNote extends Xfer {
       more.set(this.bytes)
       this.bytes = more
     }
-    this.writes?.push({ at: this.length, by: (new Error().stack ?? '').split('\n').slice(2, 7).map(line => /^ *at (\S+)/.exec(line)?.[1] ?? '').filter(name => !/xferImplementation|\.xfer(Int|Real|Bool|Unsigned|User|Ascii|Unicode|Coord|Object|Version|Short|Byte)/.test(name)).join(' < ') })
+    this.writes?.push({ at: this.length, by: (new Error().stack ?? '').split('\n').slice(2, 7).map(line => /^ *at (\S+)/.exec(line)?.[1] ?? '').filter(name => !/xferImplementation|\.xfer(Int|Real|Bool|Unsigned|User|Ascii|Unicode|Coord|Object|Version|Short|Byte|Value)/.test(name)).join(' < ') })
     this.bytes.set(data.subarray(0, dataSize), this.length)
     this.length += dataSize
   }
@@ -46,7 +52,16 @@ class StateNote extends Xfer {
   override xferSnapshot(snapshot: Snapshot | null): void {
     if (snapshot === null) return
     const start = this.length
-    snapshot.xfer(this)
+    const unlike = Unlike.find(([kind]) => snapshot instanceof kind)
+    if (unlike === undefined) snapshot.xfer(this)
+    else {
+      const [, name, instead] = unlike
+      const fields = snapshot as unknown as Record<string, unknown>
+      const value = fields[name]
+      fields[name] = instead
+      snapshot.xfer(this)
+      fields[name] = value
+    }
     if (snapshot instanceof GameObject) this.parts.push({ name: nameOf(snapshot), start, end: this.length })
   }
 
