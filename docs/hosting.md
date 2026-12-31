@@ -1,6 +1,6 @@
 # Hosting an evening
 
-[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder of 7 MB (3 MB as a ZIP). Whoever starts it needs no account and nothing installed: where
+[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder (21 MB as a ZIP, most of it maps of our own). Whoever starts it needs no account and nothing installed: where
 Node.js 22 or later is missing the start file fetches it from nodejs.org into the folder (38 to 59 MB, once, behind a key) and compares its checksum. To remove everything delete the folder.
 
 - **Windows:** `host.cmd`. It is not signed, so Windows may warn: More info, Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.
