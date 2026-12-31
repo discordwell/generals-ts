@@ -29,7 +29,7 @@ import {
 } from './all.ts'
 import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
+import { FIXED, GAME, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -194,10 +194,17 @@ export class LANRoom {
   /** The part of the time that the others lose by a slot, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
   private lossBy(slot: number): number {
     const { held, slow, phase, seats } = this.m_room!
+    const { progress } = this.m_lobby
     if (phase === 'loading') return seats[slot]!.loaded < 100 ? 1 : 0
+    if (this.isLosing(slot)) return held?.reason === 'pause' || (slot === this.m_room!.me && progress.closed - progress.ran <= NEAR) ? 0 : 1
     if (held) return held.reason !== 'pause' && held.slots.includes(slot) ? 1 : 0
     const playing = seats.filter(({ place, kind, isHere, isOut }) => place < SLOTS && kind === 'player' && isHere && !isOut)
     return slow.includes(slot) && slow.length * 2 <= playing.length ? 1 - this.m_lobby.speed : 0
+  }
+  /** The others go on without him, but his time runs until he is back, and then he has lost. */
+  private isLosing(slot: number): boolean {
+    const { seats, wait } = this.m_room!
+    return seats[slot]!.isLetGo && !seats[slot]!.isOut && (wait.then === 'lost' || wait.then === 'allies')
   }
   /** How long the others still wait, and what happens then. */
   private timeOf(slot: number): string {
@@ -332,8 +339,12 @@ export class LANRoom {
     G.TheShell!.pop()
   }
 
-  /** What this player's army does without him, or ''. */
-  getWithout(): string { return this.m_without ? `${this.GetMyName()}: ${THEN_WORDS[this.m_without]}` : '' }
+  /** What this player's army does without him, or for how long he may still come back, or ''. */
+  getWithout(): string {
+    const { me } = this.m_room!
+    if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
+    return this.m_without ? `${this.GetMyName()}: ${THEN_WORDS[this.m_without]}` : ''
+  }
   /** Those whose machines hold up the game, this player himself too. The game goes on meanwhile, so no window opens for them. `time` is '' when it is nobody's fault. */
   getSlow(): { slot: number; name: string; time: string; canVote: boolean }[] {
     const { slow, seats, me } = this.m_room!

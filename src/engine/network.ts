@@ -70,6 +70,8 @@ export class Network extends SubsystemInterface {
   private m_held: Held | null = null
   private m_due = 0
   private readonly m_isConnected: boolean[]
+  /** Whose armies stand still until they are back. */
+  private readonly m_standing = new Set<number>()
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
   /** In the frame in which it happens. */
@@ -182,11 +184,14 @@ export class Network extends SubsystemInterface {
       let msg: GameMessage | null
       if ('change' in entry) {
         msg = messageOfChange(entry.change)
+        if (entry.change === 'stands') this.m_standing.add(entry.slot)
+        else this.m_standing.delete(entry.slot)
         if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT) this.m_isConnected[entry.slot] = false
         this.onChange?.(entry)
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
       if (entry.slot === this.m_localSlot && (msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT || msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT_LINE)) G.TheInGameUI!.placedIsBack()
+      if (this.m_standing.has(entry.slot) && msg.getType() !== GameMessage_Type.MSG_SELF_DESTRUCT) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
       G.TheCommandList!.appendMessage(msg)
       this.m_relayed.add(msg)

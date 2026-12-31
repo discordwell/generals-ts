@@ -368,6 +368,23 @@ test('in a tournament whoever is gone for too long has lost, but not sooner beca
   assert.ok(table.robots[1]!.events.some(event => event.includes('"over"')))
 })
 
+test('whoever was too slow does not lose once he keeps up, although the others wanted to go on without him', () => {
+  for (const heals of [true, false]) {
+    const table = new Table(2)
+    const slow = table.join({}, { frame: 80 })
+    table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 10, inAll: 60, then: 'lost' } })
+    table.wait(1)
+    table.start()
+    for (let time = 0; time < 40 && changesOf(table.robots[0]!).length === 0; ++time) {
+      for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
+      table.wait(1)
+    }
+    if (heals) slow['machine'].frame = 3
+    table.wait(60)
+    assert.deepEqual(changesOf(table.robots[0]!), ['2 stands', heals ? '2 back' : '2 lost'])
+  }
+})
+
 test('nobody loses while no other player is there to wait for him', () => {
   const table = new Table(2)
   table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 10, inAll: 20, then: 'lost' } })

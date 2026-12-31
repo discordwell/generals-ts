@@ -8,9 +8,11 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import { CHANGES, type FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 8
+export const PROTOCOL = 9
 
 export const FRAMES_PER_SECOND = 30
+/** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
+export const NEAR = 45
 /** The most that can play in one game. A room has as many slots as its host says, from place 0 on, and at first the original's eight. */
 export const SLOTS = 64
 export const USUAL_SLOTS = 8

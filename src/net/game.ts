@@ -3,7 +3,7 @@
 import { toBytes } from './bytes.ts'
 import type { FrameChange, FrameEntry } from './line.ts'
 import type { Member } from './member.ts'
-import { FRAMES_PER_SECOND, frameEntries, type Held, MOST, type Room, room, type Waiting } from './protocol.ts'
+import { FRAMES_PER_SECOND, frameEntries, type Held, MOST, NEAR, type Room, room, type Waiting } from './protocol.ts'
 import { LARGEST_BLOCK, Store } from './streams.ts'
 
 /** After so many milliseconds without a connection a player is gone. */
@@ -22,9 +22,8 @@ const LET_GO = 10_000
 const PAUSE = 30_000
 /** Who is more frames behind is waited for. */
 const BEHIND = 4 * FRAMES_PER_SECOND
-/** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
+/** So many frames behind a player has caught up while the clock stands still. While it runs it is NEAR. */
 const CLOSE = 15
-const NEAR = 45
 /** When a machine stays so many frames behind, the clock goes as slow as that machine, at least so many percent. And so many percent in a second it gets quicker again, more when nobody is behind at all. */
 const SLOW = 5
 const SLOWEST = 20
@@ -155,7 +154,7 @@ export class Game {
       player.isWaitedFor = false
       // Whoever was too slow is not back while the clock is still slow because of him: any machine keeps up with that. When others hold it up it does not get quicker.
       const isSettled = this.speed === 100 || this.isHeldUp || player.letGoAt === -Infinity
-      if (connection && seat.loaded === 100 && behind <= NEAR && now - player.letGoAt > LET_GO && isSettled) {
+      if (this.keepsUp(player) && now - player.letGoAt > LET_GO && isSettled) {
         seat.isLetGo = false
         this.add({ slot: seat.place, change: 'back' })
         this.isChanged = true
@@ -185,6 +184,9 @@ export class Game {
   private get isFinal(): boolean {
     return this.wait.then === 'lost' || this.wait.then === 'allies'
   }
+  private keepsUp({ seat, connection, ran }: Member): boolean {
+    return connection !== null && seat.loaded === 100 && this.closed - ran <= NEAR
+  }
   /** Those who are held up by him. */
   private othersOf(player: Member): Member[] {
     return this.players.filter(other => other !== player && other.connection && !other.isWaitedFor)
@@ -194,14 +196,14 @@ export class Game {
     const others = this.othersOf(player)
     return this.isSlow(player) && others.filter(other => this.isSlow(other)).length < others.length / 2
   }
-  /** What the others lose by him: all of the time that the clock stands still for him, and a part of it when it goes slower. */
+  /** What the others lose by him: all of the time that the clock stands still for him, and a part of it when it goes slower. Whoever has lost at the end of it loses the time without the others too, until he keeps up again. */
   private count(player: Member, passed: number, now: number): void {
     const { seat, connection } = player
     const { each, inAll } = this.wait
     const isLoading = this.phase === 'loading'
     const isAlone = this.isPaused || this.othersOf(player).length === 0
-    const lost = player.isWaitedFor || (seat.isLetGo && this.isFinal) ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
-    if (lost === 0) player.waited = 0
+    const lost = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player)) ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
+    if (lost === 0) player.waited = seat.isLetGo ? player.waited : 0
     else if (!isAlone) {
       player.waited += lost
       if (!isLoading) player.waitedInAll += lost

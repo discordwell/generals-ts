@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, Network, type Player, orderFromBytes, orderToBytes, PhysicsBehavior } from '../src/engine/all.ts'
+import { CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, type Player, orderFromBytes, orderToBytes, PhysicsBehavior } from '../src/engine/all.ts'
 import type { FrameEntry, Line } from '../src/net/line.ts'
 
 const { TheCommandList, ThePlayerList, TheNameKeyGenerator } = G
@@ -33,6 +33,25 @@ test('an order that waits while a script stops the time does not go out again as
   const waiting = G.TheCommandList!.getFirstMessage()
   assert.equal(waiting?.getPlayerIndex(), 3)
   assert.equal(waiting?.next(), null)
+})
+
+test('an army that stands still hears no orders until its player is back, but he can give up', () => {
+  const giveUp = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
+  giveUp.appendBooleanArgument(true)
+  const order: FrameEntry = { slot: 1, bytes: orderToBytes(move(3))! }
+  const frames: FrameEntry[][] = [[order, { slot: 1, change: 'stands' }, order], [order, { slot: 1, bytes: orderToBytes(giveUp)! }], [{ slot: 1, change: 'back' }, order]]
+  const line = { slot: 0, take: (frame: number) => frames[frame - 1] ?? null, send() {}, events: () => [], loaded() {} } as unknown as Line
+  const network = new Network(line, { getConstSlot: () => ({ isHuman: () => true }) } as unknown as GameInfo, 0)
+  network.loadProgressComplete()
+  const heard = frames.map(() => {
+    network.update()
+    const types: GameMessage_Type[] = []
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) types.push(msg.getType())
+    G.TheCommandList = new CommandList()
+    return types
+  })
+  const { MSG_DO_MOVETO, MSG_SELF_DESTRUCT } = GameMessage_Type
+  assert.deepEqual(heard, [[MSG_DO_MOVETO], [MSG_SELF_DESTRUCT], [MSG_HAND_BACK, MSG_DO_MOVETO]])
 })
 
 test('a mob whose new member is chosen with the others says so to all', () => {
