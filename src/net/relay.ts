@@ -95,8 +95,8 @@ export class Relay {
     if (peer.packets < 0) return this.close(connection, 'busy', now)
     try {
       const content = fromBytes(upPacket, packet)
-      if (content.ping) connection.send(toBytes(downPacket, { pong: content.ping.id }))
       if (!peer.member) this.enter(connection, peer, content, now)
+      if (content.ping && this.peers.has(connection)) connection.send(toBytes(downPacket, { pong: content.ping.id }))
       if (peer.member?.connection === connection) peer.room!.receive(peer.member, content, now)
     } catch (error) {
       if (!(error instanceof Malformed || error instanceof OtherProtocol)) throw error
@@ -108,7 +108,11 @@ export class Relay {
     this.closed(connection, now)
   }
   private enter(connection: Connection, peer: Peer, { hello }: UpPacket, now: number): void {
-    if (!hello) return
+    if (!hello) {
+      // One of several WebSockets that was opened again after the relay had lost all of them. An answer would let the player believe that he is still here, and without one he comes anew.
+      connection.close()
+      return this.closed(connection, now)
+    }
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code)

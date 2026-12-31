@@ -32,15 +32,15 @@ export class Network {
     sudo('ip', 'netns', 'add', this.place('relay'))
     this.inside('relay', 'ip', 'link', 'set', 'lo', 'up')
     for (const [player, line] of lines.entries()) {
-      const place = this.place(player), here = `${name}r${player}`, there = `${name}p${player}`
+      const place = this.place(player), ours = `${name}r${player}`, theirs = `${name}p${player}`
       if (here === null) sudo('ip', 'netns', 'add', place)
-      sudo('ip', 'link', 'add', here, 'type', 'veth', 'peer', 'name', there)
-      sudo('ip', 'link', 'set', here, 'netns', this.place('relay'))
-      if (here === null) sudo('ip', 'link', 'set', there, 'netns', place)
-      this.inside('relay', 'ip', 'addr', 'add', `${this.address(player)}/24`, 'dev', here)
-      this.inside(player, 'ip', 'addr', 'add', `${this.net(player)}.2/24`, 'dev', there)
-      this.inside('relay', 'ip', 'link', 'set', here, 'up')
-      this.inside(player, 'ip', 'link', 'set', there, 'up')
+      sudo('ip', 'link', 'add', ours, 'type', 'veth', 'peer', 'name', theirs)
+      sudo('ip', 'link', 'set', ours, 'netns', this.place('relay'))
+      if (here === null) sudo('ip', 'link', 'set', theirs, 'netns', place)
+      this.inside('relay', 'ip', 'addr', 'add', `${this.address(player)}/24`, 'dev', ours)
+      this.inside(player, 'ip', 'addr', 'add', `${this.net(player)}.2/24`, 'dev', theirs)
+      this.inside('relay', 'ip', 'link', 'set', ours, 'up')
+      this.inside(player, 'ip', 'link', 'set', theirs, 'up')
       this.inside(player, 'ip', 'link', 'set', 'lo', 'up')
       this.set(player, line)
     }

@@ -325,6 +325,16 @@ test('many small pieces of a stream that come before the first one do not stop t
   assert.ok(performance.now() - start < 1000)
 })
 
+test('a line of a player whom the relay has lost is ended without an answer, so that he comes anew', () => {
+  const relay = new Relay(new World(1).bytes)
+  let answers = 0, isClosed = false
+  const connection: Connection = { most: 1200, repeats: 2, send: () => void ++answers, close: () => void (isClosed = true) }
+  relay.open(connection, 'a', 0)
+  relay.receive(connection, toBytes(upPacket, { confirmed: 5, ping: { id: 9, delay: 50 } }), 0)
+  assert.equal(isClosed, true)
+  assert.equal(answers, 0)
+})
+
 test('whoever leaves his room and makes another one gets another one', () => {
   const relay = new Relay(new World(1).bytes)
   const maker = new Stranger(relay, '', 1)
