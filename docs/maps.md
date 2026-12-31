@@ -18,6 +18,35 @@ turn. Places are cells from the middle of the map, x to the east and y to the no
 
 The order of the calls counts: ground, water, starts, roads and towns, woods. What is flat for a base, a road or a town pulls the ground beside it up or down.
 
+## A landscape
+
+The six large maps are made with `tools/maps/scape`, which knows turns by any angle, mirrors, and maps that are not square. Places are units of the world from the middle, 10 for a cell. A plan has `make()`, which builds a `Scene`, and `look()`, which
+says how it is painted and lit. `maps/plans/whitehorn.ts` is a good one to begin with.
+
+1. **Where one can go** (`land.ts`): `make.floor(line, { width, level })` for basins, valleys and passes, `make.ridge(line, width)` for what parts them, `land.field(...)` for a whole plain. Then `land.raise(edge, rise)` lets everything else rise, as mountains, table
+   lands or wooded heaps (`rises.ts`), and `land.wear(...)` lets rain run over it. So it is always clear where somebody can go.
+2. **Water**: `land.flood(line, width, level)` for rivers, `land.sea(shore, level)` for lakes and the sea, `land.ford(...)` for a bar of gravel. `make.waters` gets an outline that lies outside of all shores.
+3. **What counts**: `make.start(place, team, ways)`, `make.base(...)` with its supplies, `make.dock`, `piles`, `derrick`, `tech`. They stand in a loop over the turns of the map, so each start gets the same.
+4. **Roads**: `make.road(kind, line, { width })` cuts itself into the slopes and gets a bridge where it meets water. Ends snap to the road that they meet.
+5. **What only looks**: `make.houses(street, kinds)`, `build`, `plant`, `row`, and `dress.ts` with cars, fields, yards and sounds. They ask what is free.
+6. **Paint** (`paint.ts`): a palette for each kind of country says which textures lie on open ground, at the foot of rocks, on cliffs, at the shore.
+
+Two things take the ruler out of it. The numbers by chance (`make.dice`) make every ridge, river and wood another one, though gates and goods stay where they are. And the whole map is bent, by up to 400 units over 6,000: the ways of two starts differ by some
+hundredths, and nobody sees that one half is the other one turned. The table of `node tools/maps.ts NAME --check` says what became of it. Look at the map from above (`--picture`) and in the game before you believe it.
+
+## The six
+
+| Map | Players | What it is |
+|---|---|---|
+| Meridian | 64 | Eight countries from snow to sand around an inland sea. Eight bases fight around the middle of each before the gates lead them to the others |
+| Lantern City | 64 | A capital at night on both banks of a river, with towers, quarters and parks, and sixteen boroughs in the fields around it |
+| Reedwater | 32 | A lake that leaves for the sea by eight arms: green flat lands, towns on islands, forty bridges |
+| The Long Thirst | 32 | Two countries of canyons face each other over a dry river bed full of oil, with a railway and an oil town |
+| Cinder Lake | 16 | The inside of a dead volcano in autumn, bases on its terraces, the young cone in the lake |
+| Whitehorn | 16 | A valley in winter around a mountain, and four passes up to the town under its peak |
+
+Starts are numbered so that neighbours follow each other: the first eight stand together, and blocks of 8, 16 and 32 are fair teams. The one to show first is Meridian from above; from a player's place it is Lantern City.
+
 ## What the game needs of a map
 
 | What | Where it is made |
@@ -35,6 +64,6 @@ A computer player turns its base by the third of the map in which it stands, not
 ## Limits
 
 - Heights are bytes, 0 to 255 steps of 0.625 units: a cell is 10 wide, so the highest mountain is 16 cells.
-- 16,192 soft edges between textures (`NUM_BLEND_TILES`): each texture that is 4 tiles wide takes up to 768.
+- 32,767 soft edges between textures, 15 bits of the file: each texture that is 4 tiles wide and lies over others takes up to 768 (`tiles.ts`). The original has room for 16,192.
 - 32,000 trees, 4,000 props, 200 bridges. The original has room for 4,000 trees and for 4,000 pieces of road with their corners.
 - 4,096 by 4,096 cells with the border. In the original the path finder numbers its zones with 14 bits, and each block of 10 by 10 cells has at least one: beyond some 1,150 by 1,150 cells computer players and tanks lose their way there.
