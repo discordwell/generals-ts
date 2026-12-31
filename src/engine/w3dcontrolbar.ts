@@ -114,7 +114,7 @@ export function W3DRightHUDDraw(window: GameWindow, instData: WinInstanceData): 
   if ((window.winGetStatus() & WIN_STATUS_IMAGE) !== 0) W3DGameWinDefaultDraw(window, instData)
 }
 
-const logN = (value: number, logBase: number): number => fround(fround(WWMath.Log10(value)) / WWMath.Log10(logBase))
+const logN = (value: number, logBase: number): number => fround(WWMath.Log10f(value) / WWMath.Log10f(logBase))
 
 /** How far the bar or the needle reaches for this much power. */
 const powerRange = (power: number): number => {
