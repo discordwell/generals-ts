@@ -944,6 +944,7 @@ export class W3DVolumetricShadow extends Shadow {
     // the transform on this object was never set so we can't make any determination
     // if it's visible or what the shadow looks like.
     if (pos.X === 0 && pos.Y === 0 && pos.Z === 0) return
+    if (!this.canBeVisible(fround(MAX_SHADOW_LENGTH_EXTRA_AIRBORNE_SCALE_FACTOR * this.m_robjExtent))) return // not even if it flies
 
     // Check if this is a "flying" unit.  Flying units are defined as anything that moves more than
     // AIRBORNE_UNIT_GROUND_DELTA world units above ground.  This will allow "jumping" units like rocket
@@ -954,8 +955,6 @@ export class W3DVolumetricShadow extends Shadow {
       ? G.TheTerrainLogic.getGroundHeight(pos.X, pos.Y) // logic knows about bridges so use if available.
       : TheTerrainRenderObject.getHeightMapHeight(pos.X, pos.Y, null)
     if (Math.abs(fround(pos.Z - groundHeight)) >= AIRBORNE_UNIT_GROUND_DELTA) {
-      if (!this.canBeVisible(fround(MAX_SHADOW_LENGTH_EXTRA_AIRBORNE_SCALE_FACTOR * this.m_robjExtent))) return // shadow can't be visible so no point in updating.
-
       // this unit is above ground, extend shadow volume to reach lowest point on the terrain plus extra bit to make
       // sure shadow goes under ground.
       const zoffset = fround(Math.abs(fround(pos.Z - TheTerrainRenderObject.getMinHeight())) + SHADOW_EXTRUSION_BUFFER)

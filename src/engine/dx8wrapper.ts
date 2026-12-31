@@ -124,9 +124,12 @@ export class RenderStateStruct {
     this.index_buffer = src.index_buffer
 
     for (let i = 0; i < MAX_TEXTURE_STAGES; ++i) {
-      src.Textures[i]?.Add_Ref()
-      this.Textures[i]?.Release_Ref()
-      this.Textures[i] = src.Textures[i]!
+      const texture = src.Textures[i]!
+      const old = this.Textures[i]!
+      if (texture === old) continue
+      texture?.Add_Ref()
+      old?.Release_Ref()
+      this.Textures[i] = texture
     }
 
     // Without lighting nobody asks for the lights: particles come here a thousand times in a picture.
@@ -162,6 +165,8 @@ const _RenderDeviceDescriptionTable: RenderDeviceDescClass[] = []
 
 const render_state = new RenderStateStruct()
 let render_state_changed = 0
+/** The environment that the lights of render_state come from, null if they come from elsewhere. */
+let light_environment: LightEnvironmentClass | null = null
 /** 0x12345678 is a value that no state has: whatever is set next goes to the graphics card. */
 const RenderStates = new Uint32Array(256).fill(0x12345678)
 const TextureStageStates = new Uint32Array(32 * MAX_TEXTURE_STAGES).fill(0x12345678)
@@ -322,6 +327,7 @@ export class DX8Wrapper {
   /** For whoever sets states without the wrapper: it knows none of them any more. */
   static Invalidate_Cached_Render_States(): void {
     render_state_changed = 0
+    light_environment = null
 
     RenderStates.fill(0x12345678)
     TextureStageStates.fill(0x12345678)
@@ -681,6 +687,7 @@ export class DX8Wrapper {
 
   /** The light is copied. null turns it off. */
   static Set_Light(index: number, light: D3DLIGHT8 | null): void {
+    light_environment = null
     if (light) render_state.Lights[index]!.set(light)
     render_state.LightEnable[index] = light !== null
     render_state_changed |= LIGHT0_CHANGED << index
@@ -697,6 +704,9 @@ export class DX8Wrapper {
       //buggy Radeon 9700 driver doesn't apply new ambient unless the material also changes.
       render_state_changed |= MATERIAL_CHANGED
     }
+
+    // Most objects have the same few lights: LightEnvironmentClass.Keep gives them one environment.
+    if (light_env === light_environment) return
 
     const light = light8
     for (let l = 0; l < light_count; ++l) {
@@ -736,7 +746,10 @@ export class DX8Wrapper {
       DX8Wrapper.Set_Light(l, light)
     }
     for (let l = light_count; l < 4; ++l) DX8Wrapper.Set_Light(l, null)
+    if (light_env.Is_Kept) light_environment = light_env
   }
+  /** What an environment holds may change from now on. */
+  static Forget_Light_Environment(): void { light_environment = null }
 
   // ---- matrices. Set_ and Get_Transform() take them as WW3D has them, for column vectors.
 
@@ -826,6 +839,10 @@ export class DX8Wrapper {
   static Set_DX8_Material(mat: D3DMATERIAL8): void { DX8Wrapper._Get_D3D_Device8().SetMaterial(mat) }
 
   static Set_DX8_Light(index: number, light: D3DLIGHT8 | null): void {
+    light_environment = null
+    DX8Wrapper.Send_Light(index, light)
+  }
+  private static Send_Light(index: number, light: D3DLIGHT8 | null): void {
     const device = DX8Wrapper._Get_D3D_Device8()
     if (light) {
       device.SetLight(index, light)
@@ -1019,7 +1036,7 @@ export class DX8Wrapper {
 
     if (changed & LIGHTS_CHANGED) {
       for (let index = 0; index < 4; ++index) {
-        if (changed & (LIGHT0_CHANGED << index)) DX8Wrapper.Set_DX8_Light(index, render_state.LightEnable[index] ? render_state.Lights[index]! : null)
+        if (changed & (LIGHT0_CHANGED << index)) DX8Wrapper.Send_Light(index, render_state.LightEnable[index] ? render_state.Lights[index]! : null)
       }
     }
 

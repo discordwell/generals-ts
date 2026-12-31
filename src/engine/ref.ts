@@ -2,7 +2,12 @@
 export interface Ref<T> {
   value: T
 }
-export const ref = <T>(value: T): Ref<T> => ({ value })
+export const ref = <T>(value: T): Ref<T> => (typeof value === 'number' ? new NumberRef(value) as Ref<unknown> as Ref<T> : { value })
+/** A class of its own: an object that once held something else than a number gets new memory from V8 for each fraction that is put into it. */
+class NumberRef implements Ref<number> {
+  value: number = 0
+  constructor(value: number) { this.value = value }
+}
 
 class RealRef implements Ref<number> {
   value: number = 0

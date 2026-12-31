@@ -1774,7 +1774,6 @@ export class ParticleSystem extends ParticleSystemInfo {
     // if this system is attached to a Drawable/Object, update the current transform
     // matrix so generated particles' are relative to the parent Drawable's
     // position and orientation
-    let transformSet = false
     let parentXfrm: Matrix3D | null = null
     let isShrouded = false
     /** Whether this one is shrouded is asked when it counts: most systems emit nothing more. */
@@ -1817,26 +1816,24 @@ export class ParticleSystem extends ParticleSystemInfo {
       }
     }
 
+    // Only new particles ask for the matrix, those of this system or, if it is a slave, those of its master. Most systems wait for their next burst or have had their last one.
+    const needsTransform = this.m_masterSystem !== null || (
+      !this.m_isDestroyed && !this.m_isStopped && this.m_burstDelayLeft === 0 && (this.m_isForever || this.m_systemLifetimeLeft > 0))
+
     if (parentXfrm) {
-      if (this.m_skipParentXfrm) {
+      if (needsTransform) {
         // this particle system is already in world space so no need to apply parent xform.
-        this.m_transform.set(this.m_localTransform)
-      } else {
+        if (this.m_skipParentXfrm) this.m_transform.set(this.m_localTransform)
         // if system has its own local transform, concatenate them
-        if (this.m_isLocalIdentity === false) this.m_transform.mul(parentXfrm, this.m_localTransform)
+        else if (this.m_isLocalIdentity === false) this.m_transform.mul(parentXfrm, this.m_localTransform)
         else this.m_transform.set(parentXfrm)
       }
 
       this.m_isIdentity = false
-      transformSet = true
-    }
-
-    if (transformSet === false) {
-      if (this.m_isLocalIdentity === false) {
-        this.m_transform.set(this.m_localTransform)
-        this.m_isIdentity = false
-      } else this.m_isIdentity = true
-    }
+    } else if (this.m_isLocalIdentity === false) {
+      if (needsTransform) this.m_transform.set(this.m_localTransform)
+      this.m_isIdentity = false
+    } else this.m_isIdentity = true
 
     // if we are controlled by a particle, its position is local origin
     if (this.m_controlParticle) {
@@ -2130,7 +2127,9 @@ export class ParticleSystem extends ParticleSystemInfo {
     // base class info
     super.xfer(xfer)
 
+    const numberBefore = this.m_systemID
     xfer.xferUser_Ref(refTo(this, 'm_systemID'), XferType.Enum)
+    if (this.m_systemID !== numberBefore) G.TheParticleSystemManager!.friend_changeSystemID(this, numberBefore)
     xfer.xferDrawableID(refTo(this, 'm_attachedToDrawableID'))
     xfer.xferObjectID(refTo(this, 'm_attachedToObjectID'))
     xfer.xferBool(refTo(this, 'm_isLocalIdentity'))
@@ -2258,6 +2257,8 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   m_uniqueSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   /** A std::list. While update walks it, new systems come at its end, and only the one at hand is taken out. */
   m_allParticleSystemList: ParticleSystem[] = []
+  /** The same by their numbers: vehicles look for their dust and smoke in each picture. */
+  private readonly m_systemsByID = new Map<ParticleSystemID, ParticleSystem>()
   m_particleCount: number = 0
   /** this does not need to be xfered, since it is evaluated every frame */
   m_fieldParticleCount: number = 0
@@ -2344,9 +2345,12 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   findParticleSystem(id: ParticleSystemID): ParticleSystem | null {
     if (id === ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID) return null // my, that was easy
 
-    for (const system of this.m_allParticleSystemList) if (system.getSystemID() === id) return system
-
-    return null
+    return this.m_systemsByID.get(id) ?? null
+  }
+  /** A saved system gets its number back. */
+  friend_changeSystemID(system: ParticleSystem, before: ParticleSystemID): void {
+    if (this.m_systemsByID.get(before) === system) this.m_systemsByID.delete(before)
+    this.m_systemsByID.set(system.getSystemID(), system)
   }
 
   /** destroy the particle system with the given id (if it still exists) */
@@ -2442,6 +2446,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   /** Add a particle system to the master particle system list. */
   friend_addParticleSystem(particleSystemToAdd: ParticleSystem): void {
     this.m_allParticleSystemList.push(particleSystemToAdd)
+    this.m_systemsByID.set(particleSystemToAdd.getSystemID(), particleSystemToAdd)
     ++this.m_particleSystemCount
   }
 
@@ -2450,6 +2455,8 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     const it = this.m_allParticleSystemList.indexOf(particleSystemToRemove)
     if (it !== -1) {
       this.m_allParticleSystemList.splice(it, 1)
+      const id = particleSystemToRemove.getSystemID()
+      if (this.m_systemsByID.get(id) === particleSystemToRemove) this.m_systemsByID.delete(id)
       --this.m_particleSystemCount
     }
   }

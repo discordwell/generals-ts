@@ -6,11 +6,14 @@
 //   --armies 100      puts so many units of each player into the middle of the map before that, 100 frames before the first picture. They attack each other
 //   --at X,Y          the camera stays here, or with --at middle in the middle of the map
 //   --between         draws sixty pictures a second, so every second one comes between two frames of the logic
+//   --counters A,B    lets perf count only while the client has its turn: perf stat -D -1 --control fifo:A,B -e instructions:u,cycles:u node tools/drawing.ts ... The milliseconds of a busy machine
+//                     say little, the instructions are the same everywhere
 //   --profile FOLDER  also says which functions take the most time and which make the most garbage, and writes drawing.cpuprofile and drawing.heapprofile there, for Chrome's developer tools
+// --whole draws the battle from its first frame up to that of --from and says when programs and textures are made and pictures sent. What comes in the middle of a battle holds a picture up.
 // --sums both plays the battle twice, drawn from its first frame and not drawn, and says whether the checksum of the logic was the same in each frame. --sums drawn and --sums undrawn write one of the two lists.
 
 import { execFile } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, openSync, readSync, writeFileSync, writeSync } from 'node:fs'
 import { Session, type HeapProfiler, type Profiler } from 'node:inspector/promises'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
@@ -24,7 +27,7 @@ import { nodeFolder } from '../judge/disk.ts'
 import { IdleCard, idleFonts, type PictureCounts } from './idlecard.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { map: { type: 'string' }, slots: { type: 'string', default: 'CE,0,2,0,-1:CE,1,3,1,-1' }, seed: { type: 'string', default: '1' },
-  cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' },
+  cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' }, counters: { type: 'string' }, whole: { type: 'boolean', default: false },
   from: { type: 'string', default: '3000' }, pictures: { type: 'string', default: '300' }, size: { type: 'string', default: '1920x1080' }, sums: { type: 'string' } } })
 const [folder] = positionals
 if (!folder || !values.map) throw new Error('usage: node tools/drawing.ts FOLDER --map NAME [--from 3000] [--pictures 300]')
@@ -64,12 +67,15 @@ const logic = G.TheGameLogic!
 let isDrawing = false
 /** Milliseconds of the processor in each round, so that others who use this machine do not count: the client's whole turn (what moves on the screen, the picture, the windows), the picture in it, and the logic. */
 const times = { turn: [] as number[], picture: [] as number[], logic: [] as number[] }
+let tellPerf: ((order: 'enable' | 'disable') => void) | null = null
 function measure<K extends string>(object: Record<K, () => void>, name: K, list: number[], isWanted = (): boolean => true): void {
   const run = object[name]
   object[name] = function () {
     if (!isWanted()) return
+    if (list === times.turn) tellPerf?.('enable')
     const begun = process.threadCpuUsage()
     run.call(this)
+    if (list === times.turn) tellPerf?.('disable')
     const { user, system } = process.threadCpuUsage(begun)
     list.push((user + system) / 1000)
   }
@@ -161,11 +167,24 @@ function battle(isDrawn: boolean, sums: number[] | null): void {
   startSkirmish({ map: values.map!, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: 30 })
   const from = Number(values.from)
   const last = from + Number(values.pictures)
-  isDrawing = isDrawn && sums !== null
+  isDrawing = values.whole || (isDrawn && sums !== null)
   while (logic.getFrame() < (sums ? last : from)) {
+    if (values.whole && logic.isInGame() && logic.getFrame() % 30 === 0) look()
     round()
     sums?.push(logic.getCRC(1) >>> 0)
   }
+}
+
+/** In which pictures something was made that should be there before the battle begins. */
+function describeMakings(): string {
+  const names = ['newPrograms', 'newTextures', 'uploads', 'uploadKilobytes'] as const
+  const line = (label: string, counts: readonly string[]): string => `  ${label.padEnd(20)}${counts.map(count => count.padStart(17)).join('')}`
+  const lines = [line('pictures', names)]
+  for (let from = 0, to = 1; from < card.pictures.length; from = to, to = to < 1000 ? to * 10 : to + 1000) {
+    const part = card.pictures.slice(from, to)
+    lines.push(line(`${from + 1} to ${from + part.length}`, names.map(name => part.reduce((sum, counts) => sum + counts[name], 0).toFixed(0))))
+  }
+  return lines.join('\n')
 }
 
 const nameOf = ({ functionName, url, lineNumber }: { functionName: string; url: string; lineNumber: number }): string => `${functionName || '(anonymous)'} ${url.split('/').pop()}:${lineNumber + 1}`
@@ -211,6 +230,10 @@ if (values.sums) {
   const sums: number[] = []
   battle(values.sums === 'drawn', sums)
   writeFileSync(1, sums.join('\n'))
+} else if (values.whole) {
+  isDrawing = true
+  battle(true, null)
+  console.log(describeMakings())
 } else {
   battle(true, null)
   if (Number(values.armies) > 0) {
@@ -231,6 +254,16 @@ if (values.sums) {
     }
   }
   draw(60) // The first pictures load textures and make shaders.
+  if (values.counters) {
+    const [control, answer] = values.counters.split(',') as [string, string]
+    const [to, from] = [openSync(control, 'w'), openSync(answer, 'r')]
+    tellPerf = order => {
+      writeSync(to, `${order}\n`)
+      readSync(from, new Uint8Array(16))
+    }
+    draw(pictures)
+    process.exit()
+  }
   draw(pictures)
   const say = (list: number[], digits: number): string => {
     const sorted = list.toSorted((a, b) => a - b)

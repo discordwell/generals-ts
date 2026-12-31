@@ -18,7 +18,9 @@
 
 // Translated to TypeScript and changed: lightenvironment.h and lightenvironment.cpp.
 
-import { HSV_To_RGB, type LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, RGB_To_HSV, Vector3, WWMATH_EPSILON, WWMath, ref } from './all.ts'
+import {
+  DX8Wrapper, HSV_To_RGB, type LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, RGB_To_HSV, Vector3, WWMATH_EPSILON, WWMath, ref,
+} from './all.ts'
 
 const fround = Math.fround
 const DIFFUSE_TO_AMBIENT_FRACTION = 1
@@ -128,27 +130,13 @@ export class LightEnvironmentClass_InputLightStruct {
   Contribution(): number { return this.Diffuse.Length2() }
 }
 
-export class LightEnvironmentClass_OutputLightStruct {
-  /** direction to the light, as the camera sees it. */
-  readonly Direction = new Vector3()
-  /** diffuse color * attenuation */
-  readonly Diffuse = new Vector3()
-
-  set(that: LightEnvironmentClass_OutputLightStruct): this {
-    this.Direction.set(that.Direction)
-    this.Diffuse.set(that.Diffuse)
-    return this
-  }
-  Init(input: LightEnvironmentClass_InputLightStruct, camera_tm: Matrix3D): void {
-    this.Diffuse.set(input.Diffuse)
-    Matrix3D.Inverse_Rotate_Vector(camera_tm, input.Direction, this.Direction)
-    // Guard against a direction that is invalid
-    if (this.Direction.Length2() === 0) this.Direction.X = 1
-  }
-}
-
 let new_light = new LightEnvironmentClass_InputLightStruct()
 const average_light = new LightEnvironmentClass_InputLightStruct()
+
+/** The copies of LightEnvironmentClass.Keep, and which picture they are of. */
+const kept: LightEnvironmentClass[] = []
+let kept_count = 0
+let picture = 0
 
 /** The four most important lights for one object, and the ambient light that all others are added to. */
 export class LightEnvironmentClass {
@@ -161,7 +149,6 @@ export class LightEnvironmentClass {
   protected readonly InputLights = Array.from({ length: MAX_LIGHTS }, () => new LightEnvironmentClass_InputLightStruct())
   /** scene ambient + lights' ambients */
   protected readonly OutputAmbient = new Vector3()
-  protected readonly OutputLights = Array.from({ length: MAX_LIGHTS }, () => new LightEnvironmentClass_OutputLightStruct())
   /** Used to store the calculated fill light */
   protected readonly FillLight = new LightEnvironmentClass_InputLightStruct()
   /** Used to determine how strong the fill light should be */
@@ -173,7 +160,6 @@ export class LightEnvironmentClass {
     this.OutputAmbient.set(that.OutputAmbient)
     for (let i = 0; i < that.LightCount; i++) {
       this.InputLights[i]!.set(that.InputLights[i]!)
-      this.OutputLights[i]!.set(that.OutputLights[i]!)
     }
     this.FillLight.set(that.FillLight)
     this.FillIntensity = that.FillIntensity
@@ -181,7 +167,43 @@ export class LightEnvironmentClass {
   }
   destroy(): void {}
 
+  /**
+   * A copy for whoever is drawn later in this picture. Who has the same lights gets the same copy, and nobody changes it: so the C++'s copy for each mesh becomes one for many objects, and the lights go to
+   * the graphics card once for all of them.
+   */
+  Keep(): LightEnvironmentClass {
+    if (this.Kept !== null && this.KeptIn === picture) return this.Kept
+    let i = 0
+    while (i < kept_count && !kept[i]!.Lights_Like(this)) i++
+    if (i === kept_count) {
+      const copy = (kept[kept_count++] ??= new LightEnvironmentClass()).set(this)
+      copy.Is_Kept = true
+    }
+    this.KeptIn = picture
+    return (this.Kept = kept[i]!)
+  }
+  /** It is such a copy. */
+  Is_Kept = false
+  private Kept: LightEnvironmentClass | null = null
+  private KeptIn = -1
+  /** Before each picture: the copies are free again. */
+  static Begin_Picture(): void {
+    picture++
+    kept_count = 0
+    DX8Wrapper.Forget_Light_Environment()
+  }
+  /** Whether DX8Wrapper.Set_Light_Environment does the same with both. */
+  private Lights_Like(that: LightEnvironmentClass): boolean {
+    if (this.LightCount !== that.LightCount || !this.OutputAmbient.equals(that.OutputAmbient)) return false
+    for (let i = 0; i < this.LightCount; i++) {
+      const a = this.InputLights[i]!, b = that.InputLights[i]!
+      if (a.m_point || b.m_point || !a.Diffuse.equals(b.Diffuse) || !a.Direction.equals(b.Direction)) return false
+    }
+    return true
+  }
+
   Reset(object_center: Vector3, ambient: Vector3): void {
+    this.Kept = null
     this.LightCount = 0
     this.ObjectCenter.set(object_center)
     this.OutputAmbient.set(ambient)
@@ -209,9 +231,9 @@ export class LightEnvironmentClass {
     InputLights[light_index] = new_light
     new_light = free
   }
-  Pre_Render_Update(camera_tm: Matrix3D): void {
+  /** The C++ also turns the lights as the camera sees them, for whoever compares two environments. Nobody does. */
+  Pre_Render_Update(): void {
     this.Calculate_Fill_Light()
-    for (let i = 0; i < this.LightCount; i++) this.OutputLights[i]!.Init(this.InputLights[i]!, camera_tm)
     // Clamp ambient.
     const { OutputAmbient } = this
     OutputAmbient.Set(WWMath.Clamp(OutputAmbient.X, 0, 1), WWMath.Clamp(OutputAmbient.Y, 0, 1), WWMath.Clamp(OutputAmbient.Z, 0, 1))
@@ -266,15 +288,6 @@ export class LightEnvironmentClass {
   getPointAmbient(i: number): Vector3 { return this.InputLights[i]!.m_ambient }
   getPointCenter(i: number): Vector3 { return this.InputLights[i]!.m_center }
 
-  equals(that: LightEnvironmentClass): boolean {
-    if (this.LightCount !== that.LightCount || !this.ObjectCenter.equals(that.ObjectCenter) || !this.OutputAmbient.equals(that.OutputAmbient)) return false
-    for (let i = 0; i < this.LightCount; ++i) {
-      const a = this.OutputLights[i]!
-      const b = that.OutputLights[i]!
-      if (!a.Diffuse.equals(b.Diffuse) || !a.Direction.equals(b.Direction)) return false
-    }
-    return true
-  }
 }
 
 function isAlmostBlack(color: Vector3): boolean {

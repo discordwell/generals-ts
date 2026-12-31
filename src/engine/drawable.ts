@@ -83,6 +83,8 @@ const BOMB_ICON_EXTRA_OFFSET = 5
 /** higher numbers add smaller angles, make it more "smooth" */
 const WHEEL_SMOOTHNESS = 10
 
+/** Which kinds of objects have a StickyBombUpdate. */
+const stickyBombs = new WeakMap<ThingTemplate, boolean>()
 const key_StickyBombUpdate = new StaticNameKey('StickyBombUpdate')
 
 const DAMAGED_STATES = MAKE_MODELCONDITION_MASK(MODELCONDITION_DAMAGED, MODELCONDITION_REALLY_DAMAGED, MODELCONDITION_RUBBLE)
@@ -2285,13 +2287,14 @@ export class Drawable extends Thing implements Snapshot {
    */
   drawIconUI(): void {
     if (G.TheGameLogic!.getDrawIconUI() && G.TheScriptEngine!.getFade() === ScriptEngine_TFade.FADE_NONE) {
-      let healthBarRegion: IRegion2D | null = null
-      if (computeHealthRegion(this, healthBarRegionStorage)) healthBarRegion = healthBarRegionStorage // both data and a PointerAsFlag for logic in the methods below
-
       const obj = this.getObject()
 
       // we only draw icons drawables with objects, so one bail here
       if (!obj) return
+      if (!this.hasIconUI(obj)) return
+
+      let healthBarRegion: IRegion2D | null = null
+      if (computeHealthRegion(this, healthBarRegionStorage)) healthBarRegion = healthBarRegionStorage // both data and a PointerAsFlag for logic in the methods below
 
       // Icons that can be drawn on dead things
       this.drawHealthBar(healthBarRegion)
@@ -2319,6 +2322,21 @@ export class Drawable extends Thing implements Snapshot {
       // Moved this to last so that it shows up over contained and ammo icons.
       this.drawVeterancy(healthBarRegion)
     }
+  }
+
+  /** Whether any of the functions that drawIconUI calls has something to draw or to take away. Of hundreds of objects few have, and the others need no place for it on the screen. */
+  private hasIconUI(obj: Object): boolean {
+    if (this.m_iconInfo !== null || this.m_captionDisplayString !== null || this.m_constructDisplayString !== null) return true
+    if (this.isSelected() || (G.TheInGameUI && G.TheInGameUI.getMousedOverDrawableID() === this.getID())) return true
+    if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || obj.isDisabled()) return true
+    if (obj.getExperienceTracker() !== null && Drawable.s_veterancyImage[obj.getVeterancyLevel()]) return true
+    if (obj.testWeaponSetFlag(WeaponSetType.WEAPONSET_CARBOMB) || obj.testWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_ENTHUSIASTIC)) return true
+    const body = obj.getBodyModule()!
+    if (body.getHealth() !== body.getMaxHealth() && (G.TheGameLogic!.getFrame() - body.getLastHealingTimestamp()) >>> 0 <= HEALING_ICON_DISPLAY_TIME) return true
+    const template = obj.getTemplate()!
+    let isBomb = stickyBombs.get(template)
+    if (isBomb === undefined) stickyBombs.set(template, (isBomb = obj.findUpdateModule(key_StickyBombUpdate.key()) !== null))
+    return isBomb
   }
 
   /** lazily allocates, if necessary */

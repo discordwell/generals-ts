@@ -195,7 +195,7 @@ export class SimpleSceneClass extends SceneClass {
       lenv ??= new LightEnvironmentClass()
       lenv.Reset(black, this.AmbientLight)
       for (const light of this.LightList) lenv.Add_Light(light)
-      lenv.Pre_Render_Update(rinfo.Camera.Get_Transform())
+      lenv.Pre_Render_Update()
       rinfo.light_environment = lenv
     }
 

@@ -62,6 +62,9 @@ const zero = new Vector3(0, 0, 0)
 // of functions that are called for each object of a frame
 const sphere_vector = new Vector3()
 const sph = new SphereClass()
+/** Of gatherLights: the dynamic lights that are on, and center and radius of each. */
+const shiningLights: W3DDynamicLight[] = []
+let lightSpheres = new Float32Array(4 * 32)
 const sumTint = new Vector3()
 const temp = new Vector3()
 const restore = new Vector3()
@@ -294,6 +297,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
   renderSpecificDrawables(rinfo: RenderInfoClass, numDrawables: number, theDrawables: readonly Drawable[]): void {
     const lockDirtyStuff = new StDrawableDirtyStuffLocker()
     const localPlayerIndex = getLocalPlayerIndex()
+    this.gatherLights()
     const it = new RefRenderObjListIterator(this.RenderList)
     for (it.First(); !it.Is_Done(); ) {
       const robj = it.Peek_Obj()
@@ -308,6 +312,25 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       }
     }
     lockDirtyStuff.destroy()
+  }
+
+  /** Before objects are drawn: which dynamic lights are on, and how far they reach. Hundreds of objects ask each of them. */
+  private gatherLights(): void {
+    shiningLights.length = 0
+    for (const pDyna of this.m_dynamicLightList) {
+      if (!pDyna.isEnabled()) continue
+      const at = 4 * (shiningLights.push(pDyna) - 1)
+      if (at === lightSpheres.length) {
+        const more = new Float32Array(2 * at)
+        more.set(lightSpheres)
+        lightSpheres = more
+      }
+      const { Center, Radius } = pDyna.Get_Bounding_Sphere()
+      lightSpheres[at] = Center.X
+      lightSpheres[at + 1] = Center.Y
+      lightSpheres[at + 2] = Center.Z
+      lightSpheres[at + 3] = pDyna.Get_Type() === LightClass_LightType.POINT ? Radius : Infinity
+    }
   }
 
   protected renderOneObject(rinfo: RenderInfoClass, robj: RenderObjClass, localPlayerIndex: number): void {
@@ -401,14 +424,16 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       if (pLight.Get_Type() !== LightClass_LightType.POINT || Spheres_Intersect(sph, pLight.Get_Bounding_Sphere())) lightEnv.Add_Light(pLight)
     }
     if (draw && draw.getReceivesDynamicLights()) {
-      for (const pDyna of this.m_dynamicLightList) {
-        if (!pDyna.isEnabled()) continue
-        if (pDyna.Get_Type() === LightClass_LightType.POINT && !Spheres_Intersect(sph, pDyna.Get_Bounding_Sphere())) continue
-        lightEnv.Add_Light(pDyna)
+      const { X, Y, Z } = sph.Center
+      for (let i = 0, at = 0; i < shiningLights.length; i++, at += 4) {
+        // Spheres_Intersect
+        const dx = fround(X - lightSpheres[at]!), dy = fround(Y - lightSpheres[at + 1]!), dz = fround(Z - lightSpheres[at + 2]!)
+        const sum = fround(sph.Radius + lightSpheres[at + 3]!)
+        if (fround(fround(fround(dx * dx) + fround(dy * dy)) + fround(dz * dz)) < fround(sum * sum)) lightEnv.Add_Light(shiningLights[i]!)
       }
     }
 
-    lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform())
+    lightEnv.Pre_Render_Update()
     rinfo.light_environment = lightEnv
 
     if (drawInfo && this.m_customPassMode === SCENE_PASS_ALPHA_MASK) {
@@ -485,8 +510,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       this.m_foggedLightEnv.Add_Light(this.m_scratchLight)
     }
 
-    this.m_defaultLightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform())
-    this.m_foggedLightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform())
+    this.m_defaultLightEnv.Pre_Render_Update()
+    this.m_foggedLightEnv.Pre_Render_Update()
   }
 
   override Render(rinfo: RenderInfoClass): void {
@@ -600,6 +625,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     }
     if (this.m_drawTerrainOnly) return
 
+    this.gatherLights()
     for (it.First(this.RenderList); !it.Is_Done(); ) {
       const robj = it.Peek_Obj()
       it.Next() // advance to next object in case this one gets deleted during renderOneObject().
@@ -626,6 +652,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     // Assume no player colors are visible and all stencil bits are free for use by shadows.
     TheW3DShadowManager.setStencilShadowMask(0)
     const localPlayerIndex = getLocalPlayerIndex()
+    this.gatherLights()
 
     if (this.m_numPotentialOccludees && this.m_numPotentialOccluders) {
       // Sort all possibly occluded objects by player, to reduce the number of state changes.
@@ -715,6 +742,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
   protected flushTranslucentObjects(rinfo: RenderInfoClass): void {
     if (this.m_translucentObjectsCount) {
       const localPlayerIndex = getLocalPlayerIndex()
+      this.gatherLights()
       for (let i = 0; i < this.m_translucentObjectsCount; i++) {
         const robj = this.m_translucentObjectsBuffer[i]!
         rinfo.alphaOverride = drawableInfoOf(robj)!.m_drawable!.getEffectiveOpacity()

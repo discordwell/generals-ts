@@ -24,7 +24,7 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Mesh, type W3dMesh } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
-  CollisionMath, CollisionMath_OverlapType, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass,
+  CollisionMath, CollisionMath_OverlapType, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, type LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass,
   PrimitivePrototypeClass, PrototypeLoaderClass, RayCollisionTestClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, RenderObjClass, RenderObjClass_CLASSID_MESH,
   ShaderClass_AlphaTestType, ShaderClass_DstBlendFuncType, ShaderClass_SrcBlendFuncType, Vector3, WW3D, WW3DAssetManager, type AABoxClass, type IndexBufferClass,
   type MaterialInfoClass, type PrototypeClass, type RenderInfoClass, type SphereClass,
@@ -46,7 +46,6 @@ export class MeshClass extends RenderObjClass {
   protected declare Model: MeshModelClass
   /** cached light environment for this mesh, or null. The mesh has its own copy, since the caller changes its for the next object. */
   protected LightEnvironment: LightEnvironmentClass | null = null
-  protected m_localLightEnv: LightEnvironmentClass | null = null
   /** added for 'Generals' to allow variable alpha on meshes. */
   protected m_alphaOverride = 1
   /** added for 'Generals' to allow variable emissive on additional passes. */
@@ -233,7 +232,7 @@ export class MeshClass extends RenderObjClass {
   }
 
   Set_Lighting_Environment(light_env: LightEnvironmentClass | null): void {
-    this.LightEnvironment = light_env && (this.m_localLightEnv ??= new LightEnvironmentClass()).set(light_env)
+    this.LightEnvironment = light_env && light_env.Keep()
   }
   Get_Lighting_Environment(): LightEnvironmentClass | null { return this.LightEnvironment }
   Get_Alpha_Override(): number { return this.m_alphaOverride }

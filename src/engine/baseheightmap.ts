@@ -1641,10 +1641,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
         f[vb] = verts[3 * i]!
         f[vb + 1] = verts[3 * i + 1]!
         f[vb + 2] = verts[3 * i + 2]!
-        f.fill(0, vb + 3, vb + 6) // filling these to keep AGP write buffer happy.
+        f[vb + 3] = f[vb + 4] = f[vb + 5] = 0 // filling these to keep AGP write buffer happy.
         u[vb + 6] = 0
         f[vb + 7] = t[i]!
-        f.fill(0, vb + 8, vb + 11)
+        f[vb + 8] = f[vb + 9] = f[vb + 10] = 0
         vb += 11
       }
       const corners = shoreFlips[tile] ? shoreFlipped : shoreNotFlipped

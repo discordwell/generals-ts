@@ -22,8 +22,8 @@
 
 import {
   type CameraClass, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DFILL_POINT, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DVIEWPORT8, D3D_OK, DX8TextureManagerClass,
-  DX8Wrapper, Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
-  type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, TextureLoader, TheDX8MeshRenderer, Vector3, WW3DAssetManager, WW3DErrorType, ref,
+  DX8Wrapper, Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, LightEnvironmentClass, type Ref, type RenderDeviceDescClass, RenderInfoClass,
+  type RenderObjClass, type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, TextureLoader, TheDX8MeshRenderer, Vector3, WW3DAssetManager, WW3DErrorType, ref,
 } from './all.ts'
 
 const { WW3D_ERROR_OK, WW3D_ERROR_GENERIC, WW3D_ERROR_INITIALIZATION_FAILED } = WW3DErrorType
@@ -112,6 +112,7 @@ export class WW3D {
     }
 
     TextureLoader.Update(network_callback)
+    LightEnvironmentClass.Begin_Picture()
     DynamicVBAccessClass._Reset(true)
     DynamicIBAccessClass._Reset(true)
     Debug_Statistics.Begin_Statistics()

@@ -1234,7 +1234,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   private choose(): void {
     const { rs, tss, key, shader, pixel, gl } = this
     const { fvf, vertex } = shader
-    key.fill(0)
+    for (let i = 0; i < key.length; i++) key[i] = 0
     const rhw = !vertex && (fvf & D3DFVF_POSITION_MASK) === D3DFVF_XYZRHW
     if (rhw !== this.rhwNow) {
       this.rhwNow = rhw

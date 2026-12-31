@@ -107,7 +107,7 @@ export class W3DWaypointBuffer {
     // Create a default light environment with no lights and only full ambient.
     // @todo: Fix later by copying default scene light environement from W3DScene.cpp.
     this.lightEnv.Reset(zero, white)
-    this.lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform())
+    this.lightEnv.Pre_Render_Update()
     const localRinfo = new RenderInfoClass(rinfo.Camera)
     localRinfo.light_environment = this.lightEnv
 
