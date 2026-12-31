@@ -35,6 +35,9 @@ The page's own thread (`page/main.ts`) shows the picture, plays the sound and he
 With more than 30 pictures a second, `FramePacer` (`framepacer.ts`) puts pictures between two frames of the logic. The logic does not notice.
 What else a player of today expects beside the original, such as a higher camera on wide screens and a few more keys, is in `comfort.ts`. It is off until the page's settings switch it on, so every comparison sees the original.
 
+The original reads the models of a kind of object when the first one is made, and the picture stands still for that long. Here `readahead.ts` reads them in the loading screen and in the time that is left between two frames.
+Which frames take long all the same, and why, say `node judge/port.ts ... --speed 1000 --slow 16` for the logic and `node tools/drawing.ts ... --whole --slow 16` for a round with its picture.
+
 The logic never asks the client, the clock or `Math.random` for anything that changes the game. That is why a recording needs only the orders of the players, and why the port can be compared with the original frame by frame.
 
 ## What an object is
