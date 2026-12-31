@@ -647,6 +647,36 @@ test('more than thirty-two play in a room that its host has made larger, and eac
   assert.deepEqual(table.robots.flatMap(({ events }, i) => events.some(event => event.includes('only he')) ? [i] : []), [2, 38])
 })
 
+test('a machine that hears late and out of order what came while it was busy does not take its line for one that loses packets', () => {
+  const table = new Table(2)
+  const { world, relay } = table
+  let heard: (() => void)[] = [], free: (() => void)[] = []
+  const connect = line(world, relay, { roundTrip: 60, loss: 0, sockets: 3 })
+  const client = new Client({
+    connect: events => connect({ ...events, packet: bytes => void heard.push(() => events.packet(bytes)) }),
+    code: table.room().code, token: world.bytes(16), name: 'busy', now: () => world.now, whenFree: then => void free.push(then),
+  })
+  const round = (): void => {
+    client.step()
+    const [last, ...others] = heard.splice(0).reverse()
+    last?.()
+    client.step()
+    world.at(world.now + 100, () => {
+      client.step()
+      for (const hear of [...others, ...heard.splice(0)]) hear()
+      for (const then of free.splice(0)) then()
+      world.at(world.now + 20, round)
+    })
+  }
+  round()
+  table.robots.push(new Robot(world, client))
+  table.wait(3)
+  table.start()
+  table.wait(30)
+  assert.ok(client.progress.ran > 500)
+  assert.equal(client['losses'].length, 0)
+})
+
 test('those who watch come later than the players, and cannot speak to them', () => {
   const table = new Table(2)
   table.robots[0]!.client.tell({ kind: 'watch', seconds: 10 })

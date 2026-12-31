@@ -95,7 +95,7 @@ export class Pace {
    * packet has brought, or 0 when it has brought nothing new. Says whether it came so long after a later one that it must have been lost on its way.
    */
   heard(now: number, cameAt: number, closed: number, stamp: number, early: number, speed: number, first: number): boolean {
-    if (closed < this.closed) return now - stamp + early - this.quickest.value > LOST
+    if (closed < this.closed) return cameAt - stamp + early - this.quickest.value > LOST
     this.quickest.add(now - stamp + early, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return false

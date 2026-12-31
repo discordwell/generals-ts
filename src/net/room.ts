@@ -12,6 +12,7 @@ const PERIOD = 1000 / FRAMES_PER_SECOND
 const PACKETS_AT_ONCE = 32
 /** So many frames go together to those who watch: a moment later is no matter to them. */
 const WATCHES = 10
+const WATCHES_BADLY = 3
 /** Milliseconds after which something is answered when nothing else goes there. */
 const ANSWERS = 100
 /** The relay's clock is not even to the millisecond. */
@@ -542,12 +543,14 @@ export class RelayRoom {
     const { letters, frames, seat, sentFrames } = member
     if (letters.isNew()) return true
     const waited = now - member.sentAt + EARLY
-    const together = seat.place >= SLOTS ? WATCHES : this.together
+    // What was lost comes with the next packet, so over a line that loses them that one has to be soon.
+    const isLosing = this.isSmall ? letters.more > 1 : letters.more > 0
+    const together = seat.place >= SLOTS ? (isLosing ? WATCHES_BADLY : WATCHES) : isLosing ? 1 : this.together
     const shown = this.shownTo(member)
     if (shown && frames?.isNew(shown.end)) {
       if (shown.frames - sentFrames >= together || waited >= (together + 1) * PERIOD || this.hasAnswer(member)) return true
     }
-    if (letters.isUnsure(repeats) || frames?.isUnsure(repeats)) return waited >= 2 * PERIOD
+    if (letters.isUnsure(repeats) || frames?.isUnsure(repeats)) return waited >= (together + 1) * PERIOD
     return (member.ping !== null || member.owesConfirm) && waited >= ANSWERS
   }
   /** An order of his is in a frame that he has not been sent. */

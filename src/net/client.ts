@@ -357,7 +357,8 @@ export class Client implements Line {
     if (this.line!.repeats !== 2) return
     if (!this.stream.hasGap && !this.down.hasGap) this.gapSince = Infinity
     else if (this.gapSince === Infinity) this.gapSince = now
-    if (now - this.gapSince < OVERTAKEN || now - this.toldGapAt < this.roundTrip + OVERTAKEN * 2) return
+    // What is missing may be here already, and this thread was too busy to hear it.
+    if (this.isBusy || now - this.gapSince < OVERTAKEN || now - this.toldGapAt < this.roundTrip + OVERTAKEN * 2) return
     this.losses.push(now)
     this.toldGapAt = now
     this.flush(now, true)

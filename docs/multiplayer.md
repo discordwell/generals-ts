@@ -35,7 +35,7 @@ stream of a game is the room as it was at the start: whoever has the stream need
 
 The packets go over three WebSockets side by side (`src/net/abreast.ts`). Over a single one a lost packet holds up all that come behind it until it has come again, and with 1 of 100 lost the game would stand still or every order come
 later by the way there and back. With three, each packet goes over the next one, so the loss holds up one of them. When a player's side sees a packet come behind a later one it says that its line loses packets: what is missing goes again at
-once, and for the next minute each packet carries again what the one before it brought, or the two before it when many are lost. So the others have it already. Where few play that costs nothing, and each packet carries the one before it from
+once, and for the next minute each frame has a packet of its own, which carries again what the one before it brought, or the two before it when many are lost. So the others have it already. Where few play that costs nothing, and each packet carries the one before it from
 the beginning. A player's own orders always go twice. That is nearly as good as packets that may be lost (WebRTC, WebTransport) and needs nothing but a web server. `node tools/loss.ts` measures the ways against each other, on lines that the
 kernel of a Linux machine makes bad.
 Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 packets lost, when each packet still carried the two before it: from an order to its frame 109 ms in the middle and 143 in 99 of 100 cases, over a single WebSocket
@@ -87,11 +87,11 @@ publish for their tests gave 73 orders a minute in the middle, the quickest 200,
 
 | Players | Orders a minute, each | Up and down for a player, KB a second | The relay up, Mbit a second | and without the player who has it at home | The relay down | From an order to its frame, ms |
 |---|---|---|---|---|---|---|
-| 2 | 188 | 1.8, 2.0 | 0.03 | 0.02 | 0.03 | 111 |
-| 8 | 194 | 1.7, 2.0 | 0.13 | 0.11 | 0.11 | 121 |
-| 16 | 196 | 1.7, 2.1 | 0.27 | 0.25 | 0.22 | 117 |
-| 32 | 197 | 1.7, 2.3 | 0.60 | 0.58 | 0.44 | 115 |
-| 64 | 196 | 1.7, 2.7 | 1.40 | 1.38 | 0.88 | 107 |
+| 2 | 197 | 1.7, 2.0 | 0.03 | 0.02 | 0.03 | 111 |
+| 8 | 201 | 1.7, 2.0 | 0.13 | 0.11 | 0.11 | 121 |
+| 16 | 200 | 1.7, 2.1 | 0.27 | 0.25 | 0.22 | 117 |
+| 32 | 199 | 1.7, 2.3 | 0.59 | 0.57 | 0.44 | 114 |
+| 64 | 199 | 1.7, 2.8 | 1.41 | 1.39 | 0.88 | 107 |
 
 <!-- judge/netcost.ts to here -->
 
@@ -100,11 +100,14 @@ What keeps it small, for a host at home of 64, who would send 6.2 Mbit a second 
 | Without it | Mbit a second | What it costs |
 |---|---|---|
 | Orders are packed by what came before: 4 bytes for one and not 13 | 2.4 in place of 1.4 | 0.3 percent of a processor's time for each |
-| Bytes go again only over lines that lose packets | 2.3 | the first loss of a minute holds up the pictures for the way there and back. When all lines lose 1 of 100 it is 1.9 |
+| Bytes go again only over lines that lose packets | 2.3 | the first loss of a minute holds up the pictures for the way there and back. A line that loses gets each frame at once and twice, so with 1 of 100 lost on all lines it would be 2.9 |
 | In a room of more than eight two frames go in one packet, but one with an order of the reader's own goes at once | 2.0 | the orders of others come 17 ms later in the middle, his own do not |
 | After the first time only what has changed in the room is told | 1.5 | nothing |
 
 With three frames in a packet it would be 1.2, and all orders 11 ms later. As people really played, with 73 orders a minute, it is 1.0.
+
+Over real connections, 64 invented players in four programs and the relay on one Linux machine, with 40 ms there and back between them, the kernel counted 2.3 KB a second down for each, within 5 of 100 of what is reckoned, and 63 ms from an order
+to its frame, 84 in 99 of 100 cases. The relay had 7 of 100 of one processor to do.
 
 So a home line that carries 5 Mbit a second upwards, which was too thin from 50 players on, is enough for 64, and so is one of 2.1, half of it more than is needed kept for losses and for what else goes over it. One of 1 Mbit carries 35.
 The page tells the relay how quickly it came from there itself (its largest file has a megabyte and more), and the most of what those from outside have said is what the host's line carries. When that is too little for a room with all its
@@ -212,7 +215,7 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 | 2 players, 300 ms, 5 % lost | 367, 600 | 107, 400 | 0.0 | 3.2, 4.8 | yes |
 | 2 players, 300 ms, 20 % lost | 733, 1167 | 526, 2417 | 3.2 | 3.1, 4.7 | yes |
 | 2 players, 50 ms, very uneven (100 ms) | 100, 133 | 0, 0 | 0.0 | 3.2, 4.8 | yes |
-| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 167, 350 | 9, 400 | 0.0 | 1.9, 5.6 | yes |
+| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 133, 317 | 17, 400 | 0.0 | 2.7, 7.5 | yes |
 | 3 players, the line of one breaks off for 20 s | 67, 67 | 0, 0 | 17.0 | 2.6, 4.6 | yes |
 | - this one himself | 67, 67 | 0, 0 | 0.5 | 2.6, 4.6 | yes |
 | 3 players, the line of one breaks off for 20 s, the others go on without him | 67, 67 | 0, 0 | 15.0 | 2.6, 4.6 | yes |
@@ -223,8 +226,8 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 | - this one himself | 462, 594 | 0, 0 | 0.0 | 1.7, 2.8 | yes |
 | 3 players, one machine at nine tenths | 67, 67 | 0, 0 | 0.0 | 2.3, 4.0 | yes |
 | - this one himself | 296, 370 | 0, 0 | 0.0 | 2.3, 4.0 | yes |
-| 2 players, one watches a minute behind and comes after 2 minutes | 67, 67 | 0, 0 | 0.0 | 2.0, 3.4 | yes |
-| - this one himself |  | 8, 200 | 0.0 | 2.0, 3.4 | yes |
+| 2 players, one watches a minute behind and comes after 2 minutes | 67, 67 | 0, 0 | 0.0 | 1.9, 3.1 | yes |
+| - this one himself |  | 0, 0 | 0.0 | 1.9, 3.1 | yes |
 
 <!-- judge/net.ts to here -->
 
