@@ -161,6 +161,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_locomotorGoalType: AIUpdateInterface_LocoGoalType = AIUpdateInterface_LocoGoalType.NONE
   m_locomotorGoalData: Coord3D = new Coord3D()
   m_turretAI: (TurretAI | null)[] = [null, null]
+  /** Only saved: turrets that take turns are compiled out of the original (INTER_TURRET_DELAY). */
   m_turretSyncFlag: WhichTurretType = WhichTurretType.TURRET_INVALID
   m_attitude: AttitudeType = AttitudeType.AI_NORMAL
   m_nextMoodCheckTime: number = 0
@@ -3030,8 +3031,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   friend_setCurrentGoalPathIndex(index: number): void { this.m_nextGoalPathIndex = index }
   getGoalObject(): Object | null { return this.getStateMachine()!.getGoalObject() }
   getGoalPosition(): Coord3D | null { return this.getStateMachine()!.getGoalPosition() }
-  friend_getTurretSync(): WhichTurretType { return this.m_turretSyncFlag }
-  friend_setTurretSync(t: WhichTurretType): void { this.m_turretSyncFlag = t }
   clearMoveOutOfWay(): void {
     this.m_moveOutOfWay1 = ObjectID.INVALID_ID
     this.m_moveOutOfWay2 = ObjectID.INVALID_ID

@@ -137,7 +137,6 @@ export class TurretAIIdleState extends TurretState {
     const ai = this.getMachineOwner()!.getAIUpdateInterface()
     if (ai) {
       ai.resetNextMoodCheckTime()
-      if (ai.friend_getTurretSync() === this.getTurretAI().friend_getWhichTurret()) ai.friend_setTurretSync(WhichTurretType.TURRET_INVALID)
     } // ai doesn't exist if the object was just created this frame.
 
     this.resetIdleScan()
