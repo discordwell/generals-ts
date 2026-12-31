@@ -24,10 +24,9 @@
 import { clearBuffers, getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
 import { G } from './globals.ts'
 import { ref, type Ref } from './ref.ts'
+import { GetRegistryLanguage } from './registry.ts'
 import type { SubsystemInterface } from './subsysteminterface.ts'
 
-/** registry.cpp: this is what the original takes when the registry does not name a language. */
-export const Registry = { GetRegistryLanguage: (): string => 'english' }
 const File = { READ: 0x01, TEXT: 0x20, BINARY: 0x40 } as const
 
 // WinMain.cpp
@@ -95,7 +94,7 @@ export class GameTextManager implements GameTextInterface {
   }
 
   init(): void {
-    const csfFile = g_csfFile(Registry.GetRegistryLanguage())
+    const csfFile = g_csfFile(GetRegistryLanguage())
     if (this.m_initialized) return
     this.m_initialized = true
 

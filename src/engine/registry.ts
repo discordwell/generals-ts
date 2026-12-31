@@ -16,20 +16,92 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: registry.cpp and Registry.h.
+//
+// A page has no registry. Whoever runs the engine writes into this one, before the start, what Windows would hold:
+//   setStringInRegistry('HKEY_CURRENT_USER', ZERO_HOUR_REGISTRY_PATH, 'Language', 'german')
+// The C++ asks for the language once and keeps the answer. Here nothing is saved by that, and a second engine may have another language.
 
-import { type Ref, untranslated } from './all.ts'
+import { ref, type Ref } from './ref.ts'
 
-export function GetStringFromGeneralsRegistry(path: string, key: string, val: Ref<string>): boolean { return untranslated('GetStringFromGeneralsRegistry') }
+type HKEY = 'HKEY_LOCAL_MACHINE' | 'HKEY_CURRENT_USER'
 
-export function GetStringFromRegistry(path: string, key: string, val: Ref<string>): boolean { return untranslated('GetStringFromRegistry') }
+export const GENERALS_REGISTRY_PATH = 'SOFTWARE\\Electronic Arts\\EA Games\\Generals'
+export const ZERO_HOUR_REGISTRY_PATH = 'SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour'
 
-export function GetUnsignedIntFromRegistry(path: string, key: string, val: Ref<number>): boolean { return untranslated('GetUnsignedIntFromRegistry') }
+/** Texts and whole numbers by root, path and key. */
+export const Registry = new Map<string, string | number>()
 
-export function GetRegistryLanguage(): string { return untranslated('GetRegistryLanguage') }
+const nameOf = (root: HKEY, path: string, key: string): string => `${root}\\${path}\\${key}`
 
-export function GetRegistryGameName(): string { return untranslated('GetRegistryGameName') }
+function getStringFromRegistry(root: HKEY, path: string, key: string, val: Ref<string>): boolean {
+  const value = Registry.get(nameOf(root, path, key))
+  if (typeof value !== 'string') return false
+  val.value = value
+  return true
+}
 
-export function GetRegistryVersion(): number { return untranslated('GetRegistryVersion') }
+function getUnsignedIntFromRegistry(root: HKEY, path: string, key: string, val: Ref<number>): boolean {
+  const value = Registry.get(nameOf(root, path, key))
+  if (typeof value !== 'number') return false
+  val.value = value
+  return true
+}
 
-export function GetRegistryMapPackVersion(): number { return untranslated('GetRegistryMapPackVersion') }
+export function setStringInRegistry(root: HKEY, path: string, key: string, val: string): boolean {
+  Registry.set(nameOf(root, path, key), val)
+  return true
+}
+
+export function setUnsignedIntInRegistry(root: HKEY, path: string, key: string, val: number): boolean {
+  Registry.set(nameOf(root, path, key), val >>> 0)
+  return true
+}
+
+/** Get a string from the original Generals Registry */
+export function GetStringFromGeneralsRegistry(path: string, key: string, val: Ref<string>): boolean {
+  const fullPath = GENERALS_REGISTRY_PATH + path
+  if (getStringFromRegistry('HKEY_LOCAL_MACHINE', fullPath, key, val)) return true
+
+  return getStringFromRegistry('HKEY_CURRENT_USER', fullPath, key, val)
+}
+
+/** Get a string from the registry */
+export function GetStringFromRegistry(path: string, key: string, val: Ref<string>): boolean {
+  const fullPath = ZERO_HOUR_REGISTRY_PATH + path
+  if (getStringFromRegistry('HKEY_LOCAL_MACHINE', fullPath, key, val)) return true
+
+  return getStringFromRegistry('HKEY_CURRENT_USER', fullPath, key, val)
+}
+
+/** Get an unsigned int from the registry */
+export function GetUnsignedIntFromRegistry(path: string, key: string, val: Ref<number>): boolean {
+  const fullPath = ZERO_HOUR_REGISTRY_PATH + path
+  if (getUnsignedIntFromRegistry('HKEY_LOCAL_MACHINE', fullPath, key, val)) return true
+
+  return getUnsignedIntFromRegistry('HKEY_CURRENT_USER', fullPath, key, val)
+}
+
+export function GetRegistryLanguage(): string {
+  const val = ref('english')
+  GetStringFromRegistry('', 'Language', val)
+  return val.value
+}
+
+export function GetRegistryGameName(): string {
+  const val = ref('GeneralsMPTest')
+  GetStringFromRegistry('', 'SKU', val)
+  return val.value
+}
+
+export function GetRegistryVersion(): number {
+  const val = ref(65536)
+  GetUnsignedIntFromRegistry('', 'Version', val)
+  return val.value
+}
+
+export function GetRegistryMapPackVersion(): number {
+  const val = ref(65536)
+  GetUnsignedIntFromRegistry('', 'MapPackVersion', val)
+  return val.value
+}
