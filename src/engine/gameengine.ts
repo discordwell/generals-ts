@@ -336,7 +336,8 @@ export abstract class GameEngine extends SubsystemInterface {
 
     if (G.TheNetwork !== null) G.TheNetwork.UPDATE()
 
-    for (let i = 0; i < frames && !this.m_quitting; i++) {
+    // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
+    for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
       if (i > 0) G.TheParticleSystemManager!.update() // Whoever draws all frames does it with each picture.
       if ((G.TheNetwork === null && !G.TheGameLogic!.isGamePaused()) || (G.TheNetwork && G.TheNetwork.isFrameDataReady())) G.TheGameLogic!.UPDATE()
     }
