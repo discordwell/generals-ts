@@ -67,9 +67,9 @@ export class SubsystemInterfaceList {
     sys.init()
 
     const ini = new INI()
-    if (path1) ini.load(path1, INILoadType.INI_LOAD_OVERWRITE, pXfer)
-    if (path2) ini.load(path2, INILoadType.INI_LOAD_OVERWRITE, pXfer)
-    if (dirpath) ini.loadDirectory(dirpath, true, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+    if (path1 !== null) ini.load(path1, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+    if (path2 !== null) ini.load(path2, INILoadType.INI_LOAD_OVERWRITE, pXfer)
+    if (dirpath !== null) ini.loadDirectory(dirpath, true, INILoadType.INI_LOAD_OVERWRITE, pXfer)
 
     this.m_subsystems.push(sys)
   }
