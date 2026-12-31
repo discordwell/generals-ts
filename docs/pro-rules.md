@@ -91,7 +91,7 @@ Who is on the way to capture a neutral building, or at it, gives up when somebod
 A button for something that is forbidden is not there (`ControlBar.getCommandAvailability`), and its place stays empty. A button for something of which he has enough is grey, as in the original. A superweapon that cannot be fired has no countdown on
 anybody's screen, no place among the shortcuts, and is not announced. The truce has a clock where the timers of a mission stand.
 
-In the menu of a skirmish and in a room the page has a choice of ready sets beside the game's window, and behind it a dialog with each rule (`src/browser/page/rules.ts`). Who is not the host sees the same and cannot change it.
+In the menu of a skirmish and in a room the page has a choice of ready sets under "More" beside the game's window, and behind it a dialog with each rule (`src/browser/page/rules.ts`). A set that is chosen stands beside "More". Who is not the host sees the same and cannot change it.
 
 | Set | Rules |
 |---|---|
