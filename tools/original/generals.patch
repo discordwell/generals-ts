@@ -1,15 +1,5 @@
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-@@ -2285,7 +2285,8 @@
- 		pos.x += world.X;
- 		pos.y += world.Y;
- 		//DEBUG_LOG(("Delta %.2f, %.2f", world.X, world.Z));
--		setPosition2D(pos);
-+		if (!TheGlobalData->m_headless)		// generals-ts: without a picture this is no number
-+			setPosition2D(pos);
- 
- 		//m_cameraConstraintValid = false;	// pos change does NOT invalidate cam constraints
- 
 @@ -3547,7 +3548,12 @@
  
  			if (m_rcInfo.curFrame <= m_rcInfo.numFrames)

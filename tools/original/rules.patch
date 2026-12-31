@@ -217,7 +217,7 @@ index 8ce051089..c5593b6a1 100644
  	{ NAMEKEY_INVALID, "W3DMainMenuButtonDropShadowDraw",     (void*)W3DMainMenuButtonDropShadowDraw },
  	{ NAMEKEY_INVALID, "W3DMainMenuRandomTextDraw",           (void*)W3DMainMenuRandomTextDraw },
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 34fcee972..a1d80d9db 100644
+index 64ad12629..fbd204b49 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 @@ -162,7 +162,13 @@ static HorPlusLayout calcHorPlusLayout(Real aspectRatio, Real baseHorizontalFOV)
@@ -251,7 +251,7 @@ index 34fcee972..a1d80d9db 100644
  						}
  					}
  				}
-@@ -3554,6 +3562,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+@@ -3555,6 +3563,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
  				normAngle(angleDiff);
  				angleDiff *= blend;
  				View::setAngle(m_angle + angleDiff);
@@ -259,7 +259,7 @@ index 34fcee972..a1d80d9db 100644
  				m_timeMultiplier = m_rcInfo.startTimeMultiplier + REAL_TO_INT_FLOOR(0.5 + (m_rcInfo.endTimeMultiplier-m_rcInfo.startTimeMultiplier)*factor);
  			}
  			else
-@@ -3567,6 +3576,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+@@ -3568,6 +3577,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
  		Real factor = m_rcInfo.ease(m_rcInfo.curFrame/m_rcInfo.numFrames);
  		Real angle = WWMath::Lerp(m_rcInfo.angle.startAngle, m_rcInfo.angle.endAngle, factor);
  		View::setAngle(angle);
@@ -267,7 +267,7 @@ index 34fcee972..a1d80d9db 100644
  		m_timeMultiplier = m_rcInfo.startTimeMultiplier + REAL_TO_INT_FLOOR(0.5 + (m_rcInfo.endTimeMultiplier-m_rcInfo.startTimeMultiplier)*factor);
  	}
  
-@@ -3767,6 +3777,7 @@ void W3DView::moveAlongWaypointPath(Real milliseconds)
+@@ -3768,6 +3778,7 @@ void W3DView::moveAlongWaypointPath(Real milliseconds)
  		DEBUG_LOG(("Huh."));
  	}
  	View::setAngle(m_angle + (avgFactor*deltaAngle));

@@ -710,7 +710,7 @@ index e1c466c17..24cf15bea 100644
  		{
  			result.m_decal->setAngle(0.0f);
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 21ad56fd5..34fcee972 100644
+index 21ad56fd5..64ad12629 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 @@ -105,7 +105,10 @@
@@ -752,7 +752,17 @@ index 21ad56fd5..34fcee972 100644
  
  	if (!didScriptedMovement)
  	{
-@@ -2957,7 +2962,7 @@ void W3DView::rotateCamera(Real rotations, Int milliseconds, Real easeIn, Real e
+@@ -2280,7 +2285,8 @@ void W3DView::scrollBy( const Coord2D *delta )
+ 		pos.x += world.X;
+ 		pos.y += world.Y;
+ 		//DEBUG_LOG(("Delta %.2f, %.2f", world.X, world.Z));
+-		setPosition2D(pos);
++		if (!TheGlobalData->m_headless)		// generals-ts: without a picture this is no number
++			setPosition2D(pos);
+ 
+ 		//m_cameraConstraintValid = false;	// pos change does NOT invalidate cam constraints
+ 
+@@ -2957,7 +2963,7 @@ void W3DView::rotateCamera(Real rotations, Int milliseconds, Real easeIn, Real e
  
  	if (milliseconds<1) milliseconds = 1;
  	// GeneralsX @bugfix Captain97r 09/12/2026 Use the active world's frame length for scripted camera timing.
@@ -761,7 +771,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_rcInfo.numFrames < 1) {
  		m_rcInfo.numFrames = 1;
  	}
-@@ -2980,13 +2985,13 @@ void W3DView::rotateCameraTowardObject(ObjectID id, Int milliseconds, Int holdMi
+@@ -2980,13 +2986,13 @@ void W3DView::rotateCameraTowardObject(ObjectID id, Int milliseconds, Int holdMi
  {
  	m_rcInfo.trackObject = TRUE;
  	if (holdMilliseconds<1) holdMilliseconds = 0;
@@ -777,7 +787,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_rcInfo.numFrames < 1) {
  		m_rcInfo.numFrames = 1;
  	}
-@@ -3010,7 +3015,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+@@ -3010,7 +3016,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
  	m_rcInfo.trackObject = FALSE;
  
  	if (milliseconds<1) milliseconds = 1;
@@ -786,7 +796,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_rcInfo.numFrames < 1) {
  		m_rcInfo.numFrames = 1;
  	}
-@@ -3018,7 +3023,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+@@ -3018,7 +3024,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
  	Vector2 dir(pLoc->x-curPos.x, pLoc->y-curPos.y);
  	const Real dirLength = dir.Length();
  	if (dirLength<0.1f) return;
@@ -795,7 +805,7 @@ index 21ad56fd5..34fcee972 100644
  	if (dir.Y<0.0f) {
  		angle = -angle;
  	}
-@@ -3057,7 +3062,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
+@@ -3057,7 +3063,7 @@ void W3DView::rotateCameraTowardPosition(const Coord3D *pLoc, Int milliseconds,
  void W3DView::zoomCamera( Real finalZoom, Int milliseconds, Real easeIn, Real easeOut )
  {
  	if (milliseconds<1) milliseconds = 1;
@@ -804,7 +814,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_zcInfo.numFrames < 1) {
  		m_zcInfo.numFrames = 1;
  	}
-@@ -3073,7 +3078,7 @@ void W3DView::zoomCamera( Real finalZoom, Int milliseconds, Real easeIn, Real ea
+@@ -3073,7 +3079,7 @@ void W3DView::zoomCamera( Real finalZoom, Int milliseconds, Real easeIn, Real ea
  void W3DView::pitchCamera( Real finalPitch, Int milliseconds, Real easeIn, Real easeOut )
  {
  	if (milliseconds<1) milliseconds = 1;
@@ -813,7 +823,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_pcInfo.numFrames < 1) {
  		m_pcInfo.numFrames = 1;
  	}
-@@ -3091,7 +3096,7 @@ void W3DView::cameraModFinalZoom( Real finalZoom, Real easeIn, Real easeOut )
+@@ -3091,7 +3097,7 @@ void W3DView::cameraModFinalZoom( Real finalZoom, Real easeIn, Real easeOut )
  {
  	if (hasScriptedState(Scripted_Rotate))
  	{
@@ -822,7 +832,7 @@ index 21ad56fd5..34fcee972 100644
  		zoomCamera( finalZoom*getMaxZoom(m_pos.x, m_pos.y), time, time*easeIn, time*easeOut );
  	}
  	if (hasScriptedState(Scripted_MoveOnWaypointPath))
-@@ -3161,7 +3166,7 @@ void W3DView::cameraModLookToward(Coord3D *pLoc)
+@@ -3161,7 +3167,7 @@ void W3DView::cameraModLookToward(Coord3D *pLoc)
  			Vector2 dir(pLoc->x-result.x, pLoc->y-result.y);
  			const Real dirLength = dir.Length();
  			if (dirLength<0.1f) continue;
@@ -831,7 +841,7 @@ index 21ad56fd5..34fcee972 100644
  			if (dir.Y<0.0f) {
  				angle = -angle;
  			}
-@@ -3242,7 +3247,7 @@ void W3DView::cameraModFinalLookToward(Coord3D *pLoc)
+@@ -3242,7 +3248,7 @@ void W3DView::cameraModFinalLookToward(Coord3D *pLoc)
  			Vector2 dir(pLoc->x-result.x, pLoc->y-result.y);
  			const Real dirLength = dir.Length();
  			if (dirLength<0.1f) continue;
@@ -840,7 +850,7 @@ index 21ad56fd5..34fcee972 100644
  			if (dir.Y<0.0f) {
  				angle = -angle;
  			}
-@@ -3313,7 +3318,7 @@ void W3DView::cameraModFinalPitch(Real finalPitch, Real easeIn, Real easeOut)
+@@ -3313,7 +3319,7 @@ void W3DView::cameraModFinalPitch(Real finalPitch, Real easeIn, Real easeOut)
  {
  	if (hasScriptedState(Scripted_Rotate))
  	{
@@ -849,7 +859,7 @@ index 21ad56fd5..34fcee972 100644
  		pitchCamera( finalPitch, time, time*easeIn, time*easeOut );
  	}
  	if (hasScriptedState(Scripted_MoveOnWaypointPath))
-@@ -3380,7 +3385,7 @@ void W3DView::moveCameraAlongWaypointPath(Waypoint *pWay, Int milliseconds, Int
+@@ -3380,7 +3386,7 @@ void W3DView::moveCameraAlongWaypointPath(Waypoint *pWay, Int milliseconds, Int
  	m_mcwpInfo.numWaypoints = 1;
  	if (milliseconds<1) milliseconds = 1;
  	m_mcwpInfo.totalTimeMilliseconds = milliseconds;
@@ -858,7 +868,7 @@ index 21ad56fd5..34fcee972 100644
  	if (m_mcwpInfo.shutter<1) m_mcwpInfo.shutter = 1;
  	m_mcwpInfo.ease.setEaseTimes(easeIn/milliseconds, easeOut/milliseconds);
  
-@@ -3423,7 +3428,7 @@ void W3DView::setupWaypointPath(Bool orient)
+@@ -3423,7 +3429,7 @@ void W3DView::setupWaypointPath(Bool orient)
  		m_mcwpInfo.waySegLength[i] = dirLength;
  		m_mcwpInfo.totalDistance += m_mcwpInfo.waySegLength[i];
  		if (orient && dirLength >= 0.1f) {
@@ -867,7 +877,7 @@ index 21ad56fd5..34fcee972 100644
  			if (dir.Y<0.0f) {
  				angle = -angle;
  			}
-@@ -3532,7 +3537,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+@@ -3532,7 +3538,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
  		const Real dirLength = dir.Length();
  		if (dirLength>=0.1f)
  		{
@@ -876,7 +886,7 @@ index 21ad56fd5..34fcee972 100644
  			if (dir.Y<0.0f) {
  				angle = -angle;
  			}
-@@ -3544,7 +3549,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
+@@ -3544,7 +3550,7 @@ void W3DView::rotateCameraOneFrame(Real milliseconds)
  			{
  				Real factor = m_rcInfo.ease(m_rcInfo.curFrame/m_rcInfo.numFrames);
  				// TheSuperHackers @tweak bobtista 04/12/2026 Scale the blend by the elapsed frames so tracked turns do not speed up with render rate.
