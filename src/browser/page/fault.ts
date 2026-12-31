@@ -156,8 +156,9 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   /** Says the name of the file, or why there is none. */
   async function write(reason: FaultFile['reason']): Promise<string> {
     try {
+      const file = await collect(reason) // Then the last frame is known too.
       const name = nameOf(told, new Date())
-      saveFile(name, await collect(reason))
+      saveFile(name, file)
       return `The file ${name} is on your disk now. Nothing was sent anywhere.`
     } catch (reason) {
       return `The file could not be written: ${reason instanceof Error ? reason.message : reason}`

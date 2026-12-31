@@ -6,7 +6,7 @@ import {
 } from '../../engine/all.ts'
 import { type Answer, type Beginning, fromBase64, type Log, musicQuestion, type Order, seedSum, GlobalSettings, type Sum, type Theft } from './faultfile.ts'
 import { States } from './faultstate.ts'
-import { behindReset, Trail } from './faulttrail.ts'
+import { behindReset, firstNew, Trail } from './faulttrail.ts'
 
 /** Where the game that is played again leaves the one that was written down. */
 export interface Parting {
@@ -37,7 +37,9 @@ function gameInfoOf(settings: string | null): GameInfo | null {
 }
 
 /** What the menus had done when the game began. */
-function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings, campaign, seeds, file }: Beginning): void {
+function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge, settings, campaign, seeds, file, map = [] }: Beginning): void {
+  for (const { name, content } of map) XferDisk.files.set(name, fromBase64(content))
+  if (map.length > 0) G.TheMapCache!.updateCache()
   G.TheSkirmishGameInfo?.destroy()
   G.TheSkirmishGameInfo = gameInfoOf(skirmish) as typeof G.TheSkirmishGameInfo
   G.TheChallengeGameInfo = gameInfoOf(challenge) as typeof G.TheChallengeGameInfo
@@ -51,7 +53,7 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings,
     XferDisk.files.set(G.TheRecorder!.getReplayDir() + file.name, fromBase64(file.content))
     if (!G.TheRecorder!.playbackFile(file.name)) throw new Error('the recording cannot be opened')
   }
-  for (const name of GlobalSettings) G.TheWritableGlobalData![name] = settings[name]!
+  for (const name of GlobalSettings) G.TheWritableGlobalData![name] = settings[name] ?? G.TheWritableGlobalData![name]
   G.TheWritableGlobalData!.m_mapName = mapName
   G.TheWritableGlobalData!.m_pendingFile = pendingFile
   const setSeeds = (): void => {
@@ -61,6 +63,7 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings,
     RandomValue.theGameLogicBaseSeed = seeds.base
   }
   if (kind === 'new' && G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  G.TheGameLogic!.m_frame = frame
   setSeeds()
   if (kind === 'load') {
     if (!file) throw new Error('the saved game is missing')
@@ -74,9 +77,9 @@ function beginAgain({ kind, mapName, pendingFile, skirmish, challenge, settings,
   }
 }
 
-/** Behind `kept`, the last message of the round before, everything is new. Orders of anybody else go, also those that the client gives by itself: the ones that it gave then are written down. */
+/** Orders of anybody else go, also those that the client gives by itself: the ones that it gave then are written down. */
 function clearOrders(kept: GameMessage | null): void {
-  for (let msg = kept ? kept.next() : G.TheCommandList!.getFirstMessage(), next; msg; msg = next) {
+  for (let msg = firstNew(kept), next; msg; msg = next) {
     next = msg.next()
     const type = msg.getType()
     const isOrder = type > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && type < GameMessage_Type.MSG_END_NETWORK_MESSAGES && type !== GameMessage_Type.MSG_LOGIC_CRC

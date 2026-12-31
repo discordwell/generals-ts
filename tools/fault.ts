@@ -74,7 +74,7 @@ if (!values.look) {
   if (played.recording) writeFileSync(join(values.out, 'game.rep'), played.recording)
   if (!played.isSame && !values.client) {
     console.log("With the page's client:") // One process has one engine.
-    spawnSync(process.execPath, [process.argv[1]!, path, folder!, '--client', '--game', values.game, '--out', values.out, ...(values.past ? ['--past'] : [])], { stdio: 'inherit' })
+    spawnSync(process.execPath, [process.argv[1]!, path, folder!, '--client', `--game=${values.game}`, '--out', values.out, ...(values.past ? ['--past'] : [])], { stdio: 'inherit' })
   }
   if (values.page) await playInPage(file, log, folder!, Number(values.before), values.out, [first, end], played)
   process.exit(played.isSame ? 0 : 1)

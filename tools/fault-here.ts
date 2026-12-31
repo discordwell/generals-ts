@@ -7,7 +7,7 @@ import { type Draw, Replay, type Watched } from '../src/browser/page/faultplay.t
 import type { States } from '../src/browser/page/faultstate.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
 import {
-  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad,
+  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad,
 } from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
 import { IdleCard, idleFonts } from './idlecard.ts'
@@ -48,6 +48,7 @@ class Heights extends Snapshot {
 
 /** Without a screen, as judge/port.ts, or with the page's whole client and a graphics card that does nothing. Gives the function for one round. */
 function startEngine(folder: string, isGenerals: boolean, hasClient: boolean): () => void {
+  GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents' // As in the page, for maps of the player's own.
   mountFolder('', nodeFolder(resolve(folder)))
   if (isGenerals) playGenerals()
   else {

@@ -17,7 +17,13 @@ export interface Seeds {
 }
 
 /** Settings of the player that the simulation looks at. */
-export const GlobalSettings = ['m_useTrees', 'm_useShadowVolumes', 'm_useAlternateMouse'] as const
+export const GlobalSettings = ['m_useTrees', 'm_useShadowVolumes', 'm_useAlternateMouse', 'm_useDrawModuleLOD'] as const
+
+/** A file that the browser keeps for the player, in base 64. */
+export interface KeptFile {
+  name: string
+  content: string
+}
 
 /** What the game begins with: the menus have set it, and MSG_NEW_GAME or GameState::loadGame starts from it. */
 export interface Beginning {
@@ -26,6 +32,8 @@ export interface Beginning {
   mode: number
   mapName: string
   pendingFile: string
+  /** The logic counts in the menus too, until the map is loaded. Older files do not have it. */
+  frame?: number
   /** As in the head of a recording. */
   skirmish: string | null
   challenge: string | null
@@ -34,7 +42,9 @@ export interface Beginning {
   campaign: { name: string; mission: string; difficulty: number; rankPoints: number; playerTemplate: number }
   seeds: Seeds
   /** The saved game that is loaded, or the recording that is played. */
-  file?: { name: string; content: string }
+  file?: KeptFile
+  /** What lies in the folder of the map, with whole paths, when it is one of the player's own. Older files do not have it. */
+  map?: KeptFile[]
 }
 
 /** A message of the command list: round, GameMessage_Type, player, and for each argument its type and the 32 bits of its numbers. */

@@ -1,10 +1,10 @@
 // Writes down each game while it runs, so that it can be played again without its player: faultfile.ts says what. The page's thread keeps it, since the worker may stop or never answer again.
 
-import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
+import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
 import type { RunningFile } from '../storage.ts'
-import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
-import { behindReset, Trail } from './faulttrail.ts'
+import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type KeptFile, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
+import { behindReset, firstNew, Trail } from './faulttrail.ts'
 
 /** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
 const AT_ONCE = 90
@@ -86,14 +86,20 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     waiting = 0
   }
 
-  function begin(kind: Beginning['kind'], mode: number, file?: { name: string; path: string }): void {
+  /** Nobody else has a map of the player's own. */
+  function ownMap(path: string): KeptFile[] {
+    const folder = `${parentPath(pathKey(path))}\\`
+    return !WouldMapTransfer(path) ? [] : XferDisk.files.keys().filter(name => pathKey(name).startsWith(folder)).map(name => ({ name, content: toBase64(XferDisk.files.get(name)!) }))
+  }
+
+  function begin(kind: Beginning['kind'], mode: number, map: string, file?: { name: string; path: string }): void {
     send()
     rounds = 0
     asked.clear()
     const campaigns = G.TheCampaignManager!
     const content = file && XferDisk.files.get(file.path)
     say('fault begin', {
-      kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile,
+      kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile, frame: G.TheGameLogic!.getFrame(),
       skirmish: G.TheSkirmishGameInfo && GameInfoToAsciiString(G.TheSkirmishGameInfo), challenge: G.TheChallengeGameInfo && GameInfoToAsciiString(G.TheChallengeGameInfo),
       settings: Object.fromEntries(GlobalSettings.map(name => [name, G.TheWritableGlobalData![name]])),
       campaign: {
@@ -101,20 +107,20 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
         playerTemplate: G.TheChallengeGenerals?.getCurrentPlayerTemplateNum() ?? 0,
       },
       seeds: seedsNow(),
-      ...(content && { file: { name: file.name, content: toBase64(content) } }),
+      ...(content && { file: { name: file.name, content: toBase64(content) } }), map: ownMap(map),
     } satisfies Beginning)
   }
 
   /** What of the command list the logic will act upon. Its own checksum comes to it by the same way, and in each frame where the camera is, which only somebody who watches a recording needs. */
   function takeOrders(): void {
     // While a script holds the time the orders stay in the list, for the round in which it goes on.
-    for (let msg = kept ? kept.next() : G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
+    for (let msg = firstNew(kept); msg; msg = msg.next()) {
       const type = msg.getType()
       if (type === GameMessage_Type.MSG_LOGIC_CRC || type === GameMessage_Type.MSG_SET_REPLAY_CAMERA) continue
       if (type === GameMessage_Type.MSG_NEW_GAME) {
         const mode = msg.getArgument(0).integer
         const recording = mode === GAME_REPLAY ? G.TheRecorder!.getCurrentReplayFilename() : ''
-        begin('new', mode, recording === '' ? undefined : { name: recording, path: G.TheRecorder!.getReplayDir() + recording })
+        begin('new', mode, G.TheWritableGlobalData!.m_pendingFile || G.TheWritableGlobalData!.m_mapName, recording === '' ? undefined : { name: recording, path: G.TheRecorder!.getReplayDir() + recording })
       } else if (type !== GameMessage_Type.MSG_CLEAR_GAME_DATA && (type <= GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES || type >= GameMessage_Type.MSG_END_NETWORK_MESSAGES)) continue
       if (rounds < 0) continue
       const order: Order = [rounds, type, msg.getPlayerIndex()]
@@ -157,7 +163,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     const state = G.TheGameState!
     const loadGame = state.loadGame.bind(state)
     state.loadGame = info => {
-      begin('load', GAME_NONE, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
+      begin('load', GAME_NONE, info.saveGameInfo.pristineMapName, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
       behindReset(() => say('fault seeds', seedsNow()))
       const code = loadGame(info)
       frame = logic.getFrame()

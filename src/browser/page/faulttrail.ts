@@ -1,6 +1,6 @@
 // How a checksum comes about: a byte behind each snapshot that goes into it. When two games part, the first byte that differs says by which object.
 
-import { ExperienceTracker, G, Object as GameObject, type Snapshot, Weapon, XferCRC } from '../../engine/all.ts'
+import { ExperienceTracker, G, type GameMessage, Object as GameObject, type Snapshot, Weapon, XferCRC } from '../../engine/all.ts'
 
 /** GameState::loadGame clears the game before away first. What that has left of the random numbers is what the saved game begins with. */
 export function behindReset(act: () => void): void {
@@ -11,6 +11,12 @@ export function behindReset(act: () => void): void {
     act()
   }
 }
+
+/**
+ * The first message that has come to the command list since the last round. While a script holds the time the messages of the rounds before are still there, and `kept` is the last of them,
+ * unless a menu has cleared the game away, and the list with it.
+ */
+export const firstNew = (kept: GameMessage | null): GameMessage | null => (kept?.m_list ? kept.next() : G.TheCommandList!.getFirstMessage())
 
 export class Trail {
   #bytes = new Uint8Array(4096)
