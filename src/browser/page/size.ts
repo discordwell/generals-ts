@@ -1,7 +1,7 @@
 // The window of the browser has another size, or the player wants texts and windows otherwise. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
-import { Comfort, G, type GameWindow, HideControlBar, InGameUIFile, NAMEKEY, ref } from '../../engine/all.ts'
+import { Comfort, G, type GameWindow, HIWORD, HideControlBar, InGameUIFile, LOWORD, MAKELONG, NAMEKEY, type Win32Mouse, ref } from '../../engine/all.ts'
 import { applyLayout, type ComfortSettings, limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
@@ -22,6 +22,7 @@ export function changeSize(width: number, height: number, layout: Pick<ComfortSe
   G.TheHeaderTemplateManager!.headerNotifyResolutionChange()
   G.TheMouse!.mouseNotifyResolutionChange()
   G.TheMouse!.setMouseLimits()
+  moveMouse(width / before.screen, height / before.height)
   const newFontScale = G.TheGlobalLanguageData!.adjustFontSize(1000) / fontScale
   scaleTexts(width / before.screen, height / before.height, newFontScale)
   scaleWindows(TheDisplay.getUILayoutWidth() / before.width, height / before.height, newFontScale, before.left, TheDisplay.getUILayoutOriginX())
@@ -37,6 +38,19 @@ export function changeSize(width: number, height: number, layout: Pick<ComfortSe
     InGameUIFile.lastMoney = -1 // It is only written when it has changed.
   }
   return true
+}
+
+/** The mouse, and what it did but nobody has looked at yet, stays where it was in the picture, but not at an edge: the page tells the right place when it has the new picture (refit in input-page.ts). */
+function moveMouse(x: number, y: number): void {
+  const inside = (at: number, size: number): number => Math.max(3, Math.min(size - 4, Math.round(at)))
+  const placeX = (at: number): number => inside(at * x, G.TheDisplay!.getWidth())
+  const placeY = (at: number): number => inside(at * y, G.TheDisplay!.getHeight())
+  const mouse = G.TheMouse as Win32Mouse
+  G.TheGameEngine!.serviceWindowsOS()
+  for (const event of mouse.m_eventBuffer) event.lParam = MAKELONG(placeX(LOWORD(event.lParam)), placeY(HIWORD(event.lParam)))
+  const { pos } = mouse.getMouseStatus()
+  pos.x = placeX(pos.x)
+  pos.y = placeY(pos.y)
 }
 
 /** Messages, captions, clocks and all else that is written. A text keeps the polygons that it was drawn with, and they were laid out for the pixels of before. */

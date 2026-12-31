@@ -19,8 +19,9 @@
 // Translated to TypeScript and changed: MapSelectMenu.cpp.
 
 import {
-  AnimTypes, G, GAME_SINGLE_PLAYER, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxSetSelected, GadgetRadioSetSelection, GameDifficulty, GameMessage_Type,
-  type GameWindow, GameWindowMessage, InitRandom, KEY_STATE_UP, KeyDefType, NAMEKEY, NameKeyType, OptionPreferences, type Ref, type WindowLayout, WindowMsgHandledType, populateMapListbox, ref,
+  AnimTypes, Comfort, G, GAME_SINGLE_PLAYER, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetItemData, GadgetListBoxGetNumEntries, GadgetListBoxGetSelected, GadgetListBoxSetSelected,
+  GadgetRadioSetSelection, GameDifficulty, GameMakeColor, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, KEY_STATE_UP, KeyDefType, NAMEKEY, NameKeyType, OptionPreferences, type Ref,
+  type WindowLayout, WindowMsgHandledType, populateMapListbox, ref,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -84,6 +85,15 @@ export function SetDifficultyRadioButton(): void {
   file.s_AIDiff = difficulty
 }
 
+/** An empty list says why it is empty, and nothing can be started. */
+function explainEmptyList(): void {
+  if (Comfort.m_noMissions === '') return
+  const isEmpty = GadgetListBoxGetNumEntries(file.mapList) === 0
+  file.mapList?.winEnable(!isEmpty)
+  G.TheWindowManager!.winGetWindowFromId(null, key('ButtonOK'))?.winEnable(!isEmpty)
+  if (isEmpty) GadgetListBoxAddEntryText(file.mapList, Comfort.m_noMissions, GameMakeColor(255, 255, 255, 255), -1)
+}
+
 /** Initialize the MapSelect menu */
 export function MapSelectMenuInit(layout: WindowLayout, userData: unknown): void {
   const TheWindowManager = G.TheWindowManager!
@@ -103,6 +113,7 @@ export function MapSelectMenuInit(layout: WindowLayout, userData: unknown): void
   if (file.mapList) {
     G.TheMapCache?.updateCache()
     populateMapListbox(file.mapList, usesSystemMapDir, !file.showSoloMaps)
+    explainEmptyList()
   }
 
   // set keyboard focus to main parent
@@ -156,6 +167,7 @@ export function MapSelectMenuInput(window: GameWindow, msg: number, mData1: unkn
 function showMaps(systemMaps: boolean): void {
   G.TheMapCache?.updateCache()
   populateMapListbox(file.mapList, systemMaps, !file.showSoloMaps)
+  explainEmptyList()
   const pref = new OptionPreferences()
   pref.set('UseSystemMapDir', systemMaps ? 'yes' : 'no')
   pref.write()
@@ -181,6 +193,7 @@ export function MapSelectMenuSystem(window: GameWindow, msg: number, mData1: unk
         case key('ButtonMultiplayer'):
           file.showSoloMaps = (mData1 as GameWindow).winGetWindowId() === key('ButtonSinglePlayer')
           populateMapListbox(file.mapList, new OptionPreferences().usesSystemMapDir(), !file.showSoloMaps)
+          explainEmptyList()
           break
         case key('RadioButtonSystemMaps'):
           showMaps(true)

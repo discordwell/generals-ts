@@ -61,6 +61,9 @@ const Buttons = [
   { down: WM_RBUTTONDOWN, up: WM_RBUTTONUP, double: WM_RBUTTONDBLCLK },
 ] as const
 
+/** A pixel that was divided by the size comes back as itself, though the part is not exact. */
+const pixelOf = (part: number, size: number): number => Math.min(Math.floor(part * size + 1e-6), size - 1)
+
 export function startInput(link: Link): void {
   const send = (message: PointerMessage, transfer: Transferable[] = []): void => link.send('pointer', message, transfer)
   const keyboard = new KeyboardDevice()
@@ -119,8 +122,10 @@ export function startInput(link: Link): void {
       for (let i = 0; i < message.text.length; i++) PostMessage(WM_CHAR, message.text.charCodeAt(i), 0, time)
       return
     }
-    x = message.x
-    y = message.y
+    const TheDisplay = G.TheDisplay
+    if (!TheDisplay) return // The page tells the place again when the engine is ready.
+    x = pixelOf(message.x, TheDisplay.getWidth())
+    y = pixelOf(message.y, TheDisplay.getHeight())
     const place = MAKELONG(x, y)
     if (message.kind === 'move') PostMessage(WM_MOUSEMOVE, 0, place, time)
     else if (message.kind === 'wheel') PostMessage(WM_MOUSEWHEEL, MAKELONG(0, message.notches * MOUSE_WHEEL_DELTA), place, time)

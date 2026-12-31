@@ -4,7 +4,10 @@ import { KeyDefType } from '../engine/enums.ts'
 import type { Cursor, CursorImage } from '../formats/ani.ts'
 import type { Link } from './link.ts'
 
-/** `time` is in milliseconds since 1970, for the clocks of the page and of the worker began at different times. */
+/**
+ * `time` is in milliseconds since 1970, for the clocks of the page and of the worker began at different times. `x` and `y` are parts of the picture's width and height, for the page may not have
+ * the picture of another size yet.
+ */
 export type InputMessage =
   | { kind: 'key'; key: number; isDown: boolean }
   /** The window has lost the keys. */
@@ -52,6 +55,9 @@ const isBrowsers = ({ code }: KeyboardEvent): boolean => code === 'F11' || code 
 
 /** In full screen the browser hands over also the keys with which it would close the window. Without these alt and tab still lead to another one. */
 const lockable = Object.keys(Keys).filter(code => code !== 'Tab' && !code.startsWith('Alt') && !code.startsWith('Meta'))
+
+/** So far inside the picture LookAtXlat does not scroll: more than three pixels of 600, and there are no smaller pictures. */
+const RIM = 0.006
 
 /** Where the mouse was last seen, also before the game began. It scrolls the view when it is at the edge, so a guess would not do. */
 let seen: { clientX: number; clientY: number } | null = null
@@ -174,6 +180,8 @@ export interface Input {
   end(): void
   /** Whether the mouse shall stay in the picture, so that it scrolls at the edges when there is a second screen beside this one. */
   holdMouse(isWanted: boolean): void
+  /** The picture has got another size, or another place on the page. */
+  refit(): void
 }
 
 /**
@@ -193,8 +201,9 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   const wheel = new Wheel()
   const pointer = new Pointer(canvas)
   let isCapsOn = false
-  let x = canvas.width >> 1
-  let y = canvas.height >> 1
+  /** Where the mouse is, from 0 to 1. */
+  let x = 0.5
+  let y = 0.5
 
   // The keys ---------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -266,31 +275,40 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
    * another one, and stays so far inside that LookAtXlat does not scroll.
    */
   const point = ({ clientX, clientY }: { clientX: number; clientY: number }): void => {
+    told = { clientX, clientY }
+    const { left, top, width, height } = placeOfPicture()
+    hold((clientX - left) / width, (clientY - top) / height)
+  }
+  let told = { clientX: NaN, clientY: NaN }
+  const placeOfPicture = (): { left: number; top: number; width: number; height: number } => {
     const { left, top, width, height } = canvas.getBoundingClientRect()
     const scale = Math.min(width / canvas.width, height / canvas.height)
-    if (scale > 0) hold((clientX - left - width / 2) / scale + canvas.width / 2, (clientY - top - height / 2) / scale + canvas.height / 2)
+    return { left: left + (width - canvas.width * scale) / 2, top: top + (height - canvas.height * scale) / 2, width: canvas.width * scale, height: canvas.height * scale }
   }
-  /** Where a held mouse is: x and y, but not cut off to whole pixels. */
-  let heldX = x
-  let heldY = y
   const isHeld = (): boolean => document.pointerLockElement === canvas
-  const moveHeld = ({ movementX, movementY }: MouseEvent): void => {
-    const { left, top, width, height } = canvas.getBoundingClientRect()
-    const scale = Math.min(width / canvas.width, height / canvas.height)
-    heldX = Math.max(0, Math.min(canvas.width - 1, heldX + movementX / scale))
-    heldY = Math.max(0, Math.min(canvas.height - 1, heldY + movementY / scale))
-    hold(heldX, heldY)
-    pointer.place({ x: left + width / 2 + (heldX - canvas.width / 2) * scale, y: top + height / 2 + (heldY - canvas.height / 2) * scale })
+  const moveHeld = (movementX: number, movementY: number): void => {
+    const { left, top, width, height } = placeOfPicture()
+    hold(x + movementX / width, y + movementY / height)
+    pointer.place({ x: left + x * width, y: top + y * height })
   }
-  const hold = (toX: number, toY: number): void => {
-    const rim = document.hasFocus() ? 0 : 3
-    x = Math.max(rim, Math.min(canvas.width - 1 - rim, Math.floor(toX)))
-    y = Math.max(rim, Math.min(canvas.height - 1 - rim, Math.floor(toY)))
+  const hold = (toX: number, toY: number, rim = document.hasFocus() ? 0 : RIM): void => {
+    if (!Number.isFinite(toX + toY)) return // The picture cannot be seen.
+    x = Math.max(rim, Math.min(1 - rim, toX))
+    y = Math.max(rim, Math.min(1 - rim, toY))
+  }
+
+  /** The browser tells nothing of a mouse that rests while the page moves under it, or that pulls at the border of the window. So nothing scrolls until it is heard of again. */
+  const refit = (): void => {
+    if (seen && !isHeld()) point(seen)
+    hold(x, y, RIM)
+    if (isHeld()) moveHeld(0, 0)
+    send({ kind: 'move', x, y, time: performance.timeOrigin + performance.now() })
   }
 
   const move = (event: MouseEvent): void => {
     look(event)
-    if (isHeld()) moveHeld(event)
+    if (isHeld()) moveHeld(event.movementX, event.movementY)
+    else if (event.clientX === told.clientX && event.clientY === told.clientY) return // So browsers say that the page has changed under a mouse that rests.
     else point(event)
     send({ kind: 'move', x, y, time: timeOf(event) })
   }
@@ -349,10 +367,8 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   }
   let wasHeld = false
   const holdChanged = (): void => {
-    if (isHeld()) {
-      ;[heldX, heldY] = [x, y]
-      moveHeld(new MouseEvent('mousemove'))
-    } else {
+    if (isHeld()) moveHeld(0, 0)
+    else {
       pointer.place(null)
       if (wasHeld && isHoldWanted) escape()
     }
@@ -457,5 +473,6 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
       keyboard?.unlock?.()
     },
     holdMouse,
+    refit,
   }
 }

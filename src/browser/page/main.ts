@@ -208,6 +208,7 @@ function play(more: Partial<Start> = {}): void {
     if (canvas.width !== picture.width || canvas.height !== picture.height) {
       canvas.width = picture.width
       canvas.height = picture.height
+      input?.refit()
     }
     screen.transferFromImageBitmap(picture)
     clock.count()
@@ -235,7 +236,10 @@ function play(more: Partial<Start> = {}): void {
       faults.show('The game is saved. Load this page again and go on with it.')
     })), 2000)
   })
-  link.on('ready', () => void (progress.textContent = 'Beginning …'))
+  link.on('ready', () => {
+    progress.textContent = 'Beginning …'
+    input?.refit()
+  })
   link.on('quit', () => end('Until next time.', ''))
   link.on<{ message: string; stack: string }>('failed', ({ message, stack }) => end('The game has stopped with an error.', `${message}\n\n${stack}`))
 
@@ -259,6 +263,7 @@ function play(more: Partial<Start> = {}): void {
   // While somebody pulls at the window it has a new size all the time.
   let isPulled: ReturnType<typeof setTimeout> | undefined
   const resize = (): void => {
+    if (!hasEnded) input?.refit()
     clearTimeout(isPulled)
     isPulled = setTimeout(() => {
       if (!hasEnded && element('stage').clientWidth > 0) link.send('size', sizeOfPicture())

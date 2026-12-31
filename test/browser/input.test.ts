@@ -9,16 +9,23 @@ const { build } = await import('esbuild')
 const { chromium } = await import('playwright')
 const file = (path: string): string => JSON.stringify(fileURLToPath(new URL(`../../src/${path}`, import.meta.url)))
 
-/** Both sides in one page. keys() and wheel() give what the engine would fetch now. */
+/** Both sides in one page. keys(), wheel() and place() give what the engine would fetch now, and size is that of its picture. */
 const both = `
-  import { DIDEVICEOBJECTDATA, DInput, GetMessage, HIWORD, KeyDefType, WM_MOUSEWHEEL, WinMainFile } from ${file('engine/all.ts')}
+  import { DIDEVICEOBJECTDATA, DInput, G, GetMessage, HIWORD, KeyDefType, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
   import { attachInput } from ${file('browser/input-page.ts')}
   import { startInput } from ${file('browser/input.ts')}
   const handlers = new Map()
   const link = { send: (kind, data) => handlers.get(kind)?.(data), on: (kind, handler) => void handlers.set(kind, handler) }
   WinMainFile.isWinMainActive = true
+  window.size = [800, 600]
+  G.TheDisplay = { getWidth: () => size[0], getHeight: () => size[1] }
   startInput(link)
-  attachInput(link, document.querySelector('canvas'))
+  window.input = attachInput(link, document.querySelector('canvas'))
+  window.place = () => {
+    const point = {}
+    WinUser.user32.GetCursorPos(point)
+    return [point.x, point.y]
+  }
   const device = DInput.DirectInput8Create().CreateDevice()
   const nameOf = new Map(Object.entries(KeyDefType).map(([name, key]) => [key, name]))
   window.keys = () => {
@@ -38,7 +45,7 @@ test('mouse and keyboard of the page', async context => {
   try {
     const { outputFiles } = await build({ stdin: { contents: both, resolveDir: fileURLToPath(new URL('.', import.meta.url)) }, bundle: true, format: 'iife', target: 'es2022', write: false })
     const page = await browser.newPage()
-    await page.setContent('<!doctype html><canvas width="800" height="600" tabindex="0"></canvas>')
+    await page.setContent('<!doctype html><style>body { margin: 0 } canvas { display: block; object-fit: contain }</style><canvas width="800" height="600" tabindex="0"></canvas>')
     await page.addScriptTag({ content: outputFiles[0]!.text })
     const keys = (): Promise<string[]> => page.evaluate('keys()')
     const wheel = (): Promise<number> => page.evaluate('wheel()')
@@ -65,6 +72,29 @@ test('mouse and keyboard of the page', async context => {
       await page.keyboard.down('Shift')
       await turn()
       deepEqual(await wheel(), 1)
+    })
+
+    await context.test('the engine has the mouse where the page has it, also while one of them has the picture of another size already', async () => {
+      const place = (): Promise<number[]> => page.evaluate('place()')
+      await page.mouse.move(100, 450)
+      deepEqual(await place(), [100, 450])
+      // The page is lower, and shows the old picture between two bars.
+      await page.evaluate(`document.querySelector('canvas').style.cssText = 'width: 800px; height: 480px'; input.refit()`)
+      deepEqual(await place(), [25, 562])
+      await page.evaluate('size = [800, 480]')
+      await page.mouse.move(200, 400)
+      deepEqual(await place(), [150, 400])
+      await page.evaluate(`document.querySelector('canvas').height = 480; input.refit()`)
+      deepEqual(await place(), [200, 400])
+    })
+
+    await context.test('a mouse that is no longer inside the picture scrolls nothing until it moves', async () => {
+      await page.mouse.move(300, 700)
+      await page.evaluate(`size = [800, 640]; const canvas = document.querySelector('canvas'); canvas.height = 640; canvas.style.height = '640px'; input.refit()`)
+      await page.evaluate(`dispatchEvent(new MouseEvent('mousemove', { clientX: 300, clientY: 700 }))`) // Chromium says it again by itself.
+      deepEqual(await page.evaluate('place()[1] > 600 && place()[1] < 640 - 3'), true)
+      await page.mouse.move(300, 701)
+      deepEqual(await page.evaluate('place()'), [300, 639])
     })
   } finally {
     await browser.close()
