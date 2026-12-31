@@ -476,6 +476,16 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheInGameUI!.moveCameraByKeys()
   }
 
+  /** Where another worker draws: only the camera goes on, and what it shows is told at once. */
+  moveCamera(): void {
+    G.TheFramePacer!.moveCamera(() => {
+      G.TheLookAtTranslator!.scroll()
+      G.TheLookAtTranslator!.rotateBetween()
+      G.TheInGameUI!.moveCameraByKeys()
+      G.TheTacticalView!.moveCamera()
+    })
+  }
+
   /**
    * Update particles to prevent accumulation in headless mode. Particles are generated during GameLogic and only cleaned up during rendering. This lets them finish their lifecycle naturally
    * instead of abruptly removing them with reset(). The reference calls it before each frame of the logic, and never update(), when it plays recordings without a screen.

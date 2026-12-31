@@ -766,13 +766,13 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       if (this.m_windowLayouts[i] === layout) i++
     }
 
-    this.moveCameraByKeys()
+    if (!G.TheFramePacer!.movesCamera()) this.moveCameraByKeys()
   }
 
   /** The last part of update, also for the pictures between two frames of the logic. */
   moveCameraByKeys(): void {
     const view = G.TheTacticalView!
-    const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+    const fpsRatio = G.TheFramePacer!.getCameraFpsRatio()
     //Handle keyboard camera rotations
     const rotateAngle = fround(G.TheWritableGlobalData!.m_keyboardCameraRotateSpeed * fpsRatio)
     // Repair: in the original the camera goes on when shift is held while the key goes up, or when another window gets to hear of it.

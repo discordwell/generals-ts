@@ -230,6 +230,8 @@ export abstract class View extends Snapshot {
     }
   }
   abstract drawView(): void
+  /** Where another worker draws (FramePacer.m_isElsewhere), between two pictures. */
+  moveCamera(): void {}
   abstract updateView(): void
   getCameraLock(): ObjectID { return this.m_cameraLock }
   setCameraLock(id: ObjectID): void {

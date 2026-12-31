@@ -478,6 +478,8 @@ export const D3D8 = {
    * 0 is for all that has no number.
    */
   Moves: null as ((who: number, place: ArrayLike<number> | null, stride?: number) => void) | null,
+  /** For the same: where the camera looks from now, at this time of Clock.QueryPerformanceCounter, also when nothing is drawn (the rows of the Matrix3D that is D3DTS_VIEW). */
+  Looks: null as ((view: Float32Array, at: number) => void) | null,
   /** The number that Moves has heard last. */
   Who: 0,
 }

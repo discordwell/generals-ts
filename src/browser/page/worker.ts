@@ -159,7 +159,7 @@ let shown = 0
 /** What the picture shows that is done now. */
 function timeOfPicture(): PictureTime {
   const pacer = G.TheFramePacer, isInRoom = G.TheNetwork?.isInGame() ?? false
-  return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round }
+  return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
 async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null }: Start): Promise<void> {
@@ -206,7 +206,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       if (!engine || !G.TheGameLogic!.isLoadingMap()) return
       tellPage()
       link.send('alive') // The page gets no picture from here, and would take the game for dead.
-    } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]))
+    } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]), look => way.send('look', look))
     if (card.hasCrate) installRows(recorder)
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures }) => {
@@ -495,10 +495,11 @@ function ownRound(): void {
   run(running => {
     const now = performance.now()
     const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
-    if (!isUnseen) frame(now, STEP)
+    const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
+    if (!isStill && !frame(now, STEP)) running.moveCamera()
     while (engine && readAhead() && performance.now() < now + STEP / 2);
-    const limit = running.getFramesPerSecondLimit(), pacer = G.TheFramePacer!
-    const wait = !engine || isUnseen || !hasCard || running.isIconic() ? UNSEEN / 4 : isUnlimited() ? 0 : (pacer.isCoupled() ? due : G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(limit)) - performance.now()
+    const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
+    const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
     if (wait > 1) nextRound = setTimeout(ownRound, wait)
     else again.port2.postMessage(null)
   })

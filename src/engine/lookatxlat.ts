@@ -338,7 +338,7 @@ export class LookAtTranslator extends GameMessageTranslator {
       this.stopScrolling()
     } else if (this.m_isScrolling) {
       // scroll the view
-      const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+      const fpsRatio = G.TheFramePacer!.getCameraFpsRatio()
       const horizontal = fround(TheGlobalData.m_horizontalScrollSpeedFactor * fpsRatio)
       const vertical = fround(TheGlobalData.m_verticalScrollSpeedFactor * fpsRatio)
       const factor = TheGlobalData.m_keyboardScrollFactor
@@ -405,7 +405,7 @@ export class LookAtTranslator extends GameMessageTranslator {
   /** The case MSG_FRAME_TICK of translateGameMessage. */
   frameTick(): void {
     this.letGo()
-    this.scroll()
+    if (!G.TheFramePacer!.movesCamera()) this.scroll()
 
     if (G.TheWritableGlobalData!.m_saveCameraInReplay && (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInSkirmishGame())) {
       const currentView = frameTick_currentView

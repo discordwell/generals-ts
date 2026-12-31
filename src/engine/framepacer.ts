@@ -29,7 +29,7 @@
 
 import { BRIDGED } from '../net/line.ts'
 import { Clock } from './clock.ts'
-import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
+import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, ObjectID, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
 
@@ -113,6 +113,23 @@ export class FramePacer {
 
   /** Does each round run what is due of the logic first, and then draw it? */
   isLogicFirst(): boolean { return this.m_isElsewhere && !G.TheNetwork?.isInGame() && !this.isCoupled() }
+
+  /** Where another worker draws: does the camera go on by itself between two pictures, as the player moves it? Not while it follows somebody or a script: then it has to keep step with what it looks at. */
+  movesCamera(): boolean { return this.m_isElsewhere && !this.isCoupled() && G.TheTacticalView!.getCameraLock() === ObjectID.INVALID_ID && !G.TheInGameUI!.isCameraTrackingDrawable() }
+  private m_cameraAt = 0
+  /** Seconds since the camera was moved last. 0 but while it is. */
+  private m_cameraTime = 0
+  /** `move` makes up for the time that has passed for the camera. */
+  moveCamera(move: () => void): void {
+    const now = Clock.QueryPerformanceCounter(), passed = (now - this.m_cameraAt) / 1000
+    this.m_cameraAt = now
+    if (!this.movesCamera()) return
+    this.m_cameraTime = passed > 0.25 ? 0 : passed
+    move()
+    this.m_cameraTime = 0
+  }
+  /** As getBaseOverUpdateFpsRatio, for the camera. */
+  getCameraFpsRatio(): number { return this.movesCamera() ? fround(this.m_cameraTime * 30) : this.getBaseOverUpdateFpsRatio() }
 
   /** Before each round: so much time has passed since the last one. */
   update(seconds: number, framesPerSecond: number): void {

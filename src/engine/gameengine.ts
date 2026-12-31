@@ -309,9 +309,11 @@ export abstract class GameEngine extends SubsystemInterface {
     // Picture and frame in turns, as ever, but the wait between them comes behind the picture: so a frame is seen as soon as it has run.
     const isLogicFirst = G.TheFramePacer!.isLogicFirst()
     if (isLogicFirst) {
+      this.moveCamera()
       this.updateLogic(frames, false)
       if (this.m_wait || this.m_quitting) return
     }
+    this.moveCamera()
 
     this.m_pictureBegun = Clock.QueryPerformanceCounter()
     G.TheRadar!.UPDATE()
@@ -345,6 +347,11 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheMessageStream!.propagateMessages()
     network?.liteupdate()
     G.TheAudio!.UPDATE() // The answer to it is heard at once too.
+  }
+
+  /** Where another worker draws, also between two rounds. */
+  moveCamera(): void {
+    if (G.TheFramePacer!.m_isElsewhere && !this.m_wait && !G.TheGameLogic!.m_isWaitingForOthers) G.TheGameClient!.moveCamera()
   }
 
   /** A game over a network goes on while nobody sees it: the page is hidden, or its pictures have stopped. */

@@ -358,8 +358,8 @@ export class Player {
   /** What goes beside a thing on the screen: how far in this picture, as a matrix for it. False when it stays. */
   private beside(who: number, phase: number, isCameraMoving: boolean): boolean {
     const { places, placesBefore, serial, before, now, m3 } = this
-    if (phase === 1 || !before || !now!.view || !now!.projection || places.when[who] !== serial) return false
-    const { f } = now!, to = places.at[who]!, from = placesBefore.when[who] === serial - 1 ? placesBefore.at[who]! : -1
+    if (!now!.view || !now!.projection || places.when[who] !== serial) return false
+    const { f } = now!, to = places.at[who]!, from = before && placesBefore.when[who] === serial - 1 ? placesBefore.at[who]! : -1
     let x = f[to + 3]!, y = f[to + 7]!, z = f[to + 11]!
     const at = (camera: Float32Array, first: number, k: number): number => {
       const { projection } = now!, v = (c: number): number => x * camera[first + c]! + y * camera[first + 4 + c]! + z * camera[first + 8 + c]! + camera[first + 12 + c]!
@@ -368,7 +368,7 @@ export class Player {
     }
     const right = at(f, now!.view, 0), up = at(f, now!.view, 1)
     if (from >= 0) {
-      const a = before.f, dx = a[from + 3]! - x, dy = a[from + 7]! - y, dz = a[from + 11]! - z
+      const a = before!.f, dx = a[from + 3]! - x, dy = a[from + 7]! - y, dz = a[from + 11]! - z
       if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= LEAP) {
         x += dx * (1 - phase)
         y += dy * (1 - phase)
@@ -383,20 +383,35 @@ export class Player {
     return m3[12] !== 0 || m3[13] !== 0
   }
 
-  /** Draws the newest tape, `phase` of the way from the one before. Above 1 what moves goes on beyond the newest one, but not the camera. */
-  draw(phase: number): void {
-    this.play(phase, false)
+  /** For whoever measures: where one of these things stands in a picture, the rows of its Matrix3D. */
+  placeOf(numbers: readonly number[], phase: number): Float32Array | null {
+    const { places, placesBefore, serial, before, now } = this
+    const who = numbers.find(who => places.when[who] === serial)
+    if (who === undefined) return null
+    const row = now!.f.slice(places.at[who]!, places.at[who]! + 12)
+    if (before && placesBefore.when[who] === serial - 1) for (let i = 0, from = placesBefore.at[who]!; i < 12; i++) row[i] = before.f[from + i]! + (row[i]! - before.f[from + i]!) * phase
+    return row
+  }
+
+  /** The matrix of the camera in the newest tape that sees most, if there is one. */
+  get view(): Float32Array | null { return this.now?.view ? this.now.f.subarray(this.now.view, this.now.view + 16) : null }
+
+  /** Draws the newest tape, `phase` of the way from the one before. Above 1 what moves goes on beyond the newest one. The camera goes the same way, but not beyond, if it is not said where it stands. */
+  draw(phase: number, camera: Float32Array | null = null): void {
+    this.play(phase, false, camera)
     this.device!.Present(null, null, null, null)
   }
 
-  private play(phase: number, isUnseen: boolean): void {
+  private play(phase: number, isUnseen: boolean, told: Float32Array | null = null): void {
     const reel = this.now!, device = this.device!, { w, f, pieces, tape: { count } } = reel, { textureAt, generated, counts } = this
     reel.isPlayed = true
     counts.draws = counts.moved = counts.movedVertices = counts.written = 0
     const { before } = this
     // The camera
     let isCameraMoving = false
-    if (phase < 1 && before && before.view && reel.view) {
+    if (told && reel.view) {
+      for (let i = 0; i < 16; i++) if ((this.camera[i] = told[i]!) !== f[reel.view + i]) isCameraMoving = true
+    } else if (phase < 1 && before && before.view && reel.view) {
       let far = 0
       for (let i = 0; i < 16; i++) {
         const from = before.f[before.view + i]!, to = f[reel.view + i]!
@@ -406,11 +421,11 @@ export class Player {
         this.camera[i] = from + (to - from) * phase
       }
       if (far > 0.5) isCameraMoving = false // a cut
-      if (isCameraMoving) {
-        this.m.set(f.subarray(reel.view, reel.view + 16))
-        multiply(inverse(this.camera, this.m2), this.m, this.correction)
-        multiply(inverse(this.m, this.m2), this.camera, this.backAgain)
-      }
+    }
+    if (isCameraMoving) {
+      this.m.set(f.subarray(reel.view, reel.view + 16))
+      multiply(inverse(this.camera, this.m2), this.m, this.correction)
+      multiply(inverse(this.m, this.m2), this.camera, this.backAgain)
     }
     let isMain = false, dirtyTextures = 0, who = 0, isBeside = false, world = 0, isWorldSet = true, isMoved = false, isScreen = true
     generated.fill(0)

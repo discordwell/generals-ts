@@ -5,8 +5,9 @@ import { D3DCAPS8 } from '../../engine/d3d8.ts'
 import { graphicsOf } from '../d3d8.ts'
 import { CratePlayer } from '../crateplay.ts'
 import { Player } from '../d3d8play.ts'
-import type { Card, Tape, ToEngine } from '../d3d8tape.ts'
+import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
 import { linkTo } from '../link.ts'
+import { Camera, Turns } from '../pictureclock.ts'
 import { type Chosen, Graphics } from './graphics.ts'
 import type { Tick } from './worker.ts'
 
@@ -36,9 +37,6 @@ link.on<number>('pictures', wanted => void (pictures = wanted))
 let chosen: Chosen = { most: 0, isFixed: false, borne: null }
 link.on<Chosen>('graphics', wanted => void (chosen = wanted))
 
-/** So much of what it is too early or too late is made up for in each second, in seconds. */
-const PULL = 4
-
 link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   const canvas = new OffscreenCanvas(width, height)
   const idle = DEVELOPMENT && isCardIdle ? new IdleCard() : null
@@ -62,43 +60,47 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   }
   const card = describe(player, canvas), graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
 
-  /** From the clock of the engine's worker to this one: the tape that came the soonest says it best. */
-  let ahead = Infinity
-  /** The time of the newest tape and of the one before it, by this worker's clock. */
-  let at = 0, before = 0
-  /** So long behind its time a tape is shown whole, so that the next one is there by then. */
-  let behind = 1000 / 30
-  /** How late tapes come, the latest of the last second or so. */
-  let late = 0
-  let isSettled = true, isNew = false, taken = 0, lastTick = 0, ticks = 0, shownAt = 0, between = 1000 / 60
+  /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */
+  let engineBehind = Infinity, pageBehind = Infinity
+  const turns = new Turns(), camera = new Camera()
+  let isSettled = true, isNew = false, taken = 0, ticks = 0, shownAt = 0, between = 1000 / 60
   engine.on<Tape>('tape', tape => {
-    const now = performance.now()
-    player.take(tape)
-    keep(times.takes, performance.now() - now)
-    keep(times.megabytes, (tape.bytes + 4 * tape.count) / 1e6)
-    if (tape.time === null) return
-    taken++
-    ahead = Math.min(ahead, now - tape.sent)
-    before = at
-    at = tape.time.at + ahead
-    late = Math.max(now - at, late - (at - before) / 1000 * late)
+    engineBehind = Math.min(engineBehind, performance.now() - tape.sent)
+    turns.add(tape)
     isSettled = false
-    isNew = true
   })
-  link.on<Tick>('tick', ({ step }) => {
-    const now = performance.now(), passed = lastTick > 0 ? Math.min(now - lastTick, 100) : step
-    lastTick = now
-    const { time } = player.tape ?? {}
+  engine.on<Look>('look', look => {
+    engineBehind = Math.min(engineBehind, performance.now() - look.sent)
+    camera.hear(look)
+    isSettled = false
+  })
+  const takeTapes = (): void => {
+    for (let tape = turns.next(); tape; tape = turns.next()) {
+      const begun = performance.now()
+      player.take(tape)
+      keep(times.takes, performance.now() - begun)
+      keep(times.megabytes, (tape.bytes + 4 * tape.count) / 1e6)
+      if (tape.time === null) continue
+      taken++
+      isNew = true
+    }
+  }
+  link.on<Tick>('tick', ({ time, step }) => {
+    const now = performance.now()
+    pageBehind = Math.min(pageBehind, now - time)
+    if (engineBehind < Infinity) {
+      turns.tick(time + pageBehind - engineBehind)
+      camera.tick(time + pageBehind - engineBehind)
+      takeTapes()
+    }
+    const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(chosen, now)
-    if (time && (!isSettled || player.enhance !== enhance || player.strength !== strength) && ++ticks % every === 0) {
-      const gap = Math.max(1, Math.min(at - before, 250))
-      const wanted = time.beyond > 0 ? 0.6 * time.step : Math.min(gap + late, 400)
-      behind += (wanted - behind) * Math.min(1, PULL * passed / 1000)
-      const phase = Math.max(0, Math.min(1 + (now - behind - at) / gap, 1 + time.beyond * time.step / gap))
+    if (what && (!isSettled || player.enhance !== enhance || player.strength !== strength) && ++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
-      graphics.draw(() => player.draw(phase), every * step)
-      isSettled = phase >= 1 && time.beyond === 0 || now > at + 1000
+      const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
+      graphics.draw(() => player.draw(turns.phase, sight), every * step)
+      isSettled = turns.isSettled && camera.isSettled
       keep(times.pictures, performance.now() - now)
       keep(times.draws, player.counts.draws)
       between += (now - shownAt - between) / 30
@@ -108,7 +110,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     }
     link.send('ticked')
   })
-  if (DEVELOPMENT) Object.assign(self, { times, player, card: idle, isSettled: () => isSettled, clock: () => ({ ahead, at, before, behind, late, between }) })
+  if (DEVELOPMENT) Object.assign(self, { times, player, card: idle, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {

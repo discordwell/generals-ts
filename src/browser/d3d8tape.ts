@@ -130,6 +130,20 @@ export interface PictureTime {
   beyond: number
   /** When the engine heard the player before it drew this. Whoever measures how long a click takes asks for it. */
   heard: Time
+  /** Nothing is on its way in it, and it is shown as soon as it is there: a film, or the picture while a map loads. */
+  isAtOnce: boolean
+  /** Is each move of the camera told by a letter of its own? Else it goes with the tapes, as in a scene that a script directs, or behind somebody whom it follows. */
+  isCameraTold: boolean
+}
+
+/** Where the camera stands, told as soon as the player has moved it, also between two tapes. */
+export interface Look {
+  /** As Direct3D has it (D3DTS_VIEW). */
+  view: Float32Array
+  at: Time
+  /** Until then it stood where the letter before said. */
+  since: Time
+  sent: Time
 }
 
 /** One picture, or a part of what a map brings along while it loads. All buffers are handed over, and come back as `Returned`. */
@@ -162,8 +176,7 @@ export interface Card {
 /** Letters to the worker that draws, by linkTo over a MessagePort. */
 export interface ToPainter {
   tape: Tape
-  /** Wants the screen as it was shown last. The number comes back with the answer. */
-  'read screen': number
+  look: Look
 }
 
 /** Letters to the engine's worker. */
@@ -176,8 +189,6 @@ export interface ToEngine {
   shown: { pictures: number; /** From one picture to the next, in the mean of the last second. */ every: number }
   /** The card is gone, or it is back and empty. Then the engine hears D3DERR_DEVICENOTRESET, and makes its things anew. */
   lost: boolean
-  /** Four bytes for each point: red, green, blue, 255. */
-  screen: { id: number; width: number; height: number; pixels: ArrayBuffer }
 }
 
 /** Of these one is drawn while the next one lies ready. */

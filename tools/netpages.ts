@@ -6,7 +6,7 @@
 //
 // FOLDER as for tools/play.ts. --lines makes the line of each player as bad as this: milliseconds there and back / packets lost of a hundred. The last one goes for the rest too. Linux alone, with sudo (tools/netns.ts).
 // --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
-// costs no time. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
+// costs no time. --draw new,old,new: in which pages a worker of its own draws (?draw=new). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -40,7 +40,7 @@ const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
-    lines: { type: 'string' }, net: { type: 'string', default: '0' }, table: { type: 'boolean', default: false }, only: { type: 'string', default: '25/0,25/1,125/0,125/1,230/0,230/1' }, write: { type: 'boolean', default: false }, relay: { type: 'string' },
+    lines: { type: 'string' }, net: { type: 'string', default: '0' }, table: { type: 'boolean', default: false }, only: { type: 'string', default: '25/0,25/1,125/0,125/1,230/0,230/1' }, write: { type: 'boolean', default: false }, relay: { type: 'string' }, draw: { type: 'string', default: '' },
   },
 })
 if (!folder && !values.write && !values.relay) throw new Error('usage: node tools/netpages.ts FOLDER [--lines 125/1] [--in chromium,firefox] [--seconds 60] [--idle-card]')
@@ -219,7 +219,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
   try {
     for (const [i, browser] of places.entries()) {
       const link = i === 0 ? address : address + await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)
-      const game = await openGame(folder, { ...options, browser, link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
+      const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
       if (i === 0) await game.ask(() => Engine.enterRoom(''))

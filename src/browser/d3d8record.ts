@@ -14,7 +14,7 @@ import {
 import { type FormatInfo, formatInfo, formatPitch, formatRows } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 import { defaultStates, Direct3D8, type Screen, usable } from './d3d8.ts'
-import { type Card, OP, type PictureTime, type Tape, type ToEngine } from './d3d8tape.ts'
+import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } from './d3d8tape.ts'
 
 const PIECE = 1 << 20
 /** More than this waits for no Present: a map loads. */
@@ -392,9 +392,25 @@ const identity = (): Float32Array => {
 const verticesOf = (type: number, primitives: number): number =>
   type === D3DPT_POINTLIST ? primitives : type === D3DPT_LINELIST ? 2 * primitives : type === D3DPT_LINESTRIP ? primitives + 1 : type === D3DPT_TRIANGLELIST ? 3 * primitives : primitives + 2
 
-/** `hand` gets each tape, and `time` says what the picture shows that is done now. The desktop and the modes are those of `screen`, and nobody draws into its canvas. */
-export function installRecorder(screen: Screen, card: Card, time: () => PictureTime, hand: (tape: Tape) => void): Recorder {
+/** Tells where the camera stands whenever it has moved. */
+function tellLooks(tell: (look: Look) => void): void {
+  const last = new Float32Array(12)
+  let since = 0
+  D3D8.Looks = (view, at) => {
+    if (last.some((value, i) => value !== view[i])) {
+      const matrix = identity()
+      for (let row = 0; row < 3; row++) for (let k = 0; k < 4; k++) matrix[4 * k + row] = view[4 * row + k]!
+      last.set(view)
+      tell({ view: matrix, at, since, sent: performance.now() })
+    }
+    since = at
+  }
+}
+
+/** `hand` gets each tape, `tell` where the camera stands between them, and `time` says what the picture shows that is done now. The desktop and the modes are those of `screen`, and nobody draws into its canvas. */
+export function installRecorder(screen: Screen, card: Card, time: () => PictureTime, hand: (tape: Tape) => void, tell: (look: Look) => void): Recorder {
   const tape = new Recorder()
+  tellLooks(tell)
   class Recording3D extends Direct3D8 {
     override GetDeviceCaps(_Adapter: number, _DeviceType: number, pCaps: D3DCAPS8): HRESULT {
       Object.assign(pCaps, card.caps)

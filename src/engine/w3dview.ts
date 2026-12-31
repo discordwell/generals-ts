@@ -22,6 +22,7 @@
 //
 // Taken over from the reference: two way points at the same place have no direction, and what is drawn of a followed object asks first whether there is anything.
 
+import { Clock } from './clock.ts'
 import {
   D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, Crate, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
@@ -196,6 +197,7 @@ const setCamera_pos = new Coord3D()
 const get3DCameraPosition_camera = new Vector3()
 const get3DCameraPosition_pos = new Coord3D()
 const update_pos = new Coord3D()
+const tellLook_view = new Matrix3D()
 const update_region = new Region3D()
 const corners = [new Coord3D(), new Coord3D(), new Coord3D(), new Coord3D()] as const
 const map_extent = new Region3D()
@@ -791,6 +793,7 @@ export class W3DView extends View implements SubsystemInterface {
 
     // if m_isCameraSlaved then force the camera to update each frame
     if (recalcCamera || this.m_isCameraSlaved) this.setCameraTransform()
+    this.tellLook()
 
     this.getAxisAlignedViewRegion(update_region)
 
@@ -820,7 +823,7 @@ export class W3DView extends View implements SubsystemInterface {
     if (G.TheInGameUI && this.m_okToAdjustHeight && (!TheGameLogic.isGamePaused() || G.TheInGameUI.getInputEnabled())) {
       const desiredHeight = fround(this.m_terrainHeightUnderCamera + this.m_heightAboveGround)
       const desiredZoom = fround(desiredHeight / this.m_cameraOffset.z)
-      const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+      const fpsRatio = G.TheFramePacer!.getCameraFpsRatio()
       const adjustSpeed = fpsRatio === 1 ? TheGlobalData.m_cameraAdjustSpeed : 1 - (1 - TheGlobalData.m_cameraAdjustSpeed) ** fpsRatio
       if (didScriptedMovement || (TheGameLogic.isInReplayGame() && TheGlobalData.m_useCameraInReplay)) {
         // if we are in a scripted camera movement, take its height above ground as our desired height.
@@ -862,6 +865,17 @@ export class W3DView extends View implements SubsystemInterface {
       }
     }
     return recalcCamera
+  }
+
+  /** Where another worker draws, between two pictures: behind what the player does with the camera. */
+  override moveCamera(): void {
+    if (this.adjustHeight(false)) this.setCameraTransform()
+    this.tellLook()
+  }
+  private tellLook(): void {
+    if (!D3D8.Looks || !G.TheFramePacer!.movesCamera()) return
+    this.m_3DCamera!.Get_View_Matrix(tellLook_view)
+    D3D8.Looks(tellLook_view.Row, Clock.QueryPerformanceCounter())
   }
 
   /** For a picture between two frames of the logic. */

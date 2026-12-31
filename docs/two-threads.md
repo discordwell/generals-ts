@@ -45,13 +45,20 @@ A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of 
 
 ## How the two keep time
 
-- **The engine's worker has a clock of its own** (`ownRound` in `worker.ts`) and does not wait for a tick of the screen, which costs half a picture each round. A round is a picture and then the frames of the logic that are due, as in the original.
-- **When the logic is late, several frames go before the next tape,** but no longer than 100 ms (`LONGEST_TAPE` in `gameengine.ts`). What moves is shown on a longer way then. `FramePacer.m_isElsewhere` says that somebody else draws the pictures between.
-- **Each tape says which frame it shows and when that one was due** (`PictureTime`). The worker that draws shows all of it so much later that the next tape has mostly come by then: it knows from the last ones how late they are.
-  In a game over a network it does not wait so long, and what moves goes on beyond the newest tape for a moment, as with one thread.
+- **The engine's worker has a clock of its own** (`ownRound` in `worker.ts`) and waits for no tick of the screen. One thread has to: its rounds begin with a picture of the screen, and when it is late it stands still for half a tick after each.
+- **A frame of the logic runs when it is due, and its picture is made at once.** A click or a key is heard when it comes. The original draws first, then runs the frame, then waits, so each frame is seen one later. The order of all calls is the same,
+  picture, frame, picture, frame, and only the wait between them lies elsewhere (`FramePacer.isLogicFirst`), as in a game over a network with one thread. Films, fades, fast forward and what scripts do with the camera count pictures, and there each round
+  is one picture and one frame as ever.
+- **When the logic is late, several frames go before the next tape,** but no longer than 100 ms (`LONGEST_TAPE` in `gameengine.ts`). What moves is shown on a longer way then.
+- **Each tape says which frame it shows and when that one was due** (`PictureTime`), and `src/browser/pictureclock.ts` says which moment a picture shows. Tapes come unevenly, and what moves has to go evenly all the same. So a tape that comes early waits until
+  the way to the one before it has been shown, and the pictures stay as far behind the game as the longest wait for a next tape was in the last seconds: 40 ms in a small game, 75 in a battle in which a frame takes 25.
+  In a game over a network they do not wait so long, and what moves goes on beyond the newest tape for a moment, as with one thread.
 - **A slow card holds up nobody.** When more than two tapes have not been shown the engine draws none until one is, and its logic goes on.
 
-Orders do not cross the cut: the page sends mouse and keys to the engine's worker as before, and picking asks the camera and the models that the engine has.
+- **The camera goes by letters of its own** (`Look`). The player moves it and sees at once when it is late, so the engine moves it every 16 ms, also between two frames, and tells where it stands (`FramePacer.moveCamera`, `GameClient.moveCamera`). A picture
+  shows the newest tape from there. When the camera follows a unit or a script it has to keep step with what it looks at, and goes with the tapes.
+
+Nothing else crosses the cut: the page sends mouse and keys to the engine's worker as before, and picking asks the camera and the models that the engine has.
 
 ## One thread
 
@@ -60,7 +67,7 @@ engine with `installDirect3D` in place of `installRecorder`, and `FramePacer.m_b
 
 ## How it is proven
 
-- **The picture, to the point.** Three pages play the same rounds with a clock that the test holds: twice with one thread and once with two. The first two have to be equal, or the test is worth nothing, and then the third has to be equal to them. A battle
+- **The picture, to the point** (`tools/held.ts`). Three pages play the same rounds with a clock that the test holds: twice with one thread and once with two. The first two have to be equal, or the test is worth nothing, and then the third has to be equal to them. A battle
   of 300 against 300 with its explosions, up to frame 459: 0 of 786,432 points differ in each picture.
 - **The logic.** The checksum of each frame is the same, as it must be, since the same code runs in the same order. What can differ is only how many frames go before a picture, and `test/slowlogic.test.ts` has that.
 - **Between two tapes** there is no original to compare with. Each thing has to stand on the straight way between its two places, and two equal tapes have to give one picture at every moment between them.

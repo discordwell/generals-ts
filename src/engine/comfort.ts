@@ -200,7 +200,7 @@ export class ComfortTranslator extends GameMessageTranslator {
   /** With each picture. */
   update(): void {
     if (this.m_turn === 0) return
-    const step = Math.min(Math.abs(this.m_turn), this.m_turnPerFrame * G.TheFramePacer!.getBaseOverUpdateFpsRatio()) * Math.sign(this.m_turn)
+    const step = Math.min(Math.abs(this.m_turn), this.m_turnPerFrame * G.TheFramePacer!.getCameraFpsRatio()) * Math.sign(this.m_turn)
     this.m_turn -= step
     G.TheTacticalView!.setAngle(fround(G.TheTacticalView!.getAngle() + step))
   }
