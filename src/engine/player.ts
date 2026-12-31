@@ -948,7 +948,8 @@ export class Player extends Snapshot {
     this.newSquads()
   }
 
-  becomingTeamMember(obj: Object | null, yes: boolean): void {
+  /** `isRestored`, not in the C++: a saved game is being loaded. What the plans have changed in the object stands in the file, and this comes after it is read. */
+  becomingTeamMember(obj: Object | null, yes: boolean, isRestored = false): void {
     if (!obj) return
 
     // energy production/consumption hooks, note we ignore things that are UNDER_CONSTRUCTION
@@ -962,7 +963,7 @@ export class Player extends Snapshot {
       if (adu !== null) adu.awardInitialCaptureBonus(this)
     }
 
-    if (this.getNumBattlePlansActive() > 0 && obj.areModulesReady()) {
+    if (!isRestored && this.getNumBattlePlansActive() > 0 && obj.areModulesReady()) {
       if (yes) this.applyBattlePlanBonusesForObject(obj) // We are entering a team with active battle plans so add it's bonuses now
       else this.removeBattlePlanBonusesForObject(obj) // We are leaving a team with active battle plans so remove them now.
     }

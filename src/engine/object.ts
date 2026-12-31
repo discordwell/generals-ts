@@ -3082,7 +3082,7 @@ export class Object extends Thing implements Snapshot {
     if (this.m_team) {
       if (!this.m_team.isInList_TeamMemberList(this)) {
         this.m_team.prependTo_TeamMemberList(this)
-        this.m_team.getControllingPlayer()!.becomingTeamMember(this, true)
+        this.m_team.getControllingPlayer()!.becomingTeamMember(this, true, restoring)
       }
 
       // now, adjust the attitude of the unit to its new team.
