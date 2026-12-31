@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util'
 import {
   AbleToAttackType, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanMakeType, CommandOption, CommandSourceType, type CommandButton, Coord3D, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameMessage, GameMessageArgumentDataType,
   GameMessage_Type, GUICommandType, GuardMode, HeadlessGameEngine, KindOfType, LegalBuildCode, MAX_COMMANDS_PER_SET, NAMEKEY, type Object as GameObject, ObjectStatusTypes, type Player, RecorderModeType, Region3D,
-  ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry,
+  ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry, Version,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { start as begin } from './start.ts'
@@ -610,6 +610,11 @@ if (values.generals) playGenerals()
 else {
   mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
   setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
+// Generals records its missions too, and the recording says which version it is of.
+if (values.generals) {
+  G.TheVersion = new Version()
+  G.TheVersion.setVersion(1, 8, 0, 0, '', '', '', '')
 }
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine

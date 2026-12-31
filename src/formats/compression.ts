@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: Compression.h and CompressionManager.cpp of the library Compression.
 
+import { inflate } from './inflate.ts'
 import { REF_decode_bounded, REF_encode } from './refpack.ts'
 
 export const CompressionType = {
@@ -39,14 +40,14 @@ export const CompressionType = {
   COMPRESSION_HUFF: 13,
 } as const
 export type CompressionType = (typeof CompressionType)[keyof typeof CompressionType]
-const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
+const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_ZLIB9, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
 
 const notRefPack = (type: CompressionType): Error => new Error(`compression ${type} is not translated, since no file of the game has it`)
 const viewOf = (mem: Uint8Array): DataView => new DataView(mem.buffer, mem.byteOffset, mem.byteLength)
 
 /**
  * The first four bytes of a packed file name how it is packed, the next four its unpacked size, little-endian.
- * The editor that came with the game packs with RefPack or not at all. The other kinds are recognised and not translated.
+ * The editor that came with the game packs with RefPack or not at all, an early one with zlib. The other kinds are recognised and not translated.
  */
 export class CompressionManager {
   static isDataCompressed(mem: Uint8Array | null, len: number): boolean {
@@ -92,6 +93,7 @@ export class CompressionManager {
   static decompressData(srcVoid: Uint8Array, srcLen: number, destVoid: Uint8Array, destLen: number): number {
     const compType = CompressionManager.getCompressionType(srcVoid, srcLen)
     if (compType === COMPRESSION_NONE) return 0
+    if (compType >= COMPRESSION_ZLIB1 && compType <= COMPRESSION_ZLIB9) return inflate(destVoid.subarray(0, destLen), srcVoid.subarray(8, srcLen))
     if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
     return REF_decode_bounded(destVoid, destLen, srcVoid.subarray(8), srcLen - 8)
   }
