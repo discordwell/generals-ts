@@ -35,6 +35,23 @@ export class DamageInfoInput extends Snapshot {
   m_shockWaveRadius: number = 0
   m_shockWaveTaperOff: number = 0
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
+  /** operator= */
+  set(that: DamageInfoInput): this {
+    this.m_sourceID = that.m_sourceID
+    this.m_sourceTemplate = that.m_sourceTemplate
+    this.m_sourcePlayerMask = that.m_sourcePlayerMask
+    this.m_damageType = that.m_damageType
+    this.m_damageStatusType = that.m_damageStatusType
+    this.m_damageFXOverride = that.m_damageFXOverride
+    this.m_deathType = that.m_deathType
+    this.m_amount = that.m_amount
+    this.m_kill = that.m_kill
+    this.m_shockWaveVector.set(that.m_shockWaveVector)
+    this.m_shockWaveAmount = that.m_shockWaveAmount
+    this.m_shockWaveRadius = that.m_shockWaveRadius
+    this.m_shockWaveTaperOff = that.m_shockWaveTaperOff
+    return this
+  }
   override crc(xfer: Xfer | null): void { return untranslated('DamageInfoInput::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('DamageInfoInput::xfer') }
   override loadPostProcess(): void { return untranslated('DamageInfoInput::loadPostProcess') }
@@ -45,6 +62,13 @@ export class DamageInfoOutput extends Snapshot {
   m_actualDamageClipped: number = 0
   m_noEffect: boolean = false
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
+  /** operator= */
+  set(that: DamageInfoOutput): this {
+    this.m_actualDamageDealt = that.m_actualDamageDealt
+    this.m_actualDamageClipped = that.m_actualDamageClipped
+    this.m_noEffect = that.m_noEffect
+    return this
+  }
   override crc(xfer: Xfer | null): void { return untranslated('DamageInfoOutput::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('DamageInfoOutput::xfer') }
   override loadPostProcess(): void { return untranslated('DamageInfoOutput::loadPostProcess') }
@@ -53,6 +77,12 @@ export class DamageInfoOutput extends Snapshot {
 export class DamageInfo extends Snapshot {
   in: DamageInfoInput = blank(() => new DamageInfoInput())
   out: DamageInfoOutput = blank(() => new DamageInfoOutput())
+  /** operator= */
+  set(that: DamageInfo): this {
+    this.in.set(that.in)
+    this.out.set(that.out)
+    return this
+  }
   override crc(xfer: Xfer | null): void { return untranslated('DamageInfo::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('DamageInfo::xfer') }
   override loadPostProcess(): void { return untranslated('DamageInfo::loadPostProcess') }

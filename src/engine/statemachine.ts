@@ -23,8 +23,8 @@ import { Coord3D, Object, ObjectID, Snapshot, StateExitType, StateReturnType, Xf
 export class StateConditionInfo {
   test: ((...args: any[]) => any) | null = null
   toStateID: number = 0
-  userData: void | null = null
-  constructor(t: ((...args: any[]) => any) | null, id: number, ud: void | null) { untranslated('StateConditionInfo::StateConditionInfo') }
+  userData: unknown = null
+  constructor(t: ((...args: any[]) => any) | null, id: number, ud: unknown) { untranslated('StateConditionInfo::StateConditionInfo') }
 }
 
 export class State extends Snapshot {
@@ -50,7 +50,7 @@ export class State extends Snapshot {
   friend_setID(id: number): void { return untranslated('State::friend_setID') }
   friend_onSuccess(toStateID: number): void { return untranslated('State::friend_onSuccess') }
   friend_onFailure(toStateID: number): void { return untranslated('State::friend_onFailure') }
-  friend_onCondition(test: ((...args: any[]) => any) | null, toStateID: number, userData: void | null, description?: string | null): void { return untranslated('State::friend_onCondition') }
+  friend_onCondition(test: ((...args: any[]) => any) | null, toStateID: number, userData: unknown, description?: string | null): void { return untranslated('State::friend_onCondition') }
   friend_checkForTransitions(status: StateReturnType): StateReturnType { return untranslated('State::friend_checkForTransitions') }
   friend_checkForSleepTransitions(status: StateReturnType): StateReturnType { return untranslated('State::friend_checkForSleepTransitions') }
   override crc(xfer: Xfer | null): void { return untranslated('State::crc = 0') }
@@ -61,8 +61,8 @@ export class State extends Snapshot {
 export class State_TransitionInfo {
   test: ((...args: any[]) => any) | null = null
   toStateID: number = 0
-  userData: void | null = null
-  constructor(t: ((...args: any[]) => any) | null, id: number, ud: void | null, desc: string | null) { untranslated('State::TransitionInfo::State::TransitionInfo') }
+  userData: unknown = null
+  constructor(t: ((...args: any[]) => any) | null, id: number, ud: unknown, desc: string | null) { untranslated('State::TransitionInfo::State::TransitionInfo') }
 }
 
 export class StateMachine extends Snapshot {

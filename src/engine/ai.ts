@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/AI.h. Take this line away when the file is translated.
 
-import { AICommandType, AIGroup, AttackPriorityInfo, AttitudeType, BuildListInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, FormationID, GUICommandType, GuardMode, INI, MAX_AI_UPGRADES, Object, ObjectID, PartitionFilter, Path, Pathfinder, Player, PolygonTrigger, ScienceType, Snapshot, SpecialPowerType, SubsystemInterface, Team, type UpgradeTemplate, Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, blank, untranslated } from './all.ts'
+import { AICommandType, AIGroup, AttackPriorityInfo, BuildListInfo, CommandButton, CommandSourceType, Coord3D, DamageInfo, FormationID, G, GuardMode, INI, MAX_AI_UPGRADES, Object, ObjectID, PartitionFilter, Path, Pathfinder, PolygonTrigger, ScienceType, Snapshot, SubsystemInterface, Team, Waypoint, WaypointID, Xfer, XferMode, XferType, blank, ref, refTo, untranslated } from './all.ts'
 
 export class TSkillSet {
   m_numSkills = 0
@@ -141,6 +141,8 @@ export class AI extends SubsystemInterface implements Snapshot {
   addSideInfo(info: AISideInfo | null): void { return untranslated('AI::addSideInfo') }
 }
 
+// The functions of these two classes stand in GameLogic/AI/AIStates.cpp.
+
 export class AICommandParms {
   m_cmd: AICommandType = 0 as AICommandType
   m_cmdSource: CommandSourceType = 0 as CommandSourceType
@@ -155,7 +157,10 @@ export class AICommandParms {
   m_damage: DamageInfo = blank(() => new DamageInfo())
   m_commandButton: CommandButton | null = null
   m_path: Path | null = null
-  constructor(cmd: AICommandType, cmdSource: CommandSourceType) { untranslated('AICommandParms::AICommandParms') }
+  constructor(cmd: AICommandType, cmdSource: CommandSourceType) {
+    this.m_cmd = cmd
+    this.m_cmdSource = cmdSource
+  }
 }
 
 export class AICommandParmsStorage {
@@ -172,10 +177,90 @@ export class AICommandParmsStorage {
   m_damage: DamageInfo = blank(() => new DamageInfo())
   m_commandButton: CommandButton | null = null
   m_path: Path | null = null
-  store(parms: AICommandParms): void { return untranslated('AICommandParmsStorage::store') }
-  reconstitute(parms: AICommandParms): void { return untranslated('AICommandParmsStorage::reconstitute') }
-  doXfer(xfer: Xfer | null): void { return untranslated('AICommandParmsStorage::doXfer') }
-  getCommandType(): AICommandType { return untranslated('AICommandParmsStorage::getCommandType') }
+  store(parms: AICommandParms): void {
+    this.m_cmd = parms.m_cmd
+    this.m_cmdSource = parms.m_cmdSource
+    this.m_pos.set(parms.m_pos)
+    this.m_obj = parms.m_obj ? parms.m_obj.getID() : ObjectID.INVALID_ID
+    this.m_otherObj = parms.m_otherObj ? parms.m_otherObj.getID() : ObjectID.INVALID_ID
+    this.m_teamName = parms.m_team ? parms.m_team.getName() : ''
+    this.m_coords = parms.m_coords.map(pos => pos.clone())
+    this.m_waypoint = parms.m_waypoint
+    this.m_polygon = parms.m_polygon
+    this.m_intValue = parms.m_intValue
+    this.m_damage.set(parms.m_damage)
+    this.m_commandButton = parms.m_commandButton
+    this.m_path = parms.m_path
+  }
+
+  reconstitute(parms: AICommandParms): void {
+    parms.m_cmd = this.m_cmd
+    parms.m_cmdSource = this.m_cmdSource
+    parms.m_pos.set(this.m_pos)
+    parms.m_obj = G.TheGameLogic!.findObjectByID(this.m_obj)
+    parms.m_otherObj = G.TheGameLogic!.findObjectByID(this.m_otherObj)
+    parms.m_team = G.TheTeamFactory!.findTeam(this.m_teamName)
+    parms.m_coords = this.m_coords.map(pos => pos.clone())
+    parms.m_waypoint = this.m_waypoint
+    parms.m_polygon = this.m_polygon
+    parms.m_intValue = this.m_intValue
+    parms.m_damage.set(this.m_damage)
+    parms.m_commandButton = this.m_commandButton
+    parms.m_path = this.m_path
+  }
+
+  doXfer(xfer: Xfer | null): void {
+    xfer!.xferUser_Ref(refTo(this, 'm_cmd'), XferType.Enum)
+    xfer!.xferUser_Ref(refTo(this, 'm_cmd'), XferType.Enum) // a fault of the C++: m_cmdSource is neither saved nor loaded
+    xfer!.xferCoord3D(this.m_pos)
+    xfer!.xferObjectID(refTo(this, 'm_obj'))
+    xfer!.xferObjectID(refTo(this, 'm_otherObj'))
+    xfer!.xferAsciiString(refTo(this, 'm_teamName'))
+    const numCoords = ref(this.m_coords.length)
+    xfer!.xferInt(numCoords)
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD) {
+      for (let i = 0; i < numCoords.value; i++) {
+        const pos = new Coord3D()
+        xfer!.xferCoord3D(pos)
+        this.m_coords.push(pos)
+      }
+    } else {
+      for (let i = 0; i < numCoords.value; i++) {
+        const pos = this.m_coords[i]!.clone()
+        xfer!.xferCoord3D(pos)
+      }
+    }
+
+    const id = ref<number>(WaypointID.INVALID_WAYPOINT_ID)
+    if (this.m_waypoint) id.value = this.m_waypoint.getID()
+    xfer!.xferUnsignedInt(id)
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD && id.value !== WaypointID.INVALID_WAYPOINT_ID) this.m_waypoint = G.TheTerrainLogic!.getWaypointByID(id.value)
+
+    const triggerName = ref('')
+    if (this.m_polygon) triggerName.value = this.m_polygon.getTriggerName()
+    xfer!.xferAsciiString(triggerName)
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD) {
+      if (triggerName.value !== '') this.m_polygon = G.TheTerrainLogic!.getTriggerAreaByName(triggerName.value)
+    }
+
+    xfer!.xferInt(refTo(this, 'm_intValue'))
+
+    xfer!.xferSnapshot(this.m_damage)
+
+    const cmdName = ref('')
+    if (this.m_commandButton) cmdName.value = this.m_commandButton.getName()
+    xfer!.xferAsciiString(cmdName)
+    if (cmdName.value !== '' && this.m_commandButton === null) this.m_commandButton = G.TheControlBar!.findCommandButton(cmdName.value)
+
+    const hasPath = ref(this.m_path !== null)
+    xfer!.xferBool(hasPath)
+    if (hasPath.value && this.m_path === null) this.m_path = new Path()
+    if (hasPath.value) xfer!.xferSnapshot(this.m_path)
+  }
+
+  getCommandType(): AICommandType {
+    return this.m_cmd
+  }
 }
 
 export class AICommandInterface {
