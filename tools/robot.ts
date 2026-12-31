@@ -8,7 +8,10 @@
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
-//   --visit           on the way: pause, options, save, load, restart and quit to the menu
+//   --peace           builds and trains, and leaves everybody to himself
+//   --visit           in the middle of each game: pause, options, save and load
+//   --drill           no battle but each way to select, order, look and cancel, one after the other
+//   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score
 //   --words=-quickstart    of the game's command line
@@ -26,7 +29,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '-1' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' },
-    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, visit: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' },
+    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -230,10 +233,10 @@ class Robot {
     await this.untilPlaying()
   }
 
-  private async untilPlaying(): Promise<void> {
+  private async untilPlaying(from = 5, isRecording = false): Promise<void> {
     for (let tries = 0; tries < 600; tries++) {
       const seen = await this.look()
-      if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > 5 && seen.frame < 3000 && seen.mine.length > 0) {
+      if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > from && seen.frame < from + 3000 && (seen.mine.length > 0 || isRecording)) {
         await this.wait(40) // The control bar slides in.
         return
       }
@@ -284,6 +287,20 @@ class Robot {
       if (distance(now, seen) < 1 && tries > 2) break // At the end of the map.
     }
     return at.isInside && at.isFree ? at : null
+  }
+
+  /** Pulls a frame with the mouse from one pixel to another. */
+  private async pull(x: number, y: number, x2: number, y2: number, button: 'left' | 'right' = 'left', pictures = 2): Promise<void> {
+    const { mouse } = this.game.page
+    await this.move(x, y)
+    await mouse.down({ button })
+    await this.wait()
+    await mouse.move((x + x2) / 2, (y + y2) / 2)
+    await this.wait()
+    await this.move(x2, y2)
+    await this.wait(pictures)
+    await mouse.up({ button })
+    await this.wait(4)
   }
 
   private async deselect(): Promise<void> {
@@ -459,12 +476,16 @@ class Robot {
     if (!button) return
     await this.use(button)
     if ((await this.look()).pendingCommand !== 'SET_RALLY_POINT') return this.fault('the button of the rally point does nothing')
-    const at = await this.bring(this.camp.x, this.camp.y)
+    const { x, y } = await this.ask(({ from, camp }) => eyes.reachable(from, camp.x, camp.y), { from: maker, camp: { x: this.camp.x + dice() * 80 - 40, y: this.camp.y + dice() * 80 - 40 } })
+    const at = await this.bring(x, y)
     if (at) {
+      const before = await this.ask(() => eyes.message(), null)
       await this.click(at.x, at.y)
       await this.wait(6)
-      if (!(await this.look()).mine.find(({ id }) => id === maker.id)?.hasRallyPoint) this.fault('a rally point is not set', `${maker.name}, from ${maker.x.toFixed()},${maker.y.toFixed()} to ${this.camp.x.toFixed()},${this.camp.y.toFixed()}`)
-      else this.count('rally point')
+      const said = await this.ask(() => eyes.message(), null)
+      if ((await this.look()).mine.find(({ id }) => id === maker.id)?.hasRallyPoint) this.count('rally point')
+      else if (said === before) this.fault('a rally point is not set', maker.name)
+      else this.say(`no rally point: ${said}`)
     }
     await this.cancel()
   }
@@ -609,6 +630,7 @@ class Robot {
         const list = new Map<string, number>()
         for (const { role } of now.mine) list.set(role, (list.get(role) ?? 0) + 1)
         this.say(`money ${now.money}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
+        if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
         await this.checkTexts()
         if (!halfway && now.frame > 5000) {
           halfway = true
@@ -620,8 +642,9 @@ class Robot {
         await this.sellAll(now)
         continue
       }
-      for (const act of [() => this.build(now), () => this.train(now), () => this.fight(now), () => this.science(now), () => this.powers(now), () => (dice() < 0.4 ? this.explore(now) : Promise.resolve(false))]) {
-        await act()
+      const acts = options.peace ? [this.build, this.train] : [this.build, this.train, this.fight, this.science, this.powers, ...(dice() < 0.4 ? [this.explore] : [])]
+      for (const act of acts) {
+        await act.call(this, now)
         const { hasWon, hasLost, isInGame } = await this.look()
         if (hasWon || hasLost || !isInGame) break
       }
@@ -726,6 +749,377 @@ class Robot {
     this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
   }
 
+  private shows(name: string): Promise<boolean> {
+    return this.ask(name => eyes.window(name) !== null, name)
+  }
+
+  private async openMenu(): Promise<void> {
+    await this.game.page.keyboard.press('Escape', { delay: 60 })
+    await this.wait(10, 1500)
+  }
+
+  /** Each way to select, order, look and cancel, once, with a look at what came of it. */
+  async drill(army: number): Promise<void> {
+    await this.begin(army)
+    const { keyboard, mouse } = this.game.page
+    const start = await this.look()
+    const home = start.mine.find(({ role }) => role === 'center')!
+    this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + 200, y: home.y - 150 })
+    const units = async (): Promise<Thing[]> => (await this.look()).mine.filter(({ role, isInside }) => role === 'fighter' && !isInside)
+    const selected = async (): Promise<Thing[]> => (await this.look()).mine.filter(({ isSelected }) => isSelected)
+    const pixel = (of: { x: number; y: number; z: number }): Promise<ReturnType<Eyes['project']>> => this.ask(({ x, y, z }) => eyes.project(x, y, z + 5), of)
+    const buttonOf = async (command: string): Promise<Button | undefined> => (await this.look()).buttons.find(button => button.row === 'bar' && button.command === command && button.isEnabled)
+    const step = async (name: string, act: () => Promise<void>): Promise<void> => {
+      try {
+        await act()
+        this.say(`did: ${name}`)
+      } catch (error) {
+        if (error instanceof OutOfTime) throw error
+        await this.game.check()
+        this.fault(`${name}: ${(error as Error).message}`)
+      }
+      await this.cancel()
+      await this.deselect()
+    }
+    const expect = (holds: boolean, what: string): void => {
+      if (!holds) this.fault(what)
+    }
+
+    // A base with something of everything.
+    for (let tries = 0; tries < 400; tries++) {
+      const now = await this.look()
+      const has = (role: Role): boolean => now.mine.some(thing => thing.role === role && thing.isReady)
+      if (has('barracks') && has('factory') && now.mine.filter(({ role }) => role === 'fighter').length >= 8) break
+      if (!(await this.build(now)) && !(await this.train(now))) await this.wait(40)
+    }
+    await this.wait(300)
+    await this.checkTexts()
+
+    await step('a frame around units selects them', async () => {
+      const one = (await units())[0]!
+      await this.bring(one.x, one.y)
+      const inPicture: { x: number; y: number }[] = []
+      for (const unit of await units()) {
+        const at = await pixel(unit)
+        if (at.isInside && at.isFree) inPicture.push(at)
+      }
+      const xs = inPicture.map(({ x }) => x), ys = inPicture.map(({ y }) => y)
+      await this.pull(Math.max(2, Math.min(...xs) - 25), Math.max(2, Math.min(...ys) - 25), Math.min(width - 3, Math.max(...xs) + 25), Math.min(FLOOR - 12, Math.max(...ys) + 25))
+      expect((await selected()).length >= inPicture.length * 0.7, `a frame around ${inPicture.length} units selects ${(await selected()).length}`)
+      await this.shot('selected')
+    })
+    await step('a double click selects all of a kind', async () => {
+      const all = await units()
+      const one = all.find(({ name }) => all.filter(other => other.name === name).length > 1)
+      if (!one) return
+      await this.bring(one.x, one.y)
+      const at = await pixel(one)
+      await this.click(at.x, at.y, { double: true })
+      const now = await selected()
+      expect(now.length > 1 && now.every(({ name }) => name === one.name), `a double click selects ${now.length} of ${new Set(now.map(({ name }) => name)).size} kinds`)
+    })
+    await step('Shift adds and takes away', async () => {
+      const [one] = await units()
+      if (!(await this.select(one!))) return
+      const other = await (async () => {
+        for (const unit of await units()) {
+          const at = await pixel(unit)
+          if (unit.id !== one!.id && at.isInside && at.isFree && at.y < FLOOR - 20) return { unit, at }
+        }
+        return null
+      })()
+      if (!other) return
+      await keyboard.down('Shift')
+      await this.wait()
+      await this.click(other.at.x, other.at.y)
+      const more = (await selected()).length
+      await this.click(other.at.x, other.at.y)
+      const less = (await selected()).length
+      await keyboard.up('Shift')
+      await this.wait()
+      expect(more >= 2, `with Shift a second unit is not added: ${more}`)
+      expect(less < more, `with Shift a unit is not taken away: ${less} of ${more}`)
+    })
+    await step('groups', async () => {
+      await this.key('MSG_META_SELECT_ALL')
+      await this.key('MSG_META_SELECT_ALL')
+      const all = (await selected()).length
+      await this.key('MSG_META_CREATE_TEAM3')
+      await this.deselect()
+      expect((await selected()).length === 0, 'a right click does not let go of the selection')
+      await this.key('MSG_META_SELECT_TEAM3')
+      expect((await selected()).length === all, `the group has ${(await selected()).length} of ${all}`)
+      await this.key('MSG_META_SELECT_TEAM3')
+      await this.key('MSG_META_SELECT_TEAM3')
+      const [one] = await selected()
+      expect(!one || (await pixel(one)).isInside || (await selected()).length > 1, 'the camera does not go to the group')
+    })
+    await step('keys of the camera', async () => {
+      await this.key('MSG_META_VIEW_COMMAND_CENTER')
+      await this.wait(10)
+      expect(distance((await this.look()).camera, home) < 300, 'the key for the command center does not go there')
+      await this.key('MSG_META_SAVE_VIEW1')
+      const saved = (await this.look()).camera
+      await keyboard.down('ArrowLeft')
+      await this.wait(20)
+      await keyboard.up('ArrowLeft')
+      await this.wait(4)
+      expect(distance((await this.look()).camera, saved) > 50, 'the arrow keys do not scroll')
+      await this.key('MSG_META_VIEW_VIEW1')
+      await this.wait(4)
+      expect(distance((await this.look()).camera, saved) < 20, 'a view that was saved does not come back')
+      await this.move(width / 2, height / 3)
+      await mouse.wheel(0, -300)
+      await this.wait(20)
+      const near = (await this.look()).camera.zoom
+      await mouse.wheel(0, 300)
+      await this.wait(20)
+      expect((await this.look()).camera.zoom > near, 'the wheel does not zoom')
+      await this.key('MSG_META_BEGIN_CAMERA_ROTATE_LEFT')
+      await this.wait(10)
+      await this.key('MSG_META_CAMERA_RESET')
+      await this.wait(30)
+      expect(Math.abs((await this.look()).camera.angle) < 0.1, 'the camera does not turn back')
+      const before = (await this.look()).camera
+      await this.pull(width / 2, height / 2, width / 2 + 120, height / 2, 'right', 20)
+      expect(distance((await this.look()).camera, before) > 20, 'the right button does not scroll')
+      await this.key('MSG_META_VIEW_LAST_RADAR_EVENT')
+      await this.key('MSG_META_VIEW_COMMAND_CENTER')
+      await this.wait(10)
+    })
+    await step('the control bar goes and comes', async () => {
+      const at = await this.ask(() => eyes.window('ControlBar.wnd:ButtonLarge'), null)
+      await this.press('ControlBar.wnd:ButtonLarge', 40)
+      const lower = await this.ask(() => eyes.window('ControlBar.wnd:ButtonLarge'), null)
+      expect(lower !== null && at !== null && lower.y > at.y, 'the control bar does not go down')
+      await this.shot('low')
+      await this.press('ControlBar.wnd:ButtonLarge', 40)
+      expect((await this.ask(() => eyes.window('ControlBar.wnd:ButtonLarge'), null))?.y === at?.y, 'the control bar does not come up again')
+    })
+    await step('orders for units', async () => {
+      const one = (await units()).find(({ isInfantry }) => isInfantry) ?? (await units())[0]!
+      if (!(await this.select(one))) return
+      const target = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: one, x: one.x + 60, y: one.y + 60 })
+      const at = await this.bring(target.x, target.y)
+      const order = async (what: string, act: () => Promise<void>): Promise<void> => {
+        await act()
+        await this.wait(4)
+        const now = (await this.look()).mine.find(({ id }) => id === one.id)
+        expect(!now || !now.isIdle, `${what} does nothing`)
+        await this.key('MSG_META_STOP')
+        await this.wait(6)
+        const stopped = (await this.look()).mine.find(({ id }) => id === one.id)
+        expect(!stopped || stopped.isIdle, `${what}: the key to stop does not stop him`)
+      }
+      if (!at) return
+      await order('a click on the ground', () => this.click(at.x, at.y))
+      await order('Control and a click', async () => {
+        await keyboard.down('Control')
+        await this.wait()
+        await this.click(at.x, at.y)
+        await keyboard.up('Control')
+      })
+      await keyboard.down('Alt')
+      await this.wait()
+      await this.click(at.x, at.y)
+      await this.click(at.x + 40, at.y)
+      await this.click(at.x + 40, at.y - 40)
+      await this.shot('waypoints')
+      await keyboard.up('Alt')
+      await order('a way with three points', () => this.wait(2))
+      await order('to guard', async () => {
+        const button = await buttonOf('GUARD')
+        if (!button) return void this.key('MSG_META_SCATTER')
+        await this.use(button)
+        await this.click(at.x, at.y)
+      })
+      await this.key('MSG_META_SCATTER')
+      await this.key('MSG_META_CREATE_FORMATION')
+      await this.key('MSG_META_ALL_CHEER')
+      await this.key('MSG_META_FOLLOW')
+      await this.key('MSG_META_SELECT_MATCHING_UNITS')
+      await this.key('MSG_META_SELECT_NEXT_UNIT')
+      await this.key('MSG_META_SELECT_PREV_UNIT')
+      await this.key('MSG_META_SELECT_NEXT_WORKER')
+      await this.key('MSG_META_SELECT_HERO')
+    })
+    await step('into a building and out again', async () => {
+      for (const one of (await units()).filter(({ isInfantry }) => isInfantry).slice(0, 4)) {
+        const doors = await this.ask(id => eyes.doors(id), one.id)
+        const door = doors.find(({ isMine }) => !isMine) ?? doors[0]
+        if (!door || !(await this.select(one))) continue
+        const at = await this.bring(door.x, door.y, door.z + 8)
+        if (!at) continue
+        await this.click(at.x, at.y)
+        for (let tries = 0; tries < 60 && !(await this.look()).mine.find(({ id }) => id === one.id)?.isInside; tries++) await this.wait(30)
+        const now = await this.look()
+        if (!now.mine.find(({ id }) => id === one.id)?.isInside) return this.fault('he does not go in', `${one.name} into ${door.name}`)
+        const house = now.mine.find(({ id }) => id === door.id)
+        if (!house) return this.fault('a house with somebody inside is not ours', door.name)
+        if (!(await this.select(house))) return this.fault('a house with somebody inside cannot be selected', door.name)
+        await this.checkTexts()
+        await this.shot('garrison')
+        const out = (await buttonOf('EXIT_CONTAINER')) ?? (await buttonOf('EVACUATE'))
+        if (!out) return this.fault('a house with somebody inside has no button to let him out', (await this.look()).buttons.map(({ command }) => command).join(' '))
+        await this.use(out)
+        await this.wait(60)
+        expect(!(await this.look()).mine.find(({ id }) => id === one.id)?.isInside, 'the button to let him out does nothing')
+        return
+      }
+    })
+    await step('what is made can be taken back', async () => {
+      const maker = (await this.look()).mine.find(({ role, isReady, queue }) => role === 'barracks' && isReady && queue === 0)
+      if (!maker || !(await this.select(maker))) return
+      const before = await this.look()
+      const button = before.buttons.find(({ command, isEnabled }) => command === 'UNIT_BUILD' && isEnabled)
+      if (!button) return
+      for (let n = 0; n < 4; n++) await this.use(button)
+      const full = await this.look()
+      expect((full.mine.find(({ id }) => id === maker.id)?.queue ?? 0) >= 3, 'four clicks do not queue four')
+      expect(full.money < before.money, 'what is queued costs nothing')
+      await this.shot('queue')
+      for (let n = 0; n < 4 && (await this.shows('ControlBar.wnd:ButtonQueue01')) && ((await this.look()).mine.find(({ id }) => id === maker.id)?.queue ?? 0) > 0; n++) await this.press('ControlBar.wnd:ButtonQueue01', 6)
+      const empty = await this.look()
+      expect((empty.mine.find(({ id }) => id === maker.id)?.queue ?? 0) === 0, 'the queue does not become empty')
+      expect(empty.money > full.money, 'what is taken back gives no money')
+    })
+    await step('a building is begun, turned, taken back, and another one sold', async () => {
+      const dozer = (await this.look()).mine.find(({ role, isInside }) => role === 'dozer' && !isInside)
+      if (!dozer || !(await this.select(dozer))) return
+      const before = await this.look()
+      const button = before.buttons.filter(({ command, isEnabled, role, cost }) => command === 'DOZER_CONSTRUCT' && isEnabled && role !== 'supply' && cost < before.money).toSorted((a, b) => b.cost - a.cost)[0]
+      if (!button) return
+      const site = await this.ask(({ id, thing, near }) => eyes.site(id, thing, near.x, near.y), { id: dozer.id, thing: button.thing, near: this.camp })
+      if (!site) return
+      await this.use(button)
+      const at = await this.bring(site.x, site.y)
+      if (!at) return
+      await this.pull(at.x, at.y, at.x + 30, at.y + 30)
+      await this.wait(10)
+      const begun = (await this.look()).mine.find(({ name, isReady, id }) => name === button.thing && !isReady && !before.mine.some(other => other.id === id))
+      if (!begun) return this.say(`a building that is turned was not begun: ${await this.ask(() => eyes.message(), null)}`)
+      const paid = (await this.look()).money
+      if (!(await this.select(begun))) return this.fault('a building that is begun cannot be selected')
+      await this.shot('begun')
+      await this.press('ControlBar.wnd:ButtonCancelConstruction', 10)
+      const after = await this.look()
+      expect(!after.mine.some(({ id }) => id === begun.id), 'a building that is begun is not taken back')
+      expect(after.money > paid, 'a building that is taken back gives no money')
+    })
+    await step('texts at the mouse', async () => {
+      const center = (await this.look()).mine.find(({ role }) => role === 'center')!
+      if (!(await this.select(center))) return
+      for (const { x, y, command } of (await this.look()).buttons) {
+        await this.move(x, y)
+        await this.wait(10, 1200)
+        const { description, text } = await this.ask(() => eyes.tooltip(), null)
+        expect(description !== '' || text !== '', `no description for ${command}`)
+        await this.checkTexts()
+      }
+      await this.shot('description')
+      const at = await this.bring(center.x, center.y, center.z + 10)
+      if (at) {
+        await this.move(at.x, at.y)
+        await this.wait(10, 1500)
+        expect((await this.ask(() => eyes.tooltip(), null)).text !== '', 'no name at the mouse over a building')
+        await this.shot('name')
+      }
+    })
+    await this.sellAll({ ...(await this.look()), mine: (await this.look()).mine.filter(({ role }) => role === 'defense' || role === 'power' || role === 'barracks') })
+    this.say(`${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+    await this.openMenu()
+    await this.press('QuitMenu.wnd:ButtonExit', 10)
+    await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+    await this.leave('left')
+  }
+
+  /** Everything around the games, twice, so that what is left of the first is seen in the second. */
+  async tour(army: number): Promise<void> {
+    for (let round = 0; round < 2; round++) {
+      await this.begin(army)
+      const start = await this.look()
+      await this.wait(200)
+
+      await this.press('ControlBar.wnd:PopupCommunicator', 20)
+      await this.wait(10, 1000)
+      await this.checkTexts()
+      await this.shot('reports')
+      if (!(await this.shows('Diplomacy.wnd:ButtonHide'))) this.fault('the reports of the players do not open', (await this.ask(() => eyes.layouts(), null)).join(', '))
+      else await this.press('Diplomacy.wnd:ButtonHide', 20)
+      await this.wait(10, 1000)
+      if (await this.shows('Diplomacy.wnd:ButtonHide')) this.fault('the reports of the players do not close')
+
+      await this.openMenu()
+      await this.press('QuitMenu.wnd:ButtonRestart', 10)
+      await this.press('MessageBox.wnd:ButtonYes', 0)
+      await this.wait(3)
+      await this.untilPlaying()
+      const again = await this.look()
+      this.say(`restarted: ${again.mine.length} of ours, money ${again.money}, before ${start.mine.length} and ${start.money}`)
+      if (again.money !== start.money || again.mine.length !== start.mine.length) this.fault('a game that is restarted is not as it was at first')
+      await this.wait(300)
+
+      await this.openMenu()
+      await this.press('QuitMenu.wnd:ButtonSaveLoad', 20)
+      await this.choose('PopupSaveLoad.wnd:ListboxGames', 0, false)
+      await this.press('PopupSaveLoad.wnd:ButtonSave', 10)
+      await this.press('PopupSaveLoad.wnd:ButtonSaveDescConfirm', 10)
+      await this.wait(10, 1000)
+      for (const button of ['MessageBox.wnd:ButtonOk', 'PopupSaveLoad.wnd:ButtonBack']) if (await this.shows(button)) await this.press(button, 10)
+      const saved = await this.look()
+      if (!(await this.shows('QuitMenu.wnd:ButtonExit'))) await this.openMenu()
+      await this.press('QuitMenu.wnd:ButtonExit', 10)
+      await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+      await this.leave('left')
+
+      // Back to the main menu, and through it.
+      await this.press('SkirmishGameOptionsMenu.wnd:ButtonBack', 20)
+      await this.press('MainMenu.wnd:ButtonOptions', 20)
+      await this.checkTexts()
+      await this.press('OptionsMenu.wnd:ButtonAccept', 20)
+      await this.press('MainMenu.wnd:ButtonLoadReplay', 20)
+      await this.press('MainMenu.wnd:ButtonLoadGame', 20)
+      await this.checkTexts()
+      await this.choose('SaveLoad.wnd:ListboxGames', 0, false)
+      await this.shot('load')
+      await this.press('SaveLoad.wnd:ButtonLoad', 0)
+      await this.wait(3)
+      await this.untilPlaying(saved.frame)
+      const loaded = await this.look()
+      this.say(`loaded: ${loaded.mine.length} of ours, money ${loaded.money}, saved ${saved.mine.length} and ${saved.money}`)
+      if (loaded.money !== saved.money || loaded.mine.length !== saved.mine.length) this.fault('what the main menu loads is not what was saved')
+      await this.wait(300)
+      await this.openMenu()
+      await this.press('QuitMenu.wnd:ButtonExit', 10)
+      await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+      await this.leave('left')
+      this.say(`behind the loaded game: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+
+      if (await this.shows('SaveLoad.wnd:ButtonBack')) await this.press('SaveLoad.wnd:ButtonBack', 20)
+      if (await this.shows('SkirmishGameOptionsMenu.wnd:ButtonBack')) await this.press('SkirmishGameOptionsMenu.wnd:ButtonBack', 20)
+      if (!(await this.shows('MainMenu.wnd:ButtonReplay'))) await this.press('MainMenu.wnd:ButtonLoadReplay', 20)
+      await this.press('MainMenu.wnd:ButtonReplay', 20)
+      await this.checkTexts()
+      this.say(`recordings: ${(await this.ask(name => eyes.rows(name), 'ReplayMenu.wnd:ListboxReplayFiles')).length}`)
+      await this.choose('ReplayMenu.wnd:ListboxReplayFiles', 0, false)
+      await this.shot('recordings')
+      await this.press('ReplayMenu.wnd:ButtonLoadReplay', 0)
+      await this.wait(3)
+      await this.untilPlaying(0, true)
+      await this.wait(200)
+      await this.checkTexts()
+      await this.shot('recording')
+      await this.openMenu()
+      await this.press('QuitNoSave.wnd:ButtonExit', 10)
+      await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+      await this.wait(10, 3000)
+      this.say(`behind the recording: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+      if (await this.shows('ScoreScreen.wnd:ButtonOk')) await this.press('ScoreScreen.wnd:ButtonOk', 20)
+      if (await this.shows('ReplayMenu.wnd:ButtonBack')) await this.press('ReplayMenu.wnd:ButtonBack', 20)
+      if (await this.shows('MainMenu.wnd:ButtonLoadReplayBack')) await this.press('MainMenu.wnd:ButtonLoadReplayBack', 20)
+    }
+  }
+
   report(): void {
     console.log(`did: ${[...this.did].sort(([a], [b]) => a.localeCompare(b)).map(([what, count]) => `${count} ${what}`).join(', ')}`)
     console.log(`${this.faults.size} kinds of faults`)
@@ -755,7 +1149,9 @@ try {
   await game.page.mouse.move(width / 2, height / 2)
   await robot.skipFilms()
   const results: string[] = []
-  for (const army of options.armies.split(',').map(Number)) {
+  if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
+  else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
+  else for (const army of options.armies.split(',').map(Number)) {
     await robot.begin(army)
     const { how, frame } = await robot.play(options.aim !== 'lose')
     await robot.leave(how)

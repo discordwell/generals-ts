@@ -19,6 +19,7 @@ export interface Thing {
   y: number
   z: number
   isBuilding: boolean
+  isInfantry: boolean
   isReady: boolean
   isIdle: boolean
   isInside: boolean
@@ -28,6 +29,8 @@ export interface Thing {
   health: number
   /** What it makes at this moment. */
   queue: number
+  /** How many are inside. */
+  load: number
   hasRallyPoint: boolean
 }
 
@@ -58,12 +61,14 @@ export interface Look {
   hasWon: boolean
   hasLost: boolean
   money: number
+  /** Everything that has come in since the game began. */
+  earned: number
   power: number
   rank: number
   sciencePoints: number
   hasRadar: boolean
   hasIdleWorker: boolean
-  camera: { x: number; y: number }
+  camera: { x: number; y: number; zoom: number; angle: number }
   /** What waits for a place, and which command for a target. */
   pendingPlace: string
   pendingCommand: string
@@ -117,6 +122,8 @@ export function makeEyes() {
     return { x: Math.round(x.value + width.value / 2), y: Math.round(y.value + height.value / 2), width: width.value, height: height.value }
   }
 
+  const textOf = (window: Window): string => ((window.winGetStyle() & Engine.GWS_STATIC_TEXT) !== 0 ? Engine.GadgetStaticTextGetText(window) : window.winGetText())
+
   function thingOf(object: GameObject): Thing {
     const at = object.getPosition()!
     const ai = object.getAIUpdateInterface()
@@ -125,13 +132,14 @@ export function makeEyes() {
     const body = object.getBodyModule()
     return {
       id: object.getID(), name: object.getTemplate()!.getName(), role: roleOf(object.getTemplate()), x: at.x, y: at.y, z: at.z,
-      isBuilding: object.isKindOf(K.KINDOF_STRUCTURE),
+      isBuilding: object.isKindOf(K.KINDOF_STRUCTURE), isInfantry: object.isKindOf(K.KINDOF_INFANTRY),
       isReady: !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD),
       isIdle: ai === null || ai.isIdle(), isInside: object.getContainedBy() !== null,
       isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(),
       isStealthed: object.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED),
       health: body ? body.getHealth() / Math.max(1, body.getMaxHealth()) : 0,
       queue: production ? production.getProductionCount() : 0,
+      load: object.getContain()?.getContainCount() ?? 0,
       hasRallyPoint: (object.getObjectExitInterface()?.getRallyPoint() ?? null) !== null,
     }
   }
@@ -195,13 +203,13 @@ export function makeEyes() {
       if (isInGame) G.TheTacticalView!.getPosition(place)
       const seen: Look = {
         frame: logic.getFrame(), isInGame, isShell: logic.isInShellGame(), isPaused: logic.isGamePaused(), isLoading: logic.isLoadingMap?.() ?? false, hasWon: isInGame && (G.TheVictoryConditions?.isLocalAlliedVictory() ?? false), hasLost: isInGame && (G.TheVictoryConditions?.isLocalDefeat() ?? false),
-        money: 0, power: 0, rank: 0, sciencePoints: 0, hasRadar: false, hasIdleWorker: false, camera: { x: place.x, y: place.y },
+        money: 0, earned: 0, power: 0, rank: 0, sciencePoints: 0, hasRadar: false, hasIdleWorker: false, camera: { x: place.x, y: place.y, zoom: G.TheTacticalView?.getZoom() ?? 0, angle: G.TheTacticalView?.getAngle() ?? 0 },
         pendingPlace: G.TheInGameUI!.getPendingPlaceType()?.getName() ?? '', pendingCommand: commandNames.get(G.TheInGameUI!.getGUICommand()?.getCommandType() ?? -1) ?? '', mine: [], enemies: [], buttons: [],
       }
       const player = G.ThePlayerList!.getLocalPlayer()
       if (!isInGame || !player) return seen
       Object.assign(seen, {
-        money: player.getMoney().countMoney(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
+        money: player.getMoney().countMoney(), earned: player.getScoreKeeper().getTotalMoneyEarned(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
         hasIdleWorker: eyes.window('ControlBar.wnd:ButtonIdleWorker')?.isEnabled ?? false,
       })
       for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {
@@ -235,7 +243,7 @@ export function makeEyes() {
         return null
       }
       const window = find(G.TheWindowManager!.winGetWindowList())
-      return window && { ...middleOf(window), isEnabled: window.winGetEnabled(), text: window.winGetText() }
+      return window && { ...middleOf(window), isEnabled: window.winGetEnabled(), text: textOf(window) }
     },
 
     /** The files of the layouts that can be seen, each once. */
@@ -247,13 +255,18 @@ export function makeEyes() {
       return [...names].sort()
     },
 
+    /** What the game has said last at the upper left. */
+    message(): string {
+      return G.TheInGameUI!.m_uiMessages[0]?.fullText ?? ''
+    },
+
     /** The texts of all windows that a player would call broken. */
     brokenTexts(): string[] {
       const broken: string[] = []
       const walk = (first: Window | null): void => {
         for (let window = first; window; window = window.winGetNext()) {
           if (window.winIsHidden()) continue
-          const text = `${window.winGetText()} ${window.winGetInstanceData()!.getTooltipText()}`
+          const text = `${textOf(window)} ${window.winGetInstanceData()!.getTooltipText()}`
           if (/MISSING|undefined|NaN|\[object|%[a-z]|null/.test(text)) broken.push(`${window.winGetInstanceData()!.m_decoratedNameString}: ${text}`)
           walk(window.winGetChild())
         }
@@ -344,6 +357,16 @@ export function makeEyes() {
       return { x, y }
     },
 
+    /** What each harvester does, and with how many boxes. */
+    harvesters(): string {
+      const list: string[] = []
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        const truck = object.getControllingPlayer() === me() ? object.getAIUpdateInterface()?.getSupplyTruckAIInterface() : null
+        if (truck) list.push(`${object.getID()} ${truck.getNumberBoxes()} boxes ${(truck as unknown as { m_supplyTruckStateMachine?: { getCurrentStateID(): number } }).m_supplyTruckStateMachine?.getCurrentStateID() ?? ''}${object.getAI()!.isIdle() ? ' idle' : ''}`)
+      }
+      return list.join(', ')
+    },
+
     /** Where supplies lie, the nearest to `x`, `y` first. */
     supplies(x: number, y: number): { x: number; y: number }[] {
       const places: { x: number; y: number }[] = []
@@ -351,6 +374,26 @@ export function makeEyes() {
         if (object.isKindOf(K.KINDOF_SUPPLY_SOURCE) && object.isKindOf(K.KINDOF_STRUCTURE)) places.push({ x: object.getPosition()!.x, y: object.getPosition()!.y })
       }
       return places.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+    },
+
+    /** Buildings and vehicles that `id` may enter, the nearest first. */
+    doors(id: number): { id: number; name: string; x: number; y: number; z: number; isMine: boolean }[] {
+      const who = G.TheGameLogic!.findObjectByID(id as 0)
+      const doors: { id: number; name: string; x: number; y: number; z: number; isMine: boolean }[] = []
+      if (!who) return doors
+      const { x, y } = who.getPosition()!
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        if (object === who || !G.TheActionManager!.canEnterObject(who, object, Engine.CommandSourceType.CMD_FROM_PLAYER, Engine.CanEnterType.CHECK_CAPACITY)) continue
+        const at = object.getPosition()!
+        doors.push({ id: object.getID(), name: object.getTemplate()!.getName(), x: at.x, y: at.y, z: at.z, isMine: object.getControllingPlayer() === me() })
+      }
+      return doors.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+    },
+
+    /** The text that hangs at the mouse, and the description of the button below it. */
+    tooltip(): { text: string; description: string } {
+      const mouse = G.TheMouse!
+      return { text: mouse.m_displayTooltip && !mouse.m_isTooltipEmpty ? mouse.m_tooltipDisplayString!.getText() : '', description: eyes.window('ControlBarPopupDescription.wnd:StaticTextName')?.text ?? '' }
     },
 
     /** The key for a command, as the player's own list of keys has it, in Playwright's words. */
