@@ -116,7 +116,7 @@ export class ChallengeGenerals {
   readonly m_position: readonly GeneralPersona[] = Array.from({ length: NUM_GENERALS }, () => new GeneralPersona())
   /** the template number as ThePlayerTemplateStore has it */
   m_PlayerTemplateNum: number = 0
-  /** the last selected game difficulty for the challenge generals. Nobody sets it in the C++; it lies in memory that is zero. */
+  /** the last selected game difficulty for the challenge generals. The constructor leaves it as the memory is, 0; MainMenu.cpp sets it before the menu that reads it opens. */
   m_currentDifficulty: GameDifficulty = GameDifficulty.DIFFICULTY_EASY
 
   static readonly s_fieldParseTable: readonly FieldParse<ChallengeGenerals>[] = [

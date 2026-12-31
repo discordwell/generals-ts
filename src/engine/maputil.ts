@@ -297,7 +297,7 @@ export class MapCache extends Map<string, MapMetaData> {
 
     G.TheFileSystem!.createDirectory(mapDir)
 
-    const fp = G.TheFileSystem!.openFile(filepath, File_access.WRITE | File_access.CREATE | File_access.TEXT)
+    const fp = G.TheLocalFileSystem!.openFile(filepath, File_access.WRITE | File_access.CREATE | File_access.TEXT) // fopen
     if (fp === null) return
     let text = format('; FILE: %s /////////////////////////////////////////////////////////////\n', filepath)
     text += '; This INI file is auto-generated - do not modify\n'
@@ -428,7 +428,7 @@ export class MapCache extends Map<string, MapMetaData> {
     const lowerFname = toLower(fname)
     const it = this.get(lowerFname)
 
-    const filesize = fileInfo.sizeLow
+    const filesize = fileInfo.sizeLow >>> 0
 
     if (it) {
       // Found the map in our cache.  Check to see if it has changed.
@@ -469,8 +469,8 @@ export class MapCache extends Map<string, MapMetaData> {
     md.m_waypoints.update()
     md.m_numPlayers = md.m_waypoints.m_numStartSpots
     md.m_isMultiplayer = md.m_numPlayers >= 2
-    md.m_timestamp.m_highTimeStamp = fileInfo.timestampHigh
-    md.m_timestamp.m_lowTimeStamp = fileInfo.timestampLow
+    md.m_timestamp.m_highTimeStamp = fileInfo.timestampHigh >>> 0
+    md.m_timestamp.m_lowTimeStamp = fileInfo.timestampLow >>> 0
     md.m_supplyPositions = MapUtilFile.m_supplyPositions.map(pos => pos.clone())
     md.m_techPositions = MapUtilFile.m_techPositions.map(pos => pos.clone())
     md.m_CRC = calcCRC(dirName, fname)
