@@ -380,6 +380,11 @@ export class MilesAudioManager extends AudioManager {
       }
     }
 
+    // A loop with pauses waits here for its next round. The C++ does not look, and the loop goes on for ever.
+    if (Comfort.m_repairSounds) {
+      for (const req of this.m_audioRequests) if (req.m_usePendingEvent && req.m_pendingEvent!.getPlayingHandle() === handle) req.m_isStopped = true
+    }
+
     for (const audio of this.m_playingStreams) {
       if (audio.m_audioEventRTS!.getPlayingHandle() === handle) {
         // found it
@@ -1042,6 +1047,12 @@ export class MilesAudioManager extends AudioManager {
     // What is asked for meanwhile comes at the end of the list and has its turn too.
     for (let it = 0; it < this.m_audioRequests.length; /* empty */) {
       const req = this.m_audioRequests[it]!
+
+      if (req.m_isStopped) {
+        req.destroy()
+        this.m_audioRequests.splice(it, 1)
+        continue
+      }
 
       if (!this.shouldProcessRequestThisFrame(req)) {
         this.adjustRequest(req)

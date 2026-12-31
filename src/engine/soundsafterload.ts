@@ -22,7 +22,7 @@
 // A saved game knows that a wood burns and that a helicopter falls, but not that this is heard: each of these sounds begins with the event, and the game that is loaded stands behind it.
 
 import {
-  AIInternalMoveToState, type AudioEventRTS, BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, DozerBuildSubTask, DozerTask, FlammabilityStatusType, FlammableUpdate, HackInternetAIUpdate, HelicopterSlowDeathBehavior,
+  AIInternalMoveToState, type AudioEventRTS, AudioHandleSpecialValues, BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, DozerBuildSubTask, DozerTask, FlammabilityStatusType, FlammableUpdate, HackInternetAIUpdate, HelicopterSlowDeathBehavior,
   JetSlowDeathBehavior, MissileLauncherBuildingUpdate, MissileLauncherBuildingUpdate_DoorStateType, type Object, PACKING, PUCStatus, ParticleUplinkCannonUpdate, SpecialAbilityUpdate, TransitionStatus, UNPACKING,
   WorkerAIUpdate,
 } from './all.ts'
@@ -74,8 +74,8 @@ function startSoundsOf(object: Object): void {
       if (state === UNPACKING || state === PACKING) play(object.getTemplate()!.getPerUnitSound(state === UNPACKING ? 'UnitUnpack' : 'UnitPack').clone())
     }
   }
-  // Who has a sound for setting out has it behind him.
+  // Most states that move have begun it by themselves in loadPostProcess, and a second one would never end. Who has a sound for setting out has it behind him.
   const state = object.getAI()?.getStateMachine()?.m_currentState
   const template = object.getTemplate()!
-  if (state instanceof AIInternalMoveToState && template.getSoundMoveStart()!.getEventName() === '' && template.getSoundMoveStartDamaged()!.getEventName() === '') state.startMoveSound()
+  if (state instanceof AIInternalMoveToState && state.m_ambientPlayingHandle === AudioHandleSpecialValues.AHSV_Error && template.getSoundMoveStart()!.getEventName() === '' && template.getSoundMoveStartDamaged()!.getEventName() === '') state.startMoveSound()
 }

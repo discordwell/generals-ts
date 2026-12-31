@@ -27,5 +27,7 @@ export class AudioRequest {
   m_handleToInteractOn: number = 0
   m_usePendingEvent: boolean = false
   m_requiresCheckForSample: boolean = false
+  /** Ours: its sound was stopped while it waited here. */
+  m_isStopped: boolean = false
   destroy(): void {}
 }

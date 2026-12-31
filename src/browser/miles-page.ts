@@ -67,6 +67,8 @@ class Mixer {
     const count = Math.min(channelCount, destination.maxChannelCount || channelCount)
     if (destination.channelCount !== count) destination.channelCount = count
     this.front.connect(this.sum).connect(this.bend).connect(destination)
+    // Chromium begins to read what it needs for this when it is first asked, and until it has it all comes from the middle.
+    if (layout === 'headphones') void new PannerNode(context, { panningModel: 'HRTF' })
   }
 
   isRunning(): boolean { return this.context.state === 'running' }

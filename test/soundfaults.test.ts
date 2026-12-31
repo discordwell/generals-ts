@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AudioAffect, AudioControl, type AudioEventRTS, AudioType, CellShroudStatus, Comfort, FlammabilityStatusType, FlammableUpdate, G, MilesAudioManager, PlayingAudio, PlayingAudioType, SoundType, startSoundsAfterLoad,
+  AIInternalMoveToState, AudioAffect, AudioControl, type AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioType, CellShroudStatus, Comfort, FlammabilityStatusType, FlammableUpdate, G, MilesAudioManager, PlayingAudio, PlayingAudioType, RequestType, SoundType, startSoundsAfterLoad,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Comfort.m_repairSounds = false))
@@ -68,6 +68,18 @@ test('a loop that flies into the fog is silent there, and heard when it comes ou
   }), [[], [0, 1]])
 })
 
+test('a loop that is stopped in the pause between two rounds does not begin again', () => {
+  assert.deepEqual(both(() => {
+    const begun: string[] = []
+    const manager = managerWith([], { m_audioRequests: [], playAudioEvent: () => void begun.push('next round') })
+    let delay = 100
+    const request = Object.assign(new AudioRequest(), { m_usePendingEvent: true, m_pendingEvent: quiet<AudioEventRTS>({ getPlayingHandle: () => 7, getDelay: () => delay, decrementDelay: (by: number) => void (delay -= by), getAudioEventInfo: () => ({ m_type: 1 }) }) })
+    manager.m_audioRequests.push(request, Object.assign(new AudioRequest(), { m_request: RequestType.AR_Stop, m_handleToInteractOn: 7 }))
+    for (let frame = 0; frame < 6; frame++) manager.processRequestList()
+    return begun
+  }), [['next round'], []])
+})
+
 test('a wood that burns is heard after loading', () => {
   const heard: string[] = []
   const burning: FlammableUpdate = Object.create(FlammableUpdate.prototype)
@@ -75,6 +87,19 @@ test('a wood that burns is heard after loading', () => {
   G.TheGameLogic = quiet({ getFirstObject: () => quiet({ getBehaviorModules: () => [burning], getTemplate: () => quiet({}) }) })
   startSoundsAfterLoad()
   assert.deepEqual(heard, ['fire'])
+})
+
+test('who drives on after loading has one sound of it and not a second that never ends', () => {
+  const template = quiet({ getSoundMoveStart: () => quiet({ getEventName: () => '' }), getSoundMoveStartDamaged: () => quiet({ getEventName: () => '' }) })
+  const started = (handle: number): number => {
+    let count = 0
+    const state: AIInternalMoveToState = Object.create(AIInternalMoveToState.prototype)
+    Object.assign(state, { m_ambientPlayingHandle: handle, startMoveSound: () => void count++ })
+    G.TheGameLogic = quiet({ getFirstObject: () => quiet({ getBehaviorModules: () => [], getTemplate: () => template, getAI: () => quiet({ getStateMachine: () => ({ m_currentState: state }) }) }) })
+    startSoundsAfterLoad()
+    return count
+  }
+  assert.deepEqual([started(AudioHandleSpecialValues.AHSV_Error), started(7)], [1, 0])
 })
 
 test('a film has the volume of speech also when that changes while it plays', () => {

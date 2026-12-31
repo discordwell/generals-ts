@@ -25,7 +25,7 @@ import {
   CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
   GuardMode, ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object,
   ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, answerRallyPoint,
-  getPickTypesForContext, RTS,
+  getPickTypesForContext, RTS, Comfort, type ThingTemplate,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -142,6 +142,12 @@ export class PickAndPlayInfo {
   m_weaponSlot: WeaponSlotType | null = null
   /** Which special power are use using? SPECIAL_INVALID if unspecified. */
   m_specialPowerType: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID
+}
+
+/** Most who can shoot at aircraft have no words of their own for it, and in the C++ they say nothing. */
+function attackVoiceOf(template: ThingTemplate, isAir: boolean): AudioEventRTS | null {
+  const voice = isAir ? template.getVoiceAttackAir() : template.getVoiceAttack()
+  return isAir && Comfort.m_repairSounds && !G.TheAudio!.isValidAudioEvent(voice) ? template.getVoiceAttack() : voice
 }
 
 export function pickAndPlayUnitVoiceResponse(list: readonly Drawable[] | null, msgType: GameMessage_Type, info: PickAndPlayInfo | null = null): void {
@@ -320,8 +326,7 @@ export function pickAndPlayUnitVoiceResponse(list: readonly Drawable[] | null, m
       case GameMessage_Type.MSG_DO_WEAPON_AT_OBJECT: {
         if (!soundToPlayPtr) {
           //Low priority sounds -- only do this if uninitialized.
-          if (info && info.m_air) soundToPlayPtr = templ.getVoiceAttackAir()
-          else soundToPlayPtr = templ.getVoiceAttack()
+          soundToPlayPtr = attackVoiceOf(templ, info?.m_air ?? false)
 
           objectWithSound = obj
         }
@@ -372,8 +377,7 @@ export function pickAndPlayUnitVoiceResponse(list: readonly Drawable[] | null, m
       case GameMessage_Type.MSG_DO_WEAPON_AT_LOCATION: {
         if (!soundToPlayPtr) {
           //Low priority sounds -- only do this if uninitialized.
-          if (info && info.m_air) soundToPlayPtr = templ.getVoiceAttackAir()
-          else soundToPlayPtr = templ.getVoiceAttack()
+          soundToPlayPtr = attackVoiceOf(templ, info?.m_air ?? false)
           objectWithSound = obj
         }
 

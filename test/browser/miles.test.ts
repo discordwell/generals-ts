@@ -127,6 +127,36 @@ inBrowsers(BROWSERS, 'headphones tell what is ahead from what is behind', async 
   assert.ok(heard.behind.high < 0.8 * heard.ahead.high, JSON.stringify(heard))
 })
 
+inBrowsers(['chromium', 'firefox'], 'also the first sound with headphones has its direction', async tab => {
+  const sides = await tab.evaluate(async () => {
+    const miles = new MilesPageClass(() => new AudioContext({ sampleRate: 44100 }), 'headphones')
+    for (let i = 0; i < 100 && miles.context!.currentTime < 1; i++) await wait(0.1)
+    if (miles.context!.currentTime < 1) return 'it does not run'
+    const split = miles.output!.connect(new ChannelSplitterNode(miles.context!, { numberOfOutputs: 2 }))
+    const analysers = [0, 1].map(side => {
+      const analyser = new AnalyserNode(miles.context!, { fftSize: 1024 })
+      split.connect(analyser, side)
+      return analyser
+    })
+    const samples = Int16Array.from({ length: 44100 }, (_, i) => 16000 * Math.sin(i / 7))
+    miles.handle({ orders: [{ do: 'sound', sound: 1, channels: 1, rate: 44100, samples }, { do: 'play', handle: 1, sound: 1, rate: 44100, from: 0, after: false, muffle: 0, place: { isFlat: false, volume: 1, x: 1, ahead: 0, up: 0 } }], changes: [] })
+    for (let i = 0; i < 1000; i++) {
+      await wait(0.005)
+      const [left, right] = analysers.map(analyser => {
+        const wave = new Float32Array(1024)
+        analyser.getFloatTimeDomainData(wave)
+        return wave[0] === 0 ? 0 : Math.hypot(...wave)
+      }) as [number, number]
+      if (left > 0 && right > 0) {
+        miles.close()
+        return right / left
+      }
+    }
+    return 'nothing is heard'
+  })
+  assert.ok(typeof sides === 'number' && sides > 1.5, String(sides))
+})
+
 // Firefox cannot stop an OfflineAudioContext on its way.
 inBrowsers(['chromium', 'webkit'], 'nothing clicks', async tab => {
   const heard = await tab.evaluate(async () => {

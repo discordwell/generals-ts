@@ -177,6 +177,8 @@ TheSuperHackers' long list of repaired faults (`GeneralsGameCode`) has these abo
 | 3229 | speech goes on when the film of a mission is skipped | does not happen: these films cannot be skipped |
 | 2784, 3281, 154, 464 | wrong comparison, reading beside a list, a list taken for another | repaired from the beginning |
 | 2718, 3254, 3599, 3623 | two threads in one list | does not happen: there is one |
+| 3254 | a loop with pauses that is stopped in one of them goes on for ever: damaged cars, oil derricks | repaired, *page*. It ends at once; theirs has one more round |
+| 3637 | who has no words of its own for an attack on aircraft says nothing, as most do | repaired, *page* |
 | 2369, 3511 | sounds of the world fall off sharply at the end of their range | as in the original. They write that the original does not fall off at all before; its `mss32.dll` does |
 | 2295, 2313, 2320 | the length of speech, which depends on the language, lets players part | does not happen: in a room no script waits for a sound |
 | 1173 | no sound when a rally point cannot be set | repaired, *page* |
