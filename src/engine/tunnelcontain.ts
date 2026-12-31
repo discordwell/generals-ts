@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: TunnelContain.cpp and TunnelContain.h.
 
 import {
-  CommandSourceType, Coord3D, Cos, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
-  type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, PI, type Player, Relationship, Sin, StaticNameKey,
+  CommandSourceType, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
+  type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, type Player, Relationship, StaticNameKey,
   type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
@@ -242,40 +242,6 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     return tunnelSystem ? tunnelSystem.getContainedItemsList() : null
   }
 
-  override scatterToNearbyPosition(obj: Object | null): void {
-    const theContainer = this.getObject()!
-
-    //
-    // for now we will just set the position of the object that is being removed from us
-    // at a random angle away from our center out some distance
-    //
-    const angle = GameLogicRandomValueReal(0, fround(2 * PI))
-
-    const minRadius = theContainer.getGeometryInfo().getBoundingCircleRadius()
-    const maxRadius = fround(minRadius + fround(minRadius / 2))
-    const containerPos = theContainer.getPosition()!
-    const dist = GameLogicRandomValueReal(minRadius, maxRadius)
-
-    const pos = new Coord3D()
-    pos.x = fround(fround(dist * Cos(angle)) + containerPos.x)
-    pos.y = fround(fround(dist * Sin(angle)) + containerPos.y)
-    pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
-
-    // set orientation
-    obj!.setOrientation(angle)
-
-    const ai = obj!.getAIUpdateInterface()
-    if (ai) {
-      // set position of the object at center of building and move them toward pos
-      obj!.setPosition(theContainer.getPosition())
-      ai.ignoreObstacle(theContainer)
-      ai.aiMoveToPosition(pos, CommandSourceType.CMD_FROM_AI)
-    } else {
-      // no ai, just set position at the target pos
-      obj!.setPosition(pos)
-    }
-  }
-
   /** The die callback. */
   override onDie(damageInfo: DamageInfo | null): void {
     // override the onDie we inherit from OpenContain. no super call.
@@ -392,11 +358,6 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -416,10 +377,5 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
     // Currently registered with owning player
     xfer.xferBool(refTo(this, 'm_isCurrentlyRegistered'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

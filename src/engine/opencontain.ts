@@ -1063,11 +1063,6 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
     return wellIsHe.value
   }
 
-  override crc(xfer: Xfer | null): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Version Info:
    * 1: Initial version

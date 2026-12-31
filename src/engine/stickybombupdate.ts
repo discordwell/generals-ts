@@ -83,19 +83,6 @@ export class StickyBombUpdate extends UpdateModule {
   isTimedBomb(): boolean { return this.m_dieFrame > 0 }
   getDetonationFrame(): number { return this.m_dieFrame }
 
-  override onObjectCreated(): void {
-    // The producer is the one who has fired this weapon. His target tells where the bomb goes.
-    const shooterID = this.getObject()!.getProducerID()
-    const shooter = G.TheGameLogic!.findObjectByID(shooterID)
-    if (shooter) {
-      const ai = shooter.getAIUpdateInterface()
-      if (ai) {
-        const target = ai.getGoalObject()
-        if (target) this.initStickyBomb(target, null)
-      }
-    }
-  }
-
   initStickyBomb(target: Object | null, bomber: Object | null, specificPos: Coord3D | null = null): void {
     this.m_targetID = target ? target.getID() : ObjectID.INVALID_ID
 

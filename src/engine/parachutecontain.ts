@@ -563,11 +563,6 @@ export class ParachuteContain extends OpenContain {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -635,10 +630,5 @@ export class ParachuteContain extends OpenContain {
 
     // opened
     xfer.xferBool(refTo(this, 'm_opened'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

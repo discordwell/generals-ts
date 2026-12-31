@@ -1162,11 +1162,6 @@ export class GarrisonContain extends OpenContain {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:

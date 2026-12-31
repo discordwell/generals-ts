@@ -54,11 +54,6 @@ export class InternetHackContain extends TransportContain {
     if (rider!.getAI()) rider!.getAI()!.aiHackInternet(CommandSourceType.CMD_FROM_AI)
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -72,10 +67,5 @@ export class InternetHackContain extends TransportContain {
 
     // extend base class
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

@@ -20,8 +20,8 @@
 
 import {
   CommandSourceType, DamageType, DeathType, type ExitDoorType, type FieldParse, G, GameMessage_Type, INI, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_RIDERS,
-  ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusMaskType, ObjectStatusTypes, type Player, type Ref,
-  StaticNameKey, TheLocomotorSetNames, type Thing, type ThingTemplate, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponSetFlags, WeaponSetType, type Xfer, ref, refTo,
+  ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusMaskType, ObjectStatusTypes, type Ref,
+  StaticNameKey, TheLocomotorSetNames, type Thing, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponSetFlags, WeaponSetType, type Xfer, ref, refTo,
 } from './all.ts'
 
 const nk = new StaticNameKey('RiderChangeContain')
@@ -263,11 +263,6 @@ export class RiderChangeContain extends TransportContain {
     }
   }
 
-  override createPayload(): void {
-    // extend base class
-    super.createPayload()
-  }
-
   override update(): UpdateSleepTime {
     if (this.m_scuttledOnFrame !== 0) {
       //Bike in the process of getting scuttled.
@@ -285,27 +280,7 @@ export class RiderChangeContain extends TransportContain {
 
   override unreserveDoorForExit(exitDoor: ExitDoorType): void {}
 
-  override killRidersWhoAreNotFreeToExit(): void {
-    // extend base class
-    super.killRidersWhoAreNotFreeToExit()
-  }
-
-  override isSpecificRiderFreeToExit(specificObject: Object | null): boolean {
-    // extend base class
-    return super.isSpecificRiderFreeToExit(specificObject)
-  }
-
-  override reserveDoorForExit(objType: ThingTemplate | null, specificObject: Object | null): ExitDoorType {
-    // extend base class
-    return super.reserveDoorForExit(objType, specificObject)
-  }
-
   override isExitBusy(): boolean { return false }
-
-  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
-    // extend base class
-    super.onCapture(oldOwner, newOwner)
-  }
 
   override getContainerPipsToShow(numTotal: Ref<number>, numFull: Ref<number>): boolean {
     //Don't show any pips for motorcycles as they always have one rider unless dead!
@@ -319,11 +294,6 @@ export class RiderChangeContain extends TransportContain {
     if (this.m_containListSize > 0) return this.m_containList[0]!
 
     return null
-  }
-
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
   }
 
   /**
@@ -348,10 +318,5 @@ export class RiderChangeContain extends TransportContain {
 
     // frame exit not busy
     xfer.xferUnsignedInt(refTo(this, 'm_frameExitNotBusy_RiderChangeContain'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

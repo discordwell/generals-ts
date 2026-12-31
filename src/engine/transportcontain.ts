@@ -438,11 +438,6 @@ export class TransportContain extends OpenContain {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -465,10 +460,5 @@ export class TransportContain extends OpenContain {
 
     // frame exit not busy
     xfer.xferUnsignedInt(refTo(this, 'm_frameExitNotBusy'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

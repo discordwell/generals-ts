@@ -284,11 +284,6 @@ export class HelixContain extends TransportContain {
     obj!.clearDisabled(DisabledType.DISABLED_HELD)
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -304,10 +299,5 @@ export class HelixContain extends TransportContain {
 
     // extend base class
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

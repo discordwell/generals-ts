@@ -63,11 +63,6 @@ export class RailedTransportContain extends TransportContain {
 
   override exitObjectByBudding(newObj: Object | null, budHost: Object | null): void {}
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -81,10 +76,5 @@ export class RailedTransportContain extends TransportContain {
 
     // extend base class
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

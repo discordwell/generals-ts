@@ -286,11 +286,6 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
     this.m_originalTeam = oldTeam?.m_address ?? null
   }
 
-  override crc(xfer: Xfer | null): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer): void {
     // version
@@ -318,11 +313,6 @@ export class CaveContain extends OpenContain implements CreateModuleInterface, C
         this.m_originalTeam = null
       }
     }
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }
 

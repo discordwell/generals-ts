@@ -30,11 +30,6 @@ const nk = new StaticNameKey('CreateCrateDie')
 export class CreateCrateDieModuleData extends DieModuleData {
   m_crateNameList: string[] = []
 
-  override destroy(): void {
-    this.m_crateNameList.length = 0
-    super.destroy()
-  }
-
   static override buildFieldParse(p: MultiIniFieldParse): void {
     DieModuleData.buildFieldParse(p)
     p.add(dataFieldParse)

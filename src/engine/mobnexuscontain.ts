@@ -297,12 +297,6 @@ export class MobNexusContain extends OpenContain implements TransportPassengerIn
 
   override unreserveDoorForExit(exitDoor: ExitDoorType): void {}
 
-  /** CRC - I like the word nexus */
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -319,10 +313,5 @@ export class MobNexusContain extends OpenContain implements TransportPassengerIn
 
     // extra slots in use
     xfer.xferInt(refTo(this, 'm_extraSlotsInUse'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

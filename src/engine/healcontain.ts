@@ -135,11 +135,6 @@ export class HealContain extends OpenContain {
     return doneHealing
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -153,10 +148,5 @@ export class HealContain extends OpenContain {
 
     // extend base class
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

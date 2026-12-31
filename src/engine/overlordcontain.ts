@@ -424,11 +424,6 @@ export class OverlordContain extends TransportContain {
     return super.isPassengerAllowedToFire()
   }
 
-  override crc(xfer: Xfer): void {
-    // extend base class
-    super.crc(xfer)
-  }
-
   /**
    * Xfer method
    * Version Info:
@@ -445,10 +440,5 @@ export class OverlordContain extends TransportContain {
 
     // redirection activated
     xfer.xferBool(refTo(this, 'm_redirectionActivated'))
-  }
-
-  override loadPostProcess(): void {
-    // extend base class
-    super.loadPostProcess()
   }
 }

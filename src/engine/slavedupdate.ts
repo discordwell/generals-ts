@@ -519,14 +519,6 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     if (repairState === this.m_repairState) return
 
     switch (repairState) {
-      case RepairStates.REPAIRSTATE_UNPACKING:
-        this.setRepairModelConditionStates(ModelConditionFlagType.MODELCONDITION_UNPACKING)
-        this.m_framesToWait = 15
-        break
-      case RepairStates.REPAIRSTATE_PACKING:
-        this.setRepairModelConditionStates(ModelConditionFlagType.MODELCONDITION_PACKING)
-        this.m_framesToWait = 15
-        break
       case RepairStates.REPAIRSTATE_READY: {
         switch (this.m_repairState) {
           case RepairStates.REPAIRSTATE_NONE:

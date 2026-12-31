@@ -21,7 +21,7 @@
 import {
   type BoneFXUpdate, Coord2D, Coord3D, Cos, type DamageInfo, DamageTypeFlags, type DieModuleInterface, DieMuxData, FXList, type FieldParse, G, GameClientRandomValue, GameLogicRandomValue, GameLogicRandomValueReal, INI,
   INVALID_ANGLE, Matrix3D, ModelConditionFlagType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectCreationList, PI, PLAYERMASK_ALL,
-  type ParticleSystemTemplate, Sin, StaticNameKey, StructureTopplePhaseType, StructureToppleUpdate_StructureToppleStateType, TheStructureTopplePhaseNames, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime,
+  Sin, StaticNameKey, StructureTopplePhaseType, StructureToppleUpdate_StructureToppleStateType, TheStructureTopplePhaseNames, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime,
   type WeaponTemplate, type Xfer, XferType, ref, refTo,
 } from './all.ts'
 
@@ -45,11 +45,6 @@ const WEAPON_SPACING_PARALLEL = 25
 const update_xfrm = new Matrix3D()
 const temp3D = new Coord3D()
 const doDamageLine_target = new Coord3D()
-
-export class FXBoneInfo {
-  boneName = ''
-  particleSystemTemplate: ParticleSystemTemplate | null = null
-}
 
 export class AngleFXInfo {
   angle = 0
@@ -75,8 +70,6 @@ export class StructureToppleUpdateModuleData extends UpdateModuleData {
   m_ocls: (ObjectCreationList | null)[][] = Array.from({ length: ST_PHASE_COUNT }, () => [])
   // init to one, so that if these are omitted, we choose exactly one of each.
   m_oclCount: number[] = Array.from({ length: ST_PHASE_COUNT }, () => 1)
-  /** Bone names and attached particle systems. Nothing in the C++ fills it. */
-  fxbones: FXBoneInfo[] = []
   angleFX: AngleFXInfo[] = []
 
   constructor() {
@@ -454,25 +447,6 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
     const lastDamageInfo = this.getObject()!.getBodyModule()!.getLastDamageInfo()
 
     if (lastDamageInfo === null || d.m_damageFXTypes.test(lastDamageInfo.in.m_damageType)) FXList.doFXPos(d.m_toppleDelayFXList, this.m_delayBurstLocation)
-
-    const building = this.getObject()!
-    const drawable = building.getDrawable()
-
-    if (lastDamageInfo === null || d.m_damageFXTypes.test(lastDamageInfo.in.m_damageType)) {
-      for (const it of d.fxbones) {
-        const sys = G.TheParticleSystemManager!.createParticleSystem(it.particleSystemTemplate)
-        if (sys !== null) {
-          const pos = new Coord3D()
-          if (drawable!.getPristineBonePositions(it.boneName, 0, [pos], null, 1) === 1) {
-            // got the bone position...
-            sys.setPosition(pos)
-
-            // Attach it to the object...
-            sys.attachToDrawable(drawable)
-          }
-        }
-      }
-    }
 
     this.doPhaseStuff(STPHASE_DELAY, this.m_delayBurstLocation)
   }
