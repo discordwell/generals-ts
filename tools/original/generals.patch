@@ -1,3 +1,19 @@
+--- a/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
+@@ -3334,7 +3334,12 @@
+ 	parentName = layoutName;
+ 	parentName.concat(":ButtonParent%d");
+ 	m_currentlyUsedSpecialPowersButtons = std::min<Int>(MAX_SPECIAL_POWER_SHORTCUTS, pt->getSpecialPowerShortcutButtonCount());
+-	for( i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; i++ )
++#if RTS_GENERALS
++	const Int count = m_currentlyUsedSpecialPowersButtons; // generals-ts: the first game asks only for the names of the buttons that it uses
++#else
++	const Int count = MAX_SPECIAL_POWER_SHORTCUTS;
++#endif
++	for( i = 0; i < count; i++ )
+ 	{
+ 		windowName.format( tempName, i+1 );
+ 		id = TheNameKeyGenerator->nameToKey( windowName.str() );
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 @@ -3547,7 +3548,12 @@

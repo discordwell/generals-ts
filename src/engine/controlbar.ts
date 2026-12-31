@@ -1288,7 +1288,9 @@ export class ControlBar extends SubsystemInterface {
     const tempName = `${layoutName}:ButtonCommand%d`
     const parentName = `${layoutName}:ButtonParent%d`
     this.m_currentlyUsedSpecialPowersButtons = Math.min(pt.getSpecialPowerShortcutButtonCount(), MAX_SPECIAL_POWER_SHORTCUTS)
-    for (let i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; i++) {
+    // The first game asks only for the names of the buttons that it uses.
+    const count = RTS.GENERALS ? this.m_currentlyUsedSpecialPowersButtons : MAX_SPECIAL_POWER_SHORTCUTS
+    for (let i = 0; i < count; i++) {
       const button = G.TheWindowManager!.winGetWindowFromId(this.m_specialPowerShortcutParent, NAMEKEY(format(tempName, i + 1)))
       this.m_specialPowerShortcutButtons[i] = button
       button?.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES)
