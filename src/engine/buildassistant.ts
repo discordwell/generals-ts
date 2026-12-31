@@ -23,7 +23,7 @@ import {
   GeometryType, GUICommandType, KindOfType, KINDOFMASK_NONE, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, Matrix3D,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PATHFIND_CELL_SIZE,
   PATHFIND_CELL_SIZE_F, PathfindCell_CellType, PathfindLayerEnum, PI, Player, PLAYERMASK_ALL, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, ref, refTo, Region3D, Relationship,
-  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isGroundUnknown, isForbidden, isPrize,
+  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isCutOff, isForbidden, isPrize,
 } from './all.ts'
 
 const fround = Math.fround
@@ -638,7 +638,7 @@ export class BuildAssistant extends SubsystemInterface {
       if (ai === null) return LBC_NO_CLEAR_PATH
 
       // Closed faults: whoever stands there himself must be able to come out from under the building, and whoever stands below another one that has just been begun could build in any place, also in one that he cannot reach.
-      if (Pro.repairs && (isGroundUnknown(builderObject) || wayOutOfSite(builderObject, worldPos, build!.getTemplateGeometryInfo(), angle) === 'boxed in')) return LBC_NO_CLEAR_PATH
+      if (Pro.repairs && (isCutOff(builderObject, worldPos) || wayOutOfSite(builderObject, worldPos, build!.getTemplateGeometryInfo(), angle) === 'boxed in')) return LBC_NO_CLEAR_PATH
 
       // Zero Hour always asks for the quick path.
       if (RTS.GENERALS && !BitTest(options, USE_QUICK_PATHFIND)) {

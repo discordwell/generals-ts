@@ -5,9 +5,9 @@ import { RULES_ORIGINAL } from './large.ts'
 
 /**
  * The number of the repairs. A game by the rules "Optimized" has the newest from its start, and one by those of the original has none (0), as have recordings and saved games from before. A later repair makes
- * the number one higher and asks for `Pro.repairs >= 2`, so that an older game goes on as it was.
+ * the number one higher and asks for `Pro.repairs >= 3`, so that an older game goes on as it was.
  */
-export const REPAIRS = 1
+export const REPAIRS = 2
 export const repairsOf = (rules: number): number => rules === RULES_ORIGINAL ? 0 : REPAIRS
 
 /**

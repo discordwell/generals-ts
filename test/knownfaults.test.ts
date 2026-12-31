@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
-  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter, GameLogic, GameMessage, GameMessage_Type,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, REPAIRS, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter, GameLogic, GameMessage, GameMessage_Type,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -15,7 +15,7 @@ const quiet = <T>(part: object = {}): T => new Proxy(part, { get: (target, name)
 function both<T>(play: () => T): [open: T, closed: T] {
   Pro.repairs = 0
   const open = play()
-  Pro.repairs = 1
+  Pro.repairs = REPAIRS
   return [open, play()]
 }
 const UNFINISHED = ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION
@@ -111,8 +111,9 @@ test('a builder who sits in something begins none of his tasks, and begins them 
 
 test('whoever stands where his building is to stand has to come out from under it', () => {
   const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50), place = new Coord3D(500, 500, 0)
-  const builderAt = (x: number, y: number): GameObject => quiet({ getPosition: () => new Coord3D(x, y, 0), getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, true, 10, 7, 7) })
+  const builderAt = (x: number, y: number): GameObject => quiet({ getPosition: () => new Coord3D(x, y, 0), getAI: () => quiet({ getLocomotorSet: () => quiet() }), getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, true, 10, 7, 7) })
   let isFree = true
+  G.TheAI = quiet({ pathfinder: () => quiet({ clientSafeQuickDoesPathExist: () => true }) })
   G.ThePartitionManager = quiet({
     tryPosition(center: Coord3D, distance: number, angle: number, _: object, result: Coord3D) {
       result.x = center.x + distance * Math.cos(angle)
@@ -211,6 +212,21 @@ test('a bonus that comes and goes neither ends a reload nor begins it anew', () 
   }).map((frames, isClosed) => (isClosed ? frames > 240 && frames < 300 : frames < 60)), [true, true])
 })
 
+test('a reload that a change of the bonus has put back to before the first frame goes on', () => {
+  let now = 5, delay = 300
+  G.TheGameLogic = quiet({ getFrame: () => now, isInGameLogicUpdate: () => true })
+  const weapon: Weapon = Object.assign(Object.create(Weapon.prototype) as Weapon, {
+    m_template: { getDelayBetweenShots: () => delay, getClipReloadTime: () => 0 }, m_ammoInClip: 9, m_whenPreAttackFinished: 0, m_whenLastReloadStarted: 5, m_whenWeCanFireAgain: 245, m_status: WeaponStatus.BETWEEN_FIRING_SHOTS, computeBonus() {},
+  })
+  Pro.repairs = REPAIRS
+  for (const [frame, next] of [[105, 300], [110, 240]] as const) {
+    now = frame
+    delay = next
+    weapon.onWeaponBonusChange(quiet())
+  }
+  assert.equal(weapon.m_whenWeCanFireAgain, 246)
+})
+
 test('a truck that has not come near the dock does not dock', () => {
   let distance = 90, isAway = false
   G.ThePartitionManager = quiet({ getDistanceSquared: () => distance ** 2 })
@@ -254,6 +270,18 @@ test('nobody gets into something that is far above him, and everybody into what 
   assert.deepEqual(both(() => [getsIn(65), getsIn(5)]), [[true, true], [false, true]])
 })
 
+test('who cannot get up to a house that stands higher stops trying', t => {
+  const at = (z: number) => ({ getPosition: () => new Coord3D(100, z, z), getGeometryInfo: () => ({ getMaxHeightAbovePosition: () => 13, getMinorRadius: () => 20, getMajorRadius: () => 20, getGeomType: () => GeometryType.GEOMETRY_CYLINDER }) })
+  t.mock.method(Object.getPrototypeOf(AIEnterState.prototype) as { update(): StateReturnType }, 'update', () => StateReturnType.STATE_SUCCESS)
+  G.TheActionManager = quiet({ canEnterObject: () => true })
+  const state: AIEnterState = Object.create(AIEnterState.prototype)
+  Object.assign(state, {
+    m_goalPosition: new Coord3D(), getMachineOwner: () => quiet({ ...at(20), isAboveTerrain: () => false, getAI: () => quiet({ getLastCommandSource: () => CommandSourceType.CMD_FROM_PLAYER }) }),
+    getMachineGoalObject: () => quiet({ ...at(58), isAboveTerrain: () => false }),
+  })
+  assert.deepEqual(both(() => state.update()), [StateReturnType.STATE_SUCCESS, StateReturnType.STATE_SUCCESS])
+})
+
 test('something hidden that is disabled can be found, and a vehicle without a crew is not hidden', () => {
   G.TheGameLogic = quiet({ getFrame: () => 100 })
   G.TheAudio = quiet()
@@ -280,7 +308,7 @@ test('something hidden that is disabled can be found, and a vehicle without a cr
 function building(): GameObject {
   const it = quiet<GameObject>({ getID: () => 9, getPosition: () => new Coord3D(500, 500, 0), getOrientation: () => 0, getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) })
   G.TheGameLogic = quiet({ findObjectByID: () => it })
-  G.TheAI = quiet({ pathfinder: () => ({ getCell: () => ({ getObstacleID: () => 9 }) }) })
+  G.TheAI = quiet({ pathfinder: () => quiet({ getCell: () => ({ getObstacleID: () => 9 }), clientSafeQuickDoesPathExist: () => true }) })
   G.ThePartitionManager = quiet({
     tryPosition(center: Coord3D, distance: number, angle: number, _: object, result: Coord3D) {
       result.x = center.x + distance * Math.cos(angle)
@@ -295,7 +323,7 @@ test('who stands idle inside the walls comes out, and who works there, or is a p
   building()
   const goesTo = (x: number, more: object = {}, task = false, source: CommandSourceType = CommandSourceType.CMD_FROM_PLAYER): boolean => {
     let place: Coord3D | null = null
-    const ai = { getLastCommandSource: () => source, isDoingGroundMovement: () => true, getDozerAIInterface: () => ({ isAnyTaskPending: () => task }), aiMoveToPosition: (to: Coord3D) => void (place = to) }
+    const ai = { getLastCommandSource: () => source, getLocomotorSet: () => quiet(), isDoingGroundMovement: () => true, getDozerAIInterface: () => ({ isAnyTaskPending: () => task }), aiMoveToPosition: (to: Coord3D) => void (place = to) }
     const unit = quiet<GameObject>({
       getAI: () => ai, getLayer: () => 1, isMobile: () => true, isKindOf: () => false, testStatus: () => false, getPosition: () => new Coord3D(x, 500, 0), getBehaviorModules: () => [],
       getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, true, 10, 7, 7), ...more,
@@ -343,20 +371,28 @@ test('a building that has just been begun is found by the next order of the same
   }), [false, true])
 })
 
-test('who stands below a building that has just been begun does not build in places that he cannot reach', () => {
-  let zone = 5
-  G.TheTerrainLogic = quiet({ getMaximumPathfindExtent: (extent: { isInRegionNoZ: () => boolean }) => void (extent.isInRegionNoZ = () => true) })
-  G.TheAI = quiet({ pathfinder: () => ({ getClippedCell: () => ({ getZone: () => zone }), m_zoneManager: { getEffectiveZone: () => zone } }) })
-  const ai = { isQuickPathAvailable: () => true, getLocomotorSet: () => ({ getValidSurfaces: () => 1 }) }
-  const worker = quiet<GameObject>({ getAIUpdateInterface: () => ai, getAI: () => ai, getPosition: () => new Coord3D(100, 100, 0) })
-  const kind = { isKindOf: () => false, getTemplateGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) }
-  const assistant: BuildAssistant = Object.create(BuildAssistant.prototype)
-  const answerFor = (is: number): LegalBuildCode => {
-    zone = is
-    return assistant.isLocationLegalToBuild(new Coord3D(500, 500, 0), kind as never, 0, BuildAssistant_LocalLegalToBuildOptions.CLEAR_PATH, worker, null)
+test('who stands where a building was begun or has gone builds in the places that he can reach, and in no others', () => {
+  // The zones below the building, from cell 5 to 14 both ways, are not known. A cliff along column 20 parts zone 1 from zone 2.
+  const { CELL_CLEAR, CELL_CLIFF, CELL_OBSTACLE } = PathfindCell_CellType, cells = new Map<string, { zone: number }>()
+  const cellAt = (x: number, y: number): { zone: number } => {
+    const key = `${x} ${y}`, isBelow = x > 4 && x < 15 && y > 4 && y < 15
+    if (!cells.has(key)) cells.set(key, Object.assign({ zone: isBelow ? PathfindZoneManager_UNINITIALIZED_ZONE : x < 20 ? 1 : 2 }, { getZone(this: { zone: number }) { return this.zone }, getType: () => (isBelow ? CELL_OBSTACLE : x === 20 ? CELL_CLIFF : CELL_CLEAR) }))
+    return cells.get(key)!
   }
-  const { LBC_NO_CLEAR_PATH, LBC_OK } = LegalBuildCode
-  assert.deepEqual(both(() => [answerFor(5), answerFor(PathfindZoneManager_UNINITIALIZED_ZONE)]), [[LBC_OK, LBC_OK], [LBC_OK, LBC_NO_CLEAR_PATH]])
+  G.TheTerrainLogic = quiet({ getMaximumPathfindExtent: (extent: { isInRegionNoZ: () => boolean }) => void (extent.isInRegionNoZ = () => true), getGroundHeight: () => 0, getLayerForDestination: () => 1 })
+  const pathfinder: Pathfinder = Object.assign(Object.create(Pathfinder.prototype) as Pathfinder, {
+    getClippedCell: (_: number, at: Coord3D) => cellAt(Math.floor(at.x / 10), Math.floor(at.y / 10)), getCell: (_: number, x: number, y: number) => cellAt(x, y),
+    m_zoneManager: { getEffectiveZone: (_: number, __: boolean, zone: number) => zone, getEffectiveTerrainZone: (zone: number) => zone },
+  })
+  G.TheAI = quiet({ pathfinder: () => pathfinder })
+  const kind = { isKindOf: () => false, getTemplateGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) }, assistant: BuildAssistant = Object.create(BuildAssistant.prototype)
+  const mayBuild = (from: number, to: number): boolean => {
+    const locomotors = { getValidSurfaces: () => 1 }, at = new Coord3D(from, 100, 0)
+    const ai = { getLocomotorSet: () => locomotors, isQuickPathAvailable: (place: Coord3D) => pathfinder.clientSafeQuickDoesPathExistForUI(locomotors as never, at, place) }
+    const worker = quiet<GameObject>({ getAIUpdateInterface: () => ai, getAI: () => ai, getPosition: () => at })
+    return assistant.isLocationLegalToBuild(new Coord3D(to, 100, 0), kind as never, 0, BuildAssistant_LocalLegalToBuildOptions.CLEAR_PATH, worker, null) === LegalBuildCode.LBC_OK
+  }
+  assert.deepEqual(both(() => [mayBuild(30, 180), mayBuild(30, 300), mayBuild(100, 180), mayBuild(100, 300)]), [[true, false, true, true], [true, false, true, false]])
 })
 
 /** Something that is being built or is finished */

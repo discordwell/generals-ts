@@ -3948,9 +3948,9 @@ export class AIEnterState extends AIInternalMoveToState {
     let code = super.update()
 
     // if it's airborne, wait for it to land
-    // A closed fault: whoever has just been let out counts as in the air himself for a while and gets back in at any height.
+    // A closed fault: whoever has just been let out counts as in the air himself for a while and gets back in at any height. What stands on the ground is not waited for, also when it stands higher.
     const isOrdered = Pro.repairs !== 0 && obj.getAI()!.getLastCommandSource() === CommandSourceType.CMD_FROM_PLAYER // A script may send somebody from a roof into something that hovers beside it.
-    if (code === StateReturnType.STATE_SUCCESS && (isOrdered ? !areAtOneHeight(goal, obj) : goal.isAboveTerrain() && !obj.isAboveTerrain())) code = StateReturnType.STATE_CONTINUE
+    if (code === StateReturnType.STATE_SUCCESS && goal.isAboveTerrain() && (!obj.isAboveTerrain() || (isOrdered && !areAtOneHeight(goal, obj)))) code = StateReturnType.STATE_CONTINUE
 
     if (code === StateReturnType.STATE_SUCCESS) {
       // we didn't enter.  See if we're close.

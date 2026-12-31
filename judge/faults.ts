@@ -10,8 +10,8 @@ import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  CommandOption, Coord3D, DisabledType as D, G, GameMessage_Type as T, GameMessageArgumentDataType as A, HeadlessGameEngine, isArmedByPower, KindOfType as K, MAX_COMMANDS_PER_SET, MaxHealthChangeType, type ModuleData, mountFolder, NAMEKEY, type Object as Thing,
-  ObjectStatusTypes as S, type OCLUpdateModuleData, PathfindLayerEnum, type Player, type ProductionUpdateModuleData, Region3D, setStringInRegistry, type SpecialPowerModuleInterface, SpecialPowerType as P, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType,
+  BuildAssistant_LocalLegalToBuildOptions, CommandOption, Coord3D, DisabledType as D, G, GameMessage_Type as T, GameMessageArgumentDataType as A, HeadlessGameEngine, isArmedByPower, KindOfType as K, LegalBuildCode, MAX_COMMANDS_PER_SET, MaxHealthChangeType, type ModuleData, mountFolder, NAMEKEY, type Object as Thing,
+  ObjectStatusTypes as S, type OCLUpdateModuleData, PathfindLayerEnum, type Player, type ProductionUpdateModuleData, Region3D, REPAIRS, setStringInRegistry, type SpecialPowerModuleInterface, SpecialPowerType as P, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType,
   Version, WeaponBonusConditionType as Bonus,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -313,6 +313,25 @@ const scenes: Record<string, () => Result> = {
     run(120)
     return { fault: isInside(worker, site), right: site.getConstructionPercent() > 0, says: isInside(worker, site) ? 'he builds it from below' : 'he builds it from beside' }
   },
+  outOfReach() {
+    const { TERRAIN_RESTRICTIONS, CLEAR_PATH, NO_OBJECT_OVERLAP } = BuildAssistant_LocalLegalToBuildOptions
+    const kind = prepare(barracks()), worker = put(me, buildings.get(kind)!, 0, 0), extent = new Region3D(), far = new Coord3D()
+    G.TheTerrainLogic!.getExtent(extent)
+    run(5)
+    const isLegal = (place: Coord3D, options: number, who: Thing | null): boolean => G.TheBuildAssistant!.isLocationLegalToBuild(place, kind, 0, options, who, me) === LegalBuildCode.LBC_OK
+    search: for (let a = extent.lo.x + 100; a < extent.hi.x - 100; a += 20) for (let b = extent.lo.y + 100; b < extent.hi.y - 100; b += 20) {
+      far.set(new Coord3D(Math.fround(a), Math.fround(b), G.TheTerrainLogic!.getGroundHeight(Math.fround(a), Math.fround(b))))
+      if (isLegal(far, TERRAIN_RESTRICTIONS | NO_OBJECT_OVERLAP, null) && !isLegal(far, CLEAR_PATH, worker)) break search
+    }
+    const isBegun = (): boolean => unfinished().some(o => hypot(o.getPosition()!.x - far.x, o.getPosition()!.y - far.y) < 20)
+    orderToBuild(worker, kind, 0, 0)
+    order(T.MSG_DOZER_CONSTRUCT, worker, number(kind), at(far), real(0))
+    run(3)
+    const early = isBegun()
+    orderToBuild(worker, kind, 250, 0)
+    run(3)
+    return { fault: early, right: unfinished().some(o => near(o, 250, 0) < 20), says: early ? 'begun where no way leads' : 'nothing where no way leads' }
+  },
   oldWay() {
     const kind = prepare(barracks()), dozer = put(me, buildings.get(kind)!, 0, -150), driver = put(enemy, tank(), -200, 0)
     run(5)
@@ -548,7 +567,7 @@ function play(name: string): Result {
   engine.init_int_char(2, ['faults', '-headless'])
   const sizeOf = ({ m_extent: { lo, hi } }: { m_extent: Region3D }): number => (hi.x - lo.x) * (hi.y - lo.y)
   const [path] = [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial).sort((a, b) => sizeOf(b[1]) - sizeOf(a[1]) || (a[0] < b[0] ? -1 : 1))[0]!
-  const behind = `${values.large ? 'R1:' : ''}${values.closed ? 'F1:' : ''}`
+  const behind = `${values.large ? 'R1:' : ''}${values.closed ? `F${REPAIRS}:` : ''}`
   start(`skirmish US=1;SR=0;SC=50000;O=N;M=07maps/${path.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=3;C=100;S=HA,1,0,TT,0,2,-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${behind};`)
   G.TheMessageStream!.propagateMessages()
   run(30)

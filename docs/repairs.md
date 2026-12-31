@@ -2,9 +2,9 @@
 
 In a game by the rules "Optimized", in both games, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. By the rules "Original" all of them are there, as in 2003.
 
-A game says the number of its repairs at its head: `F1` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
+A game says the number of its repairs at its head: `F2` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
 and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
-is in use makes it one higher and asks for `Pro.repairs >= 2` there, so that recordings go on as they were.
+is in use makes it one higher and asks for `Pro.repairs >= 3` there, so that recordings go on as they were. 1 was the number of the evening on which the list grew. No rules of its own are kept for it: such a recording plays by those of 2 and can come to another end.
 
 TheSuperHackers have repaired some of these in the C++, under the same licence. After theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that
 stays. The others are ours, or differ from theirs, as with half a pair and with the bonus that comes and goes.
@@ -60,7 +60,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 - **What players do:** they order a dozer to repair a building, or a soldier to capture one, and then send him to the other side. He walks through it. Stopped in the middle he stands inside: a dozer nobody finds, or a soldier who captures the building from
   within.
 - **Why:** whoever repairs or captures ignores that building as an obstacle (`m_ignoreObstacleID`), and this ends only with the movement and not with the errand.
-- **The repair:** `aiDoCommand` with `CMD_FROM_PLAYER` first sets `m_ignoreObstacleID` to none, for all but aircraft and but for `AICMD_EVACUATE` and `AICMD_EVACUATE_INSTANTLY`. An errand that needs it sets it again itself.
+- **The repair:** `aiDoCommand` with `CMD_FROM_PLAYER` first sets `m_ignoreObstacleID` to none, for all but aircraft and but for `AICMD_EVACUATE` and `AICMD_EVACUATE_INSTANTLY`. An errand that needs it sets it again itself. So whoever gets his first order while he leaves a factory or a house goes around it, where the original sends him through its walls.
 - **Whoever stands inside comes out:** in the first update of `AIIdleState` after it was entered a unit goes to the place that `placeBeside` gives, with `CMD_FROM_AI`, when all of this is true: its last command came from the player (`getLastCommandSource`; a map may put others inside on purpose); it can move, moves on the ground, is no aircraft, is on the ground layer and in
   nothing; the cell under it is an obstacle of a building whose shape covers its middle; it does not use an ability, has no task of a dozer and is no slave of that building.
 
@@ -74,8 +74,11 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 ## In places that nobody can reach
 
 - **What players do:** a worker begins a building over himself, and in the same moment another one on a plateau or an island to which no way leads.
-- **Why:** the zones of the ground are worked out anew only when the next way is looked for. A cell below a new building has none until then (`UNINITIALIZED_ZONE`), and `clientSafeQuickDoesPathExistForUI` says yes to every place.
-- **The repair:** `isLocationLegalToBuild` with `CLEAR_PATH` says `LBC_NO_CLEAR_PATH` as long as `getEffectiveZone` of the cell below the builder is `UNINITIALIZED_ZONE`.
+- **Why:** the zones of the ground are worked out anew some time later. A cell below a new building has none until then (`UNINITIALIZED_ZONE`), and `clientSafeQuickDoesPathExistForUI` says yes to every place.
+- **The repair:** with `CLEAR_PATH`, `isLocationLegalToBuild` asks from the *known ground* of the builder. If that is not his own place, `clientSafeQuickDoesPathExistForUI` from there to the place has to be true, and with no known ground it says `LBC_NO_CLEAR_PATH`. The zones are worked out anew
+  only every 300 frames. So who stands where a building was begun, sold or destroyed must not be refused before that: he builds wherever he can get to.
+- **Known ground** is the unit's own position when `getEffectiveZone` of its cell is not `UNINITIALIZED_ZONE`. Otherwise it is found cell by cell, from the unit's cell on, first come first served, each time in the order x + 1, y + 1, x - 1, y - 1. Cells without a zone that are clear, rubble or an obstacle are walked over.
+  The first cell with a zone that is clear or rubble is it, at its middle and the height of the ground.
 
 ## A way that was there before the building
 
@@ -105,7 +108,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 - **What players do:** they drive in and out of the reach of a speaker tower. A nuke cannon then fires many times as often as it should. All others stop firing altogether when the bonus changes often enough.
 - **Why:** `Weapon::onWeaponBonusChange` begins the reload anew. When the weapons of a unit share their reload it also gives all of them the status `RELOADING_CLIP`, and at the next change the time for a clip counts, which is 0 for a weapon that has no clips.
 - **The repair:** let `now` be the frame, `whole` what the reload takes until now (`m_whenWeCanFireAgain - m_whenLastReloadStarted`) and `delay` the new time that the original computes. Then `left` is `ceil(delay * (m_whenWeCanFireAgain - now) / whole)`, `m_whenWeCanFireAgain` becomes `now + left`
-  and `m_whenLastReloadStarted` becomes `now + left - delay`. The other weapons that share the reload get this weapon's status. When they share it, `WeaponSet::weaponSetOnWeaponBonusChange` asks only the weapon with the greatest `m_whenLastReloadStarted`, the first of them if several have it.
+  and `m_whenLastReloadStarted` becomes `now + left - delay`. Both are unsigned and of 32 bits: a start before frame 0 wraps around, and so does the subtraction in `whole`. The other weapons that share the reload get this weapon's status. When they share it, `WeaponSet::weaponSetOnWeaponBonusChange` asks only the weapon with the greatest `m_whenLastReloadStarted`, the first of them if several have it.
 
 ## Supplies carried by nobody
 
@@ -128,7 +131,8 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 
 - **What players do:** they let soldiers out, the helicopter flies off, and an order puts them back into it from the ground.
 - **Why:** `AIEnterState` waits for the landing only if the soldier himself is not above the ground. For some time after he has come out he is, by a little.
-- **The repair:** when his last command came from the player, it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
+- **The repair:** when his last command came from the player, he also waits when he is above the ground himself, unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other. For what stands on the ground nobody waits,
+  also when it stands higher than he does.
 
 ## Hidden for ever
 
@@ -156,5 +160,5 @@ What is fair stays: a building may be begun to clear away scrap and ruins, to le
 ## The place beside a building
 
 `placeBeside` tries circles around the middle of the building, from its smaller radius and the unit's radius on, each 10 wider, up to the radius of the bounding circle and 100. On each it tries `ceil(6 * distance / 10)` places: the first in the direction of the unit, then by turns to
-the right and to the left of that, `2 * PI / count` farther each time. The first one that `PartitionManager::tryPosition` accepts, with the unit as `sourceToPathToDest` and `maxZDelta` 10, and that is not nearer to the shape than the unit's radius, is
+the right and to the left of that, `2 * PI / count` farther each time. The first one that `PartitionManager::tryPosition` accepts, with the unit as `ignoreObject` and `maxZDelta` 10, to which `clientSafeQuickDoesPathExist` leads from the known ground of the unit, and that is not nearer to the shape than the unit's radius, is
 taken.

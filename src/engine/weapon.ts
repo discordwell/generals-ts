@@ -1345,7 +1345,7 @@ export class Weapon extends Snapshot {
     if (needUpdate) {
       const now = G.TheGameLogic!.getFrame()
       // A closed fault: the reload begins anew with each change. Now the part of it that is left stays the same part of the new one.
-      const left = Pro.repairs ? Math.ceil(newDelay * (this.m_whenWeCanFireAgain - now) / (this.m_whenWeCanFireAgain - this.m_whenLastReloadStarted)) : newDelay
+      const left = Pro.repairs ? Math.ceil(newDelay * (this.m_whenWeCanFireAgain - now) / ((this.m_whenWeCanFireAgain - this.m_whenLastReloadStarted) >>> 0)) : newDelay // The start can lie before frame 0.
       this.m_whenLastReloadStarted = (now + left - newDelay) >>> 0
       this.m_whenWeCanFireAgain = (now + left) >>> 0
 
