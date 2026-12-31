@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIGroup.cpp, and the class AIGroup of AI.h.
 
-import { AIDebugOptions, AbleToAttackType, AttitudeType, BodyDamageType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, DisabledType, FormationID, G, GUICommandType, GameLogicRandomValue, GuardMode, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority, MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, REAL_TO_INT, type Real, Region3D, ScaleRect2D, Coord3DInsideRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, type UpgradeTemplate, UpgradeType, WWMath, Waypoint, WeaponLockType, WeaponSetFlags, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr } from './all.ts'
+import { AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DamageInfo, DisabledType, FormationID, G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority, MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, REAL_TO_INT, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath, Waypoint, WeaponLockType, WeaponSetFlags, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr } from './all.ts'
 
 const fround = Math.fround
 
@@ -59,8 +59,8 @@ class ListObjectPtr {
 }
 
 const PATH_DIAMETER_IN_CELLS = 6
-const STD_WAYPOINT_CLAMP_MARGIN: Int = PATHFIND_CELL_SIZE_F * 4
-const STD_AIRCRAFT_EXTRA_MARGIN: Int = PATHFIND_CELL_SIZE_F * 10
+const STD_WAYPOINT_CLAMP_MARGIN: Int = REAL_TO_INT(fround(PATHFIND_CELL_SIZE_F * 4))
+const STD_AIRCRAFT_EXTRA_MARGIN: Int = REAL_TO_INT(fround(PATHFIND_CELL_SIZE_F * 10))
 const CIRCLE: Real = fround(2 * PI)
 
 const clampExtent = new Region3D()
@@ -596,7 +596,7 @@ export class AIGroup extends Snapshot {
 
     // Get the start & end vectors for the path.
     const startPoint = this.m_groundPath.getFirstNode()!.getPosition()!.clone()
-    const farEnoughSqr = sqr(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F)
+    const farEnoughSqr = sqr(fround(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F))
     let startNode: PathNode | null = null
     for (let node = this.m_groundPath.getFirstNode(); node; node = node.getNextOptimized()) {
       dx = fround(node.getPosition()!.x - startPoint.x)
@@ -727,9 +727,9 @@ export class AIGroup extends Snapshot {
       if (ai.getCurLocomotor()) {
         const movePriority = ai.getCurLocomotor()!.getMovePriority()
         if (movePriority === LocomotorPriority.LOCO_MOVES_MIDDLE) {
-          adjust = -100 * PATHFIND_CELL_SIZE_F
+          adjust = REAL_TO_INT(fround(-100 * PATHFIND_CELL_SIZE_F))
         } else if (movePriority === LocomotorPriority.LOCO_MOVES_BACK) {
-          adjust = -200 * PATHFIND_CELL_SIZE_F
+          adjust = REAL_TO_INT(fround(-200 * PATHFIND_CELL_SIZE_F))
         }
       }
       iter2.insert(theUnit, fround(fround(adjust + fround(dx * startVector.x)) + fround(dy * startVector.y)))
@@ -922,7 +922,7 @@ export class AIGroup extends Snapshot {
     if (this.m_groundPath) {
       // Get the start & end vectors for the path.
       const startPoint = this.m_groundPath.getFirstNode()!.getPosition()!.clone()
-      const farEnoughSqr = sqr(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F)
+      const farEnoughSqr = sqr(fround(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F))
       for (let node = this.m_groundPath.getFirstNode(); node; node = node.getNextOptimized()) {
         dx = fround(node.getPosition()!.x - startPoint.x)
         dy = fround(node.getPosition()!.y - startPoint.y)
@@ -1011,7 +1011,7 @@ export class AIGroup extends Snapshot {
 
     // Get the start & end vectors for the path.
     const startPoint = this.m_groundPath.getFirstNode()!.getPosition()!.clone()
-    const farEnoughSqr = sqr(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F)
+    const farEnoughSqr = sqr(fround(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F))
     let startNode: PathNode | null = null
     for (let node = this.m_groundPath.getFirstNode(); node; node = node.getNextOptimized()) {
       const dx = fround(node.getPosition()!.x - startPoint.x)
