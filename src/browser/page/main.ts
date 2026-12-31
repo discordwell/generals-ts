@@ -10,6 +10,7 @@ import { watchClock, watchScreen } from './clock.ts'
 import { button, offerLost, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
+import { hold, unkeptFiles } from './ownfiles.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
 import type { NotKept, Start, Tick } from './worker.ts'
@@ -160,7 +161,7 @@ function play(more: Partial<Start> = {}): void {
   if (DEVELOPMENT) Object.assign(window, { miles })
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), ...more, settings }
   let isMenuOpen = false
   const change = document.createElement('button')
   change.type = 'button'
@@ -204,13 +205,15 @@ function play(more: Partial<Start> = {}): void {
     screen.transferFromImageBitmap(picture)
     clock.count()
   })
-  link.on<NotKept>('not kept', ({ name, hasStorage, reason }) => {
+  link.on<NotKept>('not kept', ({ name, content, hasStorage, reason }) => {
+    hold(name, content)
+    if (content === null) return
     const leaf = name.slice(name.lastIndexOf('\\') + 1)
     const isSaved = /\.sav$/i.test(leaf)
     if (!isSaved && !/\.rep$/i.test(leaf)) return
     const why = !hasStorage ? 'This browser keeps no files for this page' : reason.startsWith('QuotaExceededError') ? 'The browser has no more room' : 'The browser could not write it'
     const act = button(`Save ${leaf} to your disk`, () => {
-      link.send('take out', name)
+      saveFile(leaf, content)
       faults.show('')
     })
     faults.show(`${why}: the ${isSaved ? 'saved game' : 'recording'} is gone when you close this page.`, act)
@@ -335,7 +338,6 @@ void (async () => {
   const storage = await openStorage()
   if (storage === null) {
     element('nothingKept').hidden = false
-    element<HTMLButtonElement>('ownOpen').disabled = true
     return
   }
   const journal = await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))

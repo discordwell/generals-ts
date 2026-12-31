@@ -97,17 +97,21 @@ async function describe(file: Blob, ending: string): Promise<About | null> {
   }
 }
 
-/** All that is there, the newest first. Null when the browser keeps nothing. */
-export async function ownFiles(): Promise<OwnFile[] | null> {
-  const storage = await openStorage()
-  if (storage === null) return null
+/** What the browser does not keep, by its path. It is there as long as this page, for each game that begins on it. */
+const unkept = new Map<string, File>()
+export const hold = (path: string, content: Blob | null): void => void (content === null ? unkept.delete(path) : unkept.set(path, new File([content], leafOf(path))))
+export const unkeptFiles = (): { path: string; source: Blob }[] => [...unkept].map(([path, source]) => ({ path, source }))
+
+/** All that is there, the newest first. */
+export async function ownFiles(): Promise<OwnFile[]> {
+  const files = new Map<string, File>()
+  for await (const [name, handle] of (await openStorage())?.files.entries() ?? []) files.set(decodePath(name), await (handle as FileSystemFileHandle).getFile())
+  for (const [path, file] of unkept) files.set(path, file)
   const all = new Map<string, OwnFile>()
-  for await (const [name, handle] of storage.files.entries()) {
-    const path = decodePath(name)
+  for (const [path, file] of files) {
     const [data, kind, ...rest] = path.slice(DOCUMENTS.length).split('\\')
     const isThing = kind === 'Maps' ? rest.length === 2 : rest.length === 1 && endingOf(rest[0]!) === { Save: '.sav', Replays: '.rep' }[kind!]
     if (!isThing) continue
-    const file = await (handle as FileSystemFileHandle).getFile()
     const key = [data, kind, rest[0]].join('\\')
     const thing = all.get(key)
     if (thing) {
@@ -125,6 +129,7 @@ export async function removeOwn({ parts }: OwnFile): Promise<void> {
   const storage = await openStorage()
   const news = openNews()
   for (const { path } of parts) {
+    unkept.delete(path)
     await storage?.files.removeEntry(encodePath(path)).catch(() => {}) // Another tab was faster.
     news.postMessage(path)
   }
@@ -161,7 +166,7 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: bo
     }
   }
 
-  const there = new Map((await ownFiles() ?? []).flatMap(({ parts }) => parts).map(({ path, file }) => [path.toLowerCase(), file as Blob]))
+  const there = new Map((await ownFiles()).flatMap(({ parts }) => parts).map(({ path, file }) => [path.toLowerCase(), file as Blob]))
   const placed: { path: string; source: Blob }[] = []
   const place = (path: string, source: Blob): void => {
     there.set(path.toLowerCase(), source)
@@ -203,7 +208,8 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: bo
       }
     }
   }
-  if (placed.length > 0) await write(placed)
+  if (await openStorage() === null) for (const { path, source } of placed) hold(path, source)
+  else if (placed.length > 0) await write(placed)
   const taken = inWords(counts)
   const more = refused.length - NAMED
   const not = [...refused.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])].join('; ')

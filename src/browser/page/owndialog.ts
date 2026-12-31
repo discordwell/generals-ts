@@ -1,6 +1,7 @@
 // The dialog with the player's own files (ownfiles.ts).
 
 import { saveFile } from '../desktop-page.ts'
+import { openStorage } from '../storage.ts'
 import { button } from './fault.ts'
 import type { GameFile } from './folders.ts'
 import { filesOfInput } from './folders.ts'
@@ -22,8 +23,9 @@ async function saveOwn(file: OwnFile): Promise<void> {
 
 /** How safe the files are here. */
 async function promise(): Promise<(string | HTMLElement)[]> {
+  if (await openStorage() === null) return ['This browser keeps nothing for this page: they are gone when you close it. Save to your disk what you want to have again.']
   const { quota = Infinity, usage = 0 } = await navigator.storage.estimate()
-  const words: (string | HTMLElement)[] = quota - usage < LITTLE ? ['There is hardly any room left for more. '] : []
+  const words: (string | HTMLElement)[] = ['They lie in this browser, for this page alone. A private window forgets them when it closes. ', quota - usage < LITTLE ? 'There is hardly any room left for more. ' : '']
   if (await navigator.storage.persisted()) return [...words, 'The browser keeps them until you delete them, or its data of this page.']
   const ask = button('Ask it to keep them', async () => ask.replaceWith(await navigator.storage.persist() ? 'It keeps them now.' : 'It does not promise it. What you save to your disk is safe.'))
   ask.className = 'link'
@@ -54,7 +56,6 @@ export function bindOwnFiles(): { show(): Promise<void>; take: typeof takeIn } {
 
   async function show(): Promise<void> {
     const files = await ownFiles()
-    if (files === null) return
     const counts = { Save: 0, Replays: 0, Maps: 0 }
     for (const { kind } of files) counts[kind]++
     line.textContent = files.length === 0 ? 'none here yet. Some from your disk can be chosen or dropped here too' : inWords(counts)
@@ -82,7 +83,7 @@ export function bindOwnFiles(): { show(): Promise<void>; take: typeof takeIn } {
     answer.textContent = ''
     void show().then(() => dialog.showModal())
   })
-  element('ownAll').addEventListener('click', async () => saveFile(`generals-${new Date().toISOString().slice(0, 10)}.zip`, await writeAll((await ownFiles())!)))
+  element('ownAll').addEventListener('click', async () => saveFile(`generals-${new Date().toISOString().slice(0, 10)}.zip`, await writeAll(await ownFiles())))
   const chooser = element<HTMLInputElement>('ownFiles')
   element('ownBring').addEventListener('click', () => chooser.click())
   chooser.addEventListener('change', async () => {

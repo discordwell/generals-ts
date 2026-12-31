@@ -21,7 +21,7 @@ const worker = `
   import { KeptFiles } from ${JSON.stringify(fileURLToPath(new URL('../../src/browser/stored.ts', import.meta.url)))}
   const kept = new KeptFiles()
   const lost = []
-  kept.onLost = (name, reason) => lost.push(reason.name)
+  kept.onLost = (name, content, reason) => lost.push(reason.name)
   const bytes = (letter, count) => new Uint8Array(count).fill(letter.charCodeAt(0))
   const does = {
     open: () => kept.open(),

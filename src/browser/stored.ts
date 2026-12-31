@@ -46,14 +46,16 @@ interface Growing {
 }
 
 export class KeptFiles extends StoredFiles {
-  /** A file could not be kept. Without a reason the browser keeps nothing at all. */
-  onLost: (name: string, reason: unknown) => void = () => {}
+  /** A file could not be kept, for whoever can hold it in memory. Without a reason the browser keeps nothing at all. Without content nobody has to hold it any longer. */
+  onLost: (name: string, content: Uint8Array | null, reason: unknown) => void = () => {}
   /** Null when the browser keeps nothing. Before open() too. */
   storage: Storage | null = null
   tab = ''
   /** The last word on each file that is not in the storage yet. `null` takes it away. */
   readonly #waiting = new Map<string, Uint8Array | null>()
   readonly #growing = new Map<string, Growing>()
+  /** Those that somebody holds. */
+  readonly #lost = new Set<string>()
   #writing: Promise<void> | null = null
   #news: BroadcastChannel | null = null
 
@@ -78,6 +80,12 @@ export class KeptFiles extends StoredFiles {
       if (file === null) super.delete(path)
       else this.#take(path, file)
     }
+  }
+
+  /** Behind open(): what was held since an earlier game. */
+  bring(name: string, content: Uint8Array): void {
+    super.set(name, content)
+    this.#lost.add(name)
   }
 
   #take(name: string, file: File): void {
@@ -148,16 +156,19 @@ export class KeptFiles extends StoredFiles {
     for (const [name, content] of this.#waiting) {
       this.#waiting.delete(name)
       if (this.storage === null) {
-        if (content !== null) this.onLost(name, null)
+        this.onLost(name, content, null)
         continue
       }
       try {
         if (content === null) await this.storage.files.removeEntry(encodePath(name)).catch(() => {}) // Another tab was faster.
         else await this.#put(this.storage, name, content)
         this.#news!.postMessage(name)
+        if (this.#lost.delete(name)) this.onLost(name, null, null)
       } catch (error) {
         console.warn(`${name} is not kept.`, error)
-        if (content !== null) this.onLost(name, error)
+        if (content === null) continue
+        this.#lost.add(name)
+        this.onLost(name, content, error)
       }
     }
   }

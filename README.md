@@ -11,7 +11,7 @@ You need
 
 - Zero Hour and Generals for Windows, installed. The page only reads their folder.
 - [Node](https://nodejs.org) 24 or later and [pnpm](https://pnpm.io).
-- Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. It has not been tried.
+- Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
 
 ```
 pnpm install

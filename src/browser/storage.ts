@@ -28,14 +28,18 @@ export interface Storage {
 export const encodePath = (path: string): string => encodeURIComponent(path).replaceAll('.', '%2E').replace(/(%[89A-F][0-9A-F])+/g, letters => decodeURIComponent(letters))
 export const decodePath = (name: string): string => decodeURIComponent(name)
 
+/** Nobody asks again when there is none. */
+let isMissing = false
 /** Null in some private windows, and where the page comes neither by https nor from this computer. */
 export async function openStorage(isSecond = false): Promise<Storage | null> {
+  if (isMissing) return null
   try {
     const root = await navigator.storage.getDirectory()
     return { files: await root.getDirectoryHandle('files', { create: true }), running: await root.getDirectoryHandle('running', { create: true }) }
   } catch (error) {
     if (!isSecond) return new Promise(resolve => setTimeout(() => resolve(openStorage(true)), 300)) // Safari calls some reasons transient.
     console.warn('The browser keeps no files for this page.', error)
+    isMissing = true
     return null
   }
 }

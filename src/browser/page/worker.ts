@@ -7,7 +7,7 @@ import {
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
-import { saveOut, startDesktop } from '../desktop.ts'
+import { startDesktop } from '../desktop.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
@@ -41,6 +41,8 @@ export interface Start {
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
   held?: boolean
+  /** The files of earlier games on this page that the browser does not keep. */
+  unkept?: { path: string; source: Blob }[]
   /** What is not said is as in the original. */
   settings?: Partial<Settings>
   /** Of a test: the graphics card is asked for nothing, and what is left is what our own code costs. */
@@ -49,9 +51,10 @@ export interface Start {
   pictures?: number
 }
 
-/** A file that the browser does not keep. */
+/** A file that the browser does not keep, so the page does. Without content it need not any longer. */
 export interface NotKept {
   name: string
+  content: Blob | null
   hasStorage: boolean
   reason: string
 }
@@ -79,9 +82,8 @@ const kept = new KeptFiles()
 const faults = keepFaultLog(link, times.frames, () => canvas)
 let journal: RunningFile | null = null
 
-kept.onLost = (name, reason) => link.send('not kept', { name, hasStorage: kept.storage !== null, reason: String(reason) } satisfies NotKept)
-/** What could not be kept is still in memory. */
-link.on<string>('take out', name => saveOut(link, name, kept.get(name)!))
+kept.onLost = (name, content, reason) =>
+  link.send('not kept', { name, content: content && new Blob([content as Uint8Array<ArrayBuffer>]), hasStorage: kept.storage !== null, reason: String(reason) } satisfies NotKept)
 
 /** The page takes the worker away when it hears that the game has ended, and with it what is not in the storage yet. */
 async function settled(): Promise<void> {
@@ -112,9 +114,10 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, unkept = [] }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
+  for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
   XferDisk.files = kept
   journal = kept.storage && await RunningFile.open(kept.storage, kept.tab, JOURNAL).catch(() => null)
   faults.journal(journal)
@@ -326,7 +329,7 @@ link.on<{ path: string; source: Blob }[]>('keep', async files => {
     await kept.open()
     if (kept.storage === null) throw new Error('this browser keeps no files for this page')
     const lost: unknown[] = []
-    kept.onLost = (_, reason) => void lost.push(reason)
+    kept.onLost = (_name, _content, reason) => void lost.push(reason)
     for (const { path, source } of files) kept.set(path, new Uint8Array(await source.arrayBuffer()))
     await kept.settled()
     if (lost.length > 0) throw lost[0]
