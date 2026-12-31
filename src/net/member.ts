@@ -30,6 +30,16 @@ const WAITING = 0x10000
 const BURST = 256_000
 const RATE = 48_000
 
+/** Milliseconds: since the trouble began, and in the whole game. */
+export class Toll {
+  once: number = 0
+  inAll: number = 0
+  add(time: number, isLoading: boolean): void {
+    this.once += time
+    if (!isLoading) this.inAll += time
+  }
+}
+
 export class Member {
   readonly token: string
   seat: Seat
@@ -56,13 +66,15 @@ export class Member {
   isWaitedFor = false
   /** Has left the game by himself, and wants nothing more of it. */
   hasLeft = false
-  /** Milliseconds that the others have lost by him: since the clock stands still or is slow for him, and in the whole game. */
-  waited: number = 0
-  waitedInAll: number = 0
+  /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */
+  lost = new Toll()
+  waited = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
+  /** It was for his slow machine, and the others bear with it: until he is back the clock goes a little slower for him, as long as nobody feels it. */
+  isHelpedBack = false
   owesConfirm = false
   /** What he has asked at `at`, until it is answered. */
   ping: { id: number; at: number } | null = null

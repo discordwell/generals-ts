@@ -74,7 +74,7 @@ export interface Seat {
   isOut: boolean
   /** Nobody waits for him: the others went on without him, and he has not caught up yet. */
   isLetGo: boolean
-  /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes slower. */
+  /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes too slow for the others to bear with (patience.ts). */
   left: number
   asksPause: boolean
   /** The slots without whom he wants to go on. */

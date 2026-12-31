@@ -2,8 +2,9 @@
 
 import { toBytes } from './bytes.ts'
 import type { FrameChange, FrameEntry } from './line.ts'
-import type { Member } from './member.ts'
+import { type Member, Toll } from './member.ts'
 import { Pack } from './pack.ts'
+import { Patience } from './patience.ts'
 import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, slotsIn, type Waiting } from './protocol.ts'
 import { LARGEST_BLOCK, Store } from './streams.ts'
 
@@ -53,6 +54,7 @@ export class Game {
   /** Frames that those who watch are behind. */
   private readonly late: number
   private readonly wait: Waiting
+  private readonly patience: Patience
   /** Those who have not left. */
   players: Member[]
   phase: 'loading' | 'playing' | 'over' = 'loading'
@@ -85,7 +87,8 @@ export class Game {
     this.late = (setup.watch ?? 0) * FRAMES_PER_SECOND
     this.wait = { ...setup.wait, each: setup.wait.each * 1000, inAll: setup.wait.inAll * 1000 }
     this.players = players
-    for (const player of players) player.waited = player.waitedInAll = 0
+    this.patience = new Patience(setup)
+    for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll() })
     this.stream.block(toBytes(room, setup))
     this.pack = new Pack(slotsIn(setup))
     this.shown = { frames: 0, end: this.stream.length, at: 0, early: 0 }
@@ -134,12 +137,12 @@ export class Game {
     for (const player of this.players) this.vote(player, now)
     if (this.phase === 'loading' && this.players.every(player => player.seat.loaded === 100 || player.seat.isLetGo)) {
       this.phase = 'playing'
-      for (const player of this.players) player.waited = 0
+      for (const { lost, waited } of this.players) lost.once = waited.once = 0
       this.isChanged = true
       return
     }
     if (this.phase !== 'playing') return
-    this.hold()
+    this.hold(passed)
     if (!this.held) this.close(now, time)
   }
   private end(): void {
@@ -199,20 +202,26 @@ export class Game {
     const others = this.othersOf(player)
     return this.isSlow(player) && others.filter(other => this.isSlow(other)).length < others.length / 2
   }
-  /** What the others lose by him: all of the time that the clock stands still for him, and a part of it when it goes slower. Whoever has lost at the end of it loses the time without the others too, until he keeps up again. */
+  /**
+   * What the others lose by him: all of the time that the clock stands still for him, and a part of it when it goes slower, which costs him nothing as long as they bear with it (Patience). Whoever has lost at the end
+   * of it loses the time without the others too, until he keeps up again.
+   */
   private count(player: Member, passed: number, now: number): void {
     const { seat, connection } = player
     const { each, inAll } = this.wait
     const isLoading = this.phase === 'loading'
     const isAlone = this.isPaused || this.othersOf(player).length === 0
-    const lost = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player)) ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
-    if (lost === 0) player.waited = seat.isLetGo ? player.waited : 0
-    else if (!isAlone) {
-      player.waited += lost
-      if (!isLoading) player.waitedInAll += lost
+    const isStanding = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player))
+    const lost = isStanding ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
+    const own = isStanding || !this.patience.isBearable ? lost : 0
+    if (lost === 0 && !seat.isLetGo) player.lost.once = 0
+    if (own === 0 && !seat.isLetGo) player.waited.once = 0
+    if (!isAlone) {
+      player.lost.add(lost, isLoading)
+      player.waited.add(own, isLoading)
     }
-    let left = Math.min(each - player.waited, inAll - player.waitedInAll)
-    if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited
+    let left = Math.min(each - player.waited.once, inAll - player.waited.inAll)
+    if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited.once
     if (isLoading && !connection) left = Math.min(left, Math.max(LOADING.gone, each) - (now - player.goneAt))
     seat.left = Math.max(isAlone ? 1 : 0, Math.ceil(left))
   }
@@ -230,16 +239,17 @@ export class Game {
       if (now - player.troubledAt > FORGIVEN && this.players.some(isAgainst)) this.forgetVotes(player)
       return
     }
-    const isUp = seat.left === 0 && (player.isWaitedFor || this.isAtFault(player))
+    const isUp = seat.left === 0 && (player.isWaitedFor || (this.isAtFault(player) && !this.patience.isBearable))
     if (isUp && this.isFinal) return this.leave(player, this.wait.then)
     if (!isUp) {
       const { each, inAll } = this.wait
-      if (this.phase === 'loading' ? now - this.beganAt! < LOADING.sooner : player.waited < each * SOONER.each && player.waitedInAll < inAll * SOONER.inAll) return
+      if (this.phase === 'loading' ? now - this.beganAt! < LOADING.sooner : player.lost.once < each * SOONER.each && player.lost.inAll < inAll * SOONER.inAll) return
       const others = this.othersOf(player).filter(other => !other.seat.isLetGo)
       if (others.filter(isAgainst).length * 2 <= others.length) return
     }
     seat.isLetGo = true
-    player.letGoAt = !player.isWaitedFor || player.waitedInAll >= this.wait.inAll ? now : -Infinity
+    player.letGoAt = !player.isWaitedFor || player.waited.inAll >= this.wait.inAll ? now : -Infinity
+    player.isHelpedBack = this.patience.isLong && player.connection !== null
     seat.asksPause = player.isWaitedFor = false
     this.add({ slot: seat.place, change: this.isFinal ? 'stands' : this.wait.then })
     this.forgetVotes(player)
@@ -248,7 +258,7 @@ export class Game {
     for (const other of this.players) other.seat.without = other.seat.without.filter(slot => slot !== seat.place)
     this.isChanged = true
   }
-  private hold(): void {
+  private hold(passed: number): void {
     const gone = slotsOf(this.players.filter(player => player.isWaitedFor && !player.connection))
     const behind = slotsOf(this.players.filter(player => player.isWaitedFor && player.connection))
     const paused = this.isPaused ? slotsOf(this.players.filter(player => player.seat.asksPause)) : []
@@ -260,13 +270,20 @@ export class Game {
     let speed = Math.min(100, this.speed + (isFree ? RECOVERS_FREELY : RECOVERS) / FRAMES_PER_SECOND)
     const slow: number[] = [], free = speed
     for (const player of this.players) {
-      if (!player.connection || player.seat.isLetGo || player.behind <= SLOW) continue
+      if (!player.connection || player.behind <= SLOW) continue
       const rate = player.rate * 100 / FRAMES_PER_SECOND
+      if (player.seat.isLetGo) {
+        if (player.isHelpedBack && rate - CATCHES_UP >= FELT) speed = Math.min(speed, rate - CATCHES_UP)
+        continue
+      }
       if (rate < FELT) slow.push(player.seat.place)
       speed = Math.min(speed, rate - Math.min(CATCHES_UP, player.behind - SLOW))
     }
     this.speed = Math.max(SLOWEST, speed)
     this.isHeldUp = speed < free
+    const { isBearable } = this.patience
+    this.patience.see(this.speed, passed)
+    if (this.patience.isBearable !== isBearable) this.isChanged = true
     // As long as the clock is slow it is slow for those who have made it so.
     if (this.speed < FELT) for (const player of this.players) if (this.isSlow(player) && !player.seat.isLetGo && !slow.includes(player.seat.place)) slow.push(player.seat.place)
     slow.sort((a, b) => a - b)

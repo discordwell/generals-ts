@@ -12,11 +12,14 @@ wait for the slowest. Here a relay stands in the middle.
   half of it. It is what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
-  seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
-  him, but not when most machines are too slow. Nobody's time runs while no other player is there.
+  seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
+- A slow machine is not a lost player (`src/net/patience.ts`). Where up to eight people play it costs its player nothing of his time as long as the game goes on at half of full speed. The others see who it is and can go on without him. The line is drawn at 45
+  percent, in the mean of some seconds, since the clock of a machine at just half speed swings around 50. Below that, among more people, and where he would have lost at the end, whoever is too slow uses up the same time, as much of it as the others
+  lose by him, but not when most machines are too slow.
 - The others can go on sooner when more than half of them want it, after half of the time for once or a third of that for the whole game: so a line that stumbles is no reason. They cannot make anybody lose before his time is up: until then his army
   stands still, and his time runs only as long as he is gone or behind.
 - What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.
+  Where a slow machine is borne with, the clock does not run away from whoever was let go for it: once his machine does nine tenths of full speed the clock goes a tenth slower than that, and never below 80 percent for it, until he is back.
   Between `computer` or `stands` and `back` no engine follows his orders, whatever comes from him: only that he gives up counts. `stands` gives his army no order, so it ends what it was doing.
 - While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it when another one has waited for as long as in the whole game, but two minutes at least. More than half of the others can begin sooner, after a minute.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
@@ -196,32 +199,32 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 
 | Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |
 |---|---|---|---|---|---|
-| 2 players, 50 ms, 0 % lost | 67, 67 | 0, 0 | 0.0 | 3.2, 4.9 | yes |
-| 2 players, 50 ms, 1 % lost | 67, 67 | 1, 117 | 0.0 | 3.2, 4.9 | yes |
-| 2 players, 50 ms, 5 % lost | 67, 100 | 33, 200 | 0.0 | 3.3, 4.9 | yes |
-| 2 players, 50 ms, 20 % lost | 217, 433 | 190, 3283 | 0.3 | 3.3, 5.0 | yes |
-| 2 players, 150 ms, 0 % lost | 167, 167 | 0, 0 | 0.0 | 3.3, 5.0 | yes |
-| 2 players, 150 ms, 1 % lost | 167, 167 | 2, 233 | 0.0 | 3.3, 5.0 | yes |
-| 2 players, 150 ms, 5 % lost | 183, 267 | 83, 250 | 0.0 | 3.3, 5.0 | yes |
-| 2 players, 150 ms, 20 % lost | 433, 683 | 454, 3467 | 8.7 | 3.2, 5.0 | yes |
-| 2 players, 300 ms, 0 % lost | 317, 317 | 0, 0 | 0.0 | 3.3, 5.0 | yes |
-| 2 players, 300 ms, 1 % lost | 317, 317 | 4, 383 | 0.0 | 3.2, 4.9 | yes |
-| 2 players, 300 ms, 5 % lost | 350, 600 | 185, 783 | 0.0 | 3.3, 5.0 | yes |
-| 2 players, 300 ms, 20 % lost | 733, 1567 | 827, 3917 | 36.7 | 3.2, 5.0 | yes |
-| 2 players, 50 ms, very uneven (100 ms) | 100, 133 | 1, 117 | 0.0 | 3.2, 4.9 | yes |
-| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 133, 317 | 2, 300 | 0.0 | 3.0, 8.9 | yes |
-| 3 players, the line of one breaks off for 20 s | 67, 67 | 0, 0 | 16.9 | 3.2, 5.5 | yes |
-| - this one himself | 67, 67 | 0, 0 | 0.5 | 3.2, 5.5 | yes |
-| 3 players, the line of one breaks off for 20 s, the others go on without him | 67, 67 | 0, 0 | 15.0 | 3.3, 5.6 | yes |
-| - this one himself | 67, 67 | 1, 20117 | 0.0 | 3.3, 5.6 | yes |
-| 2 players, one loads his page again after 3 minutes | 67, 67 | 0, 0 | 26.5 | 3.3, 5.0 | yes |
-| - this one himself | 67, 67 | 0, 0 | 10.2 | 3.3, 5.0 | yes |
-| 3 players, one machine at half speed | 67, 67 | 0, 0 | 0.0 | 2.8, 4.8 | NOT ALL |
-| - this one himself | 462, 792 | 6656, 528 | 0.0 | 2.8, 4.8 | NOT ALL |
-| 3 players, one machine at nine tenths | 67, 67 | 0, 0 | 0.0 | 2.9, 4.9 | yes |
-| - this one himself | 296, 370 | 0, 0 | 0.0 | 2.9, 4.9 | yes |
-| 2 players, one watches a minute behind and comes after 2 minutes | 67, 67 | 0, 0 | 0.0 | 2.9, 4.8 | yes |
-| - this one himself |  | 0, 0 | 0.0 | 2.9, 4.8 | yes |
+| 2 players, 50 ms, 0 % lost | 67, 67 | 0, 0 | 0.0 | 2.6, 4.1 | yes |
+| 2 players, 50 ms, 1 % lost | 67, 67 | 0, 0 | 0.0 | 2.9, 4.7 | yes |
+| 2 players, 50 ms, 5 % lost | 67, 83 | 16, 150 | 0.0 | 3.2, 4.8 | yes |
+| 2 players, 50 ms, 20 % lost | 217, 433 | 95, 650 | 0.0 | 3.2, 4.7 | yes |
+| 2 players, 150 ms, 0 % lost | 167, 167 | 0, 0 | 0.0 | 2.6, 4.2 | yes |
+| 2 players, 150 ms, 1 % lost | 167, 167 | 1, 150 | 0.0 | 3.2, 4.8 | yes |
+| 2 players, 150 ms, 5 % lost | 183, 250 | 55, 250 | 0.0 | 3.2, 4.8 | yes |
+| 2 players, 150 ms, 20 % lost | 433, 633 | 266, 3000 | 0.1 | 3.1, 4.7 | yes |
+| 2 players, 300 ms, 0 % lost | 317, 317 | 0, 0 | 0.0 | 2.6, 4.1 | yes |
+| 2 players, 300 ms, 1 % lost | 317, 333 | 2, 367 | 0.0 | 3.2, 4.8 | yes |
+| 2 players, 300 ms, 5 % lost | 367, 600 | 107, 400 | 0.0 | 3.2, 4.8 | yes |
+| 2 players, 300 ms, 20 % lost | 733, 1167 | 526, 2417 | 3.2 | 3.1, 4.7 | yes |
+| 2 players, 50 ms, very uneven (100 ms) | 100, 133 | 0, 0 | 0.0 | 3.2, 4.8 | yes |
+| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 167, 350 | 9, 400 | 0.0 | 1.9, 5.6 | yes |
+| 3 players, the line of one breaks off for 20 s | 67, 67 | 0, 0 | 17.0 | 2.6, 4.6 | yes |
+| - this one himself | 67, 67 | 0, 0 | 0.5 | 2.6, 4.6 | yes |
+| 3 players, the line of one breaks off for 20 s, the others go on without him | 67, 67 | 0, 0 | 15.0 | 2.6, 4.6 | yes |
+| - this one himself | 67, 67 | 1, 20133 | 0.0 | 2.6, 4.6 | yes |
+| 2 players, one loads his page again after 3 minutes | 67, 67 | 0, 0 | 26.6 | 2.5, 4.0 | yes |
+| - this one himself | 67, 67 | 0, 0 | 10.2 | 2.5, 4.0 | yes |
+| 3 players, one machine at half speed | 67, 83 | 0, 0 | 0.0 | 1.7, 2.8 | yes |
+| - this one himself | 462, 594 | 0, 0 | 0.0 | 1.7, 2.8 | yes |
+| 3 players, one machine at nine tenths | 67, 67 | 0, 0 | 0.0 | 2.3, 4.0 | yes |
+| - this one himself | 296, 370 | 0, 0 | 0.0 | 2.3, 4.0 | yes |
+| 2 players, one watches a minute behind and comes after 2 minutes | 67, 67 | 0, 0 | 0.0 | 2.0, 3.4 | yes |
+| - this one himself |  | 8, 200 | 0.0 | 2.0, 3.4 | yes |
 
 <!-- judge/net.ts to here -->
 
@@ -284,7 +287,7 @@ Somebody is gone, or his machine is slow for a while, and the others wait as the
 | 2; 1 is gone for 200 s | as usual | 1 computer at 34 s, 1 back at 232 s | 30 | 8099, no difference |
 | 3; 1 is gone for 20, 20, 20, 20, 20 s | 30/60/computer | 1 computer at 64 s, 1 back at 75 s, 1 computer at 84 s, 1 back at 107 s | 59 | 5399, no difference |
 | 2; 1 is gone for 34, 35, 36 s | as usual | 1 computer at 24 s, 1 back at 25 s, 1 computer at 39 s, 1 back at 41 s, 1 computer at 54 s, 1 back at 58 s | 90 | 4499, no difference |
-| 3; 1 is too slow for 70 s | as usual | 1 computer at 51 s, 1 back at 68 s | 0 | 4499, no difference |
+| 3; 1 is too slow for 70 s | as usual | 1 computer at 56 s, 1 back at 62 s | 0 | 4499, no difference |
 | 3; 1 is gone for 80 s | 60/300/lost | 1 stands at 24 s, 1 lost at 38 s | 46 | 3599, no difference |
 | 4 in two teams; 1 is gone for 40 s | 30/180/allies | 1 allies at 34 s | 30 | 3599, no difference |
 | 2; 1 is gone for 40 s | 30/180/stands | 1 stands at 34 s, 1 back at 41 s | 30 | 3599, no difference |

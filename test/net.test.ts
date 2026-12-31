@@ -412,6 +412,37 @@ test('a machine that is too slow uses up the time of its player, but not when mo
   assert.deepEqual(played, [['2 computer'], []])
 })
 
+test('where few play a machine at more than half speed costs its player nothing, but the others can go on without him, and he is back when it does nearly full speed', () => {
+  const table = new Table(3)
+  table.robots[2]!['machine'].frame = 55
+  table.start()
+  table.wait(300)
+  assert.deepEqual([changesOf(table.robots[0]!), table.room().slow, table.frame() - table.frame(2) < 30], [[], [2], true])
+  for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
+  table.wait(60)
+  assert.deepEqual(changesOf(table.robots[0]!), ['2 computer'])
+  assert.ok(table.frame() - table.frame(2) > 500)
+  table.robots[2]!['machine'].frame = 36
+  const frame = table.frame()
+  table.wait(300)
+  assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['2 computer', '2 back']))
+  assert.ok(table.frame() - frame > 300 * 24, 'the others do not feel it')
+})
+
+test('among more than eight, and in a tournament, a machine at more than half speed uses up the time of its player', () => {
+  const ends = [9, 3].map(count => {
+    const table = new Table(1)
+    table.robots[0]!.client.tell({ kind: 'slots', count: 9 })
+    if (count === 3) table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 30, inAll: 180, then: 'lost' } })
+    table.wait(1)
+    for (let index = 1; index < count; ++index) table.join({}, { frame: index === 1 ? 55 : 4 })
+    table.start()
+    table.wait(100)
+    return changesOf(table.robots[0]!)
+  })
+  assert.deepEqual(ends, [['1 computer'], ['1 lost']])
+})
+
 test('a game does not end when the lines of all its players break off for a while and somebody watches', () => {
   const table = new Table(2)
   table.start()

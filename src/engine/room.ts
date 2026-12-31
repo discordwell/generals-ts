@@ -29,6 +29,7 @@ import {
 } from './all.ts'
 import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
+import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
 import { FIXED, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
@@ -139,6 +140,7 @@ export class LANRoom {
   /** For how many milliseconds the others still wait for a slot: what the relay has said last, and since then the time runs here. */
   private readonly m_left = new Array<number>(SLOTS).fill(0)
   private m_countedAt = 0
+  private m_patience: Patience | null = null
   /** What this player's army does without him, or null. */
   private m_without: 'computer' | 'stands' | null = null
   private m_gameStartTime = 0
@@ -206,9 +208,10 @@ export class LANRoom {
   private countDown(isNews: boolean): void {
     const now = Clock.timeGetTime(), passed = now - this.m_countedAt
     this.m_countedAt = now
+    this.m_patience?.see(this.m_lobby.speed * 100, passed)
     for (const { place, left } of this.m_room!.seats) if (place < SLOTS) this.m_left[place] = isNews ? left : this.m_left[place]! - passed * this.lossBy(place)
   }
-  /** The part of the time that the others lose by a slot, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
+  /** The part of the time that a slot loses of its own, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
   private lossBy(slot: number): number {
     const { held, slow, phase, seats } = this.m_room!
     const { progress } = this.m_lobby
@@ -216,7 +219,7 @@ export class LANRoom {
     if (this.isLosing(slot)) return held?.reason === 'pause' || (slot === this.m_room!.me && progress.closed - progress.ran <= NEAR) ? 0 : 1
     if (held) return held.reason !== 'pause' && held.slots.includes(slot) ? 1 : 0
     const playing = seats.filter(({ place, kind, isHere, isOut }) => place < SLOTS && kind === 'player' && isHere && !isOut)
-    return slow.includes(slot) && slow.length * 2 <= playing.length ? 1 - this.m_lobby.speed : 0
+    return slow.includes(slot) && slow.length * 2 <= playing.length && !this.m_patience?.isBearable ? 1 - this.m_lobby.speed : 0
   }
   /** The others go on without him, but his time runs until he is back, and then he has lost. */
   private isLosing(slot: number): boolean {
@@ -573,6 +576,7 @@ export class LANRoom {
     game.setSeed(setup.seed)
     startNetworkGame(game, game.getLocalSlotNum(), this.m_lobby)
     this.m_without = null
+    this.m_patience = new Patience(setup)
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
     G.TheNetwork!.onChange = change => this.OnChange(change)
   }
