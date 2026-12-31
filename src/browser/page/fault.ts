@@ -14,8 +14,8 @@ declare const COMMIT: string
 
 /** The original has no order on it, and neither has a browser. */
 const KEY = 'F10'
-/** So long nothing has come from the worker when the page says so. A map loads in less, and draws meanwhile. */
-const SILENCE = 15_000
+/** So many seconds nothing has come from the worker when the page says so. A map loads in less, and draws meanwhile. */
+const SILENCE = 15
 
 /** In localStorage, with the name of a game that the player has left by closing the page. */
 const LEFT = 'generals-ts left '
@@ -82,7 +82,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   let error: FaultFile['error'] = null
   let hasEnded = false
   let hear: (() => void) | null = null
-  let heard = performance.now()
+  let silent = 0
 
   const about: About = {
     program: COMMIT, isGenerals: start.isGenerals ?? false,
@@ -99,7 +99,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     told.take['fault details'](details)
     hear?.()
   })
-  worker.addEventListener('message', () => void (heard = performance.now()))
+  worker.addEventListener('message', () => void (silent = 0))
 
   // The corner -------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -132,13 +132,13 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     show()
   })
   const watch = setInterval(() => {
-    const is = !document.hidden && performance.now() - heard > SILENCE
+    // Seconds in which this page ran. By the clock they would be many when the computer has slept.
+    const is = !document.hidden && ++silent > SILENCE
     if (is === isSilent) return
     isSilent = is
-    if (is) console.error(`The worker has not answered for ${SILENCE / 1000} seconds.`)
+    if (is) console.error(`The worker has not answered for ${SILENCE} seconds.`)
     show()
   }, 1000)
-  document.addEventListener('visibilitychange', () => void (heard = performance.now()))
 
   // The file ---------------------------------------------------------------------------------------------------------------------------------------------------
 

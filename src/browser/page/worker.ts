@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, PostMessage, RTS, SaveFileType, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
   WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
@@ -148,7 +148,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     Object.assign(canvas, { getContext: () => card.gl })
     Object.assign(self, { card })
     installDirect3D({ canvas, present: () => card.present(), desktop: { Width: width, Height: height } })
-  } else installDirect3D({ canvas, present, desktop: { Width: width, Height: height } })
+  } else installDirect3D({ canvas, present, lost, desktop: { Width: width, Height: height } })
 
   startMiles(link)
 
@@ -213,6 +213,15 @@ function measure<K extends string>(object: Record<K, () => void>, name: K, list:
   }
 }
 
+/** Without a graphics card the game stands still: nobody would see what happens. */
+let hasCard = true
+function lost(isLost: boolean): void {
+  hasCard = !isLost
+  link.send('card', hasCard)
+}
+/** The browser may never give the card back to this page. */
+link.on<string>('save now', name => void G.TheGameState!.saveGame('', name, SaveFileType.SAVE_FILE_TYPE_NORMAL))
+
 let isFast = false
 let due = 0
 let last = 0
@@ -247,7 +256,7 @@ function isDue(now: number, screenStep: number): boolean {
 /** Says whether there was one to run. */
 function frame(now: number, screenStep: number): boolean {
   const running = engine
-  if (!running || running.isIconic()) return false
+  if (!running || !hasCard || running.isIconic()) return false
   if (!isDue(now, screenStep)) return false
   G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
   last = now

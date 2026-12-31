@@ -49,6 +49,8 @@ export interface Screen {
   /** The sizes that the game offers to choose from, and the one that the screen has. */
   modes?: readonly { Width: number; Height: number }[]
   desktop?: { Width: number; Height: number }
+  /** The browser has taken the graphics card away, or given it back. */
+  lost?(isLost: boolean): void
   /** The pointer of the mouse as r, g, b, a, or null for none; the page shows it. */
   cursor?(picture: { width: number; height: number; pixels: Uint8ClampedArray; x: number; y: number } | null): void
 }
@@ -366,8 +368,12 @@ export class Device implements IDirect3DDevice8 {
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault()
       this.lost = true
+      this.screen.lost?.(true)
     })
-    canvas.addEventListener('webglcontextrestored', () => this.restore())
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.restore()
+      this.screen.lost?.(false)
+    })
     this.begin()
     this.setUp(parameters)
   }

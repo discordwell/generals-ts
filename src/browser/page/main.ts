@@ -199,6 +199,16 @@ function play(more: Partial<Start> = {}): void {
     })
     faults.show(`${why}: the ${isSaved ? 'saved game' : 'recording'} is gone when you close this page.`, act)
   })
+  let isTold: ReturnType<typeof setTimeout> | undefined
+  link.on<boolean>('card', hasCard => {
+    clearTimeout(isTold)
+    if (hasCard) return faults.show('')
+    // Mostly it is there again at once.
+    isTold = setTimeout(() => faults.show('The browser has taken the graphics card away, and the game waits for it. If it does not come back:', button('Save the game', () => {
+      link.send('save now', new Date().toLocaleString())
+      faults.show('The game is saved. Load this page again and go on with it.')
+    })), 2000)
+  })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
   link.on<string>('unable', message => end(message, ''))
   link.on('quit', () => end('Until next time.', ''))
@@ -221,9 +231,21 @@ function play(more: Partial<Start> = {}): void {
     isAnswered = true
     clock.show(settings.showClock ? frame : null)
   })
+  // While somebody pulls at the window it has a new size all the time.
+  let isPulled: ReturnType<typeof setTimeout> | undefined
+  const resize = (): void => {
+    clearTimeout(isPulled)
+    isPulled = setTimeout(() => {
+      if (!hasEnded && element('stage').clientWidth > 0) link.send('size', sizeOfPicture())
+    }, 400)
+  }
   const stepOf = watchScreen()
+  let ratio = devicePixelRatio
   const tick = (time: number): void => {
     if (hasEnded) return
+    // A window that comes to a screen with finer points keeps its size.
+    if (ratio !== devicePixelRatio) resize()
+    ratio = devicePixelRatio
     const step = stepOf(time)
     if (isAnswered) {
       isAnswered = false
@@ -232,22 +254,17 @@ function play(more: Partial<Start> = {}): void {
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
-  // While somebody pulls at the window it has a new size all the time.
-  let isPulled: ReturnType<typeof setTimeout> | undefined
-  const resized = new ResizeObserver(() => {
-    clearTimeout(isPulled)
-    isPulled = setTimeout(() => {
-      if (!hasEnded && element('stage').clientWidth > 0) link.send('size', sizeOfPicture())
-    }, 400)
-  })
+  const resized = new ResizeObserver(resize)
   resized.observe(element('stage'))
-  addEventListener('focus', () => link.send('focus', true))
-  addEventListener('blur', () => link.send('focus', false))
+  const { signal } = ended
+  signal.addEventListener('abort', () => resized.disconnect())
+  addEventListener('focus', () => link.send('focus', true), { signal })
+  addEventListener('blur', () => link.send('focus', false), { signal })
   document.addEventListener('visibilitychange', () => {
     link.send('hidden', document.hidden)
     if (document.hasFocus()) link.send('focus', true)
-  })
-  addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
+  }, { signal })
+  addEventListener('beforeunload', event => event.preventDefault(), { signal }) // Or the game would be lost by a slip of the hand.
 
   canvas.width = start.width
   canvas.height = start.height
@@ -257,14 +274,14 @@ function play(more: Partial<Start> = {}): void {
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
   }
   applySettings()
-  document.addEventListener('fullscreenchange', applySettings, { signal: ended.signal })
+  document.addEventListener('fullscreenchange', applySettings, { signal })
   addEventListener('keydown', event => {
     if (event.code !== 'F12' || !settings.moreKeys) return
     event.preventDefault()
     event.stopImmediatePropagation()
     const name = `generals-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.png`
     if (!event.repeat) canvas.toBlob(picture => picture && saveFile(name, picture))
-  }, { capture: true, signal: ended.signal })
+  }, { capture: true, signal })
   link.send('start', start)
   canvas.focus()
 }
