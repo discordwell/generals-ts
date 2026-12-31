@@ -123,16 +123,25 @@ impl Column {
     fn set(&self, at: usize, x: f32) {
         self.0[at].store(x.to_bits(), Relaxed)
     }
+    /// The numbers of a span, four by four; behind the last one stand others.
     #[inline(always)]
-    fn four(&self, at: usize) -> F32x4 {
-        let Some(four) = self.0.get(at..).and_then(|rest| rest.first_chunk::<4>()) else { unreachable!("four more than there are") };
-        // SAFETY: as large, and nobody writes while somebody searches: see above. To load them one by one takes twice as long.
-        F32x4::from_array(unsafe { *(&raw const *four).cast::<[f32; 4]>() })
+    fn fours(&self, span: &std::ops::Range<usize>) -> &[[AtomicU32; 4]] {
+        self.0[span.start..span.start + span.len().next_multiple_of(4)].as_chunks().0
     }
-    #[inline(always)]
-    fn four_ints(&self, at: usize) -> I32x4 {
-        self.four(at).to_bits()
-    }
+}
+#[inline(always)]
+fn floats(four: &[AtomicU32; 4]) -> F32x4 {
+    // SAFETY: as large, and nobody writes while somebody searches: see above. To load them one by one takes twice as long.
+    F32x4::from_array(unsafe { *(&raw const *four).cast::<[f32; 4]>() })
+}
+/// Each four of a span: where they begin, the bits of those that belong to it, and their numbers in these columns.
+#[inline(always)]
+fn fours<const N: usize>(columns: [&Column; N], span: std::ops::Range<usize>) -> impl Iterator<Item = (usize, u8, [F32x4; N])> {
+    let rows = columns.map(|column| column.fours(&span));
+    (span.start..span.end).step_by(4).enumerate().map(move |(i, at)| {
+        let left = span.end - at;
+        (at, if left >= 4 { 15 } else { (1 << left) - 1 }, rows.map(|row| floats(&row[i])))
+    })
 }
 
 /// The living units, cell after cell, in each cell by their numbers. Each stands in the cell of its centre.
@@ -642,16 +651,6 @@ fn touched(x: f32, y: f32, radius: f32) -> ((i32, i32), (i32, i32)) {
     let radius = if radius < R::cell * 0.5 { radius } else { R::cell * 0.5 };
     ((toCell(x - radius), toCell(y - radius)), (toCell(x + radius), toCell(y + radius)))
 }
-/// Calls with each four of a span and with the bits of those that belong to it
-#[inline(always)]
-fn fours(span: std::ops::Range<usize>, mut look: impl FnMut(usize, u8)) {
-    let mut at = span.start;
-    while at < span.end {
-        let left = span.end - at;
-        look(at, if left >= 4 { 15 } else { (1 << left) - 1 });
-        at += 4
-    }
-}
 #[inline(always)]
 fn each_bit(mut bits: u8, mut f: impl FnMut(usize)) {
     while bits != 0 {
@@ -694,8 +693,8 @@ pub fn near(w: &W, found: &mut Found) {
     let reach = R::steer + radius + LARGEST;
     let (x1, x2) = (toCell(x - reach), toCell(x + reach));
     for row in toCell(y - reach)..=toCell(y + reach) {
-        fours(p.span(x1, x2, row), |at, there| {
-            let (dx, dy, r) = (c.x.four(at) - fx, c.y.four(at) - fy, c.radius.four(at));
+        for (at, there, [xs, ys, r]) in fours([&c.x, &c.y, &c.radius], p.span(x1, x2, row)) {
+            let (dx, dy) = (xs - fx, ys - fy);
             // Those that lookAround would pass over at once are left out here already; the bound is a little too wide, and asked exactly below.
             let bound = about + r;
             let ahead = zero.lt(dx * cos + dy * sin);
@@ -711,7 +710,7 @@ pub fn near(w: &W, found: &mut Found) {
                 }
                 found.push(Neighbour { x: hx, y: hy, vx: c.vx.get(at), vy: c.vy.get(at), radius: r, order: p.order(place, c.id(at), (cx, cy), (hx, hy, r)) })
             })
-        })
+        }
     }
     found.sort()
 }
@@ -741,12 +740,12 @@ pub fn findEnemy(w: &W) -> Option<Obj> {
     if me.kind == SOLDIER {
         let (mut ring, mut closest) = (u8::MAX, f32::INFINITY);
         for (row, half) in rows {
-            fours(p.span(cx - half, cx + half, row), |at, there| {
-                let (dx, dy) = (c.x.four(at) - fx, c.y.four(at) - fy);
+            for (at, there, [xs, ys, teams]) in fours([&c.x, &c.y, &c.team], p.span(cx - half, cx + half, row)) {
+                let (dx, dy) = (xs - fx, ys - fy);
                 let d2 = dx * dx + dy * dy;
-                let bits = d2.lt(far).bits() & !c.team.four_ints(at).eq(ours).bits() & there;
+                let bits = d2.lt(far).bits() & !teams.to_bits().eq(ours).bits() & there;
                 if bits == 0 {
-                    return;
+                    continue;
                 }
                 let d2 = d2.to_array();
                 each_bit(bits, |i| {
@@ -758,19 +757,19 @@ pub fn findEnemy(w: &W) -> Option<Obj> {
                     }
                     (ring, closest, lot, best) = (its, d2[i], lot_of(at), Some(c.place(at)))
                 })
-            })
+            }
         }
     } else {
         let likes = &c.likes[(me.kind == BUGGY) as usize];
         let mut lowest = f32::INFINITY;
         for (row, half) in rows {
-            fours(p.span(cx - half, cx + half, row), |at, there| {
-                let (dx, dy) = (c.x.four(at) - fx, c.y.four(at) - fy);
+            for (at, there, [xs, ys, teams, worth, likes]) in fours([&c.x, &c.y, &c.team, &c.worth, likes], p.span(cx - half, cx + half, row)) {
+                let (dx, dy) = (xs - fx, ys - fy);
                 let d2 = dx * dx + dy * dy;
-                let s = score(d2, c.worth.four(at), likes.four(at));
-                let bits = (d2.lt(far) & s.le(of(lowest))).bits() & !c.team.four_ints(at).eq(ours).bits() & there;
+                let s = score(d2, worth, likes);
+                let bits = (d2.lt(far) & s.le(of(lowest))).bits() & !teams.to_bits().eq(ours).bits() & there;
                 if bits == 0 {
-                    return;
+                    continue;
                 }
                 let s = s.to_array();
                 each_bit(bits, |i| {
@@ -780,7 +779,7 @@ pub fn findEnemy(w: &W) -> Option<Obj> {
                     }
                     (lowest, lot, best) = (s[i], lot_of(at), Some(c.place(at)))
                 })
-            })
+            }
         }
     }
     best.map(|place| w.at_place(place))
@@ -1010,14 +1009,14 @@ impl Partition {
         let (x1, x2) = (toCell(x - reach), toCell(x + reach));
         let (fx, fy, fr) = (F32x4::splat(x), F32x4::splat(y), F32x4::splat(radius));
         for row in toCell(y - reach)..=toCell(y + reach) {
-            fours(self.span(x1, x2, row), |at, there| {
-                let (dx, dy, r) = (c.x.four(at) - fx, c.y.four(at) - fy, c.radius.four(at) + fr);
+            for (at, there, [xs, ys, radii]) in fours([&c.x, &c.y, &c.radius], self.span(x1, x2, row)) {
+                let (dx, dy, r) = (xs - fx, ys - fy, radii + fr);
                 each_bit((dx * dx + dy * dy).le(r * r).bits() & there, |i| {
                     if c.place(at + i) != me {
                         touching.push((c.id(at + i), c.place(at + i) as u32))
                     }
                 })
-            })
+            }
         }
         let ((x1, y1), (x2, y2)) = touched(x, y, radius);
         for y in y1..=y2 {
