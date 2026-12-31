@@ -6,6 +6,8 @@
  *   --recordings <folder> only writes the recordings of these battles there, for judge/port.ts and tools/original/play.sh
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
+ *   --missions with both: every mission and challenge of the player's Campaign.ini and every other map for one player, with a camera that the scripts move. In the first round
+ *     nobody plays, in the others somebody gives orders (judge/orders.ts). The table is docs/missions.md
  *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch
  *
  * A battle is a number: map, sides, strengths and seed follow from it (battleOf). Maps, players and sides have numbers here, since their names belong to the game.
@@ -21,11 +23,12 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Difference, differences, differenceText, frameTexts, parseFrame, placeOf } from './compare.ts'
+import type { Mission } from './battles-rules.ts'
 import { addCoverage } from './coverage.ts'
 import { recordingOf, type Skirmish, WATCHER } from './recording.ts'
 
-interface Rules { maps: { name: string; players: number }[]; sides: number }
-interface Battle extends Skirmish { number: number; group: string; mapNumber: number; sides: number[]; levels: string; last: number }
+interface Rules { maps: { name: string; players: number }[]; sides: number; missions: Mission[] }
+interface Battle { number: number; group: string; mapNumber: number; sides: number[]; levels: string; last: number; skirmish?: Skirmish; mission?: { begin: string; orders: number } }
 
 interface Result {
   battle: number; group: string; map: number; sides: number[]; levels: string; last: number
@@ -84,13 +87,20 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
   const slots = sides.map((side, i) => `C${levels[i]},-1,${side + 2},-1,${teams && sides.length > 2 ? i % 2 : -1}`)
   // Eight computer players leave no place for somebody who watches.
   const watched = slots.length < 8
-  return { number, group, mapNumber, sides, levels, last, map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1, cash, oneSuperweapon, isGenerals: values.generals }
+  return { number, group, mapNumber, sides, levels, last, skirmish: { map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1, cash, oneSuperweapon, isGenerals: values.generals } }
+}
+
+/** All missions, medium and without a player, then all again with the orders of somebody, in another strength each time. */
+function missionOf(number: number, missions: Mission[], last: number): Battle {
+  const mapNumber = number % missions.length, round = Math.floor(number / missions.length), level = [1, 0, 2][round % 3]!
+  const { campaign, mission, begin } = missions[mapNumber]!
+  return { number, group: 'missions', mapNumber, sides: [campaign, mission], levels: 'EMH'[level]!, last, mission: { begin: begin(level), orders: round } }
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-185' }, slice: { type: 'string', default: '1/1' },
   jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, trust: { type: 'boolean' }, coverage: { type: 'string' }, recordings: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
-  generals: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
+  generals: { type: 'boolean', default: false }, missions: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
 const root = resolve(import.meta.dirname, '..')
 const results = resolve(positionals[0] ?? (() => { throw new Error('which folder of results?') })())
@@ -98,8 +108,9 @@ const resultPath = (n: number): string => join(results, `${n}.json`)
 const allResults = (): Result[] => readdirSync(results).filter(f => /^\d+\.json$/.test(f)).map(f => JSON.parse(readFileSync(join(results, f), 'utf8')) as Result).sort((a, b) => a.battle - b.battle)
 
 if (values.table) {
-  const { writeTables } = await import('./battles-table.ts')
-  writeTables(allResults(), GROUPS, root, values.generals)
+  const { writeMissions, writeTables } = await import('./battles-table.ts')
+  if (values.missions) writeMissions(allResults(), root)
+  else writeTables(allResults(), GROUPS, root, values.generals)
 } else {
   await playAll()
 }
@@ -108,7 +119,7 @@ async function playAll(): Promise<void> {
   const need = (name: 'game' | 'program' | 'libraries'): string => resolve(values[name] ?? (() => { throw new Error(`--${name} is missing`) })())
   const game = need('game'), program = need('program'), libraries = need('libraries')
   mkdirSync(results, { recursive: true })
-  const every = Number(values.every)
+  const every = Number(values.every), isGenerals = values.generals ? ['--generals'] : []
   const reference = createHash('sha256').update(readFileSync(program)).digest('hex').slice(0, 12)
   const sources = createHash('sha256')
   for (const file of readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).filter(f => /^(engine|formats)\/.*\.ts$/.test(f)).sort()) sources.update(file).update(readFileSync(join(root, 'src', file)))
@@ -118,12 +129,12 @@ async function playAll(): Promise<void> {
   const rules: Rules = rulesOf(game, values.generals)
   const [from, to = from] = values.battles.split('-').map(Number) as [number, number?]
   const [slice, slices] = values.slice.split('/').map(Number) as [number, number]
-  const battles = Array.from({ length: to! - from + 1 }, (_, i) => battleOf(from + i, rules, Number(values.last))).filter((_, i) => i % slices === slice - 1)
-  if (values.list) return console.log(battles.map(b => `${b.number}: map ${b.mapNumber} (${b.map}), ${b.slots.join(' ')}, seed ${b.seed}, to ${b.last}`).join('\n'))
+  const battles = Array.from({ length: to! - from + 1 }, (_, i) => values.missions ? missionOf(from + i, rules.missions, Number(values.last)) : battleOf(from + i, rules, Number(values.last))).filter((_, i) => i % slices === slice - 1)
+  if (values.list) return console.log(battles.map(b => `${b.number}: map ${b.mapNumber} (${b.mission ? `${b.mission.begin}), orders ${b.mission.orders}` : `${b.skirmish!.map}), ${b.skirmish!.slots.join(' ')}, seed ${b.skirmish!.seed}`}, to ${b.last}`).join('\n'))
 
   if (values.recordings) {
     mkdirSync(values.recordings, { recursive: true })
-    return battles.forEach(b => writeFileSync(join(values.recordings!, `${b.number}.rep`), recordingOf(b)))
+    return battles.forEach(b => b.skirmish && writeFileSync(join(values.recordings!, `${b.number}.rep`), recordingOf(b.skirmish)))
   }
 
   /** Starts a program that writes a dump to where `command` is told to. A named pipe takes it, so nothing of it lies on the disk. */
@@ -162,16 +173,19 @@ async function playAll(): Promise<void> {
 
   async function play(b: Battle, folder: string): Promise<Result> {
     const recording = join(folder, 'battle.rep')
-    writeFileSync(recording, recordingOf(b))
-    const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, recording], {
+    if (b.skirmish) writeFileSync(recording, recordingOf(b.skirmish))
+    const { begin = '', orders = 0 } = b.mission ?? {}
+    if (orders) execFileSync(process.execPath, [join(root, 'judge/orders.ts'), ...isGenerals, game, join(folder, 'orders'), begin.replace(/^mission /, ''), '--mission', '--seed', String(b.number), '--last', String(b.last), '--pace', '0.3'], { stdio: 'ignore' })
+    const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, ...b.skirmish ? [recording] : []], {
+      ...b.mission && { GENERALS_JUDGE_PLAY: begin, GENERALS_JUDGE_VIEW: '1', ...orders && { GENERALS_JUDGE_ORDERS: '/out/orders' } },
       GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), GENERALS_JUDGE_EVERY: String(every), GENERALS_JUDGE_CLIENT_DRAWS: '1', ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
-    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), ...values.generals ? ['--generals'] : [], game, recording, '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
+    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), ...isGenerals, game, ...b.skirmish ? [recording] : ['--start', begin, '--view', ...orders ? ['--orders', join(folder, 'orders')] : []], '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
       ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage ? { NODE_V8_COVERAGE: join(folder, 'coverage') } : {}])
 
     // The battle, and then the reference: a battle whose map, sides or settings have changed is another one.
-    const start = `${b.number}.${createHash('sha256').update(recordingOf({ ...b, end: 0 })).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)}.`
+    const start = `${b.number}.${createHash('sha256').update(b.skirmish ? recordingOf({ ...b.skirmish, end: 0 }) : `${begin} ${orders} ${b.last}`).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)}.`
     const kept = join(results, `${start}${reference}.sums`)
-    const usable = [kept, ...values.trust ? readdirSync(results).filter(f => f.startsWith(start) && f.endsWith('.sums')).map(f => join(results, f)) : []].find(f => existsSync(f) && statSync(f).size / 4 > b.last)
+    const usable = [kept, ...values.trust ? readdirSync(results).filter(f => f.startsWith(start) && f.endsWith('.sums')).map(f => join(results, f)) : []].find(f => existsSync(f) && (b.mission || statSync(f).size / 4 > b.last))
     const known = usable ? new Uint32Array(new Uint8Array(readFileSync(usable)).buffer) : null
     const other = played('port', b.last)
     const result: Result = { battle: b.number, group: b.group, map: b.mapNumber, sides: b.sides, levels: b.levels, last: b.last, reference, port, same: 0 }

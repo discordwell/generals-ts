@@ -50,3 +50,23 @@ ${[line('Battle', 'Map', 'Sides', 'Strength', 'Frames', 'The same', 'First diffe
 `)
   console.log(short)
 }
+
+/** docs/missions.md: every mission is a number, since its name belongs to the game. */
+export function writeMissions(all: Result[], root: string): void {
+  const STRENGTH: Record<string, string> = { E: 'easy', M: 'medium', H: 'hard' }
+  const whole = (r: Result): boolean => !r.parts && !r.stopped, count = new Set(all.map(r => r.map)).size
+  writeFileSync(join(root, 'docs/missions.md'), `# Missions against the original
+
+Written by \`node judge/battles.ts <results> --missions --table\`. The missions and challenges of the game, and its other maps for one player, are played in the reference (\`tools/original\`) and in the port
+with a camera that their scripts move and wait for. In the first round nobody plays; in the others somebody gives orders, whose choices follow from the number. Compared as in \`docs/battles.md\`, and
+the place of the camera in every frame.
+
+Campaigns are numbered as in the game's rules; - is a map that belongs to none. A mission that is lost ends before the frame to which it was to be played.
+
+${all.filter(whole).length} of ${all.length} runs of ${count} missions are the same to the end.
+
+${[line('Run', 'Campaign', 'Mission', 'Strength', 'Orders', 'Frames', 'The same', 'First difference'), line('---:', '---:', '---:', '---', '---', '---:', '---:', '---'),
+  ...all.map(r => line(r.battle, r.sides[0] === -1 ? '-' : r.sides[0]! + 1, r.sides[1]!, STRENGTH[r.levels]!, r.battle === r.map ? 'none' : 'yes', r.last, whole(r) ? `all ${r.same}` : r.same,
+    r.parts ? r.parts.cause : r.stopped ? r.stopped.split(':')[0]! : ''))].join('\n')}
+`)
+}
