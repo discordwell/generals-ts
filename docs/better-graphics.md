@@ -6,7 +6,7 @@ The settings of the page have "Graphics: Original / Enhanced". With Original the
 
 **The card decides how much** (`src/browser/stepdown.ts`). It is asked how long each picture took: by its own clock where the browser gives that (`EXT_disjoint_timer_query_webgl2`), else by a fence behind the picture. When the middle one of the last 15 took more than 80 % of the time for 60 pictures a second, the dearest step goes: light from the top down to its first step, then shapes, then the last of the light. It comes back when a picture would take less than 60 % with it for ten seconds. How much each step takes is seen when it goes and comes. What had to go again within two minutes waits twice as long the next time, so nothing goes to and fro. Light goes in half a second and comes in one and a half (`Enhance::strength`), so that nobody sees it jump in a fight.
 
-Larger pictures need memory and hardly any time, so they stay. There are fewer of them on a machine with less than 8 GB, and one step less when the browser takes the card away. What a card could bear is kept for the next visit. A machine that draws with its processor gets the original.
+How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). They need memory and hardly any time, so they stay. There are fewer of them on a machine with less than 8 GB, and one step less when the browser takes the card away. What a card could bear is kept for the next visit. A machine that draws with its processor gets the original.
 
 **To look at it:**
 
