@@ -25,9 +25,9 @@ import { Load_Mesh, type W3dMesh } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
   BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, CollisionMath, CollisionMath_OverlapType, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, DynamicIBAccessClass,
-  DynamicIBAccessClass_WriteLockClass, LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass, OBBoxClass, OBBoxIntersectionTestClass, PrimitivePrototypeClass,
+  DynamicIBAccessClass_WriteLockClass, LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass, PrimitivePrototypeClass,
   PrototypeLoaderClass, RayCollisionTestClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, RenderObjClass, RenderObjClass_CLASSID_MESH, ShaderClass_AlphaTestType, ShaderClass_DstBlendFuncType,
-  ShaderClass_SrcBlendFuncType, Vector3, WW3D, WW3DAssetManager, type AABoxClass, type AABoxIntersectionTestClass, type IndexBufferClass, type MaterialInfoClass, type PrototypeClass,
+  ShaderClass_SrcBlendFuncType, Vector3, WW3D, WW3DAssetManager, type AABoxClass, type IndexBufferClass, type MaterialInfoClass, type PrototypeClass,
   type RenderInfoClass, type SphereClass, type TextureClass, type VertexMaterialClass,
 } from './all.ts'
 
@@ -275,11 +275,6 @@ export class MeshClass extends RenderObjClass {
       if (Result.ComputeContactPoint) Matrix3D.Transform_Vector(world, Result.ContactPoint, Result.ContactPoint)
     }
     return hit
-  }
-  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
-    if ((this.Get_Collision_Type() & boxtest.CollisionType) === 0) return false
-    this.Get_Transform().Get_Orthogonal_Inverse(world_to_obj)
-    return this.Model.Intersect_OBBox(new OBBoxIntersectionTestClass(boxtest, world_to_obj))
   }
 }
 

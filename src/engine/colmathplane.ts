@@ -16,12 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: colmathplane.cpp and colmathplane.h, without lines and triangles, which nobody holds against a plane.
+// Translated to TypeScript and changed: colmathplane.cpp and colmathplane.h, without lines, triangles and turned boxes, which nobody holds against a plane.
 
 import type { AABoxClass } from './aabox.ts'
 import { CollisionMath_OverlapType } from './enums.ts'
-import { Matrix3x3 } from './matrix3.ts'
-import type { OBBoxClass } from './obbox.ts'
 import type { PlaneClass } from './plane.ts'
 import type { SphereClass } from './sphere.ts'
 import { Vector3 } from './vector3.ts'
@@ -30,7 +28,6 @@ import { WWMath } from './wwmath.ts'
 const fround = Math.fround
 const COINCIDENCE_EPSILON = fround(0.000001)
 const { POS, NEG, ON, BOTH } = CollisionMath_OverlapType
-const local_normal = new Vector3()
 const posfarpt = new Vector3()
 const negfarpt = new Vector3()
 
@@ -62,13 +59,6 @@ export const colmathplane = {
   },
   Overlap_Test_PlaneClass_AABoxClass(plane: PlaneClass, box: AABoxClass): CollisionMath_OverlapType {
     get_far_extent(plane.N, box.Extent, posfarpt)
-    return overlapFarPoints(plane, box.Center)
-  },
-  Overlap_Test_PlaneClass_OBBoxClass(plane: PlaneClass, box: OBBoxClass): CollisionMath_OverlapType {
-    // rotate the plane normal into box coordinates
-    Matrix3x3.Transpose_Rotate_Vector(box.Basis, plane.N, local_normal)
-    get_far_extent(local_normal, box.Extent, posfarpt)
-    Matrix3x3.Rotate_Vector(box.Basis, posfarpt, posfarpt)
     return overlapFarPoints(plane, box.Center)
   },
 }

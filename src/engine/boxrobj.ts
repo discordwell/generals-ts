@@ -16,17 +16,17 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: boxrobj.cpp and boxrobj.h. The boxes are never drawn: the mask that says which are is 0 in the game, and nobody makes another one.
+// Translated to TypeScript and changed: boxrobj.cpp and boxrobj.h. The boxes are never drawn, since the mask that says which are is 0 in the game: so they keep no
+// color. Nobody makes boxes other than those of the files.
 
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Box } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
   AABoxClass, CollisionMath, Matrix3D, OBBoxClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_OBBOX, Vector3,
-  type AABoxIntersectionTestClass, type RayCollisionTestClass, type SphereClass,
+  type RayCollisionTestClass, type SphereClass,
 } from './all.ts'
 
-const fround = Math.fround
 /** CachedBox of whoever is asked just now. */
 const aabox = new AABoxClass()
 const obbox = new OBBoxClass()
@@ -34,10 +34,8 @@ const obbox = new OBBoxClass()
 /** A box that stands for a mesh when something is to hit it. */
 export abstract class BoxRenderObjClass extends RenderObjClass {
   protected Name = ''
-  protected readonly Color = new Vector3(1, 1, 1)
   protected readonly ObjSpaceCenter = new Vector3(0, 0, 0)
   protected readonly ObjSpaceExtent = new Vector3(1, 1, 1)
-  protected Opacity = fround(0.25)
 
   /** A copy takes no transform. */
   constructor(src: F.W3dBoxStruct | BoxRenderObjClass) {
@@ -47,7 +45,6 @@ export abstract class BoxRenderObjClass extends RenderObjClass {
       return
     }
     this.Name = src.Name
-    this.Color.Set(fround(src.Color.R / 255), fround(src.Color.G / 255), fround(src.Color.B / 255))
     this.ObjSpaceCenter.Set(src.Center.X, src.Center.Y, src.Center.Z)
     this.ObjSpaceExtent.Set(src.Extent.X, src.Extent.Y, src.Extent.Z)
     this.Set_Collision_Type(((src.Attributes & F.W3D_BOX_ATTRIBUTE_COLLISION_TYPE_MASK) >> F.W3D_BOX_ATTRIBUTE_COLLISION_TYPE_SHIFT) << 1)
@@ -56,7 +53,6 @@ export abstract class BoxRenderObjClass extends RenderObjClass {
     if (this !== that) {
       super.set(that)
       this.Set_Name(that.Get_Name())
-      this.Color.set(that.Color)
       this.ObjSpaceCenter.set(that.ObjSpaceCenter)
       this.ObjSpaceExtent.set(that.ObjSpaceExtent)
     }
@@ -65,15 +61,6 @@ export abstract class BoxRenderObjClass extends RenderObjClass {
   override Get_Num_Polys(): number { return 12 }
   override Get_Name(): string { return this.Name }
   override Set_Name(name: string): void { this.Name = name }
-  Set_Color(color: Vector3): void { this.Color.set(color) }
-  Set_Opacity(opacity: number): void { this.Opacity = opacity }
-  Set_Local_Center_Extent(center: Vector3, extent: Vector3): void {
-    this.ObjSpaceCenter.set(center)
-    this.ObjSpaceExtent.set(extent)
-  }
-  Set_Local_Min_Max(min: Vector3, max: Vector3): void {
-    this.Set_Local_Center_Extent(max.plus(min).dividedBy(2), max.minus(min).dividedBy(2))
-  }
   Get_Local_Center(): Vector3 { return this.ObjSpaceCenter }
   Get_Local_Extent(): Vector3 { return this.ObjSpaceExtent }
   override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { sphere.Init(this.ObjSpaceCenter, this.ObjSpaceExtent.Length()) }
@@ -104,10 +91,6 @@ export class AABoxRenderObjClass extends BoxRenderObjClass {
     raytest.CollidedRenderObj = this
     return true
   }
-  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
-    if ((this.Get_Collision_Type() & boxtest.CollisionType) === 0) return false
-    return CollisionMath.Intersection_Test_AABoxClass_AABoxClass(this.update_cached_box(), boxtest.Box)
-  }
 }
 /** The box turns with its transform. */
 export class OBBoxRenderObjClass extends BoxRenderObjClass {
@@ -125,10 +108,6 @@ export class OBBoxRenderObjClass extends BoxRenderObjClass {
     if (!CollisionMath.Collide_LineSegClass_OBBoxClass(raytest.Ray, this.update_cached_box(), raytest.Result)) return false
     raytest.CollidedRenderObj = this
     return true
-  }
-  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
-    if ((this.Get_Collision_Type() & boxtest.CollisionType) === 0) return false
-    return CollisionMath.Intersection_Test_OBBoxClass_AABoxClass(this.update_cached_box(), boxtest.Box)
   }
 }
 

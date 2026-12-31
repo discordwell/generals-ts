@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: colmathaabox.cpp, colmathaabox.h and Overlap_Test of colmathline.h, without the tests that nobody calls: moving boxes, planes, spheres, triangles.
+// Translated to TypeScript and changed: colmathaabox.cpp, colmathaabox.h and Overlap_Test of colmathline.h, without the tests that nobody calls: other boxes, planes, spheres, triangles.
 
 import { AABoxClass } from './aabox.ts'
 import { CollisionMath_OverlapType } from './enums.ts'
@@ -25,7 +25,7 @@ import { Vector3 } from './vector3.ts'
 import { sum2 } from './wwmath.ts'
 
 const fround = Math.fround
-const { POS, NEG, BOTH, OUTSIDE, INSIDE, OVERLAPPED } = CollisionMath_OverlapType
+const { POS, NEG, OUTSIDE, INSIDE, OVERLAPPED } = CollisionMath_OverlapType
 const minmaxbox = new AABoxClass()
 const dp0 = new Vector3()
 
@@ -35,33 +35,11 @@ const separated = (box_proj: number, p0_proj: number, dp_proj: number): boolean 
 
 /** For CollisionMath. Overlap_Test says where the second is with respect to the first. */
 export const colmathaabox = {
-  Intersection_Test_AABoxClass_AABoxClass(box: AABoxClass, box2: AABoxClass): boolean {
-    if (fround(box.Extent.X + box2.Extent.X) < Math.abs(fround(box2.Center.X - box.Center.X))) return false
-    if (fround(box.Extent.Y + box2.Extent.Y) < Math.abs(fround(box2.Center.Y - box.Center.Y))) return false
-    if (fround(box.Extent.Z + box2.Extent.Z) < Math.abs(fround(box2.Center.Z - box.Center.Z))) return false
-    return true
-  },
-
   Overlap_Test_AABoxClass_Vector3(box: AABoxClass, point: Vector3): CollisionMath_OverlapType {
     if (Math.abs(fround(point.X - box.Center.X)) > box.Extent.X) return POS
     if (Math.abs(fround(point.Y - box.Center.Y)) > box.Extent.Y) return POS
     if (Math.abs(fround(point.Z - box.Center.Z)) > box.Extent.Z) return POS
     return NEG
-  },
-
-  Overlap_Test_AABoxClass_AABoxClass(box: AABoxClass, box2: AABoxClass): CollisionMath_OverlapType {
-    const { Extent } = box
-    const { Extent: Extent2 } = box2
-    const x = fround(box2.Center.X - box.Center.X)
-    const y = fround(box2.Center.Y - box.Center.Y)
-    const z = fround(box2.Center.Z - box.Center.Z)
-    if (fround(Extent.X + Extent2.X) < Math.abs(x)) return POS
-    if (fround(Extent.Y + Extent2.Y) < Math.abs(y)) return POS
-    if (fround(Extent.Z + Extent2.Z) < Math.abs(z)) return POS
-
-    if (fround(x + Extent2.X) <= Extent.X && fround(y + Extent2.Y) <= Extent.Y && fround(z + Extent2.Z) <= Extent.Z &&
-      fround(x - Extent2.X) >= -Extent.X && fround(y - Extent2.Y) >= -Extent.Y && fround(z - Extent2.Z) >= -Extent.Z) return NEG // inside
-    return BOTH
   },
 
   /**

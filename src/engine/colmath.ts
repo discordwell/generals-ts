@@ -21,10 +21,7 @@
 import { colmathaabox } from './colmathaabox.ts'
 import { colmathfrustum } from './colmathfrustum.ts'
 import { colmathline } from './colmathline.ts'
-import { colmathobbobb } from './colmathobbobb.ts'
-import { colmathobbtri } from './colmathobbtri.ts'
 import { colmathplane } from './colmathplane.ts'
-import { colmathsphere } from './colmathsphere.ts'
 
-/** Collide_ moves the first into the second. Overlap_Test_ says where the second is with respect to the first, Intersection_Test_ only whether they touch. */
-export const CollisionMath = { ...colmathaabox, ...colmathfrustum, ...colmathline, ...colmathobbobb, ...colmathobbtri, ...colmathplane, ...colmathsphere }
+/** Collide_ moves the first into the second. Overlap_Test_ says where the second is with respect to the first. */
+export const CollisionMath = { ...colmathaabox, ...colmathfrustum, ...colmathline, ...colmathplane }

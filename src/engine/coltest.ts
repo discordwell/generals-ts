@@ -59,6 +59,5 @@ export class RayCollisionTestClass {
   }
 
   Cull(min: Vector3, max: Vector3): boolean { return CollisionMath.Overlap_Test_Vector3_Vector3_LineSegClass(min, max, this.Ray) === CollisionMath_OverlapType.POS }
-  Cull_AABoxClass(box: AABoxClass): boolean { return CollisionMath.Overlap_Test_AABoxClass_LineSegClass(box, this.Ray) === CollisionMath_OverlapType.POS }
   Cast_To_Triangle(tri: TriClass): boolean { return CollisionMath.Collide_LineSegClass_TriClass(this.Ray, tri, this.Result) }
 }

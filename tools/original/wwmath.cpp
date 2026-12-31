@@ -536,8 +536,6 @@ TEST(collisions) {
   Vector3 center = near3(), extent = extent3();
   AABoxClass a(center, extent);
   center = near3(); extent = extent3();
-  AABoxClass b(center, extent);
-  center = near3(); extent = extent3();
   Matrix3x3 basis;
   if (kind & 4) basis.Set(turn()); else basis.Make_Identity();
   OBBoxClass o(center, extent, basis);
@@ -548,10 +546,8 @@ TEST(collisions) {
   for (int i = 0; i < 3; i++) tri.V[i] = &v[i];
   tri.Compute_Normal(); put(n);
 
-  put((int)CollisionMath::Overlap_Test(a, p0)); put((int)CollisionMath::Overlap_Test(a, b)); put((int)CollisionMath::Overlap_Test(a, line)); put((int)CollisionMath::Overlap_Test(p0, p1, line));
-  put(CollisionMath::Intersection_Test(a, b)); put(CollisionMath::Intersection_Test(o, a)); put(CollisionMath::Intersection_Test(o, tri));
-  SphereClass s(p0, WWMath::Fabsf(near())), t(p1, WWMath::Fabsf(near()));
-  put((int)CollisionMath::Overlap_Test(s, t)); put((int)CollisionMath::Overlap_Test(s, s));
+  put((int)CollisionMath::Overlap_Test(a, p0)); put((int)CollisionMath::Overlap_Test(a, line)); put((int)CollisionMath::Overlap_Test(p0, p1, line));
+  SphereClass s(p0, WWMath::Fabsf(near()));
 
   Matrix3D tm; { Quaternion q = turn(); tm.Set(q, near3()); }
   float left = near(), bottom = near(), width = WWMath::Fabsf(near()), height = WWMath::Fabsf(near()), znear = WWMath::Fabsf(near()) + 0.125f, depth = WWMath::Fabsf(near()) + 0.125f;
@@ -559,8 +555,7 @@ TEST(collisions) {
   for (int i = 0; i < 6; i++) { put(frustum.Planes[i].N); put(frustum.Planes[i].D); }
   for (int i = 0; i < 8; i++) put(frustum.Corners[i]);
   put(frustum.Get_Bound_Min()); put(frustum.Get_Bound_Max());
-  put((int)CollisionMath::Overlap_Test(frustum, p0)); put((int)CollisionMath::Overlap_Test(frustum, s)); put((int)CollisionMath::Overlap_Test(frustum, a)); put((int)CollisionMath::Overlap_Test(frustum, o));
-  int passed = 0; put((int)CollisionMath::Overlap_Test(frustum, a, passed)); put(passed); put((int)CollisionMath::Overlap_Test(frustum, b, passed)); put(passed);
+  put((int)CollisionMath::Overlap_Test(frustum, p0)); put((int)CollisionMath::Overlap_Test(frustum, s)); put((int)CollisionMath::Overlap_Test(frustum, a));
 
   LineSegClass moved(line, tm); put(moved.Get_P0()); put(moved.Get_P1()); put(moved.Get_DP()); put(moved.Get_Dir()); put(moved.Get_Length());
   CastResultStruct r; r.ComputeContactPoint = true; r.ContactPoint.Set(0, 0, 0); r.Normal.Set(0, 0, 0);

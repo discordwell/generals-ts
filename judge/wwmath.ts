@@ -534,16 +534,14 @@ const tests: Record<string, () => void> = {
   },
 
   collisions() {
-    const a = new AABoxClass(near3(), extent3()), b = new AABoxClass(near3(), extent3()), o = new OBBoxClass(near3(), extent3())
+    const a = new AABoxClass(near3(), extent3()), o = new OBBoxClass(near3(), extent3())
     if (kind & 4) o.Basis.Set_Quaternion(turn())
     const p0 = near3(), p1 = near3(), line = new LineSegClass(p0, p1)
     const tri = new TriClass(near3(), near3(), near3())
     tri.Compute_Normal(); v(tri.N)
 
-    int(CollisionMath.Overlap_Test_AABoxClass_Vector3(a, p0)); int(CollisionMath.Overlap_Test_AABoxClass_AABoxClass(a, b)); int(CollisionMath.Overlap_Test_AABoxClass_LineSegClass(a, line)); int(CollisionMath.Overlap_Test_Vector3_Vector3_LineSegClass(p0, p1, line))
-    bool(CollisionMath.Intersection_Test_AABoxClass_AABoxClass(a, b)); bool(CollisionMath.Intersection_Test_OBBoxClass_AABoxClass(o, a)); bool(CollisionMath.Intersection_Test_OBBoxClass_TriClass(o, tri))
-    const s = new SphereClass(p0, Math.abs(near())), t = new SphereClass(p1, Math.abs(near()))
-    int(CollisionMath.Overlap_Test_SphereClass_SphereClass(s, t)); int(CollisionMath.Overlap_Test_SphereClass_SphereClass(s, s))
+    int(CollisionMath.Overlap_Test_AABoxClass_Vector3(a, p0)); int(CollisionMath.Overlap_Test_AABoxClass_LineSegClass(a, line)); int(CollisionMath.Overlap_Test_Vector3_Vector3_LineSegClass(p0, p1, line))
+    const s = new SphereClass(p0, Math.abs(near()))
 
     const tm = new Matrix3D(); tm.Set_Quaternion_Vector3(turn(), near3())
     const left = near(), bottom = near(), width = Math.abs(near()), height = Math.abs(near()), znear = fround(Math.abs(near()) + 0.125), depth = fround(Math.abs(near()) + 0.125)
@@ -551,8 +549,7 @@ const tests: Record<string, () => void> = {
     for (const { N, D } of frustum.Planes) { v(N); put(D) }
     for (const corner of frustum.Corners) v(corner)
     v(frustum.Get_Bound_Min()); v(frustum.Get_Bound_Max())
-    int(CollisionMath.Overlap_Test_FrustumClass_Vector3(frustum, p0)); int(CollisionMath.Overlap_Test_FrustumClass_SphereClass(frustum, s)); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass(frustum, a)); int(CollisionMath.Overlap_Test_FrustumClass_OBBoxClass(frustum, o))
-    const passed = ref(0); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass_int(frustum, a, passed)); int(passed.value); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass_int(frustum, b, passed)); int(passed.value)
+    int(CollisionMath.Overlap_Test_FrustumClass_Vector3(frustum, p0)); int(CollisionMath.Overlap_Test_FrustumClass_SphereClass(frustum, s)); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass(frustum, a));
     const moved = new LineSegClass(); moved.Set_LineSegClass_Matrix3D(line, tm); v(moved.Get_P0()); v(moved.Get_P1()); v(moved.Get_DP()); v(moved.Get_Dir()); put(moved.Get_Length())
     const r = new CastResultStruct()
     const fresh = (): void => { r.Reset(); r.ComputeContactPoint = true }

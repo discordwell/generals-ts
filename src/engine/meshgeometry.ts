@@ -19,12 +19,11 @@
 // Translated to TypeScript and changed: meshgeometry.cpp and meshgeometry.h.
 //
 // The vertices, normals and planes of a mesh lie in arrays of numbers, and nothing here makes an object for one of them. src/formats/w3d.ts reads the file. Not here is what nobody calls:
-// Contains, Compute_Bounds, and the lists of triangles near a box.
+// Contains, Compute_Bounds, and what holds a box against the triangles.
 
 import type { W3dAABTree, W3dMesh } from '../formats/w3d.ts'
 import {
-  AABTreeBuilderClass, AABTreeClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type OBBoxIntersectionTestClass, type RayCollisionTestClass,
-  type SphereClass,
+  AABTreeBuilderClass, AABTreeClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type RayCollisionTestClass, type SphereClass,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -201,8 +200,7 @@ export class MeshGeometryClass {
     }
   }
 
-  /** The C++ makes a missing tree when a mesh is loaded that something can hit. Few meshes are ever asked, so here the first ray or box makes it. */
+  /** The C++ makes a missing tree when a mesh is loaded that something can hit. Few meshes are ever asked, so here the first ray makes it. */
   private Get_Cull_Tree(): W3dAABTree { return (this.CullTree ??= new AABTreeBuilderClass(this.Poly, this.Vertex).Build_AABTree()) }
   Cast_Ray(raytest: RayCollisionTestClass): boolean { return AABTreeClass.Cast_Ray(this.Get_Cull_Tree(), this, raytest) }
-  Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return AABTreeClass.Intersect_OBBox(this.Get_Cull_Tree(), this, boxtest) }
 }

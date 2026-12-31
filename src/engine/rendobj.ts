@@ -24,7 +24,7 @@
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type { AABoxIntersectionTestClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
+import type { RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
   RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
@@ -241,7 +241,6 @@ export abstract class RenderObjClass implements MultiListObject {
 
   // Collision Detection
   Cast_Ray(_raytest: RayCollisionTestClass): boolean { return false }
-  Intersect_AABox(_boxtest: AABoxIntersectionTestClass): boolean { return false }
 
   // Bounding Volumes. The sphere and the box are the object's own.
   Get_Bounding_Sphere(): SphereClass {

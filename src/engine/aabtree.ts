@@ -17,11 +17,11 @@
 */
 
 // Translated to TypeScript and changed: aabtree.cpp and aabtree.h. A tree is the W3dAABTree of src/formats/w3d.ts, flat arrays that all copies of a mesh share, and its mesh is given with
-// each call. Left out is what nobody calls: boxes that are cast, rays along an axis (they ask whether a mesh contains a point), lists of the triangles in a box, and bounding boxes that are
-// computed anew.
+// each call. Left out is what nobody calls: boxes that are cast or held against a mesh, rays along an axis (they ask whether a mesh contains a point), lists of the triangles in a box, and
+// bounding boxes that are computed anew.
 
 import type { W3dAABTree } from '../formats/w3d.ts'
-import { TriClass, Vector3, type OBBoxIntersectionTestClass, type RayCollisionTestClass } from './all.ts'
+import { TriClass, Vector3, type RayCollisionTestClass } from './all.ts'
 
 const AABTREE_LEAF_FLAG = 0x80000000
 
@@ -37,7 +37,7 @@ interface TreeMesh {
 }
 
 /** Puts the vertices of a triangle into tri.V, which must be tri's own. */
-export function Get_Triangle(loc: Float32Array, polyverts: Uint16Array, poly_index: number, tri: TriClass): void {
+function Get_Triangle(loc: Float32Array, polyverts: Uint16Array, poly_index: number, tri: TriClass): void {
   for (let i = 0; i < 3; i++) {
     const at = 3 * polyverts[3 * poly_index + i]!
     tri.V[i]!.Set(loc[at]!, loc[at + 1]!, loc[at + 2]!)
@@ -77,25 +77,7 @@ function Cast_Ray_To_Polys({ PolyIndices }: W3dAABTree, mesh: TreeMesh, poly0: n
   return true
 }
 
-function Intersect_OBBox_Recursive(tree: W3dAABTree, mesh: TreeMesh, node: number, test: OBBoxIntersectionTestClass): boolean {
-  Get_Min_Max(tree, node)
-  if (test.Cull(min, max)) return false
-
-  const front = tree.FrontOrPoly0[node]!
-  const back = tree.BackOrPolyCount[node]!
-  if (front < AABTREE_LEAF_FLAG) return Intersect_OBBox_Recursive(tree, mesh, front, test) || Intersect_OBBox_Recursive(tree, mesh, back, test)
-  const loc = mesh.Get_Vertex_Array()
-  const polyverts = mesh.Get_Polygon_Array()
-  const poly0 = front - AABTREE_LEAF_FLAG
-  for (let i = poly0; i < poly0 + back; i++) {
-    Get_Triangle(loc, polyverts, tree.PolyIndices[i]!, tri)
-    if (test.Intersect_Triangle(tri)) return true
-  }
-  return false
-}
-
 /** Boxes in boxes around the triangles of a mesh, so that few of them have to be looked at. */
 export const AABTreeClass = {
   Cast_Ray: (tree: W3dAABTree, mesh: TreeMesh, raytest: RayCollisionTestClass): boolean => Cast_Ray_Recursive(tree, mesh, 0, raytest),
-  Intersect_OBBox: (tree: W3dAABTree, mesh: TreeMesh, boxtest: OBBoxIntersectionTestClass): boolean => Intersect_OBBox_Recursive(tree, mesh, 0, boxtest),
 }
