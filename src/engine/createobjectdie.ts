@@ -33,7 +33,7 @@ const dataFieldParse: readonly FieldParse<CreateObjectDieModuleData>[] = [
 ]
 
 export class CreateObjectDieModuleData extends DieModuleData {
-  /** object creaton list to make */
+  /** object creation list to make */
   m_ocl: ObjectCreationList | null = null
   /** Transfers previous health before death to the new object created. */
   m_transferPreviousHealth = false
@@ -71,7 +71,7 @@ export class CreateObjectDie extends DieModule {
 
     const newObject = ObjectCreationList.create_ObjectCreationList_Object_Object_UnsignedInt(data.m_ocl, this.getObject(), damageDealer)
 
-    // If we're transferring previous health, we're transfering the last known
+    // If we're transferring previous health, we're transferring the last known
     // health before we died. In the case of the sneak attack tunnel network, it
     // is killed after the lifetime update expires.
     if (newObject && data.m_transferPreviousHealth) {

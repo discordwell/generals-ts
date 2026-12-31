@@ -54,7 +54,7 @@ export class DamDie extends DieModule {
 
     // enable all the water wave objects on the map
     for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
-      // only care aboue water waves
+      // only care about water waves
       if (!obj.isKindOf(KindOfType.KINDOF_WAVEGUIDE)) continue
 
       // clear any disabled status of the water wave

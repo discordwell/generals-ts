@@ -115,7 +115,6 @@ export class FXListDie extends DieModule implements UpgradeMux {
   }
 
   processUpgradeRemoval(): void {
-    // I can't take it any more.  Let the record show that I think the UpgradeMux multiple inheritence is CRAP.
     this.getFXListDieModuleData().m_upgradeMuxData.muxDataProcessUpgradeRemoval(this.getObject())
   }
 
