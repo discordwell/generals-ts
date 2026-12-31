@@ -114,7 +114,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   sets.lastElementChild!.toggleAttribute('hidden', true)
   let usual = usualWaiting(0)
   const show = (wait: Waiting): void => {
-    summary.textContent = `Wait ${spanOf(wait.each)}, ${spanOf(wait.inAll)}: ${THEN_WORDS[wait.then]}`
+    summary.textContent = `Wait ${spanOf(wait.each)}: ${THEN_WORDS[wait.then]}`
     sets.value = isSameWaiting(wait, usual) ? 'usual' : isSameWaiting(wait, TOURNAMENT) ? 'tournament' : 'own'
     each.value = String(wait.each)
     inAll.value = String(wait.inAll)

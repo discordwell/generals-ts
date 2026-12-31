@@ -27,7 +27,7 @@
 //   --pace 0.1        how often each does something, 3 times a second. Each time some orders
 //   --single          over one WebSocket and not over several side by side
 //   --map 1           a name, or the number of the map among all for so many
-//   --only LIST       the games of the table, by their names: SCENES. '' plays none
+//   --only LIST       the games of the tables, by their names: SCENES and WAITS. '' plays none
 //   --every 300       frames between two comparisons of the whole state, for which all stop a moment. Without it only the last frame is compared as a whole, and of the others the random numbers
 //   --night 17        a whole game that follows from the number: map, rules, lines, computer players, who watches, and what happens to whom. So many can be played, on several machines at once
 //   --minutes 20      how long the game of that night is. Else that follows from the number too
@@ -175,17 +175,20 @@ const SCENES: { [name: string]: Scene } = {
   'too slow': { lines: '50/0,50/0', least: '1:50' },
   eight: { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,light,light,light,light,light,light,node', watch: '30' },
   'eight engines': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', watch: '30' },
+  browsers: { lines: '50/1,50/1,50/1,50/1', in: 'chromium,firefox,webkit,node' },
+}
+/** The same for how long the others wait and what happens then. They have a table of their own. */
+const WAITS: typeof SCENES = {
   'gone for 20 s': { lines: '50/0,50/0,50/0', cut: '1:30+20', patience: '600' },
   'gone for 40 s': { lines: '50/0,50/0,50/0', cut: '1:30+40', patience: '600' },
   'gone for 200 s': { lines: '50/0,50/0', cut: '1:30+200', patience: '600', seconds: 270 },
   'gone again and again': { lines: '50/0,50/0,50/0', cut: '1:20+20,1:50+20,1:80+20,1:110+20,1:140+20', patience: '600', wait: '30/60/computer', seconds: 180 },
-  'back while the computer takes over': { lines: '50/0,50/0', cut: '1:20+31,1:60+32,1:100+33', patience: '600', seconds: 150 },
+  'back while the computer takes over': { lines: '50/0,50/0', cut: '1:20+34,1:65+35,1:110+36', patience: '600', seconds: 150 },
   'slow for a while': { lines: '50/0,50/0,50/0', tired: '1:30+70', patience: '600', seconds: 150 },
-  'tournament, gone for 80 s': { lines: '50/0,50/0,50/0', cut: '1:20+80', patience: '30', wait: '60/300/lost' },
-  'teams of two, gone for 40 s': { lines: '50/0,50/0,50/0,50/0', isTeams: true, cut: '1:30+40', patience: '600', wait: '30/180/allies' },
-  'stands still, gone for 40 s': { lines: '50/0,50/0', cut: '1:30+40', patience: '600', wait: '30/180/stands' },
-  'eight in teams, two gone': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,node,node,light', isTeams: true, cut: '1:30+45,3:90+45,2:140+20', patience: '600', seconds: 200 },
-  browsers: { lines: '50/1,50/1,50/1,50/1', in: 'chromium,firefox,webkit,node' },
+  'tournament and gone for 80 s': { lines: '50/0,50/0,50/0', cut: '1:20+80', patience: '30', wait: '60/300/lost' },
+  'teams of two and gone for 40 s': { lines: '50/0,50/0,50/0,50/0', isTeams: true, cut: '1:30+40', patience: '600', wait: '30/180/allies' },
+  'stands still for 40 s': { lines: '50/0,50/0', cut: '1:30+40', patience: '600', wait: '30/180/stands' },
+  'eight in teams': { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,node,node,light', isTeams: true, cut: '1:30+45,3:90+45,2:140+20', patience: '600', seconds: 200 },
 }
 
 /** Milliseconds for a frame of a machine that is tired. */
@@ -290,7 +293,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at * 30, until: (tired.at + tired.length) * 30, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -440,7 +443,7 @@ const delayOf = (report: Report | null): string => (report?.delays.length ? `${r
 const stoodOf = (report: Report | null): string => (report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)}` : 'NO END')
 const caughtUpOf = (report: Report | null): string => (report?.caughtUp && report.caughtUp.frames > 100 ? `${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : '')
 /** "at 61 s 1 computer" */
-const changesOf = ({ players }: Result): string => (players[0]!.report?.changes ?? []).map(({ frame, slot, change }) => `, ${slot} ${change} at ${round(frame / 30)} s`).join('')
+const changesOf = ({ players }: Result): string => (players[0]?.report?.changes ?? []).map(({ frame, slot, change }) => `, ${slot} ${change} at ${round(frame / 30)} s`).join('')
 const comparedOf = (result: Result): string => (result.different.length ? `DIFFERENT: ${result.different.join('; ')}` : `${result.compared}, no difference`) + changesOf(result)
 
 const rows = (result: Result): string[] => result.players.map(({ report, up, down }, i) => {
@@ -457,6 +460,17 @@ function shortRow(result: Result): string {
   }, {}))
   const each = (of: (player: Result['players'][number]) => string): string => groups.map(([, players]) => [...new Set(players.map(i => of(result.players[i]!)))].join(' and ')).join('; ')
   return `| ${groups.map(([what, { length }]) => (length > 1 ? `${length} times ${what}` : what)).join('; ')} | ${each(({ report }) => delayOf(report))} | ${each(({ report }) => stoodOf(report))} | ${each(({ up, down }) => `${round(up / 1000, 1)}, ${round(down / 1000, 1)}`)} | ${comparedOf(result)} |`
+}
+
+/** Who was gone or slow, what the relay wrote into the frames, by the time of the game, and how long somebody waited who was there all the time. */
+const WAIT_HEAD = ['| Players | How long they wait | What happened, by the time of the game | The clock stood still, s | Frames compared |', '|---|---|---|---|---|']
+function waitRow(result: Result): string {
+  const { scene, players } = result
+  const troubled = players.flatMap((_, i) => ([['gone', scene.cut], ['too slow', scene.tired]] as const).flatMap(([what, text]) => {
+    const events = eventsFor(i, text)
+    return events.length ? [`${i} is ${what} for ${events.map(({ length }) => length).join(', ')} s`] : []
+  }))
+  return `| ${players.length}${scene.isTeams ? ' in two teams' : ''}; ${troubled.join('; ')} | ${scene.wait ?? 'as usual'} | ${changesOf(result).slice(2)} | ${round(sum(wholeHeld(result)))} | ${comparedOf({ ...result, players: [] })} |`
 }
 
 /** The nights, summed up. */
@@ -487,8 +501,9 @@ function nightTable(all: Result[]): string {
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
   const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
-  const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(SCENES))
-  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, SCENES[name] ?? (() => { throw new Error(`--only knows ${Object.keys(SCENES).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
+  const known = { ...SCENES, ...WAITS }
+  const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(known))
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
@@ -500,11 +515,14 @@ if (!values.player && !values.relay) {
   }
   if (values.write) {
     const all = readdirSync(out).filter(file => file.endsWith('.json')).map(file => JSON.parse(readFileSync(join(out, file), 'utf8')) as Result)
-    const table = [...SHORT_HEAD, ...Object.keys(SCENES).flatMap(name => all.filter(result => result.name === name).map(shortRow))].join('\n')
+    const table = (head: readonly string[], scenes: object, row: (result: Result) => string): string => {
+      const lines = Object.keys(scenes).flatMap(name => all.filter(result => result.name === name).map(row))
+      return lines.length ? [...head, ...lines].join('\n') : ''
+    }
     const docs = join(root, 'docs/multiplayer.md')
     let text = readFileSync(docs, 'utf8')
-    for (const [begin, end, lines] of [['<!-- tools/netrobot.ts writes from here -->', '<!-- to here -->', table], ['<!-- tools/netrobot.ts --night writes from here -->', '<!-- the nights to here -->', nightTable(all)]] as const) {
-      if (text.includes(begin)) text = `${text.slice(0, text.indexOf(begin))}${begin}\n\n${lines}\n\n${text.slice(text.indexOf(end))}`
+    for (const [begin, end, lines] of [['<!-- tools/netrobot.ts writes from here -->', '<!-- to here -->', table(SHORT_HEAD, SCENES, shortRow)], ['<!-- tools/netrobot.ts writes who was gone from here -->', '<!-- who was gone to here -->', table(WAIT_HEAD, WAITS, waitRow)], ['<!-- tools/netrobot.ts --night writes from here -->', '<!-- the nights to here -->', all.some(({ name }) => name.startsWith('night')) ? nightTable(all) : '']] as const) {
+      if (lines !== '' && text.includes(begin)) text = `${text.slice(0, text.indexOf(begin))}${begin}\n\n${lines}\n\n${text.slice(text.indexOf(end))}`
     }
     writeFileSync(docs, text)
   }

@@ -222,3 +222,22 @@ a player without the engine, so that eight fit onto one machine. When somebody i
 | chromium, 50 ms, 1 % lost; firefox, 50 ms, 1 % lost; webkit, 50 ms, 1 % lost; node, 50 ms, 1 % lost | 101, 116; 107, 121; 101, 118; 107, 129 | 1, 0.1; 7, 0.8; 1, 0.1; 1, 0.1 | 2.8, 3.4; 2.7, 3.3; 2.7, 3.3; 2.7, 3.4 | 2699, no difference |
 
 <!-- to here -->
+
+Somebody is gone, or his machine is slow for a while, and the others wait as the room says. Only in the tournament (60/300/lost) they ask to go on sooner:
+
+<!-- tools/netrobot.ts writes who was gone from here -->
+
+| Players | How long they wait | What happened, by the time of the game | The clock stood still, s | Frames compared |
+|---|---|---|---|---|
+| 3; 1 is gone for 20 s | as usual |  | 17 | 3599, no difference |
+| 3; 1 is gone for 40 s | as usual | 1 computer at 34 s, 1 back at 44 s | 30 | 3599, no difference |
+| 2; 1 is gone for 200 s | as usual | 1 computer at 34 s, 1 back at 232 s | 30 | 8099, no difference |
+| 3; 1 is gone for 20, 20, 20, 20, 20 s | 30/60/computer | 1 computer at 64 s, 1 back at 75 s, 1 computer at 84 s, 1 back at 107 s | 59 | 5399, no difference |
+| 2; 1 is gone for 34, 35, 36 s | as usual | 1 computer at 24 s, 1 back at 25 s, 1 computer at 39 s, 1 back at 41 s, 1 computer at 54 s, 1 back at 58 s | 90 | 4499, no difference |
+| 3; 1 is too slow for 70 s | as usual | 1 computer at 51 s, 1 back at 68 s | 0 | 4499, no difference |
+| 3; 1 is gone for 80 s | 60/300/lost | 1 stands at 24 s, 1 lost at 38 s | 46 | 3599, no difference |
+| 4 in two teams; 1 is gone for 40 s | 30/180/allies | 1 allies at 34 s | 30 | 3599, no difference |
+| 2; 1 is gone for 40 s | 30/180/stands | 1 stands at 34 s, 1 back at 41 s | 30 | 3599, no difference |
+| 8 in two teams; 1 is gone for 45 s; 2 is gone for 20 s; 3 is gone for 45 s | as usual | 1 computer at 34 s, 1 back at 50 s, 3 computer at 64 s, 3 back at 77 s | 76 | 5999, no difference |
+
+<!-- who was gone to here -->

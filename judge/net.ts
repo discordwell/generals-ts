@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
-import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, usualWaiting, type Waiting } from '../src/net/protocol.ts'
+import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { dice, line, type LineKind, type Machine, Robot, runRelay, World } from './lines.ts'
 
@@ -71,6 +71,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   const { code } = host.room!
   if (scene.watch) host.tell({ kind: 'watch', seconds: scene.watch })
   if (scene.wait) host.tell({ kind: 'wait', wait: scene.wait })
+  if (scene.players.length > USUAL_SLOTS) host.tell({ kind: 'slots', count: scene.players.length })
   for (const [index, { comes = 3 * SECOND }] of scene.players.entries()) if (index > 0) world.at(comes, () => come(index, code))
   world.runTo(8 * SECOND)
   for (const [index, { isWatching, comes = 0 }] of scene.players.entries()) {
@@ -132,14 +133,15 @@ function anything(seed: number): { scene: Scene; time: number; gone: Set<number>
   const time = from(2, 4) * MINUTE
   const quiet = time - MINUTE
   const gone = new Set<number>()
-  const players = Array.from({ length: Math.floor(from(2, 9)) }, (_, index): Player => {
+  const count = Math.floor(is(0.05) ? from(9, 41) : from(2, 9))
+  const players = Array.from({ length: count }, (_, index): Player => {
     const breaks = Array.from({ length: is(0.3) ? 2 : 0 }, (): [number, number] => {
       const at = from(20 * SECOND, quiet)
       return [at, Math.min(quiet, at + from(0.2, is(0.3) ? 60 : 8) * SECOND)]
     })
     const player: Player = { line: { roundTrip: from(5, 400), loss: [0, 0, 0.01, 0.05][Math.floor(from(0, 4))]!, jitter: from(0, 60), sockets: [0, 1, 3][Math.floor(from(0, 3))]!, breaks }, machine: { frame: from(1, is(0.1) ? 80 : 25), load: from(500, 6000) } }
     if (index > 0 && is(0.15)) player.reloads = from(20 * SECOND, quiet - 10 * SECOND)
-    if (index > 1 && is(0.2)) player.isWatching = true
+    if (index > 1 && index < 8 && is(0.2)) player.isWatching = true
     return player
   })
   const events: NonNullable<Scene['events']> = []
@@ -165,14 +167,15 @@ function anything(seed: number): { scene: Scene; time: number; gone: Set<number>
   return { scene: { name: `${seed}`, players, events, watch: is(0.3) ? 10 : 0, ...wait }, time, gone }
 }
 /** What the relay has written into the frames makes no sense, or the others have waited for longer than the room allows. */
-function wrongWaits(robots: Robot[], { players, wait = usualWaiting(players.length) }: Scene): string {
+function wrongWaits(robots: Robot[], gone: Set<number>, { players, wait = usualWaiting(players.filter(({ isWatching }) => !isWatching).length) }: Scene): string {
   for (const { changes } of robots) {
     for (let slot = 0; slot < SLOTS; ++slot) {
       const row = changes.filter(change => change.slot === slot).map(({ change }) => change).join(' ')
       if (!/^((computer|stands) back ?)*((computer|stands)|((stands )?(left|lost|allies))|computer left)?$/.test(row)) return `${slot}: ${row}`
     }
   }
-  const index = players.findIndex(({ line, reloads, isWatching }) => !line.breaks?.length && !reloads && !isWatching)
+  const isOut = (index: number): boolean => robots[index]!.changes.some(({ slot, change }) => slot === index && change !== 'computer' && change !== 'stands' && change !== 'back')
+  const index = players.findIndex(({ line, reloads, isWatching }, index) => !line.breaks?.length && !reloads && !isWatching && !gone.has(index) && !isOut(index))
   let since = Infinity, longest = 0, all = 0
   for (const event of robots[index]?.events ?? []) {
     const [at, { kind, reason }] = [Number.parseInt(event), JSON.parse(event.slice(event.indexOf('{')))]
@@ -203,7 +206,7 @@ function many(count: number, first: number): void {
     const stuck = standing.filter(({ client }) => client.closed || !client.room?.held || standing.length === robots.length - gone.size)
     frames += Math.max(...robots.map(robot => robot.states.length))
     for (const { change } of robots.toSorted((a, b) => b.states.length - a.states.length)[0]!.changes) seen.set(change, (seen.get(change) ?? 0) + 1)
-    const wrong = wrongWaits(robots, scene)
+    const wrong = wrongWaits(robots, gone, scene)
     if (frame === null && stuck.length === 0 && !wrong) continue
     ++faults
     console.log(`seed ${seed}: ${wrong} ${frame === null ? '' : `DIFFERENT in frame ${frame} `}${stuck.map(({ client }) => `${client.room?.me} stands: ${JSON.stringify([client.closed, client.room?.phase, client.room?.held, client.progress])}`).join(' ')}`)

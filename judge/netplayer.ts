@@ -45,7 +45,7 @@ export interface PlayerOptions {
   slower: number
   /** and at least so many milliseconds, */
   least: number
-  /** and so many from one frame to another. */
+  /** and so many from one second of the game to another. */
   tired?: { from: number; until: number; least: number }
   /** Seconds that he waits for somebody who is gone before he wants to go on without him. */
   patience: number
@@ -253,6 +253,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     person.frame(worldNow())
     thought = Math.max(thought, performance.now() - begun)
   }
+  const isTired = (): boolean => {
+    const second = (performance.now() - playsSince) / 1000
+    return tired !== undefined && isWithOthers && second >= tired.from && second < tired.until
+  }
   /** Whether a frame of the logic ran. */
   const round = (): boolean => {
     const begun = performance.now()
@@ -268,7 +272,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       line.ran(frame + 1, null)
     }
     const took = performance.now() - begun
-    const rest = Math.max(took * (slower - 1), (tired && frame >= tired.from && frame < tired.until ? tired.least : least) - took)
+    const rest = Math.max(took * (slower - 1), (isTired() ? tired!.least : least) - took)
     for (const until = performance.now() + rest; performance.now() < until;);
     times.push(took + Math.max(0, rest))
     frame = network ? logic.getFrame() : frame + 1
