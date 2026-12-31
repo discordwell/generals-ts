@@ -320,7 +320,7 @@ export class Object extends Thing implements Snapshot {
   getWeaponBonusCondition(): number { return untranslated('Object::getWeaponBonusCondition') }
   getSingleLogicalBonePosition(boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean { return untranslated('Object::getSingleLogicalBonePosition') }
   getSingleLogicalBonePositionOnTurret(whichTurret: WhichTurretType, boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean { return untranslated('Object::getSingleLogicalBonePositionOnTurret') }
-  getMultiLogicalBonePosition(boneNamePrefix: string | null, maxBones: number, positions: Coord3D | null, transforms: Matrix3D | null, convertToWorld?: boolean): number { return untranslated('Object::getMultiLogicalBonePosition') }
+  getMultiLogicalBonePosition(boneNamePrefix: string | null, maxBones: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, convertToWorld?: boolean): number { return untranslated('Object::getMultiLogicalBonePosition') }
   didEnter(pTrigger: PolygonTrigger | null): boolean { return untranslated('Object::didEnter') }
   didExit(pTrigger: PolygonTrigger | null): boolean { return untranslated('Object::didExit') }
   isInside(pTrigger: PolygonTrigger | null): boolean { return untranslated('Object::isInside') }
