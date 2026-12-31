@@ -2310,7 +2310,7 @@ export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
     const ret = super.onEnter()
     ai.setPathFromWaypoint(currentWaypoint, groupOffset)
     this.m_lastWaypoint = currentWaypoint
-    ai.getCurLocomotor()!.setAllowInvalidPosition(true) // allow it to move off the map.
+    ai.getCurLocomotor()?.setAllowInvalidPosition(true) // allow it to move off the map. Without a locomotor the original crashes.
 
     ai.setDesiredSpeed(speed)
 
