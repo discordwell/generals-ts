@@ -21,7 +21,7 @@
 import {
   Coord3D, type DisabledMaskType, DisabledType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValueReal, INI, MAKE_DISABLED_MASK, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse,
   type NameKeyType, type Object, ObjectID, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, Vector2, type Xfer,
-  mixin, ref, refTo, untranslated,
+  mixin, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -68,11 +68,11 @@ export class CountermeasuresBehaviorModuleData extends UpdateModuleData {
   }
 }
 
-export class CountermeasuresBehaviorInterface {
-  reportMissileForCountermeasures(missile: Object | null): void { return untranslated('CountermeasuresBehaviorInterface::reportMissileForCountermeasures = 0') }
-  calculateCountermeasureToDivertTo(victim: Object): ObjectID { return untranslated('CountermeasuresBehaviorInterface::calculateCountermeasureToDivertTo = 0') }
-  reloadCountermeasures(): void { return untranslated('CountermeasuresBehaviorInterface::reloadCountermeasures = 0') }
-  isActive(): boolean { return untranslated('CountermeasuresBehaviorInterface::isActive = 0') }
+export abstract class CountermeasuresBehaviorInterface {
+  abstract reportMissileForCountermeasures(missile: Object | null): void
+  abstract calculateCountermeasureToDivertTo(victim: Object): ObjectID
+  abstract reloadCountermeasures(): void
+  abstract isActive(): boolean
 }
 
 export interface CountermeasuresBehavior extends UpgradeMux {}
