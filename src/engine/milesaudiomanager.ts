@@ -1582,7 +1582,7 @@ export class AudioFileCache {
 
     openedAudioFile.m_fileSize = fileSize
     this.m_currentlyUsedSize += openedAudioFile.m_fileSize
-    // The game's 4 MB are full in a large battle, and then each shot is read from the disk again.
+    // What the game's files allow is full in a large battle, and then each shot is read from the disk again.
     const maxSize = Large.on ? 16 * this.m_maxSize : this.m_maxSize
     if (this.m_currentlyUsedSize > maxSize) {
       // We need to free some samples, or we're not going to be able to play this sound.
