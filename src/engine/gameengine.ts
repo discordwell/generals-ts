@@ -24,7 +24,7 @@ import {
   AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BETWEEN, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
   DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
   type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
-  INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
+  INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, type Network,
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
@@ -295,10 +295,13 @@ export abstract class GameEngine extends SubsystemInterface {
     if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
 
     const frames = G.TheFramePacer!.takeLogicFrames()
+    const TheFramePacer = G.TheFramePacer!
     if (frames === BETWEEN) {
+      if (TheFramePacer.m_isPressed && G.TheNetwork?.isInGame()) this.hearPlayer(G.TheNetwork)
       G.TheGameClient!.updateBetween()
       return
     }
+    TheFramePacer.m_isPressed = false
 
     G.TheRadar!.UPDATE()
 
@@ -308,6 +311,17 @@ export abstract class GameEngine extends SubsystemInterface {
     if (frames === 0) G.TheNetwork?.liteupdate()
 
     this.updateLogic(frames, false)
+  }
+
+  /** In a game over a network an order goes out at once and not with the next whole round: its way is long enough. */
+  private hearPlayer(network: Network): void {
+    G.TheFramePacer!.m_isPressed = false
+    G.TheKeyboard!.UPDATE()
+    G.TheKeyboard!.createStreamMessages()
+    G.TheMouse!.UPDATE()
+    G.TheMouse!.createStreamMessages()
+    G.TheMessageStream!.propagateMessages()
+    network.liteupdate()
   }
 
   /** A game over a network goes on while nobody sees it: the page is hidden, or its pictures have stopped. */

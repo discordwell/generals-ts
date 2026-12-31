@@ -102,8 +102,14 @@ export function startInput(link: Link): void {
   WinUser.user32 = user32
   DInput.DirectInput8Create = () => ({ CreateDevice: () => keyboard, Release: () => 0 })
 
+  const pressed = (): void => {
+    if (G.TheFramePacer) G.TheFramePacer.m_isPressed = true
+  }
   link.on<InputMessage>('input', message => {
-    if (message.kind === 'key') return keyboard.add(message.key, message.isDown)
+    if (message.kind === 'key') {
+      keyboard.add(message.key, message.isDown)
+      return pressed()
+    }
     if (message.kind === 'leave') return keyboard.forget()
     if (message.kind === 'caps') return void (isCapsOn = message.isOn)
     if (message.kind === 'layout') {
@@ -129,7 +135,10 @@ export function startInput(link: Link): void {
     const place = MAKELONG(x, y)
     if (message.kind === 'move') PostMessage(WM_MOUSEMOVE, 0, place, time)
     else if (message.kind === 'wheel') PostMessage(WM_MOUSEWHEEL, MAKELONG(0, message.notches * MOUSE_WHEEL_DELTA), place, time)
-    else PostMessage(Buttons[message.button]![message.action], 0, place, time)
+    else {
+      PostMessage(Buttons[message.button]![message.action], 0, place, time)
+      pressed()
+    }
   })
 }
 

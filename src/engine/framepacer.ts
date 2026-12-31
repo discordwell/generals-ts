@@ -59,6 +59,8 @@ export class FramePacer {
   private m_phase = 1
   /** Frames of the logic since the last round that was no picture between. Only in a game over a network. */
   private m_sinceWhole = 0
+  /** A button or a key has come since the engine has heard the player. */
+  m_isPressed = false
   /** The frame of the logic that the last whole picture showed, and the one before it. */
   private m_drawnFrame = 0xffffffff
   private m_drawnBefore = 0xffffffff

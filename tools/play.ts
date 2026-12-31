@@ -62,6 +62,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
   isByHand?: boolean
+  /** The link of a room, from a server that is there already (tools/page.ts). */
+  link?: string
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }
@@ -178,8 +180,8 @@ function describeTimes(): string {
   ].join('\n')
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address, server } = await serve(0, browser === 'chromium' ? resolve(games) : null)
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
@@ -273,7 +275,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     shot: async file => void (await page.screenshot({ path: file })),
     async close() {
       await launched.close()
-      server.close()
+      server?.close()
     },
   }
 }

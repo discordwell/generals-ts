@@ -366,7 +366,7 @@ function play(more: Partial<Start> = {}): void {
 }
 
 /** For tools: what they do not say is as in the original. */
-const playAsTold = (start: Partial<Start>): void => play({ ...start, settings: start.settings ?? {} })
+const playAsTold = async (start: Partial<Start>): Promise<void> => play({ rooms: await openRooms(), ...start, settings: start.settings ?? {} })
 
 for (const isGenerals of [false, true]) {
   element(isGenerals ? 'first' : 'play').addEventListener('click', async () => {
@@ -387,7 +387,7 @@ async function playFromServer(): Promise<boolean> {
   show()
   if (location.hash.length > 1) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
-    if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) playAsTold(start)
+    if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)
   }
   return true
 }

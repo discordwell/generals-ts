@@ -339,6 +339,7 @@ function frame(now: number, screenStep: number): boolean {
   last = now
   const begun = performance.now()
   if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
+  running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
   keep(times.frames, performance.now() - begun)
   faults.round()
