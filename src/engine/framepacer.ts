@@ -93,6 +93,9 @@ export class FramePacer {
   /** Frames of the logic that have run since the engine began, and when the last of them was due, by the clock of the page. */
   m_ran = 0
   m_ranAt = 0
+  /** When this round began, and how long a frame of the logic lasts. */
+  private m_now = 0
+  private m_frameLasts = 1000 / 30
   /** The models that are on their way in this picture, where they are shown, and where they belong. */
   private readonly m_objects: RenderObjClass[] = []
   private readonly m_shown: Matrix3D[] = []
@@ -108,10 +111,15 @@ export class FramePacer {
       G.TheDisplay!.isMoviePlaying() || isFiltered || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
+  /** Does each round run what is due of the logic first, and then draw it? */
+  isLogicFirst(): boolean { return this.m_isElsewhere && !G.TheNetwork?.isInGame() && !this.isCoupled() }
+
   /** Before each round: so much time has passed since the last one. */
   update(seconds: number, framesPerSecond: number): void {
-    const now = Clock.QueryPerformanceCounter()
-    this.m_ranAt = now
+    // The frame that a round of the original shows has run in the round before it.
+    this.m_ranAt = this.m_now
+    this.m_now = Clock.QueryPerformanceCounter()
+    this.m_frameLasts = 1000 / framesPerSecond
     if (this.isCoupled()) {
       this.m_updateTime = 0
       this.m_pendingFrames = 0
@@ -120,7 +128,6 @@ export class FramePacer {
     this.m_updateTime = Math.min(seconds, 0.2)
     this.m_step = Math.min(seconds * framesPerSecond, 1)
     this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, MaxCatchUpFrames)
-    this.m_ranAt = now - this.m_pendingFrames * 1000 / framesPerSecond
   }
 
   /** When another worker draws: milliseconds from the last round until a frame of the logic is due. */
@@ -137,6 +144,7 @@ export class FramePacer {
     if (this.m_isElsewhere) {
       const due = Math.max(1, Math.floor(this.m_pendingFrames + 0.05))
       this.m_pendingFrames -= due
+      this.m_ranAt = this.m_now - this.m_pendingFrames * this.m_frameLasts
       this.m_phase = 1
       return due
     }
@@ -186,6 +194,7 @@ export class FramePacer {
   /** Not all frames that takeLogicFrames gave have run. */
   leftOver(frames: number): void {
     this.m_pendingFrames += frames
+    this.m_ranAt -= frames * this.m_frameLasts
     this.m_ranFrames = Math.max(1, this.m_ranFrames - frames)
   }
 

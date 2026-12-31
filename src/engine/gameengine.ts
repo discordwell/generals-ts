@@ -306,15 +306,23 @@ export abstract class GameEngine extends SubsystemInterface {
     const frames = G.TheFramePacer!.takeLogicFrames()
     if (frames === BETWEEN) return G.TheGameClient!.updateBetween()
 
+    // Picture and frame in turns, as ever, but the wait between them comes behind the picture: so a frame is seen as soon as it has run.
+    const isLogicFirst = G.TheFramePacer!.isLogicFirst()
+    if (isLogicFirst) {
+      this.updateLogic(frames, false)
+      if (this.m_wait || this.m_quitting) return
+    }
+
     this.m_pictureBegun = Clock.QueryPerformanceCounter()
     G.TheRadar!.UPDATE()
 
     G.TheAudio!.UPDATE()
     G.TheGameClient!.UPDATE()
     this.m_pictureTook = Clock.QueryPerformanceCounter() - this.m_pictureBegun
+    this.m_isFrameUndrawn = false
     G.TheMessageStream!.propagateMessages()
     if (G.TheNetwork?.isInGame()) G.TheNetwork.liteupdate()
-    else this.updateLogic(frames, false)
+    else if (!isLogicFirst) this.updateLogic(frames, false)
   }
 
   /**
@@ -325,17 +333,17 @@ export abstract class GameEngine extends SubsystemInterface {
     if (G.TheNetwork?.isInGame() && !this.m_wait) this.updateLogic(G.TheNetwork.framesDue(), isUnseen)
   }
 
-  /** In a game over a network a button or a key counts at once and not with the next whole round: the way of an order is long enough. */
+  /** In a game over a network, and where the picture comes behind the logic, a button or a key counts at once and not with the next whole round. */
   hearPlayer(): void {
-    const network = G.TheNetwork
-    if (!network?.isInGame() || this.m_wait || G.TheGameLogic!.m_isWaitingForOthers) return
+    const network = G.TheNetwork?.isInGame() ? G.TheNetwork : null
+    if (!(network || G.TheFramePacer!.isLogicFirst()) || this.m_wait || G.TheGameLogic!.m_isWaitingForOthers) return
     this.serviceWindowsOS()
     G.TheKeyboard!.UPDATE()
     G.TheKeyboard!.createStreamMessages()
     G.TheMouse!.UPDATE()
     G.TheMouse!.createStreamMessages()
     G.TheMessageStream!.propagateMessages()
-    network.liteupdate()
+    network?.liteupdate()
     G.TheAudio!.UPDATE() // The answer to it is heard at once too.
   }
 
@@ -347,6 +355,8 @@ export abstract class GameEngine extends SubsystemInterface {
     this.runDue(true)
   }
 
+  /** Has a frame of the logic run behind the last whole picture? */
+  private m_isFrameUndrawn = false
   private m_pictureBegun = 0
   /** Milliseconds of the last whole picture, and of the last frame of the logic. */
   private m_pictureTook = 0
@@ -366,7 +376,7 @@ export abstract class GameEngine extends SubsystemInterface {
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
       const network = G.TheNetwork
       // In a game over a network the one before may have run in a round of its own.
-      const isBehindAnother = network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : i > 0
+      const isBehindAnother = network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : this.m_isFrameUndrawn
       const isHurried = isUnseen || network?.isCatchingUp()
       const isLong = isHurried ? i > 0 && now - begun > LONGEST_ROUND : isBehindAnother && this.isPictureDue(now)
       if (isLong) return network ? undefined : G.TheFramePacer!.leftOver(frames - i)
@@ -381,9 +391,13 @@ export abstract class GameEngine extends SubsystemInterface {
         network.UPDATE()
         if (!network.isFrameDataReady()) break
         if (network.isInGame()) G.TheFramePacer!.m_ranSince++
-      } else if (G.TheGameLogic!.isGamePaused()) continue
+      } else if (G.TheGameLogic!.isGamePaused()) {
+        this.m_isFrameUndrawn = true
+        continue
+      }
       G.TheGameLogic!.UPDATE()
       G.TheFramePacer!.m_ran++
+      this.m_isFrameUndrawn = true
       const before = now
       now = Clock.QueryPerformanceCounter()
       this.m_frameTook = now - before

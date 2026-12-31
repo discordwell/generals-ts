@@ -140,9 +140,9 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 
 /** Whoever hosts plays at an address of his own machine, which is good for nobody else, and the server knows the right one (tools/host/server.ts). */
 async function linkForOthers(): Promise<string> {
-  const { href, hostname, pathname, hash } = location
+  const { origin, hostname, pathname, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
-  return answer && answer.ok ? await answer.text() + pathname + hash : href
+  return (answer && answer.ok ? await answer.text() : origin) + pathname + hash
 }
 
 async function copyLink(): Promise<void> {
@@ -209,7 +209,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.code === code) return
-    history.replaceState(null, '', new URL(now.code === '' ? '/' : `/${now.code}${isGenerals ? '#generals' : ''}`, location.href))
+    history.replaceState(null, '', `/${now.code}${location.search}${now.code !== '' && isGenerals ? '#generals' : ''}`)
     sessionStorage.setItem('room', now.code)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
@@ -222,7 +222,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     end() {
       bar.remove()
       sessionStorage.removeItem('room')
-      if (RELAY) history.replaceState(null, '', new URL('/', location.href))
+      if (RELAY) history.replaceState(null, '', `/${location.search}`)
     },
   }
 }

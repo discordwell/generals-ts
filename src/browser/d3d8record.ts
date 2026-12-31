@@ -4,7 +4,7 @@
 // played again from its start. What is locked in a dynamic buffer lies in the tape's memory from the start and is copied by nobody here.
 
 import {
-  type BOOL, D3D8, D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFMT_A8R8G8B8, D3DFMT_INDEX32, D3DFMT_X8R8G8B8, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DLOCK_DISCARD, D3DLOCK_NO_DIRTY_UPDATE,
+  type BOOL, D3D8, D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_DEVICELOST, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFMT_A8R8G8B8, D3DFMT_INDEX32, D3DFMT_X8R8G8B8, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DLOCK_DISCARD, D3DLOCK_NO_DIRTY_UPDATE,
   D3DLOCK_READONLY, D3DMATERIAL8, D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM, D3DRTYPE_CUBETEXTURE, D3DRTYPE_INDEXBUFFER, D3DRTYPE_SURFACE, D3DRTYPE_TEXTURE, D3DRTYPE_VERTEXBUFFER,
   D3DRTYPE_VOLUMETEXTURE, D3DTS_PROJECTION, D3DTS_TEXTURE0, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET, D3DVIEWPORT8, D3D_OK, D3DPT_LINELIST, D3DPT_LINESTRIP, D3DPT_POINTLIST,
   D3DPT_TRIANGLELIST, type D3DBOX, type D3DCAPS8, type D3DDISPLAYMODE, type D3DFORMAT, type D3DGAMMARAMP, type D3DMATRIX, type D3DPRESENT_PARAMETERS, type D3DRECT, type D3DSURFACE_DESC, type HRESULT,
@@ -39,6 +39,8 @@ export class Recorder {
   /** Where `space` has found room. */
   piece = 0
   at = 0
+  /** What the other worker says of its card. */
+  cooperative: HRESULT = D3D_OK
   private used = PIECE
   private readonly freeWords: ArrayBuffer[] = []
   private readonly freePieces: ArrayBuffer[] = []
@@ -502,7 +504,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
   }
   private tell(code: number, value: number): void { this.tape.w[this.tape.op(code, 2)] = value }
 
-  TestCooperativeLevel(): HRESULT { return D3D_OK }
+  TestCooperativeLevel(): HRESULT { return this.tape.cooperative }
   ResourceManagerDiscardBytes(_Bytes: number): HRESULT { return D3D_OK }
   GetDeviceCaps(pCaps: D3DCAPS8): HRESULT { return this.d3d.GetDeviceCaps(0, 1, pCaps) }
   GetDisplayMode(pMode: D3DDISPLAYMODE): HRESULT {
@@ -515,6 +517,8 @@ export class RecordingDevice implements IDirect3DDevice8 {
   SetCursorPosition(_X: number, _Y: number, _Flags: number): void {}
   ShowCursor(_bShow: BOOL): BOOL { return false }
   Reset(parameters: D3DPRESENT_PARAMETERS): HRESULT {
+    if (this.tape.cooperative === D3DERR_DEVICELOST) return D3DERR_DEVICELOST
+    this.tape.cooperative = D3D_OK
     this.setUp(parameters)
     return D3D_OK
   }

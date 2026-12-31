@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry, newGames, REPAIRS,
 } from '../../engine/all.ts'
@@ -201,7 +201,9 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     let drawn = 0
     const recorder = installRecorder({ canvas, desktop: { Width: width, Height: height }, present() {
       drawn++
-      if (engine && G.TheGameLogic!.isLoadingMap()) tellPage()
+      if (!engine || !G.TheGameLogic!.isLoadingMap()) return
+      tellPage()
+      link.send('alive') // The page gets no picture from here, and would take the game for dead.
     } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]))
     if (card.hasCrate) installRows(recorder)
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
@@ -209,7 +211,10 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       shown = pictures
     })
     isPainterBehind = () => drawn - shown > WAITING
-    way.on<ToEngine['lost']>('lost', lost)
+    way.on<ToEngine['lost']>('lost', isLost => {
+      recorder.cooperative = isLost ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET
+      lost(isLost)
+    })
     if (DEVELOPMENT) Object.assign(self, { recorder })
   } else if (DEVELOPMENT && isCardIdle) {
     const card = new IdleCard()
