@@ -21,6 +21,7 @@ for (const name of names) {
       page.on('console', message => context.diagnostic(message.text()))
       page.on('pageerror', error => context.diagnostic(String(error)))
       await page.setContent('<!doctype html><title>Direct3D 8</title>')
+      if (!(await page.evaluate(() => new OffscreenCanvas(1, 1).getContext('webgl2') !== null))) return context.skip('this browser has no WebGL 2 here')
       await page.addScriptTag({ content: outputFiles[0]!.text })
       const results = await page.evaluate(() => (globalThis as unknown as { run(): Promise<{ name: string; failures: string[] }[]> }).run())
       for (const { name, failures } of results) await context.test(name, () => deepEqual(failures, []))
