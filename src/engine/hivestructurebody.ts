@@ -16,26 +16,112 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/HiveStructureBody.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: HiveStructureBody.cpp and HiveStructureBody.h.
 
-import { DamageInfo, DamageTypeFlags, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, StructureBody, StructureBodyModuleData, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type DamageInfo, DamageTypeFlags, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, StructureBody, StructureBodyModuleData, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('HiveStructureBody')
+
+const dataFieldParse: readonly FieldParse<HiveStructureBodyModuleData>[] = [
+  ['PropagateDamageTypesToSlavesWhenExisting', INI.parseDamageTypeFlags, null, 'm_damageTypesToPropagateToSlaves'],
+  ['SwallowDamageTypesIfSlavesNotExisting', INI.parseDamageTypeFlags, null, 'm_damageTypesToSwallow'],
+  [null, null, null, 0],
+]
 
 export class HiveStructureBodyModuleData extends StructureBodyModuleData {
-  m_damageTypesToPropagateToSlaves: DamageTypeFlags = null as unknown as DamageTypeFlags
-  m_damageTypesToSwallow: DamageTypeFlags = null as unknown as DamageTypeFlags
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof StructureBodyModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('HiveStructureBodyModuleData::buildFieldParse') }
+  m_damageTypesToPropagateToSlaves = new DamageTypeFlags()
+  /** A subset of the damage types to propagate. Do not take them ourselves */
+  m_damageTypesToSwallow = new DamageTypeFlags()
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    StructureBodyModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Gives certain damage types to its slaves or riders. If there are none, the structure takes the damage. */
 export class HiveStructureBody extends StructureBody {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof StructureBody>)); untranslated('HiveStructureBody::HiveStructureBody') }
-  override destroy(): void { return untranslated('HiveStructureBody::~HiveStructureBody') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('HiveStructureBody::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('HiveStructureBody::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('HiveStructureBody::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('HiveStructureBody::xfer') }
-  override loadPostProcess(): void { return untranslated('HiveStructureBody::loadPostProcess') }
-  getHiveStructureBodyModuleData(): HiveStructureBodyModuleData | null { return untranslated('HiveStructureBody::getHiveStructureBodyModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('HiveStructureBody::friend_newModuleData') }
-  override attemptDamage(damageInfo: DamageInfo | null): void { return untranslated('HiveStructureBody::attemptDamage') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HiveStructureBody(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  getHiveStructureBodyModuleData(): HiveStructureBodyModuleData { return this.getModuleData() as HiveStructureBodyModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new HiveStructureBodyModuleData()
+    if (ini) ini.initFromINIMultiProc(data, HiveStructureBodyModuleData.buildFieldParse)
+    return data
+  }
+
+  override attemptDamage(damageInfo: DamageInfo): void {
+    const data = this.getHiveStructureBodyModuleData()
+    const hive = this.getObject()!
+
+    if (data.m_damageTypesToPropagateToSlaves.test(damageInfo.in.m_damageType)) {
+      // We have the right type of damage types incoming to propagate to slaves. Do we have slaves?
+      const spawnInterface = hive.getSpawnBehaviorInterface()
+      if (spawnInterface) {
+        // We found the spawn interface, now get some slaves!
+        const shooter = G.TheGameLogic!.findObjectByID(damageInfo.in.m_sourceID)
+        if (shooter) {
+          const slave = spawnInterface.getClosestSlave(shooter.getPosition())
+          if (slave) {
+            // Propagate damage and return!
+            slave.attemptDamage(damageInfo)
+            return
+          } else if (data.m_damageTypesToSwallow.test(damageInfo.in.m_damageType)) {
+            // no slave to give to, so eat it
+            damageInfo.out.m_actualDamageDealt = 0
+            damageInfo.out.m_actualDamageClipped = 0
+            damageInfo.out.m_noEffect = true
+            return
+          }
+        }
+      } else if (hive.getContain()) {
+        const contain = hive.getContain()!
+        const shooter = G.TheGameLogic!.findObjectByID(damageInfo.in.m_sourceID)
+        if (shooter) {
+          const rider = contain.getClosestRider(shooter.getPosition())
+          if (rider) {
+            // Propagate damage and return!
+            rider.attemptDamage(damageInfo)
+            return
+          } else if (data.m_damageTypesToSwallow.test(damageInfo.in.m_damageType)) {
+            // no slave to give to, so eat it
+            damageInfo.out.m_actualDamageDealt = 0
+            damageInfo.out.m_actualDamageClipped = 0
+            damageInfo.out.m_noEffect = true
+            return
+          }
+        }
+      }
+    }
+
+    // Nothing to propagate (either different damage type or no slaves), so damage me instead!
+    super.attemptDamage(damageInfo)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    xfer.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -16,17 +16,49 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/HighlanderBody.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: HighlanderBody.cpp and HighlanderBody.h.
 
-import { ActiveBody, DamageInfo, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { ActiveBody, type DamageInfo, DamageType, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('HighlanderBody')
 
 export class HighlanderBody extends ActiveBody {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ActiveBody>)); untranslated('HighlanderBody::HighlanderBody') }
-  override destroy(): void { return untranslated('HighlanderBody::~HighlanderBody') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('HighlanderBody::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('HighlanderBody::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('HighlanderBody::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('HighlanderBody::xfer') }
-  override loadPostProcess(): void { return untranslated('HighlanderBody::loadPostProcess') }
-  override attemptDamage(damageInfo: DamageInfo | null): void { return untranslated('HighlanderBody::attemptDamage') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HighlanderBody(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override attemptDamage(damageInfo: DamageInfo): void {
+    // Bind to one hitpoint remaining afterwards, unless it is Unresistable damage
+    if (damageInfo.in.m_damageType !== DamageType.DAMAGE_UNRESISTABLE) {
+      const most = fround(this.getHealth() - 1)
+      damageInfo.in.m_amount = damageInfo.in.m_amount < most ? damageInfo.in.m_amount : most
+    }
+
+    super.attemptDamage(damageInfo)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    xfer.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

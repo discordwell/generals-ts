@@ -20,6 +20,19 @@
 
 import { Coord3D, DamageType, DeathType, ObjectID, ObjectStatusTypes, Snapshot, ThingTemplate, Xfer, blank, untranslated } from './all.ts'
 
+/** Instead of checking against a single damage type, gather the question here so we can have more than one */
+export function IsSubdualDamage(type: DamageType): boolean {
+  switch (type) {
+    case DamageType.DAMAGE_SUBDUAL_MISSILE:
+    case DamageType.DAMAGE_SUBDUAL_VEHICLE:
+    case DamageType.DAMAGE_SUBDUAL_BUILDING:
+    case DamageType.DAMAGE_SUBDUAL_UNRESISTABLE:
+      return true
+  }
+
+  return false
+}
+
 export class DamageInfoInput extends Snapshot {
   m_sourceID: ObjectID = 0 as ObjectID
   m_sourceTemplate: ThingTemplate | null = null

@@ -16,17 +16,48 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ImmortalBody.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ImmortalBody.cpp and ImmortalBody.h.
 
-import { ActiveBody, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { ActiveBody, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('ImmortalBody')
 
 export class ImmortalBody extends ActiveBody {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ActiveBody>)); untranslated('ImmortalBody::ImmortalBody') }
-  override destroy(): void { return untranslated('ImmortalBody::~ImmortalBody') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ImmortalBody::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ImmortalBody::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ImmortalBody::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ImmortalBody::xfer') }
-  override loadPostProcess(): void { return untranslated('ImmortalBody::loadPostProcess') }
-  override internalChangeHealth(delta: number): void { return untranslated('ImmortalBody::internalChangeHealth') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ImmortalBody(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override internalChangeHealth(delta: number): void {
+    // Don't let anything changes us to below one hit point
+    const least = fround(-this.getHealth() + 1)
+    delta = delta > least ? delta : least
+
+    // extend functionality, but I go first because I can't let you die and then fix it, I must prevent
+    super.internalChangeHealth(delta)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    xfer.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
