@@ -360,6 +360,6 @@ export class RelayRoom {
     if (!game || !member.frames || member.seat.isOut) return null
     const { frames, end } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length } : game.shown
     const piece = member.frames.next(now, room, isReliable, isFirst, end)
-    return piece && { game: game.number, closed: frames, stamp: Math.floor(game.closedAt) % 0x100000000, speed: game.speed, piece }
+    return piece && { game: game.number, closed: frames, stamp: Math.floor(game.closedAt) % 0x100000000, speed: Math.round(game.speed), piece }
   }
 }

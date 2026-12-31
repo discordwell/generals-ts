@@ -11,10 +11,12 @@ const GONE = 1000
 /** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
 const CLOSE = 15
 const NEAR = 45
-/** So many frames may a machine be too slow before the clock goes slower for it, and by so many percent for each frame more. */
-const SLOW = 10
-const SLOWER = 3
-const SLOWEST = 25
+/** When a machine stays so many frames behind, the clock goes as slow as that machine, at least so many percent. And so many percent in a second it gets quicker again. */
+const SLOW = 5
+const SLOWEST = 20
+const RECOVERS = 4
+/** While it catches up it is slower still, by so many percent at most. */
+const CATCHES_UP = 10
 /** No more orders into a frame that has so many bytes. */
 const FULL = LARGEST_BLOCK - MOST.order - 0x1000
 
@@ -125,8 +127,11 @@ export class Game {
     const held: Held | null = gone ? { reason: 'gone', slots: gone } : behind ? { reason: 'behind', slots: behind } : paused ? { reason: 'pause', slots: paused } : null
     if (held?.reason !== this.held?.reason || held?.slots !== this.held?.slots) this.isChanged = true
     this.held = held
-    const slowest = Math.max(0, ...this.players.map(player => player.connection && !player.seat.isLetGo ? player.behind : 0))
-    this.speed = Math.max(SLOWEST, Math.min(100, 100 - (slowest - SLOW) * SLOWER))
+    let speed = Math.min(100, this.speed + RECOVERS / FRAMES_PER_SECOND)
+    for (const player of this.players) {
+      if (player.connection && !player.seat.isLetGo && player.behind > SLOW) speed = Math.min(speed, player.rate * 100 / FRAMES_PER_SECOND - Math.min(CATCHES_UP, player.behind - SLOW))
+    }
+    this.speed = Math.max(SLOWEST, speed)
   }
   private close(now: number): void {
     this.stream.block(toBytes(frameEntries, this.open))

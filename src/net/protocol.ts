@@ -210,7 +210,7 @@ export const upPacket = parts({
   ping: record({ id: uint, delay: uint }),
   /** So many bytes of the relay's letters are here. */
   confirmed: uint,
-  /** So many bytes of this game's frames are here, so many frames have run, and so many are due that have not run. */
+  /** So many bytes of this game's frames are here, so many frames have run, and so many are here and due that have not run. */
   frames: record({ game: uint, confirmed: uint, ran: uint, behind: uint }),
   letters: piece,
 })

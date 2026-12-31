@@ -24,7 +24,11 @@ export class World {
   constructor(seed: number) {
     this.random = dice(seed)
   }
-  bytes = (size: number): Uint8Array => Uint8Array.from({ length: size }, () => Math.floor(this.random() * 256))
+  bytes = (size: number): Uint8Array => {
+    const bytes = new Uint8Array(size)
+    for (let i = 0; i < size; ++i) bytes[i] = this.random() * 256
+    return bytes
+  }
 
   at(time: number, then: () => void): void {
     const { heap } = this
@@ -85,6 +89,8 @@ export interface LineKind {
   isReliable: boolean
   /** Nothing goes through from the first time to the second. */
   breaks?: [number, number][]
+  /** Is counted up: bytes to the relay and from it, with 28 for the headers of each packet of the network, 44 for a WebSocket. */
+  traffic?: { up: number; down: number }
 }
 
 /** A line to the relay. */
@@ -94,10 +100,11 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
   return events => {
     let isClosed = false
     /** One direction. */
-    const way = (arrive: (packet: Uint8Array) => void): ((packet: Uint8Array) => void) => {
+    const way = (direction: 'up' | 'down', arrive: (packet: Uint8Array) => void): ((packet: Uint8Array) => void) => {
       let last = 0
       return packet => {
         if (isClosed) return
+        if (kind.traffic) kind.traffic[direction] += packet.length + (isReliable ? 44 : 28)
         const time = roundTrip / 2 + world.random() ** 3 * jitter
         if (!isReliable) {
           if (brokenUntil(world.now) || world.random() < loss) return
@@ -114,20 +121,19 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
     const connection: Connection = {
       most: isReliable ? 0x4000 : 1200,
       isReliable,
-      send: way(packet => void (isClosed || events.packet(packet))),
+      send: way('down', packet => void (isClosed || events.packet(packet))),
       close: () => close(true),
     }
     const close = (isByRelay: boolean): void => {
-      if (isClosed) return
       // What was sent before still arrives.
-      world.at(world.now + (isByRelay ? 1 : roundTrip / 2 + 1), () => {
+      world.at(world.now + roundTrip / 2 + jitter + 1, () => {
         if (isClosed) return
         isClosed = true
         relay.closed(connection, world.now)
         if (isByRelay) events.closed()
       })
     }
-    const up = way(packet => relay.receive(connection, packet, world.now))
+    const up = way('up', packet => relay.receive(connection, packet, world.now))
     const open = (): void => {
       if (isClosed) return
       if (brokenUntil(world.now)) return world.at(world.now + 1000, open)
@@ -149,21 +155,26 @@ export interface Machine {
 }
 export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, load: 3000 }
 
+const sumOf = (bytes: Uint8Array): number => bytes.reduce((sum, byte) => Math.imul(sum ^ byte, 0x01000193), 0x811C9DC5)
+
 /** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
 export class Robot {
   client: Client
   /** For each frame a number made of all entries up to it. */
   readonly states: number[] = [0]
   readonly delays: number[] = []
-  /** Milliseconds between two frames, when it was more than two and a half frames and the clock was running. */
+  /** Milliseconds between two frames, when it was more than two and a half and the clock was running. */
   readonly stalls: number[] = []
   readonly events: string[] = []
+  /** Milliseconds for which the clock stood still while he was there. */
+  held: number = 0
   game: number = 0
   ordersInMinute: number
   isStopped = false
   private readonly world: World
   private readonly machine: Machine
-  private orders: number[] = []
+  /** On their way: when they went, and what is in them. */
+  private orders: { at: number; sum: number }[] = []
   private ranAt: number = 0
   private loadedAt: number = Infinity
 
@@ -211,22 +222,32 @@ export class Robot {
       for (const entry of entries) {
         state = Math.imul(state ^ entry.slot, 0x01000193)
         if (!('bytes' in entry)) state ^= 0x5555
-        else for (const byte of entry.bytes) state = Math.imul(state ^ byte, 0x01000193)
-        if (entry.slot === client.slot && 'bytes' in entry && this.orders.length > 0) this.delays.push(now - this.orders.shift()!)
+        else {
+          const sum = sumOf(entry.bytes)
+          state = Math.imul(state ^ sum, 0x01000193)
+          if (entry.slot !== client.slot || this.orders.length === 0) continue
+          const order = this.orders.shift()!
+          if (order.sum !== sum) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
+          this.delays.push(now - order.at)
+        }
       }
       this.states.push(state >>> 0)
       client.ran(frame, frame % 100 === 0 ? state >>> 0 : null)
     }
     const { ran, closed } = client.progress
-    if (isHeld) this.ranAt = now
+    if (isHeld) {
+      this.ranAt = now
+      this.held += machine.picture
+    }
     if (frames > 0) {
-      if (now - this.ranAt > 84 && this.states.length > 30) this.stalls.push(now - this.ranAt)
+      if (now - this.ranAt > 84 / client.speed && this.states.length > 30) this.stalls.push(now - this.ranAt)
       this.ranAt = now
     }
     if (client.slot >= 0 && ran > 0 && closed - ran < 60 && this.world.random() * 60_000 < this.ordersInMinute * machine.picture) {
       const size = this.world.random() < 0.03 ? 4000 : 8 + Math.floor(this.world.random() * 50)
-      this.orders.push(now)
-      client.send(this.world.bytes(size))
+      const bytes = this.world.bytes(size)
+      this.orders.push({ at: now, sum: sumOf(bytes) })
+      client.send(bytes)
     }
     return frames * machine.frame
   }

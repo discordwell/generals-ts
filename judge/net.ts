@@ -1,0 +1,209 @@
+/**
+ * Proves the relay and the clients (src/net) without the game: robots play hours of games over invented lines in invented time, and everybody has to have the same frames.
+ *
+ *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes
+ *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
+ */
+import { parseArgs } from 'node:util'
+import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
+import { Client } from '../src/net/client.ts'
+import { downPacket, MOST, PLACES, PROTOCOL, type Rules, RULES, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { Relay } from '../src/net/relay.ts'
+import { line, type LineKind, type Machine, Robot, runRelay, World } from './lines.ts'
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+
+interface Player {
+  line: LineKind
+  machine?: Partial<Machine>
+  isWatching?: boolean
+  /** When he opens the link. */
+  comes?: number
+  /** The page is loaded again at this time. */
+  reloads?: number
+}
+interface Scene {
+  name: string
+  players: Player[]
+  rules?: Partial<Rules>
+  /** Something that happens during the game. */
+  events?: [number, (scenery: Scenery) => void][]
+}
+interface Scenery {
+  robots: Robot[]
+  world: World
+  relay: Relay
+  traffic: { up: number; down: number }[]
+}
+
+/** The room and its players. The first one makes it. All sit down, and the game begins as soon as everybody is ready. */
+function play(scene: Scene, time: number, seed: number): Scenery {
+  const world = new World(seed)
+  const relay = new Relay(world.bytes)
+  runRelay(world, relay)
+  const traffic = scene.players.map(() => ({ up: 0, down: 0 }))
+  const robots: Robot[] = []
+  const scenery: Scenery = { robots, world, relay, traffic }
+  const come = (index: number, code: string): void => {
+    const player = scene.players[index]!
+    const token = world.bytes(16)
+    const page = (): Client => new Client({ connect: line(world, relay, { ...player.line, traffic: traffic[index]! }, `${index >> 3}`), code, token, name: `${index}`, now: () => world.now, life: Math.floor(world.random() * 0xFFFFFFFF) })
+    const robot = new Robot(world, page(), player.machine)
+    robots[index] = robot
+    const { reloads } = player
+    if (reloads !== undefined) world.at(reloads, () => {
+      robot.reload(new Client({ connect: () => ({ most: 0, isReliable: true, send() {}, close() {} }), code, token, name: '', now: () => world.now, life: 0 }))
+      world.at(world.now + 5 * SECOND, () => robot.reload(page()))
+    })
+  }
+  come(0, '')
+  world.runTo(3 * SECOND)
+  const host = robots[0]!.client
+  const { code } = host.room!
+  host.tell({ kind: 'rules', rules: { ...RULES, ...scene.rules } })
+  for (const [index, { comes = 3 * SECOND }] of scene.players.entries()) if (index > 0) world.at(comes, () => come(index, code))
+  world.runTo(8 * SECOND)
+  for (const [index, { isWatching, comes = 0 }] of scene.players.entries()) {
+    if (index === 0 || comes > world.now) continue
+    const { client } = robots[index]!
+    if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: 7 + index })
+  }
+  world.runTo(12 * SECOND)
+  for (const { client } of robots.slice(1)) client.tell({ kind: 'ready', is: true })
+  world.runTo(16 * SECOND)
+  host.tell({ kind: 'start' })
+  for (const [at, happens] of scene.events ?? []) world.at(at, () => happens(scenery))
+  world.runTo(time)
+  // The rest comes in.
+  for (const robot of robots) robot.ordersInMinute = 0
+  world.runTo(time + 5 * SECOND)
+  return scenery
+}
+
+const part = (values: number[], of: number): number => values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * of))] ?? 0
+
+/** The first frame after which two of them differ, or null. */
+function difference(robots: Robot[]): number | null {
+  const [first, ...others] = robots.toSorted((a, b) => b.states.length - a.states.length)
+  for (const { states } of others) {
+    const frame = states.findIndex((state, frame) => state !== first!.states[frame])
+    if (frame >= 0) return frame
+  }
+  return null
+}
+
+const socket = (roundTrip: number, loss = 0, more: Partial<LineKind> = {}): LineKind => ({ roundTrip, loss, jitter: 10, isReliable: true, ...more })
+const loose = (roundTrip: number, loss = 0, more: Partial<LineKind> = {}): LineKind => ({ roundTrip, loss, jitter: 10, isReliable: false, ...more })
+const scenes: Scene[] = [
+  ...[loose, socket].flatMap(kind => [50, 150, 300].flatMap(roundTrip => [0, 0.01, 0.05, 0.2].map((loss): Scene => ({
+    name: `2 players, ${roundTrip} ms, ${loss * 100} % lost, ${kind === socket ? 'WebSocket' : 'packets that may be lost'}`,
+    players: [{ line: kind(roundTrip, loss) }, { line: kind(roundTrip, loss) }],
+  })))),
+  { name: '2 players, 50 ms, very uneven (100 ms)', players: [{ line: loose(50, 0.01, { jitter: 100 }) }, { line: loose(50, 0.01, { jitter: 100 }) }] },
+  { name: '8 players from 30 to 300 ms, 2 watch, 1 % lost', players: [30, 50, 80, 100, 120, 150, 200, 300, 50, 150].map((roundTrip, index) => ({ line: loose(roundTrip, 0.01), isWatching: index > 7 })) },
+  { name: '8 players from 30 to 300 ms, 2 watch, 1 % lost, WebSocket', players: [30, 50, 80, 100, 120, 150, 200, 300, 50, 150].map((roundTrip, index) => ({ line: socket(roundTrip, 0.01), isWatching: index > 7 })) },
+  ...[loose, socket].map((kind): Scene => ({ name: `3 players, the line of one breaks off for 20 s${kind === socket ? ', WebSocket' : ''}`, players: [{ line: kind(50) }, { line: kind(50) }, { line: kind(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }] })),
+  {
+    name: '3 players, the line of one breaks off for 20 s, the others go on without him',
+    players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50, 0, { breaks: [[2 * MINUTE, 2 * MINUTE + 20 * SECOND]] }) }],
+    events: [[2 * MINUTE + 8 * SECOND, ({ robots }) => robots.slice(0, 2).forEach(({ client }) => client.tell({ kind: 'without', slot: 2, is: true }))]],
+  },
+  { name: '2 players, one loads his page again after 3 minutes', players: [{ line: socket(50) }, { line: socket(50), reloads: 3 * MINUTE }] },
+  { name: '3 players, one machine at half speed', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), machine: { frame: 66 } }] },
+  { name: '3 players, one machine at nine tenths', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), machine: { frame: 37 } }] },
+  { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), comes: 2 * MINUTE }], rules: { watch: 60 } },
+]
+
+/** Letters that are well formed and make no sense. */
+function nonsense(world: World, game: number): UpLetter {
+  const number = (most: number): number => Math.floor(world.random() * (most + 1))
+  const name = ['map', 'color', '', 'x'.repeat(number(60))][number(3)]!
+  const is = world.random() < 0.5
+  const all: UpLetter[] = [
+    { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: number(511), text: 'x'.repeat(number(1000)) },
+    { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)), as: (['choice', 'sole', 'fact'] as const)[number(2)]! }, { kind: 'rules', rules: { wait: number(3600), watch: number(3600), out: number(3600) } },
+    { kind: 'move', from: number(31), to: number(31) }, { kind: 'slot', slot: number(7), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(31) }, { kind: 'ready', is }, { kind: 'start' }, { kind: 'leave', game },
+    { kind: 'pause', is }, { kind: 'without', slot: number(7), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
+  ]
+  return all[number(all.length - 1)]!
+}
+
+/** Two play. Two more play with them and ask for anything at any time, and others come to the room and send what is broken, cut off or makes no sense. */
+function attack(count: number, seed: number): void {
+  const time = 5 * MINUTE
+  const reasons = new Map<string, number>()
+  const begin = 20 * SECOND
+  const start: [number, (scene: Scenery) => void] = [begin, ({ robots, world, relay }) => {
+    const { code } = robots[0]!.client.room!
+    for (const robot of robots.slice(2)) {
+      robot.ordersInMinute = 0
+      const talk = (): void => {
+        robot.client.tell(nonsense(world, 1))
+        world.at(world.now + world.random() * 100, talk)
+      }
+      talk()
+    }
+    for (let index = 0; index < count; ++index) {
+      const way = index % 4
+      const come = (): void => {
+        let packets = 0, at = 0
+        const token = world.bytes(16)
+        const connection = line(world, relay, { roundTrip: 20, loss: 0, isReliable: true }, `attacker ${index}`)({
+          opened: () => say(),
+          packet(bytes) {
+            const { closed } = fromBytes(downPacket, bytes)
+            if (closed) reasons.set(`${WAYS[way]}: ${closed}`, (reasons.get(`${WAYS[way]}: ${closed}`) ?? 0) + 1)
+          },
+          closed() {},
+        })
+        const say = (): void => {
+          if (++packets > 300) return
+          const letters = Buffer.concat(Array.from({ length: 5 }, () => withLength(toBytes(upLetter, nonsense(world, 1)))))
+          let packet = toBytes(upPacket, {
+            hello: { protocol: PROTOCOL, code: index % 8 > 3 ? '' : code, token, life: index, name: 'z' }, ping: { id: packets, delay: Math.floor(world.random() * 0xFFFFFFFF) }, confirmed: 0,
+            frames: { game: 1, confirmed: 0, ran: Math.floor(world.random() * 20_000), behind: Math.floor(world.random() * 10_000) }, letters: { at, bytes: letters },
+          })
+          at += letters.length
+          if (way === 0) packet = world.bytes(Math.floor(world.random() * 300))
+          if (way === 1) for (let i = 0; i < 3; ++i) packet[Math.floor(world.random() * packet.length)] = Math.floor(world.random() * 256)
+          if (way === 2) packet = packet.subarray(0, Math.floor(world.random() * packet.length))
+          connection.send(packet)
+          world.at(world.now + 30, say)
+        }
+      }
+      world.at(begin + world.random() * (time - begin - 20 * SECOND), come)
+    }
+  }]
+  const { robots, relay } = play({ name: 'attack', players: Array.from({ length: 4 }, () => ({ line: socket(50) })), events: [start] }, time, seed)
+  const honest = robots.slice(0, 2)
+  const frame = difference(honest)
+  const frames = honest.map(robot => robot.states.length - 1)
+  console.log(`${count} attackers: ${frames.join(' and ')} frames, ${frame === null ? 'the same' : `DIFFERENT in frame ${frame}`}, stood still ${honest.flatMap(robot => robot.stalls).length} times, waited ${Math.round(honest[0]!.held / 1000)} s`, relay.counts, Object.fromEntries([...reasons].sort()))
+  if (frame !== null || frames.some(count => count < (time - begin) * 0.029)) process.exitCode = 1
+}
+const WAYS = ['noise', 'spoilt', 'cut off', 'nonsense']
+
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' } } })
+if (values.attack) attack(Number(values.attack), Number(values.seed))
+else {
+  console.log('| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB/s up, down | The same |')
+  console.log('|---|---|---|---|---|---|')
+  for (const scene of scenes) {
+    if (!scene.name.includes(values.only)) continue
+    const time = Number(values.minutes) * MINUTE
+    const { robots, traffic } = play(scene, time, Number(values.seed))
+    const frame = difference(robots)
+    const isShort = robots.map(robot => robot.client.progress).some(({ ran, closed }) => closed - ran > 30)
+    if (frame !== null || isShort) process.exitCode = 1
+    const row = (name: string, some: Robot[]): void => {
+      const delays = some.flatMap(robot => robot.delays), stalls = some.flatMap(robot => robot.stalls)
+      const hours = some.length * time / (60 * MINUTE), seconds = robots.length * time / SECOND
+      const kilobytes = (['up', 'down'] as const).map(direction => (traffic.reduce((sum, one) => sum + one[direction], 0) / seconds / 1000).toFixed(1)).join(', ')
+      console.log(`| ${name} | ${Math.round(part(delays, 0.5))}, ${Math.round(part(delays, 0.95))} | ${Math.round(stalls.length / hours)}, ${Math.round(part(stalls, 1))} | ${(some[0]!.held / 1000).toFixed(1)} | ${kilobytes} | ${frame !== null ? `NO, frame ${frame}` : isShort ? 'NOT ALL' : 'yes'} |`)
+    }
+    const special = robots.filter((_, index) => scene.players[index]!.machine || scene.players[index]!.reloads || scene.players[index]!.line.breaks || scene.players[index]!.comes)
+    row(scene.name, robots.filter(robot => !special.includes(robot)))
+    if (special.length > 0) row('- this one himself', special)
+  }
+}

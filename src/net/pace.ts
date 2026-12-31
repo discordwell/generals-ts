@@ -28,18 +28,16 @@ class Extreme {
     this.now = this.before = this.none = none
   }
   add(value: number, now: number): void {
-    this.turn(now)
+    if (now - this.since >= this.span) {
+      this.before = now - this.since < this.span * 2 ? this.now : this.none
+      this.now = this.none
+      this.since = now
+    }
     this.now = this.pick(this.now, value)
   }
-  at(now: number): number {
-    this.turn(now)
+  /** As long as nothing new comes the old counts. */
+  get value(): number {
     return this.pick(this.now, this.before)
-  }
-  private turn(now: number): void {
-    if (now - this.since < this.span) return
-    this.before = now - this.since < this.span * 2 ? this.now : this.none
-    this.now = this.none
-    this.since = now
   }
 }
 
@@ -49,7 +47,8 @@ export class Pace {
   /** By the last packet: so many frames were closed when the relay's clock stood at `stamp`. */
   closed: number = 0
   private stamp: number = 0
-  private speed: number = 1
+  /** Of the relay's clock: 1, or less when a machine is too slow. */
+  speed: number = 1
   /** From the relay's clock to this one, over the quickest way. */
   private quickest = new Extreme(Math.min, Infinity, QUICKEST)
   private latest = new Extreme(Math.max, 0, MEMORY)
@@ -67,7 +66,7 @@ export class Pace {
     this.quickest.add(now - stamp, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return
-    const late = now - this.comes(first, now)
+    const late = now - this.comes(first)
     this.isBroken = late > (this.isBroken ? this.cushion : LONGEST)
     if (this.isBroken) return
     this.latest.add(late, now)
@@ -76,14 +75,14 @@ export class Pace {
     this.shrunkAt = now
   }
   /** When this frame would have come over the quickest line. */
-  private comes(frame: number, now: number): number {
-    return this.stamp + this.quickest.at(now) - (this.closed - frame) * PERIOD / this.speed
+  private comes(frame: number): number {
+    return this.stamp + this.quickest.value - (this.closed - frame) * PERIOD / this.speed
   }
   /** The frame that is due now. It may be one that has not come. */
   frame(now: number): number {
-    const needed = Math.max(SHORTEST, this.latest.at(now))
+    const needed = Math.max(SHORTEST, this.latest.value)
     if (this.cushion > needed) this.cushion = Math.max(needed, this.cushion - (now - this.shrunkAt) * SHRINKS / 1000)
     this.shrunkAt = now
-    return Math.floor(this.closed + (now - this.comes(this.closed, now) - this.cushion) * this.speed / PERIOD)
+    return Math.floor(this.closed + (now - this.comes(this.closed) - this.cushion) * this.speed / PERIOD)
   }
 }

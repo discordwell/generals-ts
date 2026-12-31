@@ -39,7 +39,9 @@ export interface ClientOptions {
 
 /** Milliseconds between two packets, but orders go at once. */
 const TICK = 30
+/** Milliseconds between two confirmations: on a line that loses packets, and on one that does not. */
 const CONFIRMS = 60
+const RARE_CONFIRMS = 200
 const PINGS = 1000
 const PACKETS_AT_ONCE = 16
 /** A line on which nothing has come for so long is dead. */
@@ -143,6 +145,10 @@ export class Client implements Line {
   get delay(): number {
     return this.now() - this.measured.at < 10_000 ? this.measured.delay : this.roundTrip + 500 / FRAMES_PER_SECOND + this.pace.cushion
   }
+  /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
+  get speed(): number {
+    return this.pace.speed
+  }
   /** How far this player is: frames that he has run, and that the relay has closed. */
   get progress(): { ran: number; closed: number } {
     return { ran: this.hasRun, closed: this.pace.closed }
@@ -165,9 +171,12 @@ export class Client implements Line {
   }
   due(now: number, most: number): number {
     this.step()
-    if (this.have === this.hasRun) return 0
-    const frames = Math.min(this.have, this.pace.frame(now)) - this.hasRun
+    const frames = this.dueNow(now)
     return Math.max(0, Math.min(frames, most, frames > FEW ? Infinity : 2))
+  }
+  /** Frames that are due, have come and have not run. Less than 0: the next one is not due yet. */
+  private dueNow(now: number): number {
+    return this.have === this.hasRun ? 0 : Math.min(this.have, this.pace.frame(now)) - this.hasRun
   }
   send(order: Uint8Array): void {
     const now = this.now()
@@ -252,11 +261,11 @@ export class Client implements Line {
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.isReliable, count === 0)
       const isPing = now >= this.pingAt
-      const isConfirm = this.owesConfirm && now - this.confirmedAt >= CONFIRMS
+      const isConfirm = this.owesConfirm && now - this.confirmedAt >= (line.isReliable ? RARE_CONFIRMS : CONFIRMS)
       if (!letters && !isPing && !isConfirm) return
       const packet: UpPacket = { confirmed: this.down.confirmed }
       if (letters) packet.letters = letters
-      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, this.pace.frame(now) - this.hasRun) }
+      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, this.dueNow(now)) }
       if (isPing) {
         this.pingAt = now + (this.isAnswered ? PINGS : PINGS / 4)
         this.pings.set(++this.pingId, now)

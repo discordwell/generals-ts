@@ -82,6 +82,13 @@ export const uint: Field<number> = {
     return value
   },
 }
+/** A block of a stream: its length and its bytes. */
+export function withLength(bytes: Uint8Array): Uint8Array {
+  const writer = new Writer()
+  uint.write(writer, bytes.length)
+  writer.put(bytes)
+  return writer.taken()
+}
 /** Always four bytes. */
 export const word: Field<number> = {
   write(to, value) {

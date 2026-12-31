@@ -50,6 +50,9 @@ export class Member {
   private behindNow: number = 0
   private behindBefore: number = 0
   private behindSince: number = 0
+  private ranBefore: number = 0
+  /** Frames that he runs in a second. */
+  rate: number = 0
   private budget: number = BURST
   private budgetAt: number
 
@@ -76,7 +79,7 @@ export class Member {
   }
   watch(game: Store | null): void {
     this.frames = game && new Outflow(game)
-    this.ran = this.behindNow = this.behindBefore = 0
+    this.ran = this.ranBefore = this.behindNow = this.behindBefore = 0
     this.isWaitedFor = false
   }
   tell(letter: DownLetter): void {
@@ -88,6 +91,8 @@ export class Member {
   }
   isBehind(frames: number, now: number): void {
     if (now - this.behindSince > 1500) {
+      this.rate = (this.ran - this.ranBefore) * 1000 / (now - this.behindSince)
+      this.ranBefore = this.ran
       this.behindBefore = this.behindNow
       this.behindNow = frames
       this.behindSince = now

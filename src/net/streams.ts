@@ -1,6 +1,6 @@
 // A stream of blocks over packets that may be lost, come twice or late. A block is its length and its bytes.
 
-import { Malformed, uint, Writer } from './bytes.ts'
+import { Malformed, withLength } from './bytes.ts'
 
 export interface Piece {
   /** The place of the first byte in the stream. */
@@ -14,6 +14,8 @@ export const HEAD = 48
 const WINDOW = 0x40000
 /** So much of what nobody has read yet is confirmed. Then the sender has to wait. */
 const UNREAD = 0x20000
+/** On a line that loses packets, so that a thin one is not flooded. */
+const LOSSY_WINDOW = 0x10000
 /** The largest block that surely comes through. */
 export const LARGEST_BLOCK = UNREAD
 
@@ -38,10 +40,7 @@ export class Store {
     }
   }
   block(bytes: Uint8Array): void {
-    const length = new Writer()
-    uint.write(length, bytes.length)
-    this.append(length.taken())
-    this.append(bytes)
+    this.append(withLength(bytes))
   }
   read(from: number, to: number): Uint8Array {
     const bytes = new Uint8Array(to - from)
@@ -81,6 +80,10 @@ export class Outflow {
   confirmed: number = 0
   /** Sent on this connection up to here. */
   private sent: number = 0
+  /** Sent up to here before the last round, and before the one before it; and the next byte of this round. */
+  private lastRound: number = 0
+  private roundBefore: number = 0
+  private again: number = 0
   private movedAt: number = 0
   private probe: { to: number; at: number } | null = null
   /** After so many milliseconds without a confirmation everything goes again. */
@@ -91,7 +94,7 @@ export class Outflow {
   }
   /** On a new connection. */
   restart(): void {
-    this.sent = this.confirmed
+    this.sent = this.lastRound = this.roundBefore = this.confirmed
     this.probe = null
   }
   get waiting(): number {
@@ -108,23 +111,32 @@ export class Outflow {
       this.probe = null
     }
   }
-  /** What goes into the next packet, or null. On a line that loses packets each packet repeats what is not confirmed, as far as it has room. */
+  /**
+   * What goes into the next packet, or null. It is asked again and again in one round, 30 times a second, until there is nothing more.
+   * On a line that loses packets each byte goes in three rounds, and as long as it is not confirmed whenever there is room. If all that does not help, everything goes again.
+   */
   next(now: number, room: number, isReliable: boolean, isFirst: boolean, end = this.store.length): Piece | null {
-    if (!isReliable && this.sent > this.confirmed && now - this.movedAt > this.patience) {
-      this.sent = this.confirmed
-      this.probe = null
+    if (!isReliable) {
+      if (this.sent > this.confirmed && now - this.movedAt > this.patience) {
+        this.sent = this.lastRound = this.roundBefore = this.confirmed
+        this.probe = null
+      }
+      if (isFirst) {
+        this.again = Math.max(this.confirmed, Math.min(this.roundBefore, end - room))
+        this.roundBefore = this.lastRound
+        this.lastRound = this.sent
+      }
     }
-    let from = this.sent
-    const to = Math.min(end, from + room, this.confirmed + WINDOW)
-    if (to > from) {
-      if (from === this.confirmed) this.movedAt = now
+    const from = isReliable ? this.sent : this.again
+    const to = Math.min(end, from + room, this.confirmed + (isReliable ? WINDOW : LOSSY_WINDOW))
+    if (to <= from) return null
+    if (this.sent <= this.confirmed) this.movedAt = now
+    if (to > this.sent) {
       this.probe ??= { to, at: now }
       this.sent = to
-      if (!isReliable) from = Math.max(this.confirmed, to - room)
-      return { at: from, bytes: this.store.read(from, to) }
     }
-    if (isReliable || !isFirst || this.confirmed >= end || end - this.confirmed > room) return null
-    return { at: this.confirmed, bytes: this.store.read(this.confirmed, end) }
+    this.again = to
+    return { at: from, bytes: this.store.read(from, to) }
   }
 }
 
@@ -146,13 +158,25 @@ export class Inflow {
   }
   add({ at, bytes }: Piece): void {
     if (at + bytes.length > this.confirmed + WINDOW) throw new Malformed('window')
-    if (at + bytes.length <= this.end) return
     if (at > this.end) {
       if (this.late.has(at) || this.lateBytes + bytes.length > WINDOW) return
       this.late.set(at, bytes)
       this.lateBytes += bytes.length
       return
     }
+    this.join(at, bytes)
+    for (let before = -1; before < this.end;) {
+      before = this.end
+      for (const [at, bytes] of this.late) {
+        if (at > this.end) continue
+        this.late.delete(at)
+        this.lateBytes -= bytes.length
+        this.join(at, bytes)
+      }
+    }
+  }
+  private join(at: number, bytes: Uint8Array): void {
+    if (at + bytes.length <= this.end) return
     const fresh = bytes.subarray(this.end - at)
     if (this.stop + fresh.length > this.bytes.length) {
       const unread = this.bytes.subarray(this.start, this.stop)
@@ -165,12 +189,6 @@ export class Inflow {
     this.bytes.set(fresh, this.stop)
     this.stop += fresh.length
     this.end += fresh.length
-    for (const [at, bytes] of this.late) {
-      if (at > this.end) continue
-      this.late.delete(at)
-      this.lateBytes -= bytes.length
-      return this.add({ at, bytes })
-    }
   }
   /** The next whole block, or null. The bytes are the caller's. */
   block(): Uint8Array | null {
