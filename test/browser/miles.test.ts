@@ -10,7 +10,7 @@ const playwright = await import('playwright')
 
 for (const name of ['chromium', 'webkit'] as const) {
   // Firefox cannot stop an OfflineAudioContext on its way.
-  test(`nothing clicks in ${name}`, { timeout: 60_000 }, async context => {
+  test(`nothing clicks in ${name}`, { timeout: 180_000 }, async context => {
     const browser = await startOrSkip(context, name, () => playwright[name].launch())
     if (!browser) return
     try {

@@ -22,6 +22,8 @@ pnpm start
 
 Then open http://localhost:8000/, choose the folder of Zero Hour (Generals may lie inside it or beside it) and press Play. Escape skips a film.
 
+To play a mod, put its `.big` files into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
+
 Saved games, recordings and options are kept by the browser, for this page. The start page lists them, copies them to your disk and takes them back, as it takes maps of your own. Nothing is sent anywhere.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out, at any path; it needs no program on the server. The page links to the source that it was built from, as the licence asks:

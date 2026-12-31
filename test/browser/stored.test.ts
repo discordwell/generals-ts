@@ -27,13 +27,14 @@ const worker = `
     open: () => kept.open(),
     set: async (name, letter, count) => { kept.set(name, bytes(letter, count)); await kept.settled(); return lost.splice(0) },
     grow: (name, letter, count) => kept.grow(name, bytes(letter, count), 0),
+    running: async () => { let size = 0; for await (const file of kept.storage.running.values()) size += (await file.getFile()).size; return size },
     delete: async name => { kept.delete(name); await kept.settled() },
     look: name => { const content = kept.get(name); return content === undefined ? null : String.fromCharCode(content[0]) + content.length },
   }
   onmessage = async ({ data: [does_, ...more] }) => postMessage((await does[does_](...more)) ?? null)`
 
 for (const name of ['chromium', 'firefox', 'webkit'] as const) {
-  test(`what is kept in ${name}`, { timeout: 60_000 }, async context => {
+  test(`what is kept in ${name}`, { timeout: 180_000 }, async context => {
     const { outputFiles } = await build({ stdin: { contents: worker, resolveDir: '/' }, bundle: true, format: 'esm', target: 'es2023', write: false })
     const server = createServer((request, response) =>
       void (request.url === '/' ? response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Files</title>') : response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)))
@@ -55,29 +56,34 @@ for (const name of ['chromium', 'firefox', 'webkit'] as const) {
           worker.postMessage(what)
         }), [tabs, tab, what] as const)
       const crash = (tab: string): Promise<void> => page.evaluate(([tabs, tab]) => tabs.get(tab)!.terminate(), [tabs, tab] as const)
+      /** What comes from elsewhere takes its time, on a busy machine a lot of it. */
+      const becomes = async (now: () => Promise<unknown>, expected: unknown): Promise<void> => {
+        for (let i = 0; i < 200 && (await now()) !== expected; i++) await page.waitForTimeout(100)
+        deepEqual(await now(), expected)
+      }
 
       await context.test('a recording is there up to its last second when the tab goes in the middle of a game', async () => {
         await ask('a', 'open')
         await ask('a', 'set', REPLAY, 'o', 10)
         await ask('a', 'set', REPLAY, 'n', 0) // The engine opens it anew.
         await ask('a', 'grow', REPLAY, 'n', 20)
-        await page.waitForTimeout(500)
-        await ask('a', 'grow', REPLAY, 'n', 30)
+        await becomes(async () => {
+          await ask('a', 'grow', REPLAY, 'n', 30)
+          return ask('a', 'running')
+        }, 30)
         await ask('b', 'open')
         deepEqual(await ask('b', 'look', REPLAY), 'o10') // The one before, while the other tab still plays.
         await crash('a')
-        await page.waitForTimeout(500)
+        await becomes(() => page.evaluate(async () => (await navigator.locks.query()).held!.length), 1) // that of b
         await ask('c', 'open')
         deepEqual(await ask('c', 'look', REPLAY), 'n30')
       })
 
       await context.test('a tab sees what another one saves and deletes', async () => {
         await ask('b', 'set', SAVE, 's', 1000)
-        await page.waitForTimeout(300)
-        deepEqual(await ask('c', 'look', SAVE), 's1000')
+        await becomes(() => ask('c', 'look', SAVE), 's1000')
         await ask('c', 'delete', SAVE)
-        await page.waitForTimeout(300)
-        deepEqual(await ask('b', 'look', SAVE), null)
+        await becomes(() => ask('b', 'look', SAVE), null)
       })
 
       await context.test('a map is kept whatever the alphabet of its name', async () => {

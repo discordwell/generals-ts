@@ -42,6 +42,12 @@ test('mouse and keyboard of the page', async context => {
     await page.addScriptTag({ content: outputFiles[0]!.text })
     const keys = (): Promise<string[]> => page.evaluate('keys()')
     const wheel = (): Promise<number> => page.evaluate('wheel()')
+    /** Turns the wheel, and waits until the page has heard it. */
+    const turn = async (): Promise<void> => {
+      const heard = await page.evaluateHandle(() => ({ it: new Promise<void>(resolve => addEventListener('wheel', () => void setTimeout(resolve), { once: true, capture: true })) }))
+      await page.mouse.wheel(-120, 0)
+      await heard.evaluate(({ it }) => it)
+    }
 
     await context.test('a key that the engine has not fetched when the window loses the keys does not stay down', async () => {
       await page.keyboard.down('Alt')
@@ -54,12 +60,10 @@ test('mouse and keyboard of the page', async context => {
 
     await context.test('the wheel zooms with shift held too, where the browser calls it a sideways one', async () => {
       await page.mouse.move(100, 100)
-      await page.mouse.wheel(-120, 0)
-      await page.waitForTimeout(300)
+      await turn()
       deepEqual(await wheel(), 0)
       await page.keyboard.down('Shift')
-      await page.mouse.wheel(-120, 0)
-      await page.waitForTimeout(300)
+      await turn()
       deepEqual(await wheel(), 1)
     })
   } finally {
