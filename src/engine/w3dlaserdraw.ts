@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: W3DLaserDraw.h and W3DLaserDraw.cpp.
 
 import {
-  Coord3D, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass, StaticNameKey, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, gm_cos, ref,
+  Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
+  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass, StaticNameKey, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -250,7 +250,7 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
           vector.sub(segmentStart)
           let dist = vector.length()
           let scaledRadians = fround(fround(fround(dist / halfLength) * PI) * 0.5)
-          let height = fround(gm_cos(scaledRadians))
+          let height = Cos(scaledRadians)
           height = fround(height * data.m_arcHeight)
           segmentStart.z = fround(segmentStart.z + height)
 
@@ -259,13 +259,16 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
           vector.sub(segmentEnd)
           dist = vector.length()
           scaledRadians = fround(fround(fround(dist / halfLength) * PI) * 0.5)
-          height = fround(gm_cos(scaledRadians))
+          height = Cos(scaledRadians)
           height = fround(height * data.m_arcHeight)
           segmentEnd.z = fround(segmentEnd.z + height)
 
           // This makes the laser skim the ground rather than penetrate it!
-          laserPoints[0].Set(segmentStart.x, segmentStart.y, Math.max(segmentStart.z, fround(2 + G.TheTerrainLogic!.getGroundHeight(segmentStart.x, segmentStart.y))))
-          laserPoints[1].Set(segmentEnd.x, segmentEnd.y, Math.max(segmentEnd.z, fround(2 + G.TheTerrainLogic!.getGroundHeight(segmentEnd.x, segmentEnd.y))))
+          // A line without length has no height (0 / 0), and MAX then takes the ground. Math.max would not.
+          const startGround = fround(2 + G.TheTerrainLogic!.getGroundHeight(segmentStart.x, segmentStart.y))
+          const endGround = fround(2 + G.TheTerrainLogic!.getGroundHeight(segmentEnd.x, segmentEnd.y))
+          laserPoints[0].Set(segmentStart.x, segmentStart.y, segmentStart.z > startGround ? segmentStart.z : startGround)
+          laserPoints[1].Set(segmentEnd.x, segmentEnd.y, segmentEnd.z > endGround ? segmentEnd.z : endGround)
         } else {
           // No arc -- way simpler!
           const start = update.getStartPos()

@@ -19,12 +19,9 @@
 // Translated to TypeScript and changed: W3DModuleFactory.h and W3DModuleFactory.cpp.
 
 import {
-  ModuleFactory, ModuleType, W3DDependencyModelDraw, W3DLaserDraw, W3DModelDraw, W3DOverlordAircraftDraw, W3DOverlordTankDraw, W3DOverlordTruckDraw, W3DPoliceCarDraw, W3DProjectileStreamDraw,
-  W3DPropDraw, W3DScienceModelDraw, W3DSupplyDraw, W3DTankDraw, W3DTankTruckDraw, W3DTreeDraw, W3DTruckDraw,
+  ModuleFactory, W3DDebrisDraw, W3DDefaultDraw, W3DDependencyModelDraw, W3DLaserDraw, W3DModelDraw, W3DOverlordAircraftDraw, W3DOverlordTankDraw, W3DOverlordTruckDraw, W3DPoliceCarDraw,
+  W3DProjectileStreamDraw, W3DPropDraw, W3DRopeDraw, W3DScienceModelDraw, W3DSupplyDraw, W3DTankDraw, W3DTankTruckDraw, W3DTracerDraw, W3DTreeDraw, W3DTruckDraw,
 } from './all.ts'
-
-/** A module that nobody has translated yet. Its name gets its number all the same, since later names go by it. Then an INI that asks for the module finds none. */
-const notTranslated = (name: string): unknown => ModuleFactory.makeDecoratedNameKey(name, ModuleType.MODULETYPE_DRAW)
 
 /** The module factory with the modules that draw. */
 export class W3DModuleFactory extends ModuleFactory {
@@ -33,8 +30,8 @@ export class W3DModuleFactory extends ModuleFactory {
     super.init()
 
     // add the specific module templates we need for the draw methods
-    notTranslated('W3DDefaultDraw')
-    notTranslated('W3DDebrisDraw')
+    this.addModule({ W3DDefaultDraw })
+    this.addModule({ W3DDebrisDraw })
     this.addModule({ W3DModelDraw })
     this.addModule({ W3DLaserDraw })
     this.addModule({ W3DOverlordTankDraw })
@@ -42,13 +39,13 @@ export class W3DModuleFactory extends ModuleFactory {
     this.addModule({ W3DOverlordAircraftDraw })
     this.addModule({ W3DProjectileStreamDraw })
     this.addModule({ W3DPoliceCarDraw })
-    notTranslated('W3DRopeDraw')
+    this.addModule({ W3DRopeDraw })
     this.addModule({ W3DScienceModelDraw })
     this.addModule({ W3DSupplyDraw })
     this.addModule({ W3DDependencyModelDraw })
     this.addModule({ W3DTankDraw })
     this.addModule({ W3DTruckDraw })
-    notTranslated('W3DTracerDraw')
+    this.addModule({ W3DTracerDraw })
     this.addModule({ W3DTankTruckDraw })
     this.addModule({ W3DTreeDraw })
     this.addModule({ W3DPropDraw })
