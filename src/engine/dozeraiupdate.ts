@@ -21,7 +21,7 @@
 // The reference also remembers the task that a disabled dozer had, and resumes it when RETAIL_COMPATIBLE_CRC is 0. That is not here.
 
 import {
-  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType,
+  AbleToAttackType, type AICommandParms, AICommandType, AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, blank, BridgeBehavior, BridgeTowerBehavior, BridgeTowerType,
   BuildAssistant_LocalLegalToBuildOptions, CanMakeType, CommandSourceType, CONSTRUCTION_COMPLETE, Coord2D, Coord3D, DisabledType, DistanceCalculationType, DozerBuildSubTask,
   DozerDockPoint, DozerTask, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, type FieldParse, FindPositionOptions, format, G, INI, INVALID_STATE_ID, KINDOFMASK_NONE,
   KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData,
@@ -534,7 +534,7 @@ function findObjectToRepair(dozer: Object | null): Object | null {
   const filter1 = new PartitionFilterSamePlayer(dozer.getControllingPlayer())
   const filter2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
   const filterMapStatus = new PartitionFilterSameMapStatus(dozer)
-  const filters = [filter1, filter2, filterMapStatus, null]
+  const filters = [filter1, filter2, filterMapStatus]
   const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
     dozer.getPosition(), dozerAI.getBoredRange(), DistanceCalculationType.FROM_CENTER_2D, filters)!
 
@@ -574,7 +574,7 @@ function findMine(dozer: Object | null): Object | null {
   const filterTeam = new PartitionFilterRelationship(dozer, ALLOW_ENEMIES | ALLOW_NEUTRAL)
   const filterAttack = new PartitionFilterPossibleToAttack(AbleToAttackType.ATTACK_NEW_TARGET, dozer, CommandSourceType.CMD_FROM_DOZER)
   const filterMapStatus = new PartitionFilterSameMapStatus(dozer)
-  const filters = [filterTeam, filterAttack, filterMapStatus, null]
+  const filters = [filterTeam, filterAttack, filterMapStatus]
   return G.ThePartitionManager!.getClosestObject(dozer, dozerAI.getBoredRange(), DistanceCalculationType.FROM_CENTER_2D, filters)
 }
 
@@ -784,13 +784,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
   constructor(owner: Object | null) {
     super(owner, 'DozerPrimaryStateMachine')
 
-    const idleConditions = [
-      new StateConditionInfo(DozerPrimaryStateMachine.isBuildMostImportant, DOZER_PRIMARY_BUILD, null),
-      new StateConditionInfo(DozerPrimaryStateMachine.isRepairMostImportant, DOZER_PRIMARY_REPAIR, null),
-      new StateConditionInfo(DozerPrimaryStateMachine.isFortifyMostImportant, DOZER_PRIMARY_FORTIFY, null),
-      new StateConditionInfo(null, 0, null), // keep last
-    ]
-
     // order matters: first state is the default state.
     this.defineState(DOZER_PRIMARY_IDLE, new DozerPrimaryIdleState(this), INVALID_STATE_ID, INVALID_STATE_ID, idleConditions)
     this.defineState(DOZER_PRIMARY_BUILD, new DozerActionState(this, DozerTask.DOZER_TASK_BUILD), DOZER_PRIMARY_IDLE, DOZER_PRIMARY_IDLE)
@@ -813,8 +806,8 @@ export class DozerPrimaryStateMachine extends StateMachine {
 
   override loadPostProcess(): void { super.loadPostProcess() }
 
-  static isBuildMostImportant(thisState: State, userData: unknown): boolean {
-    const dozer = thisState.getMachineOwner()!
+  static isBuildMostImportant(thisState: State | null, userData: unknown): boolean {
+    const dozer = thisState!.getMachineOwner()!
     const ai = dozer.getAIUpdateInterface()
     if (!ai) return false
     const dozerAI = ai.getDozerAIInterface()
@@ -827,8 +820,8 @@ export class DozerPrimaryStateMachine extends StateMachine {
     return task === DozerTask.DOZER_TASK_BUILD
   }
 
-  static isRepairMostImportant(thisState: State, userData: unknown): boolean {
-    const dozer = thisState.getMachineOwner()!
+  static isRepairMostImportant(thisState: State | null, userData: unknown): boolean {
+    const dozer = thisState!.getMachineOwner()!
     const ai = dozer.getAIUpdateInterface()
     if (!ai) return false
     const dozerAI = ai.getDozerAIInterface()
@@ -841,8 +834,8 @@ export class DozerPrimaryStateMachine extends StateMachine {
     return task === DozerTask.DOZER_TASK_REPAIR
   }
 
-  static isFortifyMostImportant(thisState: State, userData: unknown): boolean {
-    const dozer = thisState.getMachineOwner()!
+  static isFortifyMostImportant(thisState: State | null, userData: unknown): boolean {
+    const dozer = thisState!.getMachineOwner()!
     const ai = dozer.getAIUpdateInterface()
     if (!ai) return false
     const dozerAI = ai.getDozerAIInterface()
@@ -855,6 +848,12 @@ export class DozerPrimaryStateMachine extends StateMachine {
     return task === DozerTask.DOZER_TASK_FORTIFY
   }
 }
+
+const idleConditions = blank(() => [
+  new StateConditionInfo(DozerPrimaryStateMachine.isBuildMostImportant, DOZER_PRIMARY_BUILD, null),
+  new StateConditionInfo(DozerPrimaryStateMachine.isRepairMostImportant, DOZER_PRIMARY_REPAIR, null),
+  new StateConditionInfo(DozerPrimaryStateMachine.isFortifyMostImportant, DOZER_PRIMARY_FORTIFY, null),
+])
 
 /**
  * This is no longer a leaf behavior.  Someone else needs to combine this
@@ -1144,7 +1143,7 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     // what will our initial status bits be, it is important to do this early
     // before the hooks add/subtract power from a player are executed
     //
-    const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION).clone()
+    const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     if (isRebuild) statusBits.set(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)
 
     // create an object at the destination location

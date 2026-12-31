@@ -108,7 +108,7 @@ export class StateMachine extends Snapshot {
   override crc(xfer: Xfer | null): void { return untranslated('StateMachine::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('StateMachine::xfer') }
   override loadPostProcess(): void { return untranslated('StateMachine::loadPostProcess') }
-  defineState(id: number, state: State | null, successID: number, failureID: number, conditions?: StateConditionInfo | null): void { return untranslated('StateMachine::defineState') }
+  defineState(id: number, state: State | null, successID: number, failureID: number, conditions?: StateConditionInfo[] | null): void { return untranslated('StateMachine::defineState') }
   internalGetState(id: number): State | null { return untranslated('StateMachine::internalGetState') }
   internalClear(): void { return untranslated('StateMachine::internalClear') }
   internalSetGoalObject(obj: Object | null): void { return untranslated('StateMachine::internalSetGoalObject') }
