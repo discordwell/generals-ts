@@ -230,7 +230,12 @@ export class WeaponSet extends Snapshot {
     xfer.xferUser_Ref(refTo(this, 'm_curWeaponLockedStatus'), XferType.Enum)
     xfer.xferUnsignedInt(refTo(this, 'm_filledWeaponSlotMask'))
     xfer.xferInt(refTo(this, 'm_totalAntiMask'))
-    if (RTS.GENERALS) xfer.xferUnsignedInt(ref(this.m_totalDamageTypeMask.m_bits[0] >>> 0))
+    if (RTS.GENERALS) {
+      const mask = ref(this.m_totalDamageTypeMask.m_bits[0] >>> 0)
+      xfer.xferUnsignedInt(mask)
+      this.m_totalDamageTypeMask.clear()
+      for (let i = 0; i < 32; ++i) if (mask.value & (1 << i)) this.m_totalDamageTypeMask.set(i)
+    }
     // Twice in the C++ too, so m_hasPitchLimit is not saved.
     xfer.xferBool(refTo(this, 'm_hasDamageWeapon'))
     xfer.xferBool(refTo(this, 'm_hasDamageWeapon'))
