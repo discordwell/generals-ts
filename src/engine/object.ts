@@ -1464,7 +1464,6 @@ export class Object extends Thing implements Snapshot {
   setWeaponSetFlag(wst: WeaponSetType): void {
     this.m_curWeaponSetFlags.set(wst)
     this.m_weaponSet.updateWeaponSet(this)
-    // MODELCONDITION_INVALID goes through as well, for three of them.
     if (this.m_drawable) this.m_drawable.setModelConditionState(TheWeaponSetTypeToModelConditionTypeMap[wst]!)
   }
   clearWeaponSetFlag(wst: WeaponSetType): void {
@@ -1908,7 +1907,7 @@ export class Object extends Thing implements Snapshot {
     const now = G.TheGameLogic!.getFrame()
     if (this.m_enteredOrExitedFrame !== 0 && this.m_enteredOrExitedFrame !== now) this.updateTriggerAreaFlags()
 
-    // Check for exited.
+    // Check for exited. m_iPos is still the old position, so leaving is noticed one step late.
     for (let i = 0; i < this.m_numTriggerAreasActive; i++) {
       const info = this.m_triggerInfo[i]!
       if (!info.pTrigger!.pointInTrigger(this.m_iPos)) {
