@@ -381,7 +381,7 @@ export class CSimplePlayer implements IWMReaderCallback {
 
         hr = MakeEscapedURL(this.m_pszUrl, pwszEscapedURL)
 
-        if (SUCCEEDED(hr)) hr = LaunchURL(`${pValue}&filename=${pwszEscapedURL.value}&embedded=false`)
+        if (SUCCEEDED(hr)) LaunchURL(`${pValue}&filename=${pwszEscapedURL.value}&embedded=false`)
         break
       }
 
