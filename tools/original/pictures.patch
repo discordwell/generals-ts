@@ -397,10 +397,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..3890a5a27
+index 000000000..c2efcb333
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,325 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -417,7 +417,7 @@ index 000000000..3890a5a27
 +//   skirmish SEED OPTIONS                      starts a skirmish with the options of a recording's head ("M=..;S=..;")
 +//   mission SEED MAP                           starts a map as a mission, by the name of its folder
 +//   reveal                                     shows the whole map to the player at this computer
-+//   objects                                    writes the place of every object into objects.txt
++//   objects                                    writes the frame and the place of every object into objects.txt
 +// When the last order is carried out the program ends. Nothing is drawn while the next order is due in more than 30 frames of the game that runs.
 +#include "Common/FramePacer.h"
 +#include "Common/RandomValue.h"
@@ -619,14 +619,15 @@ index 000000000..3890a5a27
 +
 +void writeObjects()
 +{
-+	FILE *out = fopen( ( std::string( pictureOut() ) + "/objects.txt" ).c_str(), "w" );
++	static FILE *out = fopen( ( std::string( pictureOut() ) + "/objects.txt" ).c_str(), "w" );
++	fprintf( out, "frame %u\n", TheGameLogic->getFrame() );
 +	for( Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject() )
 +	{
 +		const Coord3D *pos = obj->getPosition();
 +		fprintf( out, "%d %s %.0f %.0f %.0f player %d\n", static_cast<int>( obj->getID() ), obj->getTemplate()->getName().str(), pos->x, pos->y, pos->z,
 +			obj->getControllingPlayer() ? obj->getControllingPlayer()->getPlayerIndex() : -1 );
 +	}
-+	fclose( out );
++	fflush( out );
 +}
 +
 +void carryOut( const PictureOrder &order )
