@@ -180,11 +180,11 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
     }
   }
 
-  override crc(xfer: Xfer | null): void {
+  override crc(xfer: Xfer): void {
     super.crc(xfer)
   }
 
-  override xfer(xfer: Xfer | null): void {
+  override xfer(xfer: Xfer): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
 
