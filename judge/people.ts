@@ -552,7 +552,7 @@ export function worldNow(): World {
 export function nonsense(player: Player, dice: Dice, world: World): GameMessage {
   const types = Object.values(T).filter(type => patternOf(type))
   const type = dice.one(types), { lo, hi } = world.extent
-  const pattern = patternOf(type)!.source.slice(1, -1).replace(/(.)([?*])/g, (_, kind: string, how: string) => kind.repeat(dice.below(how === '?' ? 2 : 6)))
+  const pattern = patternOf(type)!.source.slice(1, -1).replace(/{.*}/, '*').replace(/(.)([?*])/g, (_, kind: string, how: string) => kind.repeat(dice.below(how === '?' ? 2 : 6)))
   const place = (): Coord3D => {
     const far = dice.chance(0.2) ? 90000 : dice.chance(0.3) ? 1500 : 0
     return new Coord3D(dice.between(lo.x - far, hi.x + far), dice.between(lo.y - far, hi.y + far), dice.chance(0.5) ? 0 : dice.between(-far, far + 100))

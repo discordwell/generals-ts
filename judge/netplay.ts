@@ -11,8 +11,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, GameMessage_Type, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
-  type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, RandomValue, setStringInRegistry, SkirmishGameInfo, startNetworkGame, StaticGameLODLevel, Version,
+  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CRC_RECALC, G, GameLogicRandomValue, GameMessage_Type, HeadlessGameEngine,
+  mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
+  StaticGameLODLevel, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
@@ -260,7 +261,6 @@ class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
 class Hands {
   private readonly dice = new Dice(seed + 5)
   private readonly rounds: number
-  private readonly unread = new XferNetwork(() => {}, undefined)
   private commands: CommandTranslator | null = null
   constructor(rounds: number) { this.rounds = rounds }
 
@@ -270,9 +270,14 @@ class Hands {
     updateView()
     G.TheParticleSystemManager!.update()
     if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 2) return
-    if (dice.chance(0.1)) this.unread.frame() // To write the state down must not change it.
+    // A fault file asks for it at any time. To write the whole state down as a saved game does would not do: that gives a unit without a state one, in the original too, and nobody can save here.
+    if (dice.chance(0.1)) G.TheGameLogic!.getCRC(CRC_RECALC)
     if (dice.chance(0.1)) {
-      GameLogicRandomValue(0, 1) // As a client that has a fault.
+      // As a client that has a fault. The dump does not count it.
+      const log = RandomValue.TheJudgeDrawLog
+      RandomValue.TheJudgeDrawLog = null
+      GameLogicRandomValue(0, 1)
+      RandomValue.TheJudgeDrawLog = log
       RandomValue.TheJudgeLogicDraws--
     }
     const { all, extent } = worldNow(), own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
