@@ -16,18 +16,21 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/LocalFileSystem.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: LocalFileSystem.h, LocalFileSystem.cpp.
 
-import { File, FileInfo, SubsystemInterface, untranslated } from './all.ts'
+import { type File, type FileInfo, SubsystemInterface } from './all.ts'
 
-export class LocalFileSystem extends SubsystemInterface {
-  override destroy(): void { return untranslated('LocalFileSystem::~LocalFileSystem') }
-  override init(): void { return untranslated('LocalFileSystem::init = 0') }
-  override reset(): void { return untranslated('LocalFileSystem::reset = 0') }
-  override update(): void { return untranslated('LocalFileSystem::update = 0') }
-  openFile(filename: string | null, access?: number): File | null { return untranslated('LocalFileSystem::openFile = 0') }
-  doesFileExist(filename: string | null): boolean { return untranslated('LocalFileSystem::doesFileExist = 0') }
-  getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('LocalFileSystem::getFileListInDirectory = 0') }
-  getFileInfo(filename: string, fileInfo: FileInfo | null): boolean { return untranslated('LocalFileSystem::getFileInfo = 0') }
-  createDirectory(directory: string): boolean { return untranslated('LocalFileSystem::createDirectory = 0') }
+export abstract class LocalFileSystem extends SubsystemInterface {
+  override init(): void {}
+  override reset(): void {}
+  override update(): void {}
+
+  abstract openFile(filename: string | null, access?: number): File | null
+  abstract doesFileExist(filename: string | null): boolean
+  /** search the given directory for files matching the searchName (egs. *.ini, *.rep). Possibly search subdirectories. */
+  abstract getFileListInDirectory(currentDirectory: string, originalDirectory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void
+  /** see filesystem.ts */
+  abstract getFileInfo(filename: string, fileInfo: FileInfo | null): boolean
+  /** see filesystem.ts */
+  abstract createDirectory(directory: string): boolean
 }

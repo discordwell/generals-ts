@@ -16,20 +16,35 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ObjectStatusTypes.h, ObjectStatusTypes.cpp. Its names stand in bitflags.ts, OBJECT_STATUS_MASK_NONE in masks.ts.
 
-import { ObjectStatusMaskType, ObjectStatusTypes, untranslated } from './all.ts'
+import type { ObjectStatusMaskType, ObjectStatusTypes } from './all.ts'
 
-export function TEST_OBJECT_STATUS_MASK(m: ObjectStatusMaskType, t: ObjectStatusTypes): boolean { return untranslated('TEST_OBJECT_STATUS_MASK') }
+export function TEST_OBJECT_STATUS_MASK(m: ObjectStatusMaskType, t: ObjectStatusTypes): boolean {
+  return m.test(t)
+}
 
-export function TEST_OBJECT_STATUS_MASK_ANY(m: ObjectStatusMaskType, mask: ObjectStatusMaskType): boolean { return untranslated('TEST_OBJECT_STATUS_MASK_ANY') }
+export function TEST_OBJECT_STATUS_MASK_ANY(m: ObjectStatusMaskType, mask: ObjectStatusMaskType): boolean {
+  return m.anyIntersectionWith(mask)
+}
 
-export function TEST_OBJECT_STATUS_MASK_MULTI(m: ObjectStatusMaskType, mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType): boolean { return untranslated('TEST_OBJECT_STATUS_MASK_MULTI') }
+export function TEST_OBJECT_STATUS_MASK_MULTI(m: ObjectStatusMaskType, mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType): boolean {
+  return m.testSetAndClear(mustBeSet, mustBeClear)
+}
 
-export function OBJECT_STATUS_MASK_ANY_SET(m: ObjectStatusMaskType): boolean { return untranslated('OBJECT_STATUS_MASK_ANY_SET') }
+export function OBJECT_STATUS_MASK_ANY_SET(m: ObjectStatusMaskType): boolean {
+  return m.any()
+}
 
-export function CLEAR_OBJECT_STATUS_MASK(m: ObjectStatusMaskType): void { return untranslated('CLEAR_OBJECT_STATUS_MASK') }
+export function CLEAR_OBJECT_STATUS_MASK(m: ObjectStatusMaskType): void {
+  m.clear()
+}
 
-export function SET_ALL_OBJECT_STATUS_MASK_BITS(m: ObjectStatusMaskType): void { return untranslated('SET_ALL_OBJECT_STATUS_MASK_BITS') }
+export function SET_ALL_OBJECT_STATUS_MASK_BITS(m: ObjectStatusMaskType): void {
+  m.clear()
+  m.flip()
+}
 
-export function FLIP_OBJECT_STATUS_MASK(m: ObjectStatusMaskType): void { return untranslated('FLIP_OBJECT_STATUS_MASK') }
+export function FLIP_OBJECT_STATUS_MASK(m: ObjectStatusMaskType): void {
+  m.flip()
+}
