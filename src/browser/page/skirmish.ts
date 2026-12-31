@@ -1,6 +1,6 @@
 // A skirmish without the menu, for tests: what SkirmishGameOptionsMenu.cpp does when it opens and in reallyDoStart().
 
-import { G, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, InitGameLogicRandom, MAX_SLOTS, ParseAsciiStringToGameInfo, RTS, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { G, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, InitGameLogicRandom, MAX_SLOTS, ParseAsciiStringToGameInfo, RTS, RULES_ORIGINAL, SkirmishGameInfo, toLower } from '../../engine/all.ts'
 
 export interface Skirmish {
   /** The name of its folder. */
@@ -14,9 +14,11 @@ export interface Skirmish {
   cash: number
   /** Logic frames a second. */
   speed: number
+  /** RULES_... of src/engine/large.ts. The original's if nothing is said. */
+  rules?: number
 }
 
-export function startSkirmish({ map, seed, slots, cash, speed }: Skirmish): void {
+export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORIGINAL }: Skirmish): void {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -31,6 +33,7 @@ export function startSkirmish({ map, seed, slots, cash, speed }: Skirmish): void
   // Generals knows neither a limit of superweapons nor another cash than that of its rules.
   const options = `${RTS.GENERALS ? '' : 'US=1;'}M=07maps/${map};MC=${(mmd.m_CRC >>> 0).toString(16)};MS=${mmd.m_filesize};SD=${seed};C=100;${RTS.GENERALS ? '' : `SR=0;SC=${cash};O=N;`}S=${slots}${closed}:;`
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)
+  game.setRules(rules)
 
   G.TheWritableGlobalData!.m_mapName = game.getMap()
   game.startGame(0)

@@ -3,6 +3,7 @@
  *
  *   replay FILE.rep                      plays the recording
  *   skirmish SETTINGS                    a skirmish with the settings as they stand in the head of a recording: US=1;M=07maps/...;S=...
+ *                                        R1: behind the eighth slot is a large battle (src/engine/large.ts)
  *   mission CAMPAIGN MISSION LEVEL RANK  a mission of a campaign or of the Generals Challenge, by the names in Campaign.ini. LEVEL is 0, 1 or 2
  *   map LEVEL PATH                       a map for one player that belongs to no campaign, by its path among the game's files
  *   load FILE.sav                        a saved game

@@ -28,8 +28,7 @@ import {
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
-  parseCommandLine, toLower,
-} from './all.ts'
+  parseCommandLine, toLower, Large } from './all.ts'
 
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
@@ -255,6 +254,7 @@ export abstract class GameEngine extends SubsystemInterface {
     background.getFirstWindow()!.winClearStatus(WIN_STATUS_IMAGE)
 
     resetSubsystems()
+    Large.on = false
 
     background.destroyWindows()
     background.destroy()

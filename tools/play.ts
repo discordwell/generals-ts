@@ -6,6 +6,7 @@
 //   --generals        plays Generals, the first game
 //   --map NAME        the folder of a map. Without it the game begins with its menu
 //   --seed 1 --cash 10000 --speed 30
+//   --large           by the rules for large battles
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
 //   --size 1024x768   of the picture
 //   --ratio 2         points of the screen in one pixel of the page, as on a screen with small ones. The picture has the points of --size
@@ -38,6 +39,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit, type CDPSession, type Page, type Worker } from 'playwright'
+import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
@@ -354,6 +356,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
+      large: { type: 'boolean', default: false },
       fast: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
       pictures: { type: 'string', default: '30' },
@@ -365,7 +368,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [games, ...steps] = positionals
   if (!games) throw new Error('usage: node tools/play.ts FOLDER [options] [step ...], see the head of this file')
   const [width, height] = values.size.split('x').map(Number)
-  const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed) }
+  const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed), rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL }
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
