@@ -5,6 +5,7 @@
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
 //   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
+//   --foes 3          so many computers, on the first map with room for them
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
@@ -30,7 +31,7 @@ declare const eyes: Eyes
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' },
+    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
     seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
@@ -232,13 +233,15 @@ class Robot {
       await this.press('MainMenu.wnd:ButtonSkirmish', 60)
     }
     const chosen: string[] = []
-    if (map >= 0) {
+    const foes = Number(options.foes)
+    if (map >= 0 || foes > 1) {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
+      if (map < 0) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => text.includes(`(${foes + 1})`))
       chosen.push(await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false))
       await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
     }
     chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
-    if (Number(options.foe) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1', Number(options.foe)))
+    for (let i = 1; i <= foes; i++) if (Number(options.foe) >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, Number(options.foe) >= 0 ? Number(options.foe) : 2))
     if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
     this.say(`chosen: ${chosen.join(', ')}`)
     await this.shot('menu')
@@ -1272,6 +1275,30 @@ class Robot {
     }
   }
 
+  /** Leaves the game through its menu for the start page, and begins it again there. */
+  async quit(): Promise<void> {
+    const { page } = this.game
+    for (const back of ['SkirmishGameOptionsMenu.wnd:ButtonBack', 'MainMenu.wnd:ButtonSingleBack']) if (await this.shows(back)) await this.press(back, 20)
+    await this.find('MainMenu.wnd:ButtonExit').then(({ x, y }) => this.click(x, y))
+    const yes = await this.find('QuitMessageBox.wnd:ButtonYes')
+    await this.move(yes.x, yes.y)
+    const begun = page.waitForEvent('worker') // The page has the next one ready as soon as this one ends.
+    await page.mouse.down()
+    await page.mouse.up()
+    await this.ask(() => eyes.wait(20), null).catch(() => {}) // The worker goes in the middle of it.
+    await page.locator('#start').waitFor({ timeout: 15000 })
+    this.say(`the start page says: ${await page.locator('#note').textContent()}`)
+    await page.locator('#play').click()
+    const worker = await begun
+    const menu = async (): Promise<boolean> => (await worker.evaluate('typeof Engine !== "undefined" && Engine.G.TheShell?.top() != null')) as boolean
+    for (let tries = 0; !(await menu()); tries++) {
+      if (tries > 60) return this.fault('a second start from the start page does not reach the menu')
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      if (tries % 3 === 2) await page.keyboard.press('Escape', { delay: 60 })
+    }
+    this.say('begun again from the start page')
+  }
+
   report(): void {
     console.log(`did: ${[...this.did].sort(([a], [b]) => a.localeCompare(b)).map(([what, count]) => `${count} ${what}`).join(', ')}`)
     console.log(`${this.faults.size} kinds of faults`)
@@ -1313,6 +1340,7 @@ try {
     console.log(await game.times())
   }
   console.log(results.join('; '))
+  if (options['by-hand']) await robot.quit()
 } catch (error) {
   hasFailed = !(error instanceof OutOfTime)
   console.log(hasFailed ? error : 'The time is up.')
