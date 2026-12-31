@@ -62,7 +62,7 @@ class CollideInfo {
 }
 
 // The local variables of the functions below, so that no garbage arises. None of them is entered again before it is done.
-const scratchInfo = (): CollideInfo => new CollideInfo(new Coord3D(), blank(() => new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0)), 0)
+const scratchInfo = (): CollideInfo => new CollideInfo(new Coord3D(), null as unknown as GeometryInfo, 0)
 const thisInfo = scratchInfo()
 const thatInfo = scratchInfo()
 const amodInfo = scratchInfo()
@@ -87,7 +87,7 @@ const shortMemory = new Int16Array(1)
 
 function copyOf(a: CollideInfo, copy: CollideInfo): CollideInfo {
   copy.position.set(a.position)
-  copy.geom.assign(a.geom)
+  copy.geom = copy.geom ? copy.geom.assign(a.geom) : a.geom.clone()
   copy.angle = a.angle
   return copy
 }
