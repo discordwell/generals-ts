@@ -80,7 +80,7 @@ addEventListener('dragleave', () => area.classList.remove('over'))
 addEventListener('drop', event => {
   event.preventDefault()
   area.classList.remove('over')
-  if (element('start').hidden) return // A game runs.
+  if (element('start').hidden || !canDraw) return // A game runs, or none can.
   void finder.drop([...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file'))
 })
 

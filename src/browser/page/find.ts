@@ -2,6 +2,7 @@
 
 import { button, type Say } from './fault.ts'
 import { addGames, findGames, type Game, type GameFile, GAMES, type Games, missingArchives, missingLine, NAMES, playable, replaceGames } from './folders.ts'
+import { ofBrowser } from './kept.ts'
 import { folderOf, type Home, remember, remembered } from './remember.ts'
 import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
 import type { FromSearch } from './searchworker.ts'
@@ -33,19 +34,7 @@ const choiceOf = (chosen: FileSystemDirectoryHandle): Choice => ({ home: { chose
 const NOTHING = 'No game in that folder.'
 /** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
 const REFUSED = 'generals-ts refused'
-const keepRefusal = (is: boolean): void => {
-  try {
-    if (is) localStorage.setItem(REFUSED, 'true')
-    else localStorage.removeItem(REFUSED)
-  } catch {} // A browser that keeps nothing.
-}
-const wasRefused = (): boolean => {
-  try {
-    return localStorage.getItem(REFUSED) !== null
-  } catch {
-    return false
-  }
-}
+const keepRefusal = (is: boolean): void => ofBrowser.set(REFUSED, is ? 'true' : null)
 
 export class Finder {
   /** What has been found so far. The two may come one after the other. */
@@ -61,7 +50,7 @@ export class Finder {
   private last: { homes: Home[]; offers: Game[]; reading: Promise<void> | null } | null = null
   private looking: AbortController | null = null
   /** Whether the browser may have refused a folder: choose(). */
-  private isRefused = wasRefused()
+  private isRefused = ofBrowser.get(REFUSED) !== null
   private readonly input: HTMLInputElement
   private readonly say: Say
   /** Takes in the player's own files of a small choice without a game, and says what came of it. */

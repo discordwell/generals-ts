@@ -6,6 +6,7 @@ import type { Link } from '../link.ts'
 import { saveFile } from '../desktop-page.ts'
 import type { Storage } from '../storage.ts'
 import { type About, ENDING, type FaultFile, listen, readJournal, Told } from './faultfile.ts'
+import { ofBrowser } from './kept.ts'
 import { ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
 
@@ -17,7 +18,7 @@ const KEY = 'F10'
 /** So many seconds nothing has come from the worker when the page says so. A map loads in less, and draws meanwhile. */
 const SILENCE = 15
 
-/** In localStorage, with the name of a game that the player has left by closing the page. */
+/** In ofBrowser, with the name of a game that the player has left by closing the page. */
 const LEFT = 'generals-ts left '
 
 export interface Faults {
@@ -51,8 +52,8 @@ export async function offerLost({ running }: Storage, journal: FileSystemFileHan
   const file = await journal.getFile()
   const time = new Date(file.lastModified)
   const lost = readJournal(await file.text())
-  const isLeft = lost !== null && localStorage.getItem(LEFT + lost.visit) !== null
-  for (const key of Object.keys(localStorage)) if (key.startsWith(LEFT)) localStorage.removeItem(key)
+  const isLeft = lost !== null && ofBrowser.get(LEFT + lost.visit) !== null
+  for (const key of ofBrowser.keys()) if (key.startsWith(LEFT)) ofBrowser.set(key, null)
   await running.removeEntry(journal.name)
   if (lost === null || isLeft) return
   say('The last game crashed.', button(SAVE, async () => {
@@ -168,7 +169,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   // The journal in the browser's storage is for a page that went away without this. One that the player closes because nothing answers is meant too.
   const visit = crypto.randomUUID?.() ?? ''
   link.send('fault visit', visit)
-  const leave = (): void => void (isSilent || localStorage.setItem(LEFT + visit, ''))
+  const leave = (): void => void (isSilent || ofBrowser.set(LEFT + visit, ''))
   addEventListener('pagehide', leave)
 
   return {

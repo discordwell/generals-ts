@@ -2,6 +2,7 @@
 
 import type { Speakers } from '../speakers.ts'
 import type { ComfortSettings } from './comfort.ts'
+import { ofBrowser } from './kept.ts'
 
 export interface Settings extends ComfortSettings {
   /** Larger pictures, rounder shapes and better light, as much of it as the card can bear: graphics.ts. */
@@ -55,25 +56,13 @@ export const ORIGINAL: Settings = {
 
 const KEY = 'generals-ts settings'
 
-function read(): Settings {
-  try {
-    return { ...BEST, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) }
-  } catch {
-    return { ...BEST }
-  }
-}
+const read = (): Settings => ({ ...BEST, ...ofBrowser.read<Partial<Settings>>(KEY) })
 
 /** A box that stands alone and is remembered. */
 export function bindBox(box: HTMLInputElement): void {
   const key = `generals-ts ${box.id}`
-  try {
-    box.checked = localStorage.getItem(key) === 'true'
-  } catch {} // As in read().
-  box.addEventListener('change', () => {
-    try {
-      localStorage.setItem(key, String(box.checked))
-    } catch {}
-  })
+  box.checked = ofBrowser.get(key) === 'true'
+  box.addEventListener('change', () => ofBrowser.set(key, String(box.checked)))
 }
 
 /** The settings of the form, kept from one visit to the next. Each field has the name of what it sets. */
@@ -89,9 +78,7 @@ export function bindSettings(form: HTMLFormElement, onChange: (settings: Setting
   }
   const keep = (): void => {
     onChange(settings)
-    try {
-      localStorage.setItem(KEY, JSON.stringify(settings))
-    } catch {} // They hold until the page is closed.
+    ofBrowser.set(KEY, JSON.stringify(settings))
   }
   form.addEventListener('change', () => {
     for (const field of fields) values[field.name] = field instanceof HTMLInputElement ? field.checked : field.name === 'pictures' ? Number(field.value) : field.value

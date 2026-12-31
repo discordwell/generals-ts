@@ -3,6 +3,7 @@
 
 import { enhanceFrom, MOST } from '../../rust/enhance.ts'
 import type { Borne, Chosen } from './graphics.ts'
+import { ofBrowser } from './kept.ts'
 import type { Settings } from './settings.ts'
 
 declare const WORKER: string
@@ -37,14 +38,6 @@ const art = (document.querySelector<HTMLMetaElement>('meta[name=art]')?.content 
 /** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
 export function graphicsOf({ graphics }: Settings): Chosen {
   const tried = new URLSearchParams(location.search).get('enhance')
-  let borne: Borne | null = null
-  try {
-    borne = JSON.parse(localStorage.getItem(BORNE) ?? 'null') as Borne | null
-  } catch {} // Then the card is tried anew.
-  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne, art }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
 }
-export function rememberBorne(borne: Borne): void {
-  try {
-    localStorage.setItem(BORNE, JSON.stringify(borne))
-  } catch {}
-}
+export const rememberBorne = (borne: Borne): void => ofBrowser.set(BORNE, JSON.stringify(borne))

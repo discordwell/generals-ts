@@ -1,6 +1,7 @@
 // The games that the program on this machine has found (tools/host/search.ts). Its address has a ticket at the end, and for that this page alone gets the files, from a port of their own (tools/host/files.ts).
 
 import type { Games } from './folders.ts'
+import { ofBrowser, ofTab } from './kept.ts'
 
 /** Of this tab, which gets the files again when it is loaded again. */
 const KEPT = 'files'
@@ -11,27 +12,27 @@ if (mark) history.replaceState(history.state, '', location.href.slice(0, -mark.l
 
 /** Null when nobody has looked for them, or found nothing. */
 export async function gamesOfHost(): Promise<Games | null> {
-  const from = mark ? { port, word: ticket } : (JSON.parse(sessionStorage.getItem(KEPT) ?? 'null') as { port: string; word: string } | null)
+  const from = mark ? { port, word: ticket } : ofTab.read<{ port: string; word: string }>(KEPT)
   if (from === null) return null
   const answer = await fetch(`http://127.0.0.1:${from.port}/${from.word}`).catch(() => null)
   // The program has ended, or was started again.
   if (!answer?.ok) {
-    sessionStorage.removeItem(KEPT)
+    ofTab.set(KEPT, null)
     return null
   }
   const { key, games } = (await answer.json()) as { key: string; games: Games }
-  sessionStorage.setItem(KEPT, JSON.stringify({ port: from.port, word: key }))
+  ofTab.set(KEPT, JSON.stringify({ port: from.port, word: key }))
   return games
 }
 
 /** Whoever has several copies of the game, for mods, may want another one than the program has found. It stays with that where the browser gives the folder again. */
 const OWN = 'own folder'
-export const hasOwnFolder = (): boolean => localStorage.getItem(OWN) !== null
-export const keepOwnFolder = (): void => localStorage.setItem(OWN, 'true')
+export const hasOwnFolder = (): boolean => ofBrowser.get(OWN) !== null
+export const keepOwnFolder = (): void => ofBrowser.set(OWN, 'true')
 
 /** Which parts of its files a game reads until it is ready: the next start has them at once (disk.ts). */
 const readIn = (isGenerals = false): string => `read ${isGenerals ? 'generals' : 'zeroHour'}`
-export const readLast = (isGenerals?: boolean): string[] => JSON.parse(localStorage.getItem(readIn(isGenerals)) ?? '[]') as string[]
+export const readLast = (isGenerals?: boolean): string[] => ofBrowser.read<string[]>(readIn(isGenerals)) ?? []
 export function rememberRead(read: string[], isGenerals?: boolean): void {
-  if (read.length > 0) localStorage.setItem(readIn(isGenerals), JSON.stringify(read))
+  if (read.length > 0) ofBrowser.set(readIn(isGenerals), JSON.stringify(read))
 }

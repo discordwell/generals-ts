@@ -4,6 +4,7 @@ import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting
 import type { More } from './more.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import { ofBrowser, ofTab } from './kept.ts'
 
 /** Whether whoever hands out this page has a relay beside it. */
 declare const RELAY: boolean
@@ -28,7 +29,7 @@ export const codeOfLink = (): string => (RELAY ? location.pathname.slice(1) : ''
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 
 /** Whether this tab was in the room of the link when it was last here. */
-export const wasInRoom = (): boolean => codeOfLink() !== '' && sessionStorage.getItem('room') === codeOfLink()
+export const wasInRoom = (): boolean => codeOfLink() !== '' && ofTab.get('room') === codeOfLink()
 
 const LOCK = 'generals-ts seat '
 const SEATS = 'seats'
@@ -36,13 +37,7 @@ const SEATS = 'seats'
 const KEPT = 20
 
 type Seat = [code: string, token: string]
-function seats(): Seat[] {
-  try {
-    return JSON.parse(localStorage.getItem(SEATS) ?? '[]') as Seat[]
-  } catch {
-    return []
-  }
-}
+const seats = (): Seat[] => ofBrowser.read<Seat[]>(SEATS) ?? []
 
 /** Without HTTPS and not on this machine itself, as between two computers at home, a page has neither locks nor the clipboard. */
 const isPlain = !isSecureContext
@@ -51,11 +46,11 @@ const isPlain = !isSecureContext
 const hold = async (token: string): Promise<boolean> => isPlain || new Promise(resolve => void navigator.locks.request(LOCK + token, { ifAvailable: true }, lock => {
   resolve(lock !== null)
   return lock === null ? undefined : new Promise(() => {})
-}))
+}).catch(() => resolve(true))) // No locks with all cookies blocked.
 
 /** The token with which this browser was in the room before, unless another tab of it is there with that one. A page that is loaded again gets its own. */
 async function tokenFor(code: string): Promise<string> {
-  const mine = sessionStorage.getItem('seat')
+  const mine = ofTab.get('seat')
   const known = seats().filter(([of]) => code !== '' && of === code).map(([, token]) => token)
   for (const token of [...known.filter(token => token === mine), ...(isPlain ? [] : known)]) if (await hold(token)) return token
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -75,7 +70,7 @@ export async function openRooms(): Promise<Rooms | null> {
   if (!RELAY) return null
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
-  sessionStorage.setItem('seat', hex)
+  ofTab.set('seat', hex)
   return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, loads: speedOfPage() }
 }
 
@@ -237,10 +232,10 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.code === code) return
     history.replaceState(null, '', `/${now.code}${location.search}${now.code !== '' && isGenerals ? '#generals' : ''}`)
-    sessionStorage.setItem('room', now.code)
+    ofTab.set('room', now.code)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
-    localStorage.setItem(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
+    ofBrowser.set(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
   })
   return {
     get delay() {
@@ -248,7 +243,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     },
     end() {
       bar.remove()
-      sessionStorage.removeItem('room')
+      ofTab.set('room', null)
       if (RELAY) history.replaceState(null, '', `/${location.search}`)
     },
   }
