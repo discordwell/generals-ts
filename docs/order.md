@@ -130,6 +130,11 @@ Electronic Arts' memory pools leave a deleted object as it is and give its place
 | ZH/GameLogic/AI/TurretAI.cpp:1017, AIStates.cpp:5666 | yes | who attacks compares the team that his victim had at the beginning with its team now. A computer player deletes a team and makes the next one in the same frame, and the victim gets into it | `Team.m_address`, from a `MemoryPool`, is compared |
 | ZH/GameLogic/AI/AIStates.cpp, `AIAttackState::update` | yes | compares `m_lockedWeaponOnEnter`, a weapon that an upgrade has replaced since, with the new weapon | the new weapon of a slot takes the old one's object (weaponset.ts) |
 
+Such a place shows without the port: build the reference a second time with the address sanitizer, which never gives memory away again
+(`-DRTS_BUILD_OPTION_ASAN=ON -DCMAKE_CXX_FLAGS="-fsanitize=address -fsanitize-recover=address -fno-optimize-sibling-calls"`), and play the same recording with both (`ASAN_OPTIONS=halt_on_error=0:detect_leaks=0`). The sanitizer names every read,
+and where the draws of the two part, an address was compared. 80 missions that nobody plays, 112 battles of computers and 32 of people were played so. Beside the three above only `GameLogic::logicMessageDispatcher` reads such memory: it asks the group of
+the selected units for its count when the order has taken all of them into another group. That is a repair of the reference; the original looks for the group in its list and does not find it.
+
 ## Before main()
 
 14 variables are made before `main()` by code that also runs for a variable of another file. None matters: an empty string that is copied before it is made is empty as well, and the others are empty lists and dictionaries, graphics, threads and profiling.
