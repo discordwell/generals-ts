@@ -1,12 +1,13 @@
 // The Long Thirst, for 32. Two countries of table lands face each other over a dry river bed, and the oil lies in between. Bases stand in box canyons, and rocks that can be climbed look down on the river bed.
 
+import { cars, sounds, yards } from '../../tools/maps/scape/dress.ts'
 import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
 import { levels } from '../../tools/maps/scape/land.ts'
 import { day } from '../../tools/maps/scape/lights.ts'
 import type { Plan } from '../../tools/maps/scape/making.ts'
 import type { Palette } from '../../tools/maps/scape/paint.ts'
 import { tables } from '../../tools/maps/scape/rises.ts'
-import { Scene, Taken } from '../../tools/maps/scape/scene.ts'
+import { Scene } from '../../tools/maps/scape/scene.ts'
 import { between, clamp, curve, type Place, soft } from '../../tools/maps/scape/shape.ts'
 
 const PITCH = 1680, FRONT = 2780, BACK = 4500, HIGH = 1720, BED = 24
@@ -30,9 +31,11 @@ function make(): Scene {
         make.floor(line, { width, level, blend: 50 })
       }
       // The canyon that each two columns share, and the mouths of the four bases in it.
-      if (inner > 0) track([4950, 4350, 3600, 2800, 1900, 900].map((y, k) => at(canyon + (k === 0 || k === 5 ? 0 : dice.from(-90, 90)), y)), way => 270 + 60 * Math.sin(way / 260 + c), levels([0, 52], [1400, 48], [2300, 40], [3300, BED]))
+      if (inner > 0) track([5000, 4350, 3600, 2800, 1900, 900].map((y, k) => at(canyon + (k === 0 || k === 5 ? 0 : dice.from(-90, 90)), y)), way => 270 + 60 * Math.sin(way / 260 + c), levels([0, 52], [1400, 48], [2300, 40], [3300, BED]))
       track([front, at(canyon, FRONT + 200)], 260, levels([500, 44], [800, 42]))
       track([back, at(canyon, BACK + 100)], 260, 52)
+      // Through the rock between the two of a column.
+      track([front, at(x + inner * dice.from(20, 130), (FRONT + BACK) / 2), back], 190, levels([500, 44], [1200, 52]))
       // Its own way down into the river bed.
       track([front, at(x - inner * 60 + dice.from(-60, 60), FRONT - 700), at(x - inner * 120 + dice.from(-80, 80), 1700), at(x - inner * 60, 900)], 240, levels([480, 44], [1500, BED]))
       make.start(front, team, [[at(x, 1200), at(x - inner * 100, 1700), front], [at(canyon, 3300), at(canyon, FRONT + 200), front], [at(canyon, 1500), at(canyon, FRONT + 200), front]])
@@ -47,6 +50,8 @@ function make(): Scene {
         const out = Math.sign(x) * (Math.abs(x) + 830)
         track([back, at(out, BACK - 200), at(out, 3500), at(out + dice.from(-60, 60), 2600), at(out, 1700), at(out - Math.sign(x) * 200, 700)], 230, levels([500, 52], [1600, 44], [3600, BED]))
       }
+      // Room for goods in the river bed, however far the rocks come out.
+      make.floor([at(x - inner * 330, 830), at(x - inner * 330, 560)], { width: 440, level: BED, blend: 50 })
       // A rock beside each front base that one can climb from the river bed.
       const high = at(x + inner * 420, HIGH), ramp = curve([at(x + inner * 330, 980), at(x + inner * 420, 1250), high], 40)
       highs.push({ place: high, ramp, foot: at(x + inner * 330, 900) })
@@ -75,7 +80,9 @@ function make(): Scene {
     make.base(front, at(x, 0), mirror)
     make.base(back, at(x, 0), mirror)
     make.dock(make.place(at(x - inner * 330, 830)), make.place(at(x, 700)))
-    make.dock(make.place(at(x - inner * 330, BACK + 300)), make.place(back))
+    make.dock(make.place(at(x - inner * 390, FRONT + 120)), make.place(front))
+    make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
+    if (inner > 0) make.tech('TechRepairbay', make.place(at(canyon, 4930)), 0, 40, 40)
     make.derrick(make.place(at(x + inner * 330, 560)))
     make.derrick(make.place(at(canyon - inner * 60, inner > 0 ? 3980 : 3560)))
   }
@@ -92,9 +99,9 @@ function make(): Scene {
   // The railway and the road in the river bed, tracks everywhere else.
   const rails = curve(Array.from({ length: 17 }, (_, k): Place => [(k - 8) * 930, -30 + 90 * Math.sin((k - 8) / 2.6)]), 40), road = curve(Array.from({ length: 17 }, (_, k): Place => [(k - 8) * 930, 60 + 260 * Math.sin((k - 8) / 1.9)]), 40)
   make.road('TrainTrack', make.line(rails), { width: 36, worn: 'sandStones', shoulder: 5 })
-  make.road('TwoLaneOld2', make.line(road), { width: 44 })
-  for (const line of tracks) make.road('DirtRoadTracks', make.line(line), { width: 50, worn: null })
-  for (const { ramp, foot } of highs) make.road('DirtRoadTracks', make.line([foot, ...ramp.slice(0, -3)]), { width: 50, worn: null, side: 40 })
+  make.road('TwoLaneOld', make.line(road), { width: 44 })
+  for (const line of tracks) make.road('DirtRoad', make.line(line), { width: 50, worn: 'sandPale', shoulder: 0 })
+  for (const { ramp, foot } of highs) make.road('DirtRoadTracks2', make.line([foot, ...ramp.slice(0, -3)]), { width: 50, worn: null, side: 40 })
   for (const [k, name] of ['TrainCar02', 'TrainTank', 'TrainTank', 'TrainCoal', 'TrainCar03', 'TrainCar03', 'TrainTank', 'TrainCar04'].entries()) {
     const n = 60 + k * 2, a = make.place(rails[n]!), b = make.place(rails[n + 1]!)
     make.thing(name, a, Math.atan2(b[1] - a[1], b[0] - a[0]))
@@ -102,24 +109,30 @@ function make(): Scene {
 
   // The oil town in the middle, and mud villages further out.
   const town = [[-620, -330], [-240, -390], [180, -330], [560, -420]] as Place[], long = make.line(curve(town, 40))
-  make.road('DirtRoad3', long, { width: 40, worn: 'yard' })
+  make.road('SandRoad1', long, { width: 40, worn: 'yard' })
   make.houses(long, HOUSES.dusty, { gap: [4, 14], width: 52 })
   make.houses(make.line(road.slice(150, 200)), [...HOUSES.dusty, ...HOUSES.works], { gap: [8, 40], width: 60, empty: 0.2 })
   for (const x of [-300, 240]) {
-    make.road('DirtRoad3', make.line([[x, -370], [x + 30, 40]]), { width: 40, worn: 'yard' })
+    make.road('SandRoad1', make.line([[x, -370], [x + 30, 40]]), { width: 40, worn: 'yard' })
     make.houses(make.line([[x, -350], [x + 30, 20]]), HOUSES.dusty, { gap: [4, 14], width: 52, ends: 40 })
   }
   for (const side of [-1, 1]) for (const [x, y] of [[2800, 480], [5000, -420]] as const) {
     const lane = make.line(curve([[side * (x - 330), side * y], [side * x, side * (y + 50)], [side * (x + 330), side * (y - 30)]], 40))
-    make.road('DirtRoad3', lane, { width: 40, worn: 'yard' })
+    make.road('SandRoad1', lane, { width: 40, worn: 'yard' })
     make.houses(lane, HOUSES.mud, { gap: [3, 16], width: 50 })
     make.houses(lane, HOUSES.mud, { gap: [6, 40], width: 150, empty: 0.3 })
   }
+  // Tanks, barrels and wrecks around the wells of the oil town.
+  const town_ = make.from([0, -120])
+  yards(make, [{ name: 'OilStorageTank01', long: 24, deep: 24 }, { name: 'GasStorageTank01', long: 20, deep: 20 }, { name: 'BigWoodenBarrels', long: 8, deep: 8 }, { name: 'Barrel', long: 5, deep: 5 }, { name: '55GallonDrum', long: 5, deep: 5 }, { name: 'ShippingContainer01', long: 22, deep: 12 },
+    { name: 'ShippingContainer03', long: 22, deep: 12 }, { name: 'CarScrap', long: 14, deep: 10 }, { name: 'Crate', long: 6, deep: 6 }, { name: 'TirePile', long: 10, deep: 10 }], 85, (x, y) => 0.4 * soft(1150, 700, town_(x, y)))
+  cars(make, long, 160)
+  cars(make, make.line(road), 1100)
+  sounds(make, ['Amb_DesertNatureWindThinLoop', 'Amb_DesertNatureDayInsects2', 'Amb_DesertNatureDayInsects3', 'Amb_DesertNatureWindThickLoop'], 1500)
   const oasis = make.layers(31, 460, 3)
   make.plant({ kinds: TREES.palms, apart: 44, density: (x, y) => { const at = land.index(x, y); return land.far[at] === 0 && land.height[at]! < 60 ? clamp(oasis(x, y) * 1.8 - 0.75, 0, 0.45) : 0 } })
-  make.plant({ kinds: TREES.dry, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 ? (land.far[at]! < 500 ? 0.05 : 0) : land.room[at]! < 90 ? 0.18 : 0.045 + 0.1 * Math.max(0, oasis(x, y)) } })
+  make.plant({ kinds: TREES.dry, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at]! > 0 ? (land.far[at]! < 500 ? 0.05 : 0) : land.room[at]! < 90 ? 0.26 : 0.09 + 0.2 * Math.max(0, oasis(x, y)) } })
   make.plant({ kinds: STONES.brown, apart: 60, density: (x, y) => { const at = land.index(x, y); return land.far[at] === 0 && land.room[at]! < 55 ? 0.16 : land.far[at]! > 0 && land.far[at]! < 120 ? 0.04 : 0 } }, { slope: 0.9 })
-  void Taken
   return make
 }
 
@@ -134,6 +147,6 @@ export const plan = {
   look: ({ land }) => ({
     order: ['sand', 'sandPale', 'sandRocky', 'sandCracked', 'sandWaves', 'sandWet', 'sandGrass', 'sandBush', 'sandStones', 'earth', 'sandScree', 'sandTop', 'sandCliff', 'sandCliffPale'],
     palette: at => (land.height[at]! < 33 && land.far[at] === 0 ? RIVER : DRY),
-    time: 2, lights: day([1, 0.94, 0.8], [0.26, 0.24, 0.24], [-0.82, 0.3, -0.52]),
+    time: 2, lights: day([1, 0.95, 0.82], [0.34, 0.31, 0.29], [-0.82, 0.3, -0.52]),
   }),
 } satisfies Plan

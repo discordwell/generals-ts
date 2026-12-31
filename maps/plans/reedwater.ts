@@ -73,9 +73,9 @@ function make(): Scene {
     make.road('Cobblestone', make.line([polar(980, 0), polar(640, 0)].map(own)), { width: 36 })
     for (const isMirrored of [false, true]) {
       const at = turn(k * 45 + 22.5, isMirrored)
-      make.road('DirtRoad5', make.line(curve([polar(LAKESIDE, 10.4), polar(2800, 11), polar(FRONT - 330, 10.4)].map(at), 30)), { width: 50, worn: null })
-      make.road('DirtRoad5', make.line(curve([polar(MIDDLE, 6.6), polar(4180, 6.4), polar(FRONT + 330, 8.6)].map(at), 30)), { width: 50, worn: null })
-      make.road('DirtRoad5', make.line(curve([polar(MIDDLE, 11), polar(BACK - 330, 11)].map(at), 30)), { width: 50, worn: null })
+      make.road('DirtRoad2', make.line(curve([polar(LAKESIDE, 10.4), polar(2800, 11), polar(FRONT - 330, 10.4)].map(at), 30)), { width: 50, worn: null })
+      make.road('DirtRoad2', make.line(curve([polar(MIDDLE, 6.6), polar(4180, 6.4), polar(FRONT + 330, 8.6)].map(at), 30)), { width: 50, worn: null })
+      make.road('DirtRoad2', make.line(curve([polar(MIDDLE, 11), polar(BACK - 330, 11)].map(at), 30)), { width: 50, worn: null })
     }
   }
 

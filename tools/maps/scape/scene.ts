@@ -135,7 +135,7 @@ export class Scene extends Making {
   // ----------------------------------------------------------- roads
 
   /** A road along a line, with a bridge wherever it meets water. `width` is that of what can be driven on. */
-  road(kind: string, line: Line, { width = 40, bridge = 'EuropeanBridgeWide', shoulder = 8, worn = 'worn', isAngled = false, isTight = false, side = 50, off = 5, nodes = [] }:
+  road(kind: string, line: Line, { width = 40, bridge = 'EuropeanBridgeWide', shoulder = 8, worn = 'worn', isAngled = false, isTight = false, side = 50, off = 3.5, nodes = [] }:
   { width?: number; bridge?: string; shoulder?: number; worn?: 'worn' | 'yard' | GroundName | null; isAngled?: boolean; isTight?: boolean; side?: number; off?: number; nodes?: readonly Place[] } = {}): void {
     const { land } = this, all = pieces(line, 10), last = all.length - 1
     // Where other roads meet this one it has a corner.
@@ -163,7 +163,7 @@ export class Scene extends Making {
       if (a - from >= 3) {
         const part = all.slice(from, a + 1)
         land.pave(part, width, { ends: [start, Number.isNaN(deck) ? null : deck], side })
-        this.lanes.push({ kind, points: simple(part, off, 90, corners.filter(k => k >= from && k <= a).map(k => k - from)), isAngled, isTight })
+        this.lanes.push({ kind, points: simple(part, off, 65, corners.filter(k => k >= from && k <= a).map(k => k - from)), isAngled, isTight })
         for (const at of this.near(part, width / 2 + 6)) this.taken[at] = this.taken[at]! | Taken.road
         if (worn) this.stripe(part, width + 2 * shoulder, worn)
       }

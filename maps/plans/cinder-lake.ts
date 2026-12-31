@@ -109,8 +109,8 @@ function make(): Scene {
   make.road('GravelRoad', make.line(shore), { width: 40, off: 7 })
   make.road('GravelRoad', make.line(curve(Array.from({ length: 24 }, (_, k) => polar(790 + 20 * (k % 2), k * 15)), 30, true)), { width: 40, off: 7 })
   banks.forEach(line => make.road('GravelRoad', make.line([...line.slice(1, -1), turn(0)(polar(800, (Math.atan2(line.at(-1)![1], line.at(-1)![0]) * 180) / Math.PI))]), { width: 40, bridge: 'EuropeanBridgeWide', off: 7 }))
-  for (let k = 0; k < 8; k++) for (const isMirrored of [false, true]) make.road('DirtRoadTracks', make.line(curve([polar(SHORE, 11.25), polar(3150, 11.6), polar(3500, 11)].map(turn(k * 45, isMirrored)), 30)), { width: 50, worn: null })
-  ups.forEach(up => make.road('DirtRoadTracks', make.line(up.slice(14)), { width: 50, worn: null, side: 60 }))
+  for (let k = 0; k < 8; k++) for (const isMirrored of [false, true]) make.road('DirtRoad2', make.line(curve([polar(SHORE, 11.25), polar(3150, 11.6), polar(3500, 11)].map(turn(k * 45, isMirrored)), 30)), { width: 50, worn: null })
+  ups.forEach(up => make.road('DirtRoad2', make.line(up.slice(14)), { width: 50, worn: null, side: 60 }))
 
   // A fishing village at every second bank, and huts elsewhere.
   for (let k = 0; k < 8; k++) {

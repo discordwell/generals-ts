@@ -10,7 +10,7 @@ export const TREES = {
   snow: ['TreePineSnow', 'TreePine5snow2', 'TreePine3snow', 'TreeSpruceSnow', 'TreePine5snow', 'TreeFir01snow', 'TreeSpruce04Snow', 'TreePine4snow'],
   bareSnow: ['TreeDogwood1Snow', 'TreeOak01Snow', 'Bush13Snow', 'Bush12Snow', 'Bush14Snow'],
   palms: ['TreePalm1', 'TreePalm2', 'TreePalm03', 'TreePalm04', 'TreePalm1short', 'TreePalm2short'],
-  dry: ['Bush11', 'Bush03', 'DesertShrub06', 'DesertShrub09', 'TreeDogwood8', 'Bush05'],
+  dry: ['Bush11', 'Bush11', 'DesertShrub06', 'DesertShrub09', 'DesertShrub10', 'DesertShrub11', 'TreeDogwood8', 'Bush05'],
   south: ['TreeCypress01', 'TreeCypress02', 'TreeOak1', 'TreeOrangeTree01', 'TreeCypress01'],
   bushes: ['Bush01', 'Bush02', 'Bush03', 'Bush06'],
   dead: ['TreeBurnedStump', 'TreeOakStump', 'TreePineStump', 'Bush05', 'Bush07'],
@@ -18,7 +18,7 @@ export const TREES = {
 
 export const STONES = {
   grey: ['RockClusterLarge01', 'RockClusterMedium01', 'RockClusterSmall01', 'Rocks1', 'Rocks2', 'Rocks3'],
-  brown: ['Rocks1Brown', 'Rocks2Brown', 'Rocks3Brown', 'RockClusterSmall01'],
+  brown: ['Rocks1Brown', 'Rocks2Brown', 'Rocks3Brown'],
   snow: ['RockClusterLargeSnow01', 'RockClusterMediumSnow01', 'RockClusterSmallSnow01'],
 } as const satisfies Record<string, readonly string[]>
 

@@ -114,7 +114,7 @@ function make(): Scene {
   make.road('DirtRoadSnow', make.line(lane), { width: 50 })
   make.road('DirtRoadSnow', make.line([[60, -330], [60, -560]]), { width: 50 })
   for (let k = 0; k < 16; k++) make.road('DirtRoadSnow', make.line([at(k + 0.5, -40), at(k + 0.5, -200 + 40)]), { width: 50, worn: null })
-  ups.forEach(up => make.road('DirtRoadTracks', make.line(up.slice(13)), { width: 50, worn: null, side: 60 }))
+  ups.forEach(up => make.road('DirtRoadSnow', make.line(up.slice(13)), { width: 50, worn: null, side: 60 }))
 
   // The town in the bowl, hamlets where the passes begin.
   make.build('GermanTownHall', high(-190, 150), 0, 49, 35)

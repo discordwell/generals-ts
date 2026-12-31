@@ -1,6 +1,7 @@
 // Meridian, for 64. Eight countries around an inland sea, from the snow in the north to the sand in the south. In each of them eight bases stand around a middle of their own:
 // first everybody fights at home, and who is left goes out by the gates and meets the others.
 
+import { cars, fields, sounds } from '../../tools/maps/scape/dress.ts'
 import type { GroundName } from '../../tools/maps/scape/grounds.ts'
 import { HOUSES, STONES, TREES } from '../../tools/maps/scape/kinds.ts'
 import { levels } from '../../tools/maps/scape/land.ts'
@@ -16,17 +17,17 @@ const SEED = 64, LAND = 6420, RING = 1730, FLOOR = 42, WATER = 24, COAST = 2900
 /** The kinds of country from south to north, each with where it begins: -1 is the southern edge of the world, 1 the northern one. */
 const DESERT = 0, STEPPE = 1, FIELDS = 2, GREEN = 3, AUTUMN = 4, THAW = 5, SNOW = 6
 const BEGIN = [-9, -0.44, -0.36, -0.1, 0.08, 0.4, 0.46]
-const drift = layers(SEED + 90, 2600, 3), rag = layers(SEED + 91, 260, 3)
+const drift = layers(SEED + 90, 3300, 3), rag = layers(SEED + 91, 260, 3)
 /** Which country a place belongs to. `up`: half of the height of the map. */
 const country = (x: number, y: number, up: number): number => {
-  const t = (y - up) / 9100 + 0.09 * drift(x, y) + 0.035 * rag(x, y)
+  const t = (y - up) / 9100 + 0.17 * drift(x, y) + 0.05 * rag(x, y)
   let k = DESERT
   while (k < SNOW && t >= BEGIN[k + 1]!) k++
   return k
 }
 
 function make(): Scene {
-  const make = new Scene(SEED, { across: 18200, up: 18200 }, 420, 6400)
+  const make = new Scene(SEED, { across: 18200, up: 18200 }, 360, 6400)
   const { land, dice } = make
   const small = make.layers(1, 320, 3), wide = make.layers(2, 1300, 2), bays = make.layers(3, 1400, 3), r = make.from([0, 0])
   const where = (x: number, y: number): number => country(x, y, make.up / 2)
@@ -69,7 +70,7 @@ function make(): Scene {
   land.wear(dice, 500000, at => land.far[at]! > 25)
   const isles = Array.from({ length: 4 }, (_, k) => make.from(turn(k * 90 + 45)(polar(1560, 0))))
   land.sea((x, y) => Math.max(1000 + 260 * bays(x + 5000, y) - r(x, y), r(x, y) - 2110 - 280 * bays(x, y), 110 - Math.min(...isles.map(from => from(x, y)))), WATER, { bank: 90, beach: 6 })
-  for (const side of [1, -1]) land.flood(make.line(curve([[0, 1900], [130, 2500], [-90, 3200], [60, 3900], [-60, 4700], [90, 5500], [0, 5970], [-80, 6600], [90, 7600], [-60, 8600], [0, 10200]].map(([x, y]): Place => [side * x!, side * y!]), 40)), way => 170 + 30 * Math.sin(way / 300), WATER, { bank: 40, beach: 6, edge: (x, y) => 14 * small(x, y) })
+  for (const side of [1, -1]) land.flood(make.line(curve([[0, 1900], [330, 2500], [-260, 3150], [40, 3900], [-90, 4700], [130, 5500], [0, 5970], [-130, 6600], [240, 7600], [-260, 8600], [100, 10200]].map(([x, y]): Place => [side * x!, side * y!]), 40)), way => 170 + 30 * Math.sin(way / 300), WATER, { bank: 40, beach: 6, edge: (x, y) => 14 * small(x, y) })
   // In the middle of each country a small lake, or a rock.
   const lakes = [0, 2, 3, 5]
   for (let k = 0; k < 8; k++) {
@@ -100,7 +101,7 @@ function make(): Scene {
     for (let i = 0; i < 8; i++) {
       const toGate = i % 2 === 0 ? -1 : 1, degrees = i * 45 + 22.5
       make.base(at(RING, degrees), at(0, 0), -toGate, { dock: [-360, 200], piles: [-120, -390] })
-      make.dock(put(1120, degrees + toGate * 15), put(RING, degrees))
+      make.dock(put(1130, degrees + toGate * 10.5), put(RING, degrees))
       make.derrick(put(1250, degrees - toGate * 12.5))
     }
     for (let i = 0; i < 4; i++) make.derrick(put(480, i * 90 + 45))
@@ -124,7 +125,7 @@ function make(): Scene {
   // Roads: each country has its own kind.
   const kindAt = ([x, y]: Place): [string, number] => {
     const c = where(x, y)
-    return c >= THAW ? ['DirtRoadSnow', 50] : c === AUTUMN ? ['GravelRoad', 40] : c <= STEPPE ? ['DirtRoad2', 40] : ['TwoLaneOld2', 44]
+    return c >= THAW ? ['DirtRoadSnow', 50] : c === AUTUMN ? ['DirtRoad2', 40] : c <= STEPPE ? ['DirtRoad', 50] : ['TwoLaneOld3', 44]
   }
   const circle = (count: number, place: (degrees: number) => Place): Place[] => curve(Array.from({ length: count }, (_, i) => place((i * 360) / count)), 30, true)
   for (let k = 0; k < 8; k++) {
@@ -134,23 +135,28 @@ function make(): Scene {
     for (let i = 0; i < 8; i++) make.road(kind, make.line([at(870 + 40 * Math.sin(((i * 45 + 22.5) * Math.PI) / 60 + k), i * 45 + 22.5), at(RING - 330, i * 45 + 22.5)]), { width, worn: null })
     for (const [i, degrees] of [180, 90, 0].entries()) {
       const gate = gates[k * 3 + i]!
-      make.road(kind, make.line([at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees), at(1400, degrees), ...gate.slice(0, i === 1 ? Math.round(gate.length / 2) + 1 : undefined)]), { width, side: 60 })
-      if (i === 1) {
-        const [other, wide] = kindAt(make.place(local(k + 1)(0, 0)))
-        make.road(other, make.line([local(k + 1)(870 + 40 * Math.sin((-90 * Math.PI) / 60 + ((k + 1) % 8)), -90), local(k + 1)(1400, -90), ...gate.slice(Math.round(gate.length / 2)).reverse()]), { width: wide, side: 60 })
-      }
+      make.road(kind, make.line([at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees), at(1400, degrees), ...gate, ...(i === 1 ? [local(k + 1)(1400, -90), local(k + 1)(870 + 40 * Math.sin((-90 * Math.PI) / 60 + ((k + 1) % 8)), -90)] : [])]), { width, side: 60 })
     }
-    // The village around the middle.
-    make.houses(lane, crowds[k]!, { width: 60, gap: [6, 40], empty: 0.2 })
-    make.houses(make.line(circle(24, degrees => at(640, degrees))), crowds[k]!, { width: 30, gap: [10, 60], empty: 0.35 })
+    // The place in the middle: no two countries have built it alike. Its houses follow some of the bends of the road, and one lane leads through it.
+    const all = lane.length - 1, first = dice.from(0, 1)
+    for (let part = 0; part < 3; part++) {
+      const from = Math.floor((first + part * dice.from(0.3, 0.36)) * all) % all, long = Math.floor(dice.from(0.09, 0.24) * all), street = Array.from({ length: long }, (_, n) => lane[(from + n) % all]!)
+      make.houses(street, crowds[k]!, { width: 60, gap: [5, 26], empty: 0.1 })
+      make.houses(street, crowds[k]!, { width: 190, gap: [10, 50], empty: 0.3 })
+      cars(make, street, 260)
+    }
+    const from = dice.from(0, 360), through = make.line(curve([at(850, from), at(560, from + 28), at(560, from + 62), at(850, from + 90)], 40))
+    make.road(kind, through, { width })
+    make.houses(through, crowds[k]!, { width: 60, gap: [5, 24], empty: 0.12, ends: 60 })
+    for (let n = 0; n < 5; n++) if (where(...make.place(at(0, 0))) >= STEPPE && where(...make.place(at(0, 0))) <= AUTUMN) fields(make, make.place(at(dice.from(1020, 1220), dice.from(0, 8) * 45)), dice.from(0, 3), undefined, null)
   }
   const coast = circle(48, degrees => polar(COAST + 60 * Math.sin((degrees * Math.PI) / 30), degrees))
-  make.road('TwoLaneOld3', make.line(coast), { width: 44 })
+  make.road('TwoLaneOld2', make.line(coast), { width: 44 })
   make.road('Cobblestone', make.line(circle(24, degrees => polar(560, degrees))), { width: 36 })
-  for (let k = 0; k < 8; k++) make.road('TwoLaneOld3', make.line([turn(k * 45 + 22.5)(polar(COAST, 0)), turn(k * 45 + 22.5)(polar(3560, 0))]), { width: 44 })
+  for (let k = 0; k < 8; k++) make.road('TwoLaneOld2', make.line([turn(k * 45 + 22.5)(polar(COAST, 0)), turn(k * 45 + 22.5)(polar(3560, 0))]), { width: 44 })
   for (let k = 0; k < 4; k++) {
     const at = turn(k * 90 + 45)
-    make.road('TwoLaneOld3', make.line([at(polar(COAST, 0)), at(polar(1560, 0)), at(polar(850, 0))]), { width: 44 })
+    make.road('TwoLaneOld2', make.line([at(polar(COAST, 0)), at(polar(1560, 0)), at(polar(850, 0))]), { width: 44 })
     make.road('Cobblestone', make.line([at(polar(870, 0)), at(polar(560, 0))]), { width: 36 })
     make.houses(make.line([at(polar(860, 0)), at(polar(590, 0))]), HOUSES.town, { gap: [3, 9], width: 44, ends: 10 })
     // A harbour where each causeway begins, and one across the river.
@@ -161,17 +167,27 @@ function make(): Scene {
   }
   make.houses(make.line(circle(24, degrees => polar(560, degrees))), HOUSES.town, { gap: [3, 9], width: 42, empty: 0.06 })
   make.spread(isle(0, 0), 500, 'cobbles', 0.15)
+  cars(make, make.line(coast), 900)
+  for (let k = 0; k < 24; k++) {
+    const p = make.place(polar(dice.from(2450, 3500), k * 15 + dice.from(-5, 5))), c = where(...p)
+    if (c >= STEPPE && c <= AUTUMN) fields(make, p, dice.from(0, 3))
+  }
+  const by = (low: number, high: number) => (x: number, y: number): number => { const c = where(x, y); return c >= low && c <= high && land.far[land.index(x, y)]! < 300 ? 1 : 0 }
+  sounds(make, ['Amb_DesertNatureWindThinLoop', 'Amb_DesertNatureDayInsects2'], 1500, by(DESERT, STEPPE))
+  sounds(make, ['Amb_TemperateMeadowBirds', 'Amb_TemperateForestBirds', 'Amb_TemperateForestTreesLoop'], 1500, by(FIELDS, AUTUMN))
+  sounds(make, ['Amb_WinterNatureWind', 'Amb_WinterNatureCrows'], 1500, by(THAW, SNOW))
 
   // What grows.
   const groves = make.layers(31, 680, 3), kinds = [TREES.palms, TREES.dry, TREES.south, TREES.green, TREES.autumn, TREES.pines, TREES.snow] as readonly (readonly string[])[]
-  for (let c = DESERT; c <= SNOW; c++) make.plant({ kinds: kinds[c]!, apart: 46, density: (x, y) => {
+  for (let c = DESERT; c <= SNOW; c++) make.plant({ kinds: kinds[c]!, apart: 42, density: (x, y) => {
     const i = land.index(x, y), far = land.far[i]!
     if (far > 520 || where(x, y) !== c) return 0
     const thick = groves(x, y), shore = land.shore[i]!
     if (c === DESERT) return far > 0 ? 0.02 : shore < 160 && shore > 14 ? 0.4 : clamp(thick * 1.6 - 0.75, 0, 0.35)
     if (c === STEPPE) return far > 0 ? 0.06 : clamp(thick - 0.2, 0, 0.3)
-    return far > 0 ? clamp(0.25 + thick * 0.9, 0, 0.62) : clamp(thick * 1.6 - 0.42 + (land.room[i]! < 90 ? 0.2 : 0), 0, 0.55)
+    return far > 0 ? clamp(0.36 + thick * 1.1, 0, 0.78) : clamp(thick * 2 - 0.3 + (land.room[i]! < 100 ? 0.28 : 0), 0, 0.72)
   } }, { slope: 1 })
+  for (let c = DESERT; c <= SNOW; c++) make.plant({ kinds: kinds[c]!, apart: 170, density: (x, y) => (where(x, y) === c && land.far[land.index(x, y)] === 0 ? 0.24 : 0) })
   for (const [kind, isIn] of [[STONES.brown, (c: number) => c <= STEPPE], [STONES.grey, (c: number) => c > STEPPE && c < THAW], [STONES.snow, (c: number) => c >= THAW]] as const) {
     make.plant({ kinds: kind, apart: 75, density: (x, y) => { const i = land.index(x, y); return land.far[i] === 0 && land.room[i]! < 50 && isIn(where(x, y)) ? 0.16 : 0 } }, { slope: 0.9 })
   }
@@ -194,9 +210,9 @@ const PALETTES: Palette[] = [
 export const plan = {
   name: 'Meridian', players: 64, make,
   look: ({ up }) => ({
-    order: ['bedDark', 'sand', 'sandRocky', 'sandGrass', 'stubble', 'grassDry', 'grass', 'grassLight', 'grassOlive', 'grassDark', 'leaves', 'heath', 'earth', 'mud', 'snow', 'snowRough', 'snowMeadow', 'snowGrass', 'snowStones', 'snowDirt', 'ice', 'iceBlue', 'cobbles', 'sandTop', 'sandScree', 'greenScree', 'snowRocks', 'sandCliff',
+    order: ['bedDark', 'sand', 'sandRocky', 'sandGrass', 'grassDry', 'grass', 'grassLight', 'grassOlive', 'grassDark', 'leaves', 'heath', 'stubble', 'plough', 'crops', 'earth', 'mud', 'snow', 'snowRough', 'snowMeadow', 'snowGrass', 'snowStones', 'snowDirt', 'ice', 'iceBlue', 'cobbles', 'sandTop', 'sandScree', 'greenScree', 'snowRocks', 'sandCliff',
       'greyCliff', 'lavaBlue', 'snowCliff', 'snowPeak'],
     palette: (_at, x, y) => PALETTES[country(x, y, up / 2)]!,
-    time: 2, lights: day([1, 0.94, 0.82], [0.28, 0.27, 0.28], [-0.82, 0.3, -0.52]),
+    time: 2, lights: day([1, 0.95, 0.84], [0.35, 0.34, 0.35], [-0.82, 0.3, -0.52]),
   }),
 } satisfies Plan
