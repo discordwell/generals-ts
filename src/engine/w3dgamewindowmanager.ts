@@ -16,36 +16,39 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DGameWindowManager.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: W3DGameWindowManager.cpp and W3DGameWindowManager.h.
 
-import { type GameWinDrawFunc, GameWindow, GameWindowManager, untranslated } from './all.ts'
+import {
+  type GameWinDrawFunc, type GameWindow, GameWindowManager, W3DGadgetCheckBoxDraw, W3DGadgetCheckBoxImageDraw, W3DGadgetComboBoxDraw, W3DGadgetComboBoxImageDraw, W3DGadgetHorizontalSliderDraw,
+  W3DGadgetHorizontalSliderImageDraw, W3DGadgetListBoxDraw, W3DGadgetListBoxImageDraw, W3DGadgetProgressBarDraw, W3DGadgetProgressBarImageDraw, W3DGadgetPushButtonDraw,
+  W3DGadgetPushButtonImageDraw, W3DGadgetRadioButtonDraw, W3DGadgetRadioButtonImageDraw, W3DGadgetStaticTextDraw, W3DGadgetStaticTextImageDraw, W3DGadgetTabControlDraw,
+  W3DGadgetTabControlImageDraw, W3DGadgetTextEntryDraw, W3DGadgetTextEntryImageDraw, W3DGadgetVerticalSliderDraw, W3DGadgetVerticalSliderImageDraw, W3DGameWinDefaultDraw, W3DGameWindow,
+} from './all.ts'
 
+/** W3D implementation of the game window manager which controls all windows and user interface controls */
 export class W3DGameWindowManager extends GameWindowManager {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof GameWindowManager>));  }
-  override destroy(): void { return untranslated('W3DGameWindowManager::~W3DGameWindowManager') }
-  override init(): void { return untranslated('W3DGameWindowManager::init') }
-  override allocateNewWindow(): GameWindow | null { return untranslated('W3DGameWindowManager::allocateNewWindow') }
-  override getDefaultDraw(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getDefaultDraw') }
-  override getPushButtonImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getPushButtonImageDrawFunc') }
-  override getPushButtonDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getPushButtonDrawFunc') }
-  override getCheckBoxImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getCheckBoxImageDrawFunc') }
-  override getCheckBoxDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getCheckBoxDrawFunc') }
-  override getRadioButtonImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getRadioButtonImageDrawFunc') }
-  override getRadioButtonDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getRadioButtonDrawFunc') }
-  override getTabControlImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getTabControlImageDrawFunc') }
-  override getTabControlDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getTabControlDrawFunc') }
-  override getListBoxImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getListBoxImageDrawFunc') }
-  override getListBoxDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getListBoxDrawFunc') }
-  override getComboBoxImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getComboBoxImageDrawFunc') }
-  override getComboBoxDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getComboBoxDrawFunc') }
-  override getHorizontalSliderImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getHorizontalSliderImageDrawFunc') }
-  override getHorizontalSliderDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getHorizontalSliderDrawFunc') }
-  override getVerticalSliderImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getVerticalSliderImageDrawFunc') }
-  override getVerticalSliderDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getVerticalSliderDrawFunc') }
-  override getProgressBarImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getProgressBarImageDrawFunc') }
-  override getProgressBarDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getProgressBarDrawFunc') }
-  override getStaticTextImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getStaticTextImageDrawFunc') }
-  override getStaticTextDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getStaticTextDrawFunc') }
-  override getTextEntryImageDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getTextEntryImageDrawFunc') }
-  override getTextEntryDrawFunc(): GameWinDrawFunc { return untranslated('W3DGameWindowManager::getTextEntryDrawFunc') }
+  override allocateNewWindow(): GameWindow { return new W3DGameWindow() }
+  override getDefaultDraw(): GameWinDrawFunc { return W3DGameWinDefaultDraw }
+  override getPushButtonImageDrawFunc(): GameWinDrawFunc { return W3DGadgetPushButtonImageDraw }
+  override getPushButtonDrawFunc(): GameWinDrawFunc { return W3DGadgetPushButtonDraw }
+  override getCheckBoxImageDrawFunc(): GameWinDrawFunc { return W3DGadgetCheckBoxImageDraw }
+  override getCheckBoxDrawFunc(): GameWinDrawFunc { return W3DGadgetCheckBoxDraw }
+  override getRadioButtonImageDrawFunc(): GameWinDrawFunc { return W3DGadgetRadioButtonImageDraw }
+  override getRadioButtonDrawFunc(): GameWinDrawFunc { return W3DGadgetRadioButtonDraw }
+  override getTabControlImageDrawFunc(): GameWinDrawFunc { return W3DGadgetTabControlImageDraw }
+  override getTabControlDrawFunc(): GameWinDrawFunc { return W3DGadgetTabControlDraw }
+  override getListBoxImageDrawFunc(): GameWinDrawFunc { return W3DGadgetListBoxImageDraw }
+  override getListBoxDrawFunc(): GameWinDrawFunc { return W3DGadgetListBoxDraw }
+  override getComboBoxImageDrawFunc(): GameWinDrawFunc { return W3DGadgetComboBoxImageDraw }
+  override getComboBoxDrawFunc(): GameWinDrawFunc { return W3DGadgetComboBoxDraw }
+  override getHorizontalSliderImageDrawFunc(): GameWinDrawFunc { return W3DGadgetHorizontalSliderImageDraw }
+  override getHorizontalSliderDrawFunc(): GameWinDrawFunc { return W3DGadgetHorizontalSliderDraw }
+  override getVerticalSliderImageDrawFunc(): GameWinDrawFunc { return W3DGadgetVerticalSliderImageDraw }
+  override getVerticalSliderDrawFunc(): GameWinDrawFunc { return W3DGadgetVerticalSliderDraw }
+  override getProgressBarImageDrawFunc(): GameWinDrawFunc { return W3DGadgetProgressBarImageDraw }
+  override getProgressBarDrawFunc(): GameWinDrawFunc { return W3DGadgetProgressBarDraw }
+  override getStaticTextImageDrawFunc(): GameWinDrawFunc { return W3DGadgetStaticTextImageDraw }
+  override getStaticTextDrawFunc(): GameWinDrawFunc { return W3DGadgetStaticTextDraw }
+  override getTextEntryImageDrawFunc(): GameWinDrawFunc { return W3DGadgetTextEntryImageDraw }
+  override getTextEntryDrawFunc(): GameWinDrawFunc { return W3DGadgetTextEntryDraw }
 }
