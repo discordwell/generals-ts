@@ -11,7 +11,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 | Mark Jarzynski and Marc Olano, [Hash Functions for GPU Rendering](https://jcgt.org/published/0009/03/02/) | How four numbers are mixed into a random one | `rust/math/src/unitrandom.rs`, `src/engine/unitrandom.ts` |
 | Austin Appleby, [MurmurHash3](https://github.com/aappleby/smhasher), given to the public | The last steps of it, with which a lot is drawn | the same |
 | Makoto Matsumoto and Takuji Nishimura | The Mersenne twister, by way of Electronic Arts' `random.cpp` | `src/engine/mapper.ts` |
-| Mark Adler, `puff.c` of [zlib](https://zlib.net) | How a deflated file is unpacked | `src/formats/inflate.ts` |
+| Mark Adler, `puff.c` of [zlib](https://zlib.net) | How a deflated file is unpacked | `src/formats/inflate.ts`, `rust/files/src/inflate.rs` |
 | [Wine](https://www.winehq.org) | Names and numbers of Direct3D 8, out of its headers | `src/engine/d3d8types.ts` |
 | The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman | the `.woff2` files of the built page, from the packages `@fontsource/...` |
 | [The Rust Project](https://www.rust-lang.org), [wasi-libc](https://github.com/WebAssembly/wasi-libc) and, in it, [musl](https://musl.libc.org) and Doug Lea's dlmalloc | The standard library of Rust and the C library below it, as rustup brings them | the `.wasm` files of the built page and of the branches with built programs |
@@ -136,7 +136,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## puff
 
-Written anew in TypeScript after `contrib/puff/puff.c`, and changed.
+Written anew in TypeScript and in Rust after `contrib/puff/puff.c`, and changed.
 
 ```
 Copyright (C) 2002-2013 Mark Adler, all rights reserved
