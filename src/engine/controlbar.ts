@@ -319,6 +319,8 @@ export class ControlBar extends SubsystemInterface {
 
     // parse the ini definition
     ini.initFromINI(button, button!.getFieldParse())
+
+    // What comes next in the C++ only warns the maker of a file whose button has a special power without NEED_SPECIAL_POWER_SCIENCE, or the other way round.
   }
   drawTransitionHandler(): void { return untranslated('ControlBar::drawTransitionHandler') }
   getArrowImage(): Image | null { return untranslated('ControlBar::getArrowImage') }
