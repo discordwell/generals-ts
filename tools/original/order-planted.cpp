@@ -1,6 +1,9 @@
 // Faults planted on purpose, one in each line that ends in a number: tools/order.ts has to list all of them, and `quiet` never.
 #include <algorithm>
+#include <cstring>
+#include <functional>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <vector>
 static unsigned seed = 1;
@@ -32,4 +35,8 @@ int early = two(); // 13
 int late = early + draw(); // 14
 int later(int a, int b = draw()) { return a - b; }
 int defaulted() { return later(draw()); } // 15
+int paired(std::set<std::pair<Base *, int>> &s) { return s.begin()->second; } // 16
+int kept(std::function<int()> &f, Host &h) { return pair(f(), h.peek()); } // 17
+struct Gap { char a; int b; };
+bool same(const Gap &a, const Gap &b) { return !memcmp(&a, &b, sizeof(Gap)); } // 18
 int quiet(Host &h) { return pair(h.peek(), h.peek()); }

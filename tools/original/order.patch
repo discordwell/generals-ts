@@ -126,6 +126,19 @@ index 65a42c51e..680af4882 100644
  
  		data.templateToSelect = templateName;
  		data.isCarBomb        = carBomb;
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
+index 565dabfba..e385ac1c6 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
+@@ -1111,7 +1111,7 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
+ #endif
+ 
+ #else
+-	Bool supplyTruck = false;
++	Bool supplyTruck = RETAIL_COMPATIBLE_CRC; // generals-ts: TRUE as in the original's build, see above. A new dozer hurries nothing and repairs nothing there.
+ #endif
+ 
+ 	// factory could be null at the start of the game.
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp
 index 8d2c95556..7523d44ea 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/StructureCollapseUpdate.cpp

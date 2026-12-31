@@ -1,7 +1,8 @@
 # What the C++ leaves open
 
 A C++ program may leave open in which order it does something, or read a value that nobody has set. Two builds of the same source can then play two different games.
-This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference with `tools/original/order.patch`.
+This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference that it is held against, GeneralsX with `judge.patch`, `w3d.patch` and `order.patch` from `tools/original`.
+`RETAIL_COMPATIBLE_CRC` is 1 there, which brings back some values that nobody has set.
 
 Lines are those of the reference at `fec38713`, with Electronic Arts' line behind them where the place exists there. `ZH` is `GeneralsMD/Code/GameEngine/Source`, `Core` is `Core/GameEngine/Source`.
 
@@ -10,7 +11,7 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 1. **A map or a set is walked in the order of its keys:** numbers ascending, names ascending by their bytes, as `strcmp` and `<` on our strings do. Where the key is the address of a template, its name takes the place of the address.
 2. **A hash map that is only looked up stays what it is.** Nobody sees its order. In the port it is a `Map`.
 3. **A sort is stable:** what is equal stays in the order it came in. `Array.prototype.sort` does that.
-4. **What nobody has set is 0,** `false` or `null`. The flag `-ftrivial-auto-var-init=zero` does it for the reference's local variables; `new` gives memory that is zero in Electronic Arts' code already.
+4. **What nobody has set is 0,** `false` or `null`. The flag `-ftrivial-auto-var-init=zero` does it for the reference's local variables; `new` gives memory that is zero in Electronic Arts' code already. A variable that is declared inside a loop is 0 again in each round.
 5. **Arguments with effects on each other** are evaluated from the last to the first, as gcc 15 does on x86-64 (measured; clang goes from the first to the last). The simulation has no such place, the client has three.
 
 ## Containers that are walked
@@ -30,7 +31,7 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 | Core/GameClient/System/ParticleSys.cpp:3221, 3514, 3672, ScriptEngine.cpp:9343, 9559 | yes | hash map of names | destructor, particle editor, loading of textures | no | any |
 | Core/Common/Audio/GameAudio.cpp:193, 898, 977, 1000 | yes | hash map of names | destructor, sounds of a map, search for music | no | any |
 
-The checksum of a frame runs `crc()` and never `xfer()` (also in the reference's `XferDeepCRC`), so none of the first six reaches it. They do reach a dump that is written with `xfer()`.
+The checksum of a frame runs `crc()` and never `xfer()` (also in the reference's `XferDeepCRC`), so none of the first six reaches it. They do reach a dump that is written with `xfer()`, as the judge's is.
 Before the patch the last two of these six followed the addresses of the templates.
 
 All other walks over hash maps are in the windows (`WindowVideoManager`), the network and the graphics drivers.
@@ -45,7 +46,7 @@ function's own `static NameKeyType` get their number at the first use and not at
 
 | Reference | EA | What | Order of equals |
 |---|---|---|---|
-| ZH/Common/PartitionSolver.cpp:96, 99 | :94, :97 | units and transports by size, for the two script actions that load a team into transports. Reaches the game: it decides who sits where | as they came. EA uses `std::sort`, which is not stable; the reference uses `std::stable_sort` already |
+| ZH/Common/PartitionSolver.cpp:96, 99 | :94, :97 | units and transports by size, for the two script actions that load a team into transports. Reaches the game: it decides who sits where | as they came. EA uses `std::sort` of STLport, which keeps the order for up to 16 elements only; the reference uses `std::stable_sort` already |
 | ZH/Common/MultiplayerSettings.cpp:118 | no | amounts of starting money | equals are identical |
 | Core/GameClient/GameText.cpp:394, 429, 1319, 1979 | :370, :1154 | labels of texts, then `bsearch` | open when a label occurs twice in one file. Shown text only |
 
@@ -59,11 +60,11 @@ Not a sort of the library, but the order of equals matters: these are written by
 
 ## Comparisons of addresses
 
-The tool lists 351 places that compare or subtract addresses, or turn one into a number. In GameLogic and Common all of them stay inside one array or string, or carry a small number in a `void *`. None gives an order.
+The tool lists 444 places that compare or subtract addresses, or turn one into a number. In GameLogic and Common all of them stay inside one array or string, or carry a small number in a `void *`. None gives an order.
 
 ## Order of evaluation
 
-The tool lists 685 expressions, 98 of them in GameLogic and Common. All of these were read, and those of the client and the libraries that the logic calls.
+The tool lists 631 expressions, 200 of them in GameLogic and Common, of which 119 are the `addModule` lines of `ModuleFactory::init`. All of these were read, and those of the client and the libraries that the logic calls.
 The simulation has no expression in which two operands draw random numbers, neither in the reference nor in Electronic Arts' code. No operand there changes what another one reads, whatever virtual function it calls.
 Three argument lists draw twice from the client's generator:
 
@@ -73,6 +74,8 @@ Three argument lists draw twice from the client's generator:
 | Core/GameClient/System/ParticleSys.cpp:3351 | W3DParticleSys.cpp:190 | offset of a smudge | first y, then x; patched |
 
 Drawing only, and not patched: `part_buf.cpp:1568` draws three numbers of a generator of its own for one colour. Calls that fill a cache, so that their order changes nothing: `AdaptiveDeltaMotionChannelClass::getframe` (motchan.cpp:895, 902).
+
+The reference draws both parts of the smudge from -0.06 to 0.06. In Electronic Arts' code y goes from -0.03 to 0.03, and the port follows that.
 
 **A trap of the port.** JavaScript evaluates everything from left to right. C++ since 2017, and so the reference, takes the right side of `=` and `+=` first. In `x += f()` JavaScript reads `x` before the call, C++ after it.
 The tool finds no `+=` in the engine whose right side changes the left one, so `x += f()` may stay. `a[i] = f()` is safe as well, except in the drawing code: `*pDestData++ = ... *pDestData ...` (WorldHeightMap.cpp:2613 to 2615) reads the old
@@ -91,18 +94,23 @@ With rule 4 all of these are 0 on both sides.
 | Core/GameLogic/AI/Pathfinder/PathfindLayer.cpp:242 | AIPathfind.cpp:3414 | `bridgeBounds` | no piece of a wall is left | yes: the cells of the wall |
 | ZH/GameLogic/AI/AISkirmishPlayer.cpp:1011 | :994 | `buildPos` | the computer's list of buildings has no command centre | yes: where it builds |
 | Core/GameLogic/Map/TerrainLogic.cpp:2547 | :2498 | `p[i].z` | always, for the water grid | no, unless the water is tilted |
+| ZH/GameLogic/ScriptEngine/ScriptActions.cpp:3051 | :2995 | `mask` in `getHumanPlayerMask` | always. The players come in with `&=`, so from 0 it stays 0 | yes: a script that reveals or shrouds the map around a waypoint and names no player does nothing. What the original's build had there is not known |
+| ZH/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp:332 | :333 | `pos` | the cannon is fired without a place, an object or a waypoint | yes: where the beam goes |
 | ZH/GameLogic/Object/Body/ActiveBody.cpp:1027 | :1015 | `pos` | fewer bones than expected | no: particles |
 
-Electronic Arts' code reads more such values, which the reference has set in its source. The port takes the reference's value, since the first build's value was whatever lay on the stack:
+Electronic Arts' code reads more such values, which the reference has set in its source. The port takes the reference's value, since the first build's value was whatever lay on the stack (two rows depend on `RETAIL_COMPATIBLE_CRC`, and are as with 1):
 
 | Reference | EA | Value | Set to |
 |---|---|---|---|
 | Core/GameLogic/AI/AIPathfind.cpp:397 | `Pathfinder::classifyFence` | `cellBounds.hi` | 0 for the first object that `processDestroyList` takes away in a frame, else 1000000: `m_classifyFenceZeroInit` |
-| Core/GameLogic/AI/AIPathfind.cpp:3659 | :6161 | `newCostSoFar` | 0 |
+| Core/GameLogic/AI/AIPathfind.cpp:3574 | :7185 | `newCostSoFar` in the search for a ground path | 0 when the search begins, then what the last cell left, also across `parentCell`s. It is read without being set anew when the neighbour is the goal |
 | Core/GameLogic/AI/AIPathfind.cpp:4763 | :8419 | `pos` in `tightenPathCallback` | what `m_tightenPathInitMode` gives |
-| ZH/GameLogic/AI/AIPlayer.cpp:1115 | `AIPlayer::onUnitProduced` | `supplyTruck` | `false`. In the original's build it was `true`, says the reference |
+| ZH/GameLogic/AI/AIPlayer.cpp:1115 | `AIPlayer::onUnitProduced` | `supplyTruck` | `true`, patched. That is what the original's build has, says the reference, which sets it for Visual C++ 6 only and takes `false` else. So a new dozer neither becomes the one that repairs nor makes the computer build at once |
 | ZH/GameLogic/Object/PartitionManager.cpp, `getClosestObjects` | :3258 | `closestVec` | `maxDist` three times. Nobody reads it, says the reference |
 | ZH/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp:521 | :512 | `approachBones` | 0 |
+
+**Memory that is saved as it lies.** `xferUser` hands over the bytes of a struct, also those between its fields. The tool finds two structs with such bytes or addresses: `ProductionUpdate::m_doors` (ProductionUpdate.cpp:1421), four times 16 bytes, of which
+the last 3 belong to no field and are 0; and `RadiusDecal` (SpectreGunshipUpdate.cpp:898), which only a saved game of version 1 holds. `BitFlags::xfer` (BitFlagsIO.h:218) adds `sizeof( this )` bytes to the checksum: 8 in the reference, 4 in the original.
 
 **Why two flags.** gcc may delete the zeroing of memory in front of a constructor, since a new object has no value by the language's rules. A small program loses it from `-O1` on, and keeps it with `-fno-lifetime-dse`; clang never deletes it.
 In today's reference the allocators are real calls, so nothing is lost yet, but nothing guarantees that.
@@ -118,16 +126,16 @@ its head), objects by ID and weapons by name (a hash map for a search).
 
 ## How the list was made, and how to make it again
 
-`tools/original/order.cpp` reads the syntax tree of clang for all 958 C++ files of Zero Hour's game (43,464 functions and variables). `tools/order.ts` puts the facts together and follows every call, virtual ones into all overrides.
+`tools/original/order.cpp` reads the syntax tree of clang for all 959 C++ files of Zero Hour's game (43,517 functions and variables). `tools/order.ts` puts the facts together and follows every call, virtual ones into all overrides.
 An expression is listed when one operand writes a field, a variable or memory that another one reads or writes, or when it calls through a pointer to a function.
 
 ```
 clang++ -std=c++17 -fno-rtti -O1 $(llvm-config-18 --cxxflags | sed 's/-std=[^ ]*//') tools/original/order.cpp -o order -L$(llvm-config-18 --libdir) -l:libclang-cpp.so.18.1 -lLLVM-18
-ORDER_TOOL=./order node tools/order.ts read <reference, built> <folder for the facts>
+ORDER_TOOL=./order node tools/order.ts read <reference with the three patches, built> <folder for the facts>
 node tools/order.ts list <folder of the facts>
 ```
 
-Reading takes 17 minutes of processor time (2.5 minutes on 8 threads), listing 30 seconds. `tools/original/order-planted.cpp` holds 15 planted faults, numbered, and one innocent line, `quiet`. `list` has to name 14 of them, `list ... unset` number 9, and none `quiet`:
+Reading takes 17 minutes of processor time (2.5 minutes on 8 threads), listing 30 seconds. `tools/original/order-planted.cpp` holds 18 planted faults, numbered, and one innocent line, `quiet`. `list` has to name 17 of them, `list ... unset` number 9, and none `quiet`:
 
 ```
 ./order --source=$PWD/tools/original tools/original/order-planted.cpp -- -std=c++20 > <folder>/planted.facts && node tools/order.ts list <folder>

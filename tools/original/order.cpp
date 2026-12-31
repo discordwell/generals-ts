@@ -83,7 +83,8 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
   void edge(const Decl *to, char kind = 'E') { if (to) fact(kind, id(to)); }
 
   /** A class that is not looked into: a call that is not const changes the object. */
-  bool closed(const CXXMethodDecl *m) { return system(m) || m->getParent()->getName() == "AsciiString" || m->getParent()->getName() == "UnicodeString"; }
+  bool closed(const CXXMethodDecl *m) { return system(m) || closedName(m->getParent()); }
+  static bool closedName(const CXXRecordDecl *r) { return r->getName() == "AsciiString" || r->getName() == "UnicodeString"; }
 
   /** A function of a library's container that is not const but changes nothing. */
   bool looks(const CXXMethodDecl *m) {
@@ -151,6 +152,21 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
     TraverseStmt(const_cast<Expr *>(e));
   }
 
+  /** Does it hold an address, or bytes between its fields that belong to nobody? A string's address counts for its text when it is compared, not when its bytes are taken. */
+  string inside(QualType t, bool compared) {
+    t = ctx.getBaseElementType(t).getCanonicalType();
+    if (t->isPointerType() || t->isReferenceType()) return "address";
+    auto *r = t->getAsCXXRecordDecl();
+    if (!r || !r->hasDefinition() || r->isDependentType()) return "";
+    if (compared && (closedName(r) || r->getName() == "StringClass" || r->getName() == "WideStringClass" || (system(r) && r->getName() != "pair" && r->getName() != "tuple"))) return "";
+    if (!compared && r->isPolymorphic()) return "address";
+    uint64_t used = 0;
+    string found;
+    for (auto &b : r->bases()) { used += b.getType()->getAsCXXRecordDecl()->isEmpty() ? 0 : ctx.getTypeSize(b.getType()); if (found.empty()) found = inside(b.getType(), compared); }
+    for (auto *f : r->fields()) { used += f->isBitField() ? f->getBitWidthValue(ctx) : ctx.getTypeSize(f->getType()); if (found.empty() || found == "gap") if (string s = inside(f->getType(), compared); !s.empty()) found = s; }
+    return found.empty() && !r->isUnion() && !r->isEmpty() && used < ctx.getTypeSize(t) ? "gap" : found;
+  }
+
   /** Is it a container whose walk depends on addresses or on a hash? */
   string open(QualType t) {
     auto *r = t.getNonReferenceType().getCanonicalType()->getAsCXXRecordDecl();
@@ -164,7 +180,7 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
         if (s->isInStdNamespace() && n.contains("unordered_")) return "hash " + r->getNameAsString();
         if (s->isInStdNamespace() && (n == "map" || n == "set" || n == "multimap" || n == "multiset")) {
           QualType key = s->getTemplateArgs()[0].getAsType();
-          if (key->isPointerType()) return "pointer " + key.getAsString();
+          if (key->isPointerType() || (key->isRecordType() && inside(key, true) == "address")) return "pointer " + key.getAsString();
         }
         if (s->isInStdNamespace() && n == "priority_queue") return "heap";
       }
@@ -392,6 +408,7 @@ public:
       if (k == OO_Call) list.erase(list.begin());
       if (k != OO_AmpAmp && k != OO_PipePipe && k != OO_Comma && k != OO_Subscript && k != OO_Arrow)
         operands(k == OO_Equal ? "assign" : o->isAssignmentOp() ? "compound" : k == OO_LessLess || k == OO_GreaterGreater ? "shift" : k == OO_Call ? "call" : "binary", e, list);
+      if (method && k == OO_Call && system(method) && method->getParent()->getName() == "function") fact('W', "*anything");
       if (method && k == OO_Equal) walk(e, open(args[0]->getType()), "operator=");
       return true;
     }
@@ -413,6 +430,14 @@ public:
     }
     if (f && !method && system(f)) for (auto *a : args) walk(e, open(a->getType()), f->getNameAsString());
     if (f && f->getNameAsString() == "qsort") site("sort", e, text(e));
+    // Memory that is saved, compared or added to a checksum as it lies.
+    static const std::set<string> bytes{"xferUser", "xferImplementation", "computeCRC", "memcmp"};
+    if (f && f->getDeclName().isIdentifier() && bytes.count(f->getNameAsString())) for (auto *a : args) {
+      QualType t = a->IgnoreParenCasts()->getType();
+      if (!t->isPointerType() && !t->isArrayType()) continue;
+      string s = inside(t->isPointerType() ? t->getPointeeType() : QualType(t->getBaseElementTypeUnsafe(), 0), false);
+      if (!s.empty()) site("raw", e, s + "\t" + text(e));
+    }
     if (method && system(method) && method->getParent()->getName() == "list" && (method->getNameAsString() == "sort" || method->getNameAsString() == "merge")) site("sort", e, text(e));
     return true;
   }

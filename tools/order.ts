@@ -1,6 +1,6 @@
 /**
  * Lists every place of the C++ that leaves an order or a value open and that the simulation reaches: walks over hash maps and over containers sorted by
- * address, sorts, comparisons of addresses, operands that act on each other and whose order is open, and values that nobody has set.
+ * address, sorts, comparisons of addresses, memory that is saved with addresses or gaps in it, operands that act on each other and whose order is open, and values that nobody has set.
  * tools/original/order.cpp reads the C++ with clang; this puts the facts of all files together and follows the calls.
  *
  *   ORDER_TOOL=<order.cpp, built> node tools/order.ts read <reference> <folder for the facts>
@@ -15,7 +15,8 @@ async function read(reference: string, output: string): Promise<void> {
   mkdirSync(output, { recursive: true })
   const folder = realpathSync(output)
   const root = realpathSync(reference)
-  const build = join(root, 'build/linux64-deploy')
+  const build = ['build/judge', 'build/linux64-deploy'].map(b => join(root, b)).find(b => existsSync(join(b, 'compile_commands.json')))
+  if (!build) throw new Error(`${root} is not built`)
   // The build runs in a container, where the reference lies in /work.
   const here = (s: string): string => s.replaceAll('/work/', root + '/')
   const headers = new Map<string, string>()
