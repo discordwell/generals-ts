@@ -64,6 +64,6 @@ export function bindHelp(finder: Finder): void {
   element('noFiles').addEventListener('click', () => dialog.showModal())
   element('helpFind').addEventListener('click', () => {
     dialog.close()
-    void finder.choose(system.value === 'mac') // Steam's console puts them into the Library.
+    void finder.choose(system.value === 'mac' || undefined) // Steam's console puts them into the Library.
   })
 }

@@ -12,6 +12,21 @@ interface Choice {
 }
 const choiceOf = (handle: FileSystemHandle): Choice => ({ entry: entryOfHandle(handle), ...(handle.kind === 'directory' && { home: { chosen: handle as FileSystemDirectoryHandle, way: [] } }) })
 const NOTHING = 'No game in that folder.'
+/** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
+const REFUSED = 'generals-ts refused'
+const keepRefusal = (is: boolean): void => {
+  try {
+    if (is) localStorage.setItem(REFUSED, 'true')
+    else localStorage.removeItem(REFUSED)
+  } catch {} // A browser that keeps nothing.
+}
+const wasRefused = (): boolean => {
+  try {
+    return localStorage.getItem(REFUSED) !== null
+  } catch {
+    return false
+  }
+}
 
 export class Finder {
   /** What has been found so far. The two may come one after the other. */
@@ -27,7 +42,7 @@ export class Finder {
   private last: { homes: Home[]; offers: Game[]; reading: Promise<void> | null } | null = null
   private looking: AbortController | null = null
   /** Whether the browser may have refused a folder: choose(). */
-  private isRefused = false
+  private isRefused = wasRefused()
   private readonly input: HTMLInputElement
   private readonly say: Say
   /** Takes in the player's own files of a small choice without a game, and says what came of it. */
@@ -41,7 +56,10 @@ export class Finder {
       this.isRefused = false
       this.onBusy(false)
     })
-    input.addEventListener('change', () => void this.look((found, signal) => searchList(input.files!, found, signal)))
+    input.addEventListener('change', async () => {
+      await this.look((found, signal) => searchList(input.files!, found, signal))
+      if (this.isRefused && playable(this.games).length > 0) keepRefusal(true)
+    })
     addEventListener('keydown', event => {
       if (event.key === 'Escape' && document.querySelector('dialog[open]') === null) this.stop()
     })
@@ -59,18 +77,22 @@ export class Finder {
   /**
    * Chromium hands out no folder in which or above which a system keeps files of its own: a whole disk C, Program Files, the player's own folder, on a Mac the Library in it, and Steam lies there on each system.
    * It says so itself, but the page hears the same as if the player had chosen nothing. Behind that comes the older way to choose, which has no such limit, but does not remember the folder.
-   * `isRefused`: it is known that the folder is one of these.
+   * `isRefused`: whether the folder is known to be one of these.
    */
-  async choose(isRefused = false): Promise<void> {
+  async choose(isRefused = this.isRefused): Promise<void> {
     this.end()
     this.say('')
-    if (window.showDirectoryPicker === undefined || isRefused || this.isRefused) {
+    this.isRefused = isRefused
+    if (window.showDirectoryPicker === undefined || isRefused) {
       this.onBusy(true) // The browser reads the folder before it hands it over.
       this.input.value = '' // Or the same folder could not be chosen twice.
       return this.input.click()
     }
     const folder = await window.showDirectoryPicker({ id: 'game' }).catch(() => null)
-    if (folder) return this.find([choiceOf(folder)])
+    if (folder) {
+      keepRefusal(false)
+      return this.find([choiceOf(folder)])
+    }
     this.isRefused = true
     this.say('', document.querySelector<HTMLTemplateElement>('#refused')!.content.firstElementChild!.cloneNode(true) as HTMLElement)
   }

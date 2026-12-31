@@ -48,9 +48,11 @@ function show(): void {
   element('play').textContent = isInvited ? 'Join' : 'Play Zero Hour'
   element('first').textContent = isInvited ? 'Join' : 'Play Generals'
   const isReady = offers.length > 0
+  const hadFocus = element('none').contains(document.activeElement)
   element('games').hidden = element('row').hidden = !isReady
   element('none').hidden = isReady
   area.classList.toggle('empty', !isReady)
+  if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   if (!canDraw) say('This browser cannot draw the game: it has no WebGL 2.')
 }
@@ -88,7 +90,7 @@ function openSettings(): void {
 element('choices').addEventListener('click', openSettings)
 element('change').querySelector('button')!.addEventListener('click', () => {
   dialog.close()
-  void finder.choose()
+  void finder.choose(false)
 })
 if (/^Mac/.test(navigator.platform)) for (const key of dialog.querySelectorAll('dd')) key.textContent = key.textContent!.replace('Ctrl', '⌘')
 /** Of the game that runs. */
