@@ -17,21 +17,22 @@
 */
 
 // Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of ControlBarObserver.cpp, ControlBarPopupDescription.cpp, ControlBarCommand.cpp and INICommandButton.cpp the functions
-// that say so. What only a player at the screen reaches is not translated yet.
+// that say so.
 
 import {
-  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, type CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
-  type CommandSourceType, ContextParent, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable,
-  DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound,
+  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
+  type CommandSourceType, ContextParent, type ControlBar_Command, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT,
+  type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound,
   GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage,
-  GadgetButtonSetText, type GadgetGameMessage, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor,
-  type GameWindow, type GameWindowTransitionsHandler, GUICommandType, GWS_PUSH_BUTTON, ICoord2D, type Image, INI, INILoadType, IRegion2D, IsInGameChatActive, KindOfType,
-  MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8,
-  MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SLOTS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, NameKeyType, type Object, ObjectID, Overridable, type Player,
-  type PlayerTemplate, PlayerType, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship, type ScienceType,
-  type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames,
-  TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, untranslated, type UpgradeTemplate, VeterancyLevel, WeaponSlotType, WIN_STATUS_ENABLED,
-  WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager, type WinInstanceData,
+  GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN,
+  GameMakeColor, type GameWindow, type GameWindowTransitionsHandler, GUICommandType, GWS_PUSH_BUTTON, ICoord2D, type Image, INI, INILoadType, IsInGameChatActive, KindOfType,
+  LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8,
+  MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SLOTS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, NameKeyType, type Object, ObjectID, ObjectStatusTypes, Overridable,
+  type Player, type PlayerTemplate, PlayerType, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship,
+  ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
+  TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, untranslated, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel,
+  WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON,
+  WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager, type WinInstanceData,
 } from './all.ts'
 
 const fround = Math.fround
@@ -56,18 +57,28 @@ const windowsWithTooltip = [
   ['ControlBar.wnd:GeneralsExp', null],
 ] as const
 
+/** of rank 1, 3 and 8 */
+const purchaseScienceCounts = [MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8]
+
 const parentsOfContexts = [
   ContextParent.CP_COMMAND, ContextParent.CP_BUILD_QUEUE, ContextParent.CP_BEACON, ContextParent.CP_UNDER_CONSTRUCTION, ContextParent.CP_OCL_TIMER, ContextParent.CP_OBSERVER_INFO,
   ContextParent.CP_OBSERVER_LIST,
 ]
 
+const controlBarParentID = new StaticNameKey('ControlBar.wnd:ControlBarParent')
 const buttonPlaceBeaconID = new StaticNameKey('ControlBar.wnd:ButtonPlaceBeacon')
 const buttonIdleWorkerID = new StaticNameKey('ControlBar.wnd:ButtonIdleWorker')
 const buttonGeneralID = new StaticNameKey('ControlBar.wnd:ButtonGeneral')
-const buildQueueIDs = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, (_, i) => new StaticNameKey(format('ControlBar.wnd:ButtonQueue%02d', i + 1)))
+export const buildQueueIDs = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, (_, i) => new StaticNameKey(format('ControlBar.wnd:ButtonQueue%02d', i + 1)))
+
+const progressBarExperienceID = new StaticNameKey('GeneralsExpPoints.wnd:ProgressBarExperience')
+const key_OCLUpdate = new StaticNameKey('OCLUpdate')
 
 /** Of functions that run each frame. */
 const useOnPos = new Coord3D()
+const beaconTemplate: (ThingTemplate | null)[] = [null]
+const beaconCount = [0]
+const mostReadyPercentage = ref(0)
 const overrideButton: Ref<CommandButton | null> = ref(null)
 
 // ControlBarObserver.cpp
@@ -117,6 +128,35 @@ export function ControlBarPopupDescriptionUpdateFunc(layout: WindowLayout | null
 
 function commandButtonTooltip(window: GameWindow | null, instData: WinInstanceData | null, mouse: number): void {
   G.TheControlBar!.showBuildTooltipLayout(window)
+}
+
+/** How far the player is on the way to his next rank, in percent. The C++ divides by 0 where a script made two ranks begin with the same points; that gives 0, as in the reference. */
+export function getExperienceProgress(player: Player): number {
+  const levelDown = player.getSkillPointsLevelDown()
+  return (Math.imul((player.getSkillPoints() - levelDown) | 0, 100) / ((player.getSkillPointsLevelUp() - levelDown) | 0)) | 0
+}
+
+/** Enable or disable the window of a command. */
+export function setCommandAvailability(win: GameWindow, availability: CommandAvailability): void {
+  switch (availability) {
+    case CommandAvailability.COMMAND_HIDDEN:
+      win.winHide(true)
+      break
+    case CommandAvailability.COMMAND_RESTRICTED:
+      win.winEnable(false)
+      break
+    case CommandAvailability.COMMAND_NOT_READY:
+      win.winEnable(false)
+      win.winSetStatus(WIN_STATUS_NOT_READY)
+      break
+    case CommandAvailability.COMMAND_CANT_AFFORD:
+      win.winEnable(false)
+      win.winSetStatus(WIN_STATUS_ALWAYS_COLOR)
+      break
+    default:
+      win.winEnable(true)
+      break
+  }
 }
 
 export class CommandButton extends Overridable {
@@ -432,75 +472,13 @@ export class CommandSet extends Overridable {
   }
 }
 
-export class SideSelectWindowData {
-  sideWindow: GameWindow | null = null
-  m_animWindowWin: GameWindow | null = null
-  generalSpeak: AudioEventRTS | null = null
-  m_pTemplate: PlayerTemplate | null = null
-  m_gereralsNameWin: GameWindow | null = null
-  m_sideNameWin: GameWindow | null = null
-  m_upgradeLabel1Win: GameWindow | null = null
-  m_upgradeLabel2Win: GameWindow | null = null
-  m_upgradeLabel3Win: GameWindow | null = null
-  m_upgradeLabel4Win: GameWindow | null = null
-  m_upgradeImage1Win: GameWindow | null = null
-  m_upgradeImage2Win: GameWindow | null = null
-  m_upgradeImage3Win: GameWindow | null = null
-  m_upgradeImage4Win: GameWindow | null = null
-  m_upgradeImage1: Image | null = null
-  m_upgradeImage2: Image | null = null
-  m_upgradeImage3: Image | null = null
-  m_upgradeImage4: Image | null = null
-  m_leftLineFromButton: IRegion2D = new IRegion2D()
-  m_rightLineFromButton: IRegion2D = new IRegion2D()
-  m_upgradeLine1a: IRegion2D = new IRegion2D()
-  m_upgradeLine2a: IRegion2D = new IRegion2D()
-  m_upgradeLine3a: IRegion2D = new IRegion2D()
-  m_upgradeLine4a: IRegion2D = new IRegion2D()
-  m_upgradeLine1: IRegion2D = new IRegion2D()
-  m_upgradeLine2: IRegion2D = new IRegion2D()
-  m_upgradeLine3: IRegion2D = new IRegion2D()
-  m_upgradeLine4: IRegion2D = new IRegion2D()
-  m_upgradeLine1MidReg: IRegion2D = new IRegion2D()
-  m_upgradeLine2MidReg: IRegion2D = new IRegion2D()
-  m_upgradeLine3MidReg: IRegion2D = new IRegion2D()
-  m_upgradeLine4MidReg: IRegion2D = new IRegion2D()
-  m_upgrade1Clip: IRegion2D = new IRegion2D()
-  m_upgrade2Clip: IRegion2D = new IRegion2D()
-  m_upgrade3Clip: IRegion2D = new IRegion2D()
-  m_upgrade4Clip: IRegion2D = new IRegion2D()
-  m_currColor: number = 0
-  m_line1End: ICoord2D = new ICoord2D()
-  m_line2End: ICoord2D = new ICoord2D()
-  m_upgradeLine1Mid: ICoord2D = new ICoord2D()
-  m_upgradeLine2Mid: ICoord2D = new ICoord2D()
-  m_upgradeLine3Mid: ICoord2D = new ICoord2D()
-  m_upgradeLine4Mid: ICoord2D = new ICoord2D()
-  m_upgradeLine1End: ICoord2D = new ICoord2D()
-  m_upgradeLine2End: ICoord2D = new ICoord2D()
-  m_upgradeLine3End: ICoord2D = new ICoord2D()
-  m_upgradeLine4End: ICoord2D = new ICoord2D()
-  m_upgradeImagePos1: ICoord2D = new ICoord2D()
-  m_upgradeImagePos2: ICoord2D = new ICoord2D()
-  m_upgradeImagePos3: ICoord2D = new ICoord2D()
-  m_upgradeImagePos4: ICoord2D = new ICoord2D()
-  m_upgradeImageSize: ICoord2D = new ICoord2D()
-  m_state: number = 0
-  m_lastTime: number = 0
-  m_startTime: number = 0
-  constructor() {  }
-  destroy(): void { return untranslated('SideSelectWindowData::~SideSelectWindowData') }
-  init(science: ScienceType, control: GameWindow | null): void { return untranslated('SideSelectWindowData::init') }
-  reset(): void { return untranslated('SideSelectWindowData::reset') }
-  update(): void { return untranslated('SideSelectWindowData::update') }
-  draw(): void { return untranslated('SideSelectWindowData::draw') }
-}
-
 export class ControlBar_ContainEntry {
   control: GameWindow | null = null
   objectID: ObjectID = ObjectID.INVALID_ID
 }
 
+/** The functions that fill and update the buttons of the selected object stand in ControlBarCommand.cpp. */
+export interface ControlBar extends ControlBar_Command {}
 export class ControlBar extends SubsystemInterface {
   m_videoManager: WindowVideoManager | null = null
   m_animateWindowManager: AnimateWindowManager | null = null
@@ -821,6 +799,8 @@ export class ControlBar extends SubsystemInterface {
       const nextButton: CommandButton | null = button.friend_getNext()
       const possibleAdjustment = button === this.m_commandButtons
 
+      // Of the reference: a button that a script lets flash would go on flashing in the next game.
+      button.setFlashCount(0)
       const stillValid = button.deleteOverrides()
       if (stillValid === null && possibleAdjustment) this.m_commandButtons = nextButton
 
@@ -836,7 +816,130 @@ export class ControlBar extends SubsystemInterface {
   override update(): void {
     // As in the reference: without a screen there is nothing to do.
     if (G.TheWritableGlobalData!.m_headless) return
-    untranslated('ControlBar::update')
+    this.getStarImage()
+    this.updateRadarAttackGlow()
+    if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.update()
+
+    // Update our video manager
+    if (this.m_videoManager) this.m_videoManager.update()
+
+    if (this.m_animateWindowManager) {
+      this.m_animateWindowManager.update()
+      if (this.m_animateWindowManager.isFinished() && this.m_animateWindowManager.isReversed()) {
+        const window = G.TheWindowManager!.winGetWindowFromId(null, controlBarParentID.key())
+        if (window && !window.winIsHidden()) window.winHide(true)
+      }
+    }
+
+    if (this.m_animateWindowManagerForGenShortcuts) {
+      this.m_animateWindowManagerForGenShortcuts.update()
+      if (this.m_specialPowerShortcutParent && this.m_animateWindowManagerForGenShortcuts.isFinished() && this.m_animateWindowManagerForGenShortcuts.isReversed()) {
+        if (!this.m_specialPowerShortcutParent.winIsHidden()) this.m_specialPowerShortcutParent.winHide(true)
+      }
+    }
+
+    if (!this.m_buildToolTipLayout!.isHidden()) {
+      this.m_buildToolTipLayout!.runUpdate()
+      this.m_showBuildToolTipLayout = false
+    }
+
+    this.updateSpecialPowerShortcut()
+    // if we're an observer, don't do the complete update
+    if (this.m_isObserverCommandBar) {
+      if (G.TheGameLogic!.getFrame() % (LOGICFRAMES_PER_SECOND / 2) === 0) this.populateObserverInfoWindow()
+
+      const drawToEvaluateFor = this.getDrawableToEvaluate()
+      this.setPortraitByObject(drawToEvaluateFor ? drawToEvaluateFor.getObject() : null)
+
+      return
+    }
+
+    // check flashing
+    if (this.m_flash) {
+      // go through all the command buttons to see which one needs to flash
+      for (const button of this.m_commandWindows) {
+        if (button === null) continue
+        const commandButton = GadgetButtonGetData(button) as CommandButton | null
+        if (commandButton !== null && commandButton.getFlashCount() > 0 && G.TheGameClient!.getFrame() % 10 === 0) {
+          const flash = commandButton.getFlashCount() % 2 === 0
+          commandButton.setFlashCount(commandButton.getFlashCount() - 1)
+          if (flash) {
+            button.winSetStatus(WIN_STATUS_FLASHING)
+          } else {
+            button.winClearStatus(WIN_STATUS_FLASHING)
+            if (commandButton.getFlashCount() === 0) this.setFlash(false)
+          }
+        }
+      }
+    }
+
+    if (!this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winIsHidden()) this.updateContextPurchaseScience()
+
+    //
+    // first, if the UI is dirty repopulate the UI with what the user should see for all the
+    // selected drawables
+    //
+    if (this.m_UIDirty) {
+      this.evaluateContextUI()
+      this.populateSpecialPowerShortcut(G.ThePlayerList!.getLocalPlayer())
+      // if we have a build tooltip layout, update it with the new data.
+      this.repopulateBuildTooltipLayout()
+    }
+
+    // enable/disable the beacon button depending on if the max has been reached
+    const player = G.ThePlayerList && G.ThePlayerList.getLocalPlayer()
+    if (player && player.getPlayerTemplate()) {
+      beaconTemplate[0] = G.TheThingFactory!.findTemplate(player.getPlayerTemplate()!.getBeaconTemplate())
+      player.countObjectsByThingTemplate(1, beaconTemplate, false, beaconCount)
+      const win = G.TheWindowManager!.winGetWindowFromId(null, buttonPlaceBeaconID.key())
+      if (win) win.winEnable(beaconCount[0]! < G.TheMultiplayerSettings!.getMaxBeaconsPerPlayer())
+    }
+
+    //
+    // most control bar contexts have one selected thing that we switch on and update
+    // based on if that thing changed in some way ... the exception is when multi selected
+    //
+    if (this.m_currContext === ControlBarContext.CB_CONTEXT_MULTI_SELECT) {
+      this.updateContextMultiSelect()
+      return
+    }
+
+    // if nothing is selected get out of here except if we're in the Purchase science context... that requires
+    // us to not have anything selected
+    if (this.m_currentSelectedDrawable === null) return
+
+    // if our selected drawable has no object get out of here
+    if (this.m_currentSelectedDrawable.getObject() === null) {
+      this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, null)
+      return
+    }
+
+    switch (this.m_currContext) {
+      case ControlBarContext.CB_CONTEXT_COMMAND:
+        this.updateContextCommand()
+        break
+      case ControlBarContext.CB_CONTEXT_STRUCTURE_INVENTORY:
+        this.updateContextStructureInventory()
+        break
+      case ControlBarContext.CB_CONTEXT_BEACON:
+        this.updateContextBeacon()
+        break
+      case ControlBarContext.CB_CONTEXT_UNDER_CONSTRUCTION:
+        this.updateContextUnderConstruction()
+        break
+      case ControlBarContext.CB_CONTEXT_OCL_TIMER:
+        this.updateContextOCLTimer()
+        break
+    }
+  }
+
+  /**
+   * The first and only drawable in the selection list. The need for more arises when selected is an AngryMob, whose selection actually consists of varied units but is represented in the UI as a single
+   * unit, so we must isolate and evaluate only the Nexus. Null when several are selected that are not one. That nothing may be selected is a repair of the reference.
+   */
+  private getDrawableToEvaluate(): Drawable | null {
+    if (G.TheInGameUI!.getSelectCount() > 1) return G.TheGameClient!.findDrawableByID(G.TheInGameUI!.getSoloNexusSelectedDrawableID())
+    return G.TheInGameUI!.getAllSelectedDrawables()[0] ?? null
   }
 
   /** mark the UI as dirty so the context of everything is re-evaluated */
@@ -886,8 +989,8 @@ export class ControlBar extends SubsystemInterface {
     this.markUIDirty()
   }
 
-  processContextSensitiveButtonClick(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processContextSensitiveButtonClick') }
-  processContextSensitiveButtonTransition(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processContextSensitiveButtonTransition') }
+  processContextSensitiveButtonClick(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return this.processCommandUI(button, gadgetMessage) }
+  processContextSensitiveButtonTransition(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return this.processCommandTransitionUI(button, gadgetMessage) }
 
   /** is the drawable the currently selected drawable for the context sensitive UI? */
   isDrivingContextUI(draw: Drawable | null): boolean { return draw === this.m_currentSelectedDrawable }
@@ -904,7 +1007,15 @@ export class ControlBar extends SubsystemInterface {
     return set && set.friend_getFinalOverride()
   }
 
-  showPurchaseScience(): void { return untranslated('ControlBar::showPurchaseScience') }
+  showPurchaseScience(): void {
+    if (G.TheScriptEngine!.isGameEnding()) return
+    this.populatePurchaseScience(G.ThePlayerList!.getLocalPlayer())
+    this.m_genStarFlash = false
+    const parent = this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!
+    if (!parent.winIsHidden()) return
+    parent.winHide(false)
+    if (G.TheWritableGlobalData!.m_animateWindows) G.TheTransitionHandler!.setGroup('GenExpFade')
+  }
 
   /** The second half of the two functions for the scheme of a player, which the C++ has twice. */
   private showBarOf(isObserver: () => boolean): void {
@@ -944,7 +1055,10 @@ export class ControlBar extends SubsystemInterface {
     this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winHide(true)
   }
 
-  togglePurchaseScience(): void { return untranslated('ControlBar::togglePurchaseScience') }
+  togglePurchaseScience(): void {
+    if (this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winIsHidden()) this.showPurchaseScience()
+    else this.hidePurchaseScience()
+  }
 
   showSpecialPowerShortcut(): void {
     const player = G.ThePlayerList?.getLocalPlayer()
@@ -1173,7 +1287,19 @@ export class ControlBar extends SubsystemInterface {
     else this.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
   }
 
-  getStarImage(): Image | null { return untranslated('ControlBar::getStarImage') }
+  /** Lets the button of the general flash. It gives no image in the C++ either. */
+  getStarImage(): Image | null {
+    const points = G.ThePlayerList!.getLocalPlayer()!.getSciencePurchasePoints()
+    if (this.m_lastFlashedAtPointValue > points || points <= 0) this.m_genStarFlash = false
+    else this.m_lastFlashedAtPointValue = points
+
+    const win = G.TheWindowManager!.winGetWindowFromId(null, buttonGeneralID.key())
+    if (!win) return null
+
+    const highlight = this.m_genStarFlash && G.TheGameLogic!.getFrame() % LOGICFRAMES_PER_SECOND > LOGICFRAMES_PER_SECOND / 2
+    GadgetButtonSetEnabledImage(win, highlight ? this.m_generalButtonHighlight : this.m_generalButtonEnable)
+    return null
+  }
   getBorderColor(): number { return this.m_commandBarBorderColor }
   updateBorderColor(color: number): void { this.m_commandBarBorderColor = color }
 
@@ -1326,8 +1452,29 @@ export class ControlBar extends SubsystemInterface {
     if ((this.m_radarAttackGlowWindow.winGetStatus() & WIN_STATUS_ENABLED) !== 0) this.m_radarAttackGlowWindow.winEnable(false)
   }
 
-  drawSpecialPowerShortcutMultiplierText(): void { return untranslated('ControlBar::drawSpecialPowerShortcutMultiplierText') }
-  hasAnyShortcutSelection(): boolean { return untranslated('ControlBar::hasAnyShortcutSelection') }
+  /** Draw superweapon ready multipliers. */
+  drawSpecialPowerShortcutMultiplierText(): void {
+    for (let i = 0; i < this.m_currentlyUsedSpecialPowersButtons; i++) {
+      const win = this.m_specialPowerShortcutButtons[i]
+      if (!win || win.winIsHidden()) continue
+      const command = GadgetButtonGetData(win) as CommandButton | null
+      if (command === null) continue
+
+      const spTemplate = command.getSpecialPowerTemplate()
+      const numReady = spTemplate ? G.ThePlayerList!.getLocalPlayer()!.countReadyShortcutSpecialPowersOfType(spTemplate.getSpecialPowerType()) : 0
+      GadgetButtonSetText(win, numReady > 1 ? `${numReady}` : '') // Lorenzen changed... Displaying a "1" is superfluous
+    }
+  }
+
+  hasAnyShortcutSelection(): boolean {
+    for (let i = 0; i < this.m_currentlyUsedSpecialPowersButtons; i++) {
+      const win = this.m_specialPowerShortcutButtons[i]
+      if (!win || win.winIsHidden()) continue
+      const command = GadgetButtonGetData(win) as CommandButton | null
+      if (command && command.getCommandType() === GUICommandType.GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE) return true
+    }
+    return false
+  }
 
   updateRadarAttackGlow(): void {
     if (!this.m_radarAttackGlowOn || !this.m_radarAttackGlowWindow) return
@@ -1440,7 +1587,100 @@ export class ControlBar extends SubsystemInterface {
     return set
   }
 
-  evaluateContextUI(): void { return untranslated('ControlBar::evaluateContextUI') }
+  /**
+   * Given the drawables that we have selected into our context sensitive UI, evaluate
+   * and perform all UI manipulations to make the GUI show to the user what we want them
+   * to see
+   */
+  evaluateContextUI(): void {
+    //
+    // the UI has been "evaluated" and is now displaying the most current and correct
+    // information to the player
+    //
+    this.m_UIDirty = false
+
+    // if our purchase science window is up, we will want to update it by repopulating it.
+    if (!this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winIsHidden()) this.showPurchaseScience()
+
+    // erase any current state of the GUI by switching out to the empty context
+    this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, null)
+
+    // sanity, nothing selected
+    if (G.TheInGameUI!.getSelectCount() === 0) return
+    const selectedDrawables = G.TheInGameUI!.getAllSelectedDrawables()
+    if (selectedDrawables.length === 0) return
+
+    const isBeacon = (obj: Object): boolean => obj.getControllingPlayer()!.getPlayerTemplate()!.getBeaconTemplate() === obj.getTemplate()!.getName()
+
+    //Make sure the selected objects are in fact, controllable! If not, then
+    //we don't show any GUI commands for them!!!
+    //This is used when we select enemy objects or objects on another team.
+    if (!G.TheInGameUI!.areSelectedObjectsControllable()) {
+      //Also make sure the unit isn't a garrisonable neutral civ team building!
+      const draw = selectedDrawables[0]!
+      const obj = draw && draw.getObject()
+      if (!obj) return
+
+      const owner = obj.getControllingPlayer()
+      if (owner && owner.getPlayerTemplate() && isBeacon(obj)) this.switchToContext(ControlBarContext.CB_CONTEXT_BEACON, draw)
+      else this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, draw)
+
+      //Check for a contain interface and a enemy relationship and reject that!
+      const contain = obj.getContain()
+      if (!contain || contain.getContainMax() <= 0) return
+
+      const player = G.ThePlayerList!.getLocalPlayer()
+      const otherPlayer = contain.getApparentControllingPlayer(player) || obj.getControllingPlayer()
+      if (!player || !otherPlayer) return
+      const relation = player.getRelationship(otherPlayer.getDefaultTeam())
+
+      //The only case we can actually see a non-controlled controlbar is a neutral garrisonable structure.
+      //Can't peek inside enemy/allied containers period!
+      if (!contain.isGarrisonable() || relation !== Relationship.NEUTRAL) return
+    }
+
+    //
+    // when we have multiple things selected, we will only display the common commands
+    // in the center command bar that can be displayed with multi-units selected
+    //
+    const drawToEvaluateFor = this.getDrawableToEvaluate()
+    if (drawToEvaluateFor === null) {
+      if (G.TheInGameUI!.getSelectCount() > 1) this.switchToContext(ControlBarContext.CB_CONTEXT_MULTI_SELECT, null)
+      return
+    }
+
+    // either we have exactly one drawable, or we have isolated one to evaluate for...
+    const obj = drawToEvaluateFor.getObject()
+    if (obj === null) return
+
+    // we show no interface for objects being sold
+    if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_SOLD)) return
+
+    const update = obj.findUpdateModule(key_OCLUpdate.key())
+
+    // under construction is more important than anything
+    if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+      this.switchToContext(ControlBarContext.CB_CONTEXT_UNDER_CONSTRUCTION, drawToEvaluateFor)
+      return
+    }
+
+    // check for a regular switch to the appropriate context
+    const cmi = obj.getContain()
+    if (cmi && cmi.isGarrisonable() && obj.getCommandSetString() === '') {
+      //Kris: This is a convenient section to graft an inventory commandset for
+      //garrisoned troops. However, we only want to use this if we DON'T have
+      //a commandset defined. If we do, then trust that the commandset will
+      //handle it!
+
+      // we cannot select objects that are controlled by our enemies
+      const relationship = G.ThePlayerList!.getLocalPlayer()!.getRelationship(obj.getTeam())
+      if (obj.isLocallyControlled() || relationship === Relationship.NEUTRAL) this.switchToContext(ControlBarContext.CB_CONTEXT_STRUCTURE_INVENTORY, drawToEvaluateFor)
+    } else if (update) this.switchToContext(ControlBarContext.CB_CONTEXT_OCL_TIMER, drawToEvaluateFor)
+    else if (obj.getCommandSetString() !== '') this.switchToContext(ControlBarContext.CB_CONTEXT_COMMAND, drawToEvaluateFor)
+    else if (isBeacon(obj)) this.switchToContext(ControlBarContext.CB_CONTEXT_BEACON, drawToEvaluateFor)
+    else this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, drawToEvaluateFor)
+  }
+
   addCommonCommands(draw: Drawable | null, firstDrawable: boolean): void { return untranslated('ControlBar::addCommonCommands') }
 
   /** hide/un-hide the windows of the contexts: all are hidden but the one given */
@@ -1713,52 +1953,309 @@ export class ControlBar extends SubsystemInterface {
 
   resetCommonCommandData(): void { return untranslated('ControlBar::resetCommonCommandData') }
 
-  /** reset transport data. Translated from ControlBarCommand.cpp. */
-  resetContainData(): void {
-    for (const entry of ControlBar.m_containData) {
-      entry.control = null
-      entry.objectID = ObjectID.INVALID_ID
-    }
-  }
-
-  /** reset the build queue data we use to die queue entires to control. Translated from ControlBarCommand.cpp. */
-  resetBuildQueueData(): void {
-    for (const entry of this.m_queueData) {
-      entry.control = null
-      entry.type = ProductionType.PRODUCTION_INVALID
-      entry.productionID = ProductionID.PRODUCTIONID_INVALID
-      entry.upgradeToResearch = null
-    }
-  }
-
   static populateButtonProc(obj: Object | null, userData: void | null): void { return untranslated('ControlBar::populateButtonProc') }
-  populatePurchaseScience(player: Player | null): void { return untranslated('ControlBar::populatePurchaseScience') }
-  populateCommand(obj: Object | null): void { return untranslated('ControlBar::populateCommand') }
+  /** The command sets with the sciences of rank 1, 3 and 8 for a player, null for one that does not exist. Null when the template of the player does not name all three. */
+  private getPurchaseScienceCommandSets(player: Player | null): (CommandSet | null)[] | null {
+    const pt = player && player.getPlayerTemplate()
+    if (!pt) return null
+    const names = [pt.getPurchaseScienceCommandSetRank1(), pt.getPurchaseScienceCommandSetRank3(), pt.getPurchaseScienceCommandSetRank8()]
+    return names.includes('') ? null : names.map(name => this.findCommandSet(name))
+  }
+
+  /**
+   * The player does have the special power! Now determine if the images require
+   * enhancement based on upgraded versions. This is determined by the command
+   * button specifying a vector of sciences in the command button.
+   * False where the C++ leaves the button and goes on with the next.
+   */
+  copyFromPurchaseButton(player: Player, commandButton: CommandButton, shortcutButton: boolean): boolean {
+    //Keep going until we reach the end or don't have the required science!
+    let science: ScienceType | null = null
+    for (const next of commandButton.getScienceVec()) {
+      if (!player.hasScience(next)) break
+      science = next
+    }
+    if (science === null) return true
+
+    const commandSets = this.getPurchaseScienceCommandSets(player)
+    if (!commandSets || commandSets.includes(null)) return false
+
+    for (let rank = 0; rank < commandSets.length; rank++) {
+      for (let i = 0; i < purchaseScienceCounts[rank]!; i++) {
+        const command = commandSets[rank]!.getCommandButton(i)
+        //All purchase sciences specify a single science.
+        if (command && command.getCommandType() === GUICommandType.GUI_COMMAND_PURCHASE_SCIENCE && command.getScienceVec()[0] === science) {
+          commandButton.copyImagesFrom(command, true)
+          commandButton.copyButtonTextFrom(command, shortcutButton, true)
+          return true
+        }
+      }
+    }
+    return true
+  }
+
+  populatePurchaseScience(player: Player | null): void {
+    if (G.TheScriptEngine!.isGameEnding()) return
+    // get command set
+    const commandSets = this.getPurchaseScienceCommandSets(player)
+    if (!commandSets) return
+
+    const windows = [this.m_sciencePurchaseWindowsRank1, this.m_sciencePurchaseWindowsRank3, this.m_sciencePurchaseWindowsRank8]
+    for (const ofRank of windows) for (const win of ofRank) win?.winHide(true)
+
+    // if no command set match is found hide all the buttons
+    if (commandSets.includes(null)) return
+
+    // populate the button with commands defined
+    for (let rank = 0; rank < windows.length; rank++) {
+      for (let i = 0; i < purchaseScienceCounts[rank]!; i++) {
+        const win = windows[rank]![i]
+        if (win) this.populatePurchaseScienceButton(player!, win, commandSets[rank]!.getCommandButton(i), rank === 0)
+      }
+    }
+
+    const parent = this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!
+    let win = G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY('GeneralsExpPoints.wnd:StaticTextRankPointsAvailable'))
+    if (win) GadgetStaticTextSetText(win, `${player!.getSciencePurchasePoints()}`)
+
+    win = G.TheWindowManager!.winGetWindowFromId(parent, progressBarExperienceID.key())
+    if (win) GadgetProgressBarSetProgress(win, getExperienceProgress(player!))
+
+    win = G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY('GeneralsExpPoints.wnd:StaticTextTitle'))
+    if (win) GadgetStaticTextSetText(win, G.TheGameText!.fetch(`SCIENCE:Rank${player!.getRankLevel()}`))
+
+    //
+    // to avoid a one frame delay where windows may become enabled/disabled, run the update
+    // at once to get it all in the correct state immediately
+    //
+    this.updateContextPurchaseScience()
+  }
+
+  /** The body of the three loops of the C++. A button without a science is shown by the first of them and hidden by the others. */
+  private populatePurchaseScienceButton(player: Player, win: GameWindow, commandButton: CommandButton | null, showWithoutScience: boolean): void {
+    // if button is not present, just hide the window
+    if (commandButton === null || (commandButton.getOptions() & CommandOption.SCRIPT_ONLY) !== 0) {
+      win.winHide(true)
+      return
+    }
+
+    // make sure the window is not hidden
+    win.winHide(false)
+
+    // Disable by default
+    win.winEnable(false)
+
+    // populate the visible button with data from the command button
+    this.setControlCommand(win, commandButton)
+    const st = commandButton.getScienceVec()[0]
+    if (st === undefined) {
+      if (!showWithoutScience) win.winHide(true)
+      return
+    }
+
+    //A script has deemed this science disabled.
+    if (player.isScienceDisabled(st)) win.winEnable(false)
+    //A script has deemed this science unavailable, thus hidden
+    else if (player.isScienceHidden(st)) win.winHide(true)
+    else {
+      //Handle normal game logic cases!
+      const store = G.TheScienceStore!
+      const hasScience = player.hasScience(st)
+      if (!hasScience && store.playerHasPrereqsForScience(player, st) && store.getSciencePurchaseCost(st) <= player.getSciencePurchasePoints()) win.winEnable(true)
+      if (hasScience) win.winSetStatus(WIN_STATUS_ALWAYS_COLOR)
+      else win.winClearStatus(WIN_STATUS_ALWAYS_COLOR)
+      if (!store.playerHasRootPrereqsForScience(player, st)) win.winHide(true)
+    }
+  }
+
   populateMultiSelect(): void { return untranslated('ControlBar::populateMultiSelect') }
-  populateBuildQueue(producer: Object | null): void { return untranslated('ControlBar::populateBuildQueue') }
   populateStructureInventory(building: Object | null): void { return untranslated('ControlBar::populateStructureInventory') }
   populateBeacon(beacon: Object | null): void { return untranslated('ControlBar::populateBeacon') }
   populateUnderConstruction(objectUnderConstruction: Object | null): void { return untranslated('ControlBar::populateUnderConstruction') }
   populateOCLTimer(creatorObject: Object | null): void { return untranslated('ControlBar::populateOCLTimer') }
-  doTransportInventoryUI(transport: Object | null, commandSet: CommandSet | null): void { return untranslated('ControlBar::doTransportInventoryUI') }
-  static populateInvDataCallback(obj: Object | null, userData: void | null): void { return untranslated('ControlBar::populateInvDataCallback') }
-  getCommandAvailability(command: CommandButton | null, obj: Object | null, win: GameWindow | null, applyToWin?: GameWindow | null, forceDisabledEvaluation?: boolean): CommandAvailability { return untranslated('ControlBar::getCommandAvailability') }
   updateContextMultiSelect(): void { return untranslated('ControlBar::updateContextMultiSelect') }
-  updateContextPurchaseScience(): void { return untranslated('ControlBar::updateContextPurchaseScience') }
-  updateContextCommand(): void { return untranslated('ControlBar::updateContextCommand') }
+
+  updateContextPurchaseScience(): void {
+    const win = G.TheWindowManager!.winGetWindowFromId(this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!, progressBarExperienceID.key())
+    if (win) GadgetProgressBarSetProgress(win, getExperienceProgress(G.ThePlayerList!.getLocalPlayer()!))
+  }
+
   updateContextStructureInventory(): void { return untranslated('ControlBar::updateContextStructureInventory') }
   updateContextBeacon(): void { return untranslated('ControlBar::updateContextBeacon') }
   updateContextUnderConstruction(): void { return untranslated('ControlBar::updateContextUnderConstruction') }
   updateContextOCLTimer(): void { return untranslated('ControlBar::updateContextOCLTimer') }
-  populateSpecialPowerShortcut(player: Player | null): void { return untranslated('ControlBar::populateSpecialPowerShortcut') }
-  updateSpecialPowerShortcut(): void { return untranslated('ControlBar::updateSpecialPowerShortcut') }
-  static calculateVeterancyOverlayForThing(thingTemplate: ThingTemplate | null): Image | null { return untranslated('ControlBar::calculateVeterancyOverlayForThing') }
 
-  /** Translated from ControlBarCommand.cpp. */
-  static calculateVeterancyOverlayForObject(obj: Object | null): Image | null {
-    if (!obj) return null
-    const level = obj.getVeterancyLevel()
+  populateSpecialPowerShortcut(player: Player | null): void {
+    if (!player || !player.getPlayerTemplate() || !player.isLocalPlayer() || this.m_currentlyUsedSpecialPowersButtons === 0) return
+    for (let i = 0; i < MAX_SPECIAL_POWER_SHORTCUTS; ++i) {
+      this.m_specialPowerShortcutButtons[i]?.winHide(true)
+      this.m_specialPowerShortcutButtonParents[i]?.winHide(true)
+    }
 
+    // get command set
+    const commandSetName = player.getPlayerTemplate()!.getSpecialPowerShortcutCommandSet()
+    if (commandSetName === '') return
+    const commandSet = this.findCommandSet(commandSetName)
+    if (!commandSet) return
+
+    // populate the button with commands defined
+    let currentButton = 0
+    for (let i = 0; i < this.m_currentlyUsedSpecialPowersButtons; i++) {
+      // get command button
+      const commandButton = commandSet.getCommandButton(i)
+      if (commandButton === null) continue
+
+      if ((commandButton.getOptions() & CommandOption.NEED_UPGRADE) !== 0) {
+        //Kris: 8/13/03 - Don't show shortcut buttons that require upgrades we don't have. As far as
+        //I know, only the radar van scan has this. The MOAB is handled differently (sciences).
+        const upgrade = commandButton.getUpgradeTemplate()
+        if (upgrade && !player.hasUpgradeComplete(upgrade)) continue
+      }
+
+      //
+      // commands that require sciences we don't have are hidden so they never show up
+      // cause we can never pick "another" general technology throughout the game
+      //
+      if ((commandButton.getOptions() & CommandOption.NEED_SPECIAL_POWER_SCIENCE) !== 0) {
+        const power = commandButton.getSpecialPowerTemplate()
+        if (!power) continue
+
+        //We just need to find something that has the power.
+        if (!player.findMostReadyShortcutSpecialPowerOfType(power.getSpecialPowerType())) continue
+
+        if (power.getRequiredScience() !== ScienceType.SCIENCE_INVALID) {
+          if (!player.hasScience(power.getRequiredScience())) continue
+          if (!this.copyFromPurchaseButton(player, commandButton, true)) continue
+        }
+      } else if (commandButton.getCommandType() === GUICommandType.GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE) {
+        //Make sure we actually have an object of type that we want to be able to select.
+        if (!player.findAnyExistingObjectWithThingTemplate(commandButton.getThingTemplate())) continue
+      }
+
+      const button = this.m_specialPowerShortcutButtons[currentButton]
+      const parent = this.m_specialPowerShortcutButtonParents[currentButton]
+      if (!button || !parent) continue
+
+      // make sure the window is not hidden
+      button.winHide(false)
+      parent.winHide(false)
+      // enable by default
+      button.winEnable(true)
+      parent.winEnable(true)
+
+      // populate the visible button with data from the command button
+      this.setControlCommand(button, commandButton)
+      GadgetButtonSetAltSound(button, 'GUIGenShortcutClick')
+      currentButton++
+    }
+    if (this.isMasterShown() && this.m_specialPowerShortcutParent!.winIsHidden()) {
+      this.showSpecialPowerShortcut()
+      this.animateSpecialPowerShortcut(true)
+    }
+    this.updateSpecialPowerShortcut()
+  }
+
+  private isMasterShown(): boolean {
+    const master = this.m_contextParent[ContextParent.CP_MASTER]
+    return !!master && !master.winIsHidden()
+  }
+
+  updateSpecialPowerShortcut(): void {
+    const player = G.ThePlayerList && G.ThePlayerList.getLocalPlayer()
+    const parent = this.m_specialPowerShortcutParent
+    if (!parent || !player) return
+
+    const hasValidShortcutButton = this.hasAnyShortcutSelection() || player.hasAnyShortcutSpecialPower()
+
+    if (hasValidShortcutButton && parent.winIsHidden() && this.isMasterShown()) {
+      this.showSpecialPowerShortcut()
+      this.animateSpecialPowerShortcut(true)
+    } else if (!hasValidShortcutButton && !parent.winIsHidden() && this.m_animateWindowManagerForGenShortcuts?.isFinished()) {
+      this.animateSpecialPowerShortcut(false)
+    }
+
+    if (parent.winIsHidden()) return
+
+    if (!player.isPlayerActive()) {
+      this.hideSpecialPowerShortcut()
+      return
+    }
+
+    for (let i = 0; i < this.m_currentlyUsedSpecialPowersButtons; i++) {
+      // get the window
+      const win = this.m_specialPowerShortcutButtons[i]
+      if (!win || win.winIsHidden()) continue
+      // get the command from the control
+      const command = GadgetButtonGetData(win) as CommandButton | null
+      if (command === null) continue
+
+      win.winClearStatus(WIN_STATUS_NOT_READY)
+      win.winClearStatus(WIN_STATUS_ALWAYS_COLOR)
+
+      // is the command available
+      let availability: CommandAvailability = CommandAvailability.COMMAND_RESTRICTED
+
+      const spTemplate = command.getSpecialPowerTemplate()
+      if (spTemplate) {
+        const obj = player.findMostReadyShortcutSpecialPowerOfType(spTemplate.getSpecialPowerType())
+        availability = this.getCommandAvailability(command, obj, win)
+      } else if (command.getCommandType() === GUICommandType.GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE) {
+        availability = CommandAvailability.COMMAND_HIDDEN
+        if (player.findAnyExistingObjectWithThingTemplate(command.getThingTemplate())) {
+          //Make command available if it isn't a special power template shortcut power.
+          availability = CommandAvailability.COMMAND_AVAILABLE
+
+          const obj = player.findMostReadyShortcutSpecialPowerForThing(command.getThingTemplate(), mostReadyPercentage)
+          //Ugh... hacky.
+          //Look for a command button for a special power and if so, then get the command availability for it.
+          const commandSet = obj && this.findCommandSet(obj.getCommandSetString())
+          if (commandSet) {
+            for (let commandIndex = 0; commandIndex < MAX_COMMANDS_PER_SET; commandIndex++) {
+              const evalButton = commandSet.getCommandButton(commandIndex)
+              if (evalButton && evalButton.getCommandType() === GUICommandType.GUI_COMMAND_SPECIAL_POWER) {
+                //We want to evaluate the special powerbutton... but apply the clock overlay to our button!
+                availability = this.getCommandAvailability(evalButton, obj, this.m_commandWindows[commandIndex]!, win)
+                break
+              }
+            }
+          }
+        }
+      }
+
+      // enable/disable the window control
+      setCommandAvailability(win, availability)
+    }
+  }
+
+  /** Both functions translated from ControlBarCommand.cpp. */
+  static calculateVeterancyOverlayForThing(thingTemplate: ThingTemplate | null): Image | null {
+    if (!thingTemplate) return null
+
+    const player = G.ThePlayerList!.getLocalPlayer()
+    if (!player) return null
+
+    //See if the thingTemplate has a VeterancyGainCreate
+    //This is HORROR CODE and needs to be optimized!
+    let level: VeterancyLevel = VeterancyLevel.LEVEL_REGULAR
+    const mi = thingTemplate.getBehaviorModuleInfo()
+    for (let modIdx = 0; modIdx < mi.getCount(); ++modIdx) {
+      if (mi.getNthName(modIdx) !== 'VeterancyGainCreate') continue
+      const data = mi.getNthData(modIdx) as VeterancyGainCreateModuleData | null
+
+      //It does, so see if the player has that upgrade
+      //If no science is specified, he gets it automatically (or check the science).
+      if (data && (data.m_scienceRequired === ScienceType.SCIENCE_INVALID || player.hasScience(data.m_scienceRequired))) {
+        //We do! So now check to see what the veterancy level would be.
+        if (data.m_startingLevel > level) level = data.m_startingLevel
+      }
+    }
+
+    return ControlBar.veterancyIcon(level)
+  }
+
+  static calculateVeterancyOverlayForObject(obj: Object | null): Image | null { return obj ? ControlBar.veterancyIcon(obj.getVeterancyLevel()) : null }
+
+  private static veterancyIcon(level: VeterancyLevel): Image | null {
     //Return the appropriate image (including NULL if no veterancy levels)
     switch (level) {
       case VeterancyLevel.LEVEL_VETERAN:
