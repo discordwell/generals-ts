@@ -429,8 +429,7 @@ process.stdout.write(`/*
 const fround = Math.fround
 const F64 = new Float64Array(1)
 const F32 = new Float32Array(F64.buffer)
-const I32 = new Int32Array(F64.buffer)
-const U32 = new Uint32Array(F64.buffer)
+${bodies.some(body => body.includes('I32[')) ? 'const I32 = new Int32Array(F64.buffer)\n' : ''}const U32 = new Uint32Array(F64.buffer)
 
 /** Conversion of a float to an int as the processor does it: cut off, and the smallest int for what does not fit. */
 const toInt = (x: number): number => (x > -2147483649 && x < 2147483648 ? x | 0 : -2147483648)

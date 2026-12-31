@@ -1140,13 +1140,3 @@ export function Load_3D_Assets(cload: ChunkLoadClass, taker: W3dTaker): void {
 
 const names = new Map<number, string>()
 for (const [name, id] of Object.entries(F)) if (/^(O_|OBSOLETE_)?W3D_CHUNK_/.test(name)) names.set(id as number, name)
-const inner = (ids: Record<string, number>): Map<number, string> => new Map(Object.entries(ids).map(([name, id]) => [id, name]))
-/** Rings and spheres count their chunks anew. */
-const own = new Map([[F.W3D_CHUNK_RING, inner(F.CHUNKID_RING)], [F.W3D_CHUNK_SPHERE, inner(F.CHUNKID_SPHERE)]])
-
-/** The name of a chunk, given by its id and those of the chunks around it, the outermost first. Without a name it is its number. */
-export function Chunk_Name(ids: readonly number[]): string {
-  const id = ids.at(-1)!
-  const name = ids.length > 1 ? own.get(ids[0]!)?.get(id) ?? names.get(id) : names.get(id)
-  return id === CHUNKID_VARIABLES ? 'CHUNKID_VARIABLES' : name ?? `0x${id.toString(16)}`
-}

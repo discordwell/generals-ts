@@ -122,7 +122,6 @@ export class HCompressedAnimClass extends HAnimClass {
   Get_Num_Frames(): number { return this.NumFrames }
   Get_Frame_Rate(): number { return this.FrameRate }
   Get_Total_Time(): number { return fround(fround(this.NumFrames) / this.FrameRate) }
-  Get_Flavor(): number { return this.Flavor }
   Get_Num_Pivots(): number { return this.NumNodes }
 
   Get_Translation(trans: Vector3, pividx: number, frame: number): void {
