@@ -29,6 +29,8 @@
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
 //   armies N          puts N units of each player into the middle of the map, who attack each other, and the camera there
+//   many SCENE N K,K  the same with orders as many units get them: tools/many.ts has the scenes. K is a kind by its number in the list that judge/many.ts --kinds prints
+//   look              what has become of them
 //   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
 //
@@ -44,6 +46,7 @@ import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
+import { kindsOf, lookAtMany, type Many, startMany } from './many.ts'
 import { serve } from './page.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -309,6 +312,12 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'armies':
       await game.evaluate(`{ const middle = (${middleOfMap})(Engine); (${placeArmies})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle) }`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
+    case 'many': {
+      const [scene, count, kinds = ''] = rest!.split(' ')
+      const many = { scene: scene as Many['scene'], count: Number(count), kinds: kinds.split(',').filter(Boolean).map(Number) } satisfies Many
+      return void (await game.evaluate(`void (globalThis.many = (${startMany})(Engine, ${JSON.stringify(many)}, (${kindsOf})(Engine)), Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(many.units[0].x, many.units[0].y, 0)))`))
+    }
+    case 'look': return console.log(JSON.stringify(await game.evaluate(`(${lookAtMany})(Engine, globalThis.many)`)))
     case 'profile': {
       const profile = await game.profile(x)
       if (profile === null) return

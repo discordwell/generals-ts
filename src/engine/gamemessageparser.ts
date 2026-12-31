@@ -58,13 +58,14 @@ export class GameMessageParser {
   constructor(msg: GameMessage | null = null) {
     if (msg === null) return
 
-    const argCount = msg.getArgumentCount() & 0xff
+    const argCount = msg.getArgumentCount()
     let lasttype: GameMessageArgumentDataType = GameMessageArgumentDataType.ARGUMENTDATATYPE_UNKNOWN
     let thisTypeCount = 0
 
     for (let i = 0; i < argCount; ++i) {
       const type = msg.getArgumentDataType(i)
-      if (type !== lasttype) {
+      // A file has a byte for how many of a type follow each other. Only a large battle has more, and they are written as several types.
+      if (type !== lasttype || thisTypeCount === 0xff) {
         if (thisTypeCount > 0) {
           this.addArgType(lasttype, thisTypeCount)
           ++this.m_argTypeCount

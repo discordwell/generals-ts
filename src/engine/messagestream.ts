@@ -20,7 +20,7 @@
 //
 // Left out: isInvalidDebugCommand, which only a debug build has, and isRedundantNetworkMessage of the reference, which takes messages out that Electronic Arts' code sends.
 
-import { Coord3D, type DrawableID, G, GameMessageArgumentDataType, GameMessageDisposition, GameMessage_Type, ICoord2D, IRegion2D, type ObjectID, SubsystemInterface } from './all.ts'
+import { Coord3D, type DrawableID, G, GameMessageArgumentDataType, GameMessageDisposition, GameMessage_Type, ICoord2D, IRegion2D, Large, type ObjectID, SubsystemInterface } from './all.ts'
 
 /** A union, and read as one: a location as an ID, a region as its first corner, a flag as a number. What it takes and gives is a copy. */
 export class GameMessageArgumentType {
@@ -86,10 +86,13 @@ export class GameMessage {
   m_list: GameMessageList | null = null
   declare m_type: GameMessage_Type
   declare m_playerIndex: number
-  /** An UnsignedByte: the 256th argument makes it 0. */
+  /** An UnsignedByte in the C++: the 256th argument makes it 0, and of 300 units that are chosen at once the logic hears of 44. Not so in a large battle. */
   m_argCount: number = 0
   m_argList: GameMessageArgument | null = null
   m_argTail: GameMessageArgument | null = null
+  /** Not in the C++: where the last search ended, since who asks for all arguments asks for one after the other. */
+  private m_found: GameMessageArgument | null = null
+  private m_foundIndex: number = 0
 
   constructor(type: GameMessage_Type) {
     this.m_playerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
@@ -118,17 +121,27 @@ export class GameMessage {
   friend_setList(m: GameMessageList | null): void { this.m_list = m }
   friend_setPlayerIndex(i: number): void { this.m_playerIndex = i }
 
+  private findArgument(argIndex: number): GameMessageArgument | null {
+    if (this.m_found === null || argIndex < this.m_foundIndex) {
+      this.m_found = argIndex < 0 ? null : this.m_argList
+      this.m_foundIndex = 0
+    }
+    let a = this.m_found
+    for (let i = this.m_foundIndex; a && i < argIndex; ++i) a = a.m_next
+    if (a) {
+      this.m_found = a
+      this.m_foundIndex = argIndex
+    }
+    return a
+  }
+
   getArgument(argIndex: number): GameMessageArgumentType {
-    let i = 0
-    for (let a = this.m_argList; a; a = a.m_next, i++) if (i === argIndex) return a.m_data
-    return junk
+    return this.findArgument(argIndex)?.m_data ?? junk
   }
 
   getArgumentDataType(argIndex: number): GameMessageArgumentDataType {
     if (argIndex >= this.m_argCount) return GameMessageArgumentDataType.ARGUMENTDATATYPE_UNKNOWN
-    let i = 0
-    let a = this.m_argList
-    for (; a && i < argIndex; a = a.m_next, ++i);
+    const a = this.findArgument(argIndex)
     if (a !== null) return a.m_type
     return GameMessageArgumentDataType.ARGUMENTDATATYPE_UNKNOWN
   }
@@ -147,7 +160,7 @@ export class GameMessage {
     arg.m_next = null
     this.m_argTail = arg
 
-    this.m_argCount = (this.m_argCount + 1) & 0xff
+    this.m_argCount = Large.on ? this.m_argCount + 1 : (this.m_argCount + 1) & 0xff
 
     return arg
   }

@@ -21,7 +21,7 @@
 import {
   type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
-  NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ScienceType,
+  Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ScienceType,
   type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin,
 } from './all.ts'
 
@@ -808,6 +808,14 @@ export class GameLogic_Dispatch {
         const player = G.ThePlayerList!.getNthPlayer(msg.getPlayerIndex())
 
         if (player === null) break
+
+        // The C++ makes a group of all that are chosen for each one that is taken out.
+        if (Large.on) {
+          const ids = new Set<ObjectID>()
+          for (let i = 0; i < msg.getArgumentCount(); ++i) ids.add(msg.getArgument(i).objectID)
+          player.m_currentSelection?.removeObjectIDs(ids)
+          break
+        }
 
         for (let i = 0; i < msg.getArgumentCount(); ++i) {
           const objID = msg.getArgument(i)!.objectID

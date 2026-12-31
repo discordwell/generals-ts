@@ -41,6 +41,11 @@ export class Squad extends Snapshot {
     }
   }
 
+  /** Not in the C++: several at once. */
+  removeObjectIDs(ids: ReadonlySet<ObjectID>): void {
+    this.m_objectIDs = this.m_objectIDs.filter(id => !ids.has(id))
+  }
+
   /** Remove all objects from this squad. */
   clearSquad(): void {
     this.m_objectIDs.length = 0
