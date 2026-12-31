@@ -20,7 +20,7 @@
 
 import {
   AABoxClass, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, type ParticleSystem, ParticleSystemInfo_ParticleShaderType, ParticleSystemManager, PointGroupClass,
-  PointGroupClass_FlagsType, PointGroupClass_PointModeEnum, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager,
+  PointGroupClass_FlagsType, PointGroupClass_PointModeEnum, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager, WW3D,
 } from './all.ts'
 
 const fround = Math.fround
@@ -114,8 +114,10 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
       const smudge = set.addSmudgeToSet()
       const pos = p.getPosition()
       smudge.m_pos.Set(pos.x, pos.y, pos.z)
-      const x = GameClientRandomValueReal(fround(-0.06), fround(0.06))
-      smudge.m_offset.Set(x, GameClientRandomValueReal(fround(-0.03), fround(0.03)))
+      // The hot air trembles 30 times a second, as in the original: a picture between two frames of the logic (FramePacer) keeps what stands in this smudge.
+      if (WW3D.Get_Frame_Time()) {
+        smudge.m_offset.Set(GameClientRandomValueReal(fround(-0.06), fround(0.06)), GameClientRandomValueReal(fround(-0.03), fround(0.03)))
+      }
       smudge.m_size = p.getSize()
       smudge.m_opacity = p.getAlpha()
     }
