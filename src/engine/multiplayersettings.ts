@@ -16,62 +16,132 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/MultiplayerSettings.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: MultiplayerSettings.cpp, MultiplayerSettings.h.
+//
+// The reference adds 100000, 150000 and 200000 to the choices of starting money. The port has the game's own.
 
-import { type FieldParse, Money, RGBColor, SubsystemInterface, blank, untranslated } from './all.ts'
+import { type FieldParse, INI, Money, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, RGBColor, SubsystemInterface } from './all.ts'
 
 export class MultiplayerColorDefinition {
-  static m_colorFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
+  /** The parse table for INI definition. */
+  static readonly m_colorFieldParseTable: readonly FieldParse<MultiplayerColorDefinition>[] = [
+    ['TooltipName', INI.parseAsciiString, null, 'm_tooltipName'],
+    ['RGBColor', INI.parseRGBColor, null, 'm_rgbValue'],
+    ['RGBNightColor', INI.parseRGBColor, null, 'm_rgbValueNight'],
+  ]
+
+  /** Tooltip name for color combo box (AsciiString to pass to TheGameText->fetch()). */
   m_tooltipName: string = ''
-  m_rgbValue: RGBColor = blank(() => new RGBColor())
-  m_color: number = 0
-  m_rgbValueNight: RGBColor = blank(() => new RGBColor())
-  m_colorNight: number = 0
-  constructor() {  }
-  getFieldParse(): readonly FieldParse<MultiplayerColorDefinition>[] { return untranslated('MultiplayerColorDefinition::getFieldParse') }
-  getTooltipName(): string { return untranslated('MultiplayerColorDefinition::getTooltipName') }
-  getRGBValue(): RGBColor { return untranslated('MultiplayerColorDefinition::getRGBValue') }
-  getRGBNightValue(): RGBColor { return untranslated('MultiplayerColorDefinition::getRGBNightValue') }
-  getColor(): number { return untranslated('MultiplayerColorDefinition::getColor') }
-  getNightColor(): number { return untranslated('MultiplayerColorDefinition::getNightColor') }
-  setColor(rgb: RGBColor): void { return untranslated('MultiplayerColorDefinition::setColor') }
-  setNightColor(rgb: RGBColor): void { return untranslated('MultiplayerColorDefinition::setNightColor') }
-  set(other: MultiplayerColorDefinition): MultiplayerColorDefinition | null { return untranslated('MultiplayerColorDefinition::operator=') }
+  readonly m_rgbValue = new RGBColor()
+  m_color: number
+  readonly m_rgbValueNight = new RGBColor()
+  m_colorNight: number
+
+  constructor() {
+    this.m_rgbValue.setFromInt(0xffffffff | 0)
+    this.m_rgbValueNight.set(this.m_rgbValue)
+    this.m_color = 0xffffffff | 0
+    this.m_colorNight = this.m_color
+  }
+
+  getFieldParse(): readonly FieldParse<MultiplayerColorDefinition>[] { return MultiplayerColorDefinition.m_colorFieldParseTable }
+  getTooltipName(): string { return this.m_tooltipName }
+  getRGBValue(): RGBColor { return this.m_rgbValue.clone() }
+  getRGBNightValue(): RGBColor { return this.m_rgbValueNight.clone() }
+  getColor(): number { return this.m_color }
+  getNightColor(): number { return this.m_colorNight }
+
+  set(other: MultiplayerColorDefinition): this {
+    this.m_tooltipName = other.getTooltipName()
+    this.m_rgbValue.set(other.getRGBValue())
+    this.m_color = other.getColor()
+    this.m_rgbValueNight.set(other.getRGBNightValue())
+    this.m_colorNight = other.getNightColor()
+    return this
+  }
+
+  setColor(rgb: RGBColor): void { this.m_color = rgb.getAsInt() | (0xff << 24) }
+  setNightColor(rgb: RGBColor): void { this.m_colorNight = rgb.getAsInt() | (0xff << 24) }
 }
 
 export class MultiplayerSettings extends SubsystemInterface {
-  static m_multiplayerSettingsFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
+  /** The parse table for INI definition. */
+  static readonly m_multiplayerSettingsFieldParseTable: readonly FieldParse<MultiplayerSettings>[] = [
+    ['StartCountdownTimer', INI.parseInt, null, 'm_startCountdownTimerSeconds'],
+    ['MaxBeaconsPerPlayer', INI.parseInt, null, 'm_maxBeaconsPerPlayer'],
+    ['UseShroud', INI.parseBool, null, 'm_isShroudInMultiplayer'],
+    ['ShowRandomPlayerTemplate', INI.parseBool, null, 'm_showRandomPlayerTemplate'],
+    ['ShowRandomStartPos', INI.parseBool, null, 'm_showRandomStartPos'],
+    ['ShowRandomColor', INI.parseBool, null, 'm_showRandomColor'],
+  ]
+
   m_initialCreditsMin: number = 0
   m_initialCreditsMax: number = 0
   m_startCountdownTimerSeconds: number = 0
-  m_maxBeaconsPerPlayer: number = 0
-  m_isShroudInMultiplayer: boolean = false
-  m_showRandomPlayerTemplate: boolean = false
-  m_showRandomStartPos: boolean = false
-  m_showRandomColor: boolean = false
-  m_colorList: Map<number, MultiplayerColorDefinition> = new Map()
+  m_maxBeaconsPerPlayer: number = 3
+  m_isShroudInMultiplayer: boolean = true
+  m_showRandomPlayerTemplate: boolean = true
+  m_showRandomStartPos: boolean = true
+  m_showRandomColor: boolean = true
+
+  /** The keys are 0, 1, 2 and so on, so the Map is walked in their order. */
+  readonly m_colorList = new Map<number, MultiplayerColorDefinition>()
   m_numColors: number = 0
-  m_observerColor: MultiplayerColorDefinition = blank(() => new MultiplayerColorDefinition())
-  m_randomColor: MultiplayerColorDefinition = blank(() => new MultiplayerColorDefinition())
-  m_startingMoneyList: (Money)[] = []
-  m_defaultStartingMoney: Money = blank(() => new Money())
+  readonly m_observerColor = new MultiplayerColorDefinition()
+  readonly m_randomColor = new MultiplayerColorDefinition()
+  readonly m_startingMoneyList: Money[] = []
+  readonly m_defaultStartingMoney = new Money()
   m_gotDefaultStartingMoney: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override init(): void { return untranslated('MultiplayerSettings::init') }
-  override update(): void { return untranslated('MultiplayerSettings::update') }
-  override reset(): void { return untranslated('MultiplayerSettings::reset') }
-  getFieldParse(): readonly FieldParse<MultiplayerSettings>[] { return untranslated('MultiplayerSettings::getFieldParse') }
-  findMultiplayerColorDefinitionByName(name: string): MultiplayerColorDefinition | null { return untranslated('MultiplayerSettings::findMultiplayerColorDefinitionByName') }
-  newMultiplayerColorDefinition(name: string): MultiplayerColorDefinition | null { return untranslated('MultiplayerSettings::newMultiplayerColorDefinition') }
-  getStartCountdownTimerSeconds(): number { return untranslated('MultiplayerSettings::getStartCountdownTimerSeconds') }
-  getMaxBeaconsPerPlayer(): number { return untranslated('MultiplayerSettings::getMaxBeaconsPerPlayer') }
-  isShroudInMultiplayer(): boolean { return untranslated('MultiplayerSettings::isShroudInMultiplayer') }
-  showRandomPlayerTemplate(): boolean { return untranslated('MultiplayerSettings::showRandomPlayerTemplate') }
-  showRandomStartPos(): boolean { return untranslated('MultiplayerSettings::showRandomStartPos') }
-  showRandomColor(): boolean { return untranslated('MultiplayerSettings::showRandomColor') }
-  getNumColors(): number { return untranslated('MultiplayerSettings::getNumColors') }
-  getColor(which: number): MultiplayerColorDefinition | null { return untranslated('MultiplayerSettings::getColor') }
-  getDefaultStartingMoney(): Money { return untranslated('MultiplayerSettings::getDefaultStartingMoney') }
-  getStartingMoneyList(): (Money)[] { return untranslated('MultiplayerSettings::getStartingMoneyList') }
-  addStartingMoneyChoice(money: Money, isDefault: boolean): void { return untranslated('MultiplayerSettings::addStartingMoneyChoice') }
+
+  override init(): void {}
+  override update(): void {}
+  override reset(): void {}
+
+  getFieldParse(): readonly FieldParse<MultiplayerSettings>[] { return MultiplayerSettings.m_multiplayerSettingsFieldParseTable }
+
+  getStartCountdownTimerSeconds(): number { return this.m_startCountdownTimerSeconds }
+  getMaxBeaconsPerPlayer(): number { return this.m_maxBeaconsPerPlayer }
+  isShroudInMultiplayer(): boolean { return this.m_isShroudInMultiplayer }
+  showRandomPlayerTemplate(): boolean { return this.m_showRandomPlayerTemplate }
+  showRandomStartPos(): boolean { return this.m_showRandomStartPos }
+  showRandomColor(): boolean { return this.m_showRandomColor }
+
+  getNumColors(): number {
+    if (this.m_numColors === 0) this.m_numColors = this.m_colorList.size
+    return this.m_numColors
+  }
+
+  getColor(which: number): MultiplayerColorDefinition | null {
+    if (which === PLAYERTEMPLATE_RANDOM) return this.m_randomColor
+    else if (which === PLAYERTEMPLATE_OBSERVER) return this.m_observerColor
+    else if (which < 0 || which >= this.getNumColors()) return null
+
+    return this.m_colorList.get(which)!
+  }
+
+  findMultiplayerColorDefinitionByName(name: string): MultiplayerColorDefinition | null {
+    for (const color of this.m_colorList.values()) if (color.getTooltipName() === name) return color
+    return null
+  }
+
+  newMultiplayerColorDefinition(name: string): MultiplayerColorDefinition {
+    const tmp = new MultiplayerColorDefinition()
+    const numColors = this.getNumColors()
+
+    this.m_colorList.set(numColors, tmp)
+    this.m_numColors = this.m_colorList.size
+
+    return tmp
+  }
+
+  getDefaultStartingMoney(): Money { return this.m_defaultStartingMoney }
+  getStartingMoneyList(): Money[] { return this.m_startingMoneyList }
+
+  addStartingMoneyChoice(money: Money, isDefault: boolean): void {
+    this.m_startingMoneyList.push(new Money().set(money))
+    if (isDefault) {
+      this.m_defaultStartingMoney.set(money)
+      this.m_gotDefaultStartingMoney = true
+    }
+  }
 }
