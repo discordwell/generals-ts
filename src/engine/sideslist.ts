@@ -260,6 +260,7 @@ function ParseTeamsDataChunk(file: DataChunkInput, _info: DataChunkInfo, userDat
   const sides = userData as SidesList
   while (!file.atEndOfChunk()) {
     const teamDict = file.readDict()
+    teamDict.getAsciiString(TheKey_teamName.key()) // The C++ only logs this name, but the key gets its number here if it has none yet.
     const player = teamDict.getAsciiString(TheKey_teamOwner.key())
     // player exists, so just add it.
     if (sides.findSkirmishSideInfo(player)) sides.addSkirmishTeam(teamDict)
