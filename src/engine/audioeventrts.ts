@@ -399,6 +399,7 @@ export class AudioEventRTS {
     this.m_shouldFade = shouldFade
   }
 
+  getIsLogicalAudio(): boolean { return this.m_isLogicalAudio }
   setIsLogicalAudio(isLogicalAudio: boolean): void {
     this.m_isLogicalAudio = isLogicalAudio
   }

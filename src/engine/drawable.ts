@@ -28,6 +28,7 @@ import {
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
   XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfPart,
+  isNetworkGame,
 } from './all.ts'
 
 const fround = Math.fround
@@ -543,7 +544,8 @@ export class Drawable extends Thing implements Snapshot {
     const drawModules: Module[] = (this.m_modules[MODULETYPE_DRAW - FIRST_DRAWABLE_MODULE_TYPE] = [])
     for (let modIdx = 0; modIdx < drawMI.getCount(); ++modIdx) {
       const newModData = drawMI.getNthData(modIdx)!
-      if (G.TheWritableGlobalData!.m_useDrawModuleLOD && newModData.getMinimumRequiredGameLOD() > G.TheGameLODManager!.getStaticLODLevel()) continue
+      // The logic finds the bones of weapons and doors in these modules.
+      if (!isNetworkGame() && G.TheWritableGlobalData!.m_useDrawModuleLOD && newModData.getMinimumRequiredGameLOD() > G.TheGameLODManager!.getStaticLODLevel()) continue
       drawModules.push(G.TheModuleFactory!.newModule(this, drawMI.getNthName(modIdx), newModData, MODULETYPE_DRAW)!)
       this.m_projectileBoneFeedbackEnabledSlots |= newModData.getAsW3DModelDrawModuleData()?.m_projectileBoneFeedbackEnabledSlots ?? 0
     }

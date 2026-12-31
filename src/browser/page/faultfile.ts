@@ -2,6 +2,7 @@
 // A round is one call of GameLogic::update. While a script holds the time, rounds pass and the frame stays.
 
 import { GAME_SHELL } from '../../engine/enums.ts'
+import type { Difference } from '../../engine/network.ts'
 import { RandomValue } from '../../engine/randomvalue.ts'
 import type { Settings } from './settings.ts'
 
@@ -89,6 +90,8 @@ export interface Details {
   options: string
   width: number
   height: number
+  /** Of a game over a network in which the players have parted. */
+  difference?: Difference | null
 }
 
 /** Between two rounds the client has taken random numbers of the simulation, which it never should: the generator before this round, and who did it. */

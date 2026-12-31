@@ -30,6 +30,7 @@ const lastReplayFileName = '00000000' // a name the user is unlikely to ever typ
 const startTimeOffset = 6
 const endTimeOffset = startTimeOffset + 4
 const framesOffset = endTimeOffset + 4
+const desyncOffset = framesOffset + 4
 
 /** The -1 of m_nextFrame, which is unsigned. */
 const NO_FRAME = 0xffffffff
@@ -188,6 +189,11 @@ export class RecorderClass extends SubsystemInterface {
 
     // save off start time
     writeAtOffset(this.m_file, startTimeOffset, writeInt, time())
+  }
+
+  /** save off desync status */
+  logCRCMismatch(): void {
+    if (this.m_file) writeAtOffset(this.m_file, desyncOffset, writeByte, 1)
   }
 
   logGameEnd(): void {

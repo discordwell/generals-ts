@@ -23,10 +23,19 @@
 
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import {
-  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
 
 type Held = Extract<LineEvent, { kind: 'held' }>
+/** An object by its number, or what comes behind the objects by its name, and the checksum up to there. */
+export type CRCStep = [part: number | string, crc: number]
+export interface Difference { frame: number; sums: { slot: number; sum: number }[]; steps: CRCStep[] }
+export const NetworkFile = {
+  /** What is needed to find the place where the players of the last game have parted. It goes into the file of a fault. */
+  difference: null as Difference | null,
+}
+/** The relay says that two differ when both have sent their sums, and the slower one is behind by some seconds at most. */
+const KEPT_STEPS = 6
 /** Behind the others by any number of frames, all of them shall run. */
 const MANY = 1e6
 
@@ -46,8 +55,13 @@ export class Network extends SubsystemInterface {
   private m_nextFrame: readonly FrameEntry[] | null = null
   private m_frameDataReady = false
   private m_sawCRCMismatch = false
+  /** The logic's random numbers behind its last frame. Whatever the client of this machine takes meanwhile does not count. */
+  private readonly m_seed = [0, 0, 0, 0, 0, 0]
+  private m_hasSeed = false
+  private readonly m_steps: { frame: number; steps: CRCStep[] }[] = []
   private m_CRC: number | null = null
   private m_held: Held | null = null
+  private m_due = 0
   private readonly m_isConnected: boolean[]
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
@@ -78,7 +92,9 @@ export class Network extends SubsystemInterface {
   /** Frames of the logic from an order to its execution. */
   getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }
   /** How many frames of the logic shall run now. */
-  framesDue(): number { return this.m_line.due(Clock.QueryPerformanceCounter(), MANY) }
+  framesDue(): number { return (this.m_due = this.m_line.due(Clock.QueryPerformanceCounter(), MANY)) }
+  /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. */
+  isCatchingUp(): boolean { return this.m_due > LOGICFRAMES_PER_SECOND }
   /** For whom the clock of the game stands still, or null. */
   getHeld(): Held | null { return this.m_held }
 
@@ -159,8 +175,12 @@ export class Network extends SubsystemInterface {
 
   private readEvents(): void {
     for (const event of this.m_line.events()) {
-      if (event.kind === 'differs') this.m_sawCRCMismatch = true
-      else if (event.kind === 'loads') G.TheGameLogic!.processProgress(event.slot, event.percent)
+      if (event.kind === 'differs' && !this.m_sawCRCMismatch) {
+        this.m_sawCRCMismatch = true
+        NetworkFile.difference = { ...event, steps: this.m_steps.find(({ frame }) => frame === event.frame)?.steps ?? [] }
+        G.TheRecorder!.logCRCMismatch()
+      }
+      if (event.kind === 'loads') G.TheGameLogic!.processProgress(event.slot, event.percent)
       else if (event.kind === 'held') this.m_held = event
       else if (event.kind === 'goes on') this.m_held = null
       this.onEvent?.(event)
@@ -183,6 +203,7 @@ export class Network extends SubsystemInterface {
       if (entries === null) return
       this.m_nextFrame = null
       this.m_lastFrame++
+      if (this.m_hasSeed) for (let i = 0; i < 6; i++) RandomValue.theGameLogicSeed[i] = this.m_seed[i]!
       this.RelayCommandsToCommandList(entries)
     }
     this.m_frameDataReady = true
@@ -191,11 +212,21 @@ export class Network extends SubsystemInterface {
   /** Are the commands for the next frame available? */
   isFrameDataReady(): boolean { return this.m_frameDataReady }
 
-  /** The checksum goes to the relay and is no order as in the original. That of frame 0, in which the game begins, goes with the first frame of the line. */
-  keepCRC(crc: number): void { this.m_CRC = crc >>> 0 }
+  /**
+   * The checksum goes to the relay and is no order as in the original. That of frame 0, in which the game begins, goes with the first frame of the line. `steps` is how it stood behind each part of the game: two machines
+   * that differ find the first object that is not the same.
+   */
+  keepCRC(crc: number, steps: CRCStep[]): void {
+    this.m_CRC = crc >>> 0
+    this.m_steps.push({ frame: this.m_lastFrame + (this.m_localStatus === 'INGAME' ? 0 : 1), steps })
+    if (this.m_steps.length > KEPT_STEPS) this.m_steps.shift()
+  }
 
   /** Behind each frame of the logic */
   frameDone(): void {
+    if (!this.m_isLoaded) return
+    for (let i = 0; i < 6; i++) this.m_seed[i] = RandomValue.theGameLogicSeed[i]!
+    this.m_hasSeed = true
     if (this.m_localStatus !== 'INGAME') return
     this.m_line.ran(this.m_lastFrame, this.m_CRC)
     this.m_CRC = null
@@ -219,6 +250,7 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   game.m_inGame = true
   game.setLocalIP(localSlot + 1)
   G.TheNetwork = new Network(line, game)
+  NetworkFile.difference = null
   game.startGame(0)
 
   // The logic would wait for the end of a film and take the game for begun.

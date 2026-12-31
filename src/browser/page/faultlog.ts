@@ -1,6 +1,6 @@
 // Writes down each game while it runs, so that it can be played again without its player: faultfile.ts says what. The page's thread keeps it, since the worker may stop or never answer again.
 
-import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk } from '../../engine/all.ts'
+import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, NetworkFile, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
 import type { RunningFile } from '../storage.ts'
 import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type KeptFile, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
@@ -229,7 +229,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       selected: isInGame ? G.TheInGameUI!.getAllSelectedDrawables().map(drawable => ({ id: drawable.getObject()?.getID() ?? 0, name: drawable.getTemplate()!.getName() })) : [],
       times: times.slice(-300).map(time => Math.round(time * 10) / 10),
       graphics: graphicsOf(canvas()), options: options === undefined ? '' : new TextDecoder().decode(XferDisk.files.get(options)),
-      width: G.TheDisplay?.getWidth() ?? 0, height: G.TheDisplay?.getHeight() ?? 0,
+      width: G.TheDisplay?.getWidth() ?? 0, height: G.TheDisplay?.getHeight() ?? 0, difference: NetworkFile.difference,
     }
   }
   /** Something of it may be what has broken. */

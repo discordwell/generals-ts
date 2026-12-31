@@ -23,7 +23,7 @@
 
 import {
   AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList,
-  Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions,
+  Coord3D, type CRCStep, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions,
   G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch,
   GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, KEYNAME, KindOfType,
   LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID,
@@ -1771,8 +1771,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     const generateForSolo = isSoloGameOrReplay && this.m_frame % RecorderFile.REPLAY_CRC_INTERVAL === 0
 
     if (generateForSolo || generateForMP) {
-      this.m_CRC = this.getCRC(CRC_RECALC)
-      G.TheNetwork?.keepCRC(this.m_CRC)
+      const steps: CRCStep[] | null = G.TheNetwork && []
+      this.m_CRC = this.getCRC(CRC_RECALC, '', steps)
+      G.TheNetwork?.keepCRC(this.m_CRC, steps!)
       const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)!
       msg.appendIntegerArgument(this.m_CRC | 0)
       msg.appendBooleanArgument(G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) // playback CRC
@@ -1942,7 +1943,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   }
 
   /** Returns the CRC */
-  getCRC(mode: number = CRC_CACHED, deepCRCFileName: string = ''): number {
+  getCRC(mode: number = CRC_CACHED, deepCRCFileName: string = '', steps: CRCStep[] | null = null): number {
     if (mode !== CRC_RECALC) return this.m_CRC
 
     let xferCRC: XferCRC
@@ -1957,16 +1958,22 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // calculate CRCs
     const marker = ref('MARKER:Objects')
     xferCRC.xferAsciiString(marker)
-    for (let obj = this.m_objList; obj; obj = obj.getNextObject()) xferCRC.xferSnapshot(obj)
+    for (let obj = this.m_objList; obj; obj = obj.getNextObject()) {
+      xferCRC.xferSnapshot(obj)
+      steps?.push([obj.getID(), xferCRC.getCRC()])
+    }
     const seed = ref(GetGameLogicRandomSeedCRC())
     if (xferCRC.getXferMode() === XferMode.XFER_CRC) xferCRC.xferUnsignedInt(seed)
+    steps?.push(['seed', xferCRC.getCRC()])
     marker.value = 'MARKER:ThePartitionManager'
     xferCRC.xferAsciiString(marker)
     xferCRC.xferSnapshot(G.ThePartitionManager)
+    steps?.push(['partition', xferCRC.getCRC()])
 
     marker.value = 'MARKER:ThePlayerList'
     xferCRC.xferAsciiString(marker)
     xferCRC.xferSnapshot(G.ThePlayerList)
+    steps?.push(['players', xferCRC.getCRC()])
 
     marker.value = 'MARKER:TheAI'
     xferCRC.xferAsciiString(marker)

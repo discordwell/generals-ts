@@ -11,7 +11,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, HeadlessGameEngine, NAMEKEY, type Object as GameObject, ParseAsciiStringToGameInfo, SkirmishGameInfo, Version, mountFolder, orderToBytes, setStringInRegistry, startNetworkGame,
+  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, NAMEKEY,
+  type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, RandomValue, setStringInRegistry, SkirmishGameInfo, startNetworkGame, StaticGameLODLevel, Version,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { Dice } from './dice.ts'
@@ -26,6 +27,8 @@ interface Seat {
   slot: number
   /** The windows, the control bar and the drawables live too, so many rounds of them for each frame of the logic, and somebody chooses units and moves the mouse over the map. */
   client?: number
+  /** The least detail, a slow machine and no sound. */
+  isPoor?: boolean
 }
 /** A frame of the stream in the file: slot and bytes, or slot and null for somebody who has gone. */
 type Written = [slot: number, bytes: string | null][]
@@ -134,6 +137,10 @@ class Hands {
     for (let left = dice.between(0, 2 * this.rounds); left > 0.5; left--) G.TheGameClient!.UPDATE()
     G.TheParticleSystemManager!.update()
     if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 2) return
+    if (dice.chance(0.1)) {
+      GameLogicRandomValue(0, 1) // As a client that has a fault.
+      RandomValue.TheJudgeLogicDraws--
+    }
     const { all, extent } = worldNow(), own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
     if (dice.chance(0.05)) {
       G.TheInGameUI!.deselectAllDrawables()
@@ -160,6 +167,12 @@ class Hands {
 /** A child of this program: one engine. The first one makes the stream. */
 function sit(seat: Seat): void {
   startEngine()
+  if (seat.isPoor) {
+    Object.assign(G.TheWritableGlobalData!, { m_useTrees: false, m_useShadowVolumes: false, m_useDrawModuleLOD: true })
+    G.TheGameLODManager!.m_currentStaticLOD = StaticGameLODLevel.STATIC_GAME_LOD_LOW
+    Object.assign(G.TheGameLODManager!, { m_slowDeathScale: 0.5, m_dynamicDebrisSkipMask: 1 })
+    G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
+  }
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
   const line = new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
@@ -205,7 +218,7 @@ else {
   }
   await sitDown({ name: 'maker', slot: 0 })
   const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 },
-    { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2 }]
+    { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }]
   const waiting = seats.slice()
   await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let seat; (seat = waiting.shift());) await sitDown(seat) }))
   for (const { name } of seats) {

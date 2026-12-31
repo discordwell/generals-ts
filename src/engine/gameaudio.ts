@@ -20,7 +20,7 @@
 
 import {
   AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
-  MusicManager, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable, RTS,
+  MusicManager, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, isNetworkGame, ref, theTypeTable, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -277,6 +277,15 @@ export abstract class AudioManager extends SubsystemInterface {
     this.m_savedValues = null
   }
 
+  private isTypeOn(type: AudioType): boolean {
+    switch (type) {
+      case AT_Music: return this.isOn(AudioAffect_Music)
+      case AT_SoundEffect: return this.isOn(AudioAffect_Sound) && this.isOn(AudioAffect_Sound3D)
+      case AT_Streaming: return this.isOn(AudioAffect_Speech)
+    }
+    return true
+  }
+
   addAudioEvent(eventToAdd: AudioEventRTS | null): number {
     const event = eventToAdd!
     if (event.getEventName() === '' || event.getEventName() === 'NoSound') return AHSV_NoSound
@@ -286,20 +295,17 @@ export abstract class AudioManager extends SubsystemInterface {
       if (!event.getAudioEventInfo()) return AHSV_Error
     }
 
-    switch (event.getAudioEventInfo()!.m_soundType) {
-      case AT_Music:
-        if (!this.isOn(AudioAffect_Music)) return AHSV_NoSound
-        break
-      case AT_SoundEffect:
-        if (!this.isOn(AudioAffect_Sound) || !this.isOn(AudioAffect_Sound3D)) return AHSV_NoSound
-        break
-      case AT_Streaming:
-        if (!this.isOn(AudioAffect_Speech)) return AHSV_NoSound
-        break
-    }
-
     // if we're currently playing uninterruptable speech, then disallow the addition of this sample
-    if (this.getDisallowSpeech() && event.getAudioEventInfo()!.m_soundType === AT_Streaming) return AHSV_NoSound
+    const soundType = event.getAudioEventInfo()!.m_soundType
+    if (!this.isTypeOn(soundType) || (this.getDisallowSpeech() && soundType === AT_Streaming)) {
+      // The C++ draws no numbers for a logical event then, and where one player has switched his sound off his game would go another way.
+      if (event.getIsLogicalAudio() && isNetworkGame()) {
+        const unheard = event.clone()
+        unheard.generateFilename()
+        unheard.generatePlayInfo()
+      }
+      return AHSV_NoSound
+    }
 
     const audioEvent = event.clone()
     audioEvent.setPlayingHandle(this.allocateNewHandle())
@@ -307,6 +313,7 @@ export abstract class AudioManager extends SubsystemInterface {
     audioEvent.generateFilename() // which file are we actually going to play?
     event.setPlayingAudioIndex(audioEvent.getPlayingAudioIndex())
     audioEvent.generatePlayInfo() // generate pitch shift and volume shift now as well
+    if (soundType !== AT_Music && G.TheNetwork?.isCatchingUp()) return AHSV_NoSound
 
     for (const it of this.m_adjustedVolumes) {
       if (it[0] === audioEvent.getEventName()) {
