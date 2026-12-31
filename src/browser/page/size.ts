@@ -1,7 +1,7 @@
 // The window of the browser has another size. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
-import { G, type GameWindow, InGameUIFile, WinMainFile, ref } from '../../engine/all.ts'
+import { G, type GameWindow, InGameUIFile, ref } from '../../engine/all.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
 export function changeSize(width: number, height: number): boolean {
@@ -12,8 +12,6 @@ export function changeSize(width: number, height: number): boolean {
 
   const fontScale = G.TheGlobalLanguageData!.adjustFontSize(1000)
   if (!TheDisplay.setDisplayMode(width, height, TheDisplay.getBitDepth(), TheDisplay.getWindowed())) return true
-  WinMainFile.clientWidth = width
-  WinMainFile.clientHeight = height
   G.TheWritableGlobalData!.m_xResolution = width
   G.TheWritableGlobalData!.m_yResolution = height
   G.TheHeaderTemplateManager!.headerNotifyResolutionChange()

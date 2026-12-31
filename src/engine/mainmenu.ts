@@ -306,7 +306,8 @@ function DeclineResolution(): void {
   G.TheMouse!.mouseNotifyResolutionChange()
 
   const optionPref = new OptionPreferences()
-  optionPref.set('Resolution', `${xRes} ${yRes}`)
+  if (OptionsMenuFile.hadResolution) optionPref.set('Resolution', `${xRes} ${yRes}`)
+  else optionPref.delete('Resolution')
   optionPref.write()
 
   // delete the shell

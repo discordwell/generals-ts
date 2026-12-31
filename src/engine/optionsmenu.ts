@@ -90,6 +90,8 @@ export const OptionsMenuFile = {
   oldDispSettings: new _DisplaySettings(),
   newDispSettings: new _DisplaySettings(),
   dispChanged: false,
+  /** Did Options.ini name a resolution before this one? Without one the picture takes the size of the browser's window. */
+  hadResolution: false,
 
   ignoreSelected: false,
   OptionsLayout: null as WindowLayout | null,
@@ -316,6 +318,7 @@ function saveOptions(): void {
         newDispSettings.bitDepth = bitDepth.value
         newDispSettings.windowed = display.getWindowed()
 
+        file.hadResolution = pref.has('Resolution')
         pref.set('Resolution', format('%d %d', xres.value, yres.value))
 
         // delete the shell

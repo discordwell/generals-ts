@@ -113,6 +113,15 @@ export function CopyFile(from: string, to: string, failIfExists: boolean): boole
     lastError = 'The file exists.'
     return false
   }
+  // A player gives names to his recordings.
+  if (/[<>:"|?*\0-\x1f]/.test(leafName(to))) {
+    lastError = 'The filename, directory name, or volume label syntax is incorrect.'
+    return false
+  }
+  if (!isDirectory(parentPath(pathKey(to)))) {
+    lastError = 'The system cannot find the path specified.'
+    return false
+  }
   const content = readWholeFile(from)
   if (content === null) return false
   XferDisk.files.set(to, content)

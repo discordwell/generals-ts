@@ -37,7 +37,7 @@ import {
   MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass, SortingIndexBufferClass,
   SortingRendererClass, SortingVertexBufferClass, SurfaceClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer, To_D3DMATRIX,
   To_D3DMATRIX_Matrix4x4, Vector3, Vector4, type VertexBufferClass, VertexMaterialClass, WW3D, WW3DFormat, WW3DFormat_To_D3DFormat, type WW3DZFormat, WW3DZFormat_To_D3DFormat,
-  ZTextureClass, dynamic_fvf_type, gm_powf, ref,
+  WinMainFile, ZTextureClass, dynamic_fvf_type, gm_powf, ref,
 } from './all.ts'
 
 export const BUFFER_TYPE_DX8 = 0
@@ -510,10 +510,15 @@ export class DX8Wrapper {
     return _RenderDeviceDescriptionTable[device_index % _RenderDeviceDescriptionTable.length]!.Get_Device_Name()
   }
 
-  static Set_Device_Resolution(width = -1, height = -1, _bits = -1, _windowed = -1, _resize_window = false): boolean {
+  static Set_Device_Resolution(width = -1, height = -1, _bits = -1, _windowed = -1, resize_window = false): boolean {
     if (!DX8Wrapper.D3DDevice) return false
     if (width !== -1) _PresentParameters.BackBufferWidth = DX8Wrapper.ResolutionWidth = width
     if (height !== -1) _PresentParameters.BackBufferHeight = DX8Wrapper.ResolutionHeight = height
+    if (resize_window) {
+      // SetWindowPos: WndProc leaves out where the mouse is outside of the window.
+      WinMainFile.clientWidth = DX8Wrapper.ResolutionWidth
+      WinMainFile.clientHeight = DX8Wrapper.ResolutionHeight
+    }
     return DX8Wrapper.Reset_Device()
   }
 
