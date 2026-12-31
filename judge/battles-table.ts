@@ -18,6 +18,7 @@ export function writeTables(all: Result[], groups: Record<string, string>, root:
     line('Battles', 'Number', 'The same to the end', 'Frames', 'Frames before a first difference'), line('---', '---:', '---:', '---:', '---:'),
     ...Object.entries(groups).flatMap(([group, name]) => { const rs = all.filter(r => r.group === group); return rs.length ? [row(name, rs)] : [] }),
     row('**All**', all),
+    '', `[Each battle](${page})`,
   ].join('\n')
 
   const readme = join(root, 'README.md')

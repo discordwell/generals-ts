@@ -28,7 +28,7 @@ Not here: games over a network or the internet, and the map editor. What a playe
 
 ## How closely it plays
 
-Computer players fight whole battles in the original C++ and in this port, and the state of the whole game is compared bit by bit as they go. [All battles](docs/battles.md).
+Computer players fight whole battles in the original C++ and in this port. The random numbers of every frame are compared, and in every thirtieth frame the state of the whole game, bit by bit.
 
 <!-- node judge/battles.ts <results> --table writes from here -->
 | Battles | Number | The same to the end | Frames | Frames before a first difference |
@@ -38,9 +38,11 @@ Computer players fight whole battles in the original C++ and in this port, and t
 | To the end of the battle, two players | 12 | 12 | 480,000 | 100 % |
 | Any mixture, two to eight players, also with more or less money | 32 | 32 | 288,000 | 100 % |
 | **All** | 186 | 186 | 2,046,000 | 100 % |
+
+[Each battle](docs/battles.md)
 <!-- to here -->
 
-The first game, Generals, is played by the same engine with its own files and rules. [All its battles](docs/battles-generals.md).
+The first game, Generals, is played by the same engine with its own files and rules.
 
 <!-- node judge/battles.ts <results> --generals --table writes from here -->
 <!-- to here -->
