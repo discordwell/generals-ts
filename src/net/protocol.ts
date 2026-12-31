@@ -8,15 +8,16 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import { CHANGES, type FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 
 export const FRAMES_PER_SECOND = 30
-export const SLOTS = 8
-/** The places 0 to 7 are the slots of the game. From 8 on sit those who watch. */
-export const PLACES = 32
-/** The mask of `chat`: slot 0 is 1, slot 1 is 2, and so on. */
-export const TO_WATCHERS = 1 << SLOTS
-export const TO_ALL = TO_WATCHERS * 2 - 1
+/** The most that can play in one game. A room has as many slots as its host says, from place 0 on, and at first the original's eight. */
+export const SLOTS = 64
+export const USUAL_SLOTS = 8
+/** From SLOTS on sit those who watch. */
+export const PLACES = SLOTS + 24
+/** Stands for all who watch in the list of those to whom something is said. */
+export const WATCHERS = SLOTS
 
 export const MOST = {
   /** Orders name each unit that was selected, so in a large battle they are long. */
@@ -71,16 +72,16 @@ export interface Seat {
   /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes slower. */
   left: number
   asksPause: boolean
-  /** A mask of the slots without whom he wants to go on. */
-  without: number
+  /** The slots without whom he wants to go on. */
+  without: readonly number[]
   /** Milliseconds from an order to its frame, as he measures it. */
   delay: number
   values: Values
 }
 export interface Held {
   reason: 'behind' | 'gone' | 'pause'
-  /** A mask of the slots for whom the clock stands still. With a pause those who have not asked to go on. */
-  slots: number
+  /** The slots for whom the clock stands still. With a pause those who have not asked to go on. */
+  slots: readonly number[]
 }
 /** Everything about a room that everybody in it knows. */
 export interface Room {
@@ -92,8 +93,8 @@ export interface Room {
   game: number
   seed: number
   held: Held | null
-  /** A mask of the slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
-  slow: number
+  /** The slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
+  slow: readonly number[]
   wait: Waiting
   /** Seconds that those who watch are behind the game. Null: nobody but the host may watch. */
   watch: number | null
@@ -101,7 +102,7 @@ export interface Room {
   changes: number
   /** The game's. */
   values: Values
-  /** The eight slots, and behind them those who watch. */
+  /** All slots, and behind them those who watch. */
   seats: Seat[]
   /** The place of the reader of this. */
   me: number
@@ -118,10 +119,11 @@ const values: Field<Values> = (() => {
 })()
 const place = upTo(PLACES - 1)
 const slot = upTo(SLOTS - 1)
+const slots: Field<readonly number[]> = list(slot, SLOTS)
 const percent = upTo(100)
 const seconds = upTo(3600)
 const seat: Field<Seat> = record({
-  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: uint, delay: uint, values,
+  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: slots, delay: uint, values,
 })
 const waiting: Field<Waiting> = record({ each: seconds, inAll: seconds, then: oneOf(...THEN) })
 const orNull = <T>(of: Field<T>): Field<T | null> => ({
@@ -132,7 +134,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 export const room: Field<Room> = record({
-  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, wait: waiting, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
+  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
 })
 
 /** The same room for another reader. Only `me` differs, which is the last byte. */
@@ -150,8 +152,8 @@ export const upLetter = message({
   loaded: { game: uint, percent },
   /** The checksum of the state after a frame. */
   sum: { game: uint, frame: uint, sum: word },
-  /** `to` is a mask of slots, TO_WATCHERS and TO_ALL. */
-  chat: { to: upTo(TO_ALL), text: text(MOST.chat) },
+  /** To these slots and WATCHERS, or with null to all. */
+  chat: { to: orNull<readonly number[]>(list(upTo(WATCHERS), SLOTS + 1)), text: text(MOST.chat) },
   rename: { name },
   /** A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host. Empty is none. */
   set: { place: upTo(PLACES), name, value },
@@ -161,6 +163,8 @@ export const upLetter = message({
   watch: { seconds: orNull(seconds) },
   /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
   move: { from: place, to: place },
+  /** How many can play, by the host. No fewer than up to the last one who sits there. */
+  slots: { count: upTo(SLOTS) },
   /** What an empty slot is, or a computer's, by the host. */
   slot: { slot, becomes: oneOf('open', 'closed', 'computer') },
   /** Sends somebody away, by the host. The second time he stays away. */

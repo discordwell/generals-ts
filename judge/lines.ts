@@ -79,6 +79,16 @@ export function runRelay(world: World, relay: Relay): void {
   step()
 }
 
+/** Bytes to the relay and from it, with the heads of all layers. */
+export interface Traffic {
+  up: number
+  down: number
+}
+/** Of a packet: IP 20, TCP with its clock 32, TLS 1.3 22, WebSocket 2 or 4, and 4 more upwards. The other side confirms each packet with one of 52. Without WebSocket UDP 8 and DTLS 29 in place of all that. */
+export const headsOf = (size: number, isUp: boolean): number => 74 + (size < 126 ? 2 : 4) + (isUp ? 4 : 0)
+const CONFIRMS = 52
+const DATAGRAM = 57
+
 export interface LineKind {
   /** Milliseconds to the relay and back. */
   roundTrip: number
@@ -90,8 +100,8 @@ export interface LineKind {
   sockets: number
   /** Nothing goes through from the first time to the second. */
   breaks?: [number, number][]
-  /** Is counted up: bytes to the relay and from it, with 28 for the headers of each packet of the network, 44 for a WebSocket. */
-  traffic?: { up: number; down: number }
+  /** Is counted up. */
+  traffic?: Traffic
 }
 
 /** A line to the relay. */
@@ -106,7 +116,10 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
       let turn = 0
       return packet => {
         if (isClosed) return
-        if (kind.traffic) kind.traffic[direction] += packet.length + (sockets > 0 ? 44 : 28)
+        if (kind.traffic) {
+          kind.traffic[direction] += packet.length + (sockets > 0 ? headsOf(packet.length, direction === 'up') : DATAGRAM)
+          if (sockets > 0) kind.traffic[direction === 'up' ? 'down' : 'up'] += CONFIRMS
+        }
         const time = roundTrip / 2 + world.random() ** 3 * jitter
         if (sockets === 0) {
           if (brokenUntil(world.now) || world.random() < loss) return
@@ -263,10 +276,12 @@ export class Robot {
     }
     if (client.slot >= 0 && ran > 0 && closed - ran < 60 && this.world.random() * 60_000 < this.ordersInMinute * machine.picture) {
       const size = this.world.random() < 0.03 ? 4000 : 8 + Math.floor(this.world.random() * 50)
-      const bytes = this.world.bytes(size)
-      this.orders.push({ at: now, sum: sumOf(bytes) })
-      client.send(bytes)
+      this.give(this.world.bytes(size))
     }
     return machine.draw + frames * machine.frame
+  }
+  give(order: Uint8Array): void {
+    this.orders.push({ at: this.world.now, sum: sumOf(order) })
+    this.client.send(order)
   }
 }

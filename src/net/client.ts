@@ -246,8 +246,8 @@ export class Client implements Line {
     this.tell({ kind: 'loaded', game: this.game, percent: Math.floor(percent) })
     this.step()
   }
-  chat(text: string, toSlots: number): void {
-    this.tell({ kind: 'chat', to: toSlots, text })
+  chat(text: string, to: readonly number[] | null): void {
+    this.tell({ kind: 'chat', to, text })
   }
   askPause(isPaused: boolean): void {
     this.tell({ kind: 'pause', is: isPaused })
@@ -422,15 +422,16 @@ export class Client implements Line {
     this.room = room
     // Who watches may still see the end of the game before this one.
     const isOther = room.me >= SLOTS && this.game !== 0 && this.game !== room.game
-    for (const { place, isHere, loaded } of room.phase === 'room' || isOther ? [] : room.seats.slice(0, SLOTS)) {
+    for (const { place, isHere, loaded } of room.phase === 'room' || isOther ? [] : room.seats) {
+      if (place >= SLOTS) break
       const old = before?.seats[place]
       if (loaded !== (old?.loaded ?? 0)) this.happened.push({ kind: 'loads', slot: place, percent: loaded })
       if (old?.kind === 'player' && old.isHere !== isHere) this.happened.push({ kind: isHere ? 'back' : 'gone', slot: place })
     }
     const held = isOther ? null : room.held
-    if (held?.reason === this.toldHeld?.reason && held?.slots === this.toldHeld?.slots) return
+    if (held?.reason === this.toldHeld?.reason && held?.slots.join() === this.toldHeld?.slots.join()) return
     this.toldHeld = held
-    this.happened.push(held ? { kind: 'held', reason: held.reason, slots: room.seats.flatMap(({ place }) => place < SLOTS && held.slots >> place & 1 ? [place] : []) } : { kind: 'goes on' })
+    this.happened.push(held ? { kind: 'held', ...held } : { kind: 'goes on' })
   }
   private hearFrames({ game, closed, stamp, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
     if (game < this.game) return

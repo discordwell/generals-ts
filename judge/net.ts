@@ -75,7 +75,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   for (const [index, { isWatching, comes = 0 }] of scene.players.entries()) {
     if (index === 0 || comes > world.now) continue
     const { client } = robots[index]!
-    if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: 8 + index })
+    if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: SLOTS + index })
   }
   world.runTo(12 * SECOND)
   for (const { client } of robots.slice(1)) client.ready()
@@ -158,7 +158,7 @@ function anything(seed: number): { scene: Scene; time: number; gone: Set<number>
   // Whoever closes his page while his line is broken is only gone for the relay.
   if (leaving.length > 0 || is(0.5)) for (let at = 25 * SECOND; at < time - 20 * SECOND; at += 5 * SECOND) events.push([at, scenery => {
     const held = scenery.robots.find((_, index) => !gone.has(index))?.client.room?.held
-    if (held && held.reason !== 'pause') for (let slot = 0; slot < 8; ++slot) if (held.slots >> slot & 1) all(scenery, { kind: 'without', slot, is: true })
+    if (held && held.reason !== 'pause') for (const slot of held.slots) all(scenery, { kind: 'without', slot, is: true })
   }])
   const wait = is(0.3) ? {} : { wait: { each: Math.floor(from(0, 40)), inAll: Math.floor(from(0, 90)), then: THEN[Math.floor(from(0, THEN.length))]! } }
   return { scene: { name: `${seed}`, players, events, watch: is(0.3) ? 10 : 0, ...wait }, time, gone }
@@ -217,11 +217,11 @@ function nonsense(world: World, game: number): UpLetter {
   const name = ['map', 'color', '', 'x'.repeat(number(60))][number(3)]!
   const is = world.random() < 0.5
   const all: UpLetter[] = [
-    { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: number(511), text: 'x'.repeat(number(1000)) },
+    { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: is ? null : [number(SLOTS), number(SLOTS)], text: 'x'.repeat(number(1000)) },
     { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)) }, { kind: 'watch', seconds: number(3600) },
     { kind: 'wait', wait: { each: number(3600), inAll: number(3600), then: THEN[number(3)]! } },
-    { kind: 'move', from: number(31), to: number(31) }, { kind: 'slot', slot: number(7), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(31) }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
-    { kind: 'pause', is }, { kind: 'without', slot: number(7), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
+    { kind: 'move', from: number(PLACES - 1), to: number(PLACES - 1) }, { kind: 'slots', count: number(12) }, { kind: 'slot', slot: number(8), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(PLACES - 1) }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
+    { kind: 'pause', is }, { kind: 'without', slot: number(8), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
   ]
   return all[number(all.length - 1)]!
 }

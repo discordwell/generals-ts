@@ -29,7 +29,7 @@ import {
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
+import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -279,7 +279,7 @@ export class LANRoom {
   /** Between two games. */
   isOpen(): boolean { return this.m_room!.phase === 'room' }
   delayOf(slot: number): number { return this.m_room!.seats[slot]!.delay }
-  RequestChat(text: string, to = TO_ALL): void { this.m_lobby.tell({ kind: 'chat', to, text }) }
+  RequestChat(text: string, to: readonly number[] | null = null): void { this.m_lobby.tell({ kind: 'chat', to, text }) }
 
   RequestGameStartTimer(seconds: number): void {
     this.m_gameStartTime = Clock.timeGetTime() + 1000
@@ -307,7 +307,7 @@ export class LANRoom {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
     if (!mine || me >= SLOTS || mine.isOut) return []
-    return seats.filter(({ place }) => place < SLOTS && place !== me && ((slow & ~mine.without) >> place & 1) !== 0).map(({ place, name }) => ({ slot: place, name }))
+    return seats.filter(({ place }) => place < SLOTS && place !== me && slow.includes(place) && !mine.without.includes(place)).map(({ place, name }) => ({ slot: place, name }))
   }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
@@ -322,7 +322,7 @@ export class LANRoom {
 
   /** adjust the slots in the game to open or closed, depending on the players in there now and the number of players the map can hold. */
   private adjustSlotsForMap(md: MapMetaData): void {
-    const seats = this.m_room!.seats.slice(0, SLOTS)
+    const seats = this.m_room!.seats.filter(({ place }) => place < SLOTS)
     let numPlayerSlots = seats.filter(({ kind }) => kind === 'player' || kind === 'computer').length
     for (const { place, kind } of seats) {
       if (kind !== 'open' && kind !== 'closed') continue
@@ -512,9 +512,9 @@ export class LANRoom {
     // Somebody whose page never ends to load holds up the others too.
     const isLoading = phase === 'loading' && game === this.m_lobby.setup?.game
     const isMissing = ({ place, kind, loaded, isLetGo, isOut }: Seat): boolean =>
-      place < SLOTS && place !== me && (isLoading ? this.mySeat()?.loaded === 100 && kind === 'player' && loaded < 100 && !isLetGo && !isOut : held !== null && held.reason !== 'pause' && (held.slots & (1 << place)) !== 0)
+      place < SLOTS && place !== me && (isLoading ? this.mySeat()?.loaded === 100 && kind === 'player' && loaded < 100 && !isLetGo && !isOut : held !== null && held.reason !== 'pause' && held.slots.includes(place))
     // Whoever is gone himself, or has to catch up, is told only that.
-    if (this.m_isLost || (held !== null && held.reason !== 'pause' && (held.slots & (1 << me)) !== 0)) {
+    if (this.m_isLost || (held !== null && held.reason !== 'pause' && held.slots.includes(me))) {
       this.m_returnedAt = now
       this.m_missingSince.fill(0)
     }
@@ -528,7 +528,7 @@ export class LANRoom {
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
       menu.setPlayers(missing.map(({ place: slot, name }) => ({
-        slot, name, seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without & (1 << slot)).length, isVoted: ((this.mySeat()?.without ?? 0) & (1 << slot)) !== 0,
+        slot, name, seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without.includes(slot)).length, isVoted: this.mySeat()?.without.includes(slot) ?? false,
       })))
     }
 

@@ -108,7 +108,7 @@ export class Network extends SubsystemInterface {
   /** For whom the clock of the game stands still, or null. */
   getHeld(): Held | null { return this.m_held }
 
-  sendChat(text: string, playerMask: number): void { this.m_line.chat(text, playerMask) }
+  sendChat(text: string, to: readonly number[]): void { this.m_line.chat(text, to) }
 
   sawCRCMismatch(): boolean { return this.m_sawCRCMismatch }
 

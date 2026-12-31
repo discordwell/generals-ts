@@ -64,7 +64,7 @@ export interface Report {
   /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, how long, and whether the player was told why: for whom all wait, or that his own line is gone. */
   stood: { at: number; ms: number; isTold: boolean }[]
   /** For whom the relay's clock stood still, and how long. */
-  held: { reason: string; slots: number[]; ms: number }[]
+  held: { reason: string; slots: readonly number[]; ms: number }[]
   /** Of the frames that ran in real time: milliseconds from one to the next. */
   steps: { middle: number; most95: number; most: number }
   /** Milliseconds of the logic in a frame: middle, 95 of 100, most. */
@@ -117,7 +117,7 @@ class Measured extends Client {
 
 /** The same on all machines: only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
 function settingsOf(setup: Room, { isGenerals, isLarge, proRules }: PlayerOptions): string {
-  const slots = setup.seats.slice(0, SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,-1` : 'X'))
+  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,-1` : 'X'))
   const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${proRules ? `P${proRules}:` : ''};`
   return isGenerals ? map + players : `US=1;${map}SR=0;SC=${setup.values.get('cash')};O=N;${players}`
 }
@@ -163,7 +163,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (room && !isKnown) {
       isKnown = true
       if (isHost) {
-        for (let slot = 1; slot < SLOTS; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
+        for (let slot = 1; slot < room.seats.length; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers) })
         line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash) })
         line.tell({ kind: 'watch', seconds: options.watch })
@@ -172,7 +172,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     }
     if (room?.phase === 'room' && performance.now() - askedAt > 500) {
       askedAt = performance.now()
-      const there = room.seats.slice(0, SLOTS).filter(({ kind }) => kind === 'player')
+      const there = room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS)
       if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.ready()
       else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
     }
@@ -199,7 +199,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let hasLeft = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
-  let heldSince = 0, held = null as { reason: string; slots: number[] } | null
+  let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
   const steps: number[] = [], times: number[] = []
   const report: Pick<Report, 'stood' | 'held'> = { stood: [], held: [] }
   const letGo = (now: number): void => {
@@ -276,7 +276,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   for (;;) {
     line.step()
     const now = performance.now()
-    isTold ||= held !== null || line.isLost || line.room?.slow !== 0
+    isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0
     const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false
     if (asks !== isPausing) line.askPause(isPausing = asks)
     for (; hand.length > 0 && hand[0]!.at <= now; orders++) line.send(hand.shift()!.bytes)

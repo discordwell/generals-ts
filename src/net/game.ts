@@ -56,8 +56,8 @@ export class Game {
   held: Held | null = null
   /** The clock's speed in percent. */
   speed: number = 100
-  /** A mask of the slots whose machines are so slow that the others feel it. */
-  slow: number = 0
+  /** The slots whose machines are so slow that the others feel it. */
+  slow: readonly number[] = []
   closed: number = 0
   /** When the last frame was closed. */
   closedAt: number = 0
@@ -134,7 +134,7 @@ export class Game {
   private end(): void {
     this.phase = 'over'
     this.held = null
-    this.slow = 0
+    this.slow = []
     this.speed = 100
     this.isChanged = true
   }
@@ -153,8 +153,8 @@ export class Game {
     } else if (connection ? behind > BEHIND : now - player.goneAt > GONE) player.isWaitedFor = true
     else if (connection && behind <= CLOSE) player.isWaitedFor = false
     // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time.
-    if (player.isWaitedFor && seat.without !== 0) {
-      seat.without = 0
+    if (player.isWaitedFor && seat.without.length > 0) {
+      seat.without = []
       this.isChanged = true
     }
   }
@@ -169,7 +169,7 @@ export class Game {
     this.isChanged = true
   }
   private isSlow({ seat }: Member): boolean {
-    return (this.slow >> seat.place & 1) === 1
+    return this.slow.includes(seat.place)
   }
   /** Whoever has lost when his time is up. The others can go on sooner, but they cannot make him lose. */
   private get isFinal(): boolean {
@@ -209,7 +209,7 @@ export class Game {
       return
     }
     const isSlow = this.isSlow(player)
-    const isAgainst = (other: Member): boolean => (other.seat.without >> seat.place & 1) === 1
+    const isAgainst = (other: Member): boolean => other.seat.without.includes(seat.place)
     if (player.isWaitedFor || isSlow) player.troubledAt = now
     else {
       if (now - player.troubledAt > FORGIVEN && this.players.some(isAgainst)) this.forgetVotes(player)
@@ -230,29 +230,31 @@ export class Game {
     this.forgetVotes(player)
   }
   private forgetVotes({ seat }: Member): void {
-    for (const other of this.players) other.seat.without &= ~(1 << seat.place)
+    for (const other of this.players) other.seat.without = other.seat.without.filter(slot => slot !== seat.place)
     this.isChanged = true
   }
   private hold(): void {
-    const gone = maskOf(this.players.filter(player => player.isWaitedFor && !player.connection))
-    const behind = maskOf(this.players.filter(player => player.isWaitedFor && player.connection))
-    const paused = this.isPaused ? maskOf(this.players.filter(player => player.seat.asksPause)) : 0
-    const held: Held | null = paused ? { reason: 'pause', slots: paused } : gone ? { reason: 'gone', slots: gone } : behind ? { reason: 'behind', slots: behind } : null
-    if (held?.reason !== this.held?.reason || held?.slots !== this.held?.slots) this.isChanged = true
+    const gone = slotsOf(this.players.filter(player => player.isWaitedFor && !player.connection))
+    const behind = slotsOf(this.players.filter(player => player.isWaitedFor && player.connection))
+    const paused = this.isPaused ? slotsOf(this.players.filter(player => player.seat.asksPause)) : []
+    const reason = paused.length > 0 ? 'pause' : gone.length > 0 ? 'gone' : behind.length > 0 ? 'behind' : null
+    const held: Held | null = reason && { reason, slots: { gone, behind, pause: paused }[reason] }
+    if (held?.reason !== this.held?.reason || !isSame(held?.slots, this.held?.slots)) this.isChanged = true
     this.held = held
     const isFree = this.players.every(player => player.behind === 0 || !player.connection || player.seat.isLetGo)
     let speed = Math.min(100, this.speed + (isFree ? RECOVERS_FREELY : RECOVERS) / FRAMES_PER_SECOND)
-    let slow = 0
+    const slow: number[] = []
     for (const player of this.players) {
       if (!player.connection || player.seat.isLetGo || player.behind <= SLOW) continue
       const rate = player.rate * 100 / FRAMES_PER_SECOND
-      if (rate < FELT) slow |= 1 << player.seat.place
+      if (rate < FELT) slow.push(player.seat.place)
       speed = Math.min(speed, rate - Math.min(CATCHES_UP, player.behind - SLOW))
     }
     this.speed = Math.max(SLOWEST, speed)
     // As long as the clock is slow it is slow for those who have made it so.
-    if (this.speed < FELT) slow |= this.slow & maskOf(this.players.filter(player => !player.seat.isLetGo))
-    if (slow !== this.slow) this.isChanged = true
+    if (this.speed < FELT) for (const player of this.players) if (this.isSlow(player) && !player.seat.isLetGo && !slow.includes(player.seat.place)) slow.push(player.seat.place)
+    slow.sort((a, b) => a - b)
+    if (!isSame(slow, this.slow)) this.isChanged = true
     this.slow = slow
   }
   private close(now: number): void {
@@ -292,4 +294,5 @@ export class Game {
   }
 }
 
-const maskOf = (players: Member[]): number => players.reduce((mask, { seat }) => mask | 1 << seat.place, 0)
+const slotsOf = (players: Member[]): number[] => players.map(({ seat }) => seat.place)
+const isSame = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean => a?.join() === b?.join()

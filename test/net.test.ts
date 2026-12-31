@@ -4,7 +4,7 @@ import { line, type LineKind, type Machine, Robot, runRelay, World } from '../ju
 import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
-import { GAME, PROTOCOL, SLOTS, TO_ALL, TOURNAMENT, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
 
@@ -180,10 +180,10 @@ test('a pause ends half a minute after the first one wants to go on, and a wish 
   assert.equal(table.room().held, null)
   a!.askPause(true)
   table.wait(60)
-  assert.deepEqual(table.room().held, { reason: 'pause', slots: 3 })
+  assert.deepEqual(table.room().held, { reason: 'pause', slots: [0, 1] })
   b!.askPause(false)
   table.wait(20)
-  assert.deepEqual(table.room().held, { reason: 'pause', slots: 1 })
+  assert.deepEqual(table.room().held, { reason: 'pause', slots: [0] })
   table.wait(12)
   assert.deepEqual([table.room().held, table.room().seats[0]!.asksPause], [null, false])
 })
@@ -200,7 +200,7 @@ test('the clock stands still when all ask for it, and goes on when all have take
   const frame = table.frame()
   a!.askPause(false)
   table.wait(5)
-  assert.deepEqual([table.frame() - frame, table.room().held], [0, { reason: 'pause', slots: 2 }])
+  assert.deepEqual([table.frame() - frame, table.room().held], [0, { reason: 'pause', slots: [1] }])
   b!.askPause(false)
   table.wait(5)
   assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
@@ -255,7 +255,7 @@ test('the others wait for a player who is gone until more than half of them go o
   const without = (who: number): void => table.robots[who]!.client.tell({ kind: 'without', slot: 3, is: true })
   without(0)
   table.wait(3)
-  assert.deepEqual([table.frame(), table.room().held], [frame, { reason: 'gone', slots: 8 }])
+  assert.deepEqual([table.frame(), table.room().held], [frame, { reason: 'gone', slots: [3] }])
   without(1)
   table.wait(3)
   assert.equal(table.frame(), frame, 'he may still come')
@@ -276,7 +276,7 @@ test('the others can go on without a machine that is too slow, and it counts aga
   table.wait(5)
   const before = table.frame()
   table.wait(10)
-  assert.equal(table.room().slow, 4)
+  assert.deepEqual(table.room().slow, [2])
   assert.ok(table.frame() - before < 200)
   for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
   table.wait(3)
@@ -285,7 +285,7 @@ test('the others can go on without a machine that is too slow, and it counts aga
   const frame = table.frame()
   table.wait(10)
   assert.ok(table.frame() - frame > 290, `${table.frame() - frame} frames`)
-  assert.deepEqual([table.room().slow, table.room().seats[2]!.isLetGo], [0, true])
+  assert.deepEqual([table.room().slow, table.room().seats[2]!.isLetGo], [[], true])
   slow['machine'].frame = 3
   table.wait(20)
   assert.equal(table.room().seats[2]!.isLetGo, false)
@@ -495,7 +495,7 @@ test('what one player says, and does not hear, takes no more of the memory than 
   const host = new Stranger(relay, '', 1)
   const [room] = roomsOf(relay)
   const guest = new Stranger(relay, room!.code, 2)
-  guest.tell(0, { kind: 'move', from: 1, to: 8 })
+  guest.tell(0, { kind: 'move', from: 1, to: SLOTS })
   for (let now = 0; now < 200_000; now += 100) {
     guest.tell(now, { kind: 'want', name: 'x'.repeat(60) })
     relay.step(now)
@@ -546,6 +546,31 @@ test('whoever leaves his room and makes another one gets another one', () => {
   assert.equal(roomsOf(relay).length, 2)
 })
 
+test('more than thirty-two play in a room that its host has made larger, and each of them counts for himself', () => {
+  const table = new Table(1)
+  table.robots[0]!.client.tell({ kind: 'slots', count: SLOTS })
+  table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 60, inAll: 300, then: 'computer' } })
+  table.wait(1)
+  for (let i = 1; i < 40; ++i) table.join()
+  assert.deepEqual([table.room().seats.length, table.room(39).me], [SLOTS, 39])
+  table.robots[0]!.client.tell({ kind: 'slots', count: 8 })
+  table.wait(1)
+  assert.equal(table.room().seats.length, 40)
+  table.start()
+  table.robots[7]!.client['line']!.close()
+  table.robots[7]!.isStopped = true
+  table.robots[39]!.client['line']!.close()
+  table.robots[39]!.isStopped = true
+  table.wait(3)
+  assert.deepEqual(table.room().held, { reason: 'gone', slots: [7, 39] })
+  for (const { client } of table.robots) client.tell({ kind: 'without', slot: 39, is: true })
+  table.wait(35)
+  assert.deepEqual(table.room().held, { reason: 'gone', slots: [7] })
+  table.robots[2]!.client.chat('only he hears it', [38])
+  table.wait(1)
+  assert.deepEqual(table.robots.flatMap(({ events }, i) => events.some(event => event.includes('only he')) ? [i] : []), [2, 38])
+})
+
 test('those who watch come later than the players, and cannot speak to them', () => {
   const table = new Table(2)
   table.robots[0]!.client.tell({ kind: 'watch', seconds: 10 })
@@ -557,7 +582,7 @@ test('those who watch come later than the players, and cannot speak to them', ()
   const behind = table.frame() - watcher.client.progress.ran
   assert.ok(behind >= 300 && behind < 320, `${behind} frames`)
   watcher.client.send(new Uint8Array(3))
-  watcher.client.chat('they are behind the hill', TO_ALL)
+  watcher.client.chat('they are behind the hill', null)
   table.wait(2)
   assert.deepEqual(table.robots.map(robot => robot.events.some(event => event.includes('hill'))), [false, false, true])
   assert.equal(watcher.states[600], table.robots[0]!.states[600])
@@ -603,13 +628,13 @@ test('another one is the host when the host is away for a while, until he is bac
 test('where the host wants nobody to watch only he does', () => {
   const table = new Table(3)
   const [host, guest, watcher] = table.robots.map(robot => robot.client)
-  host!.tell({ kind: 'move', from: 0, to: 8 })
-  watcher!.tell({ kind: 'move', from: 2, to: 9 })
+  host!.tell({ kind: 'move', from: 0, to: SLOTS })
+  watcher!.tell({ kind: 'move', from: 2, to: SLOTS + 1 })
   table.wait(1)
   host!.tell({ kind: 'watch', seconds: null })
   table.wait(1)
-  assert.deepEqual([host!.room!.me, host!.room!.host, watcher!.closed], [8, 8, 'removed'])
-  guest!.tell({ kind: 'move', from: 1, to: 10 })
+  assert.deepEqual([host!.room!.me, host!.room!.host, watcher!.closed], [SLOTS, SLOTS, 'removed'])
+  guest!.tell({ kind: 'move', from: 1, to: SLOTS + 2 })
   guest!.ready()
   table.wait(1)
   host!.tell({ kind: 'start' })
@@ -620,7 +645,7 @@ test('where the host wants nobody to watch only he does', () => {
 
 test('whoever has been gone for so long that his place was free again goes on with the same page', () => {
   const table = new Table(3)
-  table.robots[2]!.client.tell({ kind: 'move', from: 2, to: 8 })
+  table.robots[2]!.client.tell({ kind: 'move', from: 2, to: SLOTS })
   table.robots[1]!.client.tell({ kind: 'set', place: 1, name: 'side', value: 'x' })
   table.wait(1)
   const breakLine = (who: number, seconds: number): void => {
@@ -636,9 +661,9 @@ test('whoever has been gone for so long that his place was free again goes on wi
   table.start()
   table.wait(20)
   breakLine(2, 90)
-  assert.equal(table.room().seats.length, SLOTS)
+  assert.equal(table.room().seats.length, USUAL_SLOTS)
   table.wait(30)
-  assert.deepEqual([table.robots[2]!.client.closed, table.room().seats.length], [null, SLOTS + 1])
+  assert.deepEqual([table.robots[2]!.client.closed, table.room().seats.length], [null, USUAL_SLOTS + 1])
   assert.ok(table.frame() - table.frame(2) < 10)
   assert.equal(table.robots[2]!.states[3000], table.robots[0]!.states[3000])
 })
@@ -685,6 +710,6 @@ test('a vote that is cast while the own line is gone does not count: when both l
   table.robots.forEach(({ client }, i) => client.tell({ kind: 'without', slot: 1 - i, is: true }))
   table.wait(12)
   const { held, seats } = table.room()
-  assert.deepEqual([stood, held, seats.slice(0, 2).map(({ isLetGo, without }) => [isLetGo, without])], [[true, true], null, [[false, 0], [false, 0]]])
+  assert.deepEqual([stood, held, seats.slice(0, 2).map(({ isLetGo, without }) => [isLetGo, without])], [[true, true], null, [[false, []], [false, []]]])
   assert.ok(table.frame() > frame + 100 && table.frame(1) > frame + 100)
 })

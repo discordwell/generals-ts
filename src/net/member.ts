@@ -21,7 +21,7 @@ export function closeWith(connection: Connection, reason: Closed): void {
 }
 
 export const emptySeat = (place: number): Seat => ({
-  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: 0, delay: 0, values: new Map(),
+  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [], delay: 0, values: new Map(),
 })
 
 /** So many bytes of letters may wait for somebody whose line is slow. */

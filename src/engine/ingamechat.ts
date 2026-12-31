@@ -24,7 +24,7 @@ import {
   G, GadgetGameMessage, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, MAX_SLOTS, NAMEKEY, type Ref, Relationship,
   WindowMsgHandledType, ref, trim,
 } from './all.ts'
-import { TO_WATCHERS } from '../net/protocol.ts'
+import { WATCHERS } from '../net/protocol.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -96,9 +96,9 @@ export function IsInGameChatActive(): boolean {
 }
 
 /** The slots that a line of this kind goes to, and those who watch without one. */
-function slotsOf(chatType: InGameChatType): number {
+function slotsOf(chatType: InGameChatType): number[] {
   const localPlayer = G.ThePlayerList!.getLocalPlayer()
-  let playerMask = chatType === INGAME_CHAT_EVERYONE ? TO_WATCHERS : 0
+  const slots = chatType === INGAME_CHAT_EVERYONE ? [WATCHERS] : []
   for (let i = 0; i < MAX_SLOTS; ++i) {
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))
     if (!player || !localPlayer) continue
@@ -106,9 +106,9 @@ function slotsOf(chatType: InGameChatType): number {
       chatType === INGAME_CHAT_EVERYONE ? !G.TheGameInfo!.getConstSlot(i)!.isMuted()
       : player === localPlayer ? true
       : chatType === INGAME_CHAT_ALLIES && player.getRelationship(localPlayer.getDefaultTeam()) === Relationship.ALLIES && localPlayer.getRelationship(player.getDefaultTeam()) === Relationship.ALLIES
-    if (isMeant) playerMask |= 1 << i
+    if (isMeant) slots.push(i)
   }
-  return playerMask
+  return slots
 }
 
 export function ToggleInGameChat(immediate = true): void {

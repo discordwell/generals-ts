@@ -17,7 +17,6 @@ import {
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line, LineEvent } from '../src/net/line.ts'
-import { SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
@@ -235,7 +234,7 @@ class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
       this.wait(() => client.room !== null)
       if (slot === 0) {
         code = client.room!.code
-        for (let i = 1; i < SLOTS; i++) if (!slots[i]?.[0]!.startsWith('H')) client.tell({ kind: 'slot', slot: i, becomes: slots[i] ? 'computer' : 'closed' })
+        for (let i = 1; i < client.room!.seats.length; i++) if (!slots[i]?.[0]!.startsWith('H')) client.tell({ kind: 'slot', slot: i, becomes: slots[i] ? 'computer' : 'closed' })
         this.wait(() => client.room!.seats.filter(seat => seat.kind === 'open').length === this.others)
       }
       if (client.slot !== slot) throw new Error(`the player of slot ${slot} sits in ${client.slot}`)

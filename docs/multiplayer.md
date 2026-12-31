@@ -50,6 +50,26 @@ confirmations of TCP.
 - **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
 - When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.
 
+## What it costs
+
+What everybody does is small, and all of it goes to everybody. `node judge/netcost.ts <folder with recordings> --write` counts it: the real relay and the real clients play in invented time, over three WebSockets each, and give the orders
+that people have given in recorded games (.rep). All heads are counted, IP, TCP, TLS and WebSocket, 76 to 82 bytes a packet, and the confirmations of TCP, 52 bytes for each packet that has come. 47 people in 16 games that TheSuperHackers
+publish for their tests gave 73 orders a minute in the middle, the quickest 200, and an order had 11 bytes in the middle and 170 at most. The table has 200 a minute for everybody, so a common evening costs less.
+
+<!-- judge/netcost.ts writes from here -->
+
+| Players | Orders a minute, each | Up and down for a player, KB a second | The relay up, Mbit a second | and without the player who has it at home | The relay down | From an order to its frame, ms |
+|---|---|---|---|---|---|---|
+| 2 | 197 | 2.9, 3.8 | 0.06 | 0.03 | 0.05 | 115 |
+| 8 | 201 | 2.9, 4.8 | 0.31 | 0.27 | 0.18 | 124 |
+| 16 | 200 | 2.9, 5.9 | 0.75 | 0.70 | 0.36 | 100 |
+| 32 | 199 | 2.9, 8.2 | 2.09 | 2.03 | 0.73 | 122 |
+| 64 | 199 | 2.9, 12.5 | 6.34 | 6.24 | 1.45 | 117 |
+
+<!-- judge/netcost.ts to here -->
+
+A room has the eight slots of the original until its host says another number. The relay and the clients take up to 64 (`SLOTS` in `src/net/protocol.ts`), and beside them 24 who watch. The engine in TypeScript has places for eight.
+
 ## What it cannot prevent
 
 Each machine works out the whole game, so whoever changes his own page can see the whole map, and nobody notices. The other players' machines check his orders, so he can do nothing that the rules do not allow. Against looking other services need a

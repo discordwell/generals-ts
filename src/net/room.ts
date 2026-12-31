@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { downLetter, downPacket, FACTS, FIXED, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, usualWaiting, type Values, type Waiting } from './protocol.ts'
+import { downLetter, downPacket, FACTS, FIXED, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { HEAD, type Piece } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -16,11 +16,11 @@ const FORGOTTEN = 60_000
 const ABSENT = 8
 /** After so many another one is the host, until he is back. */
 const AWAY = 10_000
-/** All names and values of a seat and of the game, in bytes. */
-const SEAT_VALUES = 3000
+/** All names and values of a seat and of the game, in bytes. All seats together have to fit into one letter. */
+const SEAT_VALUES = 1000
 const GAME_VALUES = 16000
 /** What a letter costs beside its bytes: more, when all others get something for it. So nobody can say more than three lines or give more than 60 orders a second for long. */
-const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 16_000, rename: 4000, move: 4000, slot: 4000, watch: 4000, wait: 4000, want: 4000, order: 700 }
+const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 16_000, rename: 4000, move: 4000, slots: 4000, slot: 4000, watch: 4000, wait: 4000, want: 4000, order: 700 }
 const CHEAP = 100
 /** Whoever was sent away so often does not come again. */
 const SENT_AWAY = 2
@@ -54,7 +54,7 @@ export class RelayRoom {
   next: number
   private readonly random: (size: number) => Uint8Array
   /** Those of the members, and the empty ones. */
-  private readonly slots: Seat[] = Array.from({ length: SLOTS }, (_, place) => emptySeat(place))
+  private slots: Seat[] = Array.from({ length: USUAL_SLOTS }, (_, place) => emptySeat(place))
   private host: number = 0
   private watch: number | null = 0
   /** What the host has chosen, or null as long as it is the usual. */
@@ -157,7 +157,7 @@ export class RelayRoom {
     return null
   }
   private isFree(place: number): boolean {
-    return place < SLOTS ? this.slots[place]!.kind === 'open' : !this.members.some(({ seat }) => seat.place === place)
+    return place < SLOTS ? this.slots[place]?.kind === 'open' : !this.members.some(({ seat }) => seat.place === place)
   }
   private sit(member: Member, place: number): void {
     const from = member.seat.place
@@ -255,13 +255,13 @@ export class RelayRoom {
         if (isPlaying) game.askPause(member, letter.is, now)
         break
       case 'without':
-        if (phase !== 'room' && isPlaying) seat.without = letter.is ? seat.without | 1 << letter.slot : seat.without & ~(1 << letter.slot)
+        if (phase !== 'room' && isPlaying) seat.without = [...seat.without.filter(slot => slot !== letter.slot), ...(letter.is ? [letter.slot] : [])]
         break
       case 'chat': {
         // Who watches a running game may know what the players do not.
-        const to = seat.place >= SLOTS && phase !== 'room' ? TO_WATCHERS : letter.to
+        const to = seat.place >= SLOTS && phase !== 'room' ? [WATCHERS] : letter.to
         for (const other of this.members) {
-          const isMeant = other === member || to === TO_ALL || to >> Math.min(other.seat.place, SLOTS) & 1
+          const isMeant = other === member || to === null || to.includes(Math.min(other.seat.place, WATCHERS))
           if (isMeant && !other.isFull) other.tell({ kind: 'chat', place: seat.place, name: seat.name, text: letter.text })
         }
         return
@@ -284,8 +284,14 @@ export class RelayRoom {
         this.wait = letter.wait
         return this.changeSetup()
       case 'move': return this.move(member, letter.from, letter.to)
+      case 'slots': {
+        const count = Math.max(letter.count, this.slots.findLastIndex(({ kind }) => kind === 'player' || kind === 'computer') + 1, 1)
+        if (!isHost || phase !== 'room' || count === this.slots.length) return
+        this.slots = Array.from({ length: count }, (_, place) => this.slots[place] ?? emptySeat(place))
+        return this.changeSetup()
+      }
       case 'slot':
-        if (!isHost || phase !== 'room' || this.slots[letter.slot]!.kind === 'player') return
+        if (!isHost || phase !== 'room' || (this.slots[letter.slot]?.kind ?? 'player') === 'player') return
         this.slots[letter.slot] = { ...emptySeat(letter.slot), kind: letter.becomes }
         return this.changeSetup()
       case 'remove': {
@@ -364,7 +370,7 @@ export class RelayRoom {
     const [a, b, c, d] = this.random(4) as Uint8Array & [number, number, number, number]
     this.seed = (a | b << 8 | c << 16 | d << 24) >>> 0
     this.file = null
-    for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: 0 })
+    for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [] })
     for (const member of this.members) member.hasLeft = false
     this.game = new Game({ ...this.view(0), phase: 'loading', game: (this.game?.number ?? 0) + 1 }, players)
     // Who still watches the end of the game before comes to this one when he has seen it.
@@ -378,7 +384,7 @@ export class RelayRoom {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
     const { code, host, phase, seed, watch, changes, values, game } = this
     const wait = this.wait ?? usualWaiting(this.slots.filter(({ kind }) => kind === 'player').length)
-    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? 0, wait, watch, changes, values, seats: [...this.slots, ...watchers] }
+    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, changes, values, seats: [...this.slots, ...watchers] }
   }
   private askFor(name: string): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)
