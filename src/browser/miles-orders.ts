@@ -14,6 +14,8 @@ export type Order =
   | { do: 'stream'; handle: number; file: Blob; loop: boolean; left: number; right: number }
   | { do: 'pause'; handle: number; pause: boolean }
   | { do: 'stop'; handle: number }
+  /** The handle is gone. What it still plays goes on to its end. */
+  | { do: 'leave'; handle: number }
 
 export interface Orders {
   orders: Order[]

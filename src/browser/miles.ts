@@ -161,7 +161,7 @@ export class Miles implements MilesSoundSystem {
   /** Ends what has ended, in the order of the handles. */
   serve(ahead = AHEAD): void {
     const now = this.now()
-    this.busy = Math.max(now - this.served, this.busy * 0.998)
+    this.busy = Math.min(Math.max(now - this.served, this.busy * 0.998), MOST_AHEAD / 2)
     this.served = now
     const aheadOfEffects = ahead && Math.max(ahead, Math.min(2 * this.busy, MOST_AHEAD))
     for (const voice of this.voices.values()) {
@@ -432,6 +432,7 @@ export class Miles implements MilesSoundSystem {
     const voice = this.stream(stream)
     if (!voice) return
     this.files!.close(voice.file)
+    if (voice.status === DONE && voice.toldLeft >= 0) this.order({ do: 'leave', handle: stream })
     this.release(stream)
     this.flush()
   }

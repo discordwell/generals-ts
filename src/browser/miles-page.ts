@@ -283,6 +283,9 @@ export class MilesPage {
         voices.get(order.handle)?.stop()
         voices.delete(order.handle)
         break
+      case 'leave':
+        voices.delete(order.handle)
+        break
     }
   }
 
