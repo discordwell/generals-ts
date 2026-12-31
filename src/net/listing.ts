@@ -3,13 +3,13 @@
 
 import type { Single } from './abreast.ts'
 import { blob, flag, fromBytes, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo } from './bytes.ts'
-import { LISTED, MOST, SLOTS, type Values } from './protocol.ts'
+import { ANTI_MAPHACK, LISTED, MOST, SLOTS, type Values } from './protocol.ts'
 
 /** Both sides have to have the same. It goes up with each change of what they say to each other here. */
-export const LISTING = 2
+export const LISTING = 3
 
 /** The game's values, and that of the host's machine, that everybody may see. The program is no question: a relay has only rooms of the one that it hands out. */
-export const SHOWN = [LISTED, 'map', 'rules', 'pro'] as const
+export const SHOWN = [LISTED, 'map', 'rules', 'pro', ANTI_MAPHACK] as const
 export const SHOWN_OF_HOST = 'files'
 const NAMES = [...SHOWN, SHOWN_OF_HOST]
 

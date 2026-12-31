@@ -22,7 +22,7 @@
 // hidden, and the lists take their places; ladders, passwords and statistics. The line of the chat is that of the player's name now, beside the list of who is in the chosen room.
 
 import {
-  G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset,
+  Clock, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxFile, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset,
   GadgetListBoxSetItemData, GadgetListBoxSetListLength, GadgetListBoxSetSelected, GadgetListBoxSetTopVisibleEntry, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow,
   GameWindowMessage, KEY_STATE_UP, KeyDefType, LANPreferences, LANRoomFile, NAMEKEY, NameKeyType, RULES_LARGE_BATTLES, RTS, type Ref, UnicodeStringToQuotedPrintable,
   WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, ownFiles, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
@@ -30,7 +30,7 @@ import {
 } from './all.ts'
 import type { Listed } from '../net/listing.ts'
 import type { Looker } from '../net/looker.ts'
-import { LISTED, MOST } from '../net/protocol.ts'
+import { ANTI_MAPHACK, LISTED, MOST } from '../net/protocol.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -41,7 +41,7 @@ const COLUMN_RULES = 2
 const COLUMN_NUMPLAYERS = 3
 const COLUMN_STATE = 4
 const COLUMN_PING = 5
-const WIDTHS = [18, 30, 23, 8, 10, 11]
+const WIDTHS = [15, 26, 34, 7, 9, 9]
 /** The list of the players, and what lies between the two lists, as parts of the width of both. */
 const NAMES = 0.2
 const GAP = 0.01
@@ -233,6 +233,8 @@ export function WOLLobbyMenuUpdate(layout: WindowLayout, userData: unknown): voi
     sayWhyClosed()
     return
   }
+  // Between the two clicks of a double click each room stays where it is.
+  if (Clock.timeGetTime() < (file.listboxGames!.winGetUserData() as _ListboxData).doubleClickTime + GadgetListBoxFile.doubleClickTime) return
   const { rooms, distance } = looker
   const { shownDistance } = file
   const isAsFar = distance === shownDistance || (distance !== null && shownDistance !== null && Math.abs(distance - shownDistance) < STEP)
@@ -262,10 +264,10 @@ function nameOfMap({ values }: Listed): string {
   const md = G.TheMapCache!.findMap(G.TheGameState!.portableMapPathToRealMapPath(map))
   return md ? md.m_displayName : filtered(translate_AsciiString(map.slice(map.lastIndexOf('\\') + 1).replace(/\.map$/i, '')))
 }
-const nameOfRules = ({ values }: Listed): string => {
-  const set = nameOfProRules(values.get('pro')!, RTS.GENERALS)
-  return [...(atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? ['Large'] : []), ...(set === '' ? [] : [`Rules: ${set}`])].join(', ')
-}
+/** "Optimized", "Original" and "Anti-maphack" are the owner's words of 2026-12-31. */
+const nameOfRules = ({ values }: Listed): string => [
+  atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? 'Optimized' : 'Original', values.get(ANTI_MAPHACK) === '1' ? 'Anti-maphack' : '', nameOfProRules(values.get('pro')!, RTS.GENERALS),
+].filter(Boolean).join(', ')
 
 /** GameSortStruct */
 function compareGames(a: Listed, b: Listed): number {

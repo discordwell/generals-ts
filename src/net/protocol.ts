@@ -43,6 +43,8 @@ export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
 export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online'])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
+/** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
+export const ANTI_MAPHACK = 'antimaphack'
 /** The game's value with this name names others, with commas between them, and from then on nobody changes any of them in this room, whoever is the host. */
 export const FIXED = 'fixed'
 
