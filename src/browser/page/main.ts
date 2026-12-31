@@ -4,7 +4,8 @@ import { attachBink } from '../bink-page.ts'
 import { attachDesktop, saveFile } from '../desktop-page.ts'
 import { attachInput, type Input } from '../input-page.ts'
 import { type Link, linkTo } from '../link.ts'
-import { attachMiles } from '../miles-page.ts'
+import { attachMiles, channelsOfMachine } from '../miles-page.ts'
+import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
@@ -137,6 +138,8 @@ const dialog = element<HTMLDialogElement>('settings')
 for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
 function openSettings(): void {
   element('change').hidden = element('start').hidden // A game that runs stays with its folder.
+  const channels = channelsOfMachine()
+  for (const option of dialog.querySelector<HTMLSelectElement>('[name=speakers]')!.options) option.hidden = option.disabled = CHANNELS[option.value as Layout] > channels
   dialog.showModal()
 }
 element('choices').addEventListener('click', openSettings)
@@ -205,12 +208,12 @@ function play(more: Partial<Start> = {}): void {
 
   const { worker, link, error } = prepared
   attachDesktop(link)
-  const miles = attachMiles(link)
-  attachBink(link, miles)
-  if (DEVELOPMENT) Object.assign(window, { miles })
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), ...more, settings }
+  const miles = attachMiles(link, settings.speakers)
+  attachBink(link, miles)
+  if (DEVELOPMENT) Object.assign(window, { miles })
   let isMenuOpen = false
   const full = button('', () => {
     canvas.focus()
@@ -366,6 +369,7 @@ function play(more: Partial<Start> = {}): void {
     brush?.send('pictures', settings.pictures)
     brush?.send('graphics', graphicsOf(settings))
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
+    miles.setSpeakers(settings.speakers)
   }
   applySettings()
   document.addEventListener('fullscreenchange', applySettings, { signal })

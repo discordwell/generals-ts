@@ -14,6 +14,7 @@ import { type Wav, decodeWav, encodeWav, parseWav } from '../formats/wav.ts'
 import type { FilesFolder } from './disk.ts'
 import type { Link } from './link.ts'
 import type { Order, Orders } from './miles-orders.ts'
+import type { Place } from './speakers.ts'
 
 const DIGITAL_DRIVER = 1
 const PROVIDERS = ['Miles Fast 2D Positional Audio']
@@ -26,12 +27,12 @@ const SERVE = 20
 const AHEAD = 80
 /** When frames take long the timer comes late, and an effect has to end for the engine earlier, but never more than this. */
 const MOST_AHEAD = 400
-/** A change of the volume below this is not told. */
+/** A change of the volume or of the direction below this is not told. */
 const CHANGE = 1 / 1024
 /** Volumes are linear in loudness since Miles 6.5: a half is 10 decibels down. */
 const LOUDNESS = 10 / 6
-/** 3 decibels less for what is behind the listener */
-const BEHIND = Math.SQRT1_2
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < CHANGE
 
 const DONE = 0
 const PLAYING = 1
@@ -56,24 +57,21 @@ abstract class Voice {
   since = 0
   /** The time at which it ends, only while its callback runs. */
   ends: number | null = null
-  left = 0
-  right = 0
-  toldLeft = -1
-  toldRight = -1
+  /** Where it is heard, and what the page knows of it */
+  readonly heard: Place = { isFlat: true, volume: 0, x: 0, ahead: 0, up: 0 }
+  told: Place | null = null
   toldRate = 0
 
   constructor(handle: number) { this.handle = handle }
 
   /** Milliseconds */
   abstract length(): number
-  /** Computes left and right. */
+  /** Computes where it is heard. */
   abstract mix(listener: Listener): void
 
-  /** `pan` goes from 0, left, to 1, right. Both sides together have the same power everywhere, so in the middle each is 3 decibels down. `scale` is one of the amplitude. */
-  protected setSides(volume: number, pan: number, scale = 1): void {
-    const amplitude = volume ** LOUDNESS * scale
-    this.left = amplitude * Math.cos((pan * Math.PI) / 2)
-    this.right = amplitude * Math.sin((pan * Math.PI) / 2)
+  protected setFlat(pan: number): void {
+    this.heard.volume = this.volume ** LOUDNESS
+    this.heard.x = pan
   }
 
   /** What follows another sound begins in the future. */
@@ -86,7 +84,7 @@ class Sample extends Voice {
   pan = 0.5
   rate = DEFAULT_RATE
   length(): number { return this.sound ? (this.sound.wav.samples * 1000) / this.rate : 0 }
-  mix(_listener: Listener): void { this.setSides(this.volume, this.pan) }
+  mix(_listener: Listener): void { this.setFlat(this.pan) }
   muffle(): number { return 0 }
 }
 
@@ -96,19 +94,24 @@ class Sample3D extends Sample {
   max_dist = 0
   min_dist = 0
 
-  /** Miles' provider for two loudspeakers: up to min_dist the volume is whole, then it falls as the distance grows, and from max_dist on there is silence. The side comes from the direction. */
+  /** Up to min_dist the volume is whole, then it falls as the distance grows, and beyond max_dist there is silence. */
   override mix(listener: Listener): void {
     const x = this.at.x - listener.at.x
     const y = this.at.y - listener.at.y
     const z = this.at.z - listener.at.z
     const distance = Math.hypot(x, y, z)
-    const { face, right } = listener
-    let scale = distance <= this.min_dist ? 1 : distance >= this.max_dist ? 0 : this.min_dist / distance
-    if (x * face.x + y * face.y + z * face.z < 0) scale *= BEHIND
-    this.setSides(this.volume, distance === 0 ? 0.5 : 0.5 + (x * right.x + y * right.y + z * right.z) / distance / 2, scale)
+    const { face, right, up } = listener
+    const { heard } = this
+    heard.isFlat = false
+    heard.volume = this.volume ** LOUDNESS * (distance <= this.min_dist ? 1 : distance > this.max_dist ? 0 : this.min_dist / distance)
+    const length = distance || 1
+    heard.x = (x * right.x + y * right.y + z * right.z) / length
+    heard.ahead = (x * face.x + y * face.y + z * face.z) / length
+    heard.up = (x * up.x + y * up.y + z * up.z) / length
   }
 
-  override muffle(): number { return this.occlusion === 0 ? 0 : ((1 - this.occlusion) * this.sound!.wav.rate) / 2 }
+  /** Miles lets through what is below this, by a filter of two poles. */
+  override muffle(): number { return this.occlusion === 0 ? 0 : ((1.01 - this.occlusion) * this.rate) / 2 }
 }
 
 class Stream extends Voice {
@@ -124,13 +127,14 @@ class Stream extends Voice {
     this.milliseconds = milliseconds
   }
   length(): number { return this.milliseconds * this.loops }
-  mix(_listener: Listener): void { this.setSides(this.volume, this.pan) }
+  mix(_listener: Listener): void { this.setFlat(this.pan) }
 }
 
 interface Listener {
   readonly at: { x: number; y: number; z: number }
   readonly face: { x: number; y: number; z: number }
   readonly right: { x: number; y: number; z: number }
+  readonly up: { x: number; y: number; z: number }
 }
 
 export class Miles implements MilesSoundSystem {
@@ -139,7 +143,7 @@ export class Miles implements MilesSoundSystem {
   private declare readonly pieceOf: (file: File) => Blob
   private readonly voices = new Map<number, Voice>()
   private readonly sounds = new WeakMap<Uint8Array, Sound>()
-  private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, face: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 } }
+  private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, face: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } }
   private listenerHandle = 0
   private lastHandle = DIGITAL_DRIVER
   private lastSound = 0
@@ -197,9 +201,10 @@ export class Miles implements MilesSoundSystem {
       if (voice.status !== PLAYING) continue
       voice.mix(this.listener)
       const rate = voice instanceof Sample ? voice.rate : 0
-      if (Math.abs(voice.left - voice.toldLeft) < CHANGE && Math.abs(voice.right - voice.toldRight) < CHANGE && rate === voice.toldRate) continue
-      changes.push(voice.handle, voice.left, voice.right, rate)
-      this.told(voice, rate)
+      const { heard, told } = voice
+      if (told && rate === voice.toldRate && near(heard.volume, told.volume) && near(heard.x, told.x) && near(heard.ahead, told.ahead) && near(heard.up, told.up)) continue
+      changes.push(voice.handle, heard.volume, heard.x, heard.ahead, heard.up, rate)
+      this.tell(voice, rate)
     }
     if (this.orders.length === 0 && changes.length === 0) return
     this.send({ orders: this.orders, changes }, this.transfer)
@@ -210,10 +215,10 @@ export class Miles implements MilesSoundSystem {
     changes.length = 0
   }
 
-  private told(voice: Voice, rate: number): void {
-    voice.toldLeft = voice.left
-    voice.toldRight = voice.right
+  /** What the page is told now. */
+  private tell(voice: Voice, rate: number): Place {
     voice.toldRate = rate
+    return (voice.told = { ...voice.heard })
   }
 
   private sample(handle: number): Sample | null { return (this.voices.get(handle) as Sample | undefined) ?? null }
@@ -274,9 +279,8 @@ export class Miles implements MilesSoundSystem {
     voice.since = ends === null ? now : Math.max(ends, now)
     voice.status = PLAYING
     voice.mix(this.listener)
-    this.told(voice, voice.rate)
     const from = Math.round((voice.place * voice.rate) / 1000)
-    this.order({ do: 'play', handle: voice.handle, sound: sound.number, rate: voice.rate, from, after: ends !== null, muffle: voice.muffle(), left: voice.left, right: voice.right })
+    this.order({ do: 'play', handle: voice.handle, sound: sound.number, rate: voice.rate, from, after: ends !== null, muffle: voice.muffle(), place: this.tell(voice, voice.rate) })
     this.flush() // Before the frame is drawn, which can take long.
   }
 
@@ -432,7 +436,7 @@ export class Miles implements MilesSoundSystem {
     const voice = this.stream(stream)
     if (!voice) return
     this.files!.close(voice.file)
-    if (voice.status === DONE && voice.toldLeft >= 0) this.order({ do: 'leave', handle: stream })
+    if (voice.status === DONE && voice.told) this.order({ do: 'leave', handle: stream })
     this.release(stream)
     this.flush()
   }
@@ -444,9 +448,8 @@ export class Miles implements MilesSoundSystem {
     voice.since = this.now()
     voice.status = PLAYING
     voice.mix(this.listener)
-    this.told(voice, 0)
     const piece = this.pieceOf(voice.file)
-    this.order({ do: 'stream', handle: stream, file: piece.slice(0, piece.size, voice.type), loop: voice.loops !== 1, left: voice.left, right: voice.right })
+    this.order({ do: 'stream', handle: stream, file: piece.slice(0, piece.size, voice.type), loop: voice.loops !== 1, place: this.tell(voice, 0) })
     this.flush()
   }
 
@@ -513,8 +516,8 @@ export class Miles implements MilesSoundSystem {
 
   AIL_set_3D_orientation(obj: number, X_face: number, Y_face: number, Z_face: number, X_up: number, Y_up: number, Z_up: number): void {
     if (obj !== this.listenerHandle) return
-    // Miles' space is left-handed: right is up times face.
-    const { face, right } = this.listener
+    // Miles' space is left-handed: right is up times face. In the game's, which is not, MilesAudioManager gives for up what is down.
+    const { face, right, up } = this.listener
     face.x = X_face
     face.y = Y_face
     face.z = Z_face
@@ -525,6 +528,9 @@ export class Miles implements MilesSoundSystem {
     right.x /= length
     right.y /= length
     right.z /= length
+    up.x = -X_up
+    up.y = -Y_up
+    up.z = -Z_up
   }
 
   AIL_set_3D_user_data(obj: number, index: number, value: number): void {

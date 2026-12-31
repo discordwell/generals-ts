@@ -1,5 +1,6 @@
 // What the player can choose beside the game's own options, whose texts belong to the game. For each the original's behaviour is among the choices.
 
+import type { Speakers } from '../speakers.ts'
 import type { ComfortSettings } from './comfort.ts'
 
 export interface Settings extends ComfortSettings {
@@ -10,14 +11,16 @@ export interface Settings extends ComfortSettings {
   endFilms: boolean
   /** The mouse cannot leave the picture. */
   holdMouse: boolean
+  /** What the player listens with. */
+  speakers: Speakers
   /** The time, how long the game has lasted, and the pictures a second, in the corner. */
   showClock: boolean
 }
 
 /** What plays best. */
-export const BEST: Settings = { graphics: 'original', pictures: 60, endFilms: true, camera: 'wide', wheel: 'quick', text: 'large', windows: 'middle', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, showClock: false }
+export const BEST: Settings = { graphics: 'original', pictures: 60, endFilms: true, camera: 'wide', wheel: 'quick', text: 'large', windows: 'middle', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, speakers: 'auto', showClock: false }
 /** As it was in 2003. */
-export const ORIGINAL: Settings = { graphics: 'original', pictures: 30, endFilms: false, camera: 'original', wheel: 'original', text: 'original', windows: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, showClock: false }
+export const ORIGINAL: Settings = { graphics: 'original', pictures: 30, endFilms: false, camera: 'original', wheel: 'original', text: 'original', windows: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, speakers: 'auto', showClock: false }
 
 const KEY = 'generals-ts settings'
 

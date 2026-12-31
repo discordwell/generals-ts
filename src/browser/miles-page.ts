@@ -2,106 +2,244 @@
 
 import { decodeWav, parseWav } from '../formats/wav.ts'
 import type { Link } from './link.ts'
-import type { Order, Orders } from './miles-orders.ts'
+import { CHANGE_SIZE, type Order, type Orders } from './miles-orders.ts'
+import { CHANNELS, type Layout, type Place, type Speakers, layoutOf, shares } from './speakers.ts'
+import { type Piece, Tune } from './tune.ts'
 
 /** Nearly all files of the game have this rate or half of it. */
 export const SAMPLE_RATE = 44100
 
-/** What a browser counts as a deed of the player */
-const GESTURES = ['pointerdown', 'pointerup', 'keydown']
+/** What a browser counts as a deed of the player, and what can end a silence that another program has caused */
+const GESTURES = ['pointerdown', 'pointerup', 'keydown', 'focus']
 
 /** Seconds in which a volume changes, and a sound that is cut off falls silent, so that nothing clicks. */
 export const GLIDE = 0.01
 /** After so many seconds of falling nothing is heard any more. */
 export const SILENT = 6 * GLIDE
+/** A sound that had to wait longer than this goes on where it would be by now, since for the engine it does. */
+const PATIENCE = 0.25
+/** Music has its place in time so long before it begins, or the first piece would come late and reach into the next one. */
+const SOON = 0.03
+/** Music is decoded so many seconds ahead, which is less than a piece has. */
+const AHEAD = 5
+
+/** The page looks after its sound so often, in milliseconds. */
+const WATCH = 1000
+/** After so many looks a clock that should go and stands is taken for dead. */
+const LOOKS = 3
+const MOST_LOOKS = 60
+/** Several devices come and go together. */
+const SETTLED = 500
 
 /** In a battle all sounds together are louder than a loudspeaker can be. Up to this the sum stays as it is, and what is above comes ever closer to 1 instead of being cut off. */
 const LINEAR = 0.7
 /** What is above this is cut off. */
 const RANGE = 4
 
-function softCurve(): Float32Array<ArrayBuffer> {
-  return Float32Array.from({ length: 8193 }, (_, i) => {
-    const x = (i / 4096 - 1) * RANGE
-    const loud = Math.abs(x)
-    return loud <= LINEAR ? x : Math.sign(x) * (LINEAR + (1 - LINEAR) * Math.tanh((loud - LINEAR) / (1 - LINEAR)))
-  })
+const curve = Float32Array.from({ length: 8193 }, (_, i) => {
+  const x = (i / 4096 - 1) * RANGE
+  const loud = Math.abs(x)
+  return loud <= LINEAR ? x : Math.sign(x) * (LINEAR + (1 - LINEAR) * Math.tanh((loud - LINEAR) / (1 - LINEAR)))
+})
+
+/** All sounds together on their way to the loudspeakers. */
+class Mixer {
+  declare readonly context: BaseAudioContext
+  declare readonly layout: Layout
+  /** What the machine had when this was laid */
+  declare readonly channels: number
+  /** For what has two sides and no direction. Films go in here too. */
+  declare readonly front: GainNode
+  declare readonly sum: GainNode
+  private declare readonly bend: WaveShaperNode
+
+  constructor(context: BaseAudioContext, layout: Layout) {
+    const { destination } = context
+    this.context = context
+    this.layout = layout
+    this.channels = destination.maxChannelCount
+    const channelCount = CHANNELS[layout]
+    this.front = new GainNode(context, { channelCount: 2, channelCountMode: 'explicit' })
+    this.sum = new GainNode(context, { gain: 1 / RANGE, channelCount, channelCountMode: 'explicit', channelInterpretation: 'discrete' })
+    this.bend = new WaveShaperNode(context, { curve })
+    const count = Math.min(channelCount, destination.maxChannelCount || channelCount)
+    if (destination.channelCount !== count) destination.channelCount = count
+    this.front.connect(this.sum).connect(this.bend).connect(destination)
+  }
+
+  isRunning(): boolean { return this.context.state === 'running' }
+  /** What still sounds falls silent by itself. */
+  end(): void { setTimeout(() => this.bend.disconnect(), 2 * SILENT * 1000) }
 }
 
-/** The volumes of the two sides of a voice. */
-class Sides {
+/** The way of one voice into the mixer, with its volume and its direction. */
+class Door {
+  /** All of the voice goes through here, so that it can fall silent whatever its volume is. */
   declare readonly input: GainNode
-  private declare readonly gains: readonly GainNode[]
-  private declare readonly context: BaseAudioContext
-  constructor(context: BaseAudioContext, output: AudioNode, left: number, right: number) {
-    this.context = context
-    this.input = new GainNode(context, { channelCount: 2, channelCountMode: 'explicit' })
-    this.gains = [new GainNode(context, { gain: left }), new GainNode(context, { gain: right })]
-    const split = new ChannelSplitterNode(context, { numberOfOutputs: 2 })
-    const merge = new ChannelMergerNode(context, { numberOfInputs: 2 })
-    this.input.connect(split)
-    this.gains.forEach((gain, side) => split.connect(gain, side).connect(merge, 0, side))
-    merge.connect(output)
+  private declare readonly mixer: Mixer
+  private readonly gains: { gain: AudioParam; channel: number }[] = []
+  private level: AudioParam | null = null
+  private panner: PannerNode | null = null
+
+  constructor(mixer: Mixer, place: Place, isSudden: boolean) {
+    const { context, layout } = mixer
+    this.mixer = mixer
+    this.input = new GainNode(context, { channelCount: place.isFlat ? 2 : 1, channelCountMode: 'explicit' })
+    if (layout === 'headphones' && !place.isFlat) {
+      const level = new GainNode(context, { gain: place.volume })
+      this.level = level.gain
+      this.panner = new PannerNode(context, { panningModel: 'HRTF', distanceModel: 'linear', rolloffFactor: 0 })
+      this.turn(place)
+      this.input.connect(level).connect(this.panner).connect(mixer.sum)
+    } else {
+      const amplitudes = shares(layout, place)
+      const merge = new ChannelMergerNode(context, { numberOfInputs: place.isFlat ? 2 : amplitudes.length })
+      const split = place.isFlat ? this.input.connect(new ChannelSplitterNode(context, { numberOfOutputs: 2 })) : this.input
+      for (let channel = 0; channel < merge.numberOfInputs; channel++) {
+        const node = new GainNode(context, { gain: amplitudes[channel] })
+        this.gains.push({ gain: node.gain, channel })
+        split.connect(node, place.isFlat ? channel : 0).connect(merge, 0, channel)
+      }
+      merge.connect(place.isFlat ? mixer.front : mixer.sum)
+    }
+    if (isSudden) this.unmute()
   }
-  set(left: number, right: number): void {
-    const { currentTime } = this.context
-    this.gains[0]!.gain.setTargetAtTime(left, currentTime, GLIDE)
-    this.gains[1]!.gain.setTargetAtTime(right, currentTime, GLIDE)
+
+  /** The browser lets one direction pass over into the next. */
+  private turn({ x, ahead, up }: Place): void {
+    const { positionX, positionY, positionZ } = this.panner!
+    positionX.value = x
+    positionY.value = up
+    positionZ.value = x === 0 && ahead === 0 && up === 0 ? -1 : -ahead
   }
-  /** Whatever the volumes are, the voice falls silent. */
-  mute(): void { this.input.gain.setTargetAtTime(0, this.context.currentTime, GLIDE) }
-  /** It comes back from silence. */
-  unmute(): void {
-    const { currentTime } = this.context
-    this.input.gain.cancelScheduledValues(currentTime)
+
+  set(place: Place): void {
+    const { currentTime } = this.mixer.context
+    this.level?.setTargetAtTime(place.volume, currentTime, GLIDE)
+    if (this.panner) this.turn(place)
+    if (this.gains.length === 0) return
+    const amplitudes = shares(this.mixer.layout, place)
+    for (const { gain, channel } of this.gains) gain.setTargetAtTime(amplitudes[channel]!, currentTime, GLIDE)
+  }
+
+  mute(): void { this.input.gain.setTargetAtTime(0, this.mixer.context.currentTime, GLIDE) }
+  private unmute(): void {
+    const { currentTime } = this.mixer.context
     this.input.gain.setValueAtTime(0, currentTime)
     this.input.gain.setTargetAtTime(1, currentTime, GLIDE)
   }
 }
 
-interface Voice {
-  /** The browser lets the page sound from now on. */
-  begin(): void
-  setVolumes(left: number, right: number): void
-  setRate(rate: number): void
-  pause(pause: boolean): void
-  stop(): void
+/** What a voice asks its page. */
+interface Desk {
+  /** Null as long as the browser has no sound to give. */
+  readonly mixer: Mixer | null
+  /** Seconds, by a clock that goes on while the sound stands still, as the engine's does */
+  readonly now: () => number
+}
+
+abstract class Voice {
+  protected declare readonly desk: Desk
+  protected declare place: Place
+  protected door: Door | null = null
+  /** Seconds of the sound: where it stood, and at which time that was. The time is still to come for what waits. */
+  protected at = 0
+  protected declare since: number
+  protected rate = 1
+  protected paused = false
+  protected stopped = false
+
+  constructor(desk: Desk, place: Place) {
+    this.desk = desk
+    this.place = place
+    this.since = desk.now()
+  }
+
+  /** Where the engine believes it to be */
+  protected here(): number { return this.paused ? this.at : this.at + Math.max(0, this.desk.now() - this.since) * this.rate }
+
+  /** Before it begins: it does not lose its first moment to the way of the order, but keeps up with the engine after a longer wait. */
+  protected settle(): void {
+    const late = this.desk.now() - this.since
+    if (late > PATIENCE) this.at += late * this.rate
+    if (late > 0) this.since += late
+  }
+
+  /** From now on it can be heard. */
+  abstract begin(): void
+  protected abstract endSources(when: number): void
+  get isFlat(): boolean { return this.place.isFlat }
+  setRate(_rate: number): void {}
+  tend(): void {}
+
+  setPlace(place: Place): void {
+    this.place = place
+    this.door?.set(place)
+  }
+
+  pause(pause: boolean): void {
+    if (this.paused === pause) return
+    if (pause) this.at = this.here()
+    this.since = this.desk.now()
+    this.paused = pause
+    if (pause) this.fall()
+    else this.begin()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.fall()
+  }
+
+  /** To the mixer that the page has now, at the place where the engine believes it to be. */
+  move(): void {
+    if (this.door && this.since <= this.desk.now()) {
+      this.at = this.here()
+      this.since = this.desk.now()
+    }
+    this.fall()
+    this.begin()
+  }
+
+  private fall(): void {
+    if (!this.door) return
+    this.door.mute()
+    this.endSources(SILENT)
+    this.door = null
+  }
 }
 
 /** A sound in memory: an effect, or speech. */
-class Clip implements Voice {
+class Clip extends Voice {
   /** The time in the context at which it ends, or 0 when it has not begun. */
-  ends = 0
-  private declare readonly sides: Sides
-  private declare readonly context: BaseAudioContext
+  private ends = 0
   private declare readonly loop: boolean
   private declare readonly muffle: number
-  /** When it was asked for, by the clock on the wall. */
-  private readonly asked = performance.now()
   private buffer: AudioBuffer | null = null
   private source: AudioBufferSourceNode | null = null
-  private declare rate: number
-  /** Seconds of the buffer: where it begins or goes on */
-  private declare place: number
-  private paused = false
-  private stopped = false
   /** What the same handle still plays. This one comes behind it, and both are one for the engine. */
-  private declare after: Clip | null
+  private after: Clip | null = null
 
-  constructor(context: BaseAudioContext, sides: Sides, options: { rate?: number; place?: number; muffle?: number; after?: Clip | null; loop?: boolean }) {
-    this.context = context
-    this.sides = sides
+  constructor(desk: Desk, place: Place, options: { rate?: number; at?: number; muffle?: number; after?: Clip | null; loop?: boolean } = {}) {
+    super(desk, place)
     this.rate = options.rate ?? 1
-    this.place = options.place ?? 0
+    this.at = options.at ?? 0
     this.muffle = options.muffle ?? 0
-    this.after = options.after ?? null
-    this.after?.forget()
     this.loop = options.loop ?? false
+    const { after } = options
+    if (!after) return
+    after.forget()
+    this.after = after
+    this.since += Math.max(0, after.left())
   }
+
+  private get context(): BaseAudioContext | undefined { return this.desk.mixer?.context }
+  /** Seconds that are still to be heard */
+  private left(): number { return this.ends - (this.context?.currentTime ?? this.ends) }
 
   /** Else each sound of a loop would keep all those before it. */
   private forget(): void {
-    if (this.after && this.after.ends <= this.context.currentTime) this.after = null
+    if (this.after && this.after.left() <= 0) this.after = null
   }
 
   setBuffer(buffer: AudioBuffer): void {
@@ -109,155 +247,249 @@ class Clip implements Voice {
     this.begin()
   }
 
-  begin(): void {
-    const { context, buffer, loop, muffle } = this
-    if (!buffer || this.source || this.paused || this.stopped || context.state !== 'running') return
-    // Until the first click no page may sound. What was asked for before goes on where it would be by now.
-    if (this.ends === 0) {
-      const late = (performance.now() - this.asked) / 1000
-      if (late > 0.25) this.place += late * this.rate
-    }
-    if (loop) this.place %= buffer.duration
-    if (this.place >= buffer.duration) return
+  override begin(): void {
+    const { buffer, loop, muffle, desk: { mixer } } = this
+    if (!buffer || this.source || this.paused || this.stopped || !mixer?.isRunning()) return
+    this.settle()
+    if (loop) this.at %= buffer.duration
+    if (this.at >= buffer.duration) return
+    const { context } = mixer
+    this.door = new Door(mixer, this.place, this.at > 0)
     this.source = new AudioBufferSourceNode(context, { buffer, loop, playbackRate: this.rate })
-    if (muffle > 0 && muffle < context.sampleRate / 2) this.source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: muffle })).connect(this.sides.input)
-    else this.source.connect(this.sides.input)
-    if (this.place > 0) this.sides.unmute() // In the middle of a wave
+    const isMuffled = muffle > 0 && muffle < context.sampleRate / 2
+    // Two poles without a rise before they fall, which is 3 decibels below 1 here
+    ;(isMuffled ? this.source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: muffle, Q: -3.01 })) : this.source).connect(this.door.input)
     const start = Math.max(this.after?.ends ?? 0, context.currentTime)
-    this.source.start(start, this.place)
-    this.ends = loop ? Infinity : start + (buffer.duration - this.place) / this.rate
+    this.source.start(start, this.at)
+    this.ends = loop ? Infinity : start + (buffer.duration - this.at) / this.rate
   }
 
-  setVolumes(left: number, right: number): void {
-    this.sides.set(left, right)
-    this.after?.setVolumes(left, right)
+  protected override endSources(when: number): void {
+    this.source!.stop(this.source!.context.currentTime + when)
+    this.source = null
   }
 
-  setRate(rate: number): void {
+  override setPlace(place: Place): void {
+    super.setPlace(place)
+    this.after?.setPlace(place)
+  }
+
+  override setRate(rate: number): void {
     if (rate === 0 || !this.buffer) return
-    const { currentTime } = this.context
     const ratio = rate / this.buffer.sampleRate
+    if (ratio === this.rate) return
+    if (this.since <= this.desk.now()) {
+      this.at = this.here()
+      this.since = this.desk.now()
+    }
     if (this.source) {
+      const { currentTime } = this.source.context
       this.source.playbackRate.value = ratio
       this.ends = currentTime + ((this.ends - currentTime) * this.rate) / ratio
     }
     this.rate = ratio
   }
 
-  pause(pause: boolean): void {
-    if (this.paused === pause) return
-    this.paused = pause
-    if (pause && this.source) {
-      const left = (this.ends - this.context.currentTime) * this.rate
-      this.place = this.loop ? 0 : Math.max(0, this.buffer!.duration - left)
-      this.fall()
-      this.source = null
-    }
-    if (!pause) {
-      this.sides.unmute()
-      this.begin()
-    }
-  }
-
-  stop(): void {
-    this.stopped = true
-    this.fall()
+  override stop(): void {
+    super.stop()
     this.after?.stop()
   }
 
-  private fall(): void {
-    this.sides.mute()
-    this.source?.stop(this.context.currentTime + SILENT)
+  override move(): void {
+    this.after?.move()
+    this.ends = 0
+    super.move()
   }
 }
 
-/** An MP3. The browser reads it from the player's file as it goes. */
-class Track implements Voice {
-  private declare readonly sides: Sides
-  private declare readonly context: AudioContext
-  private declare readonly element: HTMLAudioElement
-  private paused = false
-  constructor(context: AudioContext, sides: Sides, file: Blob, loop: boolean) {
-    this.context = context
-    this.sides = sides
-    this.element = new Audio(URL.createObjectURL(file))
-    this.element.loop = loop
-    new MediaElementAudioSourceNode(context, { mediaElement: this.element }).connect(sides.input)
-    this.element.addEventListener('ended', () => this.stop())
-    this.begin()
+/** Music: an MP3 whose pieces are decoded one after the other. */
+class Track extends Voice {
+  private declare readonly tune: Tune
+  private readonly pieces: Piece[] = []
+  private readonly sources = new Set<AudioBufferSourceNode>()
+  private isReading = false
+  /** The time in the context at which the music would have begun */
+  private origin = 0
+
+  constructor(desk: Desk, place: Place, file: Blob, loop: boolean) {
+    super(desk, place)
+    this.tune = new Tune(file, loop)
+    this.tend()
   }
-  begin(): void {
-    if (this.paused || this.context.state !== 'running' || !this.element.paused || !this.element.src) return
-    // It is refused when the voice is stopped meanwhile.
-    this.element.play().catch(() => {})
+
+  override tend(): void {
+    if (this.isReading || this.paused || this.stopped || !this.desk.mixer?.isRunning()) return
+    const { pieces } = this
+    const here = this.here()
+    while (pieces[0] && pieces[0].from + pieces[0].seconds <= here) pieces.shift()
+    const last = pieces.at(-1)
+    if (last && last.from + last.seconds > here + AHEAD) return
+    this.isReading = true
+    void this.tune.next(here).then(piece => {
+      if (!piece) return // At the end nothing is read any more.
+      this.isReading = false
+      pieces.push(piece)
+      if (this.door) this.plan(piece)
+      else this.begin()
+      this.tend()
+    }, error => console.warn('This music cannot be played.', error))
   }
-  setVolumes(left: number, right: number): void { this.sides.set(left, right) }
-  setRate(): void {}
-  pause(pause: boolean): void {
-    if (this.paused === pause) return
-    this.paused = pause
-    if (pause) {
-      this.sides.mute()
-      setTimeout(() => {
-        if (this.paused) this.element.pause()
-      }, SILENT * 1000)
-    } else {
-      this.sides.unmute()
-      this.begin()
-    }
+
+  override begin(): void {
+    const { pieces, desk: { mixer } } = this
+    if (this.door || this.paused || this.stopped || !mixer?.isRunning()) return
+    if (pieces.length === 0) return this.tend()
+    this.settle()
+    const { currentTime, sampleRate } = mixer.context
+    this.door = new Door(mixer, this.place, this.at > 0)
+    this.origin = currentTime + SOON - Math.round(this.at * sampleRate) / sampleRate
+    for (const piece of pieces) this.plan(piece)
+    this.tend()
   }
-  stop(): void {
-    this.sides.mute()
-    this.paused = true
-    setTimeout(() => {
-      this.element.pause()
-      URL.revokeObjectURL(this.element.src)
-      this.element.removeAttribute('src')
-      this.element.load()
-    }, SILENT * 1000)
+
+  private plan({ buffer, lead, from, seconds }: Piece): void {
+    const { context } = this.desk.mixer!
+    const start = Math.max(this.origin + from, this.origin + this.at, context.currentTime)
+    const skipped = start - this.origin - from
+    if (skipped >= seconds) return
+    const source = new AudioBufferSourceNode(context, { buffer })
+    source.connect(this.door!.input)
+    source.start(start, lead + skipped)
+    this.sources.add(source)
+    source.onended = () => this.sources.delete(source)
+  }
+
+  protected override endSources(when: number): void {
+    for (const source of this.sources) source.stop(source.context.currentTime + when)
+    this.sources.clear()
   }
 }
 
-export class MilesPage {
-  declare readonly context: AudioContext
-  /** Everything that sounds goes through here. */
-  declare readonly output: AudioNode
+export class MilesPage implements Desk {
+  mixer: Mixer | null = null
+  declare readonly now: () => number
+  private declare readonly make: () => BaseAudioContext
+  private declare speakers: Speakers
   private readonly sounds = new Map<number, AudioBuffer>()
   private readonly voices = new Map<number, Voice>()
+  /** Since when the sound stands still, or null */
+  private halted: number | null = 0
+  private looks = 0
+  private patience = LOOKS
+  private lastTime = -1
+  /** The game has ended. */
+  readonly ended = new AbortController()
 
-  constructor(context: AudioContext) {
-    this.context = context
-    this.output = new GainNode(context, { gain: 1 / RANGE })
-    this.output.connect(new WaveShaperNode(context, { curve: softCurve() })).connect(context.destination)
-    context.addEventListener('statechange', () => {
-      if (context.state === 'running') for (const voice of this.voices.values()) voice.begin()
-    })
-    // A browser may also stop the sound later, as a telephone does for a call.
-    const resume = (): void => {
-      if (context.state === 'closed') for (const event of GESTURES) removeEventListener(event, resume, { capture: true })
-      else if (context.state !== 'running') context.resume().catch(() => {}) // It fails when the game ends before.
+  /** `make` gives a new way to the loudspeakers, and throws when there is none. */
+  constructor(make: () => BaseAudioContext, speakers: Speakers = 'auto', now: () => number = () => performance.now() / 1000) {
+    this.make = make
+    this.speakers = speakers
+    this.now = now
+    this.renew()
+  }
+
+  get context(): BaseAudioContext | null { return this.mixer?.context ?? null }
+  /** Everything that sounds goes through here. */
+  get output(): AudioNode | null { return this.mixer?.sum ?? null }
+
+  private open(): BaseAudioContext | null {
+    try {
+      return this.make()
+    } catch (error) {
+      console.warn('This browser has no sound at the moment.', error)
+      return null
     }
-    for (const event of GESTURES) addEventListener(event, resume, { capture: true })
-    resume()
+  }
+
+  /** Everything that sounds goes over to a new context, since the old one is of no use. */
+  private renew(context = this.open()): void {
+    const old = this.context
+    if (context) this.adopt(context)
+    else this.mixer = null
+    if (old && old !== context) void (old as AudioContext).close?.().catch(() => {}) // It can be closed already.
+  }
+
+  private adopt(context: BaseAudioContext): void {
+    this.lastTime = -1
+    this.halted = context.state === 'running' ? null : (this.halted ?? this.now())
+    context.addEventListener('statechange', () => context === this.context && this.hearState())
+    this.lay(context)
+    this.resume()
+  }
+
+  private lay(context: BaseAudioContext): void {
+    const old = this.mixer
+    this.mixer = new Mixer(context, layoutOf(this.speakers, context.destination.maxChannelCount))
+    for (const voice of this.voices.values()) voice.move()
+    old?.end()
+  }
+
+  /** The player has chosen, or other loudspeakers are there. */
+  setSpeakers(speakers = this.speakers): void {
+    this.speakers = speakers
+    const { mixer } = this
+    if (mixer && layoutOf(speakers, mixer.context.destination.maxChannelCount) !== mixer.layout) this.lay(mixer.context)
+  }
+
+  private hearState(): void {
+    if (!this.mixer!.isRunning()) {
+      this.halted ??= this.now()
+      return
+    }
+    const stood = this.halted === null ? 0 : this.now() - this.halted
+    this.halted = null
+    // What was on its way when the sound stopped would now be behind the engine, and speech would run into speech.
+    for (const voice of this.voices.values()) stood > PATIENCE ? voice.move() : voice.begin()
+  }
+
+  /** Until the first key or click no page may sound, and a browser may also stop the sound later, as a telephone does for a call. */
+  resume(): void {
+    const { context } = this
+    if (context && context.state !== 'running' && context.state !== 'closed') (context as AudioContext).resume?.()?.catch(() => {}) // It fails when the game ends before.
+  }
+
+  /** Other devices are there. The browser itself goes over to another one, but not to another number of channels. */
+  async hearDevices(): Promise<void> {
+    const fresh = this.open()
+    if (!fresh) return
+    this.resume()
+    if (this.mixer?.channels === fresh.destination.maxChannelCount && this.context?.state !== 'closed') await (fresh as AudioContext).close()
+    else this.renew(fresh)
+  }
+
+  /** Once in a while. A context can die with its device and still say that it runs. */
+  watch(isSeen: boolean): void {
+    const { context } = this
+    if (!isSeen) this.looks = 0
+    else if (context?.state === 'running' && context.currentTime !== this.lastTime) {
+      this.looks = 0
+      this.patience = LOOKS
+      this.lastTime = context.currentTime
+    } else if ((!context || context.state === 'running' || context.state === 'closed') && ++this.looks >= this.patience) {
+      this.looks = 0
+      this.patience = Math.min(2 * this.patience, MOST_LOOKS)
+      this.halted ??= this.now()
+      this.renew()
+    }
+    for (const voice of this.voices.values()) voice.tend()
   }
 
   handle({ orders, changes }: Orders): void {
     for (const order of orders) this.obey(order)
-    for (let i = 0; i < changes.length; i += 4) {
+    for (let i = 0; i < changes.length; i += CHANGE_SIZE) {
       const voice = this.voices.get(changes[i]!)
-      voice?.setVolumes(changes[i + 1]!, changes[i + 2]!)
-      voice?.setRate(changes[i + 3]!)
+      if (!voice) continue
+      voice.setPlace({ isFlat: voice.isFlat, volume: changes[i + 1]!, x: changes[i + 2]!, ahead: changes[i + 3]!, up: changes[i + 4]! })
+      voice.setRate(changes[i + 5]!)
     }
   }
 
   private obey(order: Order): void {
-    const { context, output, sounds, voices } = this
+    const { sounds, voices } = this
     switch (order.do) {
       case 'sound': {
         const { channels, samples } = order
-        const length = samples.length / channels
-        if (length === 0) break
-        sounds.set(order.sound, bufferOf(samples, channels, order.rate))
+        if (samples.length >= channels) sounds.set(order.sound, bufferOf(samples, channels, order.rate))
         break
       }
       case 'forget':
@@ -268,13 +500,13 @@ export class MilesPage {
         if (!buffer) break
         const before = voices.get(order.handle)
         const after = order.after && before instanceof Clip ? before : null
-        const clip = new Clip(context, new Sides(context, output, order.left, order.right), { rate: order.rate / buffer.sampleRate, place: order.from / buffer.sampleRate, muffle: order.muffle, after })
+        const clip = new Clip(this, order.place, { rate: order.rate / buffer.sampleRate, at: order.from / buffer.sampleRate, muffle: order.muffle, after })
         voices.set(order.handle, clip)
         clip.setBuffer(buffer)
         break
       }
       case 'stream':
-        this.stream(order.handle, order.file, order.loop, new Sides(context, output, order.left, order.right))
+        voices.set(order.handle, order.file.type === 'audio/mpeg' ? new Track(this, order.place, order.file, order.loop) : this.speak(order.file, order.place, order.loop))
         break
       case 'pause':
         voices.get(order.handle)?.pause(order.pause)
@@ -290,23 +522,21 @@ export class MilesPage {
   }
 
   close(): void {
+    this.ended.abort()
     for (const voice of this.voices.values()) voice.stop()
-    void this.context.close()
+    this.voices.clear()
+    void (this.context as AudioContext | null)?.close()
   }
 
-  private stream(handle: number, file: Blob, loop: boolean, sides: Sides): void {
-    const { context, voices } = this
-    if (file.type === 'audio/mpeg') {
-      voices.set(handle, new Track(context, sides, file, loop))
-      return
-    }
-    const clip = new Clip(context, sides, { loop })
-    voices.set(handle, clip)
-    void file.arrayBuffer().then(content => { // Speech lasts seconds. Music comes as an MP3.
+  /** Speech lasts seconds, so it is read whole. */
+  private speak(file: Blob, place: Place, loop: boolean): Clip {
+    const clip = new Clip(this, place, { loop })
+    void file.arrayBuffer().then(content => {
       const bytes = new Uint8Array(content)
       const wav = parseWav((offset, count) => bytes.subarray(offset, offset + count), bytes.length)
       if (wav && wav.samples > 0) clip.setBuffer(bufferOf(decodeWav(wav, bytes.subarray(wav.offset, wav.offset + wav.length)), wav.channels, wav.rate))
     })
+    return clip
   }
 }
 
@@ -319,9 +549,32 @@ function bufferOf(samples: Int16Array, channels: number, rate: number): AudioBuf
   return buffer
 }
 
+/** How many channels go out of this machine now. */
+export function channelsOfMachine(): number {
+  try {
+    const context = new AudioContext()
+    const { maxChannelCount } = context.destination
+    void context.close()
+    return maxChannelCount
+  } catch {
+    return 2
+  }
+}
+
 /** On the page's thread. The sound begins with the first key or click of the player, as browsers demand. */
-export function attachMiles(link: Link): MilesPage {
-  const page = new MilesPage(new AudioContext({ sampleRate: SAMPLE_RATE }))
+export function attachMiles(link: Link, speakers: Speakers): MilesPage {
+  const page = new MilesPage(() => new AudioContext({ sampleRate: SAMPLE_RATE }), speakers)
   link.on<Orders>('miles', orders => page.handle(orders))
+
+  const { signal } = page.ended
+  for (const event of GESTURES) addEventListener(event, () => page.resume(), { capture: true, signal })
+  document.addEventListener('visibilitychange', () => page.resume(), { signal })
+  let settled: ReturnType<typeof setTimeout> | undefined
+  navigator.mediaDevices?.addEventListener('devicechange', () => {
+    clearTimeout(settled)
+    settled = setTimeout(() => signal.aborted || void page.hearDevices(), SETTLED)
+  }, { signal })
+  const watching = setInterval(() => page.watch(!document.hidden), WATCH)
+  signal.addEventListener('abort', () => clearInterval(watching))
   return page
 }

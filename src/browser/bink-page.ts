@@ -2,41 +2,59 @@
 
 import type { BinkSound } from './bink.ts'
 import type { Link } from './link.ts'
-import { GLIDE, SILENT } from './miles-page.ts'
+import { GLIDE, type MilesPage, SILENT } from './miles-page.ts'
 
 /** Pieces that would begin this close to the end of the one before are put next to it, in seconds: the clocks of page and sound are not read at the same moment, and a cut can be heard. */
 const CLOSE = 0.07
+/** The way from the browser to the ear that is reckoned in already, in seconds. A headset without a cable takes several times as long. */
+const USUAL = 0.04
 
 interface Playing {
-  gain: GainNode
+  mixer: MilesPage['mixer']
+  volume: number
+  /** Null until it sounds. Another one follows when the page has found new loudspeakers. */
+  gain: GainNode | null
   /** Each piece with a volume of its own, for cuts that do not click. */
   pieces: Map<AudioBufferSourceNode, GainNode>
   /** When the last piece ends, by the clock of the AudioContext. */
   end: number
 }
 
-/** `output` is where the sounds of the game go in as well. */
-export function attachBink(link: Link, { context, output }: { context: AudioContext; output: AudioNode }): void {
+export function attachBink(link: Link, miles: MilesPage): void {
   const films = new Map<number, Playing>()
   const playing = (film: number): Playing => {
     let found = films.get(film)
     if (!found) {
-      found = { gain: new GainNode(context), pieces: new Map(), end: 0 }
-      found.gain.connect(output)
+      found = { mixer: null, volume: 1, gain: null, pieces: new Map(), end: 0 }
       films.set(film, found)
     }
     return found
   }
 
   link.on<{ film: number; volume: number }>('bink volume', ({ film, volume }) => {
-    playing(film).gain.gain.value = volume
+    const to = playing(film)
+    to.volume = volume
+    to.gain?.gain.setTargetAtTime(volume, to.gain.context.currentTime, GLIDE)
   })
   link.on<BinkSound>('bink sound', ({ film, at, rate, channels }) => {
     // Before the first click there is no sound, and its clock stands still.
-    if (context.state !== 'running') return
+    const { mixer } = miles
+    if (!mixer?.isRunning()) return
+    const { context } = mixer
     const to = playing(film)
+    if (to.gain?.context !== context) {
+      to.gain = new GainNode(context, { gain: to.volume })
+      to.pieces.clear()
+      to.end = 0
+    }
+    if (to.mixer !== mixer) {
+      to.gain.disconnect()
+      to.gain.connect(mixer.front)
+      to.mixer = mixer
+    }
     const now = context.currentTime
-    let when = now + (at - performance.timeOrigin - performance.now()) / 1000
+    const late = Math.max(0, ((context as AudioContext).outputLatency || 0) - USUAL)
+    let when = now + (at - performance.timeOrigin - performance.now()) / 1000 - late
     if (Math.abs(when - to.end) < CLOSE) when = to.end
     const missed = Math.max(0, now - when)
     const isCut = when !== to.end || missed > 0
@@ -60,9 +78,10 @@ export function attachBink(link: Link, { context, output }: { context: AudioCont
   })
   link.on<number>('bink close', film => {
     const found = films.get(film)
-    if (!found) return
     films.delete(film)
-    found.gain.gain.setTargetAtTime(0, context.currentTime, GLIDE)
-    for (const source of found.pieces.keys()) source.stop(context.currentTime + SILENT)
+    if (!found?.gain) return
+    const { currentTime } = found.gain.context
+    found.gain.gain.setTargetAtTime(0, currentTime, GLIDE)
+    for (const source of found.pieces.keys()) source.stop(currentTime + SILENT)
   })
 }

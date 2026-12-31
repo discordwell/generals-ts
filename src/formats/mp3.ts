@@ -1,4 +1,4 @@
-// How long an MP3 file plays. The browser plays it.
+// What an MP3 file is made of: how long it plays, and where its frames begin. The browser decodes it.
 
 /** Kilobits a second of layer III, for MPEG 1 and for MPEG 2 and 2.5 */
 const RATES = [
@@ -7,32 +7,59 @@ const RATES = [
 ]
 const FREQUENCIES = [44100, 48000, 32000]
 
+export interface Mp3Frame {
+  /** Bytes, with the four of its head */
+  length: number
+  samples: number
+  /** Samples a second */
+  rate: number
+  kilobits: number
+  /** From its beginning to the place where a table of the whole file can stand */
+  table: number
+}
+
+/** The frame that begins at `at`, or null. It may end behind the bytes. */
+export function mp3Frame(bytes: Uint8Array, at: number): Mp3Frame | null {
+  if (at + 4 > bytes.length) return null
+  const [a, b, c, d] = [bytes[at]!, bytes[at + 1]!, bytes[at + 2]!, bytes[at + 3]!]
+  if (a !== 0xff || (b & 0xe6) !== 0xe2) return null // Eleven bits, and layer III
+  const version = (b >> 3) & 3 // 3 is MPEG 1, 2 MPEG 2, 0 MPEG 2.5
+  const kilobits = RATES[version === 3 ? 0 : 1]![c >> 4]
+  const frequency = FREQUENCIES[(c >> 2) & 3]
+  if (version === 1 || !kilobits || !frequency) return null
+  const mono = d >> 6 === 3
+  const samples = version === 3 ? 1152 : 576
+  const rate = frequency >> (version === 3 ? 0 : version === 2 ? 1 : 2)
+  return { length: Math.floor((samples * 125 * kilobits) / rate) + ((c >> 1) & 1), samples, rate, kilobits, table: 4 + (version === 3 ? (mono ? 17 : 32) : mono ? 9 : 17) }
+}
+
+/** The place behind the texts at the head of a file, from its first 10 bytes. */
+export function mp3Start(head: Uint8Array): number {
+  const hasTag = head.length >= 10 && head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33
+  return hasTag ? 10 + ((head[6]! << 21) | (head[7]! << 14) | (head[8]! << 7) | head[9]!) : 0
+}
+
+/** With a changing rate the first frame has no sound, but a table of the file. The answer is the number of frames, 0 when it does not say it, and null when this is a frame like the others. */
+export function mp3Table(bytes: Uint8Array, at: number, { table }: Mp3Frame): number | null {
+  const info = at + table
+  if (info + 12 > bytes.length) return null
+  const name = String.fromCharCode(...bytes.subarray(info, info + 4))
+  if (name !== 'Xing' && name !== 'Info') return null
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return view.getUint32(info + 4) & 1 ? view.getUint32(info + 8) : 0
+}
+
 /** `read` gives the bytes of the file from a place on, fewer at its end. Without a frame of an MP3 the answer is 0. */
 export function mp3Milliseconds(read: (offset: number, count: number) => Uint8Array, size: number): number {
-  let start = 0
-  const tag = read(0, 10)
-  if (tag.length === 10 && tag[0] === 0x49 && tag[1] === 0x44 && tag[2] === 0x33) start = 10 + ((tag[6]! << 21) | (tag[7]! << 14) | (tag[8]! << 7) | tag[9]!)
-
+  const start = mp3Start(read(0, 10))
   const bytes = read(start, 8192)
   for (let i = 0; i + 40 < bytes.length; i++) {
-    const [a, b, c, d] = [bytes[i]!, bytes[i + 1]!, bytes[i + 2]!, bytes[i + 3]!]
-    if (a !== 0xff || (b & 0xe6) !== 0xe2) continue // Eleven bits, and layer III
-    const version = (b >> 3) & 3 // 3 is MPEG 1, 2 MPEG 2, 0 MPEG 2.5
-    const kilobits = RATES[version === 3 ? 0 : 1]![c >> 4]
-    const frequency = FREQUENCIES[(c >> 2) & 3]
-    if (version === 1 || !kilobits || !frequency) continue
-
-    // With a changing rate the first frame has no sound, but the number of frames.
-    const mono = d >> 6 === 3
-    const info = i + 4 + (version === 3 ? (mono ? 17 : 32) : mono ? 9 : 17)
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    const name = info + 12 <= bytes.length ? String.fromCharCode(...bytes.subarray(info, info + 4)) : ''
-    if ((name === 'Xing' || name === 'Info') && view.getUint32(info + 4) & 1) {
-      const samples = view.getUint32(info + 8) * (version === 3 ? 1152 : 576)
-      return Math.floor((samples * 1000) / (frequency >> (version === 3 ? 0 : version === 2 ? 1 : 2)))
-    }
+    const frame = mp3Frame(bytes, i)
+    if (!frame) continue
+    const count = mp3Table(bytes, i, frame)
+    if (count) return Math.floor((count * frame.samples * 1000) / frame.rate)
     const end = String.fromCharCode(...read(size - 128, 3)) === 'TAG' ? size - 128 : size
-    return Math.floor(((end - start - i) * 8) / kilobits)
+    return Math.floor(((end - start - i) * 8) / frame.kilobits)
   }
   return 0
 }

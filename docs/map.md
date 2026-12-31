@@ -85,7 +85,7 @@ Each has a file in `src/engine` with only its functions, types and constants, un
 | Library | Asked in `src/engine` | Answered in `src/browser` |
 |---|---|---|
 | Direct3D 8 | `d3d8.ts`, `d3dx8.ts` | `d3d8.ts`; shaders in `d3d8shaders.ts` and `d3d8asm.ts`, textures and buffers in `d3d8resources.ts` |
-| Miles Sound System | `mss.ts` | `miles.ts`, `miles-page.ts` with Web Audio |
+| Miles Sound System | `mss.ts` | `miles.ts`, `miles-page.ts` with Web Audio; `speakers.ts` shares a sound out among the loudspeakers, `tune.ts` decodes music in pieces |
 | Bink films | `bink.ts` | `bink.ts`, `bink-page.ts`; the decoder is `src/formats/bink.ts` |
 | Fonts of Windows | `gdi.ts` | `gdi.ts` with a canvas |
 | Mouse, keyboard, window | `winmain.ts`, `winuser.ts`, `dinput.ts` | `input.ts`, `input-page.ts` |
