@@ -168,7 +168,7 @@ function drawListBoxText(window: GameWindow, instData: WinInstanceData, x: numbe
         columnRegion.hi.y = Math.min(drawY + row.height, hiY)
 
         // Display the Text Case
-        if (cell.cellType === LISTBOX_TEXT) {
+        if (cell.cellType === LISTBOX_TEXT && cell.data) {
           const string = cell.data as DisplayString
           if (BitTest(window.winGetStatus(), WIN_STATUS_ONE_LINE)) string.setWordWrap(0)
 
