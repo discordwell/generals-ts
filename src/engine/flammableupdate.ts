@@ -154,7 +154,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
       if (this.m_burnedEndFrame !== 0 && this.m_burnedEndFrame < soonest && this.m_burnedEndFrame > now) soonest = this.m_burnedEndFrame
       if (this.m_damageEndFrame !== 0 && this.m_damageEndFrame < soonest && this.m_damageEndFrame > now) soonest = this.m_damageEndFrame
       // UPDATE_SLEEP requires a count-of-frames, not an absolute-frame, so subtract 'now'
-      return UPDATE_SLEEP((soonest - now) >>> 0)
+      return UPDATE_SLEEP((soonest - now) | 0)
     } else return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
