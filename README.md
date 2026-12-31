@@ -27,21 +27,21 @@ EA has not endorsed and does not support this product.
 2. Does somebody live elsewhere? Press <kbd>T</kbd> in the window first. Then the link works from everywhere.
 3. Everybody opens the link, chooses their own game folder and joins.
 
-## What is new
-
-- **[Large battles](docs/large-battles.md):** rules and path finding for thousands of units. One tick brings back the original's.
-- **[Large maps](docs/maps.md):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
-- **[Pro rules](docs/pro-rules.md):** no superweapons, no aircraft, a truce at the start. You agree before the game, and nobody can get around it.
-- **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.
-- **[Mods](docs/playing.md#mods):** put their `.big` files into your folder of Zero Hour.
-
 <div align="center">
 
 <img src="docs/pictures/meridian.webp" width="270" alt="A map from above: snow in the north, desert in the south, a round lake in the middle"> <img src="docs/pictures/lantern-city.webp" width="270" alt="A map from above: a round city on both banks of a river">
 
-Two of the maps for 64. Each red square is a base.
+Two of the maps for 64. Each red square is a place to start.
 
 </div>
+
+## What is new
+
+- **[Large battles](docs/large-battles.md):** rules and path finding for thousands of units. Untick one box and you have the original's.
+- **[Large maps](docs/maps.md):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
+- **[Pro rules](docs/pro-rules.md):** no superweapons, no aircraft, a truce at the start. You agree before the game, and the game sees to it.
+- **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.
+- **[Mods](docs/playing.md#mods):** put their `.big` files into your folder of Zero Hour.
 
 **[Computer players fought 306 battles, in the original and here. All 306 are the same to the last frame.](docs/compared.md)**
 
