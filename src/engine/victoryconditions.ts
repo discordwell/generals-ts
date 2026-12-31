@@ -16,27 +16,237 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/VictoryConditions.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: VictoryConditions.h and VictoryConditions.cpp.
 
-import { Player, SubsystemInterface, untranslated } from './all.ts'
+import {
+  AudioEventRTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SetInGameChatType,
+  SubsystemInterface, VictoryType,
+} from './all.ts'
 
-export class VictoryConditionsInterface extends SubsystemInterface {
-  m_victoryConditions: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override init(): void { return untranslated('VictoryConditionsInterface::init = 0') }
-  override reset(): void { return untranslated('VictoryConditionsInterface::reset = 0') }
-  override update(): void { return untranslated('VictoryConditionsInterface::update = 0') }
-  setVictoryConditions(victoryConditions: number): void { return untranslated('VictoryConditionsInterface::setVictoryConditions') }
-  getVictoryConditions(): number { return untranslated('VictoryConditionsInterface::getVictoryConditions') }
-  hasAchievedVictory(player: Player | null): boolean { return untranslated('VictoryConditionsInterface::hasAchievedVictory = 0') }
-  hasBeenDefeated(player: Player | null): boolean { return untranslated('VictoryConditionsInterface::hasBeenDefeated = 0') }
-  hasSinglePlayerBeenDefeated(player: Player | null): boolean { return untranslated('VictoryConditionsInterface::hasSinglePlayerBeenDefeated = 0') }
-  cachePlayerPtrs(): void { return untranslated('VictoryConditionsInterface::cachePlayerPtrs = 0') }
-  isLocalAlliedVictory(): boolean { return untranslated('VictoryConditionsInterface::isLocalAlliedVictory = 0') }
-  isLocalAlliedDefeat(): boolean { return untranslated('VictoryConditionsInterface::isLocalAlliedDefeat = 0') }
-  isLocalDefeat(): boolean { return untranslated('VictoryConditionsInterface::isLocalDefeat = 0') }
-  amIObserver(): boolean { return untranslated('VictoryConditionsInterface::amIObserver = 0') }
-  getEndFrame(): number { return untranslated('VictoryConditionsInterface::getEndFrame = 0') }
+const { VICTORY_NOBUILDINGS, VICTORY_NOUNITS } = VictoryType
+
+/** The sound that VictoryConditions::update keeps. */
+export const VictoryConditionsFile = { leftGameSound: null as AudioEventRTS | null }
+
+/** What hasSinglePlayerBeenDefeated makes anew in each call. Nobody changes it. */
+const mask = MAKE_KINDOF_MASK(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)
+
+function areAllies(p1: Player, p2: Player): boolean {
+  return p1 !== p2 && p1.getRelationship(p2.getDefaultTeam()) === Relationship.ALLIES && p2.getRelationship(p1.getDefaultTeam()) === Relationship.ALLIES
 }
 
-export function createVictoryConditions(): VictoryConditionsInterface | null { return untranslated('createVictoryConditions') }
+export abstract class VictoryConditionsInterface extends SubsystemInterface {
+  /** Bits of VictoryType. */
+  m_victoryConditions: number = 0
+
+  abstract override init(): void
+  abstract override reset(): void
+  abstract override update(): void
+
+  setVictoryConditions(victoryConditions: number): void { this.m_victoryConditions = victoryConditions }
+  getVictoryConditions(): number { return this.m_victoryConditions }
+
+  /** has a specific player and his allies won? */
+  abstract hasAchievedVictory(player: Player | null): boolean
+  /** has a specific player and his allies lost? */
+  abstract hasBeenDefeated(player: Player | null): boolean
+  /** has a specific player lost? */
+  abstract hasSinglePlayerBeenDefeated(player: Player | null): boolean
+
+  /** players have been created - cache the ones of interest */
+  abstract cachePlayerPtrs(): void
+
+  abstract isLocalAlliedVictory(): boolean
+  abstract isLocalAlliedDefeat(): boolean
+  abstract isLocalDefeat(): boolean
+  /** Am I an observer? (need this for scripts) */
+  abstract amIObserver(): boolean
+  /** on which frame was the game effectively over? */
+  abstract getEndFrame(): number
+}
+
+export class VictoryConditions extends VictoryConditionsInterface {
+  m_players: (Player | null)[] = new Array<Player | null>(MAX_PLAYER_COUNT).fill(null)
+  m_localSlotNum: number = -1
+  m_endFrame: number = 0
+  m_isDefeated: boolean[] = new Array<boolean>(MAX_PLAYER_COUNT).fill(false)
+  /** prevents condition from being signaled each frame */
+  m_localPlayerDefeated: boolean = false
+  /** prevents condition from being signaled each frame */
+  m_singleAllianceRemaining: boolean = false
+  m_isObserver: boolean = false
+
+  constructor() {
+    super()
+    this.reset()
+  }
+
+  override init(): void {
+    this.reset()
+  }
+
+  override reset(): void {
+    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+      this.m_players[i] = null
+      this.m_isDefeated[i] = false
+    }
+    this.m_localSlotNum = -1
+
+    this.m_localPlayerDefeated = false
+    this.m_singleAllianceRemaining = false
+    this.m_isObserver = false
+    this.m_endFrame = 0
+
+    this.m_victoryConditions = VICTORY_NOBUILDINGS | VICTORY_NOUNITS
+  }
+
+  override update(): void {
+    if (!G.TheRecorder!.isMultiplayer() || (this.m_localSlotNum === -1 && !this.m_isObserver)) return
+
+    // Check for a single winning alliance
+    if (!this.m_singleAllianceRemaining) {
+      let multipleAlliances = false
+      let alive: Player | null = null
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+        const player = this.m_players[i]
+        if (player && !this.hasSinglePlayerBeenDefeated(player)) {
+          if (alive) {
+            // check to verify they are on the same team
+            if (!areAllies(alive, player)) {
+              multipleAlliances = true
+              break
+            }
+          } else {
+            alive = player // save this pointer to check against
+          }
+        }
+      }
+
+      if (!multipleAlliances) {
+        this.m_singleAllianceRemaining = true // don't check again
+        this.m_endFrame = G.TheGameLogic!.getFrame()
+      }
+    }
+
+    // check for player eliminations
+    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+      const p = this.m_players[i]
+      if (p && !this.m_isDefeated[i] && this.hasSinglePlayerBeenDefeated(p)) {
+        this.m_isDefeated[i] = true
+        if (G.TheGameLogic!.getFrame() > 1) {
+          G.ThePartitionManager!.revealMapForPlayerPermanently(p.getPlayerIndex())
+          G.TheGameClient!.updateFakeDrawables()
+
+          G.TheInGameUI!.message_AsciiString('GUI:PlayerHasBeenDefeated', p.getPlayerDisplayName())
+          // People are boneheads. Also play a sound
+          G.TheAudio!.addAudioEvent((VictoryConditionsFile.leftGameSound ??= new AudioEventRTS('GUIMessageReceived')))
+        }
+
+        for (let idx = 0; idx < MAX_SLOTS; ++idx) {
+          if (p.getPlayerNameKey() === NAMEKEY(`player${idx}`)) {
+            const slot = G.TheGameInfo ? G.TheGameInfo.getSlot(idx) : null
+            if (slot && slot.isAI()) slot.setLastFrameInGame(G.TheGameLogic!.getFrame())
+          }
+        }
+
+        // destroy any remaining units (infantry if its a short game, for example)
+        p.killPlayer()
+        PopulateInGameDiplomacyPopup()
+      }
+    }
+
+    // Check if the local player has been eliminated
+    if (!this.m_localPlayerDefeated && !this.m_isObserver) {
+      const localPlayer = this.m_players[this.m_localSlotNum]!
+      if (this.hasSinglePlayerBeenDefeated(localPlayer)) {
+        this.m_localPlayerDefeated = true // don't check again
+        G.TheRadar!.forceOn(true)
+        SetInGameChatType(InGameChatType.INGAME_CHAT_EVERYONE) // can't chat to allies after death. Only to other observers.
+      }
+    }
+  }
+
+  hasAchievedVictory(player: Player | null): boolean {
+    if (!player) return false
+
+    if (this.m_singleAllianceRemaining) {
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+        const other = this.m_players[i]
+        if (other && !this.hasSinglePlayerBeenDefeated(other) && (player === other || areAllies(other, player))) return true
+      }
+    }
+
+    return false
+  }
+
+  hasBeenDefeated(player: Player | null): boolean {
+    if (!player) return false
+
+    if (this.m_singleAllianceRemaining && !this.hasAchievedVictory(player)) return true
+
+    return false
+  }
+
+  hasSinglePlayerBeenDefeated(player: Player | null): boolean {
+    if (!player) return false
+
+    if (this.m_victoryConditions & VICTORY_NOUNITS && this.m_victoryConditions & VICTORY_NOBUILDINGS) {
+      if (!player.hasAnyObjects()) return true
+    } else if (this.m_victoryConditions & VICTORY_NOUNITS) {
+      if (!player.hasAnyUnits()) return true
+    } else if (this.m_victoryConditions & VICTORY_NOBUILDINGS) {
+      if (!player.hasAnyBuildings_KindOfMaskType(mask)) return true
+    }
+
+    return false
+  }
+
+  cachePlayerPtrs(): void {
+    if (!G.TheRecorder!.isMultiplayer()) return
+
+    let playerCount = 0
+    const civTemplate = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY('FactionCivilian'))
+    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+      const player = G.ThePlayerList!.getNthPlayer(i)
+      if (player && player !== G.ThePlayerList!.getNeutralPlayer() && player.getPlayerTemplate() && player.getPlayerTemplate() !== civTemplate && !player.isPlayerObserver()) {
+        this.m_players[playerCount] = player
+        if (player.isLocalPlayer()) this.m_localSlotNum = playerCount
+        ++playerCount
+      }
+    }
+    while (playerCount < MAX_PLAYER_COUNT) this.m_players[playerCount++] = null
+
+    if (this.m_localSlotNum < 0) {
+      this.m_localPlayerDefeated = true // if we have no local player, don't check for defeat
+      G.TheRadar!.forceOn(true)
+      this.m_isObserver = true
+    }
+  }
+
+  // In a game without slots m_localSlotNum stays -1 in the next two. Nobody has won or lost there, whatever the C++ finds in front of the array.
+
+  isLocalAlliedVictory(): boolean {
+    if (this.m_isObserver) return false
+
+    return this.hasAchievedVictory(this.m_players[this.m_localSlotNum] ?? null)
+  }
+
+  isLocalAlliedDefeat(): boolean {
+    if (this.m_isObserver) return this.m_singleAllianceRemaining
+
+    return this.hasBeenDefeated(this.m_players[this.m_localSlotNum] ?? null)
+  }
+
+  isLocalDefeat(): boolean {
+    if (this.m_isObserver) return false
+
+    return this.m_localPlayerDefeated
+  }
+
+  amIObserver(): boolean { return this.m_isObserver }
+  getEndFrame(): number { return this.m_endFrame }
+}
+
+export function createVictoryConditions(): VictoryConditionsInterface {
+  return new VictoryConditions()
+}

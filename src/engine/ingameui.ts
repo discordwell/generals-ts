@@ -220,7 +220,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
   clearPopupMessageData(): void { return untranslated('InGameUI::clearPopupMessageData') }
   messageColor(rgbColor: RGBColor | null, format: string): void { return untranslated('InGameUI::messageColor') }
   message(format: string): void { return untranslated('InGameUI::message') }
-  message_AsciiString(stringManagerLabel: string): void { return untranslated('InGameUI::message(AsciiString)') }
+  message_AsciiString(stringManagerLabel: string, ...args: (number | string | boolean | null)[]): void { return untranslated('InGameUI::message(AsciiString)') }
   toggleMessages(): void { return untranslated('InGameUI::toggleMessages') }
   isMessagesOn(): boolean { return untranslated('InGameUI::isMessagesOn') }
   freeMessageResources(): void { return untranslated('InGameUI::freeMessageResources') }
