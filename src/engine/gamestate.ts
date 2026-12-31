@@ -226,7 +226,7 @@ function getMapLeafAndDirName(in_: string): string {
 }
 
 /** Nobody calls it, in the C++ either. */
-export function removeExtension(in_: string): string {
+function removeExtension(in_: string): string {
   const p = in_.lastIndexOf('.')
   return p === -1 ? in_ : in_.slice(0, p)
 }
