@@ -225,7 +225,7 @@ export class CSimplePlayer implements IWMReaderCallback {
     if (FAILED(hr)) return E_UNEXPECTED
 
     const pwh = new WAVEHDR()
-    pwh.lpData = pData.value.slice(0, cbData.value)
+    pwh.lpData = new Uint8Array(pData.value.subarray(0, cbData.value)) // slice() of a Buffer of Node copies nothing
     pwh.dwBufferLength = cbData.value
     pwh.dwBytesRecorded = cbData.value
     pwh.dwUser = 0
