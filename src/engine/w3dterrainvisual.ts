@@ -25,9 +25,9 @@ import {
   CachedFileInputStream, CastResultStruct, G, GeometryType, HeightMapRenderObjClass, LightClass, LightClass_LightType, LineSegClass, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PI,
   PickType, RGBColor, RayCollisionTestClass, REAL_TO_INT, SeismicSimulationFilterBase, SeismicSimulationFilterBase_SeismicSimStatusCode, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures,
   TheKey_lightAmbientColor, TheKey_lightDiffuseColor, TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay,
-  Vector3, W3DDisplay, W3DGround, W3DShadowManager, WWMath, Weather, WorldHeightMap, XferMode, ref,
+  Vector3, W3DDisplay, W3DShadowManager, W3DSmudgeManager, WWMath, WaterRenderObjClass, Weather, WorldHeightMap, XferMode, ref,
   type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D, type Object, type Ref, type Scorches, type SeismicSimulationNode, type TerrainType,
-  type ThingTemplate, type WaterHandle, type WaterRenderObjClass, type WorldHeightMapInterfaceClass, type Xfer,
+  type ThingTemplate, type WaterHandle, type WorldHeightMapInterfaceClass, type Xfer,
 } from './all.ts'
 
 const fround = Math.fround
@@ -147,7 +147,6 @@ export class W3DTerrainVisual extends TerrainVisual {
 
     const TheGlobalData = G.TheWritableGlobalData!
     if (!TheGlobalData.m_headless) {
-      const parts = W3DGround.parts!
       const m_3DScene = W3DDisplay.m_3DScene!
       // initialize track drawing system
       G.TheTerrainTracksRenderObjClassSystem = new TerrainTracksRenderObjClassSystem()
@@ -158,12 +157,12 @@ export class W3DTerrainVisual extends TerrainVisual {
       G.TheW3DShadowManager.init()
 
       // create a water plane render object
-      G.TheWaterRenderObj = this.m_waterRenderObject = parts.newWaterRenderObjClass()
+      G.TheWaterRenderObj = this.m_waterRenderObject = new WaterRenderObjClass()
       this.m_waterRenderObject.init(TheGlobalData.m_waterPositionZ, TheGlobalData.m_waterExtentX, TheGlobalData.m_waterExtentY, m_3DScene, TheGlobalData.m_waterType) // create a water plane that's 128x128 units
       this.m_waterRenderObject.Set_Position(new Vector3(TheGlobalData.m_waterPositionX, TheGlobalData.m_waterPositionY, TheGlobalData.m_waterPositionZ)) // place water in world
 
       // create smudge rendering system.
-      G.TheSmudgeManager = parts.newW3DSmudgeManager()
+      G.TheSmudgeManager = new W3DSmudgeManager()
       G.TheSmudgeManager.init()
 
       if (TheGlobalData.m_waterType !== 1 /* WATER_TYPE_1_FB_REFLECTION */) {

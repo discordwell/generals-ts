@@ -20,19 +20,27 @@
 //
 // The simulation needs a part of this without a screen as well: loadBridges finds the bridges of the map, measures their models and hands them to the logic.
 
-import { SphereClass, blank } from './all.ts'
 import {
-  BodyDamageType, BridgeInfo, BridgeTowerType, Coord2D, Coord3D, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZNDUV1_StandIn, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G, MAX_GLOBAL_LIGHTS,
-  MIP_LEVELS_3, MapObject, Matrix3D, ModelConditionFlags, PI, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass_StandIn as S, ShaderClass__PresetOpaqueShader, Vector3, VertexFormatXYZDUV2_StandIn,
-  VertexMaterialClass_PRELIT_DIFFUSE, W3DGround, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type CameraClass, type Dict, type LightClass_StandIn, type MeshClass, type Ref, type RenderObjClass, type SceneClass, type TextureClass, type W3DAssetManager, type W3DTerrainLogic,
+  BodyDamageType, BridgeInfo, BridgeTowerType, Coord2D, Coord3D, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G, IndexBufferClass_WriteLockClass, MAX_GLOBAL_LIGHTS,
+  MIP_LEVELS_3, MapObject, Matrix3D, ModelConditionFlags, PI, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType,
+  ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType, ShaderClass_PriGradientType,
+  ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, Vector3, VertexBufferClass_WriteLockClass,
+  VERTEX_FORMAT, VertexMaterialClass,
+  VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
+  type CameraClass, type Dict, type LightClass, type MeshClass, type Ref, type RenderObjClass, type SceneClass, type TextureClass, type W3DAssetManager, type W3DTerrainLogic,
 } from './all.ts'
 
 const fround = Math.fround
+/** Words of 4 bytes in a vertex: x y z nx ny nz diffuse u v */
+const VERTEX = 9
 
 /** A W3D shader that does alpha, texturing, tests zbuffer, doesn't update zbuffer. */
-const detailAlphaShader = SHADE_CNST(S.PASS_LEQUAL, S.DEPTH_WRITE_ENABLE, S.COLOR_WRITE_ENABLE, S.SRCBLEND_SRC_ALPHA, S.DSTBLEND_ONE_MINUS_SRC_ALPHA, S.FOG_DISABLE, S.GRADIENT_MODULATE,
-  S.SECONDARY_GRADIENT_DISABLE, S.TEXTURING_ENABLE, S.ALPHATEST_ENABLE, S.CULL_MODE_DISABLE, S.DETAILCOLOR_DISABLE, S.DETAILALPHA_DISABLE)
+const detailAlphaShader = new ShaderClass(SHADE_CNST(
+  ShaderClass_DepthCompareType.PASS_LEQUAL, ShaderClass_DepthMaskType.DEPTH_WRITE_ENABLE, ShaderClass_ColorMaskType.COLOR_WRITE_ENABLE, ShaderClass_SrcBlendFuncType.SRCBLEND_SRC_ALPHA,
+  ShaderClass_DstBlendFuncType.DSTBLEND_ONE_MINUS_SRC_ALPHA, ShaderClass_FogFuncType.FOG_DISABLE, ShaderClass_PriGradientType.GRADIENT_MODULATE, ShaderClass_SecGradientType.SECONDARY_GRADIENT_DISABLE,
+  ShaderClass_TexturingType.TEXTURING_ENABLE, ShaderClass_AlphaTestType.ALPHATEST_ENABLE, ShaderClass_CullModeType.CULL_MODE_DISABLE, ShaderClass_DetailColorFuncType.DETAILCOLOR_DISABLE,
+  ShaderClass_DetailAlphaFuncType.DETAILALPHA_DISABLE,
+))
 
 export const W3DBridgeBuffer_MAX_BRIDGE_VERTEX = 12000 // make sure it stays under 65535
 export const W3DBridgeBuffer_MAX_BRIDGE_INDEX = 2 * W3DBridgeBuffer_MAX_BRIDGE_VERTEX // make sure it stays under 65535
@@ -107,19 +115,24 @@ export class W3DBridge {
   /** Renders the bride.  It is assumed that the shared vertex and index buffers are already set. */
   renderBridge(wireframe: boolean): void {
     if (this.m_visible && this.m_numPolygons && this.m_numVertex) {
-      if (!wireframe) W3DGround.DX8Wrapper!.Set_Texture(0, this.m_bridgeTexture)
+      if (!wireframe) DX8Wrapper.Set_Texture(0, this.m_bridgeTexture)
       // Draw all the bridges.
-      W3DGround.DX8Wrapper!.Draw_Triangles(this.m_firstIndex, this.m_numPolygons, this.m_firstVertex, this.m_numVertex)
+      DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(this.m_firstIndex, this.m_numPolygons, this.m_firstVertex, this.m_numVertex)
     }
+  }
+
+  private releaseModel(): void {
+    this.m_bridgeTexture?.Release_Ref()
+    this.m_bridgeTexture = null
+    this.m_leftMesh = null
+    this.m_sectionMesh = null
+    this.m_rightMesh = null
   }
 
   /** Frees all bridge objects (meshes & texture). */
   clearBridge(): void {
     this.m_visible = false
-    this.m_bridgeTexture = null
-    this.m_leftMesh = null
-    this.m_sectionMesh = null
-    this.m_rightMesh = null
+    this.releaseModel()
   }
 
   /** Culls bridge to camera. */
@@ -142,10 +155,7 @@ export class W3DBridge {
 
   /** Loads a bridge model(if not already loaded) and gets meshes for use at specified location. */
   load(curDamageState: BodyDamageType): boolean {
-    this.m_bridgeTexture = null
-    this.m_leftMesh = null
-    this.m_sectionMesh = null
-    this.m_rightMesh = null
+    this.releaseModel()
 
     let textureFile: string
     let modelName: string
@@ -303,8 +313,8 @@ export class W3DBridge {
 
   /** Gets the vertex values for a section of a bridge. */
   getModelVertices(
-    destination_vb: DX8VertexBufferClass_StandIn, curVertex: number, xOffset: number, vec: Vector3, vecNormal: Vector3, vecZ: Vector3, offset: Vector3, mtx: Matrix3D, pMesh: MeshClass | null,
-    pLights: readonly LightClass_StandIn[] | null,
+    destination_vb: D3DPOINTER, curVertex: number, xOffset: number, vec: Vector3, vecNormal: Vector3, vecZ: Vector3, offset: Vector3, mtx: Matrix3D, pMesh: MeshClass | null,
+    pLights: readonly LightClass[] | null,
   ): number {
     if (pMesh === null) return 0
 
@@ -326,8 +336,8 @@ export class W3DBridge {
     }
 
     const uvs = pMesh.Peek_Model().Get_UV_Array_By_Index(0)
-    const { f, u } = destination_vb
-    let curVb = curVertex * DX8_FVF_XYZNDUV1_StandIn
+    const { f32: f, u32: u, offset: first } = destination_vb
+    let curVb = (first >> 2) + curVertex * VERTEX
 
     for (let i = 0; i < numVertex; i++) {
       const vertex = transformedVertex(mtx, pVert, i)
@@ -354,13 +364,13 @@ export class W3DBridge {
       u[curVb + 6] = vb.diffuse | 0xff000000
       f[curVb + 7] = uvs[2 * i]!
       f[curVb + 8] = uvs[2 * i + 1]!
-      curVb += DX8_FVF_XYZNDUV1_StandIn
+      curVb += VERTEX
     }
     return numVertex
   }
 
   /** Gets the vertex values for a section of a fixed bridge. */
-  getModelVerticesFixed(destination_vb: DX8VertexBufferClass_StandIn, curVertex: number, mtx: Matrix3D, pMesh: MeshClass | null, pLights: readonly LightClass_StandIn[] | null): number {
+  getModelVerticesFixed(destination_vb: D3DPOINTER, curVertex: number, mtx: Matrix3D, pMesh: MeshClass | null, pLights: readonly LightClass[] | null): number {
     if (pMesh === null) return 0
 
     const vec = this.m_end.minus(this.m_start)
@@ -382,7 +392,7 @@ export class W3DBridge {
 
   /** Gets the index values and vertex values for a bridge. */
   getIndicesNVertices(
-    destination_ib: DX8IndexBufferClass_StandIn, destination_vb: DX8VertexBufferClass_StandIn, curIndexP: Ref<number>, curVertexP: Ref<number>, pLights: readonly LightClass_StandIn[] | null,
+    destination_ib: D3DPOINTER, destination_vb: D3DPOINTER, curIndexP: Ref<number>, curVertexP: Ref<number>, pLights: readonly LightClass[] | null,
   ): void {
     this.m_firstVertex = curVertexP.value
     this.m_firstIndex = curIndexP.value
@@ -450,25 +460,23 @@ export class W3DBridge {
   }
 
   /** Gets the index values for a particular mesh section of the bridge. */
-  getModelIndices(destination_ib: DX8IndexBufferClass_StandIn, curIndex: number, vertexOffset: number, pMesh: MeshClass | null): number {
+  getModelIndices(destination_ib: D3DPOINTER, curIndex: number, vertexOffset: number, pMesh: MeshClass | null): number {
     if (pMesh === null) return 0
     const numPoly = pMesh.Peek_Model().Get_Polygon_Count()
     const pPoly = pMesh.Peek_Model().Get_Polygon_Array()
     if (curIndex + 3 * numPoly + 6 >= W3DBridgeBuffer_MAX_BRIDGE_INDEX) {
       return 0
     }
-    for (let i = 0; i < numPoly * 3; i++) destination_ib.indices[curIndex + i] = vertexOffset + pPoly[i]!
+    const { u16, offset } = destination_ib
+    for (let i = 0; i < numPoly * 3; i++) u16[(offset >> 1) + curIndex + i] = vertexOffset + pPoly[i]!
     return numPoly * 3
   }
-
-  // Not translated yet.
-  m_bounds: SphereClass = blank(() => new SphereClass())
 }
 
 // of W3DBridge::getModelVertices
 const lightRay = Array.from({ length: MAX_GLOBAL_LIGHTS }, () => new Vector3())
 const normal = new Vector3()
-const vb = new VertexFormatXYZDUV2_StandIn()
+const vb = new VERTEX_FORMAT()
 
 /** The corner of a bridge where a tower stands. */
 const cornerOf = (bridgeInfo: BridgeInfo, type: BridgeTowerType): Coord3D =>
@@ -562,10 +570,10 @@ function updateTowerPos(tower: RenderObjClass | null, type: BridgeTowerType, bri
 /** Draw buffer for the bridges. */
 export class W3DBridgeBuffer {
   /** Bridge vertex buffer. */
-  m_vertexBridge: DX8VertexBufferClass_StandIn | null = null
+  m_vertexBridge: DX8VertexBufferClass | null = null
   /** indices defining a triangles for the bridge drawing. */
-  m_indexBridge: DX8IndexBufferClass_StandIn | null = null
-  m_vertexMaterial: number | null = null
+  m_indexBridge: DX8IndexBufferClass | null = null
+  m_vertexMaterial: VertexMaterialClass | null = null
   /** Number of vertices used in m_vertexBridge. */
   readonly m_curNumBridgeVertices: Ref<number> = { value: 0 }
   /** Number of indices used in b_indexBridge */
@@ -606,33 +614,38 @@ export class W3DBridgeBuffer {
   }
 
   /** Loads the bridges into the vertex buffer for drawing. */
-  loadBridgesInVertexAndIndexBuffers(pLights: readonly LightClass_StandIn[] | null): void {
+  loadBridgesInVertexAndIndexBuffers(pLights: readonly LightClass[] | null): void {
     if (!this.m_indexBridge || !this.m_vertexBridge || !this.m_initialized) {
       return
     }
     this.m_curNumBridgeVertices.value = 0
     this.m_curNumBridgeIndices.value = 0
 
+    const lockIdxBuffer = new IndexBufferClass_WriteLockClass(this.m_indexBridge)
+    const lockVtxBuffer = new VertexBufferClass_WriteLockClass(this.m_vertexBridge)
     for (let curBridge = 0; curBridge < this.m_numBridges; curBridge++) {
-      this.m_bridges[curBridge]!.getIndicesNVertices(this.m_indexBridge, this.m_vertexBridge, this.m_curNumBridgeIndices, this.m_curNumBridgeVertices, pLights)
+      this.m_bridges[curBridge]!.getIndicesNVertices(lockIdxBuffer.Get_Index_Array(), lockVtxBuffer.Get_Vertex_Array(), this.m_curNumBridgeIndices, this.m_curNumBridgeVertices, pLights)
     }
-    this.m_indexBridge.changes++
-    this.m_vertexBridge.changes++
+    lockVtxBuffer.destroy()
+    lockIdxBuffer.destroy()
   }
 
   /** Frees the index and vertex buffers. */
   freeBridgeBuffers(): void {
+    this.m_vertexBridge?.Release_Ref()
     this.m_vertexBridge = null
+    this.m_indexBridge?.Release_Ref()
     this.m_indexBridge = null
+    this.m_vertexMaterial?.Release_Ref()
     this.m_vertexMaterial = null
   }
 
   /** Allocates the index and vertex buffers. */
   allocateBridgeBuffers(): void {
     if (G.TheWritableGlobalData!.m_headless) return
-    this.m_vertexBridge = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV1_StandIn, W3DBridgeBuffer_MAX_BRIDGE_VERTEX + 4)
-    this.m_indexBridge = new DX8IndexBufferClass_StandIn(W3DBridgeBuffer_MAX_BRIDGE_INDEX + 4)
-    this.m_vertexMaterial = VertexMaterialClass_PRELIT_DIFFUSE
+    this.m_vertexBridge = new DX8VertexBufferClass(DX8_FVF_XYZNDUV1, W3DBridgeBuffer_MAX_BRIDGE_VERTEX + 4)
+    this.m_indexBridge = new DX8IndexBufferClass(W3DBridgeBuffer_MAX_BRIDGE_INDEX + 4)
+    this.m_vertexMaterial = VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_DIFFUSE)
     this.m_curNumBridgeVertices.value = 0
     this.m_curNumBridgeIndices.value = 0
   }
@@ -737,7 +750,7 @@ export class W3DBridgeBuffer {
   }
 
   /** Updates the drawing buffer, based on the camera position. */
-  updateCenter(camera: CameraClass, pLights: readonly LightClass_StandIn[] | null): void {
+  updateCenter(camera: CameraClass, pLights: readonly LightClass[] | null): void {
     this.cull(camera)
     if (this.m_anythingChanged || this.m_curNumBridgeIndices.value === 0) {
       this.loadBridgesInVertexAndIndexBuffers(pLights)
@@ -785,20 +798,18 @@ export class W3DBridgeBuffer {
       return
     }
 
-    const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
-    const W3DShaderManager_StandIn = W3DGround.W3DShaderManager!
-    DX8Wrapper_StandIn.Set_Material(this.m_vertexMaterial)
+    DX8Wrapper.Set_Material(this.m_vertexMaterial)
     // Setup the vertex buffer, shader & texture.
-    DX8Wrapper_StandIn.Set_Index_Buffer(this.m_indexBridge, 0)
-    DX8Wrapper_StandIn.Set_Vertex_Buffer(this.m_vertexBridge)
-    DX8Wrapper_StandIn.Set_Shader(detailAlphaShader)
+    DX8Wrapper.Set_Index_Buffer(this.m_indexBridge, 0)
+    DX8Wrapper.Set_Vertex_Buffer(this.m_vertexBridge)
+    DX8Wrapper.Set_Shader(detailAlphaShader)
 
-    DX8Wrapper_StandIn.Apply_Render_State_Changes()
+    DX8Wrapper.Apply_Render_State_Changes()
 
     if (!wireframe && cloudTexture) {
       // Force a cloud texture projection into stage 1
-      W3DShaderManager_StandIn.setTexture(1, cloudTexture)
-      W3DShaderManager_StandIn.setShader(W3DShaderManager_ShaderTypes.ST_CLOUD_TEXTURE, 1)
+      W3DShaderManager.setTexture(1, cloudTexture)
+      W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_CLOUD_TEXTURE, 1)
     }
 
     for (let curBridge = 0; curBridge < this.m_numBridges; curBridge++) {
@@ -810,22 +821,22 @@ export class W3DBridgeBuffer {
 
     if (!wireframe && cloudTexture) {
       // Force a cloud texture projection into stage 1
-      W3DShaderManager_StandIn.resetShader(W3DShaderManager_ShaderTypes.ST_CLOUD_TEXTURE)
+      W3DShaderManager.resetShader(W3DShaderManager_ShaderTypes.ST_CLOUD_TEXTURE)
     }
 
     // Render shroud pass over all the bridges
     const shroud = G.TheTerrainRenderObject!.getShroud()
     if (!wireframe && shroud) {
       // Reset to a known shader.
-      DX8Wrapper_StandIn.Invalidate_Cached_Render_States()
-      DX8Wrapper_StandIn.Set_Shader(ShaderClass__PresetOpaqueShader)
-      DX8Wrapper_StandIn.Set_Material(this.m_vertexMaterial)
-      DX8Wrapper_StandIn.Set_Index_Buffer(this.m_indexBridge, 0)
-      DX8Wrapper_StandIn.Set_Vertex_Buffer(this.m_vertexBridge)
-      DX8Wrapper_StandIn.Apply_Render_State_Changes()
+      DX8Wrapper.Invalidate_Cached_Render_States()
+      DX8Wrapper.Set_Shader(ShaderClass._PresetOpaqueShader)
+      DX8Wrapper.Set_Material(this.m_vertexMaterial)
+      DX8Wrapper.Set_Index_Buffer(this.m_indexBridge, 0)
+      DX8Wrapper.Set_Vertex_Buffer(this.m_vertexBridge)
+      DX8Wrapper.Apply_Render_State_Changes()
       // Apply custom shroud projection shader.
-      W3DShaderManager_StandIn.setTexture(0, shroud.getShroudTexture())
-      W3DShaderManager_StandIn.setShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE, 0)
+      W3DShaderManager.setTexture(0, shroud.getShroudTexture())
+      W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE, 0)
       for (let curBridge = 0; curBridge < this.m_numBridges; curBridge++) {
         const bridge = this.m_bridges[curBridge]!
         if (bridge.isEnabled() && bridge.isVisible()) {
@@ -833,12 +844,9 @@ export class W3DBridgeBuffer {
           bridge.renderBridge(true)
         }
       }
-      W3DShaderManager_StandIn.resetShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE)
+      W3DShaderManager.resetShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE)
     }
   }
-
-  // Not translated yet.
-  m_bridgeTexture: TextureClass | null = null
 }
 
 // of W3DBridgeBuffer::drawBridges

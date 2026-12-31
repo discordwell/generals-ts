@@ -21,15 +21,16 @@
 // Only draws: a run without a screen has no W3DRoadBuffer. LOAD_TEST_ASSETS is defined, as in Electronic Arts' code: a road that the rules do not know takes its name for its texture.
 // The reference makes room for as many types of roads as there are, and not only for MaxRoadTypes and four more.
 
-import { untranslated } from './all.ts'
 import {
-  DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1_StandIn, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2, G, IRegion2D,
-  LightClass_LightType, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass, Spheres_Intersect, TextureClass,
-  TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, W3DGround, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref,
-  type CameraClass, type LightClass_StandIn,
+  D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2, G, IRegion2D,
+  IndexBufferClass_WriteLockClass, LightClass_LightType, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass, Spheres_Intersect, TextureClass,
+  TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, VertexBufferClass_WriteLockClass, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref,
+  type CameraClass, type LightClass,
 } from './all.ts'
 
 const fround = Math.fround
+/** Words of 4 bytes in a vertex: x y z diffuse u v */
+const VERTEX = 6
 /** An Int out of a float or a double. */
 const toInt = REAL_TO_INT
 
@@ -147,7 +148,8 @@ export class RoadSegment {
   m_uniqueID = 0
   m_visible = false
   m_numVertex = 0
-  m_vb: DX8VertexBufferClass_StandIn | null = null
+  /** VertexFormatXYZDUV1 */
+  m_vb: D3DPOINTER | null = null
   m_numIndex = 0
   m_ib: Uint16Array | null = null
   readonly m_info = new TRoadSegInfo()
@@ -179,17 +181,17 @@ export class RoadSegment {
   GetNumIndex(): number { return this.m_numIndex }
 
   /** Allocates & sets the vertex entries. */
-  SetVertexBuffer(vb: DX8VertexBufferClass_StandIn | null, numVertex: number): void {
+  SetVertexBuffer(vb: D3DPOINTER | null, numVertex: number): void {
     if (this.m_vb) {
       this.m_vb = null
       this.m_numVertex = 0
     }
     if (numVertex < 1 || numVertex > MAX_SEG_VERTEX) return
-    this.m_vb = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, numVertex)
+    this.m_vb = new D3DPOINTER().alloc(numVertex * VERTEX * 4)
     this.m_numVertex = numVertex
-    this.m_vb.u.set(vb!.u.subarray(0, numVertex * DX8_FVF_XYZDUV1_StandIn))
-    const { f } = this.m_vb
-    const verts = Array.from({ length: numVertex }, (_, i) => new Vector3(f[i * DX8_FVF_XYZDUV1_StandIn]!, f[i * DX8_FVF_XYZDUV1_StandIn + 1]!, f[i * DX8_FVF_XYZDUV1_StandIn + 2]!))
+    this.m_vb.u32.set(vb!.u32.subarray(0, numVertex * VERTEX))
+    const f = this.m_vb.f32
+    const verts = Array.from({ length: numVertex }, (_, i) => new Vector3(f[i * VERTEX]!, f[i * VERTEX + 1]!, f[i * VERTEX + 2]!))
     this.m_bounds.set(SphereClass.of_Vector3_int(verts, numVertex))
   }
 
@@ -205,19 +207,20 @@ export class RoadSegment {
   }
 
   /** Copies vertex entries into destination_vb, from its vertex `at` on. */
-  GetVertices(destination_vb: DX8VertexBufferClass_StandIn, at: number, numToCopy: number): number {
+  GetVertices(destination_vb: D3DPOINTER, at: number, numToCopy: number): number {
     if (this.m_vb === null || numToCopy < 1) return 0
     if (numToCopy > this.m_numVertex) return 0
-    destination_vb.u.set(this.m_vb.u.subarray(0, numToCopy * DX8_FVF_XYZDUV1_StandIn), at * DX8_FVF_XYZDUV1_StandIn)
+    destination_vb.u32.set(this.m_vb.u32.subarray(0, numToCopy * VERTEX), (destination_vb.offset >> 2) + at * VERTEX)
     return numToCopy
   }
 
   /** Copies index entries into destination_ib, from its index `at` on. */
-  GetIndices(destination_ib: DX8IndexBufferClass_StandIn, at: number, numToCopy: number, offset: number): number {
+  GetIndices(destination_ib: D3DPOINTER, at: number, numToCopy: number, offset: number): number {
     if (this.m_ib === null || numToCopy < 1) return 0
     if (numToCopy > this.m_numIndex) return 0
+    const to = (destination_ib.offset >> 1) + at
     for (let i = 0; i < numToCopy; i++) {
-      destination_ib.indices[at + i] = this.m_ib[i]! + offset
+      destination_ib.u16[to + i] = this.m_ib[i]! + offset
     }
     return numToCopy
   }
@@ -226,26 +229,23 @@ export class RoadSegment {
   updateSegLighting(): void {
     const borderSizeInLine = G.TheTerrainRenderObject!.getMap()!.getBorderSizeInline()
     for (let i = 0; i < this.m_numVertex; i++) {
-      const at = i * DX8_FVF_XYZDUV1_StandIn
-      let x = toInt(fround(this.m_vb!.f[at]! / MAP_XY_FACTOR) + 0.5)
-      let y = toInt(fround(this.m_vb!.f[at + 1]! / MAP_XY_FACTOR) + 0.5)
+      const at = i * VERTEX
+      let x = toInt(fround(this.m_vb!.f32[at]! / MAP_XY_FACTOR) + 0.5)
+      let y = toInt(fround(this.m_vb!.f32[at + 1]! / MAP_XY_FACTOR) + 0.5)
       x += borderSizeInLine
       y += borderSizeInLine
-      this.m_vb!.u[at + 3] = (255 << 24) | G.TheTerrainRenderObject!.getStaticDiffuse(x, y)
+      this.m_vb!.u32[at + 3] = (255 << 24) | G.TheTerrainRenderObject!.getStaticDiffuse(x, y)
     }
   }
-
-  // Not translated yet.
-  destroy(): void { return untranslated('RoadSegment::~RoadSegment') }
 }
 
 export class RoadType {
   /** Roads texture */
   m_roadTexture: TextureClass | null = null
   /** Road vertex buffer. */
-  m_vertexRoad: DX8VertexBufferClass_StandIn | null = null
+  m_vertexRoad: DX8VertexBufferClass | null = null
   /** indices defining a triangles for the road drawing. */
-  m_indexRoad: DX8IndexBufferClass_StandIn | null = null
+  m_indexRoad: DX8IndexBufferClass | null = null
   /** Number of vertices used in m_vertexRoad. */
   m_numRoadVertices = 0
   /** Number of indices used in b_indexRoad; */
@@ -260,8 +260,8 @@ export class RoadType {
   getStacking(): number { return this.m_stackingOrder }
   setStacking(order: number): void { this.m_stackingOrder = order }
   getUniqueID(): number { return this.m_uniqueID }
-  getVB(): DX8VertexBufferClass_StandIn | null { return this.m_vertexRoad }
-  getIB(): DX8IndexBufferClass_StandIn | null { return this.m_indexRoad }
+  getVB(): DX8VertexBufferClass | null { return this.m_vertexRoad }
+  getIB(): DX8IndexBufferClass | null { return this.m_indexRoad }
   getNumVertices(): number { return this.m_numRoadVertices }
   setNumIndices(num: number): void { this.m_numRoadIndices = num }
   setNumVertices(num: number): void { this.m_numRoadVertices = num }
@@ -272,9 +272,9 @@ export class RoadType {
 
   /** Sets the W3D texture. */
   applyTexture(): void {
-    W3DGround.W3DShaderManager!.setTexture(0, this.m_roadTexture)
-    W3DGround.DX8Wrapper!.Set_Index_Buffer(this.m_indexRoad, 0)
-    W3DGround.DX8Wrapper!.Set_Vertex_Buffer(this.m_vertexRoad)
+    W3DShaderManager.setTexture(0, this.m_roadTexture)
+    DX8Wrapper.Set_Index_Buffer(this.m_indexRoad, 0)
+    DX8Wrapper.Set_Vertex_Buffer(this.m_vertexRoad)
   }
 
   loadTexture(path: string, ID: number): void {
@@ -282,8 +282,8 @@ export class RoadType {
     this.m_roadTexture = WW3DAssetManager.Get_Instance()!.Get_Texture(path, MIP_LEVELS_3)!
     this.setFilter()
 
-    this.m_vertexRoad = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, G.TheWritableGlobalData!.m_maxRoadVertex + 4)
-    this.m_indexRoad = new DX8IndexBufferClass_StandIn(G.TheWritableGlobalData!.m_maxRoadIndex + 4)
+    this.m_vertexRoad = new DX8VertexBufferClass(DX8_FVF_XYZDUV1, G.TheWritableGlobalData!.m_maxRoadVertex + 4)
+    this.m_indexRoad = new DX8IndexBufferClass(G.TheWritableGlobalData!.m_maxRoadIndex + 4)
     this.m_numRoadVertices = 0
     this.m_numRoadIndices = 0
 
@@ -306,8 +306,15 @@ export class RoadType {
     filter.Set_V_Addr_Mode(TextureFilterClass_TEXTURE_ADDRESS_REPEAT)
   }
 
-  // Not translated yet.
-  destroy(): void { return untranslated('RoadType::~RoadType') }
+  /** Frees index & vertex data. */
+  destroy(): void {
+    this.m_roadTexture?.Release_Ref()
+    this.m_roadTexture = null
+    this.m_vertexRoad?.Release_Ref()
+    this.m_vertexRoad = null
+    this.m_indexRoad?.Release_Ref()
+    this.m_indexRoad = null
+  }
 }
 
 /** The direction of a piece of road and what is perpendicular to it, both of length 1. */
@@ -337,8 +344,8 @@ interface TColumn {
 
 /** Where the vertices and triangles of a piece of road go. */
 interface RoadMesh {
-  vb: DX8VertexBufferClass_StandIn
-  ib: Uint16Array
+  vb: D3DPOINTER
+  ib: D3DPOINTER
   numVertices: number
   numIndices: number
   maxVertices: number
@@ -347,7 +354,7 @@ interface RoadMesh {
 
 /** The arrays on the stack of loadFloat4PtSection. The C++ writes behind the end of its vertices when they are more than MAX_SEG_VERTEX. Then nothing is drawn. */
 const segment: RoadMesh = {
-  vb: new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, MAX_SEG_INDEX + 1), ib: new Uint16Array(MAX_SEG_INDEX + 6), numVertices: 0, numIndices: 0, maxVertices: MAX_SEG_INDEX, maxIndices: MAX_SEG_INDEX,
+  vb: new D3DPOINTER().alloc((MAX_SEG_INDEX + 1) * VERTEX * 4), ib: new D3DPOINTER().alloc((MAX_SEG_INDEX + 6) * 2), numVertices: 0, numIndices: 0, maxVertices: MAX_SEG_INDEX, maxIndices: MAX_SEG_INDEX,
 }
 
 /**
@@ -355,7 +362,7 @@ const segment: RoadMesh = {
  * `lights` is null in the first of them. In the second only the parts near a light are drawn, and `diffuseOf` gives the colour of a vertex.
  */
 function loadColumns(
-  info: TRoadSegInfo, vScale: number, uCount: number, vCount: number, mesh: RoadMesh, lights: readonly LightClass_StandIn[] | null, diffuseOf: (vtx: Vector3) => number,
+  info: TRoadSegInfo, vScale: number, uCount: number, vCount: number, mesh: RoadMesh, lights: readonly LightClass[] | null, diffuseOf: (vtx: Vector3) => number,
 ): void {
   const FLOAT_AMOUNT = MAP_HEIGHT_SCALE / 8
   const MAX_ERROR = fround(MAP_HEIGHT_SCALE * fround(1.1))
@@ -431,7 +438,7 @@ function loadColumns(
     }
     if (!curColumn.deleted && i !== 1) {
       // Write out the vertices.
-      const { f, u } = mesh.vb
+      const { f32: f, u32: u, offset } = mesh.vb
       for (let j = 0; j < vCount; j++) {
         if (mesh.numVertices >= mesh.maxVertices) {
           break
@@ -440,7 +447,7 @@ function loadColumns(
         const curVector = new Vector2(fround(vtx.X - loc.X), fround(vtx.Y - loc.Y))
         const V = Vector2.Dot_Product(roadNormal, curVector)
         const U = Vector2.Dot_Product(roadVector, curVector)
-        const vb = mesh.numVertices * DX8_FVF_XYZDUV1_StandIn
+        const vb = (offset >> 2) + mesh.numVertices * VERTEX
         f[vb] = vtx.X
         f[vb + 1] = vtx.Y
         f[vb + 2] = vtx.Z + FLOAT_AMOUNT
@@ -458,7 +465,8 @@ function loadColumns(
       }
       if (i > 1 && (!lights || !prevColumn.collapsed || !curColumn.collapsed)) {
         // Write out the triangles.
-        const { ib } = mesh
+        const { u16: ib, offset } = mesh.ib
+        const first = offset >> 1
         let j = 0
         let k = 0
         while (j < vCount - 1 && k < vCount - 1) {
@@ -466,18 +474,18 @@ function loadColumns(
             break
           }
           if (k === 0 || !prevColumn.collapsed) {
-            ib[mesh.numIndices++] = prevColumn.vertexIndex[j + 1]!
-            ib[mesh.numIndices++] = prevColumn.vertexIndex[j]!
-            ib[mesh.numIndices++] = curColumn.vertexIndex[k]!
+            ib[first + mesh.numIndices++] = prevColumn.vertexIndex[j + 1]!
+            ib[first + mesh.numIndices++] = prevColumn.vertexIndex[j]!
+            ib[first + mesh.numIndices++] = curColumn.vertexIndex[k]!
           }
           if (j === 0 || !curColumn.collapsed) {
             let offset = 1
             if (curColumn.collapsed && !prevColumn.collapsed) {
               offset = vCount - 1
             }
-            ib[mesh.numIndices++] = prevColumn.vertexIndex[j + offset]!
-            ib[mesh.numIndices++] = curColumn.vertexIndex[k]!
-            ib[mesh.numIndices++] = curColumn.vertexIndex[k + 1]!
+            ib[first + mesh.numIndices++] = prevColumn.vertexIndex[j + offset]!
+            ib[first + mesh.numIndices++] = curColumn.vertexIndex[k]!
+            ib[first + mesh.numIndices++] = curColumn.vertexIndex[k + 1]!
           }
           if (prevColumn.collapsed && curColumn.collapsed) {
             break
@@ -682,11 +690,11 @@ export class W3DRoadBuffer {
     segment.numIndices = 0
     loadColumns(info, vScale, uCount, vCount, segment, null, () => 0)
     pRoad.SetVertexBuffer(segment.vb, segment.numVertices)
-    pRoad.SetIndexBuffer(segment.ib, segment.numIndices)
+    pRoad.SetIndexBuffer(segment.ib.u16, segment.numIndices)
   }
 
   /** The same with the light of up to eight dynamic lights, straight into the buffers for drawing. Its only caller, loadLitRoadsInVertexAndIndexBuffers, is called by nobody. */
-  loadLit4PtSection(pRoad: RoadSegment, ib: DX8IndexBufferClass_StandIn, vb: DX8VertexBufferClass_StandIn, pDynamicLights: readonly LightClass_StandIn[]): void {
+  loadLit4PtSection(pRoad: RoadSegment, ib: D3DPOINTER, vb: D3DPOINTER, pDynamicLights: readonly LightClass[]): void {
     if (pRoad.m_uniqueID !== this.m_curUniqueID) {
       return
     }
@@ -704,7 +712,7 @@ export class W3DRoadBuffer {
     const vCount = toInt(fround(fround(fround(2 * info.roadNormal.Length()) / MAP_XY_FACTOR) + 1))
 
     const mesh: RoadMesh = {
-      vb, ib: ib.indices, numVertices: this.m_curNumRoadVertices, numIndices: this.m_curNumRoadIndices, maxVertices: this.m_maxRoadVertex, maxIndices: this.m_maxRoadIndex,
+      vb, ib, numVertices: this.m_curNumRoadVertices, numIndices: this.m_curNumRoadIndices, maxVertices: this.m_maxRoadVertex, maxIndices: this.m_maxRoadIndex,
     }
     loadColumns(info, info.scale, uCount, vCount, mesh, lights, vtx => this.litDiffuse(vtx, lights))
     this.m_curNumRoadVertices = mesh.numVertices
@@ -712,7 +720,7 @@ export class W3DRoadBuffer {
   }
 
   /** The colour of a vertex of loadLit4PtSection. */
-  private litDiffuse(vtx: Vector3, lights: readonly LightClass_StandIn[]): number {
+  private litDiffuse(vtx: Vector3, lights: readonly LightClass[]): number {
     const diffuse = G.TheTerrainRenderObject!.getStaticDiffuse(toInt(fround(vtx.X / MAP_XY_FACTOR) + 0.5), toInt(fround(vtx.Y / MAP_XY_FACTOR) + 0.5))
     let shadeB = fround((diffuse & 0xff) / 255)
     let shadeG = fround(((diffuse >> 8) & 0xff) / 255)
@@ -833,18 +841,18 @@ export class W3DRoadBuffer {
   }
 
   /** The common part of loadRoadsInVertexAndIndexBuffers and loadLitRoadsInVertexAndIndexBuffers. */
-  private loadAllRoads(load: (ib: DX8IndexBufferClass_StandIn, vb: DX8VertexBufferClass_StandIn, pRoad: RoadSegment) => void): void {
+  private loadAllRoads(load: (ib: D3DPOINTER, vb: D3DPOINTER, pRoad: RoadSegment) => void): void {
     if (!this.m_initialized) {
       return
     }
     this.m_curNumRoadVertices = 0
     this.m_curNumRoadIndices = 0
     const roadType = this.m_roadTypes[this.m_curRoadType]!
-    const ib = roadType.getIB()
-    const vb = roadType.getVB()
-    if (ib && vb) {
-      ib.changes++
-      vb.changes++
+    if (roadType.getIB() && roadType.getVB()) {
+      const lockIdxBuffer = new IndexBufferClass_WriteLockClass(roadType.getIB()!)
+      const lockVtxBuffer = new VertexBufferClass_WriteLockClass(roadType.getVB()!)
+      const ib = lockIdxBuffer.Get_Index_Array()
+      const vb = lockVtxBuffer.Get_Vertex_Array()
       // Add to the index buffer & vertex buffer.
       for (let corner = SEGMENT; corner < NUM_JOINS; corner++) {
         for (let curRoad = 0; curRoad < this.m_numRoads; curRoad++) {
@@ -853,6 +861,8 @@ export class W3DRoadBuffer {
           }
         }
       }
+      lockVtxBuffer.destroy()
+      lockIdxBuffer.destroy()
     }
     roadType.setNumVertices(this.m_curNumRoadVertices)
     roadType.setNumIndices(this.m_curNumRoadIndices)
@@ -884,12 +894,12 @@ export class W3DRoadBuffer {
     return visChanged
   }
 
-  loadLitRoadsInVertexAndIndexBuffers(pDynamicLights: readonly LightClass_StandIn[]): void {
+  loadLitRoadsInVertexAndIndexBuffers(pDynamicLights: readonly LightClass[]): void {
     this.loadAllRoads((ib, vb, pRoad) => this.loadLit4PtSection(pRoad, ib, vb, pDynamicLights))
   }
 
   /** Loads a road segment into the vertex buffer for drawing. */
-  loadRoadSegment(ib: DX8IndexBufferClass_StandIn, vb: DX8VertexBufferClass_StandIn, pRoad: RoadSegment): void {
+  loadRoadSegment(ib: D3DPOINTER, vb: D3DPOINTER, pRoad: RoadSegment): void {
     if (pRoad.m_uniqueID !== this.m_curUniqueID) {
       return
     }
@@ -1826,6 +1836,7 @@ export class W3DRoadBuffer {
   /** Frees the index and vertex buffers. */
   freeRoadBuffers(): void {
     this.m_roads = null
+    for (const road of this.m_roadTypes) road.destroy()
     this.m_roadTypes = []
   }
 
@@ -1925,7 +1936,7 @@ export class W3DRoadBuffer {
   /** Draws the roads.  Uses terrain bounds for culling. */
   drawRoads(
     camera: CameraClass, cloudTexture: TextureClass | null, noiseTexture: TextureClass | null, wireframe: boolean, minX: number, maxX: number, minY: number, maxY: number,
-    pDynamicLights: readonly LightClass_StandIn[] | null,
+    pDynamicLights: readonly LightClass[] | null,
   ): void {
     const bounds = new IRegion2D()
     bounds.lo.x = minX * MAP_XY_FACTOR
@@ -1939,8 +1950,6 @@ export class W3DRoadBuffer {
         maxStacking = road.getStacking()
       }
     }
-    const DX8Wrapper_StandIn = W3DGround.DX8Wrapper!
-    const W3DShaderManager_StandIn = W3DGround.W3DShaderManager!
     let st: W3DShaderManager_ShaderTypes = W3DShaderManager_ShaderTypes.ST_ROAD_BASE // set default shader
     if (cloudTexture) {
       st = W3DShaderManager_ShaderTypes.ST_ROAD_BASE_NOISE1
@@ -1948,10 +1957,10 @@ export class W3DRoadBuffer {
     } else if (noiseTexture) st = W3DShaderManager_ShaderTypes.ST_ROAD_BASE_NOISE2
 
     // Find number of passes required to render current shader
-    const devicePasses = W3DShaderManager_StandIn.getShaderPasses(st)
+    const devicePasses = W3DShaderManager.getShaderPasses(st)
 
-    W3DShaderManager_StandIn.setTexture(1, cloudTexture) // cloud
-    W3DShaderManager_StandIn.setTexture(2, noiseTexture) // noise/lightmap
+    W3DShaderManager.setTexture(1, cloudTexture) // cloud
+    W3DShaderManager.setTexture(2, noiseTexture) // noise/lightmap
 
     let loadBuffers = false
     if (this.m_updateBuffers) {
@@ -1973,24 +1982,20 @@ export class W3DRoadBuffer {
         if (road.getNumIndices() === 0) continue
         road.applyTexture()
         if (wireframe) {
-          DX8Wrapper_StandIn.Set_Texture(0, null)
+          DX8Wrapper.Set_Texture(0, null)
         }
         for (let pass = 0; pass < devicePasses; pass++) {
-          if (!wireframe) W3DShaderManager_StandIn.setShader(st, pass)
+          if (!wireframe) W3DShaderManager.setShader(st, pass)
           // Draw all this road type.
-          DX8Wrapper_StandIn.Draw_Triangles(0, road.getNumIndices() / 3, 0, road.getNumVertices())
+          DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, road.getNumIndices() / 3, 0, road.getNumVertices())
         }
 
-        if (!wireframe) W3DShaderManager_StandIn.resetShader(st) // shader was applied at least once?
+        if (!wireframe) W3DShaderManager.resetShader(st) // shader was applied at least once?
       }
     }
 
     this.m_curRoadType = 0
   }
-
-  // Not translated yet.
-  m_lightsIterator: unknown = null
-  insertJoinAt(ndx: number): void { return untranslated('W3DRoadBuffer::insertJoinAt') }
 }
 
 /** From loc to the end of a road, of length 1. */
